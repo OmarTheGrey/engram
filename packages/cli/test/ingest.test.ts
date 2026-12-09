@@ -15,6 +15,7 @@
 import { createHash, createPrivateKey, createPublicKey } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { connect } from "../src/connect.ts";
 import { stageSources } from "../src/ingest.ts";
@@ -426,5 +427,87 @@ describe("two sources with the same locators", () => {
     expect(report.staged).toBe(2);
     expect(Object.keys(report.id_map)).toHaveLength(2);
     expect(personFiles(p.cache, "dana")).toHaveLength(2);
+  });
+});
+
+// Card TW22's review fix pass: what others wrote is staged only after the
+// person confirms she may record it, and then as `external`, which every
+// shipped policy but medium-trust refuses in a person scope: the deny is
+// pinned here, policy by policy, with the report saying why. A dry run's
+// pseudonyms go to stderr, for the person alone.
+describe("engram ingest stage --include-received (card TW22)", () => {
+  const MAIL = join(REPO, "fixtures/ingest/mail");
+  const POLICIES = {
+    strict: "strict",
+    medium: "medium",
+    permissive: "permissive",
+    twin: join(REPO, "packages/pi-package/profiles/twin.yaml"),
+    knowledge: join(REPO, "packages/pi-package/profiles/knowledge.yaml"),
+  };
+  const stage = (p: Awaited<ReturnType<typeof place>>, extra: string[], stdin?: string) =>
+    cli(
+      [
+        ...["ingest", "stage", join(MAIL, "thread.mbox"), "--me", "dana@example.org"],
+        ...p.store,
+        ...p.as("dana"),
+        ...extra,
+      ],
+      { ...p.at, ...(stdin === undefined ? {} : { stdin: Readable.from([stdin]) }) },
+    );
+
+  for (const [name, policy] of Object.entries(POLICIES))
+    it(`is denied by the gate under ${name}, the report saying why, and exits 1`, async () => {
+      const p = await place();
+      const r = await stage(p, ["--include-received", "--yes", "--policy", policy, "--json"]);
+      expect(r.code, r.err).toBe(1);
+      const report = JSON.parse(r.out);
+      expect(report.external_denied).toBe(1);
+      expect(
+        (report.decisions as { decision: string; kind: string }[]).filter(
+          (d) => d.decision === "deny",
+        ),
+      ).toHaveLength(1);
+      expect(report.warnings.join("\n")).toMatch(
+        /the gate denied 1 row of others' words \(kind external\): the policy .* does not admit kind external in a person scope/,
+      );
+      // The person's own mail is still staged.
+      expect(report.staged).toBe(2);
+    });
+
+  it("is admitted under medium-trust, the one shipped policy whose person scope takes external", async () => {
+    const p = await place();
+    const policy = join(REPO, "packages/core/policies/medium-trust.yaml");
+    const r = await stage(p, ["--include-received", "--yes", "--policy", policy, "--json"]);
+    expect(r.code, r.err).toBe(0);
+    expect(JSON.parse(r.out)).toMatchObject({ staged: 3, external_denied: 0 });
+  });
+
+  it("asks before staging: no answer or another answer stages nothing, yes goes on", async () => {
+    const p = await place();
+    const none = await stage(p, ["--include-received"]);
+    expect(none.code).toBe(2);
+    expect(none.err).toMatch(/not confirmed, so nothing was staged/);
+    expect(existsSync(p.db)).toBe(false);
+    const no = await stage(p, ["--include-received"], "no\n");
+    expect(no.code).toBe(2);
+    expect(no.err).toMatch(/Do you have their consent to record it\?/);
+    expect(existsSync(p.db)).toBe(false);
+    const yes = await stage(p, ["--include-received"], "yes\n");
+    expect(yes.code).toBe(1);
+    expect(yes.out).toMatch(/2 staged as candidates, 1 denied/);
+    expect(yes.out).toMatch(/warning: the gate denied 1 row of others' words/);
+    // --yes alone is refused, and a dry run is not asked.
+    expect((await stage(p, ["--yes"])).code).toBe(2);
+    expect((await stage(p, ["--include-received", "--dry-run"])).code).toBe(0);
+  });
+
+  it("prints a dry run's pseudonyms to stderr only, never to stdout or --json", async () => {
+    const p = await place();
+    const r = await stage(p, ["--dry-run", "--json"]);
+    expect(r.code, r.err).toBe(0);
+    expect(r.err).toMatch(/pseudonyms of this dry run, for you alone/);
+    expect(r.err).toMatch(/\[email-1\]\s+lee\.park@example\.com/);
+    expect(r.out).not.toContain("lee.park@example.com");
+    expect(r.out).toContain("[email-1]");
   });
 });

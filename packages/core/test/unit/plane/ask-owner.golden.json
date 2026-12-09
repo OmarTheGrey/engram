@@ -1,0 +1,2902 @@
+{
+  "w1": {
+    "item": {
+      "id": "01920000-0000-7000-8000-000000000001",
+      "scope": "team:platform",
+      "owner": "person:omar",
+      "provenance": {
+        "kind": "user",
+        "ref": "doc/1",
+        "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "actor": "person:omar"
+      },
+      "confidence": 0.9,
+      "valid_from": "2026-10-01T00:00:00Z",
+      "valid_to": null,
+      "ttl": null,
+      "grants": [],
+      "version": 1,
+      "lineage": [],
+      "status": "candidate",
+      "store_ref": {
+        "adapter": "fake",
+        "key": "01920000-0000-7000-8000-000000000001"
+      },
+      "schema_version": 1,
+      "class": "semantic",
+      "content": "fact number 1"
+    },
+    "event": {
+      "id": "01920000-0000-7000-8000-000000900001",
+      "seq": 0,
+      "ts": "2026-11-10T09:00:00Z",
+      "op": "write",
+      "item_id": "01920000-0000-7000-8000-000000000001",
+      "actor": "person:omar",
+      "scope_from": null,
+      "scope_to": "team:platform",
+      "decision": "allow",
+      "reason": "team scope requires review; stored as a candidate until promoted; provenance set by the plane: source user, actor person:omar",
+      "policy_id": "test.routed/write/team",
+      "item": {
+        "id": "01920000-0000-7000-8000-000000000001",
+        "scope": "team:platform",
+        "owner": "person:omar",
+        "provenance": {
+          "kind": "user",
+          "ref": "doc/1",
+          "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "actor": "person:omar"
+        },
+        "confidence": 0.9,
+        "valid_from": "2026-10-01T00:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01920000-0000-7000-8000-000000000001"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": "fact number 1"
+      },
+      "schema_version": 1
+    },
+    "retention": []
+  },
+  "w2": {
+    "item": {
+      "id": "01920000-0000-7000-8000-000000000002",
+      "scope": "team:platform",
+      "owner": "person:omar",
+      "provenance": {
+        "kind": "user",
+        "ref": "doc/1",
+        "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "actor": "person:omar"
+      },
+      "confidence": 0.9,
+      "valid_from": "2026-10-01T00:00:00Z",
+      "valid_to": null,
+      "ttl": null,
+      "grants": [],
+      "version": 1,
+      "lineage": [],
+      "status": "candidate",
+      "store_ref": {
+        "adapter": "fake",
+        "key": "01920000-0000-7000-8000-000000000002"
+      },
+      "schema_version": 1,
+      "class": "semantic",
+      "content": "fact number 2"
+    },
+    "event": {
+      "id": "01920000-0000-7000-8000-000000900002",
+      "seq": 1,
+      "ts": "2026-11-10T09:00:00Z",
+      "op": "write",
+      "item_id": "01920000-0000-7000-8000-000000000002",
+      "actor": "person:omar",
+      "scope_from": null,
+      "scope_to": "team:platform",
+      "decision": "allow",
+      "reason": "team scope requires review; stored as a candidate until promoted; provenance set by the plane: source user, actor person:omar",
+      "policy_id": "test.routed/write/team",
+      "item": {
+        "id": "01920000-0000-7000-8000-000000000002",
+        "scope": "team:platform",
+        "owner": "person:omar",
+        "provenance": {
+          "kind": "user",
+          "ref": "doc/1",
+          "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "actor": "person:omar"
+        },
+        "confidence": 0.9,
+        "valid_from": "2026-10-01T00:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01920000-0000-7000-8000-000000000002"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": "fact number 2"
+      },
+      "schema_version": 1
+    },
+    "retention": []
+  },
+  "w3": {
+    "item": {
+      "id": "01920000-0000-7000-8000-000000000003",
+      "scope": "team:platform",
+      "owner": "person:omar",
+      "provenance": {
+        "kind": "user",
+        "ref": "doc/1",
+        "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "actor": "person:omar"
+      },
+      "confidence": 0.9,
+      "valid_from": "2026-10-01T00:00:00Z",
+      "valid_to": null,
+      "ttl": null,
+      "grants": [],
+      "version": 1,
+      "lineage": [],
+      "status": "candidate",
+      "store_ref": {
+        "adapter": "fake",
+        "key": "01920000-0000-7000-8000-000000000003"
+      },
+      "schema_version": 1,
+      "class": "semantic",
+      "content": "fact number 3"
+    },
+    "event": {
+      "id": "01920000-0000-7000-8000-000000900003",
+      "seq": 2,
+      "ts": "2026-11-10T09:00:00Z",
+      "op": "write",
+      "item_id": "01920000-0000-7000-8000-000000000003",
+      "actor": "person:omar",
+      "scope_from": null,
+      "scope_to": "team:platform",
+      "decision": "allow",
+      "reason": "team scope requires review; stored as a candidate until promoted; provenance set by the plane: source user, actor person:omar",
+      "policy_id": "test.routed/write/team",
+      "item": {
+        "id": "01920000-0000-7000-8000-000000000003",
+        "scope": "team:platform",
+        "owner": "person:omar",
+        "provenance": {
+          "kind": "user",
+          "ref": "doc/1",
+          "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "actor": "person:omar"
+        },
+        "confidence": 0.9,
+        "valid_from": "2026-10-01T00:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01920000-0000-7000-8000-000000000003"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": "fact number 3"
+      },
+      "schema_version": 1
+    },
+    "retention": []
+  },
+  "w4": {
+    "item": {
+      "id": "01920000-0000-7000-8000-000000000004",
+      "scope": "team:platform",
+      "owner": "person:omar",
+      "provenance": {
+        "kind": "user",
+        "ref": "doc/1",
+        "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "actor": "person:omar"
+      },
+      "confidence": 0.9,
+      "valid_from": "2026-10-01T00:00:00Z",
+      "valid_to": null,
+      "ttl": null,
+      "grants": [],
+      "version": 1,
+      "lineage": [],
+      "status": "candidate",
+      "store_ref": {
+        "adapter": "fake",
+        "key": "01920000-0000-7000-8000-000000000004"
+      },
+      "schema_version": 1,
+      "class": "semantic",
+      "content": "fact number 4"
+    },
+    "event": {
+      "id": "01920000-0000-7000-8000-000000900004",
+      "seq": 3,
+      "ts": "2026-11-10T09:00:00Z",
+      "op": "write",
+      "item_id": "01920000-0000-7000-8000-000000000004",
+      "actor": "person:omar",
+      "scope_from": null,
+      "scope_to": "team:platform",
+      "decision": "allow",
+      "reason": "team scope requires review; stored as a candidate until promoted; provenance set by the plane: source user, actor person:omar",
+      "policy_id": "test.routed/write/team",
+      "item": {
+        "id": "01920000-0000-7000-8000-000000000004",
+        "scope": "team:platform",
+        "owner": "person:omar",
+        "provenance": {
+          "kind": "user",
+          "ref": "doc/1",
+          "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "actor": "person:omar"
+        },
+        "confidence": 0.9,
+        "valid_from": "2026-10-01T00:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01920000-0000-7000-8000-000000000004"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": "fact number 4"
+      },
+      "schema_version": 1
+    },
+    "retention": []
+  },
+  "w5": {
+    "item": {
+      "id": "01920000-0000-7000-8000-000000000005",
+      "scope": "person:dana",
+      "owner": "person:dana",
+      "provenance": {
+        "kind": "user",
+        "ref": "doc/1",
+        "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "actor": "person:dana"
+      },
+      "confidence": 0.9,
+      "valid_from": "2026-10-01T00:00:00Z",
+      "valid_to": null,
+      "ttl": null,
+      "grants": [],
+      "version": 1,
+      "lineage": [],
+      "status": "candidate",
+      "store_ref": {
+        "adapter": "fake",
+        "key": "01920000-0000-7000-8000-000000000005"
+      },
+      "schema_version": 1,
+      "class": "semantic",
+      "content": "fact number 5"
+    },
+    "event": {
+      "id": "01920000-0000-7000-8000-000000900005",
+      "seq": 4,
+      "ts": "2026-11-10T09:00:00Z",
+      "op": "write",
+      "item_id": "01920000-0000-7000-8000-000000000005",
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": "person:dana",
+      "decision": "allow",
+      "reason": "semantic item from source user passes the person write rule; provenance set by the plane: source user, actor person:dana",
+      "policy_id": "test.routed/write/person",
+      "item": {
+        "id": "01920000-0000-7000-8000-000000000005",
+        "scope": "person:dana",
+        "owner": "person:dana",
+        "provenance": {
+          "kind": "user",
+          "ref": "doc/1",
+          "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "actor": "person:dana"
+        },
+        "confidence": 0.9,
+        "valid_from": "2026-10-01T00:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01920000-0000-7000-8000-000000000005"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": "fact number 5"
+      },
+      "schema_version": 1
+    },
+    "retention": []
+  },
+  "w6": {
+    "item": {
+      "id": "01920000-0000-7000-8000-000000000006",
+      "scope": "team:platform",
+      "owner": "person:omar",
+      "provenance": {
+        "kind": "user",
+        "ref": "doc/1",
+        "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "actor": "person:omar"
+      },
+      "confidence": 0.9,
+      "valid_from": "2026-10-01T00:00:00Z",
+      "valid_to": null,
+      "ttl": null,
+      "grants": [],
+      "version": 1,
+      "lineage": [],
+      "status": "candidate",
+      "store_ref": {
+        "adapter": "fake",
+        "key": "01920000-0000-7000-8000-000000000006"
+      },
+      "schema_version": 1,
+      "class": "semantic",
+      "content": "fact number 6"
+    },
+    "event": {
+      "id": "01920000-0000-7000-8000-000000900006",
+      "seq": 5,
+      "ts": "2026-11-10T09:00:00Z",
+      "op": "write",
+      "item_id": "01920000-0000-7000-8000-000000000006",
+      "actor": "person:omar",
+      "scope_from": null,
+      "scope_to": "team:platform",
+      "decision": "allow",
+      "reason": "team scope requires review; stored as a candidate until promoted; provenance set by the plane: source user, actor person:omar",
+      "policy_id": "test.routed/write/team",
+      "item": {
+        "id": "01920000-0000-7000-8000-000000000006",
+        "scope": "team:platform",
+        "owner": "person:omar",
+        "provenance": {
+          "kind": "user",
+          "ref": "doc/1",
+          "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "actor": "person:omar"
+        },
+        "confidence": 0.9,
+        "valid_from": "2026-10-01T00:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01920000-0000-7000-8000-000000000006"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": "fact number 6"
+      },
+      "schema_version": 1
+    },
+    "retention": []
+  },
+  "queueAda1": [
+    {
+      "item_id": "01920000-0000-7000-8000-000000000001",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900001",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "pending",
+      "due": false,
+      "closed_by": null,
+      "closed_at": null,
+      "closed_under": null,
+      "closer": null,
+      "may_decide": true
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000002",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900002",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "pending",
+      "due": false,
+      "closed_by": null,
+      "closed_at": null,
+      "closed_under": null,
+      "closer": null,
+      "may_decide": true
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000003",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900003",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "pending",
+      "due": false,
+      "closed_by": null,
+      "closed_at": null,
+      "closed_under": null,
+      "closer": null,
+      "may_decide": true
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000004",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900004",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "pending",
+      "due": false,
+      "closed_by": null,
+      "closed_at": null,
+      "closed_under": null,
+      "closer": null,
+      "may_decide": true
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000006",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900006",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "pending",
+      "due": false,
+      "closed_by": null,
+      "closed_at": null,
+      "closed_under": null,
+      "closer": null,
+      "may_decide": true
+    }
+  ],
+  "queueBob1": [
+    {
+      "item_id": "01920000-0000-7000-8000-000000000001",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900001",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "pending",
+      "due": false,
+      "closed_by": null,
+      "closed_at": null,
+      "closed_under": null,
+      "closer": null,
+      "may_decide": false
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000002",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900002",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "pending",
+      "due": false,
+      "closed_by": null,
+      "closed_at": null,
+      "closed_under": null,
+      "closer": null,
+      "may_decide": false
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000003",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900003",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "pending",
+      "due": false,
+      "closed_by": null,
+      "closed_at": null,
+      "closed_under": null,
+      "closer": null,
+      "may_decide": false
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000004",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900004",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "pending",
+      "due": false,
+      "closed_by": null,
+      "closed_at": null,
+      "closed_under": null,
+      "closer": null,
+      "may_decide": false
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000006",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900006",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "pending",
+      "due": false,
+      "closed_by": null,
+      "closed_at": null,
+      "closed_under": null,
+      "closer": null,
+      "may_decide": false
+    }
+  ],
+  "queueHr1": [
+    {
+      "item_id": "01920000-0000-7000-8000-000000000005",
+      "version": 1,
+      "scope": "person:dana",
+      "target": "person:dana",
+      "opened_by": "01920000-0000-7000-8000-000000900005",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:dana",
+      "route": "person",
+      "approvers": [
+        "owner"
+      ],
+      "expires_at": "2026-11-11T09:00:00Z",
+      "restore": false,
+      "state": "pending",
+      "due": false,
+      "closed_by": null,
+      "closed_at": null,
+      "closed_under": null,
+      "closer": null,
+      "may_decide": false
+    }
+  ],
+  "approve1": {
+    "decision": "allow",
+    "item": {
+      "id": "01920000-0000-7000-8000-000000000001",
+      "scope": "team:platform",
+      "owner": "person:omar",
+      "provenance": {
+        "kind": "user",
+        "ref": "doc/1",
+        "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "actor": "person:omar"
+      },
+      "confidence": 0.9,
+      "valid_from": "2026-10-01T00:00:00Z",
+      "valid_to": null,
+      "ttl": null,
+      "grants": [],
+      "version": 2,
+      "lineage": [],
+      "status": "active",
+      "store_ref": {
+        "adapter": "fake",
+        "key": "01920000-0000-7000-8000-000000000001"
+      },
+      "schema_version": 1,
+      "class": "semantic",
+      "content": "fact number 1"
+    },
+    "event": {
+      "id": "01920000-0000-7000-8000-000000900007",
+      "seq": 6,
+      "ts": "2026-11-10T09:30:00Z",
+      "op": "promote",
+      "item_id": "01920000-0000-7000-8000-000000000001",
+      "actor": "person:ada",
+      "scope_from": "team:platform",
+      "scope_to": "team:platform",
+      "decision": "allow",
+      "reason": "item 01920000-0000-7000-8000-000000000001 becomes active in team:platform: reviewed with 1 confirmation; approved by person:ada; team scope requires review, which person:ada gave",
+      "policy_id": "test.routed/promotion/review",
+      "item": {
+        "id": "01920000-0000-7000-8000-000000000001",
+        "scope": "team:platform",
+        "owner": "person:omar",
+        "provenance": {
+          "kind": "user",
+          "ref": "doc/1",
+          "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "actor": "person:omar"
+        },
+        "confidence": 0.9,
+        "valid_from": "2026-10-01T00:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 2,
+        "lineage": [],
+        "status": "active",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01920000-0000-7000-8000-000000000001"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": "fact number 1"
+      },
+      "schema_version": 1
+    },
+    "events": [
+      {
+        "id": "01920000-0000-7000-8000-000000900007",
+        "seq": 6,
+        "ts": "2026-11-10T09:30:00Z",
+        "op": "promote",
+        "item_id": "01920000-0000-7000-8000-000000000001",
+        "actor": "person:ada",
+        "scope_from": "team:platform",
+        "scope_to": "team:platform",
+        "decision": "allow",
+        "reason": "item 01920000-0000-7000-8000-000000000001 becomes active in team:platform: reviewed with 1 confirmation; approved by person:ada; team scope requires review, which person:ada gave",
+        "policy_id": "test.routed/promotion/review",
+        "item": {
+          "id": "01920000-0000-7000-8000-000000000001",
+          "scope": "team:platform",
+          "owner": "person:omar",
+          "provenance": {
+            "kind": "user",
+            "ref": "doc/1",
+            "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "actor": "person:omar"
+          },
+          "confidence": 0.9,
+          "valid_from": "2026-10-01T00:00:00Z",
+          "valid_to": null,
+          "ttl": null,
+          "grants": [],
+          "version": 2,
+          "lineage": [],
+          "status": "active",
+          "store_ref": {
+            "adapter": "fake",
+            "key": "01920000-0000-7000-8000-000000000001"
+          },
+          "schema_version": 1,
+          "class": "semantic",
+          "content": "fact number 1"
+        },
+        "schema_version": 1
+      }
+    ]
+  },
+  "selfApprove": {
+    "decision": "deny",
+    "item": null,
+    "event": {
+      "id": "01920000-0000-7000-8000-000000900008",
+      "seq": 7,
+      "ts": "2026-11-10T09:30:00Z",
+      "op": "promote",
+      "item_id": "01920000-0000-7000-8000-000000000002",
+      "actor": "person:omar",
+      "scope_from": "team:platform",
+      "scope_to": "team:platform",
+      "decision": "deny",
+      "reason": "person:omar owns item 01920000-0000-7000-8000-000000000002 and cannot approve its own item",
+      "policy_id": "engram/promote/reviewer",
+      "schema_version": 1
+    },
+    "events": [
+      {
+        "id": "01920000-0000-7000-8000-000000900008",
+        "seq": 7,
+        "ts": "2026-11-10T09:30:00Z",
+        "op": "promote",
+        "item_id": "01920000-0000-7000-8000-000000000002",
+        "actor": "person:omar",
+        "scope_from": "team:platform",
+        "scope_to": "team:platform",
+        "decision": "deny",
+        "reason": "person:omar owns item 01920000-0000-7000-8000-000000000002 and cannot approve its own item",
+        "policy_id": "engram/promote/reviewer",
+        "schema_version": 1
+      }
+    ]
+  },
+  "refuse2": {
+    "decision": "allow",
+    "item": null,
+    "event": {
+      "id": "01920000-0000-7000-8000-000000900009",
+      "seq": 8,
+      "ts": "2026-11-10T09:30:00Z",
+      "op": "retire",
+      "item_id": "01920000-0000-7000-8000-000000000002",
+      "actor": "person:ada",
+      "scope_from": "team:platform",
+      "scope_to": "team:platform",
+      "decision": "allow",
+      "reason": "person:ada refused the request for item 01920000-0000-7000-8000-000000000002 at version 1 into team:platform: not ours to keep; the candidate is retired, not promoted",
+      "policy_id": "engram/approval/refused",
+      "schema_version": 1
+    },
+    "events": [
+      {
+        "id": "01920000-0000-7000-8000-000000900009",
+        "seq": 8,
+        "ts": "2026-11-10T09:30:00Z",
+        "op": "retire",
+        "item_id": "01920000-0000-7000-8000-000000000002",
+        "actor": "person:ada",
+        "scope_from": "team:platform",
+        "scope_to": "team:platform",
+        "decision": "allow",
+        "reason": "person:ada refused the request for item 01920000-0000-7000-8000-000000000002 at version 1 into team:platform: not ours to keep; the candidate is retired, not promoted",
+        "policy_id": "engram/approval/refused",
+        "schema_version": 1
+      }
+    ]
+  },
+  "refuseBob": {
+    "decision": "deny",
+    "item": null,
+    "event": {
+      "id": "01920000-0000-7000-8000-000000900010",
+      "seq": 9,
+      "ts": "2026-11-10T09:30:00Z",
+      "op": "retire",
+      "item_id": "01920000-0000-7000-8000-000000000003",
+      "actor": "person:bob",
+      "scope_from": "team:platform",
+      "scope_to": "team:platform",
+      "decision": "deny",
+      "reason": "person:bob is not an approver of requests into team:platform: the policy routes them to role:lead (the approval route for team)",
+      "policy_id": "engram/approval/route",
+      "schema_version": 1
+    },
+    "events": [
+      {
+        "id": "01920000-0000-7000-8000-000000900010",
+        "seq": 9,
+        "ts": "2026-11-10T09:30:00Z",
+        "op": "retire",
+        "item_id": "01920000-0000-7000-8000-000000000003",
+        "actor": "person:bob",
+        "scope_from": "team:platform",
+        "scope_to": "team:platform",
+        "decision": "deny",
+        "reason": "person:bob is not an approver of requests into team:platform: the policy routes them to role:lead (the approval route for team)",
+        "policy_id": "engram/approval/route",
+        "schema_version": 1
+      }
+    ]
+  },
+  "refuseUnknown": {
+    "decision": "deny",
+    "item": null,
+    "event": {
+      "id": "01920000-0000-7000-8000-000000900011",
+      "seq": 10,
+      "ts": "2026-11-10T09:30:00Z",
+      "op": "retire",
+      "item_id": "01920000-0000-7000-8000-000000000099",
+      "actor": "person:ada",
+      "scope_from": null,
+      "scope_to": null,
+      "decision": "deny",
+      "reason": "item 01920000-0000-7000-8000-000000000099 is not one person:ada can access, so it cannot refuse it",
+      "policy_id": "engram/promote/membership",
+      "schema_version": 1
+    },
+    "events": [
+      {
+        "id": "01920000-0000-7000-8000-000000900011",
+        "seq": 10,
+        "ts": "2026-11-10T09:30:00Z",
+        "op": "retire",
+        "item_id": "01920000-0000-7000-8000-000000000099",
+        "actor": "person:ada",
+        "scope_from": null,
+        "scope_to": null,
+        "decision": "deny",
+        "reason": "item 01920000-0000-7000-8000-000000000099 is not one person:ada can access, so it cannot refuse it",
+        "policy_id": "engram/promote/membership",
+        "schema_version": 1
+      }
+    ]
+  },
+  "rewrite3": {
+    "item": {
+      "id": "01920000-0000-7000-8000-000000000003",
+      "scope": "team:platform",
+      "owner": "person:omar",
+      "provenance": {
+        "kind": "user",
+        "ref": "doc/1",
+        "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "actor": "person:omar"
+      },
+      "confidence": 0.9,
+      "valid_from": "2026-10-01T00:00:00Z",
+      "valid_to": null,
+      "ttl": null,
+      "grants": [],
+      "version": 1,
+      "lineage": [],
+      "status": "candidate",
+      "store_ref": {
+        "adapter": "fake",
+        "key": "01920000-0000-7000-8000-000000000003"
+      },
+      "schema_version": 1,
+      "class": "semantic",
+      "content": "fact number 3, revised"
+    },
+    "event": {
+      "id": "01920000-0000-7000-8000-000000900012",
+      "seq": 11,
+      "ts": "2026-11-10T09:30:00Z",
+      "op": "write",
+      "item_id": "01920000-0000-7000-8000-000000000003",
+      "actor": "person:omar",
+      "scope_from": null,
+      "scope_to": "team:platform",
+      "decision": "allow",
+      "reason": "team scope requires review; stored as a candidate until promoted; provenance set by the plane: source user, actor person:omar",
+      "policy_id": "test.routed/write/team",
+      "item": {
+        "id": "01920000-0000-7000-8000-000000000003",
+        "scope": "team:platform",
+        "owner": "person:omar",
+        "provenance": {
+          "kind": "user",
+          "ref": "doc/1",
+          "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "actor": "person:omar"
+        },
+        "confidence": 0.9,
+        "valid_from": "2026-10-01T00:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01920000-0000-7000-8000-000000000003"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": "fact number 3, revised"
+      },
+      "schema_version": 1
+    },
+    "retention": []
+  },
+  "widen6": {
+    "decision": "ask",
+    "item": null,
+    "event": {
+      "id": "01920000-0000-7000-8000-000000900013",
+      "seq": 12,
+      "ts": "2026-11-10T09:30:00Z",
+      "op": "gate",
+      "item_id": "01920000-0000-7000-8000-000000000006",
+      "actor": "person:omar",
+      "scope_from": "team:platform",
+      "scope_to": "org",
+      "decision": "ask",
+      "reason": "widening team:platform to org needs a reviewer's approval; org requires review, so a reviewer (a user-sourced member of org who does not own the item) must approve; the request is routed to person:ada (the approval route for org)",
+      "policy_id": "test.routed/promotion/review",
+      "schema_version": 1
+    },
+    "events": [
+      {
+        "id": "01920000-0000-7000-8000-000000900013",
+        "seq": 12,
+        "ts": "2026-11-10T09:30:00Z",
+        "op": "gate",
+        "item_id": "01920000-0000-7000-8000-000000000006",
+        "actor": "person:omar",
+        "scope_from": "team:platform",
+        "scope_to": "org",
+        "decision": "ask",
+        "reason": "widening team:platform to org needs a reviewer's approval; org requires review, so a reviewer (a user-sourced member of org who does not own the item) must approve; the request is routed to person:ada (the approval route for org)",
+        "policy_id": "test.routed/promotion/review",
+        "schema_version": 1
+      }
+    ]
+  },
+  "refuseWiden": {
+    "decision": "deny",
+    "item": null,
+    "event": {
+      "id": "01920000-0000-7000-8000-000000900014",
+      "seq": 13,
+      "ts": "2026-11-10T09:30:00Z",
+      "op": "promote",
+      "item_id": "01920000-0000-7000-8000-000000000006",
+      "actor": "person:ada",
+      "scope_from": "team:platform",
+      "scope_to": "org",
+      "decision": "deny",
+      "reason": "person:ada refused the request for item 01920000-0000-7000-8000-000000000006 at version 1 into org: not for the org; the item stays as it is",
+      "policy_id": "engram/approval/refused",
+      "schema_version": 1
+    },
+    "events": [
+      {
+        "id": "01920000-0000-7000-8000-000000900014",
+        "seq": 13,
+        "ts": "2026-11-10T09:30:00Z",
+        "op": "promote",
+        "item_id": "01920000-0000-7000-8000-000000000006",
+        "actor": "person:ada",
+        "scope_from": "team:platform",
+        "scope_to": "org",
+        "decision": "deny",
+        "reason": "person:ada refused the request for item 01920000-0000-7000-8000-000000000006 at version 1 into org: not for the org; the item stays as it is",
+        "policy_id": "engram/approval/refused",
+        "schema_version": 1
+      }
+    ]
+  },
+  "widenAgain": {
+    "decision": "deny",
+    "item": null,
+    "event": {
+      "id": "01920000-0000-7000-8000-000000900015",
+      "seq": 14,
+      "ts": "2026-11-10T09:30:00Z",
+      "op": "promote",
+      "item_id": "01920000-0000-7000-8000-000000000006",
+      "actor": "person:ada",
+      "scope_from": "team:platform",
+      "scope_to": "org",
+      "decision": "deny",
+      "reason": "the request for item 01920000-0000-7000-8000-000000000006 at version 1, opened by event 01920000-0000-7000-8000-000000900013, was refused at 2026-11-10T09:30:00Z by event 01920000-0000-7000-8000-000000900014; this version is not promoted, and a new version is a new request",
+      "policy_id": "engram/approval/refused",
+      "schema_version": 1
+    },
+    "events": [
+      {
+        "id": "01920000-0000-7000-8000-000000900015",
+        "seq": 14,
+        "ts": "2026-11-10T09:30:00Z",
+        "op": "promote",
+        "item_id": "01920000-0000-7000-8000-000000000006",
+        "actor": "person:ada",
+        "scope_from": "team:platform",
+        "scope_to": "org",
+        "decision": "deny",
+        "reason": "the request for item 01920000-0000-7000-8000-000000000006 at version 1, opened by event 01920000-0000-7000-8000-000000900013, was refused at 2026-11-10T09:30:00Z by event 01920000-0000-7000-8000-000000900014; this version is not promoted, and a new version is a new request",
+        "policy_id": "engram/approval/refused",
+        "schema_version": 1
+      }
+    ]
+  },
+  "accept5": {
+    "decision": "deny",
+    "item": null,
+    "event": {
+      "id": "01920000-0000-7000-8000-000000900016",
+      "seq": 15,
+      "ts": "2026-11-10T09:30:00Z",
+      "op": "promote",
+      "item_id": "01920000-0000-7000-8000-000000000005",
+      "actor": "person:dana",
+      "scope_from": "person:dana",
+      "scope_to": "person:dana",
+      "decision": "deny",
+      "reason": "not promoted: the semantic candidate needs a reviewer's approval",
+      "policy_id": "engram/promote/no-evidence",
+      "schema_version": 1
+    },
+    "events": [
+      {
+        "id": "01920000-0000-7000-8000-000000900016",
+        "seq": 15,
+        "ts": "2026-11-10T09:30:00Z",
+        "op": "promote",
+        "item_id": "01920000-0000-7000-8000-000000000005",
+        "actor": "person:dana",
+        "scope_from": "person:dana",
+        "scope_to": "person:dana",
+        "decision": "deny",
+        "reason": "not promoted: the semantic candidate needs a reviewer's approval",
+        "policy_id": "engram/promote/no-evidence",
+        "schema_version": 1
+      }
+    ]
+  },
+  "hrPromote5": {
+    "decision": "deny",
+    "item": null,
+    "event": {
+      "id": "01920000-0000-7000-8000-000000900017",
+      "seq": 16,
+      "ts": "2026-11-10T09:30:00Z",
+      "op": "promote",
+      "item_id": "01920000-0000-7000-8000-000000000005",
+      "actor": "person:hr",
+      "scope_from": "person:dana",
+      "scope_to": "person:dana",
+      "decision": "deny",
+      "reason": "person:hr is not an approver of requests into person:dana: the policy routes them to owner (the approval route for person)",
+      "policy_id": "engram/approval/route",
+      "schema_version": 1
+    },
+    "events": [
+      {
+        "id": "01920000-0000-7000-8000-000000900017",
+        "seq": 16,
+        "ts": "2026-11-10T09:30:00Z",
+        "op": "promote",
+        "item_id": "01920000-0000-7000-8000-000000000005",
+        "actor": "person:hr",
+        "scope_from": "person:dana",
+        "scope_to": "person:dana",
+        "decision": "deny",
+        "reason": "person:hr is not an approver of requests into person:dana: the policy routes them to owner (the approval route for person)",
+        "policy_id": "engram/approval/route",
+        "schema_version": 1
+      }
+    ]
+  },
+  "grant6": {
+    "decision": "allow",
+    "item": {
+      "id": "01920000-0000-7000-8000-000000000006",
+      "scope": "team:platform",
+      "owner": "person:omar",
+      "provenance": {
+        "kind": "user",
+        "ref": "doc/1",
+        "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "actor": "person:omar"
+      },
+      "confidence": 0.9,
+      "valid_from": "2026-10-01T00:00:00Z",
+      "valid_to": null,
+      "ttl": null,
+      "grants": [
+        {
+          "to": "person:dana",
+          "class": "semantic",
+          "mode": "read",
+          "expires": "2026-11-12T09:00:00Z"
+        }
+      ],
+      "version": 2,
+      "lineage": [],
+      "status": "candidate",
+      "store_ref": {
+        "adapter": "fake",
+        "key": "01920000-0000-7000-8000-000000000006"
+      },
+      "schema_version": 1,
+      "class": "semantic",
+      "content": "fact number 6"
+    },
+    "event": {
+      "id": "01920000-0000-7000-8000-000000900018",
+      "seq": 17,
+      "ts": "2026-11-10T09:30:00Z",
+      "op": "update",
+      "item_id": "01920000-0000-7000-8000-000000000006",
+      "actor": "person:omar",
+      "scope_from": "team:platform",
+      "scope_to": "team:platform",
+      "decision": "allow",
+      "reason": "person:omar, its owner, changed the grants of 01920000-0000-7000-8000-000000000006: added grant to person:dana (class semantic, mode read, expires 2026-11-12T09:00:00Z); version 1 to 2",
+      "policy_id": "engram/grant/change",
+      "item": {
+        "id": "01920000-0000-7000-8000-000000000006",
+        "scope": "team:platform",
+        "owner": "person:omar",
+        "provenance": {
+          "kind": "user",
+          "ref": "doc/1",
+          "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "actor": "person:omar"
+        },
+        "confidence": 0.9,
+        "valid_from": "2026-10-01T00:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [
+          {
+            "to": "person:dana",
+            "class": "semantic",
+            "mode": "read",
+            "expires": "2026-11-12T09:00:00Z"
+          }
+        ],
+        "version": 2,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01920000-0000-7000-8000-000000000006"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": "fact number 6"
+      },
+      "schema_version": 1
+    }
+  },
+  "queueAda2": [
+    {
+      "item_id": "01920000-0000-7000-8000-000000000001",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900001",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "approved",
+      "due": false,
+      "closed_by": "01920000-0000-7000-8000-000000900007",
+      "closed_at": "2026-11-10T09:30:00Z",
+      "closed_under": "test.routed/promotion/review",
+      "closer": "person:ada",
+      "may_decide": false
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000002",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900002",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "denied",
+      "due": false,
+      "closed_by": "01920000-0000-7000-8000-000000900009",
+      "closed_at": "2026-11-10T09:30:00Z",
+      "closed_under": "engram/approval/refused",
+      "closer": "person:ada",
+      "may_decide": false
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000003",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900003",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "pending",
+      "due": true,
+      "closed_by": null,
+      "closed_at": null,
+      "closed_under": null,
+      "closer": null,
+      "may_decide": false
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000004",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900004",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "pending",
+      "due": true,
+      "closed_by": null,
+      "closed_at": null,
+      "closed_under": null,
+      "closer": null,
+      "may_decide": false
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000006",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900006",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "denied",
+      "due": false,
+      "closed_by": "01920000-0000-7000-8000-000000900018",
+      "closed_at": "2026-11-10T09:30:00Z",
+      "closed_under": "engram/grant/change",
+      "closer": "person:omar",
+      "may_decide": false
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000006",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "org",
+      "opened_by": "01920000-0000-7000-8000-000000900013",
+      "opened_at": "2026-11-10T09:30:00Z",
+      "requester": "person:omar",
+      "route": "org",
+      "approvers": [
+        "person:ada"
+      ],
+      "expires_at": null,
+      "restore": false,
+      "state": "denied",
+      "due": false,
+      "closed_by": "01920000-0000-7000-8000-000000900014",
+      "closed_at": "2026-11-10T09:30:00Z",
+      "closed_under": "engram/approval/refused",
+      "closer": "person:ada",
+      "may_decide": false
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000006",
+      "version": 2,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900018",
+      "opened_at": "2026-11-10T09:30:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:30:00Z",
+      "restore": false,
+      "state": "pending",
+      "due": true,
+      "closed_by": null,
+      "closed_at": null,
+      "closed_under": null,
+      "closer": null,
+      "may_decide": false
+    }
+  ],
+  "lateApprove": {
+    "decision": "deny",
+    "item": null,
+    "event": {
+      "id": "01920000-0000-7000-8000-000000900019",
+      "seq": 18,
+      "ts": "2026-11-10T11:00:00Z",
+      "op": "promote",
+      "item_id": "01920000-0000-7000-8000-000000000004",
+      "actor": "person:ada",
+      "scope_from": "team:platform",
+      "scope_to": "team:platform",
+      "decision": "deny",
+      "reason": "the request for item 01920000-0000-7000-8000-000000000004 at version 1, opened by event 01920000-0000-7000-8000-000000900004, expired at 2026-11-10T10:00:00Z with no approver's decision; this version is not promoted, and a new version is a new request",
+      "policy_id": "engram/approval/expired",
+      "schema_version": 1
+    },
+    "events": [
+      {
+        "id": "01920000-0000-7000-8000-000000900019",
+        "seq": 18,
+        "ts": "2026-11-10T11:00:00Z",
+        "op": "promote",
+        "item_id": "01920000-0000-7000-8000-000000000004",
+        "actor": "person:ada",
+        "scope_from": "team:platform",
+        "scope_to": "team:platform",
+        "decision": "deny",
+        "reason": "the request for item 01920000-0000-7000-8000-000000000004 at version 1, opened by event 01920000-0000-7000-8000-000000900004, expired at 2026-11-10T10:00:00Z with no approver's decision; this version is not promoted, and a new version is a new request",
+        "policy_id": "engram/approval/expired",
+        "schema_version": 1
+      }
+    ]
+  },
+  "sweepBob": {
+    "decision": "allow",
+    "events": [
+      {
+        "id": "01920000-0000-7000-8000-000000900020",
+        "seq": 19,
+        "ts": "2026-11-10T11:00:00Z",
+        "op": "promote",
+        "item_id": "01920000-0000-7000-8000-000000000003",
+        "actor": "person:bob",
+        "scope_from": "team:platform",
+        "scope_to": "team:platform",
+        "decision": "deny",
+        "reason": "the request for item 01920000-0000-7000-8000-000000000003 at version 1 into team:platform, opened by event 01920000-0000-7000-8000-000000900003 at 2026-11-10T09:00:00Z, expired at 2026-11-10T10:00:00Z with no approver's decision (routed to role:lead, the approval route for team); recorded at 2026-11-10T11:00:00Z, it is denied and the item is not promoted",
+        "policy_id": "engram/approval/expired",
+        "schema_version": 1
+      },
+      {
+        "id": "01920000-0000-7000-8000-000000900021",
+        "seq": 20,
+        "ts": "2026-11-10T11:00:00Z",
+        "op": "promote",
+        "item_id": "01920000-0000-7000-8000-000000000006",
+        "actor": "person:bob",
+        "scope_from": "team:platform",
+        "scope_to": "team:platform",
+        "decision": "deny",
+        "reason": "the request for item 01920000-0000-7000-8000-000000000006 at version 2 into team:platform, opened by event 01920000-0000-7000-8000-000000900018 at 2026-11-10T09:30:00Z, expired at 2026-11-10T10:30:00Z with no approver's decision (routed to role:lead, the approval route for team); recorded at 2026-11-10T11:00:00Z, it is denied and the item is not promoted",
+        "policy_id": "engram/approval/expired",
+        "schema_version": 1
+      }
+    ],
+    "expired": [
+      "01920000-0000-7000-8000-000000000003",
+      "01920000-0000-7000-8000-000000000006"
+    ]
+  },
+  "sweepEve": {
+    "decision": "deny",
+    "events": [
+      {
+        "id": "01920000-0000-7000-8000-000000900022",
+        "seq": 21,
+        "ts": "2026-11-10T11:00:00Z",
+        "op": "promote",
+        "item_id": null,
+        "actor": "person:dana",
+        "scope_from": null,
+        "scope_to": "role:lead",
+        "decision": "deny",
+        "reason": "person:dana is not a member of role:lead; only a member may sweep its approval requests",
+        "policy_id": "engram/approval/membership",
+        "schema_version": 1
+      }
+    ],
+    "expired": []
+  },
+  "w7": {
+    "item": {
+      "id": "01920000-0000-7000-8000-000000000007",
+      "scope": "person:dana",
+      "owner": "person:dana",
+      "provenance": {
+        "kind": "user",
+        "ref": "doc/1",
+        "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "actor": "person:dana"
+      },
+      "confidence": 0.9,
+      "valid_from": "2026-10-01T00:00:00Z",
+      "valid_to": null,
+      "ttl": null,
+      "grants": [],
+      "version": 1,
+      "lineage": [],
+      "status": "candidate",
+      "store_ref": {
+        "adapter": "fake",
+        "key": "01920000-0000-7000-8000-000000000007"
+      },
+      "schema_version": 1,
+      "class": "semantic",
+      "content": "fact number 7"
+    },
+    "event": {
+      "id": "01920000-0000-7000-8000-000000900023",
+      "seq": 22,
+      "ts": "2026-11-10T11:00:00Z",
+      "op": "write",
+      "item_id": "01920000-0000-7000-8000-000000000007",
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": "person:dana",
+      "decision": "allow",
+      "reason": "semantic item from source user passes the person write rule; provenance set by the plane: source user, actor person:dana",
+      "policy_id": "test.routed/write/person",
+      "item": {
+        "id": "01920000-0000-7000-8000-000000000007",
+        "scope": "person:dana",
+        "owner": "person:dana",
+        "provenance": {
+          "kind": "user",
+          "ref": "doc/1",
+          "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "actor": "person:dana"
+        },
+        "confidence": 0.9,
+        "valid_from": "2026-10-01T00:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01920000-0000-7000-8000-000000000007"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": "fact number 7"
+      },
+      "schema_version": 1
+    },
+    "retention": []
+  },
+  "sweepDana": {
+    "decision": "allow",
+    "events": [
+      {
+        "id": "01920000-0000-7000-8000-000000900024",
+        "seq": 23,
+        "ts": "2026-11-12T09:00:00Z",
+        "op": "promote",
+        "item_id": "01920000-0000-7000-8000-000000000005",
+        "actor": "person:dana",
+        "scope_from": "person:dana",
+        "scope_to": "person:dana",
+        "decision": "deny",
+        "reason": "the request for item 01920000-0000-7000-8000-000000000005 at version 1 into person:dana, opened by event 01920000-0000-7000-8000-000000900005 at 2026-11-10T09:00:00Z, expired at 2026-11-11T09:00:00Z with no approver's decision (routed to owner, the approval route for person); recorded at 2026-11-12T09:00:00Z, it is denied and the item is not promoted",
+        "policy_id": "engram/approval/expired",
+        "schema_version": 1
+      },
+      {
+        "id": "01920000-0000-7000-8000-000000900025",
+        "seq": 24,
+        "ts": "2026-11-12T09:00:00Z",
+        "op": "promote",
+        "item_id": "01920000-0000-7000-8000-000000000007",
+        "actor": "person:dana",
+        "scope_from": "person:dana",
+        "scope_to": "person:dana",
+        "decision": "deny",
+        "reason": "the request for item 01920000-0000-7000-8000-000000000007 at version 1 into person:dana, opened by event 01920000-0000-7000-8000-000000900023 at 2026-11-10T11:00:00Z, expired at 2026-11-11T11:00:00Z with no approver's decision (routed to owner, the approval route for person); recorded at 2026-11-12T09:00:00Z, it is denied and the item is not promoted",
+        "policy_id": "engram/approval/expired",
+        "schema_version": 1
+      }
+    ],
+    "expired": [
+      "01920000-0000-7000-8000-000000000005",
+      "01920000-0000-7000-8000-000000000007"
+    ]
+  },
+  "queueDana": [
+    {
+      "item_id": "01920000-0000-7000-8000-000000000001",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900001",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "approved",
+      "due": false,
+      "closed_by": "01920000-0000-7000-8000-000000900007",
+      "closed_at": "2026-11-10T09:30:00Z",
+      "closed_under": "test.routed/promotion/review",
+      "closer": "person:ada",
+      "may_decide": false
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000002",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900002",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "denied",
+      "due": false,
+      "closed_by": "01920000-0000-7000-8000-000000900009",
+      "closed_at": "2026-11-10T09:30:00Z",
+      "closed_under": "engram/approval/refused",
+      "closer": "person:ada",
+      "may_decide": false
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000003",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900003",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "expired",
+      "due": false,
+      "closed_by": "01920000-0000-7000-8000-000000900020",
+      "closed_at": "2026-11-10T11:00:00Z",
+      "closed_under": "engram/approval/expired",
+      "closer": "person:bob",
+      "may_decide": false
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000004",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900004",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "expired",
+      "due": false,
+      "closed_by": "01920000-0000-7000-8000-000000900019",
+      "closed_at": "2026-11-10T11:00:00Z",
+      "closed_under": "engram/approval/expired",
+      "closer": "person:ada",
+      "may_decide": false
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000005",
+      "version": 1,
+      "scope": "person:dana",
+      "target": "person:dana",
+      "opened_by": "01920000-0000-7000-8000-000000900005",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:dana",
+      "route": "person",
+      "approvers": [
+        "owner"
+      ],
+      "expires_at": "2026-11-11T09:00:00Z",
+      "restore": false,
+      "state": "expired",
+      "due": false,
+      "closed_by": "01920000-0000-7000-8000-000000900024",
+      "closed_at": "2026-11-12T09:00:00Z",
+      "closed_under": "engram/approval/expired",
+      "closer": "person:dana",
+      "may_decide": false
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000006",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900006",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "denied",
+      "due": false,
+      "closed_by": "01920000-0000-7000-8000-000000900018",
+      "closed_at": "2026-11-10T09:30:00Z",
+      "closed_under": "engram/grant/change",
+      "closer": "person:omar",
+      "may_decide": false
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000006",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "org",
+      "opened_by": "01920000-0000-7000-8000-000000900013",
+      "opened_at": "2026-11-10T09:30:00Z",
+      "requester": "person:omar",
+      "route": "org",
+      "approvers": [
+        "person:ada"
+      ],
+      "expires_at": null,
+      "restore": false,
+      "state": "denied",
+      "due": false,
+      "closed_by": "01920000-0000-7000-8000-000000900014",
+      "closed_at": "2026-11-10T09:30:00Z",
+      "closed_under": "engram/approval/refused",
+      "closer": "person:ada",
+      "may_decide": false
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000006",
+      "version": 2,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900018",
+      "opened_at": "2026-11-10T09:30:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:30:00Z",
+      "restore": false,
+      "state": "expired",
+      "due": false,
+      "closed_by": "01920000-0000-7000-8000-000000900021",
+      "closed_at": "2026-11-10T11:00:00Z",
+      "closed_under": "engram/approval/expired",
+      "closer": "person:bob",
+      "may_decide": false
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000007",
+      "version": 1,
+      "scope": "person:dana",
+      "target": "person:dana",
+      "opened_by": "01920000-0000-7000-8000-000000900023",
+      "opened_at": "2026-11-10T11:00:00Z",
+      "requester": "person:dana",
+      "route": "person",
+      "approvers": [
+        "owner"
+      ],
+      "expires_at": "2026-11-11T11:00:00Z",
+      "restore": false,
+      "state": "expired",
+      "due": false,
+      "closed_by": "01920000-0000-7000-8000-000000900025",
+      "closed_at": "2026-11-12T09:00:00Z",
+      "closed_under": "engram/approval/expired",
+      "closer": "person:dana",
+      "may_decide": false
+    }
+  ],
+  "offboard": {
+    "decision": "allow",
+    "reason": "offboarded person:dana: 2 items erased, 0 handed over in 0 role scopes",
+    "person": "person:dana",
+    "handover": [],
+    "erased": {
+      "items": [
+        "01920000-0000-7000-8000-000000000005",
+        "01920000-0000-7000-8000-000000000007"
+      ],
+      "store_refs": [
+        {
+          "adapter": "fake",
+          "key": "01920000-0000-7000-8000-000000000005"
+        },
+        {
+          "adapter": "fake",
+          "key": "01920000-0000-7000-8000-000000000007"
+        }
+      ],
+      "store_failures": [],
+      "left_in_store": [],
+      "not_found_in_store": [],
+      "events_redacted": 2,
+      "explanation_rows": 0,
+      "side_table_rows": {
+        "consent_opt_outs": 0,
+        "withholds": 0
+      }
+    },
+    "not_reached": [
+      "the log keeps each erased item's id, scope, owner, class, times and every decision made about it; its content, provenance ref and evidence hash are redacted",
+      "the store fake keeps a history of its own, which may still hold the erased items; erase them there",
+      "copies outside this log are not reached: pi session files that mirrored these events, and any backup of the store or the log"
+    ],
+    "events": [
+      {
+        "id": "01920000-0000-7000-8000-000000900026",
+        "seq": 25,
+        "ts": "2026-11-12T09:00:00Z",
+        "op": "retire",
+        "item_id": null,
+        "actor": "person:dana",
+        "scope_from": "person:dana",
+        "scope_to": null,
+        "decision": "allow",
+        "reason": "offboarding of person:dana begun: 2 items to erase; until it completes, nothing in person:dana may change",
+        "policy_id": "engram/offboard/begin",
+        "schema_version": 1
+      },
+      {
+        "id": "01920000-0000-7000-8000-000000900027",
+        "seq": 26,
+        "ts": "2026-11-12T09:00:00Z",
+        "op": "retire",
+        "item_id": "01920000-0000-7000-8000-000000000005",
+        "actor": "person:dana",
+        "scope_from": "person:dana",
+        "scope_to": null,
+        "decision": "allow",
+        "reason": "erased with person:dana at offboarding: deleted from the store; removed from the projection and redacted in the log's copies",
+        "policy_id": "engram/offboard/erase",
+        "schema_version": 1
+      },
+      {
+        "id": "01920000-0000-7000-8000-000000900028",
+        "seq": 27,
+        "ts": "2026-11-12T09:00:00Z",
+        "op": "retire",
+        "item_id": "01920000-0000-7000-8000-000000000007",
+        "actor": "person:dana",
+        "scope_from": "person:dana",
+        "scope_to": null,
+        "decision": "allow",
+        "reason": "erased with person:dana at offboarding: deleted from the store; removed from the projection and redacted in the log's copies",
+        "policy_id": "engram/offboard/erase",
+        "schema_version": 1
+      },
+      {
+        "id": "01920000-0000-7000-8000-000000900029",
+        "seq": 28,
+        "ts": "2026-11-12T09:00:00Z",
+        "op": "retire",
+        "item_id": null,
+        "actor": "person:dana",
+        "scope_from": "person:dana",
+        "scope_to": null,
+        "decision": "allow",
+        "reason": "offboarded person:dana: 2 items erased, 0 handed over in 0 role scopes; closes the erasure begun at event 01920000-0000-7000-8000-000000900026",
+        "policy_id": "engram/offboard/report",
+        "schema_version": 1
+      }
+    ]
+  },
+  "queueAll": [
+    {
+      "item_id": "01920000-0000-7000-8000-000000000001",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900001",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "approved",
+      "due": false,
+      "closed_by": "01920000-0000-7000-8000-000000900007",
+      "closed_at": "2026-11-10T09:30:00Z",
+      "closed_under": "test.routed/promotion/review",
+      "closer": "person:ada"
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000002",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900002",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "denied",
+      "due": false,
+      "closed_by": "01920000-0000-7000-8000-000000900009",
+      "closed_at": "2026-11-10T09:30:00Z",
+      "closed_under": "engram/approval/refused",
+      "closer": "person:ada"
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000003",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900003",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "expired",
+      "due": false,
+      "closed_by": "01920000-0000-7000-8000-000000900020",
+      "closed_at": "2026-11-10T11:00:00Z",
+      "closed_under": "engram/approval/expired",
+      "closer": "person:bob"
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000004",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900004",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "expired",
+      "due": false,
+      "closed_by": "01920000-0000-7000-8000-000000900019",
+      "closed_at": "2026-11-10T11:00:00Z",
+      "closed_under": "engram/approval/expired",
+      "closer": "person:ada"
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000005",
+      "version": 1,
+      "scope": "person:dana",
+      "target": "person:dana",
+      "opened_by": "01920000-0000-7000-8000-000000900005",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:dana",
+      "route": "person",
+      "approvers": [
+        "owner"
+      ],
+      "expires_at": "2026-11-11T09:00:00Z",
+      "restore": false,
+      "state": "expired",
+      "due": false,
+      "closed_by": "01920000-0000-7000-8000-000000900024",
+      "closed_at": "2026-11-12T09:00:00Z",
+      "closed_under": "engram/approval/expired",
+      "closer": "person:dana"
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000006",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900006",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "denied",
+      "due": false,
+      "closed_by": "01920000-0000-7000-8000-000000900018",
+      "closed_at": "2026-11-10T09:30:00Z",
+      "closed_under": "engram/grant/change",
+      "closer": "person:omar"
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000006",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "org",
+      "opened_by": "01920000-0000-7000-8000-000000900013",
+      "opened_at": "2026-11-10T09:30:00Z",
+      "requester": "person:omar",
+      "route": "org",
+      "approvers": [
+        "person:ada"
+      ],
+      "expires_at": null,
+      "restore": false,
+      "state": "denied",
+      "due": false,
+      "closed_by": "01920000-0000-7000-8000-000000900014",
+      "closed_at": "2026-11-10T09:30:00Z",
+      "closed_under": "engram/approval/refused",
+      "closer": "person:ada"
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000006",
+      "version": 2,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900018",
+      "opened_at": "2026-11-10T09:30:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:30:00Z",
+      "restore": false,
+      "state": "expired",
+      "due": false,
+      "closed_by": "01920000-0000-7000-8000-000000900021",
+      "closed_at": "2026-11-10T11:00:00Z",
+      "closed_under": "engram/approval/expired",
+      "closer": "person:bob"
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000007",
+      "version": 1,
+      "scope": "person:dana",
+      "target": "person:dana",
+      "opened_by": "01920000-0000-7000-8000-000000900023",
+      "opened_at": "2026-11-10T11:00:00Z",
+      "requester": "person:dana",
+      "route": "person",
+      "approvers": [
+        "owner"
+      ],
+      "expires_at": "2026-11-11T11:00:00Z",
+      "restore": false,
+      "state": "expired",
+      "due": false,
+      "closed_by": "01920000-0000-7000-8000-000000900025",
+      "closed_at": "2026-11-12T09:00:00Z",
+      "closed_under": "engram/approval/expired",
+      "closer": "person:dana"
+    }
+  ],
+  "queueAda3": [
+    {
+      "item_id": "01920000-0000-7000-8000-000000000001",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900001",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "approved",
+      "due": false,
+      "closed_by": "01920000-0000-7000-8000-000000900007",
+      "closed_at": "2026-11-10T09:30:00Z",
+      "closed_under": "test.routed/promotion/review",
+      "closer": "person:ada",
+      "may_decide": false
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000002",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900002",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "denied",
+      "due": false,
+      "closed_by": "01920000-0000-7000-8000-000000900009",
+      "closed_at": "2026-11-10T09:30:00Z",
+      "closed_under": "engram/approval/refused",
+      "closer": "person:ada",
+      "may_decide": false
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000003",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900003",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "expired",
+      "due": false,
+      "closed_by": "01920000-0000-7000-8000-000000900020",
+      "closed_at": "2026-11-10T11:00:00Z",
+      "closed_under": "engram/approval/expired",
+      "closer": "person:bob",
+      "may_decide": false
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000004",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900004",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "expired",
+      "due": false,
+      "closed_by": "01920000-0000-7000-8000-000000900019",
+      "closed_at": "2026-11-10T11:00:00Z",
+      "closed_under": "engram/approval/expired",
+      "closer": "person:ada",
+      "may_decide": false
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000006",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900006",
+      "opened_at": "2026-11-10T09:00:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:00:00Z",
+      "restore": false,
+      "state": "denied",
+      "due": false,
+      "closed_by": "01920000-0000-7000-8000-000000900018",
+      "closed_at": "2026-11-10T09:30:00Z",
+      "closed_under": "engram/grant/change",
+      "closer": "person:omar",
+      "may_decide": false
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000006",
+      "version": 1,
+      "scope": "team:platform",
+      "target": "org",
+      "opened_by": "01920000-0000-7000-8000-000000900013",
+      "opened_at": "2026-11-10T09:30:00Z",
+      "requester": "person:omar",
+      "route": "org",
+      "approvers": [
+        "person:ada"
+      ],
+      "expires_at": null,
+      "restore": false,
+      "state": "denied",
+      "due": false,
+      "closed_by": "01920000-0000-7000-8000-000000900014",
+      "closed_at": "2026-11-10T09:30:00Z",
+      "closed_under": "engram/approval/refused",
+      "closer": "person:ada",
+      "may_decide": false
+    },
+    {
+      "item_id": "01920000-0000-7000-8000-000000000006",
+      "version": 2,
+      "scope": "team:platform",
+      "target": "team:platform",
+      "opened_by": "01920000-0000-7000-8000-000000900018",
+      "opened_at": "2026-11-10T09:30:00Z",
+      "requester": "person:omar",
+      "route": "team",
+      "approvers": [
+        "role:lead"
+      ],
+      "expires_at": "2026-11-10T10:30:00Z",
+      "restore": false,
+      "state": "expired",
+      "due": false,
+      "closed_by": "01920000-0000-7000-8000-000000900021",
+      "closed_at": "2026-11-10T11:00:00Z",
+      "closed_under": "engram/approval/expired",
+      "closer": "person:bob",
+      "may_decide": false
+    }
+  ],
+  "events": [
+    {
+      "id": "01920000-0000-7000-8000-000000900001",
+      "seq": 0,
+      "ts": "2026-11-10T09:00:00Z",
+      "op": "write",
+      "item_id": "01920000-0000-7000-8000-000000000001",
+      "actor": "person:omar",
+      "scope_from": null,
+      "scope_to": "team:platform",
+      "decision": "allow",
+      "reason": "team scope requires review; stored as a candidate until promoted; provenance set by the plane: source user, actor person:omar",
+      "policy_id": "test.routed/write/team",
+      "item": {
+        "id": "01920000-0000-7000-8000-000000000001",
+        "scope": "team:platform",
+        "owner": "person:omar",
+        "provenance": {
+          "kind": "user",
+          "ref": "doc/1",
+          "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "actor": "person:omar"
+        },
+        "confidence": 0.9,
+        "valid_from": "2026-10-01T00:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01920000-0000-7000-8000-000000000001"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": "fact number 1"
+      },
+      "schema_version": 1
+    },
+    {
+      "id": "01920000-0000-7000-8000-000000900002",
+      "seq": 1,
+      "ts": "2026-11-10T09:00:00Z",
+      "op": "write",
+      "item_id": "01920000-0000-7000-8000-000000000002",
+      "actor": "person:omar",
+      "scope_from": null,
+      "scope_to": "team:platform",
+      "decision": "allow",
+      "reason": "team scope requires review; stored as a candidate until promoted; provenance set by the plane: source user, actor person:omar",
+      "policy_id": "test.routed/write/team",
+      "item": {
+        "id": "01920000-0000-7000-8000-000000000002",
+        "scope": "team:platform",
+        "owner": "person:omar",
+        "provenance": {
+          "kind": "user",
+          "ref": "doc/1",
+          "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "actor": "person:omar"
+        },
+        "confidence": 0.9,
+        "valid_from": "2026-10-01T00:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01920000-0000-7000-8000-000000000002"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": "fact number 2"
+      },
+      "schema_version": 1
+    },
+    {
+      "id": "01920000-0000-7000-8000-000000900003",
+      "seq": 2,
+      "ts": "2026-11-10T09:00:00Z",
+      "op": "write",
+      "item_id": "01920000-0000-7000-8000-000000000003",
+      "actor": "person:omar",
+      "scope_from": null,
+      "scope_to": "team:platform",
+      "decision": "allow",
+      "reason": "team scope requires review; stored as a candidate until promoted; provenance set by the plane: source user, actor person:omar",
+      "policy_id": "test.routed/write/team",
+      "item": {
+        "id": "01920000-0000-7000-8000-000000000003",
+        "scope": "team:platform",
+        "owner": "person:omar",
+        "provenance": {
+          "kind": "user",
+          "ref": "doc/1",
+          "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "actor": "person:omar"
+        },
+        "confidence": 0.9,
+        "valid_from": "2026-10-01T00:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01920000-0000-7000-8000-000000000003"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": "fact number 3"
+      },
+      "schema_version": 1
+    },
+    {
+      "id": "01920000-0000-7000-8000-000000900004",
+      "seq": 3,
+      "ts": "2026-11-10T09:00:00Z",
+      "op": "write",
+      "item_id": "01920000-0000-7000-8000-000000000004",
+      "actor": "person:omar",
+      "scope_from": null,
+      "scope_to": "team:platform",
+      "decision": "allow",
+      "reason": "team scope requires review; stored as a candidate until promoted; provenance set by the plane: source user, actor person:omar",
+      "policy_id": "test.routed/write/team",
+      "item": {
+        "id": "01920000-0000-7000-8000-000000000004",
+        "scope": "team:platform",
+        "owner": "person:omar",
+        "provenance": {
+          "kind": "user",
+          "ref": "doc/1",
+          "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "actor": "person:omar"
+        },
+        "confidence": 0.9,
+        "valid_from": "2026-10-01T00:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01920000-0000-7000-8000-000000000004"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": "fact number 4"
+      },
+      "schema_version": 1
+    },
+    {
+      "id": "01920000-0000-7000-8000-000000900005",
+      "seq": 4,
+      "ts": "2026-11-10T09:00:00Z",
+      "op": "write",
+      "item_id": "01920000-0000-7000-8000-000000000005",
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": "person:dana",
+      "decision": "allow",
+      "reason": "semantic item from source user passes the person write rule; provenance set by the plane: source user, actor person:dana",
+      "policy_id": "test.routed/write/person",
+      "item": {
+        "id": "01920000-0000-7000-8000-000000000005",
+        "scope": "person:dana",
+        "owner": "person:dana",
+        "provenance": {
+          "kind": "user",
+          "ref": "[erased]",
+          "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "actor": "person:dana"
+        },
+        "confidence": 0.9,
+        "valid_from": "2026-10-01T00:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01920000-0000-7000-8000-000000000005"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": "[erased]"
+      },
+      "schema_version": 1
+    },
+    {
+      "id": "01920000-0000-7000-8000-000000900006",
+      "seq": 5,
+      "ts": "2026-11-10T09:00:00Z",
+      "op": "write",
+      "item_id": "01920000-0000-7000-8000-000000000006",
+      "actor": "person:omar",
+      "scope_from": null,
+      "scope_to": "team:platform",
+      "decision": "allow",
+      "reason": "team scope requires review; stored as a candidate until promoted; provenance set by the plane: source user, actor person:omar",
+      "policy_id": "test.routed/write/team",
+      "item": {
+        "id": "01920000-0000-7000-8000-000000000006",
+        "scope": "team:platform",
+        "owner": "person:omar",
+        "provenance": {
+          "kind": "user",
+          "ref": "doc/1",
+          "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "actor": "person:omar"
+        },
+        "confidence": 0.9,
+        "valid_from": "2026-10-01T00:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01920000-0000-7000-8000-000000000006"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": "fact number 6"
+      },
+      "schema_version": 1
+    },
+    {
+      "id": "01920000-0000-7000-8000-000000900007",
+      "seq": 6,
+      "ts": "2026-11-10T09:30:00Z",
+      "op": "promote",
+      "item_id": "01920000-0000-7000-8000-000000000001",
+      "actor": "person:ada",
+      "scope_from": "team:platform",
+      "scope_to": "team:platform",
+      "decision": "allow",
+      "reason": "item 01920000-0000-7000-8000-000000000001 becomes active in team:platform: reviewed with 1 confirmation; approved by person:ada; team scope requires review, which person:ada gave",
+      "policy_id": "test.routed/promotion/review",
+      "item": {
+        "id": "01920000-0000-7000-8000-000000000001",
+        "scope": "team:platform",
+        "owner": "person:omar",
+        "provenance": {
+          "kind": "user",
+          "ref": "doc/1",
+          "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "actor": "person:omar"
+        },
+        "confidence": 0.9,
+        "valid_from": "2026-10-01T00:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 2,
+        "lineage": [],
+        "status": "active",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01920000-0000-7000-8000-000000000001"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": "fact number 1"
+      },
+      "schema_version": 1
+    },
+    {
+      "id": "01920000-0000-7000-8000-000000900008",
+      "seq": 7,
+      "ts": "2026-11-10T09:30:00Z",
+      "op": "promote",
+      "item_id": "01920000-0000-7000-8000-000000000002",
+      "actor": "person:omar",
+      "scope_from": "team:platform",
+      "scope_to": "team:platform",
+      "decision": "deny",
+      "reason": "person:omar owns item 01920000-0000-7000-8000-000000000002 and cannot approve its own item",
+      "policy_id": "engram/promote/reviewer",
+      "schema_version": 1
+    },
+    {
+      "id": "01920000-0000-7000-8000-000000900009",
+      "seq": 8,
+      "ts": "2026-11-10T09:30:00Z",
+      "op": "retire",
+      "item_id": "01920000-0000-7000-8000-000000000002",
+      "actor": "person:ada",
+      "scope_from": "team:platform",
+      "scope_to": "team:platform",
+      "decision": "allow",
+      "reason": "person:ada refused the request for item 01920000-0000-7000-8000-000000000002 at version 1 into team:platform: not ours to keep; the candidate is retired, not promoted",
+      "policy_id": "engram/approval/refused",
+      "schema_version": 1
+    },
+    {
+      "id": "01920000-0000-7000-8000-000000900010",
+      "seq": 9,
+      "ts": "2026-11-10T09:30:00Z",
+      "op": "retire",
+      "item_id": "01920000-0000-7000-8000-000000000003",
+      "actor": "person:bob",
+      "scope_from": "team:platform",
+      "scope_to": "team:platform",
+      "decision": "deny",
+      "reason": "person:bob is not an approver of requests into team:platform: the policy routes them to role:lead (the approval route for team)",
+      "policy_id": "engram/approval/route",
+      "schema_version": 1
+    },
+    {
+      "id": "01920000-0000-7000-8000-000000900011",
+      "seq": 10,
+      "ts": "2026-11-10T09:30:00Z",
+      "op": "retire",
+      "item_id": "01920000-0000-7000-8000-000000000099",
+      "actor": "person:ada",
+      "scope_from": null,
+      "scope_to": null,
+      "decision": "deny",
+      "reason": "item 01920000-0000-7000-8000-000000000099 is not one person:ada can access, so it cannot refuse it",
+      "policy_id": "engram/promote/membership",
+      "schema_version": 1
+    },
+    {
+      "id": "01920000-0000-7000-8000-000000900012",
+      "seq": 11,
+      "ts": "2026-11-10T09:30:00Z",
+      "op": "write",
+      "item_id": "01920000-0000-7000-8000-000000000003",
+      "actor": "person:omar",
+      "scope_from": null,
+      "scope_to": "team:platform",
+      "decision": "allow",
+      "reason": "team scope requires review; stored as a candidate until promoted; provenance set by the plane: source user, actor person:omar",
+      "policy_id": "test.routed/write/team",
+      "item": {
+        "id": "01920000-0000-7000-8000-000000000003",
+        "scope": "team:platform",
+        "owner": "person:omar",
+        "provenance": {
+          "kind": "user",
+          "ref": "doc/1",
+          "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "actor": "person:omar"
+        },
+        "confidence": 0.9,
+        "valid_from": "2026-10-01T00:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01920000-0000-7000-8000-000000000003"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": "fact number 3, revised"
+      },
+      "schema_version": 1
+    },
+    {
+      "id": "01920000-0000-7000-8000-000000900013",
+      "seq": 12,
+      "ts": "2026-11-10T09:30:00Z",
+      "op": "gate",
+      "item_id": "01920000-0000-7000-8000-000000000006",
+      "actor": "person:omar",
+      "scope_from": "team:platform",
+      "scope_to": "org",
+      "decision": "ask",
+      "reason": "widening team:platform to org needs a reviewer's approval; org requires review, so a reviewer (a user-sourced member of org who does not own the item) must approve; the request is routed to person:ada (the approval route for org)",
+      "policy_id": "test.routed/promotion/review",
+      "schema_version": 1
+    },
+    {
+      "id": "01920000-0000-7000-8000-000000900014",
+      "seq": 13,
+      "ts": "2026-11-10T09:30:00Z",
+      "op": "promote",
+      "item_id": "01920000-0000-7000-8000-000000000006",
+      "actor": "person:ada",
+      "scope_from": "team:platform",
+      "scope_to": "org",
+      "decision": "deny",
+      "reason": "person:ada refused the request for item 01920000-0000-7000-8000-000000000006 at version 1 into org: not for the org; the item stays as it is",
+      "policy_id": "engram/approval/refused",
+      "schema_version": 1
+    },
+    {
+      "id": "01920000-0000-7000-8000-000000900015",
+      "seq": 14,
+      "ts": "2026-11-10T09:30:00Z",
+      "op": "promote",
+      "item_id": "01920000-0000-7000-8000-000000000006",
+      "actor": "person:ada",
+      "scope_from": "team:platform",
+      "scope_to": "org",
+      "decision": "deny",
+      "reason": "the request for item 01920000-0000-7000-8000-000000000006 at version 1, opened by event 01920000-0000-7000-8000-000000900013, was refused at 2026-11-10T09:30:00Z by event 01920000-0000-7000-8000-000000900014; this version is not promoted, and a new version is a new request",
+      "policy_id": "engram/approval/refused",
+      "schema_version": 1
+    },
+    {
+      "id": "01920000-0000-7000-8000-000000900016",
+      "seq": 15,
+      "ts": "2026-11-10T09:30:00Z",
+      "op": "promote",
+      "item_id": "01920000-0000-7000-8000-000000000005",
+      "actor": "person:dana",
+      "scope_from": "person:dana",
+      "scope_to": "person:dana",
+      "decision": "deny",
+      "reason": "not promoted: the semantic candidate needs a reviewer's approval",
+      "policy_id": "engram/promote/no-evidence",
+      "schema_version": 1
+    },
+    {
+      "id": "01920000-0000-7000-8000-000000900017",
+      "seq": 16,
+      "ts": "2026-11-10T09:30:00Z",
+      "op": "promote",
+      "item_id": "01920000-0000-7000-8000-000000000005",
+      "actor": "person:hr",
+      "scope_from": "person:dana",
+      "scope_to": "person:dana",
+      "decision": "deny",
+      "reason": "person:hr is not an approver of requests into person:dana: the policy routes them to owner (the approval route for person)",
+      "policy_id": "engram/approval/route",
+      "schema_version": 1
+    },
+    {
+      "id": "01920000-0000-7000-8000-000000900018",
+      "seq": 17,
+      "ts": "2026-11-10T09:30:00Z",
+      "op": "update",
+      "item_id": "01920000-0000-7000-8000-000000000006",
+      "actor": "person:omar",
+      "scope_from": "team:platform",
+      "scope_to": "team:platform",
+      "decision": "allow",
+      "reason": "person:omar, its owner, changed the grants of 01920000-0000-7000-8000-000000000006: added grant to person:dana (class semantic, mode read, expires 2026-11-12T09:00:00Z); version 1 to 2",
+      "policy_id": "engram/grant/change",
+      "item": {
+        "id": "01920000-0000-7000-8000-000000000006",
+        "scope": "team:platform",
+        "owner": "person:omar",
+        "provenance": {
+          "kind": "user",
+          "ref": "doc/1",
+          "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "actor": "person:omar"
+        },
+        "confidence": 0.9,
+        "valid_from": "2026-10-01T00:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [
+          {
+            "to": "person:dana",
+            "class": "semantic",
+            "mode": "read",
+            "expires": "2026-11-12T09:00:00Z"
+          }
+        ],
+        "version": 2,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01920000-0000-7000-8000-000000000006"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": "fact number 6"
+      },
+      "schema_version": 1
+    },
+    {
+      "id": "01920000-0000-7000-8000-000000900019",
+      "seq": 18,
+      "ts": "2026-11-10T11:00:00Z",
+      "op": "promote",
+      "item_id": "01920000-0000-7000-8000-000000000004",
+      "actor": "person:ada",
+      "scope_from": "team:platform",
+      "scope_to": "team:platform",
+      "decision": "deny",
+      "reason": "the request for item 01920000-0000-7000-8000-000000000004 at version 1, opened by event 01920000-0000-7000-8000-000000900004, expired at 2026-11-10T10:00:00Z with no approver's decision; this version is not promoted, and a new version is a new request",
+      "policy_id": "engram/approval/expired",
+      "schema_version": 1
+    },
+    {
+      "id": "01920000-0000-7000-8000-000000900020",
+      "seq": 19,
+      "ts": "2026-11-10T11:00:00Z",
+      "op": "promote",
+      "item_id": "01920000-0000-7000-8000-000000000003",
+      "actor": "person:bob",
+      "scope_from": "team:platform",
+      "scope_to": "team:platform",
+      "decision": "deny",
+      "reason": "the request for item 01920000-0000-7000-8000-000000000003 at version 1 into team:platform, opened by event 01920000-0000-7000-8000-000000900003 at 2026-11-10T09:00:00Z, expired at 2026-11-10T10:00:00Z with no approver's decision (routed to role:lead, the approval route for team); recorded at 2026-11-10T11:00:00Z, it is denied and the item is not promoted",
+      "policy_id": "engram/approval/expired",
+      "schema_version": 1
+    },
+    {
+      "id": "01920000-0000-7000-8000-000000900021",
+      "seq": 20,
+      "ts": "2026-11-10T11:00:00Z",
+      "op": "promote",
+      "item_id": "01920000-0000-7000-8000-000000000006",
+      "actor": "person:bob",
+      "scope_from": "team:platform",
+      "scope_to": "team:platform",
+      "decision": "deny",
+      "reason": "the request for item 01920000-0000-7000-8000-000000000006 at version 2 into team:platform, opened by event 01920000-0000-7000-8000-000000900018 at 2026-11-10T09:30:00Z, expired at 2026-11-10T10:30:00Z with no approver's decision (routed to role:lead, the approval route for team); recorded at 2026-11-10T11:00:00Z, it is denied and the item is not promoted",
+      "policy_id": "engram/approval/expired",
+      "schema_version": 1
+    },
+    {
+      "id": "01920000-0000-7000-8000-000000900022",
+      "seq": 21,
+      "ts": "2026-11-10T11:00:00Z",
+      "op": "promote",
+      "item_id": null,
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": "role:lead",
+      "decision": "deny",
+      "reason": "person:dana is not a member of role:lead; only a member may sweep its approval requests",
+      "policy_id": "engram/approval/membership",
+      "schema_version": 1
+    },
+    {
+      "id": "01920000-0000-7000-8000-000000900023",
+      "seq": 22,
+      "ts": "2026-11-10T11:00:00Z",
+      "op": "write",
+      "item_id": "01920000-0000-7000-8000-000000000007",
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": "person:dana",
+      "decision": "allow",
+      "reason": "semantic item from source user passes the person write rule; provenance set by the plane: source user, actor person:dana",
+      "policy_id": "test.routed/write/person",
+      "item": {
+        "id": "01920000-0000-7000-8000-000000000007",
+        "scope": "person:dana",
+        "owner": "person:dana",
+        "provenance": {
+          "kind": "user",
+          "ref": "[erased]",
+          "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "actor": "person:dana"
+        },
+        "confidence": 0.9,
+        "valid_from": "2026-10-01T00:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01920000-0000-7000-8000-000000000007"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": "[erased]"
+      },
+      "schema_version": 1
+    },
+    {
+      "id": "01920000-0000-7000-8000-000000900024",
+      "seq": 23,
+      "ts": "2026-11-12T09:00:00Z",
+      "op": "promote",
+      "item_id": "01920000-0000-7000-8000-000000000005",
+      "actor": "person:dana",
+      "scope_from": "person:dana",
+      "scope_to": "person:dana",
+      "decision": "deny",
+      "reason": "the request for item 01920000-0000-7000-8000-000000000005 at version 1 into person:dana, opened by event 01920000-0000-7000-8000-000000900005 at 2026-11-10T09:00:00Z, expired at 2026-11-11T09:00:00Z with no approver's decision (routed to owner, the approval route for person); recorded at 2026-11-12T09:00:00Z, it is denied and the item is not promoted",
+      "policy_id": "engram/approval/expired",
+      "schema_version": 1
+    },
+    {
+      "id": "01920000-0000-7000-8000-000000900025",
+      "seq": 24,
+      "ts": "2026-11-12T09:00:00Z",
+      "op": "promote",
+      "item_id": "01920000-0000-7000-8000-000000000007",
+      "actor": "person:dana",
+      "scope_from": "person:dana",
+      "scope_to": "person:dana",
+      "decision": "deny",
+      "reason": "the request for item 01920000-0000-7000-8000-000000000007 at version 1 into person:dana, opened by event 01920000-0000-7000-8000-000000900023 at 2026-11-10T11:00:00Z, expired at 2026-11-11T11:00:00Z with no approver's decision (routed to owner, the approval route for person); recorded at 2026-11-12T09:00:00Z, it is denied and the item is not promoted",
+      "policy_id": "engram/approval/expired",
+      "schema_version": 1
+    },
+    {
+      "id": "01920000-0000-7000-8000-000000900026",
+      "seq": 25,
+      "ts": "2026-11-12T09:00:00Z",
+      "op": "retire",
+      "item_id": null,
+      "actor": "person:dana",
+      "scope_from": "person:dana",
+      "scope_to": null,
+      "decision": "allow",
+      "reason": "offboarding of person:dana begun: 2 items to erase; until it completes, nothing in person:dana may change",
+      "policy_id": "engram/offboard/begin",
+      "schema_version": 1
+    },
+    {
+      "id": "01920000-0000-7000-8000-000000900027",
+      "seq": 26,
+      "ts": "2026-11-12T09:00:00Z",
+      "op": "retire",
+      "item_id": "01920000-0000-7000-8000-000000000005",
+      "actor": "person:dana",
+      "scope_from": "person:dana",
+      "scope_to": null,
+      "decision": "allow",
+      "reason": "erased with person:dana at offboarding: deleted from the store; removed from the projection and redacted in the log's copies",
+      "policy_id": "engram/offboard/erase",
+      "schema_version": 1
+    },
+    {
+      "id": "01920000-0000-7000-8000-000000900028",
+      "seq": 27,
+      "ts": "2026-11-12T09:00:00Z",
+      "op": "retire",
+      "item_id": "01920000-0000-7000-8000-000000000007",
+      "actor": "person:dana",
+      "scope_from": "person:dana",
+      "scope_to": null,
+      "decision": "allow",
+      "reason": "erased with person:dana at offboarding: deleted from the store; removed from the projection and redacted in the log's copies",
+      "policy_id": "engram/offboard/erase",
+      "schema_version": 1
+    },
+    {
+      "id": "01920000-0000-7000-8000-000000900029",
+      "seq": 28,
+      "ts": "2026-11-12T09:00:00Z",
+      "op": "retire",
+      "item_id": null,
+      "actor": "person:dana",
+      "scope_from": "person:dana",
+      "scope_to": null,
+      "decision": "allow",
+      "reason": "offboarded person:dana: 2 items erased, 0 handed over in 0 role scopes; closes the erasure begun at event 01920000-0000-7000-8000-000000900026",
+      "policy_id": "engram/offboard/report",
+      "schema_version": 1
+    }
+  ]
+}

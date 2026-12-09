@@ -1,0 +1,93 @@
+{
+  "_comment": "Card TW25: the scripted extraction model of research/configs/tw-extract-fixture.json, one reply for every seed. Each candidate exercises one of core's rules (landExtracted): 0 a keyed verbatim preference (import, TW7's update proposal); 1 a quote altered by one character (refused); 2 and 8 paraphrases (model); 3 an answer to a proposal (assent, model); 4 a quote of another person's record (refused); 5 a bare acknowledgement (refused); 6 a verbatim commitment (import); 7 its repeat (strict duplicate); 9 a near duplicate of 8; 10 a message index that does not exist (refused). Every record is invented (AGENTS.md rule 12).",
+  "replies": [
+    {
+      "reply": {
+        "memory": [
+          {
+            "id": "0",
+            "type": "preference",
+            "text": "Keep my weekly status notes under two hundred words.",
+            "verbatim": true,
+            "spans": [{ "idx": 0, "start": 0, "end": 52 }],
+            "key": "documents",
+            "linked_memory_ids": ["01920000-0000-7000-8000-000000000001"]
+          },
+          {
+            "id": "1",
+            "type": "preference",
+            "text": "Put blockers first in every status note!",
+            "verbatim": true,
+            "spans": [{ "idx": 2, "start": 0, "end": 40 }]
+          },
+          {
+            "id": "2",
+            "type": "style_sample",
+            "text": "person:fixture signs status notes with initials only.",
+            "verbatim": false,
+            "spans": [{ "idx": 3, "start": 0, "end": 37 }]
+          },
+          {
+            "id": "3",
+            "type": "fact",
+            "text": "person:fixture sends drafts to Dana before the team channel.",
+            "verbatim": false,
+            "spans": [
+              { "idx": 5, "start": 0, "end": 58 },
+              { "idx": 6, "start": 0, "end": 11 }
+            ]
+          },
+          {
+            "id": "4",
+            "type": "preference",
+            "text": "I prefer the notes as a table.",
+            "verbatim": true,
+            "spans": [{ "idx": 7, "start": 0, "end": 30 }]
+          },
+          {
+            "id": "5",
+            "type": "fact",
+            "text": "person:fixture is satisfied with the status notes.",
+            "verbatim": false,
+            "spans": [{ "idx": 4, "start": 0, "end": 2 }]
+          },
+          {
+            "id": "6",
+            "type": "commitment",
+            "text": "I will send the migration plan to the team by 2026-10-09.",
+            "verbatim": true,
+            "spans": [{ "idx": 8, "start": 0, "end": 57 }]
+          },
+          {
+            "id": "7",
+            "type": "commitment",
+            "text": "I will send the migration plan to the team by 2026-10-09.",
+            "verbatim": true,
+            "spans": [{ "idx": 8, "start": 0, "end": 57 }]
+          },
+          {
+            "id": "8",
+            "type": "preference",
+            "text": "person:fixture reviews pull requests in the mornings, before standup.",
+            "verbatim": false,
+            "spans": [{ "idx": 9, "start": 0, "end": 55 }]
+          },
+          {
+            "id": "9",
+            "type": "preference",
+            "text": "person:fixture reviews pull requests in the mornings before standup.",
+            "verbatim": false,
+            "spans": [{ "idx": 9, "start": 0, "end": 55 }]
+          },
+          {
+            "id": "10",
+            "type": "fact",
+            "text": "person:fixture owns the release checklist.",
+            "verbatim": false,
+            "spans": [{ "idx": 12, "start": 0, "end": 10 }]
+          }
+        ]
+      }
+    }
+  ]
+}

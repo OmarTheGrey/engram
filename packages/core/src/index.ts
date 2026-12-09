@@ -48,6 +48,28 @@ export * from "./log/sqlite-bytes.ts";
 export * from "./log/verify.ts";
 export * from "./model.ts";
 export * from "./no-bypass.ts";
+// Card TW24: batch review of an ingest, a filter, a plan and two acts over the approval queue.
+export {
+  APPROVAL_CLOSED_ID,
+  acceptBatch,
+  BATCH_DELEGATED_ID,
+  BATCH_MAX,
+  BatchAct,
+  BatchActEntry,
+  type BatchActOptions,
+  BatchDone,
+  BatchFilter,
+  BatchPlan,
+  BatchPlanEntry,
+  BatchReject,
+  batchOf,
+  batchQueue,
+  HoldKind,
+  PlannedRequest,
+  planBatch,
+  rejectBatch,
+} from "./plane/approvals.ts";
+export * from "./plane/ask.ts";
 export {
   type AttestationQuery,
   type AttestationStatus,
@@ -56,8 +78,12 @@ export {
   type EventAttestation,
   eventAttestations,
   type SourceBasis,
+  type Verification,
+  verificationOf,
 } from "./plane/attestations.ts";
 export * from "./plane/confirm.ts";
+// Card TW14: the owner's record of what was told to whom.
+export * from "./plane/disclosures.ts";
 export { classText, type ExportResult, exportReason, isExportEvent } from "./plane/export.ts";
 export * from "./plane/findings.ts";
 export * from "./plane/knowledge.ts";
@@ -112,6 +138,18 @@ export * from "./policy/grants.ts";
 export * from "./policy/load.ts";
 export * from "./policy/promotion.ts";
 export * from "./policy/retention.ts";
+// Card TW22: the content guards' scan, its table and its types, unchanged,
+// so @engram/ingest's redactor reuses the guard table rather than copy it
+// (its review fix pass: the table, so the redactor can run the email rule
+// without the git trailer's exemption).
+export {
+  type Finding,
+  GUARD_RULES,
+  type GuardName,
+  type GuardRule,
+  scan,
+  type Tier,
+} from "./policy/secrets.ts";
 export * from "./policy/withhold.ts";
 export * from "./portable.ts";
 export * from "./receipt.ts";
@@ -127,4 +165,5 @@ export * from "./twin/grant-facet.ts";
 export * from "./twin/interview.ts";
 export * from "./twin/profile.ts";
 export * from "./twin/slots.ts";
+export * from "./twin/temporal.ts";
 export * from "./visible.ts";

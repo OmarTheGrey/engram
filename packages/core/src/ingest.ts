@@ -32,8 +32,12 @@
 // span an injected model selects.
 import { createHash } from "node:crypto";
 import { basename, dirname, join } from "node:path";
-import { contentHash } from "./content-hash.ts";
+import { contentHash, strictContentHash } from "./content-hash.ts";
+import { DEFAULT_NEAR_DUPLICATE_THRESHOLD, findNearDuplicates } from "./lint/near-duplicate.ts";
+import { leastTrusted } from "./policy/promotion.ts";
 import { GuardFailure, SCAN_LIMIT, scan } from "./policy/secrets.ts";
+import type { MemoryItem } from "./schema.ts";
+import { checkProfileFact, type Facet, type ProfileFact } from "./twin/facets.ts";
 
 /** Who a reader says wrote a record. */
 export const AUTHOR_ROLES = ["person", "agent", "tool", "system"] as const;
@@ -86,6 +90,23 @@ export function authorship(author: RecordAuthor, identity: OwnerIdentity): Autho
 /** Whether a record with `author` may be staged as the owner's own words. */
 export const isOwnRecord = (author: RecordAuthor, identity: OwnerIdentity): boolean =>
   authorship(author, identity) === "own";
+
+/**
+ * The kind a record is staged as (card TW23), or undefined when it is not
+ * staged: the owner's own typed words are `import`; another named person's
+ * typed words are `external`, and only when the stage asks for others'
+ * (`others`); nothing else is ever staged.
+ */
+export function ingestKind(
+  author: RecordAuthor,
+  identity: OwnerIdentity,
+  others?: "external",
+): "import" | "external" | undefined {
+  const whose = authorship(author, identity);
+  if (whose === "own") return "import";
+  if (whose === "other-person" && author.typed && others === "external") return "external";
+  return undefined;
+}
 
 /** A half-open range of UTF-16 code units in a record's text. */
 export interface Span {
@@ -280,6 +301,121 @@ export function screenStaged(text: string): Screened {
   }
 }
 
+// The commit statistic (card TW23, ADR 0063 decision 4, the `tool` row): a
+// deterministic count over the person's own commits, stated as one sentence,
+// so the `tool` row's content is reproducible from the records and decided
+// here. A commit counts once for each folder it touches: a changed file's
+// folder, cut to its first EXPERTISE_PATH_DEPTH segments (the repository's
+// root for a file at the top); its period is the calendar year of its author
+// date, in UTC. A count under EXPERTISE_MIN_COMMITS states nothing: one or
+// two commits in a folder are not evidence of expertise. The wording and the
+// periods are the decision entry of 2026-12-07 (card TW23).
+
+/** How many leading segments of a changed file's folder name the counted path. */
+export const EXPERTISE_PATH_DEPTH = 4;
+/** The fewest commits in one path and period that are stated. */
+export const EXPERTISE_MIN_COMMITS = 3;
+
+/** One of the person's commits, as the statistic reads it: no message, no content. */
+export interface CommitTouch {
+  /** The commit's id. */
+  hash: string;
+  /** Its author date, ISO 8601. */
+  ts: string;
+  /** The paths it changed, relative to the repository's root, with `/` between segments. */
+  files: readonly string[];
+}
+
+/** The person's commits touching one path in one period. */
+export interface PathPeriodCount {
+  /** A folder relative to the repository's root, or `.` for the root. */
+  path: string;
+  /** A calendar year, UTC. */
+  period: string;
+  commits: number;
+}
+
+/** The counted path of a changed file: its folder, cut to EXPERTISE_PATH_DEPTH segments. */
+export function commitPath(file: string): string {
+  const parts = file
+    .replaceAll("\\", "/")
+    .split("/")
+    .filter((s) => s !== "" && s !== ".");
+  const folder = parts.slice(0, -1).slice(0, EXPERTISE_PATH_DEPTH);
+  return folder.length === 0 ? "." : folder.join("/");
+}
+
+/** The period of an author date: its calendar year in UTC; refused when it is not a time. */
+export function commitPeriod(ts: string): string {
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) throw new Error(`a commit's date ${ts} is not a time`);
+  return String(d.getUTCFullYear());
+}
+
+/**
+ * The counts of `commits` per path and period, each commit once per path,
+ * at least EXPERTISE_MIN_COMMITS each, ordered by period, then path. The
+ * same commits give the same counts, whatever their order.
+ */
+export function commitCounts(commits: readonly CommitTouch[]): PathPeriodCount[] {
+  const seen = new Map<string, Set<string>>();
+  for (const c of commits) {
+    const period = commitPeriod(c.ts);
+    for (const path of new Set(c.files.map(commitPath))) {
+      const key = `${period}\u0000${path}`;
+      const hashes = seen.get(key) ?? new Set<string>();
+      hashes.add(c.hash);
+      seen.set(key, hashes);
+    }
+  }
+  return [...seen.entries()]
+    .map(([key, hashes]) => {
+      const [period, path] = key.split("\u0000") as [string, string];
+      return { path, period, commits: hashes.size };
+    })
+    .filter((c) => c.commits >= EXPERTISE_MIN_COMMITS)
+    .sort((a, b) =>
+      a.period !== b.period ? (a.period < b.period ? -1 : 1) : a.path < b.path ? -1 : 1,
+    );
+}
+
+/**
+ * A trailer line as git reads one (`git interpret-trailers`): a token of
+ * letters, digits and hyphens, optional spaces or tabs, then the `:` separator.
+ */
+const TRAILER = /^[A-Za-z0-9-]+[ \t]*:/;
+
+/**
+ * A commit message without its trailers (the review fix pass of card TW23,
+ * finding 1): when the last paragraph, not the subject, is made only of
+ * trailer lines (each `Token: value`, a value folded onto lines that start
+ * with a space or tab), it is dropped, since its lines name third parties
+ * (Co-authored-by, Reviewed-by, Signed-off-by) with their addresses, which
+ * core's secret screen lets through on purpose (E2.9-8). A last paragraph
+ * holding any other line is the person's prose and kept, as git keeps it.
+ * The result is trimmed; a message with no trailer block is returned trimmed
+ * and otherwise as given.
+ */
+export function commitMessageBody(message: string): string {
+  const text = message.trim();
+  const lines = text.split(/\r?\n/);
+  let start = lines.length;
+  while (start > 0 && (lines[start - 1] as string).trim() !== "") start--;
+  // A single paragraph is the subject: never a trailer block.
+  if (start === 0) return text;
+  const block = lines.slice(start);
+  const trailers =
+    TRAILER.test(block[0] as string) && block.every((l) => TRAILER.test(l) || /^[ \t]/.test(l));
+  return trailers ? lines.slice(0, start).join("\n").trim() : text;
+}
+
+/** The sentence a count is staged as: its numbers and nothing else, the repository by its folder's name. */
+export function commitStatement(count: PathPeriodCount, repository: string): string {
+  const where = count.path === "." ? "the repository's root" : count.path;
+  const commits = count.commits === 1 ? "1 commit" : `${count.commits} commits`;
+  return `Authored ${commits} touching ${where} in ${count.period}, in the git history of ${repository}.`;
+}
+
 /**
  * The folder name that ties a source cache to one event log (card TW21's
  * review, finding 2): a hash of the log's own random id, the one its chain's
@@ -291,3 +427,255 @@ export const ingestLogKey = (logId: string): string => {
   if (logId === "") throw new Error("a cache is tied to a log by the log's id");
   return createHash("sha256").update(`engram.ingest.v1:${logId}`).digest("hex").slice(0, 24);
 };
+
+// ---------------------------------------------------------------- extraction
+//
+// Card TW25 (ADR 0063, decisions 4 and 5): what lands of a candidate an
+// injected model extracted from a batch of staged records. The runner calls
+// the model (rule 4 keeps it out of core); core decides each candidate here,
+// pure. Every span must name a record of the batch, by its index, and lie in
+// it (Honcho's source indices, packages/twin-agpl). A candidate must rest on
+// at least one record the person wrote, and not on bare acknowledgements
+// alone; another party's record may only give context, as the proposal a
+// person's "yes" accepts (Honcho's assent rule). A verbatim candidate is one
+// span of the person's own record whose text is the candidate's, checked by
+// checkSpan, and lands as `import`, its reference naming the span and the
+// selecting model (the decision entry of 2026-12-07); a quote the model
+// changed lands as nothing. A paraphrase lands as `model`, a guess that stays
+// a private candidate until the person confirms it (decision 5).
+
+/** The candidate types an extraction proposes. */
+export const EXTRACT_TYPES = [
+  "fact",
+  "preference",
+  "expertise",
+  "commitment",
+  "style_sample",
+] as const;
+export type ExtractType = (typeof EXTRACT_TYPES)[number];
+
+/** The facet a keyed candidate of a type is filed under; a type with none takes no key. */
+export const EXTRACT_FACET: Readonly<Partial<Record<ExtractType, Facet>>> = {
+  preference: "preferences",
+  expertise: "expertise",
+  commitment: "decisions",
+  style_sample: "tone",
+};
+
+/** A staged record as extraction reads it: its text and hash, author, time and where it came from. */
+export interface ExtractRecord extends SpanSource {
+  author: RecordAuthor;
+  /** When it was written, when the source says. */
+  ts: string | null;
+  /** Its place, as a staged row's reference names it (`ingestRef`). */
+  ref: IngestRef;
+}
+
+/** A span a candidate rests on: a record of the batch by its index, and a range of its text. */
+export interface ExtractSpan {
+  idx: number;
+  start: number;
+  end: number;
+}
+
+/** A candidate as the model proposes it. */
+export interface ExtractCandidate {
+  type: ExtractType;
+  text: string;
+  /** The text is a quote of its one span, not a paraphrase. */
+  verbatim: boolean;
+  spans: readonly ExtractSpan[];
+  /** A profile key (card TW7), for a type with a facet. */
+  key?: string;
+}
+
+/** What lands of a candidate: an import of the person's words, a model guess, or nothing, and why. */
+export type ExtractLanding =
+  | {
+      land: "import" | "model";
+      content: string | ProfileFact;
+      /** The provenance reference: the record's, with the span or the indices and the model. */
+      ref: string;
+      /** When the person wrote the record it rests on, when known. */
+      stated_at: string | null;
+    }
+  | { land: "refused"; reason: string };
+
+const ACKNOWLEDGEMENTS: ReadonlySet<string> = new Set([
+  "ok",
+  "okay",
+  "k",
+  "kk",
+  "ok thanks",
+  "ok thank you",
+  "okay thanks",
+  "thanks",
+  "thank you",
+  "thanks a lot",
+  "thx",
+  "ty",
+  "cool",
+  "nice",
+  "great",
+  "got it",
+  "noted",
+  "understood",
+  "alright",
+  "all right",
+  "👍",
+]);
+
+/**
+ * Whether a record says nothing but that its writer saw the last turn ("ok",
+ * "thanks"): case, punctuation and spacing aside. Honcho counts an answer to
+ * a proposal ("yes", "the first one") as assent, and a bare acknowledgement
+ * as none.
+ */
+export function isBareAcknowledgement(text: string): boolean {
+  const words = text
+    .toLowerCase()
+    .replace(/[\p{P}]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return ACKNOWLEDGEMENTS.has(words);
+}
+
+const refused = (reason: string): ExtractLanding => ({ land: "refused", reason });
+
+/**
+ * The latest of some ISO 8601 times, compared as instants (a string sort
+ * puts `…00.500Z` before `…00Z`: card TW25's review, finding 4); null when
+ * none is known. A time that does not parse is passed over.
+ */
+export function latestTime(times: readonly (string | null)[]): string | null {
+  let best: string | null = null;
+  let at = Number.NEGATIVE_INFINITY;
+  for (const t of times) {
+    if (t === null) continue;
+    const ms = Date.parse(t);
+    if (Number.isNaN(ms) || ms <= at) continue;
+    best = t;
+    at = ms;
+  }
+  return best;
+}
+
+/**
+ * What lands of `candidate` (see the section's comment), from `records`, the
+ * batch it was extracted from, as `identity`'s, the model `model` having
+ * selected it. Pure.
+ */
+export function landExtracted(
+  candidate: ExtractCandidate,
+  records: readonly ExtractRecord[],
+  identity: OwnerIdentity,
+  model: string,
+): ExtractLanding {
+  if (candidate.spans.length === 0) return refused("it lists no message it rests on");
+  for (const s of candidate.spans) {
+    const record = Number.isInteger(s.idx) ? records[s.idx] : undefined;
+    if (record === undefined)
+      return refused(
+        `it lists message index ${s.idx}, which does not exist (the batch has ${records.length})`,
+      );
+    const inside = checkSpan(record.text.slice(s.start, s.end), record, s);
+    if (!inside.ok) return refused(`message ${s.idx}: ${inside.reason}`);
+  }
+  const own = candidate.spans.filter((s) =>
+    isOwnRecord((records[s.idx] as ExtractRecord).author, identity),
+  );
+  if (own.length === 0)
+    return refused(
+      "it rests on no record the person wrote: another party's words are context, never the person's facts",
+    );
+  if (own.every((s) => isBareAcknowledgement((records[s.idx] as ExtractRecord).text)))
+    return refused("it rests only on a bare acknowledgement, which states nothing");
+  const facet = EXTRACT_FACET[candidate.type];
+  if (candidate.key !== undefined && facet === undefined)
+    return refused(`a ${candidate.type} takes no profile key`);
+  const content: string | ProfileFact =
+    candidate.key === undefined
+      ? candidate.text
+      : { facet: facet as Facet, key: candidate.key, value: candidate.text };
+  if (typeof content !== "string") {
+    const fact = checkProfileFact(content);
+    if (!fact.ok) return refused(`its profile fact is not valid: ${fact.problem}`);
+  }
+  const first = records[(own[0] as ExtractSpan).idx] as ExtractRecord;
+  if (candidate.verbatim) {
+    const s = candidate.spans[0] as ExtractSpan;
+    if (candidate.spans.length !== 1 || own.length !== 1)
+      return refused("a verbatim quote is one span of one record the person wrote");
+    const check = checkSpan(candidate.text, first, s);
+    if (!check.ok) return refused(`the span check refused the quote: ${check.reason}`);
+    return {
+      land: "import",
+      content,
+      ref: ingestRef({
+        ...first.ref,
+        locator: `${first.ref.locator}#span=${s.start}-${s.end}#model=${model}`,
+      }),
+      stated_at: first.ts,
+    };
+  }
+  const indices = [...new Set(candidate.spans.map((s) => s.idx))].sort((a, b) => a - b);
+  const last = latestTime(own.map((s) => (records[s.idx] as ExtractRecord).ts));
+  return {
+    land: "model",
+    content,
+    ref: ingestRef({
+      ...first.ref,
+      locator: `${first.ref.locator}#paraphrase=${indices.join(",")}#model=${model}`,
+    }),
+    stated_at: last ?? null,
+  };
+}
+
+/**
+ * The candidates of one extraction that repeat something, by id: the same
+ * content under the strict content hash (whitespace aside), or a near
+ * duplicate by the near-duplicate lint's rule (lint/near-duplicate.ts, its
+ * default threshold), each naming the item it repeats. What is kept comes
+ * first: every item of `existing` (the person's memories already in the log,
+ * never named a repeat), then the candidates, the more trusted kind before
+ * the less (the person's `import` before a `model` guess, card TW25's review,
+ * finding 1), and among one kind in the order given.
+ */
+export function extractDuplicates(
+  candidates: readonly MemoryItem[],
+  existing: readonly MemoryItem[] = [],
+  threshold: number = DEFAULT_NEAR_DUPLICATE_THRESHOLD,
+): Map<string, { of: string; by: "strict" | "near" }> {
+  const kindOrder = (a: MemoryItem, b: MemoryItem) => {
+    const x = a.provenance.kind;
+    const y = b.provenance.kind;
+    if (x === y) return 0;
+    return leastTrusted([x, y]) === y ? -1 : 1;
+  };
+  const ranked = [...existing, ...[...candidates].sort(kindOrder)];
+  const isExisting = new Set(existing.map((i) => i.id));
+  const out = new Map<string, { of: string; by: "strict" | "near" }>();
+  const first = new Map<string, string>();
+  const kept: MemoryItem[] = [];
+  for (const item of ranked) {
+    const hash = `${item.class}:${strictContentHash(item.content)}`;
+    const of = first.get(hash);
+    if (of !== undefined && !isExisting.has(item.id)) out.set(item.id, { of, by: "strict" });
+    else {
+      if (of === undefined) first.set(hash, item.id);
+      kept.push(item);
+    }
+  }
+  // The lint names the earlier item by id, so each item takes a stand-in id
+  // that sorts in the order above, and the match is mapped back.
+  const width = String(kept.length).length;
+  const standIn = kept.map((item, i) => ({ ...item, id: `r${String(i).padStart(width, "0")}` }));
+  const back = new Map(standIn.map((s, i) => [s.id, kept[i] as MemoryItem]));
+  for (const m of findNearDuplicates(standIn, threshold, (i) => strictContentHash(i.content))
+    .matches) {
+    const item = back.get(m.item.id) as MemoryItem;
+    if (isExisting.has(item.id)) continue;
+    out.set(item.id, { of: (back.get(m.of.id) as MemoryItem).id, by: "near" });
+  }
+  return out;
+}

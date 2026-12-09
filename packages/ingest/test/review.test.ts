@@ -158,7 +158,7 @@ describe("the walk", () => {
     writeFileSync(join(inside, "s-1.jsonl"), text);
     writeFileSync(join(project, "s-1.jsonl"), text.replace("A prompt", "Another prompt"));
     const harness = { home, env: {} };
-    const read = readSources([inside, join(project, "s-1.jsonl")], project, { harness });
+    const read = await readSources([inside, join(project, "s-1.jsonl")], project, { harness });
     expect(read.results.map((r) => [r.outside, r.source?.size])).toEqual([
       [false, Buffer.byteLength(text)],
       [true, Buffer.byteLength(text) + 6],
@@ -217,7 +217,7 @@ describe("the walk", () => {
     const deepest = zipOf("conversations.json", Buffer.from("[]"));
     const deep = zipOf("conversations-001.zip", deepest);
     writeFileSync(join(d, "p", "export.zip"), zipOf("conversations-000.zip", deep));
-    const read = readSources(["p"], d);
+    const read = await readSources(["p"], d);
     expect(read.skipped.map((s) => s.reason)).toEqual([
       "a dot folder, which a walk does not enter",
       "a ZIP three levels deep, which is not opened; unpack it and name its conversations files",

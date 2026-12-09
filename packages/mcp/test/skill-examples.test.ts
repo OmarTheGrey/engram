@@ -28,7 +28,8 @@ describe("the skill's examples", () => {
     expect(all.some((c) => c.args.includes('"confirm"'))).toBe(true);
   });
 
-  for (const loop of loops)
+  // A loop of the CLI's tools runs in packages/cli/test/mcp-cli-tools.test.ts (card TW22).
+  for (const loop of loops.filter((l) => l.cli === undefined))
     it(`runs ${loop.file}, ${loop.name}`, async () => {
       const policy = { ...loadPreset("medium"), ...loop.policy } as unknown as Policy;
       const ws = await agentWorkspace(policy);

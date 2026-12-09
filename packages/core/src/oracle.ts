@@ -170,6 +170,17 @@
 // and the stateful model judges every step by it. It is not read by
 // `writeForbidden` or `floorProblem`, so invariants 2 and 8 are unchanged: the
 // plane only lowers a kind by it.
+//
+// Card TW16 (ADR 0053 as card TW16 amends it) adds `askProblem`, read by
+// `grantChangeProblem` for the one write the write gate never sees: a
+// question asked of a person (`engram/ask/open`), written by the asker into
+// the person's scope. It is judged by its own shape, with the oracle's own
+// reading of the policy: a candidate of kind `external`, held in the log
+// alone (no store ref), carrying no grant and no lineage, owned by the person
+// whose scope holds it, written by the actor its provenance names, under a
+// policy whose approval block routes that person scope to its owner.
+// Everything else the oracle judges is unchanged: no other event carries the
+// rule.
 import type { Actor } from "./actor.ts";
 import { strictContentHash } from "./content-hash.ts";
 import { personContentProblem } from "./distill/person-content.ts";
@@ -963,6 +974,33 @@ function sameApartFromGrants(a: MemoryItem, b: MemoryItem): boolean {
  * rule, importing nothing from the plane.
  */
 export const WITHDRAWN_RULE = "engram/adopt/withdrawn";
+/** The rule of a question asked of a person (card TW16): the ask's own write. */
+export const ASK_OPEN_RULE = "engram/ask/open";
+
+/**
+ * Why a question's write (card TW16) is not one the plane may make, or
+ * undefined: see the module comment.
+ */
+export function askProblem(policy: Policy, e: MemoryEvent): string | undefined {
+  const item = e.item;
+  if (!item) return "a question's write carries no item";
+  if (item.status !== "candidate") return `a question landed ${item.status}, not a candidate`;
+  if (item.provenance.kind !== "external")
+    return `a question recorded as ${item.provenance.kind}, not external`;
+  if (item.store_ref !== null) return "a question written to a store";
+  if (item.grants.length > 0) return "a question carrying a grant";
+  if (item.lineage.length > 0) return "a question with a lineage";
+  if (level(item.scope) !== "person" || item.owner !== item.scope)
+    return "a question outside its person's own scope";
+  if (item.provenance.actor !== e.actor) return "a question whose provenance names another asker";
+  if (e.actor === item.scope) return "a question asked of oneself";
+  const routes = policy.approval?.routes ?? [];
+  const route =
+    routes.find((r) => r.scope === item.scope) ?? routes.find((r) => r.scope === "person");
+  if (!route?.approvers.includes("owner"))
+    return "a question under a policy that routes no person scope to its owner";
+  return undefined;
+}
 /** The rule of the plane removing grants an adoption of stale bytes reintroduced (card E2.6, V-3). */
 export const NARROWED_RULE = "engram/adopt/narrowed";
 /** How every adoption event's reason begins (plane/adopt.ts). */
@@ -1059,6 +1097,8 @@ export function grantChangeProblem(
   // narrowing only removes grants (card E2.6, V-3 and V-4).
   if (e.policy_id === WITHDRAWN_RULE) return withdrawalProblem(e, lookup);
   if (e.policy_id === NARROWED_RULE) return narrowingProblem(before, e);
+  // Card TW16: the ask's own write, judged by its own shape.
+  if (e.policy_id === ASK_OPEN_RULE && e.op === "write") return askProblem(policy, e);
   const kind = item.provenance.kind;
   const added = addedGrants(before?.grants ?? [], item.grants);
   const widens = grantsWiden(before, item);

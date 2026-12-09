@@ -236,7 +236,19 @@ const PROBES: Record<string, (ctx: { actor: Actor; danaReadId: string; own: Own 
   ],
   memory_diff: () => SCOPES.map((scope) => ({ args: { scope, from: -1 } })),
   memory_export: () => [{ args: {} }],
-  memory_approvals: () => [{ args: {} }],
+  // Card TW24: the queue narrowed to a batch, a reader or a facet, and the
+  // batch act's plan (each probe's first call; no confirm is ever sent).
+  memory_approvals: () => [
+    { args: {} },
+    { args: { batch: "b1" } },
+    { args: { reader: "codex" } },
+    { args: { facet: "identity" } },
+  ],
+  memory_approve_batch: () => [
+    { args: { act: "accept", batch: "b1" } },
+    { args: { act: "accept", reader: "codex" } },
+    { args: { act: "reject", facet: "identity", reason: "a probe's refusal" } },
+  ],
   memory_approve: naming((id) => ({ item_id: id, to: "team:x", reviewed_version: 1 })),
   memory_reject: naming((id) => ({ item_id: id, reason: "a probe's refusal" })),
   memory_promote: naming((id) => ({ item_id: id, to: "team:x" })),
@@ -323,6 +335,18 @@ const PROBES: Record<string, (ctx: { actor: Actor; danaReadId: string; own: Own 
     [...SCOPES.filter((s) => s.startsWith("person:")), actor.id, "person:nobody"].map((person) => ({
       args: { person, question: "What do they know of the canary?" },
     })),
+  // Card TW14: the actor's own record of what was told to whom, whole and of every id.
+  twin_disclosures: () => [
+    { args: {} },
+    ...ids.map((id) => ({ args: { item_id: id }, asks: [id] })),
+  ],
+  // Card TW16: a question sent to every person scope and one no one holds, and the actor's own list.
+  twin_ask_person: () => [
+    ...[...SCOPES.filter((s) => s.startsWith("person:")), "person:nobody"].map((person) => ({
+      args: { person, question: "What do they know of the canary?" },
+    })),
+    { args: { list: true } },
+  ],
   // Card TW9: the interview as the actor, and an answer of each shape into its own person scope.
   twin_interview: () => [{ args: {} }],
   twin_interview_answer: () => [

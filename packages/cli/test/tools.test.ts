@@ -193,8 +193,11 @@ describe("the arguments", () => {
       expect(t.annotations.openWorldHint).toBe(false);
       expect(t.description.length).toBeGreaterThan(60);
       expect(t.description).not.toMatch(/[–—]/);
-      // An irreversible act has a plan for its confirm token, and is marked destructive.
-      if (t.plan !== undefined) expect(t.annotations.destructiveHint).toBe(true);
+      // An irreversible act has a plan for its confirm token, and is marked
+      // destructive; memory_ingest's plan (card TW22's review fix pass) is the
+      // person's consent to record others' words, a stage that is no erasure.
+      if (t.plan !== undefined && t.name !== "memory_ingest")
+        expect(t.annotations.destructiveHint).toBe(true);
     }
     expect(
       CLI_TOOLS.filter((t) => t.plan !== undefined)
@@ -205,6 +208,7 @@ describe("the arguments", () => {
       "engram_key_revoke",
       "engram_operator_key_rotate",
       "memory_erase",
+      "memory_ingest",
     ]);
   });
 });

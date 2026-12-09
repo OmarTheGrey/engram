@@ -54,9 +54,28 @@
 // What is not recorded (card TW40): at `#/consent` (Consent.tsx), the opt-outs
 // of the viewer's own person scope, declared or the policy's, each declared one
 // withdrawn and a new one declared through the plane.
+//
+// The twin profile screen (card TW10): at `#/twin` the viewer's own twin and
+// at `#/twin/<person>` a person's (TwinProfile.tsx), by facet, confirmed apart
+// from guessed, each line with its source and who can read it; the person
+// corrects, retires, confirms and withholds from it, each act one route call
+// the plane decides. It reads no lanes: arriving there records no lanes' read.
+//
+// Who was told what (card TW14): at `#/told` (Disclosures.tsx), the viewer's
+// own record of each read through its grants and each ask of its twin, one
+// lane per reader; an item's page asks who was told that item.
+//
+// Ask a twin (card TW43): at `#/ask` and `#/ask/<person>` (TwinAsk.tsx), the
+// colleague's side: a question to a named person's twin, read as the viewer,
+// its answer under card TW15's label with each cited item and the rule that
+// admitted it, or the one refusal with Ask the person (card TW16). It reads
+// no lanes: arriving there records no read; only asking does.
 
 import {
+  ASK_HASH,
+  askHref,
   DIFF_HASH,
+  DISCLOSURES_HASH,
   EMPTY_DRAFT,
   type ExplainView,
   FINDINGS_HASH,
@@ -78,21 +97,25 @@ import {
   laneGroups,
   NO_FILTER,
   PROCEDURES_HASH,
+  parseAskRoute,
   parseProceduresRoute,
   parseRoute,
   type Route,
   reachText,
   score,
   type TimelineFilter,
+  TWIN_HASH,
   viewerFrom,
 } from "@engram/view";
 import { lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from "react";
 import type { Actor, EngramClient, Grant, MemoryEvent } from "./api/index.ts";
 import { Consent } from "./Consent.tsx";
 import { type KeyHolder, takeKey } from "./credential.ts";
+import { Disclosures } from "./Disclosures.tsx";
 import {
   ApiError,
   changeGrants,
+  fetchDisclosures,
   fetchExplain,
   fetchViewer,
   fetchWhoCanRead,
@@ -109,6 +132,8 @@ import { ProfilePanel } from "./Profile.tsx";
 import { EventDetail, Pair } from "./parts.tsx";
 import { Queue } from "./Queue.tsx";
 import { ScopeDiffScreen } from "./ScopeDiff.tsx";
+import { TwinAsk } from "./TwinAsk.tsx";
+import { TwinProfile } from "./TwinProfile.tsx";
 
 const ItemPage = lazy(() => import("./ItemPage.tsx"));
 
@@ -142,6 +167,8 @@ export function App({ client, credential }: { client: EngramClient; credential?:
   const [outcome, setOutcome] = useState<GrantOutcome | null>(null);
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash));
   const procedures = parseProceduresRoute(hash);
+  // Card TW43: Ask a twin, for the person its address names.
+  const asking = parseAskRoute(hash);
 
   useEffect(() => {
     const follow = () => {
@@ -187,7 +214,12 @@ export function App({ client, credential }: { client: EngramClient; credential?:
 
   // The diff screen shows no lanes, so arriving there reads none and records
   // no read (card E8.10, review finding E8.10-6); leaving it reads them again.
-  const onDiff = hash === DIFF_HASH;
+  // Card TW10: the twin profile screen reads the profile, not the lanes.
+  // Card TW14: the record of who was told what reads only the record, so
+  // viewing it appends nothing.
+  // Card TW43: Ask a twin reads only when the viewer asks.
+  const onDiff =
+    hash === DIFF_HASH || route.page === "twin" || hash === DISCLOSURES_HASH || asking !== null;
 
   useEffect(() => {
     if (viewer === null || onDiff) return;
@@ -245,6 +277,15 @@ export function App({ client, credential }: { client: EngramClient; credential?:
           </a>{" "}
           <a href={CONSENT_HASH} data-testid="nav-consent">
             Not recorded
+          </a>{" "}
+          <a href={TWIN_HASH} data-testid="nav-twin">
+            Twin profile
+          </a>{" "}
+          <a href={DISCLOSURES_HASH} data-testid="nav-told">
+            Who was told
+          </a>{" "}
+          <a href={ASK_HASH} data-testid="nav-ask">
+            Ask a twin
           </a>
         </nav>
         {ready && <ViewerPicker viewer={viewer} onChange={chooseViewer} />}
@@ -272,12 +313,32 @@ export function App({ client, credential }: { client: EngramClient; credential?:
             itemId={route.itemId}
             inspection={inspection}
             onAsk={(itemId) => fetchWhoCanRead(client, inspection.viewer, itemId)}
+            onTold={(itemId) => fetchDisclosures(client, inspection.viewer, itemId)}
           />
         </Suspense>
+      )}
+      {viewer !== null && route.page === "twin" && (
+        <TwinProfile
+          key={`${viewer.id} ${route.person ?? viewer.id}`}
+          client={client}
+          viewer={viewer}
+          person={route.person ?? viewer.id}
+        />
+      )}
+      {viewer !== null && asking !== null && (
+        <TwinAsk
+          key={`${viewer.id} ${asking.person ?? ""}`}
+          client={client}
+          viewer={viewer}
+          person={asking.person}
+        />
       )}
       {viewer !== null && hash === QUEUE_HASH && <Queue client={client} viewer={viewer} />}
       {viewer !== null && hash === CONSENT_HASH && (
         <Consent key={viewer.id} client={client} viewer={viewer} />
+      )}
+      {viewer !== null && hash === DISCLOSURES_HASH && (
+        <Disclosures key={viewer.id} client={client} viewer={viewer} />
       )}
       {viewer !== null && procedures !== null && (
         <Procedures client={client} viewer={viewer} route={procedures} />
@@ -295,9 +356,11 @@ export function App({ client, credential }: { client: EngramClient; credential?:
         route.page === "workspace" &&
         hash !== QUEUE_HASH &&
         hash !== CONSENT_HASH &&
+        hash !== DISCLOSURES_HASH &&
         hash !== DIFF_HASH &&
         hash !== FINDINGS_HASH &&
         hash !== KNOWLEDGE_HASH &&
+        asking === null &&
         procedures === null && (
           <main>
             <Lanes
@@ -530,6 +593,15 @@ function LaneView({
     <div className="lane" data-testid="lane" data-scope={lane.scope} data-kind={lane.kind}>
       <h4>
         {lane.scope} <span className="muted">{lane.member ? "member" : "through a grant"}</span>
+        {/* Card TW43: a colleague's person lane links to Ask a twin for that person. */}
+        {lane.kind === "person" && !lane.member && (
+          <>
+            {" "}
+            <a href={askHref(lane.scope)} data-testid="lane-ask" className="muted">
+              Ask this twin
+            </a>
+          </>
+        )}
       </h4>
       {profile}
       {lane.items.length === 0 && <p className="muted">nothing to read</p>}

@@ -2,7 +2,14 @@
 // adapter, through the generated client (card E8.3: a client call round-trips
 // against the server), each response checked against the route's response
 // schema; and every route is in the OpenAPI document.
-import { appendEvent, loadPreset, type MemoryEvent, readCounts } from "@engram/core";
+import {
+  appendEvent,
+  importedWrite,
+  ingestRef,
+  loadPreset,
+  type MemoryEvent,
+  readCounts,
+} from "@engram/core";
 import { describe, expect, it } from "vitest";
 import * as C from "../src/contract.ts";
 import { openApiDocument } from "../src/openapi.ts";
@@ -621,6 +628,32 @@ describe("the routes, through the generated client, on the fake store", () => {
     const refused = C.TwinAskResponse.parse(outsider.data);
     expect(refused.evidence.outcome).toBe("refused");
     expect(refused.evidence.refusal).toContain("does not say whether");
+  });
+
+  it("twinDisclosures: the owner is shown a grantee's read, the item and the grant; the grantee's own record holds none of hers (card TW14)", async () => {
+    const { client } = testWorkspace();
+    const shared = itemFor(43, {
+      content: "the release train leaves on Thursdays",
+      grants: [{ to: eve.id, class: "semantic", mode: "read", expires: "2027-03-01T00:00:00Z" }],
+    });
+    const kept = itemFor(44, { content: "the release password rotates monthly" });
+    for (const item of [shared, kept])
+      await client.POST("/api/v1/items", { body: { actor: { ...dana, source: "user" }, item } });
+    await client.POST("/api/v1/read", { body: { actor: eve, text: "release" } });
+    const { data, response } = await client.POST("/api/v1/twin/disclosures", {
+      body: { actor: dana },
+    });
+    hit.add("twinDisclosures");
+    expect(response.status).toBe(200);
+    const record = C.DisclosureRecord.parse(data);
+    expect(record.answered).toBe(true);
+    expect(record.entries.map((e) => [e.kind, e.reader])).toEqual([["read", eve.id]]);
+    expect(record.entries[0]?.items.map((i) => [i.item_id, i.grant?.to])).toEqual([
+      [shared.id, eve.id],
+    ]);
+    expect(JSON.stringify(record)).not.toContain(String(kept.id));
+    const eves = await client.POST("/api/v1/twin/disclosures", { body: { actor: eve } });
+    expect(C.DisclosureRecord.parse(eves.data).entries).toEqual([]);
   });
 
   it("twinInterview and twinInterviewAnswer: the person's typed answer is a user-sourced fact, and the interview counts it (card TW9)", async () => {
@@ -1371,6 +1404,116 @@ describe("the routes, through the generated client, on the fake store", () => {
     ]);
   });
 
+  // Card TW24: an ingest batch as a filter on the queue, its plan and its acts.
+  async function stagedWorkspace() {
+    const w = testWorkspace();
+    const user = { ...dana, source: "user" as const };
+    const ref = (batch: string, n: number) =>
+      ingestRef({
+        batch,
+        source: "codex",
+        sha256: "a".repeat(64),
+        locator: `file:s.jsonl/line:${n}`,
+      });
+    for (const [n, batch] of [
+      [601, "b1"],
+      [602, "b1"],
+      [603, "b2"],
+    ] as const) {
+      const { actor, item } = importedWrite(
+        user,
+        {
+          class: "semantic",
+          content: `staged prompt ${n}`,
+          confidence: 0.7,
+          valid_from: "2026-10-01T00:00:00Z",
+          valid_to: null,
+          ttl: null,
+          status: "active",
+          provenance: { kind: "user" },
+          ref: ref(batch, n),
+        },
+        { id: id(n), scope: "person:dana", lineage: [] },
+      );
+      const written = await w.workspace.plane.write(actor, item, NOW);
+      expect(written.item?.status).toBe("candidate");
+    }
+    return { ...w, user };
+  }
+
+  it("approvals with a batch filter: only that batch's pending requests on the actor's own items; no event (card TW24)", async () => {
+    const { client, workspace, user } = await stagedWorkspace();
+    const logged = workspace.plane.events().length;
+    const { data } = await client.POST("/api/v1/approvals", { body: { actor: user, batch: "b1" } });
+    expect(C.ApprovalsResponse.parse(data).requests.map((r) => r.item_id)).toEqual([
+      id(601),
+      id(602),
+    ]);
+    const all = await client.POST("/api/v1/approvals", { body: { actor: user } });
+    expect(C.ApprovalsResponse.parse(all.data).requests).toHaveLength(3);
+    const bad = await client.POST("/api/v1/approvals", {
+      body: { actor: user, batch: "b/1" } as never,
+    });
+    expect(bad.response.status).toBe(400);
+    expect(workspace.plane.events()).toHaveLength(logged);
+  });
+
+  it("approvalsBatch: the plan appends nothing; accept is one promote per planned request; reject one retire; a malformed act is 400 (card TW24)", async () => {
+    const { client, workspace, user } = await stagedWorkspace();
+    const count = workspace.plane.events().length;
+    const planned = await client.POST("/api/v1/approvals/batch", {
+      body: { actor: user, batch: "b1" },
+    });
+    hit.add("approvalsBatch");
+    expect(planned.response.status).toBe(200);
+    const p = C.ApprovalsBatchResponse.parse(planned.data);
+    expect(p.done).toBeNull();
+    expect(p.plan.counts).toMatchObject({
+      requests: 2,
+      will: 2,
+      cannot: 0,
+      by_kind: { import: 2 },
+    });
+    expect(p.plan.digest).toMatch(/^[0-9a-f]{16}$/);
+    expect(workspace.plane.events()).toHaveLength(count);
+    const plan = p.plan.will.map(({ item_id, version, target }) => ({ item_id, version, target }));
+    const acted = await client.POST("/api/v1/approvals/batch", {
+      body: { actor: user, batch: "b1", act: "accept", planned: plan.slice(0, 1) },
+    });
+    expect(C.ApprovalsBatchResponse.parse(acted.data).done?.counts).toMatchObject({
+      accepted: 1,
+      refused: 0,
+    });
+    expect(
+      workspace.plane
+        .events()
+        .slice(count)
+        .map((e) => [e.op, e.policy_id]),
+    ).toEqual([["promote", "engram/promote/owner-person"]]);
+    const after = workspace.plane.events().length;
+    for (const body of [
+      { actor: user },
+      { actor: user, batch: "b1", act: "accept" },
+      { actor: user, batch: "b1", planned: plan },
+      { actor: user, batch: "b1", act: "accept", planned: [] },
+      { actor: user, batch: "b1", act: "reject", planned: plan.slice(1) },
+      { actor: user, batch: "b1", act: "accept", planned: plan.slice(1), reason: "x" },
+    ]) {
+      const refused = await client.POST("/api/v1/approvals/batch", { body: body as never });
+      expect(refused.response.status, JSON.stringify(body)).toBe(400);
+    }
+    expect(workspace.plane.events()).toHaveLength(after);
+    // Without an approval block a refusal is off: one deny per request, nothing retired.
+    const rejected = await client.POST("/api/v1/approvals/batch", {
+      body: { actor: user, batch: "b1", act: "reject", planned: plan.slice(1), reason: "not mine" },
+    });
+    const r = C.ApprovalsBatchResponse.parse(rejected.data);
+    expect(r.plan.refusal).toBe("off");
+    expect(r.done?.entries.map((e) => [e.outcome, e.policy_id])).toEqual([
+      ["refused", "engram/approval/off"],
+    ]);
+  });
+
   it("refuse: the approver's refusal retires the held candidate under engram/approval/refused, with its reason", async () => {
     const { client, item } = await heldWorkspace();
     const { data } = await client.POST("/api/v1/approvals/refuse", {
@@ -1532,6 +1675,57 @@ describe("the routes, through the generated client, on the fake store", () => {
     });
     expect(refused.response.status).toBe(400);
     expect(refused.error).toMatchObject({ error: { message: /does not verify/ } });
+  });
+
+  it("twinAskPerson, twinAsks and answerAsk: a question waits in its owner's queue, is answered with a granted note, and the asker reads it (card TW16)", async () => {
+    const medium = loadPreset("medium");
+    const policy = {
+      ...medium,
+      approval: {
+        routes: [{ scope: "person" as const, approvers: ["owner"], expires_after: 86_400 }],
+      },
+    };
+    const { client } = testWorkspace({ policy });
+    const asker = { ...eve, source: "user" as const };
+    const owner = { ...dana, source: "user" as const };
+    const sent = await client.POST("/api/v1/twin/ask-person", {
+      body: { actor: asker, person: "person:dana", question: "When does the freeze start?" },
+    });
+    hit.add("twinAskPerson");
+    expect(sent.response.status).toBe(200);
+    const opened = C.AskPersonResponse.parse(sent.data);
+    expect(opened.decision).toBe("allow");
+    const askId = opened.ask_id as string;
+    const queue = C.ApprovalsResponse.parse(
+      (await client.POST("/api/v1/approvals", { body: { actor: owner } })).data,
+    );
+    expect(queue.requests.find((r) => r.item_id === askId)?.ask).toEqual({
+      asker: eve.id,
+      question: "When does the freeze start?",
+      held: null,
+    });
+    const answered = await client.POST("/api/v1/approvals/answer", {
+      body: { actor: owner, ask_id: askId, note: "On the 15th.", expires: "2027-01-01T00:00:00Z" },
+    });
+    hit.add("answerAsk");
+    const done = C.AnswerAskResponse.parse(answered.data);
+    expect(done.outcome).toBe("answered");
+    const listed = await client.POST("/api/v1/twin/asks", { body: { actor: asker } });
+    hit.add("twinAsks");
+    const asks = C.AsksResponse.parse(listed.data).asks;
+    expect(asks.map((a) => [a.ask_id, a.state, a.answer?.item_id])).toEqual([
+      [askId, "answered", done.answer_id],
+    ]);
+    const read = await client.POST("/api/v1/read/{itemId}", {
+      params: { path: { itemId: done.answer_id as string } },
+      body: { actor: asker },
+    });
+    expect(JSON.stringify(read.data)).toContain("On the 15th.");
+    // A malformed answer, a note and an item at once, is 400 with no event.
+    const both = await client.POST("/api/v1/approvals/answer", {
+      body: { actor: owner, ask_id: askId, note: "x", item_id: askId },
+    });
+    expect(both.response.status).toBe(400);
   });
 
   it("every route of the table was hit above", () => {

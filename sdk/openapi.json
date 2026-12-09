@@ -886,7 +886,7 @@
     "/api/v1/approvals": {
       "post": {
         "operationId": "approvals",
-        "summary": "The approval queue at the server's clock as the actor may see it (card E8.8 over Plane.approvals, ADR 0053): every request on an item whose scope the read matrix lets the actor read as a member, in the order they opened, with its route, expiry and state, and whether the actor may decide it now. Decides nothing; appends no event.",
+        "summary": "The approval queue at the server's clock as the actor may see it (card E8.8 over Plane.approvals, ADR 0053): every request on an item whose scope the read matrix lets the actor read as a member, in the order they opened, with its route, expiry and state, and whether the actor may decide it now. With batch, source, facet or kind (card TW24), only the pending requests on the actor's own items of that ingest batch, reader, profile facet or provenance kind, never a question asked of the actor. Decides nothing; appends no event.",
         "security": [
           {},
           {
@@ -976,6 +976,120 @@
           },
           "500": {
             "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/approvals/batch": {
+      "post": {
+        "operationId": "approvalsBatch",
+        "summary": "Review an ingest batch (card TW24, ADR 0053): without act, the plan alone, which appends no event: the actor's own pending requests of the batch, source, facet or kind, each with its content, the guard's and screen's holds first, which the owner's acceptance would admit and which it would not with each rule, the counts by kind and hold, what becomes grantable, and a digest. With act and planned (at most 500; a larger plan is sent in parts), the act: one Plane.promote as a reviewer (accept) or one Plane.refuse with the reason (reject) per planned request, in order, each pinned to the version the plan showed (engram/approval/stale when the item moved on, engram/approval/closed when the request closed after the plan), each its own event; a refusal does not stop the rest, and nothing opened after the plan is decided. Under delegated authority the act ends with one notice event to the person (engram/approval/batch-delegated).",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalsBatchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalsBatchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "the workspace has no store",
             "content": {
               "application/json": {
                 "schema": {
@@ -1128,6 +1242,120 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/GateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "the workspace has no store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/approvals/answer": {
+      "post": {
+        "operationId": "answerAsk",
+        "summary": "Answer a question asked of the actor (card TW16, ADR 0053 as amended): with a note of the actor's own, written to their person scope through the write gate and granted to the asker until expires, or with a time-boxed grant of an item the actor holds (as /grants); then the question closes as answered (engram/ask/answered), one retire. Only its owner, acting as user and not under delegated authority, answers; anyone else is refused as for an unknown id (engram/ask/unknown). A decline is /approvals/refuse. 200 with what happened; a malformed answer is 400 with no event.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerAskRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerAskResponse"
                 }
               }
             }
@@ -3006,7 +3234,7 @@
     "/api/v1/events/attestations": {
       "post": {
         "operationId": "eventAttestations",
-        "summary": "Whose act each event was (card TW4, ADR 0066): for each event /events shows the actor, by seq, how its actor was verified (event_attestations): the method and surface, the source where the event states it, the issuer and subject of the actor's own credential only (never to a self-asserted actor), `unattested` for an event no served surface recorded and `withheld` for an adoption made on another's read. Nothing for an event the actor may not see. Appends no event.",
+        "summary": "Whose act each event was (card TW4, ADR 0066): for each event /events shows the actor, by seq, how its actor was verified (event_attestations): the method and surface, the source where the event states it, the issuer and subject of the actor's own credential only (never to a self-asserted actor), a token's act claim naming the acting agent (card TW34; never to a self-asserted actor), `unattested` for an event no served surface recorded and `withheld` for an adoption made on another's read. Nothing for an event the actor may not see. Appends no event.",
         "security": [
           {},
           {
@@ -5146,6 +5374,318 @@
           },
           "403": {
             "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor); or, on this route, an ask by a self-asserted actor under --insecure-loopback (unverified_actor, ADR 0063 decision 6)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/twin/disclosures": {
+      "post": {
+        "operationId": "twinDisclosures",
+        "summary": "The owner's record of what was told to whom (card TW14, ADR 0063 decision 10): each read by another actor that returned the actor's items through a grant, and each ask of the actor's twin, evidence or refused: who, how they were verified (never by which credential), when, which of the actor's items as they stood when read, the rule and grant that admitted each, and whether that grant holds now. Never the read's reason, counts, other items, scores or ranks, nor its question, which the log does not hold. Answered only from the actor's own person context; one item's record (item_id) answers alike for an item the actor does not own and one never held. Appends no event.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwinDisclosuresRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisclosureRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/twin/ask-person": {
+      "post": {
+        "operationId": "twinAskPerson",
+        "summary": "Ask a person directly (card TW16; ADR 0063 decision 8; ADR 0053 as amended): the question waits in the person's approval queue as a candidate of kind external in their scope, kept in the log alone, shown to the person alone and never read, promoted or granted; the person answers it with a note or a grant to the actor, or declines it, and unanswered it expires by the person's route. Refused, one event, without an approval route for the person's scope naming owner (engram/approval/off, engram/approval/route), over one open question per asker and person (engram/ask/limit), or by a content guard; the injection screen's hold is shown to the person. Nothing about the person's items is read, so the answer is the same for a live person and one the log never held (not for an offboarded person: the asker's list then shows the question closed, and under erasure.mode shred a new ask is refused; card TW28's). Refused with 403 unverified_actor under --insecure-loopback, where the asker is self-asserted.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskPersonRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskPersonResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor); or, on this route, a question sent by a self-asserted actor under --insecure-loopback (unverified_actor, card TW16)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/twin/asks": {
+      "post": {
+        "operationId": "twinAsks",
+        "summary": "The actor's own questions to others (card TW16), in the order asked: each with its words, whom it asked, its state (pending, answered, declined, expired or closed), and the answer's item and grant end or the person's reply; never the person's items, route or approvers. An expiry reads the same recorded or not. Appends no event.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AsksRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AsksResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8102,6 +8642,44 @@
         "properties": {
           "actor": {
             "$ref": "#/components/schemas/Actor"
+          },
+          "batch": {
+            "description": "The ingest run that staged the rows (card TW21's batch id, in each row's provenance ref).",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]+$"
+          },
+          "source": {
+            "description": "The reader that read them: claude-code, codex, pi, chatgpt-export, claude-export, and later readers.",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]+$"
+          },
+          "facet": {
+            "description": "The twin profile facet of a profile fact's content (card TW6).",
+            "type": "string",
+            "enum": [
+              "identity",
+              "expertise",
+              "projects",
+              "people",
+              "decisions",
+              "preferences",
+              "tone",
+              "boundaries",
+              "employment"
+            ]
+          },
+          "kind": {
+            "description": "The provenance kind each item records, such as import (a row the person staged) or model (an agent's words).",
+            "type": "string",
+            "enum": [
+              "user",
+              "document",
+              "tool",
+              "model",
+              "import",
+              "compaction",
+              "external"
+            ]
           }
         },
         "required": [
@@ -8176,8 +8754,10 @@
               "pending",
               "approved",
               "denied",
-              "expired"
-            ]
+              "expired",
+              "answered"
+            ],
+            "description": "answered: a question asked of the actor (card TW16) its owner answered with a note or a grant; the other states as any request's."
           },
           "due": {
             "type": "boolean",
@@ -8215,7 +8795,36 @@
           },
           "may_decide": {
             "type": "boolean",
-            "description": "The actor may approve it now: pending, not due, the actor an approver its route names, and the promotion gate would allow the review."
+            "description": "The actor may approve it now: pending, not due, the actor an approver its route names, and the promotion gate would allow the review. On a question (card TW16): the actor is its owner, acting as user, and may answer or decline it."
+          },
+          "ask": {
+            "description": "Present only on a question asked of the actor (card TW16, ADR 0053 as amended): a request answered with a note or a grant (/approvals/answer) or declined (/approvals/refuse), never approved.",
+            "type": "object",
+            "properties": {
+              "asker": {
+                "type": "string"
+              },
+              "question": {
+                "description": "The asker's words, shown to the owner alone; null once an offboarding of the asker erased them.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "held": {
+                "description": "The rule that held the question when the injection screen or a content guard did; else null.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "asker",
+              "question",
+              "held"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -8318,6 +8927,1321 @@
           "reason"
         ],
         "additionalProperties": false
+      },
+      "ApprovalsBatchRequest": {
+        "type": "object",
+        "properties": {
+          "batch": {
+            "description": "The ingest run that staged the rows (card TW21's batch id, in each row's provenance ref).",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]+$"
+          },
+          "source": {
+            "description": "The reader that read them: claude-code, codex, pi, chatgpt-export, claude-export, and later readers.",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]+$"
+          },
+          "facet": {
+            "description": "The twin profile facet of a profile fact's content (card TW6).",
+            "type": "string",
+            "enum": [
+              "identity",
+              "expertise",
+              "projects",
+              "people",
+              "decisions",
+              "preferences",
+              "tone",
+              "boundaries",
+              "employment"
+            ]
+          },
+          "kind": {
+            "description": "The provenance kind each item records, such as import (a row the person staged) or model (an agent's words).",
+            "type": "string",
+            "enum": [
+              "user",
+              "document",
+              "tool",
+              "model",
+              "import",
+              "compaction",
+              "external"
+            ]
+          },
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "act": {
+            "description": "The act on the planned requests: accept (the owner's acceptance, or a reviewer's approval, each pinned to the version the plan showed) or reject (a refusal with the reason). Absent, the call is the plan alone, which appends no event.",
+            "type": "string",
+            "enum": [
+              "accept",
+              "reject"
+            ]
+          },
+          "planned": {
+            "description": "The requests of a plan to act on, each with the version and target the plan showed (its will list for accept). Given with act, and only with it.",
+            "minItems": 1,
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "item_id": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "target": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "item_id",
+                "version",
+                "target"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "reason": {
+            "description": "The approver's own reason for a reject, recorded in every refusal's event.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "additionalProperties": false,
+        "description": "A batch of the approval queue (card TW24): the batch, source, facet and kind (at least one; only the actor's own items match), and with act and planned, the act over exactly those requests."
+      },
+      "ApprovalsBatchResponse": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": "object",
+            "properties": {
+              "person": {
+                "type": "string"
+              },
+              "filter": {
+                "type": "object",
+                "properties": {
+                  "batch": {
+                    "description": "The ingest run that staged the rows (card TW21's batch id, in each row's provenance ref).",
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9._-]+$"
+                  },
+                  "source": {
+                    "description": "The reader that read them: claude-code, codex, pi, chatgpt-export, claude-export, and later readers.",
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9._-]+$"
+                  },
+                  "facet": {
+                    "description": "The twin profile facet of a profile fact's content (card TW6).",
+                    "type": "string",
+                    "enum": [
+                      "identity",
+                      "expertise",
+                      "projects",
+                      "people",
+                      "decisions",
+                      "preferences",
+                      "tone",
+                      "boundaries",
+                      "employment"
+                    ]
+                  },
+                  "kind": {
+                    "description": "The provenance kind each item records, such as import (a row the person staged) or model (an agent's words).",
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "document",
+                      "tool",
+                      "model",
+                      "import",
+                      "compaction",
+                      "external"
+                    ]
+                  }
+                },
+                "additionalProperties": false,
+                "description": "A batch filter on the approval queue (card TW24): the batch, the source, the facet and the provenance kind, each optional, at least one; only the actor's own items match."
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              "refusal": {
+                "type": "string",
+                "enum": [
+                  "on",
+                  "off"
+                ]
+              },
+              "holds": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "item_id": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "scope": {
+                      "type": "string"
+                    },
+                    "target": {
+                      "type": "string"
+                    },
+                    "class": {
+                      "type": "string",
+                      "enum": [
+                        "episodic",
+                        "semantic",
+                        "procedural"
+                      ]
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "user",
+                        "document",
+                        "tool",
+                        "model",
+                        "import",
+                        "compaction",
+                        "external"
+                      ]
+                    },
+                    "batch": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "source": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "facet": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "identity",
+                            "expertise",
+                            "projects",
+                            "people",
+                            "decisions",
+                            "preferences",
+                            "tone",
+                            "boundaries",
+                            "employment"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "opened_by": {
+                      "type": "string"
+                    },
+                    "held_under": {
+                      "type": "string"
+                    },
+                    "hold": {
+                      "type": "string",
+                      "enum": [
+                        "guard",
+                        "screen",
+                        "review"
+                      ]
+                    },
+                    "grantable": {
+                      "type": "boolean"
+                    },
+                    "policy_id": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "content": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "item_id",
+                    "version",
+                    "scope",
+                    "target",
+                    "class",
+                    "kind",
+                    "batch",
+                    "source",
+                    "facet",
+                    "opened_by",
+                    "held_under",
+                    "hold",
+                    "grantable",
+                    "policy_id",
+                    "reason",
+                    "content"
+                  ],
+                  "additionalProperties": false,
+                  "description": "One request of a batch plan (card TW24): its item, version, target, class and kind, the batch, source and facet it was filtered by, the rule that held it, whether it could ever be granted, the rule and reason the owner's acceptance of it would be decided under now, and its content, which the plan shows its owner only, so a review is not by ids alone."
+                }
+              },
+              "will": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "item_id": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "scope": {
+                      "type": "string"
+                    },
+                    "target": {
+                      "type": "string"
+                    },
+                    "class": {
+                      "type": "string",
+                      "enum": [
+                        "episodic",
+                        "semantic",
+                        "procedural"
+                      ]
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "user",
+                        "document",
+                        "tool",
+                        "model",
+                        "import",
+                        "compaction",
+                        "external"
+                      ]
+                    },
+                    "batch": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "source": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "facet": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "identity",
+                            "expertise",
+                            "projects",
+                            "people",
+                            "decisions",
+                            "preferences",
+                            "tone",
+                            "boundaries",
+                            "employment"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "opened_by": {
+                      "type": "string"
+                    },
+                    "held_under": {
+                      "type": "string"
+                    },
+                    "hold": {
+                      "type": "string",
+                      "enum": [
+                        "guard",
+                        "screen",
+                        "review"
+                      ]
+                    },
+                    "grantable": {
+                      "type": "boolean"
+                    },
+                    "policy_id": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "content": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "item_id",
+                    "version",
+                    "scope",
+                    "target",
+                    "class",
+                    "kind",
+                    "batch",
+                    "source",
+                    "facet",
+                    "opened_by",
+                    "held_under",
+                    "hold",
+                    "grantable",
+                    "policy_id",
+                    "reason",
+                    "content"
+                  ],
+                  "additionalProperties": false,
+                  "description": "One request of a batch plan (card TW24): its item, version, target, class and kind, the batch, source and facet it was filtered by, the rule that held it, whether it could ever be granted, the rule and reason the owner's acceptance of it would be decided under now, and its content, which the plan shows its owner only, so a review is not by ids alone."
+                }
+              },
+              "cannot": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "item_id": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "scope": {
+                      "type": "string"
+                    },
+                    "target": {
+                      "type": "string"
+                    },
+                    "class": {
+                      "type": "string",
+                      "enum": [
+                        "episodic",
+                        "semantic",
+                        "procedural"
+                      ]
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "user",
+                        "document",
+                        "tool",
+                        "model",
+                        "import",
+                        "compaction",
+                        "external"
+                      ]
+                    },
+                    "batch": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "source": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "facet": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "identity",
+                            "expertise",
+                            "projects",
+                            "people",
+                            "decisions",
+                            "preferences",
+                            "tone",
+                            "boundaries",
+                            "employment"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "opened_by": {
+                      "type": "string"
+                    },
+                    "held_under": {
+                      "type": "string"
+                    },
+                    "hold": {
+                      "type": "string",
+                      "enum": [
+                        "guard",
+                        "screen",
+                        "review"
+                      ]
+                    },
+                    "grantable": {
+                      "type": "boolean"
+                    },
+                    "policy_id": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "content": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "item_id",
+                    "version",
+                    "scope",
+                    "target",
+                    "class",
+                    "kind",
+                    "batch",
+                    "source",
+                    "facet",
+                    "opened_by",
+                    "held_under",
+                    "hold",
+                    "grantable",
+                    "policy_id",
+                    "reason",
+                    "content"
+                  ],
+                  "additionalProperties": false,
+                  "description": "One request of a batch plan (card TW24): its item, version, target, class and kind, the batch, source and facet it was filtered by, the rule that held it, whether it could ever be granted, the rule and reason the owner's acceptance of it would be decided under now, and its content, which the plan shows its owner only, so a review is not by ids alone."
+                }
+              },
+              "counts": {
+                "type": "object",
+                "properties": {
+                  "requests": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "will": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "cannot": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "by_kind": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "holds": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "grantable_on_accept": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "never_grantable": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "by_rule": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  }
+                },
+                "required": [
+                  "requests",
+                  "will",
+                  "cannot",
+                  "by_kind",
+                  "holds",
+                  "grantable_on_accept",
+                  "never_grantable",
+                  "by_rule"
+                ],
+                "additionalProperties": false
+              },
+              "digest": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "person",
+              "filter",
+              "at",
+              "refusal",
+              "holds",
+              "will",
+              "cannot",
+              "counts",
+              "digest"
+            ],
+            "additionalProperties": false,
+            "description": "The plan at the call's time; with an act, as it stood before the act."
+          },
+          "done": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "person": {
+                    "type": "string"
+                  },
+                  "filter": {
+                    "type": "object",
+                    "properties": {
+                      "batch": {
+                        "description": "The ingest run that staged the rows (card TW21's batch id, in each row's provenance ref).",
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9._-]+$"
+                      },
+                      "source": {
+                        "description": "The reader that read them: claude-code, codex, pi, chatgpt-export, claude-export, and later readers.",
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9._-]+$"
+                      },
+                      "facet": {
+                        "description": "The twin profile facet of a profile fact's content (card TW6).",
+                        "type": "string",
+                        "enum": [
+                          "identity",
+                          "expertise",
+                          "projects",
+                          "people",
+                          "decisions",
+                          "preferences",
+                          "tone",
+                          "boundaries",
+                          "employment"
+                        ]
+                      },
+                      "kind": {
+                        "description": "The provenance kind each item records, such as import (a row the person staged) or model (an agent's words).",
+                        "type": "string",
+                        "enum": [
+                          "user",
+                          "document",
+                          "tool",
+                          "model",
+                          "import",
+                          "compaction",
+                          "external"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "A batch filter on the approval queue (card TW24): the batch, the source, the facet and the provenance kind, each optional, at least one; only the actor's own items match."
+                  },
+                  "act": {
+                    "type": "string",
+                    "enum": [
+                      "accept",
+                      "reject"
+                    ]
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  },
+                  "entries": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "item_id": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "target": {
+                          "type": "string"
+                        },
+                        "outcome": {
+                          "type": "string",
+                          "enum": [
+                            "accepted",
+                            "rejected",
+                            "refused",
+                            "failed",
+                            "not_attempted"
+                          ]
+                        },
+                        "event_id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "policy_id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "reason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "item_id",
+                        "version",
+                        "target",
+                        "outcome",
+                        "event_id",
+                        "policy_id",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "not_planned": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "item_id": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "scope": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        },
+                        "class": {
+                          "type": "string",
+                          "enum": [
+                            "episodic",
+                            "semantic",
+                            "procedural"
+                          ]
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "user",
+                            "document",
+                            "tool",
+                            "model",
+                            "import",
+                            "compaction",
+                            "external"
+                          ]
+                        },
+                        "batch": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "source": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "facet": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "identity",
+                                "expertise",
+                                "projects",
+                                "people",
+                                "decisions",
+                                "preferences",
+                                "tone",
+                                "boundaries",
+                                "employment"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "opened_by": {
+                          "type": "string"
+                        },
+                        "held_under": {
+                          "type": "string"
+                        },
+                        "hold": {
+                          "type": "string",
+                          "enum": [
+                            "guard",
+                            "screen",
+                            "review"
+                          ]
+                        },
+                        "grantable": {
+                          "type": "boolean"
+                        },
+                        "policy_id": {
+                          "type": "string"
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "content": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {}
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "item_id",
+                        "version",
+                        "scope",
+                        "target",
+                        "class",
+                        "kind",
+                        "batch",
+                        "source",
+                        "facet",
+                        "opened_by",
+                        "held_under",
+                        "hold",
+                        "grantable",
+                        "policy_id",
+                        "reason",
+                        "content"
+                      ],
+                      "additionalProperties": false,
+                      "description": "One request of a batch plan (card TW24): its item, version, target, class and kind, the batch, source and facet it was filtered by, the rule that held it, whether it could ever be granted, the rule and reason the owner's acceptance of it would be decided under now, and its content, which the plan shows its owner only, so a review is not by ids alone."
+                    }
+                  },
+                  "counts": {
+                    "type": "object",
+                    "properties": {
+                      "accepted": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "rejected": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "refused": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "failed": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "not_attempted": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "not_planned": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "refused_by_rule": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      }
+                    },
+                    "required": [
+                      "accepted",
+                      "rejected",
+                      "refused",
+                      "failed",
+                      "not_attempted",
+                      "not_planned",
+                      "refused_by_rule"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "stopped": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "notice": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "person",
+                  "filter",
+                  "act",
+                  "at",
+                  "entries",
+                  "not_planned",
+                  "counts",
+                  "stopped",
+                  "notice"
+                ],
+                "additionalProperties": false,
+                "description": "What a batch act did (card TW24): one entry per planned request, each its own event, those opened after the plan and not decided, the counts, why it stopped early, if it did, and the notice event an act under delegated authority left the person."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the act did, request by request; null for a plan alone."
+          },
+          "policy": {
+            "type": "string",
+            "description": "The policy the batch was decided under: <id> v<version>."
+          }
+        },
+        "required": [
+          "plan",
+          "done",
+          "policy"
+        ],
+        "additionalProperties": false,
+        "description": "A batch's plan and, with an act, what it did (card TW24): one promote or refusal per planned request, each its own event."
+      },
+      "AskPersonRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "person": {
+            "type": "string",
+            "description": "Whom to ask, as their person scope: person:<id>. Never the actor itself."
+          },
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "The question, at most 2000 characters: kept as a candidate of kind external in the person's scope, shown to the person alone, never read, promoted or granted; at most 1 open per asker and person."
+          }
+        },
+        "required": [
+          "actor",
+          "person",
+          "question"
+        ],
+        "additionalProperties": false
+      },
+      "AskPersonResponse": {
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "deny"
+            ]
+          },
+          "ask_id": {
+            "description": "The question's id; null when refused.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "event": {
+            "$ref": "#/components/schemas/MemoryEvent"
+          },
+          "message": {
+            "type": "string"
+          },
+          "policy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision",
+          "ask_id",
+          "expires_at",
+          "event",
+          "message",
+          "policy"
+        ],
+        "additionalProperties": false,
+        "description": "What an ask did (card TW16): one event either way. Its answer is the same for a person the log never held as for a live one; not for an offboarded person, whose questions the asker's list shows closed and, under erasure.mode shred, whose scope refuses a new one (card TW28's)."
+      },
+      "AsksRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "additionalProperties": false
+      },
+      "AskStatus": {
+        "type": "object",
+        "properties": {
+          "ask_id": {
+            "type": "string"
+          },
+          "person": {
+            "type": "string"
+          },
+          "question": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "opened_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "answered",
+              "declined",
+              "expired",
+              "closed"
+            ]
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "item_id": {
+                    "type": "string"
+                  },
+                  "expires": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "expires"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The item that answers it, read through a grant to the asker until expires."
+          },
+          "reply": {
+            "description": "The person's reply with a decline.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "ask_id",
+          "person",
+          "question",
+          "opened_at",
+          "expires_at",
+          "state",
+          "closed_at",
+          "answer",
+          "reply"
+        ],
+        "additionalProperties": false,
+        "description": "One of the actor's own questions to others (card TW16): its words, whom it asked, its state, and the answer or the reply; never the person's items, route or approvers."
+      },
+      "AsksResponse": {
+        "type": "object",
+        "properties": {
+          "asks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AskStatus"
+            }
+          },
+          "policy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "asks",
+          "policy"
+        ],
+        "additionalProperties": false
+      },
+      "AnswerAskRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "ask_id": {
+            "type": "string"
+          },
+          "note": {
+            "description": "Answer with a note of your own, written to your scope and granted to the asker.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000
+          },
+          "class": {
+            "description": "The note's class; semantic when absent.",
+            "type": "string",
+            "enum": [
+              "semantic",
+              "episodic"
+            ]
+          },
+          "item_id": {
+            "description": "Answer with a time-boxed grant of an item you hold, instead of a note.",
+            "type": "string"
+          },
+          "expires": {
+            "description": "When the asker's grant ends; 30 days from now when absent; at most a year under the policy's grant cap (grants.expiry_cap).",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "actor",
+          "ask_id"
+        ],
+        "additionalProperties": false,
+        "description": "The owner's answer to a question asked of them (card TW16): a note or a grant, one of the two."
+      },
+      "AnswerAskResponse": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "answered",
+              "denied",
+              "stale"
+            ]
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "deny"
+            ]
+          },
+          "answer_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grant": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Grant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "event": {
+            "$ref": "#/components/schemas/MemoryEvent"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemoryEvent"
+            }
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome",
+          "decision",
+          "answer_id",
+          "grant",
+          "event",
+          "events",
+          "message"
+        ],
+        "additionalProperties": false,
+        "description": "What an answer did (card TW16): the note or grant and the question's close, or one refusal; an agent under delegated authority is refused, and a question not the actor's answers as an unknown id."
       },
       "ReplayOutcome": {
         "type": "object",
@@ -11303,6 +13227,284 @@
         "additionalProperties": false,
         "description": "The twin's evidence or its one refusal, the read that made it, and, with a store, what the workspace did before the read as its owner (as for /read)."
       },
+      "DisclosureVerification": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "attested",
+              "unattested",
+              "withheld"
+            ],
+            "description": "attested: a served surface recorded how the reader was verified; unattested: none did (a read made in process, or over MCP stdio); withheld: the row names another requester."
+          },
+          "surface": {
+            "description": "http, mcp_http or mcp_stdio; null unless attested.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "method": {
+            "description": "jwt, api_key, insecure_loopback (self-asserted) or delegated (an agent's act under its person's authority); null unless attested.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "delegated": {
+            "type": "boolean"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "user",
+                  "document",
+                  "tool",
+                  "model",
+                  "import",
+                  "compaction",
+                  "external"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The reader's source where the read's row fixes it (a delegated read is the model's); else null."
+          },
+          "source_basis": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "provenance",
+                  "delegated_governance",
+                  "delegated_content"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "act": {
+            "description": "The token's act claim (RFC 8693, card TW34) as canonical JSON: the agent its issuer says read for the reader, unchecked by Engram; null without one, and to a self-asserted owner.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "surface",
+          "method",
+          "delegated",
+          "source",
+          "source_basis",
+          "act"
+        ],
+        "additionalProperties": false,
+        "description": "How a reader was verified (card TW4's projection), never by which credential: no requester, issuer, subject or key id. A token's act claim names the acting agent, not a credential."
+      },
+      "DisclosedItem": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+          },
+          "version": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "scope": {
+            "type": "string"
+          },
+          "class": {
+            "type": "string",
+            "enum": [
+              "episodic",
+              "semantic",
+              "procedural"
+            ]
+          },
+          "content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                }
+              }
+            ]
+          },
+          "admitted_by": {
+            "type": "string",
+            "enum": [
+              "grant",
+              "membership"
+            ]
+          },
+          "policy_id": {
+            "type": "string"
+          },
+          "grant": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Grant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "grant_now": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "held",
+                  "ended",
+                  "removed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "item_id",
+          "version",
+          "scope",
+          "class",
+          "content",
+          "admitted_by",
+          "policy_id",
+          "grant",
+          "grant_now"
+        ],
+        "additionalProperties": false,
+        "description": "One of the owner's items a read returned, as it stood when read, with the rule or grant that admitted it; nothing of the read's other items, scores or ranks."
+      },
+      "DisclosureEntry": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "read",
+              "ask",
+              "answer"
+            ]
+          },
+          "read_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+          },
+          "reader": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "returned",
+              "evidence",
+              "refused"
+            ]
+          },
+          "verified": {
+            "$ref": "#/components/schemas/DisclosureVerification"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DisclosedItem"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "read_id",
+          "reader",
+          "at",
+          "outcome",
+          "verified",
+          "items"
+        ],
+        "additionalProperties": false,
+        "description": "One read by another actor that returned the owner's items, or one ask of the owner's twin: who, how verified, when, which items and which grant. Never the read's reason, counts, other items, scores or ranks, nor its question."
+      },
+      "DisclosureRecord": {
+        "type": "object",
+        "properties": {
+          "answered": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DisclosureEntry"
+            }
+          }
+        },
+        "required": [
+          "answered",
+          "reason",
+          "owner",
+          "at",
+          "entries"
+        ],
+        "additionalProperties": false,
+        "description": "The owner's record of what was told to whom (card TW14, ADR 0063 decision 10): each read by another actor that returned the owner's items through a grant, and each ask of the owner's twin. Shown to the owner alone. Appends no event."
+      },
+      "TwinDisclosuresRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "item_id": {
+            "description": "Only this item's rows. An item the actor does not own, one no one read and one the log never held answer alike.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "additionalProperties": false
+      },
       "InterviewTopic": {
         "type": "object",
         "properties": {
@@ -13817,6 +16019,13 @@
                 "type": "null"
               }
             ]
+          },
+          "act": {
+            "description": "The token's act claim (RFC 8693) as canonical JSON: the agent its issuer says acted for the requester, unchecked by Engram (card TW34); null without one.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -13831,7 +16040,8 @@
           "issuer",
           "subject",
           "source",
-          "source_basis"
+          "source_basis",
+          "act"
         ],
         "additionalProperties": false,
         "description": "How one event's actor was verified (event_attestations, ADR 0042 decision 8), as its viewer is shown it (ADR 0066)."

@@ -74,11 +74,14 @@
 // the successor, and the promotion event carries its id, only for a viewer
 // who may ask for that id by id (idShownTo), as an id the log never held
 // would be named to no one.
+// What an owner is shown of another's read (card TW14): readShownToOwner,
+// the owner's record's view of a read that returned the owner's items, apart
+// from the timeline, which eventVisibleTo still decides alone.
 // The log is unchanged: only what an answer shows is narrowed.
 import type { Actor } from "./actor.ts";
 import { erases } from "./events.ts";
 import { ADOPT_NARROWED_ID } from "./plane/commit.ts";
-import { shownReadReason } from "./plane/read-reason.ts";
+import { readAskedOf, shownReadReason } from "./plane/read-reason.ts";
 import {
   evaluateRead,
   GRANT_EXPIRED_ID,
@@ -92,7 +95,7 @@ import {
 import { GRANT_CHANGE_ID, GRANT_CONFLICT_ID, GRANT_STATUS_ID } from "./policy/grants.ts";
 import { notCarriedClause } from "./policy/promotion.ts";
 import type { Withheld } from "./policy/withhold.ts";
-import type { Grant, MemoryEvent, MemoryItem, Policy } from "./schema.ts";
+import type { Explanation, Grant, MemoryEvent, MemoryItem, Policy } from "./schema.ts";
 
 /**
  * The rule ids whose reasons may quote a grant, and so a grantee, on any
@@ -227,6 +230,53 @@ export function disclosedGrantsUsed(
     const place = match ? shown.indexOf(Number(match[1])) : -1;
     return match && place >= 0 ? `grants[${place}]:${match[2]}` : label;
   });
+}
+
+/**
+ * What of a read the owner of items it returned is shown (card TW14; ADR
+ * 0063 decision 10; ADR 0034 decision 9 and ADR 0047 decision 4 as card TW14
+ * amends them): a second, narrower view of a read than the timeline's, which
+ * keeps showing the read to its maker only (eventVisibleTo is unchanged).
+ */
+export interface ReadShownToOwner {
+  read_id: string;
+  reader: string;
+  at: string;
+  /** Whether the read was an ask of the owner's twin (card TW13: the log names whom it asked). */
+  asked: boolean;
+  /** The owner's items it returned, each with the rule and grants that admitted it, in rank order. */
+  items: { item_id: string; policy_id: string; grants_used: string[] }[];
+}
+
+/**
+ * The read `event` as `owner` is shown it in the owner's record, or null when
+ * none of it is the owner's to see. The owner is shown a read by another
+ * actor (never one by the owner's own id, whatever its source, nor by the
+ * owner's import actor `import:<owner>`): its id, its reader, its time, and of
+ * `explanations` (the read's stored rows) only those of items `ownerOf` names
+ * the owner of: for a plain read, only the items a grant admitted (a member
+ * of a shared scope reads it as of right, and showing those reads would let
+ * one co-member watch another); for an ask of the owner's twin, which the
+ * asker addressed to the owner, every item it returned, and the ask even
+ * when it returned nothing. Never the read's reason, counts, other items,
+ * scores or ranks, and never its text, which the log does not hold.
+ * `ownerOf` gives an item's owner when the read was made, or undefined for an
+ * item the owner may no longer be shown (erased, or since handed to another).
+ */
+export function readShownToOwner(
+  owner: string,
+  event: MemoryEvent,
+  explanations: readonly Pick<Explanation, "item_id" | "policy_id" | "grants_used">[],
+  ownerOf: (itemId: string) => string | undefined,
+): ReadShownToOwner | null {
+  if (event.op !== "read" || event.actor === owner || event.actor === `import:${owner}`)
+    return null;
+  const asked = readAskedOf(event) === owner;
+  const items = explanations
+    .filter((x) => ownerOf(x.item_id) === owner && (asked || x.grants_used.length > 0))
+    .map((x) => ({ item_id: x.item_id, policy_id: x.policy_id, grants_used: [...x.grants_used] }));
+  if (!asked && items.length === 0) return null;
+  return { read_id: event.id, reader: event.actor, at: event.ts, asked, items };
 }
 
 /**

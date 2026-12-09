@@ -39,6 +39,9 @@ commands:
   twin profile      what a person's twin holds, by facet, as the actor may see it
   twin confirm <itemId>  state your twin's guess as your own, which you can then share; the guess is retired
   twin ask <person> <question>  put a question to a person's memory, read as the actor: the items it may give, or one refusal
+  twin disclosures  your record of every read of your items through your grants, and every ask put to your memory
+  twin ask-person <person> <question>  when a twin refused: send the question to the person, who answers, grants or declines
+  twin asks         the questions you asked people directly: each one's state, and its answer or reply
   twin interview    the work interview: your typed answers become your twin's profile
   serve             serve the HTTP API to authenticated callers, or on loopback with --insecure-loopback
   mcp               the MCP server for any agent harness, as one fixed principal
@@ -167,10 +170,33 @@ review options (card E8.8; the approval queue of ADR 0053):
   reject <itemId> --note <text> [--to <scope>] [--reviewed-version <n>]
                               refuse it: a held candidate is retired, a widening denied; the
                               event records your note as its reason
+  list --batch <id> | --source <reader> | --facet <facet> | --kind <kind>
+                              only the pending requests on your own items of that ingest batch,
+                              reader, twin facet or provenance kind, after the batch's plan: counts
+                              by kind, the guard's and screen's holds first, what becomes
+                              grantable and what never can, each row's content (card TW24)
+  approve | reject (the same filter) [--note <text>]
+                              the batch's plan alone, and its code; nothing is written
+  ... --confirm <code>        act on the plan of this code: one promotion (approve) or one
+                              refusal (reject) per request, each its own event, each pinned to
+                              the version the plan showed, sent in parts of at most 500; a
+                              request closed since the plan is refused (engram/approval/closed);
+                              refused whole when the code moved
   with the store and actor options above, as a user-sourced actor; --reviewed-version
   pins the version you reviewed. exit 1 on deny, or a refusal not recorded. engram mcp
   --review lists memory_approvals, memory_approve and memory_reject, made as source model;
   engram mcp --server starts only when ENGRAM_TOKEN is a model-sourced key (--source model)
+
+review answer options (card TW16; a question asked of you, ADR 0053 as amended):
+  answer <itemId> --note <text> [--class semantic|episodic] [--expires <iso>]
+                              answer with a note: written as yours, as user, to your person
+                              scope through the write gate, and granted to the asker until
+                              --expires (30 days from now when absent; at most a year under the grant cap)
+  answer <itemId> --grant <item-id> [--expires <iso>]
+                              answer with a time-boxed grant of an item you hold (as grants)
+  either closes the question as answered; review reject <itemId> --note <reply> declines it,
+  the reply shown to the asker; only you, as user and never an agent under your delegated
+  authority, answer, grant or decline; exit 1 unless answered
 
 explain options:
   --db <path|url>  --policy <preset|path>  and --as or --owner: only the reader may explain a read
@@ -297,6 +323,33 @@ twin ask options (card TW13):
   admitted it, under a disclosure line, or one refusal, the same whether nothing was
   shared with you, nothing matches or there is no such person; no model is called;
   refused (403) by a server under --insecure-loopback; exit 1 on the refusal
+
+twin disclosures options (card TW14, ADR 0063 decision 10):
+  --item <id>                 only this item's rows; an item that is not yours, one nobody
+                              read and one never held answer alike
+  with the store and actor options above: your own record, read from your own person
+  context (your agent under your id may read it too; anyone else is answered nothing):
+  each read by someone else that returned your items through a grant you gave, and each
+  ask of your twin, evidence or refused; for each, who, how they were verified (never by
+  which key), when, each item as it stood when read, the rule and grant that admitted it
+  and whether that grant holds now. Never the read's reason, counts, other items or
+  scores, nor a question, which the log does not hold. Reads by members of a scope you
+  share are not shown. Nothing is appended; exit 1 when not answered
+
+twin ask-person options (card TW16):
+  <person>                    whom to ask: person:<id>, or a bare id read as one
+  <question>                  the rest of the line, at most 2,000 characters
+  with the actor options above: the question waits in the person's approval queue, shown
+  to the person alone and never read, promoted or granted; the person answers it with a
+  note or a grant to you, or declines it, and unanswered it expires by the person's route;
+  one open question per person at a time; needs a policy whose approval block routes
+  person scopes to their owner; the same answer for a live person and an unknown one;
+  refused (403) by a server under --insecure-loopback; exit 1 when refused
+
+twin asks options (card TW16):
+  with the actor options above: every question you asked a person directly, its state
+  (pending, answered, declined, expired or closed), the item to read when answered and
+  the person's reply when declined; nothing is appended
 
 twin interview options (card TW9):
   with the store and actor options above: thirteen questions over eight topics (who you
@@ -617,7 +670,8 @@ discover options (card E9.10; no plane call, no log opened):
   no memory file is opened, no link followed, nothing written; existence only, not whether
   a harness read it; honours CODEX_HOME and autoMemoryDirectory in ~/.claude/settings.json
 
-ingest options (card TW21; Claude Code and Codex sessions, pi sessions, ChatGPT and Claude exports):
+ingest options (cards TW21 and TW22; Claude Code and Codex sessions, pi sessions, ChatGPT and Claude
+exports, mbox and EML mail, ICS calendars, Slack, Telegram, WhatsApp, LINE and Signal exports):
   scan <path>...              count each source's records by kind and the person's own typed prompts;
                               no plane call, no log opened, nothing written
   stage <path>...             write the person's own typed prompts, and nothing else, as import
@@ -631,12 +685,32 @@ ingest options (card TW21; Claude Code and Codex sessions, pi sessions, ChatGPT 
                               file and place; nothing staged
   --allow-outside             stage: also stage session files outside Claude Code's, Codex's and pi's
                               own folders (scan and stage flag them), after checking them
+  --me <id>                   an address (any case), Slack member id, Telegram user id or display name
+                              (a WhatsApp name exactly, case and spacing included) a mail, calendar or
+                              chat source names you by; repeatable; a third party's address or number
+                              in your text becomes a pseudonym such as [email-1] (names are not
+                              redacted); a mail is yours by its From header, which anyone can set, so
+                              point it at your Sent folder; --dry-run prints the pseudonyms to stderr
+  --include-received          stage: also stage what others wrote in those sources, as external,
+                              which no grant may name, after you confirm on stdin that you may record
+                              them; every shipped policy but medium-trust denies an external row in a
+                              person scope, so there each is denied and stage exits 1
+  --yes                       stage --include-received: confirmed, not asked
   --format <reader>           read only that format (default each file's shape decides)
   --scope <person:id>         stage: the person scope the rows go to (default the actor's own)
   --since <iso>               stage: only records written at or after this time
   --min-chars <n>             stage: only prompts of at least n characters (default 12)
   --confidence <0..1>         stage: each row's confidence (default 0.7)
-  a path is a file, a folder (walked for .jsonl, .json and .zip) or an export ZIP; each source is
+  --git <repo>                stage (card TW23): the person's own commit messages as import (the commit
+                              id as locator), and how many of their commits touch each folder per year
+                              (three or more) as tool, read through git; never a diff or file content
+  --email <address>           stage --git: an author address that is the person's; repeatable (default
+                              the repository's user.email); git lets anyone write any address
+  --reviews <file>            stage: review comments saved from gh api; the person's own as import
+  --login <login>             stage --reviews: a login that is the person's; repeatable; required
+  --include-others            stage --reviews: also colleagues' comments, as external
+  a path is a file, a folder (walked for .jsonl, .json, .zip, .mbox, .eml and .ics; name a
+  WhatsApp or LINE .txt export itself) or an export ZIP; each source is
   printed with its path, size and modified time; a version or shape no reader knows is refused by
   name, never guessed; stage exits 1 if a row was denied, a source refused or one left outside
 

@@ -437,6 +437,21 @@ export const MIGRATIONS: readonly Migration[] = [
     `,
     },
   },
+  {
+    // Card TW34, ADR 0042's amendment of 2026-12-06. A token's `act` claim
+    // (RFC 8693 section 4.1: the agent the token's issuer says acts for its
+    // subject, nested for a chain), recorded beside the event a served
+    // surface appends for it, as canonical JSON, or null: an API key, the
+    // waiver, a token without one, or a malformed or oversized one
+    // (packages/server/src/auth.ts actClaim). It decides nothing. Nullable,
+    // so every existing row reads as before, and the chain digests it only
+    // when it is not null (log/chain.ts attestationRecord), so every digest
+    // already chained is unchanged. A side table's column: no event body
+    // changes and schema_version stays (AGENTS.md rule 5).
+    id: 11,
+    name: "event attestations: a token's act claim (card TW34)",
+    up: "ALTER TABLE event_attestations ADD COLUMN act TEXT;",
+  },
 ];
 
 /**

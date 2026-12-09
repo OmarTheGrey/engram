@@ -408,7 +408,9 @@ export class EventsScreen extends RichScreen {
           ? attestationBadge(marks.get(chosen.seq), chosen.actor === me)
           : null;
         if (badge !== null)
-          out.push(...firstLines(para(`whose act  ${badge.label}: ${badge.title}`, width), 1));
+          out.push(
+            ...firstLines(para(oneLine(`whose act  ${badge.label}: ${badge.title}`), width), 1),
+          );
       }
     }
     return out;

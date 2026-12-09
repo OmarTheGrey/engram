@@ -12,7 +12,7 @@
    expired at 2026-10-25T13:05:00.000Z by person:lee, fixture/approval/expired
 
    Reason         [                                          ]  why you refus...
-   [ Approve ]   [ Reject ]   a and x act on the selected request
+   [ Approve ]   [ Reject ]   [ Answer ]   a and x act on the selected reques...
    ▸ Advanced: id, the test clock and this command's workspace flags
 
  ✓ allow   exit 0  the refusal is recorded

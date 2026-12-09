@@ -41,6 +41,7 @@ const AGENT = [
   "memory_export",
   "memory_approvals",
   "memory_approve",
+  "memory_approve_batch",
   "memory_reject",
   "memory_promote",
   "memory_grants",
@@ -61,6 +62,9 @@ const AGENT = [
   "memory_policy_diff",
   "twin_profile",
   "twin_ask",
+  "twin_disclosures",
+  // Card TW16, in the twin toolset.
+  "twin_ask_person",
   "twin_interview",
   "twin_interview_answer",
   "twin_fact",
@@ -81,15 +85,21 @@ const AGENT = [
 const FULL = new Set(AGENT);
 const N = (outcome: Outcome) => nextLine(outcome, {}, FULL, true);
 
-/** The most characters the agent profile's descriptions take together, the twin toolset apart (ADR 0060). */
-const DESCRIPTION_BUDGET = 6_500;
+/**
+ * The most characters the agent profile's descriptions take together, the
+ * twin toolset apart (ADR 0060). Raised from 6,500 to 6,800 by card TW24,
+ * whose batch tool did not fit (ADR 0060's amendment of 2026-12-08).
+ */
+const DESCRIPTION_BUDGET = 6_800;
 /**
  * The twin toolset's own budget (card TW6, ADR 0060's amendment of
  * 2026-12-05): every twin tool of the plan's cards, TW6's twin_profile first.
  * Raised from 2,000 to 2,400 by card TW11, whose two tools did not fit beside
  * those of cards TW8, TW12 and TW13 (ADR 0060's amendment of 2026-12-07).
+ * Raised to 2,600 by card TW16, whose `twin_ask_person` did not fit beside
+ * card TW14's `twin_disclosures` (ADR 0060's amendment of 2026-12-08).
  */
-const TWIN_DESCRIPTION_BUDGET = 2_400;
+const TWIN_DESCRIPTION_BUDGET = 2_600;
 
 const nextOf = (text: string) => text.split("\n").filter((l) => l.startsWith("next: "));
 
@@ -132,6 +142,7 @@ describe("the agent profile's listing", () => {
     expect(destructive).toEqual([
       "memory_supersede",
       "memory_approve",
+      "memory_approve_batch",
       "memory_reject",
       "memory_promote",
       "memory_grants",
@@ -209,6 +220,7 @@ describe("the agent profile's listing", () => {
       ...core,
       "memory_approvals",
       "memory_approve",
+      "memory_approve_batch",
       "memory_reject",
       "memory_promote",
       "memory_grants",

@@ -11,6 +11,8 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@engram/core": "workspace:*"
+    "@engram/core": "workspace:*",
+    "ical.js": "2.2.1",
+    "postal-mime": "4.2.1"
   }
 }

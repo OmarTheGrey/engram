@@ -1,0 +1,24 @@
+From: Dana Lee <dana@example.org>
+To: Lee Park <lee.park@example.com>
+Subject: Budget sheet
+Date: Thu, 05 Nov 2026 07:45:00 +0000
+Message-ID: <m4@example.org>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="b1"
+
+--b1
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Please send the budget sheet before the Q4 review on Thursday. If the numbers=
+ changed, Sam can check them at sam@example.net.
+
+On Wed, Nov 4, 2026 at 6:00 PM Lee Park
+<lee.park@example.com> wrote:
+> Here is the draft. Ping me at +44 20 7946 0958.
+
+--b1
+Content-Type: text/html; charset=utf-8
+
+<p>Please send the budget sheet before the Q4 review on Thursday.</p>
+--b1--

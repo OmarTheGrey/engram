@@ -21,6 +21,9 @@ import {
   type AbsenceExplanation,
   type Actor,
   APPROVAL_REFUSED_ID,
+  type BatchDone,
+  type BatchFilter,
+  type BatchPlan,
   type BundleRow,
   type CaseReport,
   CaseSuiteError,
@@ -51,6 +54,7 @@ import {
   type PolicyDiff,
   PRESETS,
   PROFILE_BUDGET_MAX,
+  ProvenanceKind,
   parseCaseSuite,
   type QueuedRequest,
   Scope,
@@ -64,11 +68,20 @@ import {
   type WhoCanReadAnswer,
   type WriteCheckResult,
 } from "@engram/core";
-import type { EventAttestation } from "@engram/sdk";
-import { consentNotice, contentText, profileLines } from "@engram/view";
+import type { DisclosureRecord, EventAttestation } from "@engram/sdk";
+import {
+  actInSlices,
+  batchTargets,
+  consentNotice,
+  contentText,
+  disclosureLines,
+  profileLines,
+} from "@engram/view";
 import { CallError, type Connection, connect, result, serverOf } from "./connect.ts";
 import {
   absenceLines,
+  batchDoneLines,
+  batchPlanLines,
   type ConsentChangeAnswer,
   type ConsentListAnswer,
   caseReportLines,
@@ -107,6 +120,7 @@ import {
 import { OPTIONS, type OptionSpec } from "./registry.ts";
 import type { Io } from "./run.ts";
 import { buildActor, checkNumber, checkTime, loadPolicy, MEMORY_DB, UsageError } from "./setup.ts";
+import { twinAnswerShown } from "./twin-label.ts";
 
 type Options = Readonly<Record<string, OptionSpec>>;
 
@@ -826,7 +840,49 @@ export const PROMOTE = plane({
 
 /** The subcommands of `engram review` (card E8.8). */
 const REVIEW_USAGE =
-  "give a subcommand: engram review list | approve <item-id> --to <scope> | reject <item-id> --note <text>";
+  "give a subcommand: engram review list | approve <item-id> --to <scope> | reject <item-id> --note <text> | answer <item-id> --note <text> | approve | reject --batch <id> [--confirm <code>]";
+
+/** The batch filter the flags name (card TW24), or undefined when they name none. */
+function batchFilterOf(values: {
+  batch?: string;
+  source?: string;
+  facet?: string;
+  kind?: string;
+}): BatchFilter | undefined {
+  const { batch, source, facet, kind } = values;
+  if (batch === undefined && source === undefined && facet === undefined && kind === undefined)
+    return undefined;
+  for (const [flag, v] of [
+    ["batch", batch],
+    ["source", source],
+  ] as const)
+    if (v !== undefined && !/^[A-Za-z0-9._-]+$/.test(v))
+      throw new UsageError(
+        `--${flag} ${v}: a plain segment of letters, digits, '.', '_' or '-', as engram ingest stage prints it`,
+      );
+  if (facet !== undefined && !(FACETS as readonly string[]).includes(facet))
+    throw new UsageError(`--facet ${facet}: not a facet (${FACETS.join(", ")})`);
+  if (kind !== undefined && !ProvenanceKind.safeParse(kind).success)
+    throw new UsageError(
+      `--kind ${kind}: not a provenance kind (${ProvenanceKind.options.join(", ")})`,
+    );
+  return {
+    ...(batch === undefined ? {} : { batch }),
+    ...(source === undefined ? {} : { source }),
+    ...(facet === undefined ? {} : { facet: facet as BatchFilter["facet"] }),
+    ...(kind === undefined ? {} : { kind: kind as BatchFilter["kind"] }),
+  };
+}
+
+/** What a batch review (card TW24) answered: the plan, the queue it narrows, and the act. */
+interface BatchAnswer {
+  kind: "batch";
+  plan: BatchPlan;
+  requests: QueuedRequest[] | null;
+  done: BatchDone | null;
+  /** --confirm named a code the plan no longer has, or a plan with nothing to act on. */
+  changed: boolean;
+}
 
 /** A positive whole number for --reviewed-version, else a usage error. */
 function reviewedVersionOf(value: string | undefined): number | undefined {
@@ -854,8 +910,61 @@ export const REVIEW = plane({
   allowPositionals: true,
   prepare(values, positionals, io) {
     const [sub, ...rest] = positionals;
+    if (sub === "answer")
+      throw new UsageError("answer comes first: engram review answer <item-id> --note <text>");
     if (sub !== "list" && sub !== "approve" && sub !== "reject") throw new UsageError(REVIEW_USAGE);
     const version = reviewedVersionOf(values["reviewed-version"]);
+    const filter = batchFilterOf(values);
+    if (filter === undefined && values.confirm !== undefined)
+      throw new UsageError(
+        "--confirm confirms a batch plan: give it with --batch, --source, --facet or --kind",
+      );
+    if (values.confirm !== undefined && !PLAN_CODE.test(values.confirm))
+      throw new UsageError(
+        `--confirm ${values.confirm}: not a plan code (sixteen hex characters, as the plan printed it)`,
+      );
+    if (filter !== undefined) {
+      if (rest.length > 0)
+        throw new UsageError(
+          `give an item id or --batch, --source, --facet or --kind, not both: engram review ${sub} <item-id> | engram review ${sub} --batch <id>`,
+        );
+      for (const flag of ["to", "reviewed-version"] as const)
+        if (values[flag] !== undefined)
+          throw new UsageError(
+            `--${flag} is a single request's: a batch takes each request's target and version from its plan`,
+          );
+      if (sub === "list" && (values.note !== undefined || values.confirm !== undefined))
+        throw new UsageError(
+          "--note and --confirm are approve's and reject's: engram review list lists",
+        );
+      if (sub === "approve" && values.note !== undefined)
+        throw new UsageError("--note is reject's: an approval records no note of its own");
+      if (sub === "reject" && (values.note === undefined || values.note.trim() === ""))
+        throw new UsageError(
+          "give the refusal's reason with --note <text>; every event records it",
+        );
+      const clock = callClock(values, io);
+      const actor = buildActor(values, values.owner, "user");
+      return {
+        io: clock.io,
+        flags: values,
+        session:
+          sub === "approve" || sub === "reject"
+            ? values.confirm === undefined
+              ? { requireStore: false, mustExist: true, readOnlyStore: true }
+              : { requireStore: true }
+            : { requireStore: false, mustExist: true, readOnlyStore: true },
+        actor: () => actor,
+        json: values.json === true,
+        sub,
+        itemId: "",
+        to: undefined,
+        refusal: values.note ?? "",
+        version: undefined,
+        filter,
+        confirm: values.confirm,
+      };
+    }
     if (sub === "list") {
       if (rest.length > 0) throw new UsageError("engram review list takes no item id");
       for (const flag of ["to", "note", "reviewed-version"] as const)
@@ -895,11 +1004,21 @@ export const REVIEW = plane({
       // The approver's words: the event records them as the refusal's reason.
       refusal: values.note ?? "",
       version,
+      filter: undefined as BatchFilter | undefined,
+      confirm: undefined as string | undefined,
     };
   },
   request: (p, actor) => {
     const base = { actor: must(actor) };
     const pin = p.version === undefined ? {} : { reviewed_version: p.version };
+    if (p.filter !== undefined)
+      return {
+        route: "batch" as const,
+        body: { ...base, ...p.filter },
+        sub: p.sub,
+        confirm: p.confirm,
+        note: p.refusal,
+      };
     if (p.sub === "list") return { route: "list" as const, body: base };
     if (p.sub === "approve")
       return {
@@ -917,7 +1036,42 @@ export const REVIEW = plane({
       },
     };
   },
-  call: async (conn, request) => {
+  call: async (conn, request): Promise<ReviewAnswer> => {
+    if (request.route === "batch") {
+      const { body, sub, confirm, note } = request;
+      const planned = result(
+        await conn.client.POST("/api/v1/approvals/batch", { body }),
+      ) as unknown as { plan: BatchPlan };
+      const plan = planned.plan;
+      if (sub === "list") {
+        const list = result(await conn.client.POST("/api/v1/approvals", { body })) as {
+          requests: QueuedRequest[];
+        };
+        return { kind: "batch", plan, requests: list.requests, done: null, changed: false };
+      }
+      if (confirm === undefined)
+        return { kind: "batch", plan, requests: null, done: null, changed: false };
+      // The act runs only on the plan the person read: its code must stand.
+      const targets = batchTargets(plan, sub === "approve" ? "accept" : "reject");
+      if (plan.digest !== confirm || targets.length === 0)
+        return { kind: "batch", plan, requests: null, done: null, changed: true };
+      // One POST per part of at most 500 (the review's finding F1), under the one plan.
+      const acted = await actInSlices(
+        targets,
+        async (part) =>
+          result(
+            await conn.client.POST("/api/v1/approvals/batch", {
+              body: {
+                ...body,
+                act: sub === "approve" ? "accept" : "reject",
+                planned: part,
+                ...(sub === "reject" ? { reason: note } : {}),
+              },
+            }),
+          ) as unknown as { plan: BatchPlan; done: BatchDone },
+      );
+      return { kind: "batch", plan: acted.plan, requests: null, done: acted.done, changed: false };
+    }
     if (request.route === "list")
       return {
         kind: "list" as const,
@@ -939,6 +1093,7 @@ export const REVIEW = plane({
     return { kind: "gate" as const, gate };
   },
   print(p, actor, answer, conn) {
+    if (answer.kind === "batch") return batchPrint(p, actor, answer, conn);
     if (answer.kind === "list") {
       const { list } = answer;
       if (p.json) return { code: 0, out: json(list) };
@@ -959,6 +1114,145 @@ export const REVIEW = plane({
     if (p.json) return { code, out: json(answer.gate) };
     const lines = decisionLines(event, item);
     for (const e of events.slice(1)) lines.push(eventLine(e));
+    return { code, out: text([...lines, logHint(conn)]) };
+  },
+});
+
+type ReviewAnswer =
+  | BatchAnswer
+  | { kind: "list"; list: { requests: QueuedRequest[]; policy: string } }
+  | {
+      kind: "gate";
+      gate: {
+        decision: MemoryEvent["decision"];
+        event: MemoryEvent;
+        events: MemoryEvent[];
+        item: MemoryItem | null;
+      };
+    };
+
+/** A batch review's output (card TW24): the plan first, then the queue it narrows or the act. */
+function batchPrint(
+  p: { sub: string; json: boolean; confirm?: string | undefined },
+  actor: Actor | undefined,
+  answer: BatchAnswer,
+  conn: Connection,
+): { code: number; out: string } {
+  const failed =
+    answer.changed ||
+    (answer.done !== null && (answer.done.counts.refused > 0 || answer.done.stopped !== null));
+  const code = failed ? 1 : 0;
+  if (p.json)
+    return {
+      code,
+      out: json({
+        plan: answer.plan,
+        ...(answer.requests === null ? {} : { requests: answer.requests }),
+        done: answer.done,
+        changed: answer.changed,
+      }),
+    };
+  if (answer.done !== null)
+    return { code, out: text([...batchDoneLines(answer.done), logHint(conn)]) };
+  const lines = batchPlanLines(answer.plan);
+  if (answer.requests !== null)
+    return {
+      code,
+      out: text([...lines, ...reviewLines(answer.requests, must(actor)), logHint(conn)]),
+    };
+  const act = p.sub === "approve" ? "accepted" : "rejected";
+  const actionable =
+    p.sub === "approve"
+      ? answer.plan.will.length
+      : answer.plan.will.length + answer.plan.cannot.length;
+  if (answer.changed)
+    return {
+      code,
+      out: text([
+        actionable === 0
+          ? `nothing was ${act}: the plan has nothing to ${p.sub === "approve" ? "accept" : "reject"}; this is the plan now:`
+          : `nothing was ${act}: the plan changed since code ${p.confirm} was printed (a request was opened, rewritten or decided meanwhile); this is the plan now:`,
+        ...lines,
+      ]),
+    };
+  return {
+    code,
+    out: text([
+      ...lines,
+      `nothing was written; to act on this plan, run the same command with --confirm ${answer.plan.digest}`,
+    ]),
+  };
+}
+
+/** What POST /approvals/answer answers (card TW16). */
+interface AskAnswered {
+  outcome: "answered" | "denied" | "stale";
+  decision: "allow" | "deny";
+  answer_id: string | null;
+  grant: Grant | null;
+  event: MemoryEvent;
+  events: MemoryEvent[];
+  message: string;
+}
+
+/**
+ * `engram review answer <item-id> --note <text> | --grant <item-id>
+ * [--class <c>] [--expires <iso>]` (card TW16): the owner answers a question
+ * asked of them, one POST /approvals/answer as a user-sourced actor: a note
+ * written as theirs and granted to the asker, or a time-boxed grant of an
+ * item they hold; the question then closes as answered. Exit 0 when
+ * answered, 1 otherwise.
+ */
+export const REVIEW_ANSWER = plane({
+  options: OPTIONS["review answer"],
+  allowPositionals: true,
+  prepare(values, positionals, io) {
+    const itemId = oneItemId(
+      positionals,
+      "give exactly one question id: engram review answer <item-id> --note <text>",
+    );
+    const note = values.note;
+    const grant = values.grant;
+    if ((note === undefined) === (grant === undefined))
+      throw new UsageError("answer with --note <text> or with --grant <item-id>, one of the two");
+    if (note !== undefined && note.trim() === "")
+      throw new UsageError("--note is your answer, in your words: give some");
+    if (grant !== undefined && !Id.safeParse(grant).success)
+      throw new UsageError(`--grant ${grant} is not an item id (a UUIDv7)`);
+    if (grant !== undefined && values.class !== undefined)
+      throw new UsageError("--class is a note's: a grant takes the class of the item it grants");
+    if (values.class !== undefined && values.class !== "semantic" && values.class !== "episodic")
+      throw new UsageError(`--class ${values.class}: a note is semantic or episodic`);
+    const expires = checkTime("--expires", values.expires);
+    const clock = callClock(values, io);
+    const actor = buildActor(values, values.owner, "user");
+    return {
+      io: clock.io,
+      flags: values,
+      session: { requireStore: false },
+      actor: () => actor,
+      json: values.json === true,
+      itemId,
+      note,
+      grant,
+      cls: values.class as "semantic" | "episodic" | undefined,
+      expires,
+    };
+  },
+  request: (p, actor) => ({
+    actor: must(actor),
+    ask_id: p.itemId,
+    ...(p.note === undefined ? {} : { note: p.note }),
+    ...(p.grant === undefined ? {} : { item_id: p.grant }),
+    ...(p.cls === undefined ? {} : { class: p.cls }),
+    ...(p.expires === undefined ? {} : { expires: p.expires }),
+  }),
+  call: async (conn, body) =>
+    result(await conn.client.POST("/api/v1/approvals/answer", { body })) as unknown as AskAnswered,
+  print(p, _actor, r, conn) {
+    const code = r.outcome === "answered" ? 0 : 1;
+    if (p.json) return { code, out: json(r) };
+    const lines = [`${r.outcome}: ${r.message}`, ...r.events.map((e) => eventLine(e))];
     return { code, out: text([...lines, logHint(conn)]) };
   },
 });
@@ -2230,9 +2524,26 @@ export const TWIN_ASK = plane({
     result(await conn.client.POST("/api/v1/twin/ask", { body })) as unknown as TwinAskAnswer,
   print(p, _actor, r, conn) {
     const code = r.evidence.outcome === "evidence" ? 0 : 1;
-    if (p.json) return { code, out: json({ ...r, log: logLabel(conn) }) };
+    // Card TW43: the label and stamp the route carries (card TW17), else card
+    // TW15's, built by TW15's own function from the route's answer; an
+    // answer whose label is not its own is refused, its content unprinted.
+    let shown: ReturnType<typeof twinAnswerShown>;
+    try {
+      shown = twinAnswerShown(r as unknown as Parameters<typeof twinAnswerShown>[0]);
+    } catch (e) {
+      return {
+        code: 1,
+        out: "",
+        err: `engram twin ask: ${e instanceof Error ? e.message : String(e)}\n`,
+      };
+    }
+    const { label, stamp } = shown;
+    if (p.json) return { code, out: json({ ...r, label, stamp, log: logLabel(conn) }) };
+    const [head = "", ...rest] = evidenceLines(r.evidence, r.event.reason, r.policy);
     const lines = [
-      ...evidenceLines(r.evidence, r.event.reason, r.policy),
+      head,
+      `  ${label ?? ""}`,
+      ...rest,
       ...(r.sync ? syncLines(r.sync) : []),
       "",
       logHint(conn, r.evidence.read_id),
@@ -2241,18 +2552,172 @@ export const TWIN_ASK = plane({
   },
 });
 
-/** `engram twin <subcommand>` (card TW6): profile, ask (card TW13), and interview (card TW9); later twin cards add theirs. */
+/**
+ * `engram twin disclosures [--item <id>]` (card TW14, ADR 0063 decision 10):
+ * one call to POST /twin/disclosures as the actor, the actor's own record of
+ * what was told to whom, in @engram/view's words. Nothing is appended; the
+ * store is not read. Exit 1 when not answered (not the actor's own person
+ * context).
+ */
+export const TWIN_DISCLOSURES = plane({
+  options: OPTIONS["twin disclosures"],
+  allowPositionals: false,
+  prepare(values, _positionals, io) {
+    if (typeof values.as === "string" && !values.as.includes(":"))
+      throw new UsageError(
+        `--as ${values.as} is not a principal id: the record is the actor's own, so give person:${values.as}`,
+      );
+    return {
+      io,
+      flags: values,
+      session: { requireStore: false, readOnlyStore: true },
+      actor: () => buildActor(values, values.owner),
+      json: values.json === true,
+      item: typeof values.item === "string" ? values.item : undefined,
+    };
+  },
+  request: (p, actor) => ({
+    actor: must(actor),
+    ...(p.item === undefined ? {} : { item_id: p.item }),
+  }),
+  call: async (conn, body) =>
+    result(
+      await conn.client.POST("/api/v1/twin/disclosures", { body }),
+    ) as unknown as DisclosureRecord,
+  print(p, _actor, r, conn) {
+    const code = r.answered ? 0 : 1;
+    if (p.json) return { code, out: json({ ...r, log: logLabel(conn) }) };
+    return { code, out: text(disclosureLines(r)) };
+  },
+});
+
+/** What POST /twin/ask-person answers (card TW16). */
+interface AskPersonAnswer {
+  decision: "allow" | "deny";
+  ask_id: string | null;
+  expires_at: string | null;
+  event: MemoryEvent;
+  message: string;
+  policy: string;
+}
+
+/**
+ * `engram twin ask-person <person> <question>` (card TW16): one POST
+ * /twin/ask-person as the actor; the question waits in the person's approval
+ * queue. Exit 0 when sent, 1 when refused. In process the caller is the
+ * operator's own process; a server under --insecure-loopback refuses it (403).
+ */
+export const TWIN_ASK_PERSON = plane({
+  options: OPTIONS["twin ask-person"],
+  allowPositionals: true,
+  prepare(values, positionals, io) {
+    const [who, ...words] = positionals;
+    const question = words.join(" ");
+    if (who === undefined || question.trim() === "")
+      throw new UsageError(
+        "give a person and a question: engram twin ask-person <person> <question>",
+      );
+    if (typeof values.as === "string" && !values.as.includes(":"))
+      throw new UsageError(
+        `--as ${values.as} is not a principal id: the person sees the question as yours, so give person:${values.as}`,
+      );
+    const clock = callClock(values, io);
+    const actor = buildActor(values, values.owner, "user");
+    return {
+      io: clock.io,
+      flags: values,
+      session: { requireStore: false },
+      actor: () => actor,
+      json: values.json === true,
+      person: personOf(who) as string,
+      question,
+    };
+  },
+  request: (p, actor) => ({ actor: must(actor), person: p.person, question: p.question }),
+  call: async (conn, body) =>
+    result(
+      await conn.client.POST("/api/v1/twin/ask-person", { body }),
+    ) as unknown as AskPersonAnswer,
+  print(p, _actor, r, conn) {
+    const code = r.decision === "allow" ? 0 : 1;
+    if (p.json) return { code, out: json({ ...r, log: logLabel(conn) }) };
+    const lines =
+      r.decision === "allow"
+        ? [`sent as question ${r.ask_id} under ${r.policy}: ${r.message}`]
+        : [`not sent under ${r.policy}: ${r.event.reason} (${r.event.policy_id})`];
+    return { code, out: text([...lines, logHint(conn)]) };
+  },
+});
+
+/** One of the actor's questions, as POST /twin/asks gives it. */
+interface AskStatusRow {
+  ask_id: string;
+  person: string;
+  question: string | null;
+  opened_at: string;
+  expires_at: string | null;
+  state: string;
+  closed_at: string | null;
+  answer: { item_id: string; expires: string | null } | null;
+  reply: string | null;
+}
+
+/** `engram twin asks` (card TW16): the actor's own questions to others, each with its state. */
+export const TWIN_ASKS = plane({
+  options: OPTIONS["twin asks"],
+  allowPositionals: false,
+  prepare(values, _positionals, io) {
+    const clock = callClock(values, io);
+    const actor = buildActor(values, values.owner, "user");
+    return {
+      io: clock.io,
+      flags: values,
+      session: { requireStore: false, mustExist: true, readOnlyStore: true },
+      actor: () => actor,
+      json: values.json === true,
+    };
+  },
+  request: (_p, actor) => ({ actor: must(actor) }),
+  call: async (conn, body) =>
+    result(await conn.client.POST("/api/v1/twin/asks", { body })) as unknown as {
+      asks: AskStatusRow[];
+      policy: string;
+    },
+  print(p, actor, r, conn) {
+    if (p.json) return { code: 0, out: json(r) };
+    const lines = [`questions ${must(actor).id} asked directly: ${r.asks.length}`];
+    for (const a of r.asks) {
+      lines.push(`  ${a.state} ${a.ask_id} to ${a.person} at ${a.opened_at}`);
+      if (a.question !== null) lines.push(`    ${JSON.stringify(a.question)}`);
+      if (a.answer !== null)
+        lines.push(
+          `    answered: read item ${a.answer.item_id} (granted until ${a.answer.expires ?? "no end"}): engram read --item ${a.answer.item_id}`,
+        );
+      if (a.reply !== null) lines.push(`    declined, their reply: ${JSON.stringify(a.reply)}`);
+      if (a.state === "pending" && a.expires_at !== null)
+        lines.push(`    waiting; expires ${a.expires_at}`);
+    }
+    return { code: 0, out: text([...lines, `policy ${r.policy}`, logHint(conn)]) };
+  },
+});
+
+/** `engram twin <subcommand>` (card TW6): profile, ask (card TW13), ask-person and asks (card TW16), disclosures (card TW14), and interview (card TW9); later twin cards add theirs. */
 export async function twinCommand(args: string[], io: Io): Promise<number> {
   const [sub, ...rest] = args;
   if (sub === "profile") return runPlane(TWIN_PROFILE, rest, io);
+  // Card TW16: a question sent to the person, and the asker's list.
+  if (sub === "ask-person") return runPlane(TWIN_ASK_PERSON, rest, io);
+  if (sub === "asks") return runPlane(TWIN_ASKS, rest, io);
   // Card TW8: the person confirms a guess.
   if (sub === "confirm") return runPlane(TWIN_CONFIRM, rest, io);
   // Card TW13: a question to a person's twin, read as the actor.
   if (sub === "ask") return runPlane(TWIN_ASK, rest, io);
+  // Card TW14: the actor's own record of what was told to whom.
+  if (sub === "disclosures") return runPlane(TWIN_DISCLOSURES, rest, io);
   // Card TW9: the interview, typed by the person.
   if (sub === "interview") return (await import("./twin.ts")).twinInterviewCommand(rest, io);
   throw new UsageError(
-    `engram twin takes profile, confirm, ask or interview, not ${JSON.stringify(sub ?? "")}`,
+    `engram twin takes profile, confirm, ask, ask-person, asks, disclosures or interview, not ${JSON.stringify(sub ?? "")}`,
   );
 }
 
@@ -2358,7 +2823,36 @@ export function checkCommand(args: string[], io: Io): Promise<number> {
 export function promoteCommand(args: string[], io: Io): Promise<number> {
   return runPlane(PROMOTE, args, io);
 }
+/**
+ * Where `answer` stands as the subcommand of `engram review` (card TW16): the
+ * first argument that is no flag and no flag's value, wherever the flags
+ * stand (the TUI's form puts the workspace's flags first); -1 when the
+ * subcommand is another.
+ */
+function answerAt(args: readonly string[]): number {
+  const takes = (name: string) => {
+    const spec =
+      (OPTIONS["review answer"] as Record<string, OptionSpec | undefined>)[name] ??
+      (OPTIONS.review as Record<string, OptionSpec | undefined>)[name];
+    return spec?.type === "string";
+  };
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i] as string;
+    if (a === "--") return args[i + 1] === "answer" ? i + 1 : -1;
+    if (a.startsWith("--")) {
+      if (!a.includes("=") && takes(a.slice(2))) i++;
+      continue;
+    }
+    if (a.startsWith("-") && a.length > 1) continue;
+    return a === "answer" ? i : -1;
+  }
+  return -1;
+}
+
 export function reviewCommand(args: string[], io: Io): Promise<number> {
+  // Card TW16: the owner answers a question asked of them.
+  const at = answerAt(args);
+  if (at >= 0) return runPlane(REVIEW_ANSWER, [...args.slice(0, at), ...args.slice(at + 1)], io);
   return runPlane(REVIEW, args, io);
 }
 export function supersedeCommand(args: string[], io: Io): Promise<number> {

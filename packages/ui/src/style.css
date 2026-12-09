@@ -789,6 +789,94 @@ nav {
   align-items: center;
 }
 
+/* Who was told what (card TW14): one lane per reader, then every read and ask. */
+.told {
+  display: block;
+}
+.told-summary {
+  font-size: 14px;
+}
+.told-lanes {
+  margin-bottom: 16px;
+}
+.told-lanes .lane-row {
+  grid-auto-columns: minmax(280px, 1fr);
+}
+.told-lane h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+.told-grants {
+  margin: 0 0 2px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.told-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.told-item {
+  border-top: 1px solid var(--line);
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+.told-how {
+  font-size: 12px;
+  margin-top: 2px;
+}
+.told-now {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid currentColor;
+}
+.told-now-held {
+  color: var(--ask);
+}
+.told-now-ended,
+.told-now-removed {
+  color: var(--muted);
+}
+.told-revoke {
+  font-size: 12px;
+  margin: 6px 0 0;
+}
+.told-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.told-table > * > tr > * {
+  border-bottom: 1px solid var(--line);
+  padding: 0.35rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+}
+.told-table .told-item {
+  border-top: none;
+  padding: 0 0 4px;
+}
+@media (max-width: 640px) {
+  .told-table thead {
+    display: none;
+  }
+  .told-table > tbody > tr > td {
+    display: block;
+    border-bottom: none;
+  }
+  .told-table > tbody > tr {
+    display: block;
+    border-bottom: 1px solid var(--line);
+  }
+}
+
 /* The diff screen (card E8.10). */
 .scope-diff-form {
   display: flex;
@@ -1028,4 +1116,263 @@ input:focus-visible {
   list-style: none;
   padding-left: 0;
   margin: 0.25rem 0;
+}
+
+/* The twin profile screen (card TW10): the twin by facet, each line with its
+   source and readers, and the person's acts on it. */
+.twin {
+  margin-top: 16px;
+}
+.twin-hero {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--verified-bg), var(--panel) 60%);
+}
+.twin-hero h2 {
+  font-size: 20px;
+  margin: 0 0 4px;
+}
+.twin-hero p {
+  margin: 4px 0;
+  max-width: 72ch;
+}
+.twin-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+.twin-controls label {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  color: var(--muted);
+}
+.twin-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 0;
+}
+.twin-standings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.twin-standings .muted {
+  font-size: 12px;
+}
+.twin-audience {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.chip {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.chip.reader.grant {
+  border-color: var(--verified);
+  background: var(--verified-bg);
+}
+.chip.held {
+  border-color: var(--ask);
+  background: var(--asserted-bg);
+  color: var(--ask);
+  margin-left: 6px;
+}
+.twin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 12px;
+}
+.twin-facet {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--bg);
+}
+.twin-facet-title {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin: 0 0 6px;
+}
+.twin-notes,
+.twin-waiting {
+  margin-top: 12px;
+}
+.twin-line {
+  border-left: 3px solid var(--line);
+  padding: 6px 0 6px 10px;
+  margin: 6px 0;
+}
+.twin-line.confirmed {
+  border-left-color: var(--allow);
+}
+.twin-line.guessed {
+  border-left-color: var(--ask);
+  background: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 6px,
+    var(--asserted-bg) 6px,
+    var(--asserted-bg) 7px
+  );
+}
+.twin-line.external {
+  border-left-color: var(--deny);
+}
+.twin-line.adopted {
+  border-left-color: var(--accent);
+}
+.twin-line.withheld {
+  opacity: 0.85;
+  border-left-style: dashed;
+}
+.twin-line-head {
+  font-size: 14px;
+}
+.twin-value {
+  margin-left: 2px;
+}
+.twin-line-meta,
+.twin-readers {
+  font-size: 12px;
+  margin-top: 3px;
+}
+.reach {
+  font-weight: 600;
+}
+.reach.private {
+  color: var(--muted);
+}
+.reach.shared {
+  color: var(--verified);
+}
+.reach.held {
+  color: var(--ask);
+}
+.twin-why {
+  display: inline-block;
+  margin-left: 6px;
+}
+.twin-why summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.twin-why ul {
+  margin: 4px 0;
+  padding-left: 16px;
+}
+.standing.note,
+.standing.waiting {
+  color: var(--muted);
+}
+.twin-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.twin-act {
+  font: inherit;
+  font-size: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--fg);
+  padding: 2px 8px;
+  cursor: pointer;
+}
+.twin-act:hover,
+.twin-act:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+.twin-act.confirm {
+  border-color: var(--allow);
+  color: var(--allow);
+}
+.twin-act.retire {
+  color: var(--deny);
+}
+.twin-dialog {
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: var(--panel);
+  padding: 12px 16px;
+  margin: 12px 0;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
+}
+.twin-correct {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.twin-correct textarea {
+  font: inherit;
+  width: 100%;
+  box-sizing: border-box;
+}
+.twin-outcome {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin: 12px 0;
+}
+.twin-outcome.allow {
+  border-color: var(--allow);
+}
+.twin-outcome.deny {
+  border-color: var(--deny);
+}
+
+/* Ask a twin (card TW43): the label first and plain, then the evidence or the one refusal. */
+.twin-ask-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+  margin: 8px 0 12px;
+}
+
+.twin-ask-form textarea {
+  min-width: min(480px, 100%);
+}
+
+.twin-ask-answer {
+  margin: 12px 0;
+}
+
+.twin-ask-label {
+  border-left: 4px solid var(--accent);
+  padding: 4px 8px;
+  font-weight: 600;
+}
+
+.twin-ask-prose {
+  margin: 8px 0;
+}
+
+.twin-ask-person {
+  margin: 8px 0;
+}
+
+.twin-asks ul {
+  padding-left: 18px;
 }

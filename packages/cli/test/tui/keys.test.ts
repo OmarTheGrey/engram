@@ -189,6 +189,12 @@ describe("the frame's keys", () => {
       expect([
         // Card TW13: on the profile screen's Ask button.
         "twin ask",
+        // Card TW14: on the profile screen's Who was told button.
+        "twin disclosures",
+        // Card TW16: the profile screen's Ask the person and Your questions buttons, and the queue's Answer.
+        "twin ask-person",
+        "twin asks",
+        "review answer",
         "hook codex",
         "hook install",
         "audit export",
@@ -263,9 +269,12 @@ describe("the frame's keys", () => {
     const h = await usable();
     await h.press(";");
     await h.type("--review");
-    expect(
-      (await h.frame()).find((l) => l.includes(">") && l.includes("Promote an item")),
-    ).toBeDefined();
+    // Card TW16: more commands' letters now match the flag fuzzily, so the
+    // list is walked down until the command that takes it shows.
+    const promoteShown = async () =>
+      (await h.frame()).find((l) => l.includes(">") && l.includes("Promote an item"));
+    for (let i = 0; i < 30 && (await promoteShown()) === undefined; i++) await h.press(DOWN);
+    expect(await promoteShown()).toBeDefined();
     await h.press(ESC, ";");
     await h.type("read release --at 2026-10-25T12:00:00Z");
     expect(await h.text()).toContain("Open as typed");

@@ -18,8 +18,16 @@ describe("the skill and the agent profile", () => {
   });
 
   it("names only tools the agent profile lists", () => {
+    // A section marked `<!-- engram-call cli: [...] -->` shows the CLI's own
+    // tools (card TW22's review fix pass), which `engram mcp` adds to this
+    // profile and packages/cli's tests check; every other section is held here.
+    const own = (text: string) =>
+      text
+        .split(/^(?=## )/m)
+        .filter((s) => !s.includes("<!-- engram-call cli:"))
+        .join("");
     for (const [file, text] of texts)
-      for (const m of text.matchAll(/\bmemory_[a-z_]+\b/g))
+      for (const m of own(text).matchAll(/\bmemory_[a-z_]+\b/g))
         expect(listed, `${file} names ${m[0]}`).toContain(m[0]);
   });
 
