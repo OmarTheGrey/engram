@@ -86,6 +86,8 @@ forEachBackend((backend) => {
         expect((await plane.confirm(dana, id(1), T1)).decision).toBe("allow");
         expect((await plane.confirm(sam, id(2), T1)).decision).toBe("allow");
         await plane.declareConsent(dana, { scope: dana.id, topic: "salary" }, T1);
+        // Card TW19's review, finding 7: her voice lock goes with her too.
+        expect((await plane.lockVoice(dana, T1, { locked: true })).decision).toBe("allow");
         const naming = (who: string) =>
           PERSON_TABLES.flatMap((t) =>
             db
@@ -93,7 +95,7 @@ forEachBackend((backend) => {
               .all()
               .filter((row) => Object.values(row).some((v) => String(v).includes(who))),
           );
-        expect(naming(dana.id)).toHaveLength(1);
+        expect(naming(dana.id)).toHaveLength(2);
         expect(confirmationsOf(db, dana.id)).toHaveLength(1);
 
         const report = await offboard(deps, dana, { person: dana.id, roles: [] }, T2);
@@ -102,7 +104,7 @@ forEachBackend((backend) => {
         expect(report.erased.side_table_rows).toEqual({
           consent_opt_outs: 1,
           withholds: 0,
-          voice_locks: 0,
+          voice_locks: 1,
         });
         // Her statement's event is redacted: no link of hers is left to read.
         expect(confirmationsOf(db, dana.id)).toEqual([]);

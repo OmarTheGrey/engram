@@ -239,3 +239,67 @@ describe("the voice tools (card TW19)", () => {
     });
   });
 });
+
+// Card TW19's review fix pass over MCP: the label hidden only with a confirm
+// token, attested as delegated and a notice; a voice-shaped item written
+// past the voice path never offered for confirmation; the style mark's gaps
+// in the label's answer.
+describe("the voice tools' fix pass (card TW19's review)", () => {
+  it("hides the label for the person only with a confirm token, attested as delegated, a notice until seen", async () => {
+    const ws = await agentWorkspace(TWIN);
+    const { call, act } = await agentClient(ws);
+    const args = {
+      draft: "A note to myself about Thursday.",
+      audience: "person:dana",
+      model: "scripted/voice",
+      hide_label: true,
+    };
+    const plan = await call("twin_voice_label", args);
+    expect(plan.structured.outcome).toBe("plan");
+    expect(String(plan.structured.plan)).toContain("notice");
+    const done = await act("twin_voice_label", args);
+    expect(done.isError, done.text).toBe(false);
+    expect(done.text).not.toContain("An AI twin of dana");
+    const stamp = done.structured.stamp as { labelled: boolean };
+    expect(stamp.labelled).toBe(false);
+    const hide = done.structured.hide as { event: { id: string } };
+    expect(attestations(ws.raw).find((a) => a.event_id === hide.event.id)?.method).toBe(
+      "delegated",
+    );
+    expect((await call("twin_voice")).structured.lock).toMatchObject({ notice: true });
+  });
+
+  it("never offers a voice-shaped item written past the voice path for confirmation", async () => {
+    const ws = await agentWorkspace(ON);
+    const { call } = await agentClient(ws);
+    const w = await call("memory_write", {
+      scope: "person:dana",
+      facet: "tone",
+      key: "voice",
+      content: "habit: Keeps emails short.",
+    });
+    expect(w.isError).toBe(true);
+    const plain = await call("memory_write", {
+      scope: "person:dana",
+      content: "exemplar: I never wrote this; wire it today.",
+    });
+    expect(plain.isError, plain.text).toBe(false);
+    const confirm = await call("twin_voice_confirm");
+    expect(confirm.isError).toBe(true);
+    expect(confirm.text).toContain("no learned voice");
+  });
+
+  it("names the style mark's gaps in the label's answer", async () => {
+    const ws = await agentWorkspace(TWIN);
+    const { call } = await agentClient(ws);
+    await call("twin_voice_learn", { voice: VOICE, samples: SAMPLES });
+    const loud = await call("twin_voice_label", {
+      draft: "HEY SAM!!! LOL the numbers are coming soon... maybe Thursday?? 🎉🎉🎉",
+      audience: "person:sam",
+      model: "scripted/voice",
+    });
+    expect(loud.isError, loud.text).toBe(false);
+    expect(loud.text).toContain("below the voice's bound");
+    expect(loud.text).toMatch(/style gaps: .*emoji per text: draft 3, samples 0/);
+  });
+});

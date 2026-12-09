@@ -94,6 +94,21 @@ describe("engram twin voice (card TW19)", () => {
     expect(label.out).toContain("style match");
   });
 
+  it("names the style mark's gaps for a draft unlike the samples (card TW19's review)", async () => {
+    const { flags, samples, profile } = await setup();
+    await cli(["twin", "voice", "write", "--file", profile, ...samples, ...flags]);
+    const dir = await tempDir();
+    const loud = join(dir, "loud.txt");
+    await writeFile(loud, "HEY SAM!!! LOL the numbers are coming soon... maybe Thursday?? 🎉🎉🎉");
+    const label = await cli([
+      ...["twin", "voice", "label", "--draft", loud, "--to", "person:sam"],
+      ...["--model", "scripted/voice", ...flags],
+    ]);
+    expect(label.code, label.out + label.err).toBe(0);
+    expect(label.out).toContain("below the bound, marked");
+    expect(label.out).toMatch(/style gaps: .*emoji per text: draft 3, samples 0/);
+  });
+
   it("refuses a flag of another act, an unknown act, and a write with no file", async () => {
     const { flags } = await setup();
     const other = await cli(["twin", "voice", "lock", "--intent", "x", ...flags]);
