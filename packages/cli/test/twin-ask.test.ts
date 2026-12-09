@@ -148,7 +148,8 @@ describe("engram twin ask", () => {
       (await cli(["twin", "ask", "dana", "deploy", ...as("person:sam"), "--json"])).out,
     );
     const response = { evidence: j.evidence, event: j.event, sync: null, policy: j.policy };
-    expect(twinAnswerShown(response).label).toBe(twinLabel("evidence", "dana"));
+    // A response without the route's own answer (before card TW17): the label is built.
+    expect(twinAnswerShown(response as never).label).toBe(twinLabel("evidence", "dana"));
     const carried = { ...twinEvidenceAnswer(j.evidence), label: "the route's label" };
     expect(twinAnswerShown({ ...response, answer: carried } as never).label).toBe(
       "the route's label",

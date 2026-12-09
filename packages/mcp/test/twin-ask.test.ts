@@ -34,6 +34,14 @@ describe("twin_ask", () => {
     });
     expect(r.isError).toBe(false);
     expect(r.text).toMatch(/^twin of person:dana asked as person:sam: 1 item of evidence\n/);
+    // Card TW15's label, carried by the route since card TW17.
+    expect(r.text).toContain(
+      "An AI twin of dana gathered this from what dana shared with you. dana has not reviewed it.",
+    );
+    expect(r.structured.label).toBe(
+      "An AI twin of dana gathered this from what dana shared with you. dana has not reviewed it.",
+    );
+    expect(r.structured.stamp).toMatchObject({ path: "evidence", generated: false, model: null });
     expect(r.text).toContain("Evidence from person:dana's twin, read as person:sam");
     expect(r.text).toContain("<engram:memory read_id=");
     expect(r.text).toContain("by membership");

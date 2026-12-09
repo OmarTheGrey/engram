@@ -63,6 +63,9 @@ const AGENT = [
   "twin_profile",
   "twin_ask",
   "twin_disclosures",
+  // Card TW17, in the twin toolset: the responder for the client's own model.
+  "twin_answer_evidence",
+  "twin_answer",
   // Card TW16, in the twin toolset.
   "twin_ask_person",
   "twin_interview",
@@ -98,8 +101,11 @@ const DESCRIPTION_BUDGET = 6_800;
  * those of cards TW8, TW12 and TW13 (ADR 0060's amendment of 2026-12-07).
  * Raised to 2,600 by card TW16, whose `twin_ask_person` did not fit beside
  * card TW14's `twin_disclosures` (ADR 0060's amendment of 2026-12-08).
+ * Raised to 2,850 by card TW17, whose two responder tools (the lead's word
+ * of 2026-12-09: everything reachable over MCP) did not fit beside them
+ * (ADR 0060's amendment of 2026-12-09).
  */
-const TWIN_DESCRIPTION_BUDGET = 2_600;
+const TWIN_DESCRIPTION_BUDGET = 2_850;
 
 const nextOf = (text: string) => text.split("\n").filter((l) => l.startsWith("next: "));
 

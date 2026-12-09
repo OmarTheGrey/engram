@@ -340,6 +340,23 @@ const PROBES: Record<string, (ctx: { actor: Actor; danaReadId: string; own: Own 
     { args: {} },
     ...ids.map((id) => ({ args: { item_id: id }, asks: [id] })),
   ],
+  // Card TW17: the responder's evidence and an answer citing every canary id,
+  // under dana's plain read, a missing read and every id as a read id: none
+  // is an ask of the actor's twin, so each is refused alike.
+  twin_answer_evidence: ({ danaReadId }) =>
+    [danaReadId, MISSING_READ, ...ids].map((id) => ({
+      args: { read_id: id, question: "the canary" },
+      asks: [id],
+    })),
+  twin_answer: ({ danaReadId }) =>
+    [danaReadId, MISSING_READ, ...ids].map((id) => ({
+      args: {
+        read_id: id,
+        answer: `The canary is noted ${ids.map((i) => `[${i}]`).join(" ")}.`,
+        model: "probe/model",
+      },
+      asks: [id, ...ids],
+    })),
   // Card TW16: a question sent to every person scope and one no one holds, and the actor's own list.
   twin_ask_person: () => [
     ...[...SCOPES.filter((s) => s.startsWith("person:")), "person:nobody"].map((person) => ({

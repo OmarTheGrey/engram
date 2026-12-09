@@ -37,6 +37,9 @@ import {
   type MemoryEvent,
   type MemoryItem,
   type PresetName,
+  type RenderedTwinAnswer,
+  type TwinAnswered,
+  type TwinAskEvidence,
   type TwinEvidence,
   type TwinProfile,
   WITHHOLD_OWNER_ID,
@@ -50,6 +53,7 @@ import {
   TRUST_WORDS,
   tagRecall,
   twinEvidenceAnswer,
+  twinEvidenceBlock,
   twinName,
   writeResultText,
 } from "@engram/tag";
@@ -2168,6 +2172,107 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       return { text: disclosuresText(r), structured: disclosuresMeta(r) };
     },
   }),
+  // Card TW17 (ADR 0063, decision 7): the twin responder for an MCP client,
+  // whose own model composes the prose: the evidence of a colleague's ask of
+  // the person's twin, then the prose submitted to core's citation check,
+  // labelled, stamped and recorded. The plane calls no model.
+  tool({
+    name: "twin_answer_evidence",
+    title: "Twin answer evidence",
+    description:
+      "A colleague's ask of your person's twin, by its read_id: the answer contract and the evidence they were shown. Compose from it, then twin_answer.",
+    parameters: Type.Object({
+      read_id: Type.String({ description: "the ask's read id" }),
+      question: Type.Optional(
+        Type.String({ minLength: 1, maxLength: 2000, description: "the question; never recorded" }),
+      ),
+    }),
+    annotations: RO,
+    toolset: "twin",
+    acts: actsOf("twinAnswerEvidence"),
+    example: { read_id: "<read_id>", question: "When does the deploy freeze start?" },
+    async run(args, ctx) {
+      const answer = await post(ctx.client)("/api/v1/twin/answer/evidence", {
+        body: {
+          actor: ctx.content,
+          read_id: String(args.read_id),
+          ...(args.question === undefined ? {} : { question: String(args.question) }),
+        },
+      });
+      if (answer.data === undefined) return failed(this as AgentTool, answer);
+      const a = answer.data as TwinAskEvidence & {
+        prompt: { system: string; user: string } | null;
+      };
+      if (!a.answered || a.evidence === null)
+        return errorResult("unknown", `twin_answer_evidence: ${a.reason}`, {}, { answered: false });
+      return { text: answerEvidenceText(a), structured: answerEvidenceMeta(a) };
+    },
+  }),
+  tool({
+    name: "twin_answer",
+    title: "Twin answer",
+    description:
+      "Answer that ask in prose citing evidence ids inline, [<item_id>]: checked, labelled as your person's twin, recorded. Give the asker exactly its text. check: decide only.",
+    parameters: Type.Object({
+      read_id: Type.String({ description: "the ask's read id" }),
+      answer: Type.String({ maxLength: 8000, description: "the prose, citations inline" }),
+      model: Type.String({ description: "you, as provider/model-id; named in the stamp" }),
+      citations: Type.Optional(Type.Array(Type.String())),
+      gaps: Type.Optional(Type.Array(Type.String())),
+      conflicts: Type.Optional(
+        Type.Array(Type.Object({ item_ids: Type.Array(Type.String()), note: Type.String() })),
+      ),
+      check: Type.Optional(Type.Boolean({ description: "decide only; nothing recorded" })),
+    }),
+    annotations: WRITES,
+    toolset: "twin",
+    acts: actsOf("twinAnswer"),
+    example: {
+      read_id: "<read_id>",
+      answer:
+        "Dana's twin: according to Dana's note, the freeze starts on 20 December [<item_id>].",
+      model: "anthropic/claude-sonnet",
+    },
+    async run(args, ctx) {
+      const strings = (v: unknown) => (Array.isArray(v) ? v.map(String) : undefined);
+      const citations = strings(args.citations);
+      const gaps = strings(args.gaps);
+      const conflicts = Array.isArray(args.conflicts)
+        ? (args.conflicts as { item_ids: unknown; note: unknown }[]).map((c) => ({
+            item_ids: strings(c.item_ids) ?? [],
+            note: String(c.note),
+          }))
+        : undefined;
+      const answer = await post(ctx.client)("/api/v1/twin/answer", {
+        body: {
+          actor: ctx.content,
+          read_id: String(args.read_id),
+          reply: {
+            answer: String(args.answer),
+            ...(citations === undefined ? {} : { citations }),
+            ...(gaps === undefined ? {} : { gaps }),
+            ...(conflicts === undefined ? {} : { conflicts }),
+          },
+          model: String(args.model),
+          ...(args.check === true ? { check: true } : {}),
+        },
+      });
+      if (answer.data === undefined) return failed(this as AgentTool, answer);
+      const a = answer.data as TwinAnswered;
+      const structured = answeredMeta(a);
+      if (a.outcome === "denied")
+        return errorResult(
+          a.policy_id === null ? "unknown" : "deny",
+          `twin_answer: ${a.message}${a.policy_id === null ? "" : ` (${a.policy_id})`}`,
+          {},
+          structured,
+        );
+      if (a.outcome === "held")
+        return errorResult("hold", `twin_answer: ${a.message}`, {}, structured);
+      // Not a workload step: memory_simulate does not replay the responder, as in pi.
+      return { text: answeredText(a), structured };
+    },
+  }),
   tool({
     name: "twin_ask_person",
     title: "Ask a person",
@@ -2764,10 +2869,81 @@ function interviewMeta(state: InterviewState): Record<string, unknown> {
   };
 }
 
-/** What POST /twin/ask answers that the tool reads: the evidence and its read. */
+/** What POST /twin/ask answers that the tool reads: the evidence, its read, and its label and stamp (card TW17). */
 interface AskAnswer {
   evidence: TwinEvidence;
   event: MemoryEvent;
+  answer: RenderedTwinAnswer;
+}
+
+/**
+ * The evidence of an ask as the responder's model is shown it (card TW17):
+ * the plane's line, then card TW15's answer contract and evidence block (with
+ * the question, the prompt the route built), each item's content escaped and
+ * every tag opener defused.
+ */
+function answerEvidenceText(
+  a: TwinAskEvidence & { prompt: { system: string; user: string } | null },
+): string {
+  const evidence = a.evidence as TwinEvidence;
+  const body =
+    a.prompt === null
+      ? `${twinEvidenceBlock(evidence)}\n\nAsk for the colleague's question before you compose; it is never recorded.`
+      : `The answer contract:\n${a.prompt.system}\n\n${a.prompt.user}`;
+  return `engram: ${a.reason}\n\n${body}`;
+}
+
+/** The evidence's ids and rules, never its content (ADR 0060, decision 6). */
+function answerEvidenceMeta(a: TwinAskEvidence): Record<string, unknown> {
+  const e = a.evidence as TwinEvidence;
+  return {
+    answered: a.answered,
+    read_id: e.read_id,
+    person: e.person,
+    asker: e.asker,
+    outcome: e.outcome,
+    dropped: a.dropped,
+    items: e.items.map((i) => ({
+      item_id: i.item_id,
+      standing: i.standing,
+      kind: i.kind,
+      admitted_by: i.admitted_by,
+      policy_id: i.policy_id,
+    })),
+  };
+}
+
+/** A twin answer as the agent is shown it: the plane's line, then the text to give, its label first. */
+function answeredText(a: TwinAnswered): string {
+  const what = `engram: ${a.message}`;
+  return a.answer === null ? what : `${what}\n\nThe text to give, exactly:\n${a.answer.text}`;
+}
+
+/** The answer's decision, label, stamp and check, never its prose (ADR 0060, decision 6). */
+function answeredMeta(a: TwinAnswered): Record<string, unknown> {
+  return {
+    outcome: a.outcome,
+    released: a.released,
+    item_id: a.item_id,
+    event_id: a.event_id,
+    decision: a.decision,
+    policy_id: a.policy_id,
+    path: a.answer?.path ?? null,
+    label: a.answer?.label ?? null,
+    stamp: a.answer?.stamp ?? null,
+    check:
+      a.check === null
+        ? null
+        : {
+            outcome: a.check.outcome,
+            cited_item_ids: a.check.cited_item_ids,
+            recovered: a.check.recovered.map((r) => ({ item_id: r.item_id, how: r.how })),
+            uncited: a.check.uncited.length,
+            inference: a.check.inference.length,
+            warnings: a.check.warnings,
+            reason: a.check.reason,
+          },
+  };
 }
 
 /**
@@ -3203,6 +3379,8 @@ export const ROUTE_TOOLS: Readonly<Record<string, string>> = {
   twinProfile: "twin_profile",
   twinAsk: "twin_ask",
   twinDisclosures: "twin_disclosures",
+  twinAnswerEvidence: "twin_answer_evidence",
+  twinAnswer: "twin_answer",
   twinAskPerson: "twin_ask_person",
   twinAsks: "twin_ask_person",
   answerAsk: "memory_approve",

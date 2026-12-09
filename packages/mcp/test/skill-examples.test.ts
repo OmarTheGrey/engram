@@ -7,7 +7,7 @@
 // checked against the block's `expect`, and values saved for later blocks
 // (a read_id, an item id, a confirm token). A skill example that stops
 // working fails the build.
-import { loadPreset, type MemoryItem, type Policy } from "@engram/core";
+import { loadPreset, type MemoryItem, type Policy, twinEvidence } from "@engram/core";
 import { describe, expect, it } from "vitest";
 import { AGENT_TOOLS } from "../src/agent/tools.ts";
 import { agentClient, agentWorkspace, DANA_X, userItem } from "./agent-helpers.ts";
@@ -41,6 +41,22 @@ describe("the skill's examples", () => {
       }
       const { call } = await agentClient(ws);
       const saved: Record<string, unknown> = {};
+      // Card TW17: colleagues' asks of dana's twin, made as each colleague, before the loop.
+      for (const [i, ask] of loop.asks.entries()) {
+        const asker = {
+          id: ask.asker,
+          level: "person" as const,
+          memberships: [ask.asker, "team:x", "org"],
+        };
+        const asked = await twinEvidence(
+          ws.workspace.plane,
+          asker,
+          "person:dana",
+          ask.question,
+          NOW,
+        );
+        saved[`ask${i + 1}`] = asked.evidence.read_id;
+      }
       for (const c of loop.calls) {
         const args = JSON.parse(fill(c.args, saved)) as Record<string, unknown>;
         const r = await call(c.tool, args);
