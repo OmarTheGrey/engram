@@ -199,7 +199,8 @@ describe("engram notices (card TW62)", () => {
     // Card TW62's review, finding 3: her agent's mark keeps it listed, as seen by her agent,
     // on the list, the twin_notices tool and her profile, until her own mark.
     const byAgent = await agentSees(p, DANA, notice?.id as string);
-    expect(byAgent).toContain("seen_by_agent");
+    // Card TW62's second review, finding E: twin_notices says so in words.
+    expect(byAgent).toContain("seen by your agent");
     const half = await cli(["notices", ...asDana]);
     expect(half.out).toContain(
       "person:dana: 1 act your agent made for you under your delegated authority, not yet seen by you (1 marked seen by your agent)",
@@ -208,7 +209,7 @@ describe("engram notices (card TW62)", () => {
       new RegExp(`^ {2}${notice?.id} .*; seen by your agent at \\S+, not yet by you$`, "m"),
     );
     expect((await cli(["twin", "profile", ...asDana])).out).toContain(
-      "notice: 1 act your agent made for you under your delegated authority, not yet seen by you (engram notices)",
+      "notice: 1 act your agent made for you under your delegated authority, not yet seen by you (1 seen by your agent) (engram notices)",
     );
 
     // Dana marks hers seen: her own act, one event, no plan and no agent named.

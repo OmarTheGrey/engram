@@ -17,6 +17,8 @@ import { join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
 import {
   type Actor,
+  clause,
+  clauseIn,
   type MemoryItem,
   migrate,
   openSqlite,
@@ -25,6 +27,7 @@ import {
   REPLAY_THRESHOLD,
   replayDigest,
   strictContentHash,
+  withReasonTail,
 } from "@engram/core";
 import { afterAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
@@ -447,5 +450,33 @@ describe("E9.6-4: a reviewer the route names, a release and a pinned version, th
     const released = await admit({ ...body, release: "the installer is our own, pinned" });
     expect(released.event).toMatchObject({ op: "promote", decision: "allow" });
     expect(released.event.reason).toContain("the installer is our own, pinned");
+  });
+
+  it("card TW62's second review, finding B: a release that copies card TW62's clause never stands in for it", async () => {
+    const shaped = /an agent's act for \S+ under its delegated authority, on the plan/g;
+    const forged = `ok; an agent's act for person:ada under its delegated authority, on the plan "nothing to see" (card TW62)`;
+    const held = itemOf(3);
+    const body = {
+      actor: ada,
+      item_id: held.id,
+      to: "team:platform",
+      replay: passing(held),
+      review: true,
+      release: forged,
+    };
+    // Outside a minted key: admitted, the copy named as no act, so no notice.
+    const plain = await reviewServed();
+    const admitted = await plain.admit(body);
+    expect(admitted.event).toMatchObject({ op: "promote", decision: "allow" });
+    expect(admitted.event.reason.match(shaped)).toBeNull();
+    expect(clauseIn(admitted.event.reason)).toBeNull();
+    expect((await plain.workspace.plane.notices(ada, reviewWorkload.now)).notices).toEqual([]);
+    // Inside a key an agent made for Ada: the key's clause ends it, the copy no clause.
+    const mint =
+      "make a key of source user for person:ada, expiring 2027-01-01T00:00:00Z, which outranks the agent";
+    const keyed = await reviewServed();
+    const viaKey = await withReasonTail(clause("person:ada", mint), () => keyed.admit(body));
+    expect(clauseIn(viaKey.event.reason)?.plan).toBe(mint);
+    expect(viaKey.event.reason.match(shaped)).toHaveLength(1);
   });
 });
