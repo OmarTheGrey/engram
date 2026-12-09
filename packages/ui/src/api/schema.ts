@@ -2046,7 +2046,7 @@ export interface components {
             passed: boolean;
             baseline_passed: boolean;
         };
-        /** @description What a presented replay says of one item now (card E9.6): the counts the plane derives from it and the promotion gate's decision for the actor; nothing stored, no event. */
+        /** @description What a presented replay says of one item now (card E9.6): the counts the plane derives from it, the promotion gate's decision for the actor, and whether admission would follow; nothing stored, no event. */
         ProcedureCheck: {
             item_id: string;
             replay_sha256: string;
@@ -2067,6 +2067,12 @@ export interface components {
             tasks: components["schemas"]["TaskScore"][];
             outcomes: components["schemas"]["ReplayOutcome"][];
             decision: components["schemas"]["CheckResponse"];
+            /** @description Whether an admission on this replay would be made now, beside the counts (card TW42's review fix pass): admitted is the gate's allow; held_for names the rule that refuses an admission the record alone meets (procedures.person_content's engram/promote/person-content among them), null otherwise; line says both. */
+            admission: {
+                admitted: boolean;
+                held_for: string | null;
+                line: string;
+            };
         };
         AdmitProcedureRequest: {
             actor: components["schemas"]["Actor"];

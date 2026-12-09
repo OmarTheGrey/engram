@@ -65,6 +65,7 @@ import {
   PROMOTE_MEMBERSHIP_ID,
   type RecordInReason,
   recordInReason,
+  validationMeets,
 } from "../policy/promotion.ts";
 import { Id, type MemoryEvent, type MemoryItem, type ProceduralContent } from "../schema.ts";
 import { disclosedItem, type EventView, visibleEvents } from "../visible.ts";
@@ -250,6 +251,41 @@ export interface ProcedureCheck {
   outcomes: ReplayOutcome[];
   /** The promotion gate's decision now, for the actor, with this replay; nothing stored. */
   decision: { decision: "allow" | "deny" | "ask"; policy_id: string; reason: string };
+  /**
+   * Whether an admission on this replay would be made now, beside the counts
+   * (card TW42's review fix pass): `admitted` is the gate's allow; `held_for`
+   * names the rule that refuses an admission the record alone meets (a
+   * person-content hold under procedures.person_content, a safety-scan hold,
+   * a membership refusal), null otherwise; `line` says both in one sentence.
+   */
+  admission: { admitted: boolean; held_for: string | null; line: string };
+}
+
+/** The admission summary of a check: the record's counts and the gate's verdict together. */
+export function admissionOf(
+  rule: { replay_k: number; replay_n: number },
+  record: ReplayRecord | null,
+  decision: ProcedureCheck["decision"],
+  meets: boolean,
+): ProcedureCheck["admission"] {
+  const counts =
+    record === null
+      ? "the replay runs a task the procedure was induced from, so it counts no held-out task"
+      : `${record.k} of ${record.n} held-out tasks pass (admission needs ${rule.replay_k} of ${rule.replay_n})`;
+  const under = `under ${decision.policy_id}: ${decision.reason}`;
+  if (decision.decision === "allow")
+    return { admitted: true, held_for: null, line: `${counts}; the gate admits it ${under}` };
+  if (decision.decision === "ask")
+    return {
+      admitted: false,
+      held_for: null,
+      line: `${counts}; the gate opens an approval request ${under}`,
+    };
+  return {
+    admitted: false,
+    held_for: meets ? decision.policy_id : null,
+    line: `${counts}${meets ? ", but" : ";"} the gate refuses admission ${under}`,
+  };
 }
 
 /**
@@ -301,6 +337,12 @@ export function checkProcedure(
     tasks: scored?.tasks ?? [],
     outcomes: [...replay.outcomes],
     decision: { decision: decided.decision, policy_id: decided.policy_id, reason: decided.reason },
+    admission: admissionOf(
+      { replay_k, replay_n },
+      scored?.record ?? null,
+      decided,
+      scored !== null && validationMeets(deps.policy, scored.record),
+    ),
   };
 }
 

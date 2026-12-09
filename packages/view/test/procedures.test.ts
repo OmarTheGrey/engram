@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import type { Replay } from "@engram/sdk";
 import { describe, expect, it } from "vitest";
 import {
+  admissionText,
   PROCEDURES_HASH,
   parseProceduresRoute,
   parseReplay,
@@ -67,5 +68,42 @@ describe("the screens' view logic", () => {
   it("says what the plane cannot verify of a replay (ADR 0046, decisions 2 and 8)", () => {
     expect(REPLAY_TRUST_NOTE).toContain("cannot verify the rewards");
     expect(REPLAY_TRUST_NOTE).toContain("the config's seeded draw");
+  });
+
+  // Card TW42's review fix pass: a replay that passes but is refused is said so.
+  it("says whether admission would follow, naming a hold the record alone meets", () => {
+    const base = {
+      item_id: "i",
+      replay_sha256: "sha256:x",
+      judged_by: [],
+      rule: { replay_k: 4, replay_n: 5, threshold: 2 / 3 },
+      record: null,
+      tasks: [],
+      outcomes: [],
+    };
+    const held = {
+      ...base,
+      decision: {
+        decision: "deny" as const,
+        policy_id: "engram/promote/person-content",
+        reason: "r",
+      },
+      admission: {
+        admitted: false,
+        held_for: "engram/promote/person-content",
+        line: "5 of 5 pass, but",
+      },
+    };
+    expect(admissionText(held)).toBe(
+      "The replay passes, but admission is held under engram/promote/person-content: 5 of 5 pass, but",
+    );
+    const allowed = {
+      ...base,
+      decision: { decision: "allow" as const, policy_id: "p", reason: "r" },
+      admission: { admitted: true, held_for: null, line: "4 of 5" },
+    };
+    expect(admissionText(allowed)).toBe("Admission would follow: 4 of 5");
+    const refused = { ...held, admission: { ...held.admission, held_for: null, line: "2 of 5" } };
+    expect(admissionText(refused)).toBe("Admission would be refused: 2 of 5");
   });
 });

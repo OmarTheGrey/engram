@@ -351,6 +351,8 @@ export const ENGRAM_RULES: readonly string[] = [
   // Card TW3's review: the owner alone refused a candidate carrying a live grant.
   "engram/promote/owner-grants",
   "engram/promote/owner-person",
+  // Card TW42: a procedure holding its person scope's content, refused at admission.
+  "engram/promote/person-content",
   "engram/promote/replay-item",
   "engram/promote/replay-split",
   "engram/promote/reviewer",

@@ -41,6 +41,7 @@
 // id (`<policy id>/write/<level>`, `engram/write/membership`, ...), since a
 // promotion is evaluated as a write into the target scope (ADR 0026, item 5).
 import type { Actor } from "../actor.ts";
+import { personContentProblem } from "../distill/person-content.ts";
 import type { MemoryItem, Policy, ScopeLevel } from "../schema.ts";
 import { compareTimestamps } from "../time.ts";
 import type { DeclaredLookup } from "./consent.ts";
@@ -326,6 +327,13 @@ export interface PromotionEvidence {
    * so an owner does not accept a covered candidate while one holds.
    */
   declared?: DeclaredLookup;
+  /**
+   * The items the plane holds, gathered only when the policy sets
+   * `procedures.person_content` (card TW42, distill/person-content.ts): a
+   * validated procedural candidate of a person scope that holds one of that
+   * scope's other items at or above the threshold is refused.
+   */
+  personItems?: readonly MemoryItem[];
 }
 
 export type PromotionCheck =
@@ -338,6 +346,7 @@ export type PromotionCheck =
   | "write"
   | "reviewer"
   | "validation-source"
+  | "person-content"
   | "replay"
   | "approval"
   | "no-evidence"
@@ -763,6 +772,13 @@ export function evaluatePromotion(
         evidence.replayProblem.policy_id,
       );
     if (v && validationMeets(policy, v)) met = "validated";
+    // Card TW42: under procedures.person_content, a candidate that would be
+    // admitted is refused when it holds its person scope's content.
+    const held =
+      met === "validated" && evidence.personItems !== undefined
+        ? personContentProblem(policy, item, evidence.personItems)
+        : null;
+    if (held) return deny("person-content", `${held.reason}${replayNamed(v)}`, held.policy_id);
     const { replay_k, replay_n } = policy.promotion.procedural;
     missing = v
       ? `the validation record ${recordText(v)} does not meet ${replay_k} of ${replay_n}${replayNamed(v)}`

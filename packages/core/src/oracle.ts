@@ -183,6 +183,7 @@
 // rule.
 import type { Actor } from "./actor.ts";
 import { strictContentHash } from "./content-hash.ts";
+import { personContentProblem } from "./distill/person-content.ts";
 import type { Grant, MemoryEvent, MemoryItem, Policy } from "./schema.ts";
 import { compareTimestamps } from "./time.ts";
 
@@ -558,7 +559,9 @@ function replayed(events: readonly MemoryEvent[]): Map<string, MemoryItem> {
  *   document or tool source, of items still active now (the item's own
  *   write aside), or a reviewer where the policy allows review; a
  *   procedural candidate lands only with a replay `replayAdmits` admits
- *   (card D3 review, D3-5); anything else needs a reviewer.
+ *   (card D3 review, D3-5), and, under procedures.person_content, holding
+ *   no other item of its person scope at or above the threshold (card
+ *   TW42); anything else needs a reviewer.
  *
  * Whether the landed item may be written into the target is `writeForbidden`'s.
  */
@@ -668,8 +671,15 @@ export function promotionPermitted(
     const { confirmations, or_review } = policy.promotion.episodic_to_semantic;
     return actors.size >= confirmations || (or_review && reviewed);
   }
+  // Card TW42: under procedures.person_content, no procedural candidate of a
+  // person scope lands holding one of that scope's other items at or above
+  // the threshold, judged over the oracle's own replay of the items.
   if (source.class === "procedural" && source.status === "candidate")
-    return presented !== undefined && replayAdmits(policy, actor, source, presented);
+    return (
+      presented !== undefined &&
+      replayAdmits(policy, actor, source, presented) &&
+      personContentProblem(policy, source, [...items.values()]) === null
+    );
   return reviewed;
 }
 

@@ -59,6 +59,9 @@
 //     item (lint/procedural.ts), which the export does not model; the read
 //     and write gates it exports are the same with the scan off, report or
 //     hold, so a policy setting it exports the same text as without it;
+//   - procedures.person_content (card TW42): exported as if absent, for the
+//     same reason: it refuses only a procedural candidate's admission at the
+//     promotion gate (distill/person-content.ts), never a read or a write;
 //   - grants.expiry_cap (card E2.21): refused when on. The cap and the
 //     first-write rule it turns on judge each grant of a write, grant by
 //     grant, against the event's time, which the export does not model; the

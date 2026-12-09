@@ -7,16 +7,90 @@
 // checked against the block's `expect`, and values saved for later blocks
 // (a read_id, an item id, a confirm token). A skill example that stops
 // working fails the build.
-import { loadPreset, type MemoryItem, type Policy, twinEvidence } from "@engram/core";
+import {
+  itemById,
+  loadPreset,
+  type MemoryItem,
+  type Policy,
+  strictContentHash,
+  twinEvidence,
+} from "@engram/core";
 import { describe, expect, it } from "vitest";
 import { AGENT_TOOLS } from "../src/agent/tools.ts";
 import { agentClient, agentWorkspace, DANA_X, userItem } from "./agent-helpers.ts";
 import { NOW } from "./helpers.ts";
-import { at, classify, fill, skillLoops } from "./skill-calls.ts";
+import { at, classify, fill, type SkillLoop, skillLoops } from "./skill-calls.ts";
 
 const loops = skillLoops();
 /** Dana at her own terminal: the person, source user. */
 const DANA_USER = { ...DANA_X, source: "user" as const };
+
+/** Runs one loop's calls in a fresh workspace and session; returns the values saved and each answer. */
+async function runLoop(loop: SkillLoop) {
+  const answers: { tool: string; text: string; structured: Record<string, unknown> }[] = [];
+  const policy = { ...loadPreset("medium"), ...loop.policy } as unknown as Policy;
+  const ws = await agentWorkspace(policy);
+  // Card TW12: the facts the person stated themselves before the loop.
+  for (const [i, fact] of loop.facts.entries()) {
+    const stated = { ...userItem(200 + i, "person:dana", ""), content: fact } as MemoryItem;
+    const w = await ws.workspace.plane.write(DANA_USER, stated, NOW);
+    expect(w.event.decision, `${loop.file}, ${loop.name}: ${w.event.reason}`).toBe("allow");
+  }
+  const { call } = await agentClient(ws);
+  const saved: Record<string, unknown> = {};
+  // Card TW17: colleagues' asks of dana's twin, made as each colleague, before the loop.
+  for (const [i, ask] of loop.asks.entries()) {
+    const asker = {
+      id: ask.asker,
+      level: "person" as const,
+      memberships: [ask.asker, "team:x", "org"],
+    };
+    const asked = await twinEvidence(ws.workspace.plane, asker, "person:dana", ask.question, NOW);
+    saved[`ask${i + 1}`] = asked.evidence.read_id;
+  }
+  // Card TW42: a procedural candidate of dana's agent, and a replay of it that passes.
+  if (loop.procedure !== undefined) {
+    const candidate = {
+      ...userItem(300, "person:dana", ""),
+      class: "procedural",
+      status: "candidate",
+      content: loop.procedure,
+      provenance: {
+        kind: "model",
+        ref: "agent:distilled",
+        hash: strictContentHash(loop.procedure as MemoryItem["content"]),
+        actor: "person:dana",
+      },
+    } as unknown as MemoryItem;
+    const w = await ws.workspace.plane.write({ ...DANA_X, source: "model" }, candidate, NOW);
+    expect(w.item?.status, `${loop.file}, ${loop.name}: ${w.event.reason}`).toBe("candidate");
+    const held = itemById(ws.db, candidate.id) as MemoryItem;
+    saved.procedure = candidate.id;
+    saved.replay = {
+      item_id: candidate.id,
+      content_hash: strictContentHash(held.content),
+      induced_from: [],
+      threshold: 2 / 3,
+      outcomes: [1, 2, 3, 4, 5].flatMap((t) =>
+        [1, 2, 3].map((seed) => ({ task: `t${t}`, seed, without: 0, with: 1 })),
+      ),
+    };
+  }
+  for (const c of loop.calls) {
+    const args = JSON.parse(fill(c.args, saved)) as Record<string, unknown>;
+    const r = await call(c.tool, args);
+    answers.push({ tool: c.tool, text: r.text, structured: r.structured });
+    const where = `${c.file}:${c.line} ${c.tool} ${JSON.stringify(args)}\n${r.text}`;
+    const readOnly = AGENT_TOOLS.find((t) => t.name === c.tool)?.annotations.readOnlyHint === true;
+    expect(classify(r, readOnly), where).toBe(c.expect);
+    for (const s of c.save) {
+      const v = at(r.structured, s.path);
+      expect(v, `${where}\nsave ${s.name}=${s.path}`).toBeDefined();
+      saved[s.name] = v;
+    }
+  }
+  return { saved, answers };
+}
 
 describe("the skill's examples", () => {
   it("has examples, and every loop's calls each name a tool and an outcome", () => {
@@ -27,48 +101,20 @@ describe("the skill's examples", () => {
     expect(all.some((c) => c.expect === "plan")).toBe(true);
     expect(all.some((c) => c.args.includes('"confirm"'))).toBe(true);
   });
-
   // A loop of the CLI's tools runs in packages/cli/test/mcp-cli-tools.test.ts (card TW22).
   for (const loop of loops.filter((l) => l.cli === undefined))
     it(`runs ${loop.file}, ${loop.name}`, async () => {
-      const policy = { ...loadPreset("medium"), ...loop.policy } as unknown as Policy;
-      const ws = await agentWorkspace(policy);
-      // Card TW12: the facts the person stated themselves before the loop.
-      for (const [i, fact] of loop.facts.entries()) {
-        const stated = { ...userItem(200 + i, "person:dana", ""), content: fact } as MemoryItem;
-        const w = await ws.workspace.plane.write(DANA_USER, stated, NOW);
-        expect(w.event.decision, `${loop.file}, ${loop.name}: ${w.event.reason}`).toBe("allow");
-      }
-      const { call } = await agentClient(ws);
-      const saved: Record<string, unknown> = {};
-      // Card TW17: colleagues' asks of dana's twin, made as each colleague, before the loop.
-      for (const [i, ask] of loop.asks.entries()) {
-        const asker = {
-          id: ask.asker,
-          level: "person" as const,
-          memberships: [ask.asker, "team:x", "org"],
-        };
-        const asked = await twinEvidence(
-          ws.workspace.plane,
-          asker,
-          "person:dana",
-          ask.question,
-          NOW,
-        );
-        saved[`ask${i + 1}`] = asked.evidence.read_id;
-      }
-      for (const c of loop.calls) {
-        const args = JSON.parse(fill(c.args, saved)) as Record<string, unknown>;
-        const r = await call(c.tool, args);
-        const where = `${c.file}:${c.line} ${c.tool} ${JSON.stringify(args)}\n${r.text}`;
-        const readOnly =
-          AGENT_TOOLS.find((t) => t.name === c.tool)?.annotations.readOnlyHint === true;
-        expect(classify(r, readOnly), where).toBe(c.expect);
-        for (const s of c.save) {
-          const v = at(r.structured, s.path);
-          expect(v, `${where}\nsave ${s.name}=${s.path}`).toBeDefined();
-          saved[s.name] = v;
-        }
-      }
+      await runLoop(loop);
     });
+
+  // Card TW42's review fix pass: the refusal's example is held under its own
+  // rule, which an outcome class alone does not show.
+  it("the person-content example is held under engram/promote/person-content, the check first", async () => {
+    const loop = loops.find((l) => l.name === "A procedure that holds your own content");
+    if (loop === undefined) throw new Error("refusals.md lost its person-content example");
+    const { saved, answers } = await runLoop(loop);
+    expect(saved.held).toBe("engram/promote/person-content");
+    expect(answers.at(-1)?.text).toContain("(engram/promote/person-content)");
+    expect(answers.at(-1)?.text).toContain("never reword");
+  });
 });

@@ -8,6 +8,7 @@
 // refusal. The view logic alone is tested in packages/view/test/procedures.test.ts.
 import { readFileSync } from "node:fs";
 import {
+  admissionText,
   checkText,
   driftText,
   lastRecord,
@@ -83,6 +84,10 @@ describe("the queue through the client", () => {
     expect(rows.every((r) => r.seeds.map((s) => s.seed).join() === "1,2,3")).toBe(true);
     expect(rows.filter((r) => r.passed)).toHaveLength(4);
     expect(check.decision.decision).toBe("allow");
+    expect(check.admission).toMatchObject({ admitted: true, held_for: null });
+    expect(admissionText(check)).toMatch(
+      /^Admission would follow: 4 of 5 held-out tasks pass \(admission needs 4 of 5\); the gate admits it under /,
+    );
     const admitted = await admitProcedure(client, viewer, entry, replay(PASSING));
     expect(admitted.event).toMatchObject({
       op: "promote",

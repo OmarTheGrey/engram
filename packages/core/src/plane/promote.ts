@@ -58,7 +58,7 @@ import {
   sizeProblem,
   splitProblem,
 } from "../distill/validate.ts";
-import { allEvents, appendEvent, currentItems } from "../events.ts";
+import { allEvents, appendEvent, currentItems, itemsInScope } from "../events.ts";
 import { itemById, lineage } from "../items.ts";
 import { applySafetyScan, releaseProblem } from "../lint/procedural.ts";
 import type { GateResult, PlaneDeps, PromoteOptions } from "../plane.ts";
@@ -291,6 +291,14 @@ export function promotionDecision(
           : { reviewedVersion: options.reviewedVersion }),
         // The opt-outs the person declared for the target (card TW40).
         declared: consent.lookup,
+        // The person scope's items, only under procedures.person_content
+        // (card TW42), for a procedural candidate's admission; read by its
+        // scope, never the whole projection (card TW42's review fix pass).
+        ...(policy.procedures?.person_content === undefined ||
+        item.class !== "procedural" ||
+        !item.scope.startsWith("person:")
+          ? {}
+          : { personItems: itemsInScope(db, item.scope) }),
       },
       // A restore is judged without its own retirement (card D4).
       restore === undefined
