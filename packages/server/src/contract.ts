@@ -1005,6 +1005,10 @@ export const EventAttestation = z
         "The actor's source where the event states it or a decision fixes it; else null.",
     }),
     source_basis: z.enum(["provenance", "delegated_governance", "delegated_content"]).nullable(),
+    act: z.string().nullable().meta({
+      description:
+        "The token's act claim (RFC 8693) as canonical JSON: the agent its issuer says acted for the requester, unchecked by Engram (card TW34); null without one.",
+    }),
   })
   .meta({
     description:

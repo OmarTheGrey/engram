@@ -9,6 +9,8 @@ import type { Db } from "../../../src/db/db.ts";
 import { MIGRATIONS, migrate } from "../../../src/db/migrate.ts";
 import { appendEvent, type EventInput } from "../../../src/events.ts";
 import {
+  attestationDigest,
+  attestationRecord,
   CHAIN_SEED,
   CHAIN_VERSION,
   chainCanonical,
@@ -50,6 +52,37 @@ describe("the canonical form", () => {
       chainCanonical({ content: "2026-10-25T12:00:00.000Z" }),
     );
     expect(chainCanonical({ ts: "not a time" })).toBe('{"ts":"not a time"}');
+  });
+});
+
+// Card TW34: a row with no act digests byte for byte as before the column
+// existed; the two digests were computed by main's code at 29e8f5db.
+describe("the attestation digest", () => {
+  const jwt = {
+    seq: 7,
+    event_id: "evt-7",
+    surface: "http",
+    method: "jwt",
+    actor: "person:sam",
+    issuer: "https://issuer.example",
+    subject: "sub-sam",
+  };
+  const key = { ...jwt, seq: 8, event_id: "evt-8", method: "api_key", issuer: null, subject: "k1" };
+  test("of a row with no act is today's, whether the act is absent, null or undefined", () => {
+    const pinned = "sha256:2a3a519ec5ed99d4bcd9e3489216bbd793e8435db7891441611c868e0c3979ae";
+    expect(attestationDigest(jwt)).toBe(pinned);
+    expect(attestationDigest({ ...jwt, act: null })).toBe(pinned);
+    expect(attestationDigest({ ...jwt, act: undefined })).toBe(pinned);
+    expect(attestationDigest({ ...key, actor: "person:dana" })).toBe(
+      "sha256:e29581798b84e6c319c636ea4ed1900453751bb3b0ab741b8937959179a42866",
+    );
+    expect(attestationRecord({ ...jwt, act: null })).not.toHaveProperty("act");
+  });
+  test("of a row with an act covers it", () => {
+    const one = attestationDigest({ ...jwt, act: '{"sub":"agent:a"}' });
+    expect(one).not.toBe(attestationDigest(jwt));
+    expect(one).not.toBe(attestationDigest({ ...jwt, act: '{"sub":"agent:b"}' }));
+    expect(attestationRecord({ ...jwt, act: '{"sub":"agent:a"}' }).act).toBe('{"sub":"agent:a"}');
   });
 });
 

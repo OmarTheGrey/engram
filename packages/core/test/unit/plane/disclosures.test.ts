@@ -85,10 +85,17 @@ function item(n: number, owner: Actor, over: Partial<MemoryItem> = {}): MemoryIt
 function attest(
   db: Db,
   event: Pick<MemoryEvent, "seq" | "id">,
-  row: { surface: string; method: string; actor: string; issuer?: string; subject?: string },
+  row: {
+    surface: string;
+    method: string;
+    actor: string;
+    issuer?: string;
+    subject?: string;
+    act?: string;
+  },
 ) {
   db.prepare(
-    "INSERT INTO event_attestations (seq, event_id, surface, method, actor, issuer, subject) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO event_attestations (seq, event_id, surface, method, actor, issuer, subject, act) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
   ).run(
     event.seq,
     event.id,
@@ -97,6 +104,7 @@ function attest(
     row.actor,
     row.issuer ?? null,
     row.subject ?? null,
+    row.act ?? null,
   );
 }
 
@@ -163,6 +171,7 @@ describe("the owner's record (card TW14)", () => {
       delegated: false,
       source: null,
       source_basis: null,
+      act: null,
     });
     // Dana's three items Sam's read returned, each with the grant that admitted it.
     expect(e?.items.map((i) => i.item_id).sort()).toEqual([ID(1), ID(2), ID(4)]);
@@ -189,8 +198,39 @@ describe("the owner's record (card TW14)", () => {
       delegated: false,
       source: null,
       source_basis: null,
+      act: null,
     });
     expect(JSON.stringify(recordOf(deps, DANA))).not.toContain("k-sam");
+  });
+
+  test("fix pass of PR #298: a token's act claim names the agent that read for its person, never to a self-asserted owner", async () => {
+    const { db, deps, plane } = await workspace();
+    const read = await plane.read(SAM, { text: "deploy", at: READ });
+    const act = '{"sub":"agent:claude-code/sam"}';
+    attest(db, read.event, {
+      surface: "http",
+      method: "jwt",
+      actor: SAM.id,
+      issuer: "https://issuer.example",
+      subject: "sub-sam",
+      act,
+    });
+    const [e] = recordOf(deps, DANA).entries;
+    expect(e?.verified).toEqual({
+      status: "attested",
+      surface: "http",
+      method: "jwt",
+      delegated: false,
+      source: null,
+      source_basis: null,
+      act,
+    });
+    // Never the credential: the issuer and subject stay out.
+    const text = JSON.stringify(recordOf(deps, DANA));
+    expect(text).not.toContain("sub-sam");
+    expect(text).not.toContain("issuer.example");
+    // A self-asserted owner (the loopback waiver) is shown no act.
+    expect(recordOf(deps, DANA, { acts: false }).entries[0]?.verified.act).toBeNull();
   });
 
   test("nothing of the read beyond that: no reason, counts, other items, scores, ranks or question", async () => {

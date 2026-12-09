@@ -78,10 +78,14 @@ export const DisclosureVerification = z
         "The reader's source where the read's row fixes it (a delegated read is the model's); else null.",
     }),
     source_basis: z.enum(["provenance", "delegated_governance", "delegated_content"]).nullable(),
+    act: z.string().nullable().meta({
+      description:
+        "The token's act claim (RFC 8693, card TW34) as canonical JSON: the agent its issuer says read for the reader, unchecked by Engram; null without one, and to a self-asserted owner.",
+    }),
   })
   .meta({
     description:
-      "How a reader was verified (card TW4's projection), never by which credential: no requester, issuer, subject or key id.",
+      "How a reader was verified (card TW4's projection), never by which credential: no requester, issuer, subject or key id. A token's act claim names the acting agent, not a credential.",
   });
 export type DisclosureVerification = z.infer<typeof DisclosureVerification>;
 
@@ -161,6 +165,8 @@ export type DisclosureRecord = z.infer<typeof DisclosureRecord>;
 export interface DisclosureQuery {
   /** Only this item's rows; an item the viewer does not own, one no one read and one never held answer alike. */
   item_id?: string;
+  /** Whether a token's act claim is shown (card TW34): false for a self-asserted owner. Default true. */
+  acts?: boolean;
 }
 
 /**
@@ -222,6 +228,7 @@ function entryOf(
   then: ReadonlyMap<string, MemoryItem>,
   view: EventView,
   rows: ReadonlyMap<number, AttestationRecord>,
+  acts: boolean,
 ): DisclosureEntry {
   const items = shown.items
     .map((x): DisclosedItem => {
@@ -252,7 +259,7 @@ function entryOf(
         ? "evidence"
         : "refused"
       : "returned",
-    verified: verificationOf(event, rows),
+    verified: verificationOf(event, rows, acts),
     items,
   };
 }
@@ -293,7 +300,8 @@ export function disclosuresShownTo(
         return was.owner;
       };
       const shown = readShownToOwner(owner, event, explanations.get(event.id) ?? [], ownerOf);
-      if (shown !== null) entries.push(entryOf(shown, event, then, view, rows));
+      if (shown !== null)
+        entries.push(entryOf(shown, event, then, view, rows, query.acts !== false));
       continue;
     }
     if (event.item_id === null) continue;

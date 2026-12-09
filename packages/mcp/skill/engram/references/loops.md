@@ -273,6 +273,14 @@ args: {"item_id": "$item", "attested": true}
 expect: ok
 ```
 
+When a person's sign-in token named an agent acting for them (RFC 8693's `act` claim), each such attestation's `act` holds it, the acting agent first and any it acted through nested: tell the user which agent it was, as the issuer's claim, which Engram did not check. A self-asserted session is never shown it.
+
+```engram-call
+tool: memory_events
+args: {"attested": true, "limit": 5}
+expect: ok
+```
+
 ## Quality: lints, findings, sources and conflicts
 
 ```engram-call

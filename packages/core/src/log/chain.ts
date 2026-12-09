@@ -50,6 +50,12 @@
 // chained. What version 1 chained before that entry vouches for no
 // attestation row, and the verifier counts those rows as uncovered.
 //
+// A token's `act` claim (card TW34, migration 11) is a column of the row,
+// digested as a key of the record only when it is not null, so a row
+// without one, and every row chained before the column existed, digests
+// byte for byte as before; no chain version moves. A log before migration
+// 11 has no such column and is read as rows without one.
+//
 // Ported in part from huqan (https://github.com/ali-ulu/huqan, commit
 // 0cbc5ec8a67407a432d6a4ec3b41082a1c0f118f, lib/hash-chain.js, Apache-2.0):
 // one canonical serialisation and digest shared by the writer and the
@@ -287,10 +293,11 @@ export interface AttestationRecord {
   actor: string;
   issuer: string | null;
   subject: string | null;
+  /** A token's `act` claim as canonical JSON (card TW34); absent when the row holds none. */
+  act?: string;
 }
 
-const ATTESTATION_SELECT =
-  "SELECT seq, event_id, surface, method, actor, issuer, subject FROM event_attestations";
+const ATTESTATION_COLUMNS = "seq, event_id, surface, method, actor, issuer, subject";
 
 const text = (v: unknown) => (v === null || v === undefined ? null : String(v));
 
@@ -307,6 +314,7 @@ export function attestationRecord(
     actor: String(r.actor),
     issuer: text(r.issuer),
     subject: text(r.subject),
+    ...(r.act === null || r.act === undefined ? {} : { act: String(r.act) }),
   };
 }
 
@@ -332,11 +340,29 @@ export function attestationTable(db: Db): boolean {
   return present;
 }
 
+/** Whether `db`'s event_attestations holds migration 11's `act` column; a present column is cached per handle. */
+const hasActColumn = new WeakMap<Db, boolean>();
+
+function actColumn(db: Db): boolean {
+  if (hasActColumn.get(db)) return true;
+  const sql =
+    db.dialect === "postgres"
+      ? "SELECT count(*)::int AS n FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'event_attestations' AND column_name = 'act'"
+      : "SELECT count(*) AS n FROM pragma_table_info('event_attestations') WHERE name = 'act'";
+  const present = Number(db.prepare(sql).get()?.n) > 0;
+  if (present) hasActColumn.set(db, true);
+  return present;
+}
+
+/** The SELECT of the rows as the chain digests them: with `act` where the column exists. */
+const attestationSelect = (db: Db) =>
+  `SELECT ${ATTESTATION_COLUMNS}${actColumn(db) ? ", act" : ""} FROM event_attestations`;
+
 /** Every attestation row, by seq; none when the table is absent. */
 export function readAttestations(db: Db): Map<number, AttestationRecord> {
   const out = new Map<number, AttestationRecord>();
   if (!attestationTable(db)) return out;
-  for (const row of db.prepare(`${ATTESTATION_SELECT} ORDER BY seq`).all())
+  for (const row of db.prepare(`${attestationSelect(db)} ORDER BY seq`).all())
     out.set(Number(row.seq), attestationRecord(row));
   return out;
 }
@@ -527,7 +553,7 @@ export function linkEvent(db: Db, event: MemoryEvent): void {
     db.prepare("INSERT INTO chain_salts (seq, salt) VALUES (?, ?)").run(event.seq, hex(salt));
   }
   if (attestationTable(db)) {
-    const row = db.prepare(`${ATTESTATION_SELECT} WHERE seq = ?`).get(event.seq);
+    const row = db.prepare(`${attestationSelect(db)} WHERE seq = ?`).get(event.seq);
     if (row) given[ATTESTATION_KEY] = attestationDigest(row);
   }
   append(db, "event", event.seq, chainCanonical(given), eventRecord(event, given));

@@ -12,10 +12,11 @@
 // tests/test_v0130_tamper_evident_log.py), ported to the attestation rows.
 import { describe, expect, test } from "vitest";
 import type { Db } from "../../../src/db/db.ts";
-import { migrate } from "../../../src/db/migrate.ts";
+import { MIGRATIONS, migrate } from "../../../src/db/migrate.ts";
 import { appendEvent, type EventInput } from "../../../src/events.ts";
 import {
   ATTESTATION_KEY,
+  type AttestationRecord,
   attestationDigest,
   CHAIN_SEED,
   CHAIN_VERSION,
@@ -24,6 +25,7 @@ import {
   eventRecord,
   keepChain,
   leafHash,
+  readAttestations,
 } from "../../../src/log/chain.ts";
 import { verifyChain } from "../../../src/log/verify.ts";
 import { forEachBackend } from "../../db/backends.ts";
@@ -219,6 +221,69 @@ forEachBackend((backend) => {
         "INSERT INTO event_attestations (seq, event_id, surface, method, actor, issuer, subject) VALUES (99, 'x', 'http', 'jwt', 'a', NULL, NULL)",
       ).run();
       expect(verifyChain(db).first_break).toMatchObject({ check: "attestations", seq: 99 });
+    });
+  });
+
+  describe("card TW34: a token's act claim, chained as a key present only when set", () => {
+    const ACTING: TestAttestation = { ...JWT, act: '{"sub":"agent:claude-code/sam"}' };
+
+    test("a row with an act is chained, read back and verified; one without keeps its digest", () => {
+      const db = open();
+      db.next = ACTING;
+      const a = appendEvent(db, event());
+      db.next = JWT;
+      const b = appendEvent(db, event());
+      db.next = undefined;
+      const r = verifyChain(db);
+      expect(r.first_break, JSON.stringify(r.first_break)).toBeNull();
+      expect(r.counts).toMatchObject({ attested: 2 });
+      const rows = readAttestations(db);
+      expect(rows.get(a.seq)?.act).toBe('{"sub":"agent:claude-code/sam"}');
+      expect(rows.get(b.seq)).not.toHaveProperty("act");
+      const { act: _, ...withoutAct } = rows.get(a.seq) ?? ({} as AttestationRecord);
+      expect(attestationDigest(rows.get(a.seq) ?? {})).not.toBe(attestationDigest(withoutAct));
+    });
+
+    test("an edited, added or removed act fails the attestations check", () => {
+      for (const value of ['{"sub":"agent:mallory"}', null] as const) {
+        const db = open();
+        db.next = ACTING;
+        const a = appendEvent(db, event());
+        db.next = undefined;
+        db.prepare("UPDATE event_attestations SET act = ? WHERE seq = ?").run(value, a.seq);
+        const r = verifyChain(db);
+        expect(r.first_break, String(value)).toMatchObject({ check: "attestations", seq: a.seq });
+        expect(r.first_break?.detail).toMatch(/does not match the digest chained/);
+      }
+      const db = open();
+      db.next = JWT;
+      const b = appendEvent(db, event());
+      db.next = undefined;
+      db.prepare("UPDATE event_attestations SET act = ? WHERE seq = ?").run('{"sub":"x"}', b.seq);
+      expect(verifyChain(db).first_break).toMatchObject({ check: "attestations", seq: b.seq });
+    });
+
+    test("a log before migration 11 has no act column, and reads, chains and verifies as before", () => {
+      const raw = backend.open();
+      migrate(
+        raw,
+        MIGRATIONS.filter((m) => m.id < 11),
+      );
+      const db = attestingHandle(raw);
+      keepChain(db, seededKeeper(11));
+      db.next = JWT;
+      const a = appendEvent(db, event());
+      db.next = undefined;
+      expect(verifyChain(db).first_break).toBeNull();
+      expect(readAttestations(db).get(a.seq)).not.toHaveProperty("act");
+      // The migration then adds the column, and the row chained before it still verifies.
+      expect(migrate(raw)).toEqual([11]);
+      db.next = ACTING;
+      appendEvent(db, event());
+      db.next = undefined;
+      const r = verifyChain(db);
+      expect(r.first_break, JSON.stringify(r.first_break)).toBeNull();
+      expect(r.counts).toMatchObject({ attested: 2, attestations_uncovered: 0 });
     });
   });
 

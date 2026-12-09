@@ -519,7 +519,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Whose act each event was (card TW4, ADR 0066): for each event /events shows the actor, by seq, how its actor was verified (event_attestations): the method and surface, the source where the event states it, the issuer and subject of the actor's own credential only (never to a self-asserted actor), `unattested` for an event no served surface recorded and `withheld` for an adoption made on another's read. Nothing for an event the actor may not see. Appends no event. */
+        /** Whose act each event was (card TW4, ADR 0066): for each event /events shows the actor, by seq, how its actor was verified (event_attestations): the method and surface, the source where the event states it, the issuer and subject of the actor's own credential only (never to a self-asserted actor), a token's act claim naming the acting agent (card TW34; never to a self-asserted actor), `unattested` for an event no served surface recorded and `withheld` for an adoption made on another's read. Nothing for an event the actor may not see. Appends no event. */
         post: operations["eventAttestations"];
         delete?: never;
         options?: never;
@@ -2591,7 +2591,7 @@ export interface components {
             /** @description The policy the read was decided under: <id> v<version>. */
             policy: string;
         };
-        /** @description How a reader was verified (card TW4's projection), never by which credential: no requester, issuer, subject or key id. */
+        /** @description How a reader was verified (card TW4's projection), never by which credential: no requester, issuer, subject or key id. A token's act claim names the acting agent, not a credential. */
         DisclosureVerification: {
             /**
              * @description attested: a served surface recorded how the reader was verified; unattested: none did (a read made in process, or over MCP stdio); withheld: the row names another requester.
@@ -2606,6 +2606,8 @@ export interface components {
             /** @description The reader's source where the read's row fixes it (a delegated read is the model's); else null. */
             source: ("user" | "document" | "tool" | "model" | "import" | "compaction" | "external") | null;
             source_basis: ("provenance" | "delegated_governance" | "delegated_content") | null;
+            /** @description The token's act claim (RFC 8693, card TW34) as canonical JSON: the agent its issuer says read for the reader, unchecked by Engram; null without one, and to a self-asserted owner. */
+            act: string | null;
         };
         /** @description One of the owner's items a read returned, as it stood when read, with the rule or grant that admitted it; nothing of the read's other items, scores or ranks. */
         DisclosedItem: {
@@ -3185,6 +3187,8 @@ export interface components {
             /** @description The actor's source where the event states it or a decision fixes it; else null. */
             source: ("user" | "document" | "tool" | "model" | "import" | "compaction" | "external") | null;
             source_basis: ("provenance" | "delegated_governance" | "delegated_content") | null;
+            /** @description The token's act claim (RFC 8693) as canonical JSON: the agent its issuer says acted for the requester, unchecked by Engram (card TW34); null without one. */
+            act: string | null;
         };
         EventAttestationsResponse: {
             attestations: components["schemas"]["EventAttestation"][];

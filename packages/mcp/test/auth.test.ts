@@ -23,6 +23,7 @@ import {
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterAll, describe, expect, it } from "vitest";
+import { ISSUER, issuer } from "../../server/test/auth-helpers.ts";
 import { createMcpServer } from "../src/server.ts";
 import { type HttpListening, serveHttp } from "../src/transports.ts";
 import { id, NOW, textOf } from "./helpers.ts";
@@ -102,6 +103,96 @@ const headers = {
   "content-type": "application/json",
   accept: "application/json, text/event-stream",
 };
+
+// Card TW34: a token's act claim crosses the MCP transport into the row as
+// it does on the HTTP API; a key records none. The issuer is the server
+// tests' (packages/server/test/auth-helpers.ts): jose is a dependency of
+// @engram/server, not of this package.
+describe("card TW34: the act claim on the MCP transport", () => {
+  it("a token's act is recorded beside the session's events and read back by memory_events, the actor unchanged; a key's rows hold none", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "engram-mcp-act-"));
+    dirs.push(dir);
+    const iss = await issuer(dir);
+    const credentials = openCredentials(
+      { issuer: ISSUER, jwks: iss.jwks, subjects: iss.subjects },
+      (p) => p,
+    );
+    if (credentials === undefined) throw new Error("no credentials");
+    const raw = openSqlite(":memory:");
+    migrate(raw);
+    const db = attestingDb(raw);
+    let n = 0;
+    const newId = () => id(++n);
+    const workspace = workspaceOf({
+      db,
+      adapter: createFakeAdapter(),
+      policy: loadPreset("medium"),
+      newId,
+    });
+    const app = createApp(workspace, { port: 7313, now: () => NOW });
+    const client = createEngramClient({
+      baseUrl: "http://127.0.0.1:7313",
+      fetch: async (request) => app.fetch(request),
+    });
+    const server = await serveHttp(
+      (actor?: Actor) => {
+        if (actor === undefined) throw new Error("no credential's actor");
+        return createMcpServer({ client, actor, now: () => NOW, newId, tools: "agent" });
+      },
+      { port: 0, auth: { credentials }, clock: () => NOW },
+    );
+    servers.push(server);
+    const token = await iss.token("sub-dana", server.url, {
+      claims: { act: { sub: "agent:claude-code/sam", email: "dropped@example.org" } },
+    });
+    const { client: mcp } = await connect(server.url, token);
+    const result = await mcp.callTool({
+      name: "memory_write",
+      arguments: { scope: "person:dana", content: "Dana prefers short reviews." },
+    });
+    expect(result.isError).toBeUndefined();
+    const [event] = allEvents(db);
+    expect(event?.actor).toBe("person:dana");
+    expect(event?.item?.provenance.kind).toBe("model");
+    expect(attestations(db)).toEqual([
+      expect.objectContaining({
+        seq: event?.seq,
+        surface: "mcp_http",
+        method: "jwt",
+        actor: "person:dana",
+        issuer: ISSUER,
+        subject: "sub-dana",
+        act: '{"sub":"agent:claude-code/sam"}',
+      }),
+    ]);
+    // Fix pass of PR #298: the session reads the act back over its own tool,
+    // as the model-sourced content actor, never the token's issuer or subject.
+    const events = await mcp.callTool({ name: "memory_events", arguments: { attested: true } });
+    expect(events.isError, textOf(events)).toBeUndefined();
+    const listed = (events.structuredContent ?? JSON.parse(textOf(events))) as {
+      events: { seq: number; attestation: Record<string, unknown> | null }[];
+    };
+    const mine = listed.events.find((e) => e.seq === event?.seq)?.attestation;
+    expect(mine).toMatchObject({
+      status: "attested",
+      method: "jwt",
+      surface: "mcp_http",
+      act: '{"sub":"agent:claude-code/sam"}',
+      issuer: null,
+      subject: null,
+    });
+    await mcp.close();
+
+    const keyed = await served();
+    const { client: byKey } = await connect(keyed.server.url, keyed.dana);
+    await byKey.callTool({
+      name: "memory_write",
+      arguments: { scope: "person:dana", content: "Dana prefers short reviews." },
+    });
+    expect(attestations(keyed.db).map((r) => r.act)).toEqual([null]);
+    await byKey.close();
+  });
+});
 
 describe("engram mcp --http with credentials", () => {
   it("refuses a request with no credential, naming the path-suffixed metadata (RFC 9728)", async () => {

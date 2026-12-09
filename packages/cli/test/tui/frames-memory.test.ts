@@ -830,3 +830,60 @@ describe("snapshot frames of the memory and audit screens", () => {
           );
         });
 });
+
+// Fix pass of PR #298: a token's act claim read back from a row edited in
+// the database never drives the terminal, in the event's line or its detail.
+describe("a tampered act claim on the events screen", () => {
+  const TAMPERED = '{"sub":"agent:sam\\u001b]0;pwned\\u0007"}';
+  const BIDI = '{"client_id":"x\u202eevil"}';
+  const run = (act: string): RunResult => ({
+    ...EVENTS_RUN,
+    calls: [
+      ...EVENTS_ONLY.calls,
+      {
+        method: "POST",
+        path: "/api/v1/events/attestations",
+        status: 200,
+        body: {
+          attestations: ATTESTATIONS.map((a) =>
+            a.seq === 1 ? { ...a, method: "jwt", own: false, requester: "person:dana", act } : a,
+          ),
+        },
+        request: { actor: DANA },
+      },
+    ],
+  });
+  for (const [name, act] of [
+    ["an escaped control sequence", TAMPERED],
+    ["a raw bidi override", BIDI],
+  ] as const)
+    for (const detail of [false, true])
+      it(`${name}, ${detail ? "detail" : "line"}`, async () => {
+        const cwd = await tempDir();
+        mkdirSync(join(cwd, "mem"));
+        const h = await startHarness({
+          cwd,
+          home: cwd,
+          env: ENV,
+          given: GIVEN,
+          options: { noColor: true, highContrast: false, ascii: false },
+          columns: 120,
+          rows: 40,
+        });
+        const screen = set(new EventsScreen(spec("events"), h.app), {
+          result: run(act),
+          focus: 5,
+          selected: 0,
+          detail,
+        });
+        (h.app as unknown as { stack: Screen[] }).stack.push(screen);
+        const drawn = h.app.render(120);
+        await h.quit();
+        const text = drawn.join("\n");
+        expect(text).not.toContain("pwned");
+        for (const bad of ["\u0007", "\u202e", "\u001b]"]) expect(text).not.toContain(bad);
+        // The line shows the badge's first row only; the detail tells the claim whole.
+        if (detail) expect(text).toContain("an act claim that cannot be shown");
+        else expect(text).toContain("whose act  token");
+      });
+});

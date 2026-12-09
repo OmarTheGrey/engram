@@ -59,8 +59,21 @@
 // Anything else (a retirement over HTTP, which a sweep and a write's budget
 // both make) states no source: null, never guessed.
 //
+// - The token's `act` claim (card TW34, ADR 0066's amendment of
+//   2026-12-06, as the fix pass of PR #298 narrowed it), as stored, to any
+//   viewer shown the row attested, whoever the requester, unless the
+//   surface marks the viewer self-asserted (`acts: false`; the loopback
+//   waiver, where anyone may claim any id): the owner of what a colleague's
+//   agent touched sees whose agent it was. Gated apart from the issuer and
+//   subject: an agent under its person's id (a model-sourced viewer, a
+//   delegate key) sees it, as every act is reachable over the MCP (the
+//   lead's rule of 2026-12-09). It holds only `iss` and `sub` identifiers,
+//   each checked when recorded (packages/server/src/auth.ts actClaim), never
+//   a credential. It is the issuer's statement; Engram checked the token,
+//   not the agent.
+//
 // Columns are read by name (log/chain.ts attestationRecord), so a column a
-// later card adds (TW34's delegation chain) does not move this answer.
+// later card adds does not move this answer.
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import type { Db } from "../db/db.ts";
 import { allEvents, currentItems } from "../events.ts";
@@ -98,6 +111,8 @@ export interface EventAttestation {
   issuer: string | null;
   /** The token's subject or the API key's id, for the viewer's own credential only. */
   subject: string | null;
+  /** The token's `act` claim as canonical JSON, the issuer's statement of the acting agent (card TW34); null without one. */
+  act: string | null;
   /** The actor's source where the shown event states it or a decision fixes it; else null. */
   source: Kind | null;
   source_basis: SourceBasis | null;
@@ -115,6 +130,11 @@ export interface AttestationQuery {
    * waiver). Default true: the in-process caller is the machine's own user.
    */
   credentials?: boolean;
+  /**
+   * Whether the viewer may be shown a token's `act` claim (card TW34): false
+   * only for a viewer the surface marks self-asserted. Default: `credentials`.
+   */
+  acts?: boolean;
 }
 
 /** The note a write's reason ends with when the plane set its provenance (plane/write.ts). */
@@ -179,16 +199,26 @@ export interface Verification {
   delegated: boolean;
   source: Kind | null;
   source_basis: SourceBasis | null;
+  /**
+   * The token's `act` claim (card TW34): the agent its issuer says acted for
+   * the reader, so the owner's record names it ("Sam's agent, for Sam");
+   * null without one, unless attested, or when `acts` is false.
+   */
+  act: string | null;
 }
 
-/** The Verification of `event` from its row in `rows` (readAttestations), by seq and event id. */
+/**
+ * The Verification of `event` from its row in `rows` (readAttestations), by
+ * seq and event id; `acts` false (a self-asserted viewer) shows no act.
+ */
 export function verificationOf(
   event: MemoryEvent,
   rows: ReadonlyMap<number, AttestationRecord>,
+  acts = true,
 ): Verification {
   const found = rows.get(event.seq);
   const row = found !== undefined && found.event_id === event.id ? found : undefined;
-  const blank = { surface: null, method: null, delegated: false };
+  const blank = { surface: null, method: null, delegated: false, act: null };
   if (row === undefined) return { status: "unattested", ...blank, ...attestedSource(event, row) };
   if (row.actor !== event.actor)
     return { status: "withheld", ...blank, source: null, source_basis: null };
@@ -198,6 +228,7 @@ export function verificationOf(
     method: row.method,
     delegated: row.method === "delegated",
     ...attestedSource(event, row),
+    act: acts ? (row.act ?? null) : null,
   };
 }
 
@@ -212,6 +243,7 @@ const none = (shown: MemoryEvent, status: AttestationStatus): EventAttestation =
   own: false,
   issuer: null,
   subject: null,
+  act: null,
   source: null,
   source_basis: null,
 });
@@ -237,6 +269,8 @@ export function attestationsShownTo(
   // delegation on a content route), see no credential identifier (review of
   // card TW4, finding 3); the surface also passes false for a delegate key.
   const verified = query.credentials !== false && viewer.source !== "model";
+  // The act claim is gated apart: hidden only from a self-asserted viewer.
+  const acts = query.acts ?? query.credentials !== false;
   return visibleEvents(viewer, events, view)
     .filter((e) => e.seq > after && (asked === undefined || asked.has(e.seq)))
     .map((shown) => {
@@ -261,6 +295,7 @@ export function attestationsShownTo(
         own,
         issuer: own && verified ? row.issuer : null,
         subject: own && verified ? row.subject : null,
+        act: acts ? (row.act ?? null) : null,
         ...attestedSource(shown, row),
       };
     });

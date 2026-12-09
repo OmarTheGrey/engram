@@ -5,7 +5,7 @@
 // see, and decides nothing (AGENTS.md rule 1). How a reader was verified is
 // worded by card TW4's badge (attestationBadge), as the timeline words it.
 import type { DisclosedItem, DisclosureEntry, DisclosureRecord } from "@engram/sdk";
-import { type AttestationBadge, attestationBadge } from "./view.ts";
+import { type AttestationBadge, actChain, attestationBadge } from "./view.ts";
 
 /** What the record holds and what it never holds, in the words every surface shows. */
 export const DISCLOSURE_NOTE =
@@ -21,10 +21,15 @@ export const DISCLOSURE_EMPTY =
 /** The inspector's page for the record. */
 export const DISCLOSURES_HASH = "#/told";
 
-/** How the reader of `entry` was verified, as card TW4's badge words it; never by which credential. */
+/**
+ * How the reader of `entry` was verified, as card TW4's badge words it; never
+ * by which credential. A token's act claim (card TW34) is told in the badge's
+ * sentence, as the timeline tells it.
+ */
 export function disclosureBadge(entry: DisclosureEntry): AttestationBadge {
   const badge = attestationBadge({
     ...entry.verified,
+    act: entry.verified.act ?? null,
     seq: 0,
     event_id: entry.read_id,
     requester: entry.verified.status === "attested" ? entry.reader : null,
@@ -66,16 +71,28 @@ export function admittedText(item: DisclosedItem): string {
   return `by your grant to ${g.to}${g.expires === undefined ? "" : ` until ${g.expires}`}`;
 }
 
+/**
+ * Who read or asked, in words: the reader, or, when the reader's token named
+ * an acting agent (card TW34, its issuer's claim), that agent for the reader
+ * ("agent:claude-code/sam, for person:sam"), so the owner sees whose agent it
+ * was. A claim the view cannot draw safely names no agent (view.ts actChain).
+ */
+export function readerText(entry: DisclosureEntry): string {
+  const chain = entry.verified.status === "attested" ? actChain(entry.verified.act ?? null) : null;
+  return chain === null ? entry.reader : `${chain[0]}, for ${entry.reader},`;
+}
+
 /** One entry's headline: who did what, and how much of yours it was given. */
 export function entryHeadline(entry: DisclosureEntry): string {
   const n = entry.items.length;
   const items = `${n} of your items`;
+  const who = readerText(entry);
   if (entry.kind === "ask")
     return entry.outcome === "refused"
-      ? `${entry.reader} asked your twin and was refused`
-      : `${entry.reader} asked your twin and was given ${items}`;
+      ? `${who} asked your twin and was refused`
+      : `${who} asked your twin and was given ${items}`;
   if (entry.kind === "answer") return `your twin answered ${entry.reader}, citing ${items}`;
-  return `${entry.reader} read ${items}`;
+  return `${who} read ${items}`;
 }
 
 /** One reader's lane: everything the record says that reader was told, the latest first. */

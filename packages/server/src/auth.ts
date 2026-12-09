@@ -8,8 +8,13 @@
 //     actor; an unmapped subject is refused however valid (decision 2).
 //   - A local API key (keys.ts), whose key-file entry carries its actor.
 //
-// No claim but iss, sub, aud, exp, nbf and iat is read, so no claim sets a
-// level, a membership, a grant or a source (decision 3). The request's
+// No claim but iss, sub, aud, exp, nbf and iat decides, so no claim sets a
+// level, a membership, a grant or a source (decision 3). One more is read
+// and only recorded (card TW34, ADR 0042's amendment of 2026-12-06): `act`
+// (RFC 8693 section 4.1), the agent the issuer says acts for the subject,
+// its identity claims kept as canonical JSON beside each event the request
+// appends; a malformed or oversized one is recorded as absent and the token
+// still authenticates. The request's
 // actor must name the credential's id and level and may only narrow its
 // memberships; the source it sends is ignored and the credential's used
 // (decision 4), except that a key marked for delegation is an agent's, so
@@ -86,6 +91,67 @@ export interface Principal {
   subject: string;
   /** A key marked for delegated governance acts (`engram key create --delegate`, card E8.18). */
   delegated?: true;
+  /** The token's `act` claim as canonical JSON (card TW34); recorded, never decides. */
+  act?: string;
+}
+
+/** The most bytes of an `act` claim's canonical JSON recorded; a longer one is recorded as absent. */
+export const ACT_MAX_BYTES = 1024;
+/** The most actors an `act` claim's chain records (each nested `act` an earlier one); a longer chain is recorded as absent. */
+export const ACT_MAX_DEPTH = 8;
+
+const plainObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * A claim value recorded: a non-empty string with no control character (C0,
+ * DEL or C1), no format character (\p{Cf}: bidi overrides and isolates,
+ * zero-width characters, the soft hyphen, the byte order mark) and no line
+ * or paragraph separator, so a recorded name cannot move the terminal's
+ * cursor, reorder what is drawn around it, or read as another name. A
+ * homoglyph of another script is still a name (fix pass of PR #298;
+ * packages/view/src/view.ts actChain checks the same on what it reads back).
+ */
+const identifier = (v: unknown): v is string =>
+  typeof v === "string" && v !== "" && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(v);
+
+/**
+ * One level of an `act` claim as recorded: its identity claims only, `iss`
+ * and `sub` (RFC 8693 section 4.1: other claims inside `act` are not
+ * meaningful for access), and its nested `act`, keys in sorted order; or
+ * undefined when the level names no identity, holds a malformed identity,
+ * or the chain is deeper than ACT_MAX_DEPTH.
+ */
+function actLevel(value: unknown, depth: number): string | undefined {
+  if (!plainObject(value) || depth >= ACT_MAX_DEPTH) return undefined;
+  const parts: string[] = [];
+  if (value.act !== undefined) {
+    const earlier = actLevel(value.act, depth + 1);
+    if (earlier === undefined) return undefined;
+    parts.push(`"act":${earlier}`);
+  }
+  for (const key of ["iss", "sub"] as const) {
+    if (value[key] === undefined) continue;
+    if (!identifier(value[key])) return undefined;
+    parts.push(`"${key}":${JSON.stringify(value[key])}`);
+  }
+  if (value.iss === undefined && value.sub === undefined) return undefined;
+  return `{${parts.join(",")}}`;
+}
+
+/**
+ * A verified token's `act` claim as it is recorded (card TW34): each level's
+ * `iss` and `sub` and its nested `act`, as canonical JSON (keys sorted),
+ * every other claim dropped; at most ACT_MAX_DEPTH actors and ACT_MAX_BYTES
+ * long. Undefined for anything else (not an object, a level naming no
+ * identity, an identity that is not a plain string, a longer chain or
+ * claim), so a malformed claim is recorded as absent. It names an agent the
+ * issuer asserts; Engram verified the token, never the agent.
+ */
+export function actClaim(value: unknown): string | undefined {
+  const text = actLevel(value, 0);
+  if (text === undefined || Buffer.byteLength(text, "utf8") > ACT_MAX_BYTES) return undefined;
+  return text;
 }
 
 export type AuthOutcome =
@@ -248,6 +314,7 @@ export async function authenticate(
   const jwt = credentials.jwt;
   if (jwt === undefined) return unauthorized("this server accepts no tokens", true);
   let sub: unknown;
+  let act: string | undefined;
   try {
     const { payload } = await jwtVerify(credential, jwt.keys, {
       issuer: jwt.issuer,
@@ -258,6 +325,7 @@ export async function authenticate(
       requiredClaims: ["exp", "sub"],
     });
     sub = payload.sub;
+    act = actClaim(payload.act);
   } catch (e) {
     return unauthorized(tokenRefusal(e), true);
   }
@@ -270,7 +338,16 @@ export async function authenticate(
       invalidToken: false,
       message: `no actor is configured for subject ${sub} of ${jwt.issuer}`,
     };
-  return { ok: true, principal: { method: "jwt", actor, issuer: jwt.issuer, subject: sub } };
+  return {
+    ok: true,
+    principal: {
+      method: "jwt",
+      actor,
+      issuer: jwt.issuer,
+      subject: sub,
+      ...(act === undefined ? {} : { act }),
+    },
+  };
 }
 
 /**

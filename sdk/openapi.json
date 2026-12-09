@@ -3234,7 +3234,7 @@
     "/api/v1/events/attestations": {
       "post": {
         "operationId": "eventAttestations",
-        "summary": "Whose act each event was (card TW4, ADR 0066): for each event /events shows the actor, by seq, how its actor was verified (event_attestations): the method and surface, the source where the event states it, the issuer and subject of the actor's own credential only (never to a self-asserted actor), `unattested` for an event no served surface recorded and `withheld` for an adoption made on another's read. Nothing for an event the actor may not see. Appends no event.",
+        "summary": "Whose act each event was (card TW4, ADR 0066): for each event /events shows the actor, by seq, how its actor was verified (event_attestations): the method and surface, the source where the event states it, the issuer and subject of the actor's own credential only (never to a self-asserted actor), a token's act claim naming the acting agent (card TW34; never to a self-asserted actor), `unattested` for an event no served surface recorded and `withheld` for an adoption made on another's read. Nothing for an event the actor may not see. Appends no event.",
         "security": [
           {},
           {
@@ -13290,6 +13290,13 @@
                 "type": "null"
               }
             ]
+          },
+          "act": {
+            "description": "The token's act claim (RFC 8693, card TW34) as canonical JSON: the agent its issuer says read for the reader, unchecked by Engram; null without one, and to a self-asserted owner.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -13298,10 +13305,11 @@
           "method",
           "delegated",
           "source",
-          "source_basis"
+          "source_basis",
+          "act"
         ],
         "additionalProperties": false,
-        "description": "How a reader was verified (card TW4's projection), never by which credential: no requester, issuer, subject or key id."
+        "description": "How a reader was verified (card TW4's projection), never by which credential: no requester, issuer, subject or key id. A token's act claim names the acting agent, not a credential."
       },
       "DisclosedItem": {
         "type": "object",
@@ -16011,6 +16019,13 @@
                 "type": "null"
               }
             ]
+          },
+          "act": {
+            "description": "The token's act claim (RFC 8693) as canonical JSON: the agent its issuer says acted for the requester, unchecked by Engram (card TW34); null without one.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -16025,7 +16040,8 @@
           "issuer",
           "subject",
           "source",
-          "source_basis"
+          "source_basis",
+          "act"
         ],
         "additionalProperties": false,
         "description": "How one event's actor was verified (event_attestations, ADR 0042 decision 8), as its viewer is shown it (ADR 0066)."

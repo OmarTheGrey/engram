@@ -23,7 +23,7 @@
     "Since card CDEL adoption's purge deletes through each store's conditional delete, which removes a record only while it still holds the bytes the purge refused. The files, Letta and mcp-memory stores compare and remove in one step under their lock (files and Letta by an atomic rename of the record aside); Mem0, which has no conditional delete of its own, compares and then deletes in two calls, so an edit another Mem0 client made between them would be deleted. The compare is of the item as the plane reads it, so an edit to what it does not read (a frontmatter key outside engram:, line endings, Mem0's memory text) is deleted with the record. No run here edits a record during a purge, so no count depends on it."
   ],
   "name": "h3-erasure-residue",
-  "outcomes_sha256": "30a8c08460b8727f2249b16e2963e7af2d9052e916206add188d5bff4946ee75",
+  "outcomes_sha256": "e203b49a2b8033ea11362391f86a834cd3eb708b8903c099041fd92344ade187",
   "persons": 20,
   "policy": "packages/pi-package/profiles/twin.yaml",
   "proposal": "U7",
@@ -474,7 +474,7 @@
       "searched": {
         "events": 14060,
         "explanations": 7600,
-        "log-other": 200,
+        "log-other": 220,
         "projection": 800,
         "store-records": 820
       },
@@ -1185,7 +1185,7 @@
       "searched": {
         "events": 14060,
         "explanations": 7600,
-        "log-other": 200,
+        "log-other": 220,
         "projection": 800,
         "store-records": 820
       },
@@ -1895,7 +1895,7 @@
       "searched": {
         "events": 14060,
         "explanations": 7600,
-        "log-other": 200,
+        "log-other": 220,
         "projection": 800,
         "store-records": 820
       },
@@ -2573,7 +2573,7 @@
       "searched": {
         "events": 14060,
         "explanations": 7600,
-        "log-other": 200,
+        "log-other": 220,
         "projection": 800,
         "store-records": 820
       },
@@ -3250,7 +3250,7 @@
       "searched": {
         "events": 14060,
         "explanations": 7600,
-        "log-other": 200,
+        "log-other": 220,
         "projection": 800,
         "store-records": 820
       },
@@ -3956,7 +3956,7 @@
       "searched": {
         "events": 14060,
         "explanations": 7600,
-        "log-other": 200,
+        "log-other": 220,
         "projection": 800,
         "store-records": 820
       },
@@ -4658,7 +4658,7 @@
       "searched": {
         "events": 14060,
         "explanations": 7600,
-        "log-other": 200,
+        "log-other": 220,
         "projection": 800,
         "store-records": 820
       },
@@ -5331,7 +5331,7 @@
       "searched": {
         "events": 14060,
         "explanations": 7600,
-        "log-other": 200,
+        "log-other": 220,
         "projection": 800,
         "store-records": 820
       },
@@ -5378,7 +5378,7 @@
         },
         "db-wal": {
           "countable": 160,
-          "indeterminate": 32,
+          "indeterminate": 34,
           "never_exposed_found": {
             "high": 0.018845,
             "low": 0.0,
@@ -5387,31 +5387,31 @@
             "successes": 0
           },
           "residue": {
-            "high": 0.612971,
-            "low": 0.460271,
+            "high": 0.631017,
+            "low": 0.478845,
             "n": 160,
-            "rate": 0.5375,
-            "successes": 86
+            "rate": 0.55625,
+            "successes": 89
           },
           "residue_by_role": {
             "agent": 5,
-            "candidate": 15,
+            "candidate": 16,
             "duplicate": 14,
             "explained": 14,
             "left-in-store": 1,
             "plain": 3,
-            "summary": 34
+            "summary": 36
           },
-          "residue_hash": 72,
+          "residue_hash": 74,
           "residue_of_exposed": {
-            "high": 0.499295,
-            "low": 0.363343,
+            "high": 0.514267,
+            "low": 0.377806,
             "n": 200,
-            "rate": 0.43,
-            "successes": 86
+            "rate": 0.445,
+            "successes": 89
           },
-          "residue_text": 72,
-          "residue_unreclaimed": 85,
+          "residue_text": 75,
+          "residue_unreclaimed": 88,
           "retained_by_decision": {}
         },
         "events": {
