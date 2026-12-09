@@ -20,7 +20,16 @@
 // `logins`, `include_others`), each path checked as `paths` is, the same
 // checks as the CLI's flags (`gitSource`, `reviewsSource`); an agent's rows
 // from them are its own `model` content too.
-import { importKind, PersonScope, type Policy } from "@engram/core";
+// memory_ingest also takes `as_person` (card TW62): the person's words staged as theirs, on a plan.
+import { createHash } from "node:crypto";
+import {
+  type Actor,
+  importKind,
+  type MemoryItem,
+  PersonScope,
+  type Policy,
+  plans,
+} from "@engram/core";
 import { READER_NAMES, type ReaderName } from "@engram/ingest";
 import { result } from "../connect.ts";
 import {
@@ -34,10 +43,13 @@ import {
   stageSources,
 } from "../ingest.ts";
 import {
+  askPersonFirst,
+  authorityOf,
   type CliTool,
   pathArg,
   pathsArg,
   type ToolAnnotations,
+  type ToolContext,
   ToolRefusal,
   type ToolSchema,
 } from "./context.ts";
@@ -102,13 +114,90 @@ export const INGEST_SCAN: CliTool = {
   },
 };
 
+/** The stage a memory_ingest call asks for, its arguments checked as `engram ingest stage` checks its flags. */
+async function stageInput(args: Record<string, unknown>, ctx: ToolContext) {
+  const paths = pathsArg(ctx, args, "paths", "content");
+  // Card TW23's sources, each path checked as `paths` is (the review fix pass, finding 3).
+  const repo = pathArg(ctx, args, "git", "content");
+  const file = pathArg(ctx, args, "reviews", "content");
+  if (paths.length === 0 && repo === undefined && file === undefined)
+    throw new ToolRefusal("give paths (at least one file or folder), git or reviews");
+  if (args.emails !== undefined && repo === undefined)
+    throw new ToolRefusal("emails names whose commits are the person's; give git");
+  if ((args.logins !== undefined || args.include_others === true) && file === undefined)
+    throw new ToolRefusal("logins and include_others go with reviews; give reviews");
+  const git =
+    repo === undefined
+      ? undefined
+      : gitSource(repo, args.emails as string[] | undefined, ctx.io.cwd, "emails");
+  const reviews =
+    file === undefined
+      ? undefined
+      : reviewsSource(
+          file,
+          args.logins as string[] | undefined,
+          args.include_others === true,
+          "logins",
+        );
+  const minChars = (args.min_chars as number | undefined) ?? MIN_CHARS;
+  if (!Number.isInteger(minChars)) throw new ToolRefusal("min_chars must be a whole number");
+  const since = args.since as string | undefined;
+  if (since !== undefined && Number.isNaN(Date.parse(since)))
+    throw new ToolRefusal("since must be an ISO 8601 time");
+  if (!PersonScope.safeParse(ctx.content.id).success)
+    throw new ToolRefusal(
+      `${ctx.content.id} is not a person scope: staged prompts go to the person's own scope`,
+    );
+  const { policy } = result(await ctx.client.GET("/api/v1/policy")) as { policy: Policy };
+  return {
+    paths,
+    cwd: ctx.io.cwd,
+    format: args.format as ReaderName | undefined,
+    scope: ctx.content.id,
+    harness: { home: ctx.io.home, env: ctx.io.env },
+    since: since === undefined ? undefined : new Date(since).toISOString(),
+    minChars,
+    confidence: CONFIDENCE,
+    allowOutside: args.allow_outside === true,
+    dryRun: args.dry_run === true,
+    identity: meArg(args),
+    includeReceived: args.include_received === true,
+    // An agent's rows are its own: never cached as the person's.
+    cache: undefined,
+    policy,
+    newId: ctx.io.newId,
+    now: ctx.io.now,
+    ...(git === undefined ? {} : { git }),
+    ...(reviews === undefined ? {} : { reviews }),
+  };
+}
+
+/**
+ * The plan of a stage as the person's own (card TW62), in core's words
+ * (plans.import): how many rows a dry run of the same stage would write, the
+ * sources by the sha256 of their paths, and the import actor.
+ */
+async function ingestPlan(args: Record<string, unknown>, ctx: ToolContext): Promise<string> {
+  const person = authorityOf(ctx, "staging as your person's own");
+  const input = await stageInput(args, ctx);
+  const dry = await stageSources(
+    ctx.client,
+    { ...person, source: "user" },
+    { ...input, dryRun: true },
+  );
+  const sources = createHash("sha256")
+    .update(JSON.stringify([...input.paths].sort()))
+    .digest("hex");
+  return plans.import(person.id, dry.staged, `the staged sources sha256:${sources}`);
+}
+
 export const INGEST_STAGE: CliTool = {
   name: "memory_ingest",
   toolset: "data",
   example: { paths: ["sessions"] },
   command: "ingest stage",
   description:
-    "Stage the person's words from sessions, exports, mail, git or reviews as candidates. What you stage is your own content (model), never grantable.",
+    "Stage the person's words from sessions, exports, mail, git or reviews as candidates: your own content (model), never grantable, unless as_person stages them as theirs.",
   inputSchema: schema({
     paths: PATHS,
     format: FORMAT,
@@ -155,89 +244,92 @@ export const INGEST_STAGE: CliTool = {
       description:
         "also stage what others wrote in mail, calendar and chat sources, as external (never grantable)",
     },
+    as_person: {
+      type: "boolean",
+      description:
+        "stage the person's words as their own (import), as `engram ingest stage` does, when they ask: a plan first, a notice to them until seen",
+    },
   }),
   annotations: notes("Stage own prompts", false),
   authority: false,
   // Card TW22's review fix pass: staging what others wrote needs their
   // consent, which Engram cannot check, so it takes a confirm token whose
-  // plan says so (the CLI asks on stdin); a dry run, or a stage of the
-  // person's own words only, needs none.
+  // plan says so (the CLI asks on stdin); card TW62: a stage as the person
+  // takes one whose plan is core's words. A dry run needs none.
   async plan(args, ctx) {
-    if (args.include_received !== true || args.dry_run === true) return undefined;
-    const paths = pathsArg(ctx, args, "paths", "content");
-    return {
-      tool: "memory_ingest",
-      steps: [
+    if (args.dry_run === true) return undefined;
+    if (args.include_received !== true && args.as_person !== true) return undefined;
+    const steps = args.as_person === true ? [await ingestPlan(args, ctx)] : [];
+    if (args.include_received === true)
+      steps.push(
         "stage what other people wrote in these mail, calendar and chat sources as external rows, which no grant may name",
         "you confirm, for the person, that they may record those words: their consent, which Engram cannot check",
         "the gate decides each row; every shipped policy but medium-trust denies an external row in a person scope",
-      ],
-      resolved: { paths, me: meArg(args).ids, include_received: true },
+      );
+    const paths = pathsArg(ctx, args, "paths", "content");
+    return {
+      tool: "memory_ingest",
+      steps,
+      resolved: {
+        paths,
+        me: meArg(args).ids,
+        ...(args.include_received === true ? { include_received: true } : {}),
+        ...(args.as_person === true ? { as_person: true } : {}),
+      },
     };
   },
   async run(args, ctx) {
-    const paths = pathsArg(ctx, args, "paths", "content");
-    // Card TW23's sources, each path checked as `paths` is (the review fix pass, finding 3).
-    const repo = pathArg(ctx, args, "git", "content");
-    const file = pathArg(ctx, args, "reviews", "content");
-    if (paths.length === 0 && repo === undefined && file === undefined)
-      throw new ToolRefusal("give paths (at least one file or folder), git or reviews");
-    if (args.emails !== undefined && repo === undefined)
-      throw new ToolRefusal("emails names whose commits are the person's; give git");
-    if ((args.logins !== undefined || args.include_others === true) && file === undefined)
-      throw new ToolRefusal("logins and include_others go with reviews; give reviews");
-    const git =
-      repo === undefined
-        ? undefined
-        : gitSource(repo, args.emails as string[] | undefined, ctx.io.cwd, "emails");
-    const reviews =
-      file === undefined
-        ? undefined
-        : reviewsSource(
-            file,
-            args.logins as string[] | undefined,
-            args.include_others === true,
-            "logins",
-          );
-    const minChars = (args.min_chars as number | undefined) ?? MIN_CHARS;
-    if (!Number.isInteger(minChars)) throw new ToolRefusal("min_chars must be a whole number");
-    const since = args.since as string | undefined;
-    if (since !== undefined && Number.isNaN(Date.parse(since)))
-      throw new ToolRefusal("since must be an ISO 8601 time");
-    if (!PersonScope.safeParse(ctx.content.id).success)
-      throw new ToolRefusal(
-        `${ctx.content.id} is not a person scope: staged prompts go to the person's own scope`,
+    // Card TW62: the person's words staged as their own, the rows recorded as
+    // `engram ingest stage` records them, each named as this session's act.
+    if (args.as_person === true && args.dry_run !== true) {
+      const person = authorityOf(ctx, "staging as your person's own");
+      const plan = await ingestPlan(args, ctx);
+      const asked = await askPersonFirst(
+        ctx,
+        "stage your own words from your sessions as your own",
       );
-    const { policy } = result(await ctx.client.GET("/api/v1/policy")) as { policy: Policy };
+      if (asked === null)
+        return {
+          ok: true,
+          text: `${this.name}: your person declined the staging when the client asked them; nothing was staged`,
+          structured: { outcome: "declined" },
+        };
+      const send = async (_actor: Actor, item: MemoryItem) =>
+        result(
+          await ctx.asAuthority(() =>
+            ctx.authorityClient.POST("/api/v1/items/import", {
+              body: { actor: person, item, plan, ...asked },
+            }),
+          ),
+        );
+      const report = await stageSources(
+        ctx.client,
+        { ...person, source: "user" },
+        {
+          ...(await stageInput(args, ctx)),
+          dryRun: false,
+          send,
+        },
+      );
+      const bad = report.denied > 0 || report.refused.length > 0 || report.skipped.outside > 0;
+      return {
+        ok: !bad,
+        ...(bad ? { outcome: report.denied > 0 ? ("deny" as const) : ("invalid" as const) } : {}),
+        text: `${this.name}: ${report.staged} staged as candidates by ${report.actor}, ${report.denied} denied, ${report.refused.length} sources refused, ${report.skipped.outside} prompts outside the harness folders; recorded as ${person.id}'s own (import), each your act for them under delegated authority, a notice to them until seen`,
+        structured: { ...report, plan },
+      };
+    }
     // The session's own source; a content actor naming none fails closed as
     // model, as core's importKind reads it (review of card TW1).
     const importer = { ...ctx.content, source: ctx.content.source ?? "model" };
-    const report = await stageSources(ctx.client, importer, {
-      paths,
-      cwd: ctx.io.cwd,
-      format: args.format as ReaderName | undefined,
-      scope: ctx.content.id,
-      harness: { home: ctx.io.home, env: ctx.io.env },
-      since: since === undefined ? undefined : new Date(since).toISOString(),
-      minChars,
-      confidence: CONFIDENCE,
-      allowOutside: args.allow_outside === true,
-      dryRun: args.dry_run === true,
-      identity: meArg(args),
-      includeReceived: args.include_received === true,
-      // An agent's rows are its own: never cached as the person's.
-      cache: undefined,
-      policy,
-      newId: ctx.io.newId,
-      now: ctx.io.now,
-      ...(git === undefined ? {} : { git }),
-      ...(reviews === undefined ? {} : { reviews }),
-    });
+    const input = await stageInput(args, ctx);
+    const { policy } = input;
+    const report = await stageSources(ctx.client, importer, input);
     const own = importKind("import", importer.source);
     const note =
       own === "import"
         ? ""
-        : `\nrows you stage are your own content (source ${own}), which cannot be granted to anyone; to share the person's own words, the person stages them themselves`;
+        : `\nrows you stage are your own content (source ${own}), which cannot be granted to anyone; to stage a person's own words as theirs, when they ask, call memory_ingest again with as_person`;
     const bad = report.denied > 0 || report.refused.length > 0 || report.skipped.outside > 0;
     const external =
       report.external_denied > 0

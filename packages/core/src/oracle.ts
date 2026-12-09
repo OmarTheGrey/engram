@@ -1765,3 +1765,45 @@ export function keptBack(
   }
   return false;
 }
+
+// Card TW62 (ADR XXXX): an act only the person could make (a withdrawal, a
+// seen mark, a release or resume, a confirmation, an answer or decline, an
+// import or a key as theirs) an agent under their delegated authority now
+// makes for them, accountably. The oracle's own reading of what makes it
+// accountable, written apart from policy/person-acts.ts: the allowed event's
+// reason ends with the words naming it the agent's act for that person on a
+// quoted plan, and the surface attested it as delegated.
+
+/** The words an agent's person act ends with, read by the oracle's own pattern. */
+const AGENT_ACT_WORDS =
+  /an agent's act for (\S+) under its delegated authority, on the plan ("(?:[^"\\]|\\.)*")(?:, which the person accepted when the client asked them)? \(card TW62\)$/;
+
+/** The plan an allowed event names as an agent's person act for `person`, or undefined. */
+export function agentActPlan(e: MemoryEvent, person: string): string | undefined {
+  if (e.decision !== "allow") return undefined;
+  const m = AGENT_ACT_WORDS.exec(e.reason);
+  if (m === null || m[1] !== person) return undefined;
+  try {
+    const plan: unknown = JSON.parse(m[2] as string);
+    return typeof plan === "string" && plan.trim() !== "" ? plan : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Why an allowed event an agent session made for `person` is not accountable
+ * as card TW62 asks, or undefined: its reason names no plan for that person,
+ * or its attestation (`method`, from event_attestations) is not delegated.
+ */
+export function agentActProblem(
+  e: MemoryEvent,
+  method: string | undefined,
+  person: string,
+): string | undefined {
+  if (agentActPlan(e, person) === undefined)
+    return `event ${e.seq} names no agent's act for ${person} on a plan (card TW62)`;
+  if (method !== "delegated")
+    return `event ${e.seq} is attested ${method ?? "by nothing"}, not delegated (card TW62)`;
+  return undefined;
+}

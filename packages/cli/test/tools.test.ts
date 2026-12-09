@@ -8,7 +8,10 @@
 // refused under --authority model, or denied there by the plane; the
 // irreversible acts' plans; and each tool's happy path, end to end where the
 // CLI's own verifiers can check it (a checkpoint, an audit report and an
-// erasure receipt each verify).
+// erasure receipt each verify). Card TW62: the key, import and ingest tools
+// also have a plan, answered only with as_person (the person's act); the key
+// tool refuses an import key without it as invalid arguments whose next line
+// names as_person.
 
 import { execFileSync } from "node:child_process";
 import {
@@ -185,6 +188,9 @@ describe("the arguments", () => {
     expect(checkArgs(erase, { person: "person:dana" })).toEqual({ person: "person:dana" });
   });
 
+  /** The tools whose plan is a person act's (card TW62): made only with as_person. */
+  const PERSON_ACT_TOOLS = ["engram_key_create", "memory_import", "memory_ingest"];
+
   it("every tool has a distinct name, a closed-world annotation and a description an agent can read", () => {
     const names = CLI_TOOLS.map((t) => t.name);
     expect(new Set(names).size).toBe(names.length);
@@ -194,22 +200,30 @@ describe("the arguments", () => {
       expect(t.description.length).toBeGreaterThan(60);
       expect(t.description).not.toMatch(/[–—]/);
       // An irreversible act has a plan for its confirm token, and is marked
-      // destructive; memory_ingest's plan (card TW22's review fix pass) is the
-      // person's consent to record others' words, a stage that is no erasure.
-      if (t.plan !== undefined && t.name !== "memory_ingest")
-        expect(t.annotations.destructiveHint).toBe(true);
+      // destructive; a person act (card TW62) has one too, answered only with
+      // as_person, and adds rather than destroys.
+      if (t.plan === undefined) continue;
+      if (PERSON_ACT_TOOLS.includes(t.name)) {
+        expect(t.annotations.destructiveHint, t.name).toBe(false);
+        expect(
+          (t.inputSchema.properties as Record<string, { type?: string }>).as_person?.type,
+          t.name,
+        ).toBe("boolean");
+      } else expect(t.annotations.destructiveHint, t.name).toBe(true);
     }
     expect(
       CLI_TOOLS.filter((t) => t.plan !== undefined)
         .map((t) => t.name)
         .sort(),
-    ).toEqual([
-      "engram_install",
-      "engram_key_revoke",
-      "engram_operator_key_rotate",
-      "memory_erase",
-      "memory_ingest",
-    ]);
+    ).toEqual(
+      [
+        "engram_install",
+        "engram_key_revoke",
+        "engram_operator_key_rotate",
+        "memory_erase",
+        ...PERSON_ACT_TOOLS,
+      ].sort(),
+    );
   });
 });
 
@@ -265,15 +279,37 @@ describe("API keys", () => {
     const held = readFileSync(s.keys_file, "utf8");
     expect(held).not.toContain(secret);
     expect(r.structured.actor).toEqual({ ...DANA, source: "model" });
+    // A key that never outranks the session names no plan (card TW62).
+    expect(r.structured).toEqual({
+      id: s.id,
+      key: s.key,
+      secret_file: s.secret_file,
+      keys_file: s.keys_file,
+      actor: { ...DANA, source: "model" },
+      delegate: false,
+      content_recorded_as: "model",
+      expires: "2026-11-24T12:00:00.000Z",
+    });
     // The import actor's key, model-sourced: card TW38 refuses an import-sourced one.
     const imp = await call("engram_key_create", { source: "model", for: "import" });
     expect(imp.structured.actor).toEqual({ ...DANA, id: "import:person:dana", source: "model" });
+    expect(imp.structured).toMatchObject({ delegate: false, content_recorded_as: "model" });
+    expect(imp.structured).not.toHaveProperty("plan");
     secrets.push(readFileSync(imp.structured.secret_file as string, "utf8").trim());
+    // An import key without as_person (card TW62): refused as invalid arguments, the next line naming as_person.
     const above = await call("engram_key_create", { source: "import", for: "import" });
-    expect(above).toMatchObject({ ok: false, outcome: "deny" });
-    expect(above.next).toBe(
-      "an import key is the person's own to make, outside this session; tell the user so",
+    expect(above).toMatchObject({ ok: false, outcome: "invalid" });
+    expect(above.text).toBe(
+      "an import-sourced key would record what it writes as imported, above this session's own content (model): set as_person to make it as your person's act, on a plan, a notice to them until seen",
     );
+    expect(above.next).toBe(
+      "call engram_key_create again with as_person true, when your person asks for such a key",
+    );
+    // A model key is never the person's act.
+    const modelAsPerson = await call("engram_key_create", { source: "model", as_person: true });
+    expect(modelAsPerson).toMatchObject({ ok: false });
+    expect(modelAsPerson.text).toMatch(/a model key never outranks this session/);
+    expect((await call("engram_key_list")).structured.keys).toHaveLength(2);
   });
 
   it("never writes a key over a file, and makes no key when its file is taken", async () => {

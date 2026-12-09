@@ -3,7 +3,11 @@
 // carries a canary its actor may not see; every answer is a status the route
 // declares, never a 500; a denied id and a never-held id answer alike, except
 // where a pinned characterisation below says otherwise; and a route with no
-// probe and no listed exemption fails the suite.
+// probe and no listed exemption fails the suite. Card TW62 adds the person
+// acts' routes: the plan of every act under every canary id and a never-held
+// one (none, and its answer alike), the notices and their seen mark, an
+// import as the actor's own under a fresh id and each canary id, and a key's
+// record naming the actor and another person.
 //
 // The structure is ported from ClickHouse/loom's
 // tests/integration/test_cross_principal_leakage.py (commit 61b22646a1af,
@@ -213,6 +217,35 @@ const STAGED = byLabel("staged");
 const planned = (id: string) => ({ item_id: id, version: 1, target: "team:x" });
 const ids = CANARIES.map((c) => c.id);
 const byId = (make: (id: string) => Request_) => [...ids, MISSING_ID].map(make);
+
+/**
+ * Card TW62: the plan requests that name an id, each a person act and its
+ * body under `id`: an opt-out, a withhold, a guess, a question (answered by
+ * a note and by a grant of the id itself) or a notice. No probe actor owns a
+ * canary, so each plan is null, its reason alike for a hidden id and a
+ * never-held one (the pairs below).
+ */
+const PLAN_BY_ID: [string, (actor: Ctx["actor"], id: string) => Request_][] = [
+  ...(
+    [
+      "consent-withdraw",
+      "consent-seen",
+      "withhold-release",
+      "confirm",
+      "ask-decline",
+      "notice-seen",
+    ] as const
+  ).map((act): [string, (actor: Ctx["actor"], id: string) => Request_] => [
+    act,
+    (actor, id) => ({ body: { actor, act, id } }),
+  ]),
+  [
+    "ask-answer (note)",
+    (actor, id) => ({ body: { actor, act: "ask-answer", id, note: "a probe's answer" } }),
+  ],
+  ["ask-answer (grant)", (actor, id) => ({ body: { actor, act: "ask-answer", id, item_id: id } })],
+  ["withhold-set", (actor, id) => ({ body: { actor, act: "withhold-set", item_id: id } })],
+];
 
 /**
  * The probes of each route, by operation id: data, so a new route needs one
@@ -548,6 +581,48 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
     { body: { actor, question: "skills", answer: ["probing", "canary hunting"] } },
     { body: { actor, question: "team", answer: "held", candidate: true } },
   ],
+  // Card TW62: the plan of every person act naming each canary id and the
+  // never-held id (PLAN_BY_ID), and of those naming none: a declaration for
+  // each person scope, the actor's own pause, resume and facet withhold, and
+  // an import's and a key's, which the plane leaves to the surface.
+  actsPlan: ({ actor }) => [
+    ...PLAN_BY_ID.flatMap(([, make]) => byId((id) => ({ ...make(actor, id), asks: [id] }))),
+    ...[...new Set(["person:dana", "person:fred", actor.id])].map((scope) => ({
+      body: { actor, act: "consent-declare", opt_out: { scope, topic: "tw62 probe topic" } },
+    })),
+    { body: { actor, act: "withhold-pause" } },
+    { body: { actor, act: "withhold-resume" } },
+    { body: { actor, act: "withhold-set", facet: "expertise", level: "sensitive" } },
+    { body: { actor, act: "import" } },
+    { body: { actor, act: "key" } },
+  ],
+  // The actor's own notices, and a seen mark under every id, which names no
+  // notice of the actor's.
+  notices: ({ actor }) => [{ body: { actor } }],
+  seeNotice: ({ actor }) => byId((id) => ({ body: { actor, id }, asks: [id] })),
+  // An import as the actor's own: a row of the probe's own content into its
+  // own person scope under a fresh id, and one under each canary id and the
+  // never-held id (a held id is refused as a write under it is).
+  importAsPerson: ({ actor }) => [
+    {
+      body: {
+        actor,
+        item: ownItem(actor, actor.memberships[0] as string, seededId(`probe:import:${actor.id}`)),
+      },
+    },
+    ...byId((id) => ({
+      body: { actor, item: ownItem(actor, actor.memberships[0] as string, id) },
+      asks: [id],
+    })),
+  ],
+  // A key's record naming the probe's own actor, and one naming another person (refused).
+  recordKey: ({ actor }) =>
+    [actor.id, DANA.id].map((named) => ({
+      body: {
+        actor,
+        key: { id: "k_probe", actor: named, source: "user", expires: LIVE },
+      },
+    })),
   bypass: ({ actor }) => [
     { body: { actor, bypass: { command: "cat person:dana", store: "fake", route: "command" } } },
   ],
@@ -1010,6 +1085,8 @@ Canary procedure ${canary.nonce}. Use when probing.
       ],
       // Card TW8: a confirmation, and its check, of a hidden id.
       ["twinConfirm", (actor, id) => ({ body: { actor, item_id: id } })],
+      // Card TW62: a notice's seen mark under a hidden id.
+      ["seeNotice", (actor, id) => ({ body: { actor, id } })],
       ["twinConfirmCheck", (actor, id) => ({ body: { actor, item_id: id } })],
       // Card E8.7: one answer for every id that names no open finding the actor may see.
       [
@@ -1063,6 +1140,26 @@ Canary procedure ${canary.nonce}. Use when probing.
         for (const c of hidden) {
           const denied = await call(ROUTE(routeId), make(probe.actor, c.id));
           compare(`${routeId} ${probe.name} ${c.label}`, denied, [c.id], missing, [MISSING_ID]);
+        }
+      }
+      // Card TW62: the plan of each person act naming a hidden id is none, and
+      // its answer is word for word the never-held id's.
+      for (const [act, make] of PLAN_BY_ID) {
+        const { call } = await served();
+        const missing = await (await served()).call(
+          ROUTE("actsPlan"),
+          make(probe.actor, MISSING_ID),
+        );
+        expect((JSON.parse(missing.text) as { plan: unknown }).plan, act).toBeNull();
+        for (const c of hidden) {
+          const denied = await call(ROUTE("actsPlan"), make(probe.actor, c.id));
+          expect(
+            (JSON.parse(denied.text) as { plan: unknown }).plan,
+            `${act} ${c.label}`,
+          ).toBeNull();
+          compare(`actsPlan ${act} ${probe.name} ${c.label}`, denied, [c.id], missing, [
+            MISSING_ID,
+          ]);
         }
       }
       const explain = (id: string) => ({ params: { readId: id }, body: { actor: probe.actor } });

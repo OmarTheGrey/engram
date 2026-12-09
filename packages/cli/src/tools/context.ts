@@ -97,6 +97,31 @@ export interface ToolContext {
   authority: Actor | undefined;
   /** Folders the launch named with --allow-path, absolute. */
   allowPaths: readonly string[];
+  /**
+   * Asks the person a yes or no question through the MCP client, where the
+   * client declared form elicitation (card TW62; ADR 0067 decision 6):
+   * absent outside an MCP session.
+   */
+  ask?(message: string, field: string): Promise<"accept" | "decline" | "cancel" | "unsupported">;
+}
+
+/**
+ * Asks the person in the client before a person act this session makes for
+ * them (card TW62): null when they declined or dismissed it (nothing is
+ * done), `elicitation` when they accepted, {} when the client cannot be asked
+ * (the act goes on, recorded as not asked).
+ */
+export async function askPersonFirst(
+  ctx: ToolContext,
+  message: string,
+): Promise<{ asked?: "elicitation" } | null> {
+  const answer =
+    (await ctx.ask?.(
+      `Your agent will act for you: ${message}. Tick to let it; it is recorded as your agent's act and shown to you until you mark it seen.`,
+      "Let my agent do this",
+    )) ?? "unsupported";
+  if (answer === "decline" || answer === "cancel") return null;
+  return answer === "accept" ? { asked: "elicitation" } : {};
 }
 
 /** Why an answer is an error, as the agent profile's `next:` table keys it (ADR 0060 decision 8). */

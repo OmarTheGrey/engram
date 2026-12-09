@@ -496,14 +496,13 @@ describe("the Twin plan's options (card TW39): absent by default, refused until 
 
   // Card TW8's review, finding 6: the Cedar export models no delegation, so
   // it refuses confirmation.delegated on and exports off or empty as absent.
-  test("the Cedar export refuses confirmation.delegated on and exports it off as absent", () => {
+  test("the Cedar export refuses confirmation.delegated named either way, and exports a policy naming none as before (card TW62)", () => {
     const medium = loadPreset("medium");
-    const on: Policy = { ...medium, confirmation: { delegated: "on" } };
-    expect(() => exportCedar(on)).toThrow(CedarExportError);
-    expect(() => exportCedar(on)).toThrow("confirmation.delegated on");
-    expect(exportCedar({ ...medium, confirmation: { delegated: "off" } })).toEqual(
-      exportCedar(medium),
-    );
+    for (const value of ["on", "off"] as const) {
+      const named: Policy = { ...medium, confirmation: { delegated: value } };
+      expect(() => exportCedar(named)).toThrow(CedarExportError);
+      expect(() => exportCedar(named)).toThrow(`confirmation.delegated ${value}`);
+    }
     expect(exportCedar({ ...medium, confirmation: {} })).toEqual(exportCedar(medium));
   });
 
@@ -854,16 +853,17 @@ describe("the widening check over the Twin plan's options (card TW39)", () => {
   const paths = (candidate: Policy, ceiling: Policy) =>
     ceilingWidenings(candidate, ceiling).map((w) => w.path);
 
-  test("delegated confirmation on above a ceiling without it widens", () => {
+  test("delegated confirmation open above a ceiling that closes it widens (card TW62: absent is open)", () => {
     const on: Policy = { ...medium, confirmation: { delegated: "on" } };
-    expect(paths(on, medium)).toEqual(["confirmation.delegated"]);
-    expect(paths(on, { ...medium, confirmation: { delegated: "off" } })).toEqual([
-      "confirmation.delegated",
-    ]);
+    const off: Policy = { ...medium, confirmation: { delegated: "off" } };
+    expect(paths(on, off)).toEqual(["confirmation.delegated"]);
+    expect(paths(medium, off)).toEqual(["confirmation.delegated"]);
+    expect(paths(on, medium)).toEqual([]);
     expect(paths(on, on)).toEqual([]);
-    expect(paths({ ...medium, confirmation: { delegated: "off" } }, medium)).toEqual([]);
+    expect(paths(off, medium)).toEqual([]);
+    expect(paths(off, off)).toEqual([]);
     expect(paths(medium, on)).toEqual([]);
-    expect(ceilingWidenings(on, medium)[0]?.reason).toContain("delegated");
+    expect(ceilingWidenings(on, off)[0]?.reason).toContain("delegated");
   });
 
   const ceiling: Policy = {

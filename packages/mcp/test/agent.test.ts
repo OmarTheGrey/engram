@@ -91,6 +91,8 @@ const AGENT = [
   "twin_voice_draft",
   "twin_voice_label",
   "twin_voice_hide_label",
+  // Card TW62, in the twin toolset.
+  "twin_notices",
 ];
 
 /** The next: line of `outcome` for a session listing every tool, under delegation. */
@@ -116,6 +118,7 @@ const DESCRIPTION_BUDGET = 6_800;
  * eight voice tools (read, learn, lock, seen, confirm, draft, label, hide: every
  * act reachable over MCP, the same word) did not fit beside them (ADR 0060's
  * amendment of 2026-12-09, card TW19).
+ * Card TW62 added `twin_notices` and cut the person acts' descriptions to fit.
  */
 const TWIN_DESCRIPTION_BUDGET = 3_900;
 
@@ -206,7 +209,8 @@ describe("the agent profile's listing", () => {
       expect(ROUTE_TOOLS[r.id], r.id).toBeDefined();
       expect(names, r.id).toContain(ROUTE_TOOLS[r.id]);
     }
-    expect(Object.keys(ROUTES_LEFT_OUT)).toEqual(["bypass"]);
+    // Card TW62: the plan of a person act, which every such tool's first call asks for.
+    expect(Object.keys(ROUTES_LEFT_OUT)).toEqual(["actsPlan", "bypass"]);
     // No stale entry.
     for (const k of Object.keys(ROUTE_TOOLS)) expect(ROUTES.map((r) => r.id)).toContain(k);
   });

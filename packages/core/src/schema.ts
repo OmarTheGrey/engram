@@ -390,13 +390,15 @@ export const GrantOptions = z.strictObject({
 
 /**
  * Who may confirm a guess as the person's own statement (card TW8, ADR 0063
- * decision 5, ADR 0067). Built by card TW8 (policy/confirm.ts); absent is off.
+ * decision 5, ADR 0067). Built by card TW8 (policy/confirm.ts); since card
+ * TW62 absent is open.
  */
 export const ConfirmationOptions = z.strictObject({
   /**
-   * `on` lets an actor holding the person's delegated authority confirm; its
-   * acts are attested as delegated and counted apart. Absent is off: only the
-   * person, at a user-sourced surface, confirms.
+   * Whether an actor holding the person's delegated authority confirms for
+   * them, its acts attested as delegated, named as the agent's on a plan and
+   * a notice to the person until seen (card TW62). Absent and `on` are open;
+   * `off` closes it: only the person, at a user-sourced surface, confirms.
    */
   delegated: OptionSwitch.optional(),
 });

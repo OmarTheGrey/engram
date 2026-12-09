@@ -11,14 +11,24 @@
 // the tool's import is refused outright, since the session's model key is
 // not the import actor's (review of 2026-12-05). A person importing at the
 // CLI (no agent, source user) is unchanged: kind import, accepted and
-// granted as before. A temporary home, project, files store and SQLite log
-// only; no network, no model.
+// granted as before.
+//
+// Card TW62 changed what the tool tells the agent: its next: line no longer
+// says the person imports the list themselves, it names as_person, the
+// person's act an agent may now make for them. Without as_person the walk is
+// closed as before. With it, the first call answers a plan and a confirm
+// token, the second imports each row as `engram import` writes it (by
+// import:<person>, kind import, a candidate with no grants), each write
+// attested delegated, its reason ending with the clause that names the act as
+// the agent's for its person on that plan. A temporary home, project, files
+// store and SQLite log only; no network, no model.
+import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Actor, allEvents, type MemoryEvent } from "@engram/core";
 import type { McpOptions } from "@engram/mcp";
 import { createEngramClient } from "@engram/sdk";
-import { listen, openCredentials, openWorkspace } from "@engram/server";
+import { attestations, listen, openCredentials, openWorkspace } from "@engram/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { type AgentWorkspace, agentClient } from "../../mcp/test/agent-helpers.ts";
 import { connect } from "../src/connect.ts";
@@ -127,9 +137,14 @@ function expectClosed(w: Awaited<ReturnType<typeof walk>>) {
   );
   const decision = (w.imported.structured.decisions as { kind: string }[])[0];
   expect(decision?.kind).toBe("model");
-  // The tool tells the agent so, with the way a person imports their own list.
-  expect(w.imported.text).toMatch(/your own content/);
-  expect(w.imported.text).toMatch(/next: .*the person imports the list themselves/);
+  // The tool tells the agent so, and names the person's way: as_person (card TW62).
+  expect(w.imported.text).toMatch(
+    /rows you import are your own content \(source model\), which cannot be granted to anyone$/m,
+  );
+  expect(w.imported.text).toMatch(
+    /^next: to import a person's own list as theirs, when they ask, call memory_import again with as_person$/m,
+  );
+  expect(w.imported.structured).not.toHaveProperty("plan");
   // Nothing an agent with a shell could copy (review of 2026-12-05, 4c).
   expect(w.imported.text).not.toMatch(/engram import|--as|--server/);
   // Step 3: the owner's acceptance still lands, and keeps the kind (ADR 0049, decision 4).
@@ -183,6 +198,42 @@ describe("TW1: an agent's import is its own content, which carries no grants", (
       await server.close();
       workspace.close();
     }
+  });
+
+  it("with as_person (card TW62), the rows are the person's import: kind import, candidates, attested delegated, named the agent's act", async () => {
+    const s = await inProcess();
+    const first = await s.dana.call("memory_import", { claude: s.file, as_person: true });
+    expect(first.isError, first.text).toBe(false);
+    expect(first.structured.outcome).toBe("plan");
+    // The plan alone imports nothing.
+    expect(allEvents(s.log()).filter((e) => e.actor === "import:person:dana")).toEqual([]);
+    const done = await s.dana.act("memory_import", { claude: s.file, as_person: true });
+    expect(done.isError, done.text).toBe(false);
+    const plan = String(done.plan).split(" (resolved: ")[0] as string;
+    // The list is named by the sha256 of its text, so the plan binds what was shown.
+    const digest = createHash("sha256").update(readFileSync(s.file, "utf8")).digest("hex");
+    expect(plan).toBe(
+      `import 1 row of the list sha256:${digest} as the own of person:dana, by import:person:dana`,
+    );
+    const writes = allEvents(s.log()).filter(
+      (e) => e.actor === "import:person:dana" && e.op === "write",
+    );
+    expect(writes).toHaveLength(1);
+    const [w] = writes as [MemoryEvent];
+    expect(w.decision).toBe("allow");
+    expect(w.item).toMatchObject({
+      owner: "person:dana",
+      scope: "person:dana",
+      status: "candidate",
+      grants: [],
+      provenance: { kind: "import", actor: "import:person:dana" },
+    });
+    expect(
+      w.reason.endsWith(
+        `; an agent's act for person:dana under its delegated authority, on the plan ${JSON.stringify(plan)} (card TW62)`,
+      ),
+    ).toBe(true);
+    expect(attestations(s.log()).find((a) => a.event_id === w.id)?.method).toBe("delegated");
   });
 
   it("a bundle the agent imports, its rows claiming user, is model content too (decision a)", async () => {

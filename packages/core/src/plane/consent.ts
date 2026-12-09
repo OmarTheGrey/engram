@@ -39,6 +39,7 @@ import type { Db } from "../db/db.ts";
 import { appendEvent } from "../events.ts";
 import type { PlaneDeps } from "../plane.ts";
 import {
+  beyondAgentBound,
   CONSENT_DECLARE_ID,
   type DeclaredLookup,
   type DeclaredOptOut,
@@ -51,11 +52,26 @@ import {
   type OptOut,
 } from "../policy/consent.ts";
 import { readableScope } from "../policy/evaluate.ts";
+import {
+  type Asked,
+  clause,
+  type Delegation,
+  delegationProblem,
+  endWords,
+  plans,
+} from "../policy/person-acts.ts";
 import { Id, type MemoryEvent, OptOut as OptOutSchema, SCHEMA_VERSION } from "../schema.ts";
 import { addSeconds, compareTimestamps } from "../time.ts";
 import { type EventAttestation, eventAttestations } from "./attestations.ts";
 import { ERASING_ID, erasingReason, erasureOpen, type MarksOf } from "./commit.ts";
 import { inWriteQueue } from "./queue.ts";
+
+/**
+ * The clause an agent's withdrawal or seen mark ends with (card TW62): the
+ * plan it was made on; empty for the person's own act, byte for byte as before.
+ */
+const agentClause = (person: string, d: Delegation): string =>
+  d.delegated === true && d.plan !== undefined ? clause(person, d.plan, d.asked) : "";
 
 /** The side table's name (migration 9). */
 export const CONSENT_TABLE = "consent_opt_outs";
@@ -125,6 +141,10 @@ export interface DeclareOptions {
    * must end within AGENT_DECLARATION_DAYS and is marked as the agent's.
    */
   delegated?: boolean;
+  /** An agent's declaration beyond its bound names its plan (card TW62). */
+  plan?: string;
+  /** The client asked the person and the person accepted (card TW62). */
+  asked?: Asked;
 }
 
 /** The longest Incognito a declaration takes, in seconds: ten years. */
@@ -194,7 +214,8 @@ export function declaredRows(db: Db, scope: string): DeclaredOptOut[] {
     .map((r) => rowOf(db, r));
 }
 
-function rowById(db: Db, id: string): DeclaredOptOut | undefined {
+/** The declared opt-out under `id`, or undefined. */
+export function declaredRowById(db: Db, id: string): DeclaredOptOut | undefined {
   if (!consentTable(db)) return undefined;
   const r = db.prepare(`SELECT ${COLUMNS} FROM ${CONSENT_TABLE} WHERE id = ?`).get(id);
   return r === undefined ? undefined : rowOf(db, r);
@@ -306,13 +327,28 @@ export async function declareConsent(
   options: DeclareOptions = {},
 ): Promise<ConsentChange> {
   checkCall(actor, at, "declareConsent");
-  const optOut = withWindow(checkOptOut(input, "declareConsent"), at, options.forSeconds);
+  const problem = delegationProblem("Plane.declareConsent", options);
+  if (problem !== null) throw new InvalidCallError(problem);
+  const requested = checkOptOut(input, "declareConsent");
+  const optOut = withWindow(requested, at, options.forSeconds);
+  // Card TW62: an agent's declaration beyond its bound is a person act, on a
+  // plan worded from the request as asked, not from the window made here.
+  const beyond = options.delegated === true && beyondAgentBound(optOut, at);
+  const plan = beyond
+    ? plans.declare(
+        optOut.scope,
+        declaredText(requested),
+        endWords(requested.until, options.forSeconds),
+      )
+    : undefined;
   const { db, newId } = deps;
   return inWriteQueue(db, () =>
     db.transaction((): ConsentChange => {
       const d = evaluateDeclaration(actor, optOut, declaredRows(db, optOut.scope), {
         delegated: options.delegated === true,
         at,
+        ...(options.plan === undefined ? {} : { plan: options.plan }),
+        ...(plan === undefined ? {} : { beyond: plan }),
       });
       if (d.decision === "allow" && erasureOpen(db, optOut.scope)) {
         const event = appendEvent(db, {
@@ -340,7 +376,7 @@ export async function declareConsent(
         ...eventBase(actor, at, optOut.scope),
         id: newId(),
         decision: "allow",
-        reason: `declared opt-out ${optOutId} of ${optOut.scope} (${shape}): from now no write records content it covers in ${optOut.scope}, nor makes such content live again, until it is withdrawn or its window ends (ADR 0052's amendment)`,
+        reason: `declared opt-out ${optOutId} of ${optOut.scope} (${shape}): from now no write records content it covers in ${optOut.scope}, nor makes such content live again, until it is withdrawn or its window ends (ADR 0052's amendment)${beyond && options.plan !== undefined ? clause(optOut.scope, options.plan, options.asked) : ""}`,
         policy_id: d.policy_id,
       });
       const row: DeclaredOptOut = {
@@ -380,24 +416,28 @@ export async function declareConsent(
 
 /**
  * Plane.withdrawConsent: the person, acting as user, withdraws an opt-out
- * they declared. One event either way; on allow, the row is deleted.
+ * they declared, or an agent under their delegated authority does on a plan
+ * (card TW62). One event either way; on allow, the row is deleted.
  */
 export async function withdrawConsent(
   deps: PlaneDeps,
   actor: Actor,
   optOutId: string,
   at: string,
+  delegation: Delegation = {},
 ): Promise<ConsentChange> {
   checkCall(actor, at, "withdrawConsent");
   if (!Id.safeParse(optOutId).success)
     throw new InvalidCallError(
       `Plane.withdrawConsent: ${JSON.stringify(optOutId)} is not an opt-out id`,
     );
+  const problem = delegationProblem("Plane.withdrawConsent", delegation);
+  if (problem !== null) throw new InvalidCallError(problem);
   const { db, newId } = deps;
   return inWriteQueue(db, () =>
     db.transaction((): ConsentChange => {
-      const row = rowById(db, optOutId);
-      const d = evaluateWithdrawal(actor, optOutId, row);
+      const row = declaredRowById(db, optOutId);
+      const d = evaluateWithdrawal(actor, optOutId, row, delegation);
       if (d.decision === "deny" || row === undefined) {
         const event = appendEvent(db, {
           ...eventBase(actor, at, d.scope),
@@ -424,7 +464,7 @@ export async function withdrawConsent(
         ...eventBase(actor, at, row.scope),
         id: newId(),
         decision: "allow",
-        reason: `withdrew declared opt-out ${row.id} of ${row.scope} (${declaredText(row)}), declared by ${row.declared_by} at ${row.declared_at}: writes it covered are judged as before it was declared`,
+        reason: `withdrew declared opt-out ${row.id} of ${row.scope} (${declaredText(row)}), declared by ${row.declared_by} at ${row.declared_at}: writes it covered are judged as before it was declared${agentClause(row.scope, delegation)}`,
         policy_id: d.policy_id,
       });
       db.prepare(`DELETE FROM ${CONSENT_TABLE} WHERE id = ?`).run(row.id);
@@ -436,24 +476,28 @@ export async function withdrawConsent(
 /**
  * Plane.seeConsent (card TW40's review, F6): the person, acting as user,
  * marks that they saw a declaration of their scope, which the list then no
- * longer shows as a notice. One event either way; never an agent's act.
+ * longer shows as a notice; since card TW62 an agent under their delegated
+ * authority may too, on a plan. One event either way.
  */
 export async function seeConsent(
   deps: PlaneDeps,
   actor: Actor,
   optOutId: string,
   at: string,
+  delegation: Delegation = {},
 ): Promise<ConsentChange> {
   checkCall(actor, at, "seeConsent");
   if (!Id.safeParse(optOutId).success)
     throw new InvalidCallError(
       `Plane.seeConsent: ${JSON.stringify(optOutId)} is not an opt-out id`,
     );
+  const problem = delegationProblem("Plane.seeConsent", delegation);
+  if (problem !== null) throw new InvalidCallError(problem);
   const { db, newId } = deps;
   return inWriteQueue(db, () =>
     db.transaction((): ConsentChange => {
-      const row = rowById(db, optOutId);
-      const d = evaluateSeen(actor, optOutId, row);
+      const row = declaredRowById(db, optOutId);
+      const d = evaluateSeen(actor, optOutId, row, delegation);
       if (d.decision === "deny" || row === undefined) {
         const event = appendEvent(db, {
           ...eventBase(actor, at, d.scope),
@@ -468,7 +512,7 @@ export async function seeConsent(
         ...eventBase(actor, at, row.scope),
         id: newId(),
         decision: "allow",
-        reason: `${actor.id} saw declared opt-out ${row.id} of ${row.scope} (${declaredText(row)}), declared by ${row.agent ? "an agent under its delegated authority" : row.declared_by} at ${row.declared_at}`,
+        reason: `${actor.id} saw declared opt-out ${row.id} of ${row.scope} (${declaredText(row)}), declared by ${row.agent ? "an agent under its delegated authority" : row.declared_by} at ${row.declared_at}${agentClause(row.scope, delegation)}`,
         policy_id: d.policy_id,
       });
       db.prepare(`UPDATE ${CONSENT_TABLE} SET seen_at = ? WHERE id = ?`).run(at, row.id);

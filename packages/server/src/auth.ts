@@ -91,6 +91,12 @@ export interface Principal {
   subject: string;
   /** A key marked for delegated governance acts (`engram key create --delegate`, card E8.18). */
   delegated?: true;
+  /**
+   * The plan an agent made this API key on for its person (card TW62's
+   * review, finding 1): every act made with it is the agent's, attested
+   * delegated and named with this plan.
+   */
+  minted?: string;
   /** The token's `act` claim as canonical JSON (card TW34); recorded, never decides. */
   act?: string;
 }
@@ -308,6 +314,7 @@ export async function authenticate(
         issuer: null,
         subject: check.record.id,
         ...(check.record.delegate === true ? { delegated: true as const } : {}),
+        ...(check.record.minted === undefined ? {} : { minted: check.record.minted }),
       },
     };
   }

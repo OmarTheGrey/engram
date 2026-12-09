@@ -418,6 +418,10 @@ const PROBES: Record<string, (ctx: { actor: Actor; danaReadId: string; own: Own 
   twin_voice_label: () => [
     { args: { draft: "The canary is fine.", audience: "person:dana", model: "probe/model" } },
   ],
+  // Card TW62: the actor's own notices, and a seen mark under every id,
+  // which names no notice of the actor's, so its plan is none and the mark
+  // is refused alike for another's and for none.
+  twin_notices: () => [{ args: {} }, ...ids.map((id) => ({ args: { seen: id }, asks: [id] }))],
 };
 
 /** Tools no probe calls, each with its reason; none. */

@@ -13,6 +13,7 @@
 // ask's write path.
 import { parseEvent } from "../crypto/sealed.ts";
 import type { Db } from "../db/db.ts";
+import { withoutClause } from "../policy/person-acts.ts";
 import type { MemoryEvent, MemoryItem } from "../schema.ts";
 
 /** The ask's own event: the question opened as a request in the person's queue. */
@@ -23,9 +24,14 @@ export const ASK_ANSWERED_ID = "engram/ask/answered";
 export const ASK_LIMIT_ID = "engram/ask/limit";
 /** An answer or decline naming a question that is not the actor's to answer: refused as an unknown id is. */
 export const ASK_UNKNOWN_ID = "engram/ask/unknown";
-/** An answer or decline by the person acting with a source other than user (an agent's content actor). */
+/** An answer or decline by the person acting with a source other than user (an agent's content actor, a model key). */
 export const ASK_SOURCE_ID = "engram/ask/source";
-/** An answer or decline made under the person's delegated authority (an agent session, a delegate key). */
+/**
+ * The rule an answer or decline made under the person's delegated authority
+ * was refused under before card TW62, which opened it (an agent answers on a
+ * plan, recorded as its act). No event is appended under it since; it stays
+ * for the logs that hold it and the dogfood report's list.
+ */
 export const ASK_DELEGATED_ID = "engram/ask/delegated";
 /** A promotion of a question: it is answered or declined, never promoted. */
 export const ASK_PROMOTE_ID = "engram/ask/promote";
@@ -75,19 +81,15 @@ export function heldByIn(reason: string): string | null {
 export const askSourceReason = (actor: string, source: string | undefined) =>
   `${actor} acts with source ${source ?? "none"}: answering, granting and declining a question asked of ${actor} is the person's own act, made as user (card TW16)`;
 
-/** Why an act under the person's delegated authority is refused. */
-export const askDelegatedReason = (person: string) =>
-  `answering, granting and declining a question asked of ${person} is the person's own act (card TW16): an agent acting under ${person}'s delegated authority cannot make it; ${person} answers it themselves, in the inspector's queue or at the command line`;
-
 /** How a decline's reason ends, after the owner's reply. */
 export const DECLINED_TAIL = "; the question is retired, never promoted";
 /** The words a decline of a question is recorded with; the asker is shown the reply. */
 export const declinedReason = (actor: string, askId: string, asker: string, reply: string) =>
   `${actor} declined question ${askId} of ${asker}: ${reply}${DECLINED_TAIL}`;
 
-/** The reply a decline carried, from its event's reason, or null. */
+/** The reply a decline carried, from its event's reason (an agent's clause aside, card TW62), or null. */
 export function replyIn(reason: string): string | null {
-  const m = /^\S+ declined question \S+ of \S+: ([\s\S]*)$/.exec(reason);
+  const m = /^\S+ declined question \S+ of \S+: ([\s\S]*)$/.exec(withoutClause(reason));
   if (!m || !(m[1] as string).endsWith(DECLINED_TAIL)) return null;
   return (m[1] as string).slice(0, -DECLINED_TAIL.length);
 }

@@ -24,6 +24,7 @@ commands:
   withhold          keep an item or a facet back from every reader but you, list what is held back, release it
   pause             pause your twin: every item of your person scope kept from every reader but you
   resume            resume your paused twin; only you, acting as user, resume it
+  notices           the acts your agent made for you under your delegated authority, until you mark them seen
   retain            sweep one scope's retention: expired items retired, budgets enforced
   lint              run the policy's deterministic lints over a scope, each finding with its reason
   simulate          replay a recorded workload under the policy and a candidate; compare them
@@ -197,8 +198,8 @@ review answer options (card TW16; a question asked of you, ADR 0053 as amended):
   answer <itemId> --grant <item-id> [--expires <iso>]
                               answer with a time-boxed grant of an item you hold (as grants)
   either closes the question as answered; review reject <itemId> --note <reply> declines it,
-  the reply shown to the asker; only you, as user and never an agent under your delegated
-  authority, answer, grant or decline; exit 1 unless answered
+  the reply shown to the asker; you, as user, answer, grant or decline, or your agent for
+  you on a plan, recorded as its act (card TW62); exit 1 unless answered
 
 explain options:
   --db <path|url>  --policy <preset|path>  and --as or --owner: only the reader may explain a read
@@ -237,8 +238,8 @@ consent options (card TW40; ADR 0052 and its amendment):
                               inside the window is refused (engram/write/consent); --until
                               alone or --for alone is Incognito, do not record until then;
                               --all covers every write; one gate event
-  withdraw <id>               withdraw an opt-out you declared; only you, acting as user,
-                              lift one, never an agent; one gate event
+  withdraw <id>               withdraw an opt-out you declared, acting as user (your agent
+                              may for you, on a plan, a notice to you); one gate event
   seen <id>                   mark your agent's declaration seen: an agent's opt-out of every
                               write is a notice on the list until you do; one gate event
   a topic matches whole words only: plurals, other forms and paraphrase get through
@@ -256,9 +257,9 @@ withhold options (card TW11; ADR 0069):
                               answered as for an item never shared with it; --sensitivity
                               is normal (with an end), private (the default) or sensitive
                               (no end, whatever grant exists); one gate event
-  release <id>                lift a withhold or a pause you set; only you, acting as user,
-                              lift one, never an agent; one gate event
-  engram withhold --item <id> is set; an agent's withhold always ends, within 30 days
+  release <id>                lift a withhold or a pause you set, acting as user (your agent
+                              may for you, on a plan, a notice to you); one gate event
+  engram withhold --item <id> is set; an agent's withhold ends within 30 days unless on a plan
   with the store and actor options above; exit 1 on deny
 
 pause options (card TW11):
@@ -267,6 +268,16 @@ pause options (card TW11):
                               until you resume (engram resume) or until the end; a reader is
                               answered as with no grant; an agent's pause always ends, within
                               30 days; one gate event; exit 1 on deny
+
+notices options (card TW62):
+  list                        each act your agent made for you under your delegated
+                              authority that you have not seen: its id, the act, when, the
+                              plan it was made on and how many events it spans; nothing is
+                              appended
+  seen <id>                   mark a notice seen, as you acting as user: no plan, no
+                              delegation; an id that names no notice of yours is refused
+                              alike for another person's and for none; one gate event
+  with the store and actor options above; exit 1 on deny
 
 retain options:
   --scope <scope>             the scope to sweep, as a user-sourced member of it; exit 1 if refused

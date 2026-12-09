@@ -7,11 +7,13 @@
 import { generateKeyPairSync } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { plans } from "@engram/core";
 import { canonical as canonicalArgs } from "@engram/mcp";
 import { listKeys, loadOperatorKey, maskKey, OPERATOR_KEY_ENV, revokeKey } from "@engram/server";
 import { publicKeyText } from "../signing.ts";
 import {
   answerOf,
+  askPersonFirst,
   authorityOf,
   type CliTool,
   checkedPath,
@@ -188,25 +190,65 @@ function keyActor(ctx: ToolContext, kind: unknown) {
   return { id, level: self.level, memberships: self.memberships };
 }
 
+/** The expiry a key is made with: the one given, or 30 days from now. */
+const keyExpiry = (args: Record<string, unknown>, ctx: ToolContext) =>
+  (args.expires as string | undefined) ??
+  new Date(Date.parse(ctx.io.now()) + 30 * 86_400_000).toISOString();
+
+/**
+ * Why a key's arguments are refused before anything is made (cards TW38 and
+ * TW62): an import actor's key is never user-sourced; a key above this
+ * session's own (an import key, or a user key not marked for delegation) is
+ * made only as the person's act, `as_person`, under delegated authority.
+ */
+function keyProblem(args: Record<string, unknown>): void {
+  // Finding E8.20-4: an import actor's key is never user-sourced.
+  if (args.source === "user" && args.for === "import")
+    throw new ToolRefusal(
+      "an import actor's key is never user-sourced: give source model with for import",
+    );
+  if (args.as_person === true && args.source === "model")
+    throw new ToolRefusal(
+      "a model key never outranks this session; as_person makes a user or import key for your person",
+    );
+  if (args.source === "import" && args.as_person !== true)
+    throw new ToolRefusal(
+      "an import-sourced key would record what it writes as imported, above this session's own content (model): set as_person to make it as your person's act, on a plan, a notice to them until seen",
+      "invalid",
+      "call engram_key_create again with as_person true, when your person asks for such a key",
+    );
+}
+
+/** The plan of a key made as the person's act (card TW62), in core's words (plans.key). */
+function keyPlan(args: Record<string, unknown>, ctx: ToolContext): string {
+  const actor = keyActor(ctx, args.for);
+  return plans.key(actor.id, String(args.source), keyExpiry(args, ctx));
+}
+
 export const KEY_CREATE: CliTool = {
   name: "engram_key_create",
   toolset: "keys",
   example: { source: "model" },
   command: "key create",
   description:
-    "Create an API key engram serve accepts for this session's principal (or its import actor) at its level and memberships. It never outranks this session: a model key, or a user key for governance acts whose content is recorded as model. Goes to an owner-only file; answers its path, id and masked form.",
+    "Create an API key engram serve accepts for this session's principal (or its import actor). Without as_person it never outranks you: a model key or a delegate user key; as_person makes your person's own user or import key, on a plan. Goes to an owner-only file; answers its path, id and masked form.",
   inputSchema: schema(
     {
       source: {
         type: "string",
         description:
-          "model: the agent's content (with for import, its import actor's); user: a delegate key for governance acts, whose writes of content the server records as model; import is the person's to make at a terminal, refused here",
+          "model: the agent's content (with for import, its import actor's); user: a delegate key for governance acts, whose writes of content the server records as model, or with as_person the person's own; import: only with as_person",
         enum: ["model", "user", "import"],
       },
       for: {
         type: "string",
         description: "self (default): this principal; import: its import actor import:<principal>",
         enum: ["self", "import"],
+      },
+      as_person: {
+        type: "boolean",
+        description:
+          "make a key that outranks you (user, not delegate; or import) as your person's act, when they ask: a plan first, recorded in the log and a notice to them until seen",
       },
       expires: str("when the key stops being accepted, ISO 8601 UTC (default 30 days from now)"),
       keys: KEYS_ARG,
@@ -218,31 +260,34 @@ export const KEY_CREATE: CliTool = {
   ),
   annotations: notes("Create an API key", {}),
   authority: true,
+  async plan(args, ctx) {
+    if (args.as_person !== true) return undefined;
+    authorityOf(ctx, "making a key that outranks this session");
+    keyProblem(args);
+    return { tool: this.name, steps: [keyPlan(args, ctx)], resolved: { ...args } };
+  },
   async run(args, ctx) {
-    authorityOf(ctx, "creating an API key");
-    // Card TW38: a key this session makes never outranks it. An import key
-    // would record what it writes as imported, above the model content this
-    // session writes, so it is the person's to make at a terminal; a user key
-    // is always the delegate's (finding E8.20-4), whose content acts a server
-    // records as model and whose governance acts it attests as delegated.
-    if (args.source === "import")
-      throw new ToolRefusal(
-        "a key this session makes never outranks it: an import-sourced key would record what it writes as imported, above this session's own content (model); this session may make a model key, its import actor's model key (for import), or a delegate key (source user) whose content the server records as model",
-        "deny",
-        "an import key is the person's own to make, outside this session; tell the user so",
-      );
-    // Finding E8.20-4: an import actor's key is never user-sourced.
-    if (args.source === "user" && args.for === "import")
-      throw new ToolRefusal(
-        "an import actor's key is never user-sourced: give source model with for import",
-      );
+    const authority = authorityOf(ctx, "creating an API key");
+    // Card TW38: a key this session makes never outranks it, unless it is
+    // made as the person's act (card TW62): a user key not marked for
+    // delegation or an import key, on a plan, recorded in the log.
+    keyProblem(args);
+    const outranks = args.as_person === true;
     const keys = keysFile(ctx, args);
     // Confined to the secrets and key folders, never over a file (E8.20-4).
     const given = pathArg(ctx, args, "secret_out", "secret");
     const actor = keyActor(ctx, args.for);
-    const expires =
-      (args.expires as string | undefined) ??
-      new Date(Date.parse(ctx.io.now()) + 30 * 86_400_000).toISOString();
+    const expires = keyExpiry(args, ctx);
+    const plan = outranks ? plans.key(actor.id, String(args.source), expires) : undefined;
+    const asked = outranks
+      ? await askPersonFirst(ctx, `make a ${String(args.source)} key for ${actor.id}`)
+      : {};
+    if (asked === null)
+      return {
+        ok: true,
+        text: `${this.name}: your person declined the key when the client asked them; nothing was made`,
+        structured: { outcome: "declined" },
+      };
     const r = await runCli(
       [
         "key",
@@ -258,7 +303,10 @@ export const KEY_CREATE: CliTool = {
         args.source as string,
         "--expires",
         expires,
-        ...(args.source === "user" ? ["--delegate"] : []),
+        ...(args.source === "user" && !outranks ? ["--delegate"] : []),
+        // Card TW62's review, finding 1: the key file marks it as made by an
+        // agent for its person, so every act with it is attested delegated.
+        ...(plan === undefined ? [] : ["--minted-plan", plan]),
         "--json",
       ],
       ctx,
@@ -271,19 +319,57 @@ export const KEY_CREATE: CliTool = {
       write: writeSecret,
       revoke: (id) => revokeKey(keys, id, ctx.io.now()),
     });
+    // Card TW62: a key that outranks the agent is recorded in the log, named
+    // as the agent's act for its person; one the plane does not record is
+    // revoked, so no such key is left unrecorded.
+    if (plan !== undefined) {
+      const recorded = await ctx
+        .asAuthority(() =>
+          ctx.authorityClient.POST("/api/v1/keys/record", {
+            body: {
+              actor: authority,
+              key: { id: made.id, actor: actor.id, source: args.source as never, expires },
+              // In process the plane reads the key file this key was written to.
+              ...(ctx.launch.server === undefined ? { keys_file: keys } : {}),
+              plan,
+              ...asked,
+            },
+          }),
+        )
+        .catch((e: unknown) => ({ data: undefined, error: e }));
+      const event = (
+        recorded.data as
+          | { event?: { decision: string; reason: string; policy_id: string } }
+          | undefined
+      )?.event;
+      if (event?.decision !== "allow") {
+        revokeKey(keys, made.id, ctx.io.now());
+        throw new ToolRefusal(
+          `the plane did not record the key (${event === undefined ? "no answer" : `${event.policy_id}: ${event.reason}`}), so key ${maskKey(made.id, made.key.slice(-4))} was revoked`,
+          "deny",
+        );
+      }
+    }
     const masked = maskKey(made.id, made.key.slice(-4));
     return {
       ok: true,
-      text: `${this.name}: key ${masked} for ${actor.id} (source ${args.source as string}), expires ${expires}; the key is in ${secret}, readable by its owner only; ${keys} holds its hash; ${args.source === "user" ? "a delegate key: its governance acts are the person's, attested delegated, and what it writes as content is recorded as model" : "what it writes is recorded as model"}, so it never outranks this session`,
+      text: `${this.name}: key ${masked} for ${actor.id} (source ${args.source as string}), expires ${expires}; the key is in ${secret}, readable by its owner only; ${keys} holds its hash; ${
+        outranks
+          ? `your person's own key, made by you for them under delegated authority: what it writes is recorded at ${args.source as string}, above your model, and the log records it as your act, a notice to them until seen`
+          : args.source === "user"
+            ? "a delegate key: its governance acts are the person's, attested delegated, and what it writes as content is recorded as model, so it never outranks this session"
+            : "what it writes is recorded as model, so it never outranks this session"
+      }`,
       structured: {
         id: made.id,
         key: masked,
         secret_file: secret,
         keys_file: keys,
         actor: { ...actor, source: args.source },
-        delegate: args.source === "user",
-        content_recorded_as: "model",
+        delegate: args.source === "user" && !outranks,
+        content_recorded_as: outranks ? args.source : "model",
         expires,
+        ...(plan === undefined ? {} : { plan }),
       },
     };
   },

@@ -3,9 +3,11 @@
 // transaction; rebuild() recomputes it from the log alone, and the replay test
 // requires the two to agree; both go through applyEvent, the one projection
 // rule. Nothing here reads the clock: callers supply ids and timestamps.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { parseEvent, parseItem, storedEvent } from "./crypto/sealed.ts";
 import type { Db, Row } from "./db/db.ts";
 import { linkEvent } from "./log/chain.ts";
+import { clauseIn } from "./policy/person-acts.ts";
 import { type MemoryEvent, MemoryEvent as MemoryEventSchema, type MemoryItem } from "./schema.ts";
 
 export type EventInput = Omit<MemoryEvent, "seq">;
@@ -193,7 +195,30 @@ function checkConsistency(input: EventInput): void {
  * stored, projected and chained is the event with a person scope's content
  * sealed; the event returned is the plaintext one.
  */
-export function appendEvent(db: Db, input: EventInput): MemoryEvent {
+/**
+ * Card TW62's review, finding 1: the words every allowed event appended
+ * inside `withReasonTail` ends with, unless it already ends with a person
+ * act's own clause. A served surface runs a request made with a key an agent
+ * made for its person inside it, so each act of that key names the plan the
+ * key was made on and is a notice to the person, as a delegate's acts are.
+ */
+const tails = new AsyncLocalStorage<string>();
+
+/** Runs `fn` so every allowed event it appends ends with `tail` (see `tails`). */
+export function withReasonTail<T>(tail: string, fn: () => T): T {
+  return tails.run(tail, fn);
+}
+
+/** The input with the active tail appended, where one applies. */
+function tailed(input: EventInput): EventInput {
+  const tail = tails.getStore();
+  if (tail === undefined || input.decision !== "allow" || clauseIn(input.reason) !== null)
+    return input;
+  return { ...input, reason: `${input.reason}${tail}` };
+}
+
+export function appendEvent(db: Db, given: EventInput): MemoryEvent {
+  const input = tailed(given);
   checkConsistency(input);
   return db.transaction(() => {
     const next = db.prepare("SELECT coalesce(max(seq) + 1, 0) AS seq FROM events").get();

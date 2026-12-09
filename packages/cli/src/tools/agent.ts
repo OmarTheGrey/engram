@@ -47,6 +47,8 @@ export function toolContext(launch: McpLaunch, ctx: AgentContext): ToolContext {
     // act with no plane decision is refused (authorityOf).
     authority: ctx.delegated ? ctx.authority : undefined,
     allowPaths: launch.allowPaths,
+    // Card TW62: a person act asks the person in the client where it can.
+    ...(ctx.ask === undefined ? {} : { ask: ctx.ask.bind(ctx) }),
   };
 }
 

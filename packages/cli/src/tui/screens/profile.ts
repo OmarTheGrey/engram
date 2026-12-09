@@ -24,7 +24,10 @@
 // TwinScreen), with its acts, extends it: the router opens that one for
 // `twin profile`. Every word about the profile is the
 // plane's, grouped by @engram/view's profileView. Card TW40's review (F6): an
-// agent's unseen opt-out of every write is a notice at its top.
+// agent's unseen opt-out of every write is a notice at its top. Card TW62:
+// so are the acts the person's agent made for them, not yet seen; its
+// Notices button opens `engram notices`, and Mark a notice seen opens
+// `engram notices seen`.
 import type { TwinProfileResponse } from "@engram/sdk";
 import {
   consentNotice,
@@ -68,6 +71,9 @@ export class ProfileScreen extends RichScreen {
       { kind: "button", id: "button:answer", label: "Answer an ask" },
       // Card TW19: your voice profile, for drafts in your voice.
       { kind: "button", id: "button:voice", label: "Voice" },
+      // Card TW62: the acts your agent made for you, and the mark that you saw one.
+      { kind: "button", id: "button:notices", label: "Notices" },
+      { kind: "button", id: "button:notice-seen", label: "Mark a notice seen" },
       ...this.advancedStops(),
       ...(this.result === undefined ? [] : [{ kind: "list", id: "result" } as Stop]),
     ];
@@ -148,6 +154,11 @@ export class ProfileScreen extends RichScreen {
           if (spec !== undefined) ctx.openCommand(spec, {});
           return true;
         }
+        if (stop?.id === "button:notices" || stop?.id === "button:notice-seen") {
+          const spec = command(stop.id === "button:notices" ? "notices list" : "notices seen");
+          if (spec !== undefined) ctx.openCommand(spec, {});
+          return true;
+        }
         if (stop?.id === "advanced") {
           this.advancedOpen = !this.advancedOpen;
           return true;
@@ -167,7 +178,9 @@ export class ProfileScreen extends RichScreen {
           stop?.id === "button:told" ||
           stop?.id === "button:ask-person" ||
           stop?.id === "button:asks" ||
-          stop?.id === "button:answer"
+          stop?.id === "button:answer" ||
+          stop?.id === "button:notices" ||
+          stop?.id === "button:notice-seen"
         )
           return this.onKey("accept", ctx, stop);
         if (stop?.id === "advanced") this.advancedOpen = !this.advancedOpen;
@@ -245,6 +258,11 @@ export class ProfileScreen extends RichScreen {
         ` ${this.button(ctx, "button:voice", "Voice")}  how you write: drafts in your voice, labelled, and its lock`,
         width,
       ),
+      // Card TW62: the acts your agent made for you under your delegated authority.
+      cut(
+        ` ${this.button(ctx, "button:notices", "Notices")}  what your agent did for you   ${this.button(ctx, "button:notice-seen", "Mark a notice seen")}  you saw it`,
+        width,
+      ),
       ...this.guessLine(width),
       ...this.advancedLines(ctx, width),
     ];
@@ -276,6 +294,19 @@ export class ProfileScreen extends RichScreen {
     const notice = consentNotice({ notices: a.consent_notices ?? 0 });
     if (notice !== null)
       out.push("", ...para(t.status("warn", `${notice} (engram consent)`), width));
+    // Card TW62: the acts the person's agent made for them, not yet seen.
+    const acts = a.notices ?? 0;
+    if (acts > 0)
+      out.push(
+        "",
+        ...para(
+          t.status(
+            "warn",
+            `Your agent made ${acts === 1 ? "an act" : `${acts} acts`} for you under your delegated authority that you have not seen (engram notices).`,
+          ),
+          width,
+        ),
+      );
     const lines: string[] = [
       cut(` ${oneLine(v.heading)}, read ${oneLine(a.profile.read_id)}`, width),
       cut(` ${profileCounts(v)}`, width),

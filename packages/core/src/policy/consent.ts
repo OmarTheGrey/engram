@@ -69,8 +69,9 @@
 // <scope>`, which no policy index can be confused with, and states its shape
 // (a topic, a source, a window, carve-outs) but never its topic's words: the
 // topic lives only in the row, which the person's offboarding deletes, while
-// the events stay. Who declares and withdraws, and why only the person lifts
-// one, is `evaluateDeclaration` and `evaluateWithdrawal` below.
+// the events stay. Who declares and withdraws is `evaluateDeclaration` and
+// `evaluateWithdrawal` below: the person, or since card TW62 an agent under
+// their delegated authority, on a plan, recorded as the agent's act.
 //
 // Ported (ADR 0037, mode port; docs/absorbed.md): EverOS's `do_not_record`
 // (`src/everos/memory/models.py`, Apache-2.0, EverMind-AI/EverOS at
@@ -83,6 +84,7 @@ import type { Actor } from "../actor.ts";
 import { contentHash } from "../content-hash.ts";
 import type { Consent, MemoryItem, Policy } from "../schema.ts";
 import { addSeconds, compareTimestamps } from "../time.ts";
+import { type Delegation, planRefusal, plans } from "./person-acts.ts";
 
 /** One opt-out, as the schema's `OptOut` admits it. */
 export type OptOut = Consent["opt_outs"][number];
@@ -383,6 +385,18 @@ export function declarationProblems(o: OptOut): string[] {
 }
 
 /**
+ * Whether an agent's declaration goes beyond the bound card TW40 sets it:
+ * no end, or one more than AGENT_DECLARATION_DAYS after `at` (card TW62
+ * makes such a declaration a person act, on a plan).
+ */
+export function beyondAgentBound(optOut: OptOut, at: string | undefined): boolean {
+  const limit = at === undefined ? undefined : addSeconds(at, AGENT_DECLARATION_DAYS * 86_400);
+  return (
+    optOut.until === undefined || (limit != null && compareTimestamps(optOut.until, limit) > 0)
+  );
+}
+
+/**
  * The declaration rule (card TW40, ADR 0052's amendment). Only the person
  * whose scope it is declares an opt-out for it, from their own person
  * context, acting as user: the CLI's own user, a served key's user, or an
@@ -396,7 +410,14 @@ export function evaluateDeclaration(
   actor: Actor,
   optOut: OptOut,
   existing: readonly DeclaredOptOut[],
-  options: { delegated?: boolean; at?: string } = {},
+  options: {
+    delegated?: boolean;
+    at?: string;
+    /** The plan named, for an agent's declaration beyond its bound (card TW62). */
+    plan?: string;
+    /** The plan the plane words for this declaration beyond the bound. */
+    beyond?: string;
+  } = {},
 ): ConsentDecision {
   const scope = optOut.scope;
   if (!personOf(actor, scope))
@@ -415,19 +436,23 @@ export function evaluateDeclaration(
     };
   // An agent under delegated authority narrows its person's memory for a
   // while only; an opt-out with no end, or one ending further off than
-  // AGENT_DECLARATION_DAYS, is the person's own (card TW40's review, F6).
+  // AGENT_DECLARATION_DAYS, is the person's (card TW40's review, F6), which
+  // since card TW62 the agent declares for them on a plan.
   if (options.delegated === true) {
-    const limit =
-      options.at === undefined
-        ? undefined
-        : addSeconds(options.at, AGENT_DECLARATION_DAYS * 86_400);
-    if (optOut.until === undefined || (limit != null && compareTimestamps(optOut.until, limit) > 0))
+    const beyond = beyondAgentBound(optOut, options.at);
+    // Card TW62: beyond the bound the declaration is a person act, made for
+    // the person on the plan the plane words; with no plan it is refused as before.
+    if (beyond && options.plan === undefined)
       return {
         decision: "deny",
         policy_id: CONSENT_AGENT_BOUND_ID,
-        reason: `an agent declares an opt-out of ${scope} for its person only with an end at most ${AGENT_DECLARATION_DAYS} days after it is declared; only the person declares one with no end or a later one`,
+        reason: `an agent declares an opt-out of ${scope} for its person with an end at most ${AGENT_DECLARATION_DAYS} days after it is declared; one with no end or a later one is a person act, which an agent makes for its person only on a plan (card TW62)`,
         scope,
       };
+    if (beyond) {
+      const r = planRefusal(scope, options.plan, options.beyond ?? null);
+      if (r !== null) return { decision: "deny", policy_id: r.policy_id, reason: r.reason, scope };
+    }
   }
   const same = existing.find((o) => sameOptOut(o, optOut));
   if (same !== undefined)
@@ -449,19 +474,22 @@ export function evaluateDeclaration(
 }
 
 /**
- * The withdrawal rule (card TW40). An id that names no opt-out of the
- * actor's own person scope is answered alike whether it names another
- * person's or none, with no scope, so a withdrawal tells nobody what another
- * person declared. Only the person acting as user lifts their own opt-out:
- * an agent, delegated or not, may narrow its person's memory and never widen
- * it again, so the restraint an opt-out puts on the agent is not the agent's
- * to lift (its route acts as content, so a delegate key's call is the
- * model's, which this refuses).
+ * The withdrawal rule (card TW40, as card TW62 opens it). An id that names
+ * no opt-out of the actor's own person scope is answered alike whether it
+ * names another person's or none, with no scope, so a withdrawal tells
+ * nobody what another person declared. Only the person acting as user lifts
+ * their own opt-out: the person themself, or an agent under their delegated
+ * authority, which acts for its person as user (ADR 0060, decision 4) and,
+ * since card TW62, may lift one: an act the person may make, the agent
+ * completes for them, on a plan naming the opt-out as it stands
+ * (person-acts.ts), recorded as the agent's act and a notice to the person
+ * until seen. The content actor and a model key stay refused by their source.
  */
 export function evaluateWithdrawal(
   actor: Actor,
   optOutId: string,
   row: DeclaredOptOut | undefined,
+  delegation: Delegation = {},
 ): ConsentDecision {
   if (row === undefined || !personOf(actor, row.scope))
     return {
@@ -474,10 +502,23 @@ export function evaluateWithdrawal(
     return {
       decision: "deny",
       policy_id: CONSENT_OWNER_ID,
-      reason: `${actor.id} acts with source ${actor.source ?? "none"}; only the person acting as user withdraws an opt-out of ${row.scope}: an agent may declare one for its person, never lift one`,
+      reason: `${actor.id} acts with source ${actor.source ?? "none"}; only the person acting as user withdraws an opt-out of ${row.scope}, or an agent under their delegated authority, which acts as user for its person`,
       scope: row.scope,
     };
+  const plan = delegatedPlan(row.scope, delegation, plans.consentWithdraw(row));
+  if (plan !== null) return plan;
   return { decision: "allow", policy_id: CONSENT_WITHDRAW_ID, reason: null, scope: row.scope };
+}
+
+/** A delegated act's plan refusal as a consent decision, or null (card TW62). */
+function delegatedPlan(
+  scope: string,
+  delegation: Delegation,
+  expected: string,
+): ConsentDecision | null {
+  if (delegation.delegated !== true) return null;
+  const r = planRefusal(scope, delegation.plan, expected);
+  return r === null ? null : { decision: "deny", policy_id: r.policy_id, reason: r.reason, scope };
 }
 
 /** Do the words `part` occur consecutively in `whole`? */
@@ -529,16 +570,18 @@ export function consentProblems(policy: Policy): { path: (string | number)[]; me
 }
 
 /**
- * The seen rule (card TW40's review, F6): the person, acting as user, marks
- * that they saw a declaration of their scope (an agent's, which the list
- * shows as a notice until then). An agent never marks one seen: its route
- * acts as content, so a delegate's call is the model's. An id naming no
- * opt-out of the actor's own scope is answered as for a withdrawal.
+ * The seen rule (card TW40's review, F6, as card TW62 opens it): the person,
+ * acting as user, marks that they saw a declaration of their scope (an
+ * agent's, which the list shows as a notice until then); since card TW62 an
+ * agent under their delegated authority may too, on a plan naming the
+ * opt-out as it stands, attested as delegated. An id naming no opt-out of
+ * the actor's own scope is answered as for a withdrawal.
  */
 export function evaluateSeen(
   actor: Actor,
   optOutId: string,
   row: DeclaredOptOut | undefined,
+  delegation: Delegation = {},
 ): ConsentDecision {
   if (row === undefined || !personOf(actor, row.scope))
     return {
@@ -551,8 +594,10 @@ export function evaluateSeen(
     return {
       decision: "deny",
       policy_id: CONSENT_OWNER_ID,
-      reason: `${actor.id} acts with source ${actor.source ?? "none"}; only the person acting as user marks an opt-out of ${row.scope} seen`,
+      reason: `${actor.id} acts with source ${actor.source ?? "none"}; only the person acting as user marks an opt-out of ${row.scope} seen, or an agent under their delegated authority`,
       scope: row.scope,
     };
+  const plan = delegatedPlan(row.scope, delegation, plans.consentSeen(row));
+  if (plan !== null) return plan;
   return { decision: "allow", policy_id: CONSENT_SEEN_ID, reason: null, scope: row.scope };
 }

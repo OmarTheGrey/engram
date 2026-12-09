@@ -159,7 +159,9 @@ describe("2. a waiting update is not accepted into an occupied slot", () => {
     expect(accepted.decision).toBe("deny");
     expect(accepted.event.policy_id).toBe(SLOT_ACCEPT_ID);
     expect(accepted.event.reason).toContain(fact.id);
-    expect(accepted.event.reason).toContain("writes the new value themselves");
+    expect(accepted.event.reason).toContain(
+      "writes the new value, or confirms this guess as theirs",
+    );
     expect(openIn(deps.db, LATER).map((i) => i.id)).toEqual([fact.id]);
   });
 

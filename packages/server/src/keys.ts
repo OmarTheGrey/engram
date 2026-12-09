@@ -169,6 +169,15 @@ export const KeyRecord = z.strictObject({
    * tells an agent's delegated act from a person's. Absent on any other key.
    */
   delegate: z.literal(true).optional(),
+  /**
+   * A key an agent made for its person under delegated authority, one that
+   * outranks the agent (card TW62's review, finding 1): the plan it was made
+   * on. A served surface attests every act made with it under method
+   * `delegated`, ends each act's reason with the clause naming that plan, so
+   * the key's uses are a notice to the person, and refuses the key's mark of
+   * its own notice. Absent on every other key.
+   */
+  minted: z.string().min(1).max(600).optional(),
 });
 export type KeyRecord = z.infer<typeof KeyRecord>;
 
@@ -226,6 +235,8 @@ export function createKey(
     random?: Random;
     /** Mark the key for delegated governance acts (card E8.18); it must be user-sourced. */
     delegate?: boolean;
+    /** The plan an agent made this key on for its person (card TW62); never with `delegate`. */
+    minted?: string;
   },
 ): { key: string; record: KeyRecord } {
   const actor = HeldActor.parse(options.actor);
@@ -235,6 +246,12 @@ export function createKey(
     throw new KeyFileError(
       `--delegate marks a key for an agent's delegated governance acts, which are user-sourced; give --source user, not ${actor.source}`,
     );
+  if (options.minted !== undefined && options.delegate === true)
+    throw new KeyFileError(
+      "--minted-plan marks a key that outranks the agent; a delegate key does not, so give one or the other",
+    );
+  if (options.minted !== undefined && (options.minted.trim() === "" || options.minted.length > 600))
+    throw new KeyFileError("--minted-plan is the plan's words, 1 to 600 characters");
   const file = readKeyFile(path, true);
   const random = options.random ?? randomBytes;
   let key = generateKey(random);
@@ -250,6 +267,7 @@ export function createKey(
     expires: options.expires,
     revoked: null,
     ...(options.delegate === true ? { delegate: true as const } : {}),
+    ...(options.minted === undefined ? {} : { minted: options.minted }),
   };
   writeKeyFile(path, { version: 1, keys: [...file.keys, record] });
   return { key, record };
@@ -298,6 +316,14 @@ export interface KeyStore {
   verify(key: string, now: string): Promise<KeyCheck>;
   /** How many keys are active at `now`; doctor reports it. */
   active(now: string): number;
+  /** The record of the active key `id` at `now`, or undefined (card TW62: a key's record names an existing key). */
+  record(id: string, now: string): KeyRecord | undefined;
+}
+
+/** The record of the active key `id` in the key file at `path`, or undefined; a missing file holds none. */
+export function activeKeyRecord(path: string, id: string, now: string): KeyRecord | undefined {
+  const k = readKeyFile(path, true).keys.find((r) => r.id === id);
+  return k !== undefined && keyStatus(k, now) === "active" ? k : undefined;
 }
 
 /** A well-formed hash no key matches: an unknown id costs the same scrypt as a known one. */
@@ -349,6 +375,10 @@ export function openKeyStore(path: string): KeyStore {
       return { ok: true, record };
     },
     active: (now) => current().keys.filter((k) => keyStatus(k, now) === "active").length,
+    record(id, now) {
+      const k = current().keys.find((r) => r.id === id);
+      return k !== undefined && keyStatus(k, now) === "active" ? k : undefined;
+    },
   };
 }
 

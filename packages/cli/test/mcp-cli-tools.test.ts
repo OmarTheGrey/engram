@@ -9,6 +9,11 @@
 // `--authority model` the plane's deny or a refusal; errors with their
 // `next:` lines; secrets never in a result; and the leak probe: every CLI
 // tool run as a non-member of dana's scopes carries none of her canaries.
+// Card TW62 added two routes left to the CLI, each a person act: the
+// person's import (memory_import with as_person, a content tool that then
+// acts through the authority client) and the record of a key that outranks
+// the agent (engram_key_create); the key tool's description was shortened to
+// keep its budget.
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -119,6 +124,12 @@ const listing = async (mcp: Awaited<ReturnType<typeof served>>["mcp"]) =>
     annotations: Record<string, unknown>;
   }[];
 
+/**
+ * The routes a content tool reaches only as the person's act (card TW62):
+ * with as_person, through the authority client, on a plan.
+ */
+const AS_PERSON_ROUTES: Readonly<Record<string, string>> = { importAsPerson: "memory_import" };
+
 describe("the listing", () => {
   it("lists every CLI tool after the built-in ones, each annotated, closed-world", async () => {
     const { mcp } = await served();
@@ -158,11 +169,28 @@ describe("the listing", () => {
   it("every route the agent profile leaves to the CLI has its CLI tool, and every route has a tool", async () => {
     const { mcp } = await served();
     const names = (await listing(mcp)).map((t) => t.name);
+    expect(ROUTES_TO_CLI_TOOLS).toMatchObject({
+      importAsPerson: "memory_import",
+      recordKey: "engram_key_create",
+    });
     for (const [route, tool] of Object.entries(ROUTES_TO_CLI_TOOLS)) {
       expect(CLI_NAMES, route).toContain(tool);
       expect(names, route).toContain(tool);
-      // Card TW38: the tool acts on its route's side of ADR 0060's division.
       const cliTool = CLI_TOOLS.find((t) => t.name === tool);
+      if (route in AS_PERSON_ROUTES) {
+        // Card TW62: an import is this session's own content, and with
+        // as_person the person's act on its authority route.
+        expect(AS_PERSON_ROUTES[route], route).toBe(tool);
+        expect(cliTool?.authority, route).toBe(false);
+        expect(ROUTE_ACTS[route], route).toBe("authority");
+        const properties = (cliTool?.inputSchema.properties ?? {}) as Record<
+          string,
+          { type?: string }
+        >;
+        expect(properties.as_person?.type, route).toBe("boolean");
+        continue;
+      }
+      // Card TW38: the tool acts on its route's side of ADR 0060's division.
       expect(cliTool?.authority ? "authority" : "content", route).toBe(ROUTE_ACTS[route]);
     }
     for (const r of ROUTES)

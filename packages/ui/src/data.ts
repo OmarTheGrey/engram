@@ -302,7 +302,7 @@ export async function withholdItem(
   return data;
 }
 
-/** Releases a withhold the viewer set (card TW11): only the person, acting as user. */
+/** Releases a withhold the viewer set (card TW11): the person, acting as user (an agent may for them on a plan through the MCP, card TW62). */
 export async function releaseWithhold(
   client: EngramClient,
   viewer: Actor,

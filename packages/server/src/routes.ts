@@ -28,6 +28,7 @@ import {
   checkLabelName,
   checkProcedure,
   currentItems,
+  type Delegation,
   disclosures,
   type ExportResult,
   eventAttestations,
@@ -35,6 +36,7 @@ import {
   grantFacet,
   InvalidCallError,
   itemById,
+  type KeyLookup,
   listConflicts,
   listFindings,
   listSources,
@@ -84,6 +86,7 @@ import {
 import type { z } from "zod";
 import * as C from "./contract.ts";
 import { eraseWorkspace, shownReport } from "./erase.ts";
+import { activeKeyRecord } from "./keys.ts";
 import { signatureCheck } from "./signature.ts";
 import { storeOwner, type Workspace } from "./workspace.ts";
 
@@ -138,13 +141,25 @@ export interface RouteContext<Req> {
   selfAsserted?: boolean;
   /**
    * The request is an agent's act under a person's delegated authority: a
-   * key marked for delegation, or the MCP server's authority client's header
-   * (DELEGATION_HEADER). The consent declaration reads it (card TW40's
-   * review, F6), to bound an agent's declaration, and the confirmation (card
-   * TW8), which core refuses to a delegated act unless the policy allows it;
-   * a person who sends the header only narrows what they may do.
+   * key marked for delegation, or, with no credential (in process, under the
+   * waiver), the MCP server's authority client's header (DELEGATION_HEADER);
+   * with a credential its own mark decides, as the attestation does (card
+   * TW62). The person acts (card TW62) read it: a delegated act names its
+   * plan and is recorded as the agent's; the consent declaration and the
+   * withhold read it to bound an agent's act.
    */
   delegated?: boolean;
+  /**
+   * The request came from the in-process client (no served surface): the MCP
+   * agent profile's own session, whose record of the client's answer is the
+   * person's acceptance (card TW62's review, finding 4). Over HTTP it is the
+   * surface's claim.
+   */
+  inProcess?: boolean;
+  /** The plan the request's key was made on, when an agent made it for its person (card TW62). */
+  viaKey?: string;
+  /** The served key file's lookup by key id, on a server with API keys (card TW62's review, finding 7). */
+  keyRecord?: KeyLookup;
 }
 
 /**
@@ -191,6 +206,45 @@ export class UnverifiedActorError extends Error {
     );
     this.name = "UnverifiedActorError";
   }
+}
+
+/**
+ * What a person act's route hands core of its delegation (card TW62): the
+ * delegation the surface knows, and from the body the plan and the client's
+ * answer. A plan is read only under delegation; a stated answer without it is
+ * core's to refuse (400).
+ */
+function delegationOf(
+  ctx: Pick<RouteContext<unknown>, "delegated" | "inProcess" | "viaKey">,
+  body: { plan?: string | undefined; asked?: "elicitation" | undefined },
+): Delegation {
+  const delegated = ctx.delegated === true;
+  return {
+    ...(delegated ? { delegated: true } : {}),
+    ...(delegated && body.plan !== undefined ? { plan: body.plan } : {}),
+    // Card TW62's review, finding 4: the client's answer is the person's
+    // acceptance only as the in-process MCP session records it; a request
+    // over HTTP that states it makes it the surface's claim.
+    ...(body.asked === undefined
+      ? {}
+      : { asked: ctx.inProcess === true ? body.asked : ("claimed" as const) }),
+    ...(ctx.viaKey === undefined ? {} : { viaKey: ctx.viaKey }),
+  };
+}
+
+/** A key file's lookup by key id, read when asked (card TW62's review, finding 7). */
+function fileKeyLookup(path: string, now: () => string): KeyLookup {
+  return (id) => {
+    const k = activeKeyRecord(path, id, now());
+    return k === undefined
+      ? undefined
+      : {
+          actor: k.actor.id,
+          source: k.actor.source,
+          expires: k.expires,
+          ...(k.minted === undefined ? {} : { minted: k.minted }),
+        };
+  };
 }
 
 export interface Route<Req = unknown> {
@@ -589,28 +643,28 @@ export const ROUTES: readonly Route[] = [
     request: C.RefuseRequest,
     response: C.GateResponse,
     errors: [400, 503],
-    handler: ({ workspace, body, now, delegated }) =>
+    handler: ({ workspace, body, now, delegated, inProcess, viaKey }) =>
       workspace.plane.refuse(body.actor, body.item_id, body.reason, now(), {
         ...(body.to === undefined ? {} : { target: body.to }),
         ...(body.reviewed_version === undefined ? {} : { reviewedVersion: body.reviewed_version }),
-        // Card TW16: declining a question is the person's own act; core refuses a delegated one.
-        ...(delegated === true ? { delegated: true } : {}),
+        // Card TW16, as card TW62 opens it: an agent declines a question for its person on a plan.
+        ...delegationOf({ delegated, inProcess, viaKey }, body),
       }),
   }),
   route<z.infer<typeof C.AnswerAskRequest>>({
     id: "answerAsk",
     // A governance act of the person (card TW16): a key's call is bound as
-    // one, and core refuses it when delegated, so an agent session never
-    // answers, grants or declines in the person's name.
+    // one; since card TW62 an agent under delegated authority answers for its
+    // person on a plan, its events named as the agent's act.
     acts: "authority",
     method: "post",
     path: "/approvals/answer",
     summary:
-      "Answer a question asked of the actor (card TW16, ADR 0053 as amended): with a note of the actor's own, written to their person scope through the write gate and granted to the asker until expires, or with a time-boxed grant of an item the actor holds (as /grants); then the question closes as answered (engram/ask/answered), one retire. Only its owner, acting as user and not under delegated authority, answers; anyone else is refused as for an unknown id (engram/ask/unknown). A decline is /approvals/refuse. 200 with what happened; a malformed answer is 400 with no event.",
+      "Answer a question asked of the actor (card TW16, ADR 0053 as amended): with a note of the actor's own, written to their person scope through the write gate and granted to the asker until expires, or with a time-boxed grant of an item the actor holds (as /grants); then the question closes as answered (engram/ask/answered), one retire. Only its owner, acting as user, answers: the person, or an agent under their delegated authority naming its plan (card TW62); anyone else is refused as for an unknown id (engram/ask/unknown). A decline is /approvals/refuse. 200 with what happened; a malformed answer is 400 with no event.",
     request: C.AnswerAskRequest,
     response: C.AnswerAskResponse,
     errors: [400, 503],
-    handler: ({ workspace, body, now, delegated }) =>
+    handler: ({ workspace, body, now, delegated, inProcess, viaKey }) =>
       workspace.plane.answerAsk(
         body.actor,
         body.ask_id,
@@ -622,7 +676,7 @@ export const ROUTES: readonly Route[] = [
           ...(body.expires === undefined ? {} : { expires: body.expires }),
         } as AskAnswer,
         now(),
-        { delegated: delegated === true },
+        delegationOf({ delegated, inProcess, viaKey }, body),
       ),
   }),
   route<z.infer<typeof C.ProceduresRequest>>({
@@ -712,7 +766,9 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.ConsentListRequest>>({
     id: "consent",
-    acts: "content",
+    // A list that appends nothing, on the side of the person acts its tool
+    // also makes (card TW62: the seen mark), so one tool answers both.
+    acts: "authority",
     method: "post",
     path: "/consent",
     summary:
@@ -732,46 +788,56 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/consent/declare",
     summary:
-      "Declare a consent opt-out for the actor's own person scope (card TW40, ADR 0052's amendment): a topic, a source, a window (Incognito) or carve-outs. Only the person acting as user declares; from then on a covered write is denied under engram/write/consent. 200 with the decision's gate event.",
+      "Declare a consent opt-out for the actor's own person scope (card TW40, ADR 0052's amendment): a topic, a source, a window (Incognito) or carve-outs. Only the person acting as user declares, or an agent under their delegated authority (beyond 30 days on a plan, card TW62); from then on a covered write is denied under engram/write/consent. 200 with the decision's gate event.",
     request: C.ConsentDeclareRequest,
     response: C.ConsentChangeResponse,
     errors: [400],
-    handler: ({ workspace, body, now, delegated }) =>
+    handler: ({ workspace, body, now, delegated, inProcess, viaKey }) =>
       workspace.plane.declareConsent(body.actor, body.opt_out, now(), {
         ...(body.for_seconds === undefined ? {} : { forSeconds: body.for_seconds }),
+        ...delegationOf({ delegated, inProcess, viaKey }, body),
         delegated: delegated === true,
       }),
   }),
   route<z.infer<typeof C.ConsentWithdrawRequest>>({
     id: "withdrawConsent",
-    // Not a governance act an agent may make: a withdrawal widens what is
-    // recorded again, and the restraint an opt-out puts on an agent is not
-    // the agent's to lift (ADR 0052's amendment). On the content side, a
-    // delegate key's call is the model's, which the plane refuses.
-    acts: "content",
+    // A person act (card TW62, ADR XXXX): the person withdraws, or an agent
+    // under their delegated authority does on a plan, as user, attested as
+    // delegated and recorded as the agent's act, a notice until seen.
+    acts: "authority",
     method: "post",
     path: "/consent/withdraw",
     summary:
-      "Withdraw a consent opt-out the actor declared (card TW40): only the person acting as user lifts one, never an agent. An id naming no opt-out of the actor's own is refused alike, naming no scope. 200 with the decision's gate event.",
+      "Withdraw a consent opt-out the actor declared (card TW40): the person acting as user, or an agent under their delegated authority naming its plan (card TW62). An id naming no opt-out of the actor's own is refused alike, naming no scope. 200 with the decision's gate event.",
     request: C.ConsentWithdrawRequest,
     response: C.ConsentChangeResponse,
     errors: [400],
-    handler: ({ workspace, body, now }) =>
-      workspace.plane.withdrawConsent(body.actor, body.id, now()),
+    handler: ({ workspace, body, now, delegated, inProcess, viaKey }) =>
+      workspace.plane.withdrawConsent(
+        body.actor,
+        body.id,
+        now(),
+        delegationOf({ delegated, inProcess, viaKey }, body),
+      ),
   }),
   route<z.infer<typeof C.ConsentSeenRequest>>({
     id: "seeConsent",
-    // The person's own act: an agent's notice is seen by the person, never
-    // by the agent; on the content side, a delegate's call is the model's.
-    acts: "content",
+    // A person act (card TW62): the person, or an agent for them on a plan.
+    acts: "authority",
     method: "post",
     path: "/consent/seen",
     summary:
-      "Mark a declaration of the actor's own scope seen (card TW40's review, F6): an agent's declaration of every write is a notice until the person, acting as user, sees it. 200 with the decision's gate event.",
+      "Mark a declaration of the actor's own scope seen (card TW40's review, F6): an agent's declaration of every write is a notice until the person, acting as user, or an agent under their delegated authority naming its plan (card TW62), marks it seen. 200 with the decision's gate event.",
     request: C.ConsentSeenRequest,
     response: C.ConsentChangeResponse,
     errors: [400],
-    handler: ({ workspace, body, now }) => workspace.plane.seeConsent(body.actor, body.id, now()),
+    handler: ({ workspace, body, now, delegated, inProcess, viaKey }) =>
+      workspace.plane.seeConsent(
+        body.actor,
+        body.id,
+        now(),
+        delegationOf({ delegated, inProcess, viaKey }, body),
+      ),
   }),
   route<z.infer<typeof C.WithholdRequest>>({
     id: "withhold",
@@ -786,7 +852,7 @@ export const ROUTES: readonly Route[] = [
     request: C.WithholdRequest,
     response: C.WithholdChangeResponse,
     errors: [400],
-    handler: ({ workspace, body, now, delegated }) =>
+    handler: ({ workspace, body, now, delegated, inProcess, viaKey }) =>
       workspace.plane.withhold(
         body.actor,
         {
@@ -798,24 +864,31 @@ export const ROUTES: readonly Route[] = [
         now(),
         {
           ...(body.for_seconds === undefined ? {} : { forSeconds: body.for_seconds }),
+          ...delegationOf({ delegated, inProcess, viaKey }, body),
           delegated: delegated === true,
         },
       ),
   }),
   route<z.infer<typeof C.WithholdReleaseRequest>>({
     id: "releaseWithhold",
-    // Not a governance act an agent may make: a release widens who reads
-    // again, and the restraint is not the agent's to lift (ADR 0069). On the
-    // content side, a delegate key's call is the model's, which the plane refuses.
-    acts: "content",
+    // A person act (card TW62, ADR XXXX): the person releases, or an agent
+    // under their delegated authority does on a plan, as user, attested as
+    // delegated and recorded as the agent's act, a notice until seen.
+    acts: "authority",
     method: "post",
     path: "/withhold/release",
     summary:
-      "Release a withhold or a pause the actor set (card TW11): only the person acting as user lifts one, never an agent. An id naming no row of the actor's own is refused alike, naming no scope. 200 with the decision's gate event.",
+      "Release a withhold or a pause the actor set (card TW11): the person acting as user, or an agent under their delegated authority naming its plan (card TW62). An id naming no row of the actor's own is refused alike, naming no scope. 200 with the decision's gate event.",
     request: C.WithholdReleaseRequest,
     response: C.WithholdChangeResponse,
     errors: [400],
-    handler: ({ workspace, body, now }) => workspace.plane.release(body.actor, body.id, now()),
+    handler: ({ workspace, body, now, delegated, inProcess, viaKey }) =>
+      workspace.plane.release(
+        body.actor,
+        body.id,
+        now(),
+        delegationOf({ delegated, inProcess, viaKey }, body),
+      ),
   }),
   route<z.infer<typeof C.PauseRequest>>({
     id: "pause",
@@ -828,29 +901,37 @@ export const ROUTES: readonly Route[] = [
     request: C.PauseRequest,
     response: C.WithholdChangeResponse,
     errors: [400],
-    handler: ({ workspace, body, now, delegated }) =>
+    handler: ({ workspace, body, now, delegated, inProcess, viaKey }) =>
       workspace.plane.pause(body.actor, now(), {
         ...(body.until === undefined ? {} : { until: body.until }),
         ...(body.for_seconds === undefined ? {} : { forSeconds: body.for_seconds }),
+        ...delegationOf({ delegated, inProcess, viaKey }, body),
         delegated: delegated === true,
       }),
   }),
   route<z.infer<typeof C.ResumeRequest>>({
     id: "resume",
-    // The person's own act, as a release: a delegate's call is the model's.
-    acts: "content",
+    // A person act, as a release (card TW62).
+    acts: "authority",
     method: "post",
     path: "/resume",
     summary:
-      "Resume the actor's paused twin (card TW11): the person's own act, never an agent's. 200 with the decision's gate event.",
+      "Resume the actor's paused twin (card TW11): the person acting as user, or an agent under their delegated authority naming its plan (card TW62). 200 with the decision's gate event.",
     request: C.ResumeRequest,
     response: C.WithholdChangeResponse,
     errors: [400],
-    handler: ({ workspace, body, now }) => workspace.plane.resume(body.actor, now()),
+    handler: ({ workspace, body, now, delegated, inProcess, viaKey }) =>
+      workspace.plane.resume(
+        body.actor,
+        now(),
+        delegationOf({ delegated, inProcess, viaKey }, body),
+      ),
   }),
   route<z.infer<typeof C.WithholdListRequest>>({
     id: "withholds",
-    acts: "content",
+    // A list that appends nothing, on the side of the release and resume its
+    // tool also makes (card TW62), so one tool answers both.
+    acts: "authority",
     method: "post",
     path: "/withholds",
     summary:
@@ -1307,17 +1388,20 @@ export const ROUTES: readonly Route[] = [
         ...(body.budget === undefined ? {} : { budget: body.budget }),
       });
       // The person's own profile says when their agent declared an opt-out
-      // of every write they have not seen (card TW40's review, F6); a list
-      // through the plane, which appends nothing.
-      const notices =
-        body.actor.id === body.person
-          ? (await workspace.plane.consent(body.actor, body.person, at)).notices
-          : 0;
+      // of every write they have not seen (card TW40's review, F6), and how
+      // many acts their agent made for them they have not seen (card TW62);
+      // lists through the plane, which append nothing.
+      const own = body.actor.id === body.person;
+      const notices = own
+        ? (await workspace.plane.consent(body.actor, body.person, at)).notices
+        : 0;
+      const acts = own ? (await workspace.plane.notices(body.actor, at)).notices.length : 0;
       return {
         ...read,
         sync,
         policy: policyLabel(workspace),
         ...(notices > 0 ? { consent_notices: notices } : {}),
+        ...(acts > 0 ? { notices: acts } : {}),
       };
     },
   }),
@@ -1562,22 +1646,21 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.TwinConfirmRequest>>({
     id: "twinConfirm",
-    // Confirming mints the person's statement: content, not governance (ADR
-    // 0063 decision 5). The route stands on the authority side so a delegated
-    // call reaches core as the person with its delegation stated and attested,
-    // not already lowered to model with nothing to say why; core places the
-    // act on the division itself (policy/confirm.ts confirmActs): a delegated
-    // act is the model's, refused, unless the policy's confirmation.delegated
-    // is on (card TW8, ADR 0067).
+    // Confirming mints the person's statement (ADR 0063 decision 5). The
+    // route stands on the authority side so a delegated call reaches core as
+    // the person with its delegation stated and attested; core places the
+    // act on the division itself (policy/confirm.ts confirmActs): since card
+    // TW62 a delegated act confirms for its person on a plan, unless the
+    // policy's confirmation.delegated is off (card TW8, ADR 0067).
     acts: "authority",
     method: "post",
     path: "/twin/confirm",
     summary:
-      "The person confirms a guess (card TW8, ADR 0063 decision 5): the owner's user-sourced write of the guess's words as a new item with no lineage, the guess retired, the link read from the statement's own event (its provenance ref and its reason). A profile fact goes through the keyed write (card TW7), so its slot keeps one value. Refused, one deny event, to anyone who may not read the guess's scope (as an unknown id), to anyone but its owner, to an act whose source is not user, and to a delegated act (a key marked for delegation, the MCP authority client) unless the policy's confirmation.delegated is on, and to a guess the log already holds a confirmation of. With a store, the same sweep and adoption as /read run first.",
+      "The person confirms a guess (card TW8, ADR 0063 decision 5): the owner's user-sourced write of the guess's words as a new item with no lineage, the guess retired, the link read from the statement's own event (its provenance ref and its reason). A profile fact goes through the keyed write (card TW7), so its slot keeps one value. Refused, one deny event, to anyone who may not read the guess's scope (as an unknown id), to anyone but its owner, to an act whose source is not user, to a delegated act (a key marked for delegation, the MCP authority client) when the policy's confirmation.delegated is off or it names no plan or a stale one (card TW62), and to a guess the log already holds a confirmation of. With a store, the same sweep and adoption as /read run first.",
     request: C.TwinConfirmRequest,
     response: C.TwinConfirmResponse,
     errors: [400, 503],
-    handler: async ({ workspace, body, now, delegated }) => {
+    handler: async ({ workspace, body, now, delegated, inProcess }) => {
       const at = now();
       await syncStore(workspace, body.actor, at);
       return {
@@ -1585,6 +1668,9 @@ export const ROUTES: readonly Route[] = [
           delegated: delegated === true,
           ...(body.id === undefined ? {} : { id: body.id }),
           ...(body.asked === undefined ? {} : { asked: body.asked }),
+          // Card TW62's review, finding 4: over HTTP the answer is the surface's claim.
+          ...(body.asked !== undefined && inProcess !== true ? { askedClaim: true } : {}),
+          ...(delegated === true && body.plan !== undefined ? { plan: body.plan } : {}),
         })),
         policy: policyLabel(workspace),
       };
@@ -1604,6 +1690,7 @@ export const ROUTES: readonly Route[] = [
       workspace.plane.checkConfirm(body.actor, body.item_id, now(), {
         delegated: delegated === true,
         ...(body.id === undefined ? {} : { id: body.id }),
+        ...(delegated === true && body.plan !== undefined ? { plan: body.plan } : {}),
       }),
   }),
   // Card TW19 (ADR 0070): the voice profile. Its read, write, prompt and
@@ -1764,6 +1851,101 @@ export const ROUTES: readonly Route[] = [
     errors: [400],
     handler: ({ workspace, body, now, delegated }) =>
       labelVoiceDraft(workspace, body, now(), delegated === true),
+  }),
+  route<z.infer<typeof C.ActPlanRequest>>({
+    id: "actsPlan",
+    // A read of the actor's own subject (card TW62): it changes nothing and
+    // names only what is the actor's, so its source does not bear on it.
+    acts: "content",
+    method: "post",
+    path: "/acts/plan",
+    summary:
+      "The plan of a person act as the plane words it now (card TW62, ADR XXXX): an opt-out, a withhold, the pause, a guess, a question or a notice of the actor's own, as it stands, which a delegated act must name. Null for anything else, alike for another person's and for none. Decides nothing; appends no event.",
+    request: C.ActPlanRequest,
+    response: C.ActPlanResponse,
+    errors: [400],
+    handler: ({ workspace, body, now }) => {
+      const { actor, ...request } = body;
+      return workspace.plane.planPersonAct(actor, request, now());
+    },
+  }),
+  route<z.infer<typeof C.NoticesRequest>>({
+    id: "notices",
+    // A list that appends nothing, on the side of the person acts it lists
+    // and marks seen, so one tool answers both (card TW62).
+    acts: "authority",
+    method: "post",
+    path: "/notices",
+    summary:
+      "The actor's notices (card TW62): each act an agent made for the person under delegated authority, and each agent declaration of an opt-out (card TW40), not yet seen; answered only in the actor's own person context. Appends no event.",
+    request: C.NoticesRequest,
+    response: C.NoticesResponse,
+    errors: [400],
+    handler: ({ workspace, body, now }) => workspace.plane.notices(body.actor, now()),
+  }),
+  route<z.infer<typeof C.NoticeSeenRequest>>({
+    id: "seeNotice",
+    // A person act (card TW62): the person, or an agent for them on a plan.
+    acts: "authority",
+    method: "post",
+    path: "/notices/seen",
+    summary:
+      "Mark a notice seen (card TW62): the person acting as user, or an agent under their delegated authority naming its plan; an agent declaration's notice is its opt-out's seen mark. An id naming no notice of the actor's is refused alike for another's and for none. 200 with the decision's gate event.",
+    request: C.NoticeSeenRequest,
+    response: C.NoticeSeenResponse,
+    errors: [400],
+    handler: ({ workspace, body, now, delegated, inProcess, viaKey }) =>
+      workspace.plane.seeNotice(
+        body.actor,
+        body.id,
+        now(),
+        delegationOf({ delegated, inProcess, viaKey }, body),
+      ),
+  }),
+  route<z.infer<typeof C.ImportAsPersonRequest>>({
+    id: "importAsPerson",
+    // A person act (card TW62): an import as the person's own, at import, as
+    // the CLI writes it; an agent under delegated authority names its plan.
+    acts: "authority",
+    method: "post",
+    path: "/items/import",
+    summary:
+      "One row of an import as the actor's own (card TW62, ADR XXXX): written by import:<actor> at the least trusted of the row's claim, import and the actor's source, a candidate with no grants, owned by the actor, as `engram import` writes it; an agent under the actor's delegated authority names its plan and the row is recorded as its act. 200 with the write's decision; an item that fails its shape is 400.",
+    request: C.ImportAsPersonRequest,
+    response: C.WriteResponse,
+    errors: [400, 503],
+    handler: ({ workspace, body, now, delegated, inProcess, viaKey }) =>
+      workspace.plane.importAsPerson(
+        body.actor,
+        body.item,
+        now(),
+        delegationOf({ delegated, inProcess, viaKey }, body),
+      ),
+  }),
+  route<z.infer<typeof C.KeyRecordRequest>>({
+    id: "recordKey",
+    // A person act (card TW62): a key that outranks the agent, recorded.
+    acts: "authority",
+    method: "post",
+    path: "/keys/record",
+    summary:
+      "Record a key that outranks the agent, made for the actor or its import actor (card TW62, ADR XXXX): one gate event naming the key's id, actor, source and end, never the key; by the person acting as user, or an agent under their delegated authority naming its plan. A key no key file holds as described (the served one; in process, keys_file) is refused under engram/key/unknown. 200 with the decision's gate event.",
+    request: C.KeyRecordRequest,
+    response: C.KeyRecordResponse,
+    errors: [400],
+    handler: ({ workspace, body, now, delegated, inProcess, viaKey, keyRecord }) =>
+      workspace.plane.recordKey(
+        body.actor,
+        body.key,
+        now(),
+        delegationOf({ delegated, inProcess, viaKey }, body),
+        // Card TW62's review, finding 7: a key the served key file holds, or,
+        // in process only, the key file the caller names; under the waiver none.
+        keyRecord ??
+          (inProcess === true && body.keys_file !== undefined
+            ? fileKeyLookup(body.keys_file, now)
+            : undefined),
+      ),
   }),
   route<z.infer<typeof C.BypassRequest>>({
     id: "bypass",

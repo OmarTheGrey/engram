@@ -383,7 +383,7 @@ export function withContentFloor(
       : `on an item this item's lineage names as ${floor.kind} content by version ${floor.version} of item ${floor.item}`;
   return [
     { ...item, provenance } as MemoryItem,
-    `${note}; provenance kind ${kind} kept: these words were first recorded ${where} (actor ${floor.actor}), and a write that submits words the plane already holds states nothing new, so it is recorded at that kind, not at ${was} (card TW61, ADR 0004); next: saving these words again cannot make them the writer's own; only the person's own confirm act (card TW8), on a surface that is theirs, makes them the person's; to state the fact oneself, write it in one's own words`,
+    `${note}; provenance kind ${kind} kept: these words were first recorded ${where} (actor ${floor.actor}), and a write that submits words the plane already holds states nothing new, so it is recorded at that kind, not at ${was} (card TW61, ADR 0004); next: saving these words again cannot make them the writer's own; only a confirmation (card TW8), the person's or an agent's for them on a plan (card TW62), makes them the person's; to state the fact oneself, write it in one's own words`,
   ];
 }
 

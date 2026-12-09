@@ -3551,7 +3551,13 @@ async function withholdCase(
  * refuses an outsider as for an unknown id naming no scope (card TW16);
  * `voiceLock`, `lockVoice`, `seeVoiceNotice` and `hideVoiceLabel` answer
  * only for the outsider's own voice, and `voicePaths` names only the
- * caller's own items that came through the voice path (card TW19).
+ * caller's own items that came through the voice path (card TW19);
+ * `planPersonAct` answers no plan for the hidden item's id, alike with one
+ * the log never held, `notices` lists only the caller's own, `seeNotice`
+ * refuses an id that names no notice of the caller's naming no scope,
+ * `recordKey` for another person's key is refused naming no scope, and
+ * `importAsPerson` writes only into the importer's own scope as its own
+ * candidate (card TW62).
  */
 async function planeSurfaceLeaksNothing() {
   const SECRET = "the vault code is 4711";
@@ -3581,20 +3587,25 @@ async function planeSurfaceLeaksNothing() {
     "explainAbsent",
     "export",
     "hideVoiceLabel",
+    "importAsPerson",
     "lint",
     "listScopes",
     "lockVoice",
+    "notices",
     "pause",
+    "planPersonAct",
     "promote",
     "read",
     "readById",
     "recordBypass",
+    "recordKey",
     "refuse",
     "release",
     "resume",
     "retain",
     "revalidate",
     "seeConsent",
+    "seeNotice",
     "seeVoiceNotice",
     "simulate",
     "voiceLock",
@@ -3920,6 +3931,35 @@ async function planeSurfaceLeaksNothing() {
       answeredNone.event.reason.replace(unknown, asked.ask_id as string),
     );
   }
+  // Card TW62: the person acts' plans, notices, seen marks, key records and imports.
+  for (const act of ["confirm", "ask-answer", "ask-decline", "withhold-release"] as const) {
+    const hidden = await plane.planPersonAct(outsider, { act, id: secret.id, note: "x" }, at);
+    const none = await plane.planPersonAct(outsider, { act, id: unknownId, note: "x" }, at);
+    leaks(`planPersonAct ${act}`, hidden);
+    expect(hidden.plan).toBeNull();
+    expect(hidden.reason.replace(secret.id, "<id>")).toBe(none.reason.replace(unknownId, "<id>"));
+  }
+  const listedNotices = await plane.notices(outsider, at);
+  leaks("notices", listedNotices);
+  expect(listedNotices.notices).toEqual([]);
+  const seen = await plane.seeNotice(outsider, secret.id, at);
+  leaks("seeNotice", seen);
+  expect([seen.event.scope_from, seen.event.scope_to]).toEqual([null, null]);
+  const keyed = await plane.recordKey(
+    outsider,
+    { id: "egk_probe", actor: "person:s", source: "user", expires: "2027-01-01T00:00:00Z" },
+    at,
+  );
+  leaks("recordKey", keyed);
+  expect([keyed.decision, keyed.event.scope_from]).toEqual(["deny", null]);
+  const importedRow = {
+    ...claim,
+    id: "01960000-0000-7000-8000-00000000000b",
+    scope: "person:s",
+  } as MemoryItem;
+  const imported = await plane.importAsPerson(outsider, importedRow, at);
+  leaks("importAsPerson", imported);
+  expect(imported.item).toBeNull();
   // simulate replays only the workload it is given, on scratch logs and
   // stores (card E8.9): the outsider's own read of the secret's words finds
   // nothing, and the real log gains no event.

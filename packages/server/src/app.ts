@@ -34,10 +34,13 @@
 // in the body, handed to
 // `onError` (the server's own log, or the CLI's stderr in process).
 import {
+  clause,
   InvalidCallError,
+  type KeyLookup,
   NotImplementedYet,
   UnknownFindingError,
   UnknownReadError,
+  withReasonTail,
 } from "@engram/core";
 import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -54,6 +57,7 @@ import {
 } from "./auth.ts";
 import type { ErrorResponse } from "./contract.ts";
 import type { DecisionExport } from "./export.ts";
+import type { KeyStore } from "./keys.ts";
 import { API_PREFIX, ROUTES, type Route, UnverifiedActorError } from "./routes.ts";
 import { isApiPath, uiResponse } from "./static.ts";
 import { NoStoreError, type Workspace } from "./workspace.ts";
@@ -332,13 +336,36 @@ function register(
         params: c.req.param() as Record<string, string>,
         now: options.now,
         selfAsserted: options.auth?.mode === "insecure-loopback",
-        delegated: principal?.delegated === true || c.req.header(DELEGATION_HEADER) === "mcp",
+        // Card TW62: what core is told agrees with what is attested. With a
+        // credential its own mark decides (attestationOf), so a person's own
+        // key sending the header acts as the person; without one (in
+        // process, under the waiver) the header does.
+        // A key an agent made for its person (card TW62's review, finding 1)
+        // acts as a delegate's does: its person acts need their plans.
+        delegated:
+          principal !== undefined
+            ? principal.delegated === true || principal.minted !== undefined
+            : c.req.header(DELEGATION_HEADER) === "mcp",
+        // Only the in-process MCP session's own record of the client's
+        // answer is the person's acceptance (card TW62's review, finding 4).
+        inProcess: options.auth === undefined,
+        ...(principal?.minted === undefined ? {} : { viaKey: principal.minted }),
+        ...(options.auth?.mode === "credentials" && options.auth.credentials.keys !== undefined
+          ? { keyRecord: keyLookupOf(options.auth.credentials.keys, options.now) }
+          : {}),
         ...(principal === undefined
           ? {}
           : { credentialActor: principal.actor, credentialDelegate: principal.delegated === true }),
       });
+    // Card TW62's review, finding 1: every allowed event a minted key's
+    // request appends ends with the clause naming the plan the key was made on.
+    const run =
+      principal?.minted === undefined
+        ? call
+        : () =>
+            withReasonTail(clause(personOf(principal.actor.id), principal.minted as string), call);
     try {
-      const result = await (attestation === undefined ? call() : attested(attestation, call));
+      const result = await (attestation === undefined ? run() : attested(attestation, run));
       return c.json(result as object, 200);
     } catch (e) {
       return mapError(e, options.onError);
@@ -352,11 +379,30 @@ function register(
   });
 }
 
+/** The person an actor id acts for: an import actor's importer, else itself. */
+const personOf = (id: string) => (id.startsWith("import:") ? id.slice("import:".length) : id);
+
+/** A served key store as the plane's key lookup (card TW62's review, finding 7). */
+function keyLookupOf(store: KeyStore, now: () => string): KeyLookup {
+  return (id) => {
+    const k = store.record(id, now());
+    return k === undefined
+      ? undefined
+      : {
+          actor: k.actor.id,
+          source: k.actor.source,
+          expires: k.expires,
+          ...(k.minted === undefined ? {} : { minted: k.minted }),
+        };
+  };
+}
+
 /**
  * What the side table records for a served request's events (ADR 0042
  * decision 8): the credential, or the waiver and the id the body asserted;
  * nothing in process. A delegated act is recorded under method `delegated`
- * (card E8.18): with credentials when its key is marked for delegation, under
+ * (card E8.18): with credentials when its key is marked for delegation or
+ * was made by an agent for its person (card TW62's review, finding 1), under
  * the waiver when the request carries DELEGATION_HEADER, which is as
  * self-asserted as everything else there.
  */
@@ -371,7 +417,10 @@ function attestationOf(
   if (principal !== undefined)
     return {
       surface,
-      method: principal.delegated === true ? "delegated" : principal.method,
+      method:
+        principal.delegated === true || principal.minted !== undefined
+          ? "delegated"
+          : principal.method,
       actor: principal.actor.id,
       issuer: principal.issuer,
       subject: principal.subject,

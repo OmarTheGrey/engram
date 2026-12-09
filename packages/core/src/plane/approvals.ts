@@ -62,8 +62,9 @@
 //             or anything else that closes a held write;
 //   expired   as any request does.
 // Only its owner is shown it in Plane.approvals, with the question's words,
-// and only its owner, acting as user and not under delegated authority,
-// declines it: the route's `owner` decides alone here, widening ADR 0053's
+// and only its owner, acting as user, declines it (the person, or since card
+// TW62 an agent under their delegated authority, on a plan, recorded as the
+// agent's act): the route's `owner` decides alone here, widening ADR 0053's
 // decision 7 for asks and for nothing else. A log with no ask gives every
 // request exactly the fields and states it gave before the card.
 import { createHash } from "node:crypto";
@@ -76,6 +77,13 @@ import { canonicalJson } from "../model.ts";
 import type { GateResult, Plane, PlaneDeps } from "../plane.ts";
 import { readableScope } from "../policy/evaluate.ts";
 import { INJECTION_SCREEN_ID } from "../policy/injection-screen.ts";
+import {
+  clause,
+  type Delegation,
+  delegationProblem,
+  planRefusal,
+  plans,
+} from "../policy/person-acts.ts";
 import {
   APPROVAL_EXPIRED_ID,
   APPROVAL_REFUSED_ID,
@@ -106,10 +114,8 @@ import { Facet, factOf } from "../twin/facets.ts";
 import { ownsItem } from "../visible.ts";
 import {
   ASK_ANSWERED_ID,
-  ASK_DELEGATED_ID,
   ASK_OPEN_ID,
   ASK_SOURCE_ID,
-  askDelegatedReason,
   askOpening,
   askSourceReason,
   declinedReason,
@@ -586,9 +592,11 @@ export function refuse(
   itemId: string,
   reason: string,
   at: string,
-  options: { reviewedVersion?: number; target?: string; delegated?: boolean } = {},
+  options: { reviewedVersion?: number; target?: string } & Delegation = {},
 ): Promise<GateResult> {
   checkCall(actor, at, "refuse");
+  const problem = delegationProblem("Plane.refuse", options);
+  if (problem !== null) throw new InvalidCallError(problem);
   if (options.target !== undefined && !Scope.safeParse(options.target).success)
     throw new InvalidCallError(
       `Plane.refuse: invalid target ${JSON.stringify(options.target)}; expected person:<id>, role:<id>, team:<id> or org`,
@@ -670,11 +678,10 @@ export function refuse(
             policy_id,
           }),
         );
-      // Card TW16: declining a question is the person's own act, as user and never delegated.
+      // Card TW16: declining a question is the person's own act, as user: the
+      // person, or since card TW62 an agent under their delegated authority.
       if (opening !== undefined && actor.source !== "user")
         return denied(ASK_SOURCE_ID, askSourceReason(actor.id, actor.source));
-      if (opening !== undefined && options.delegated === true)
-        return denied(ASK_DELEGATED_ID, askDelegatedReason(actor.id));
       // The pin first (finding F8): a rewrite since the review is stale, whatever is pending now.
       if (pinned !== undefined && pinned !== held.version)
         return denied(
@@ -705,6 +712,12 @@ export function refuse(
           ? askRouteProblem(policy, r.target)
           : deciderProblem(deps, actor, item, r.target);
       if (problem) return denied(problem.policy_id, problem.reason, r.target);
+      // Card TW62: an agent declines for its person on the plan it was confirmed on.
+      const delegatedDecline = opening !== undefined && options.delegated === true;
+      if (delegatedDecline) {
+        const planned = planRefusal(actor.id, options.plan, plans.decline(held, opening.actor));
+        if (planned !== null) return denied(planned.policy_id, planned.reason, r.target);
+      }
       if (opening !== undefined)
         return one(
           appendEvent(db, {
@@ -715,7 +728,11 @@ export function refuse(
             scope_from: item.scope,
             scope_to: r.target,
             decision: "allow",
-            reason: declinedReason(actor.id, item.id, opening.actor, reason.trim()),
+            reason: `${declinedReason(actor.id, item.id, opening.actor, reason.trim())}${
+              delegatedDecline && options.plan !== undefined
+                ? clause(actor.id, options.plan, options.asked)
+                : ""
+            }`,
             policy_id: APPROVAL_REFUSED_ID,
           }),
         );

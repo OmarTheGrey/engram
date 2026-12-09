@@ -213,7 +213,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answer a question asked of the actor (card TW16, ADR 0053 as amended): with a note of the actor's own, written to their person scope through the write gate and granted to the asker until expires, or with a time-boxed grant of an item the actor holds (as /grants); then the question closes as answered (engram/ask/answered), one retire. Only its owner, acting as user and not under delegated authority, answers; anyone else is refused as for an unknown id (engram/ask/unknown). A decline is /approvals/refuse. 200 with what happened; a malformed answer is 400 with no event. */
+        /** Answer a question asked of the actor (card TW16, ADR 0053 as amended): with a note of the actor's own, written to their person scope through the write gate and granted to the asker until expires, or with a time-boxed grant of an item the actor holds (as /grants); then the question closes as answered (engram/ask/answered), one retire. Only its owner, acting as user, answers: the person, or an agent under their delegated authority naming its plan (card TW62); anyone else is refused as for an unknown id (engram/ask/unknown). A decline is /approvals/refuse. 200 with what happened; a malformed answer is 400 with no event. */
         post: operations["answerAsk"];
         delete?: never;
         options?: never;
@@ -315,7 +315,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Declare a consent opt-out for the actor's own person scope (card TW40, ADR 0052's amendment): a topic, a source, a window (Incognito) or carve-outs. Only the person acting as user declares; from then on a covered write is denied under engram/write/consent. 200 with the decision's gate event. */
+        /** Declare a consent opt-out for the actor's own person scope (card TW40, ADR 0052's amendment): a topic, a source, a window (Incognito) or carve-outs. Only the person acting as user declares, or an agent under their delegated authority (beyond 30 days on a plan, card TW62); from then on a covered write is denied under engram/write/consent. 200 with the decision's gate event. */
         post: operations["declareConsent"];
         delete?: never;
         options?: never;
@@ -332,7 +332,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Withdraw a consent opt-out the actor declared (card TW40): only the person acting as user lifts one, never an agent. An id naming no opt-out of the actor's own is refused alike, naming no scope. 200 with the decision's gate event. */
+        /** Withdraw a consent opt-out the actor declared (card TW40): the person acting as user, or an agent under their delegated authority naming its plan (card TW62). An id naming no opt-out of the actor's own is refused alike, naming no scope. 200 with the decision's gate event. */
         post: operations["withdrawConsent"];
         delete?: never;
         options?: never;
@@ -349,7 +349,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Mark a declaration of the actor's own scope seen (card TW40's review, F6): an agent's declaration of every write is a notice until the person, acting as user, sees it. 200 with the decision's gate event. */
+        /** Mark a declaration of the actor's own scope seen (card TW40's review, F6): an agent's declaration of every write is a notice until the person, acting as user, or an agent under their delegated authority naming its plan (card TW62), marks it seen. 200 with the decision's gate event. */
         post: operations["seeConsent"];
         delete?: never;
         options?: never;
@@ -383,7 +383,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Release a withhold or a pause the actor set (card TW11): only the person acting as user lifts one, never an agent. An id naming no row of the actor's own is refused alike, naming no scope. 200 with the decision's gate event. */
+        /** Release a withhold or a pause the actor set (card TW11): the person acting as user, or an agent under their delegated authority naming its plan (card TW62). An id naming no row of the actor's own is refused alike, naming no scope. 200 with the decision's gate event. */
         post: operations["releaseWithhold"];
         delete?: never;
         options?: never;
@@ -417,7 +417,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Resume the actor's paused twin (card TW11): the person's own act, never an agent's. 200 with the decision's gate event. */
+        /** Resume the actor's paused twin (card TW11): the person acting as user, or an agent under their delegated authority naming its plan (card TW62). 200 with the decision's gate event. */
         post: operations["resume"];
         delete?: never;
         options?: never;
@@ -1029,7 +1029,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The person confirms a guess (card TW8, ADR 0063 decision 5): the owner's user-sourced write of the guess's words as a new item with no lineage, the guess retired, the link read from the statement's own event (its provenance ref and its reason). A profile fact goes through the keyed write (card TW7), so its slot keeps one value. Refused, one deny event, to anyone who may not read the guess's scope (as an unknown id), to anyone but its owner, to an act whose source is not user, and to a delegated act (a key marked for delegation, the MCP authority client) unless the policy's confirmation.delegated is on, and to a guess the log already holds a confirmation of. With a store, the same sweep and adoption as /read run first. */
+        /** The person confirms a guess (card TW8, ADR 0063 decision 5): the owner's user-sourced write of the guess's words as a new item with no lineage, the guess retired, the link read from the statement's own event (its provenance ref and its reason). A profile fact goes through the keyed write (card TW7), so its slot keeps one value. Refused, one deny event, to anyone who may not read the guess's scope (as an unknown id), to anyone but its owner, to an act whose source is not user, to a delegated act (a key marked for delegation, the MCP authority client) when the policy's confirmation.delegated is off or it names no plan or a stale one (card TW62), and to a guess the log already holds a confirmation of. With a store, the same sweep and adoption as /read run first. */
         post: operations["twinConfirm"];
         delete?: never;
         options?: never;
@@ -1167,6 +1167,91 @@ export interface paths {
         put?: never;
         /** /twin/voice/label on the authority side (card TW19's review): an agent under the person's delegated authority (a key marked for delegation, the MCP authority client) may hide the AI label on a draft addressed to the person alone, one gate event attested as delegated and a notice to the person until seen; refused to a model-sourced act and on a draft to anyone else. */
         post: operations["twinVoiceLabelHidden"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/acts/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The plan of a person act as the plane words it now (card TW62, ADR XXXX): an opt-out, a withhold, the pause, a guess, a question or a notice of the actor's own, as it stands, which a delegated act must name. Null for anything else, alike for another person's and for none. Decides nothing; appends no event. */
+        post: operations["actsPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The actor's notices (card TW62): each act an agent made for the person under delegated authority, and each agent declaration of an opt-out (card TW40), not yet seen; answered only in the actor's own person context. Appends no event. */
+        post: operations["notices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notices/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark a notice seen (card TW62): the person acting as user, or an agent under their delegated authority naming its plan; an agent declaration's notice is its opt-out's seen mark. An id naming no notice of the actor's is refused alike for another's and for none. 200 with the decision's gate event. */
+        post: operations["seeNotice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One row of an import as the actor's own (card TW62, ADR XXXX): written by import:<actor> at the least trusted of the row's claim, import and the actor's source, a candidate with no grants, owned by the actor, as `engram import` writes it; an agent under the actor's delegated authority names its plan and the row is recorded as its act. 200 with the write's decision; an item that fails its shape is 400. */
+        post: operations["importAsPerson"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/keys/record": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a key that outranks the agent, made for the actor or its import actor (card TW62, ADR XXXX): one gate event naming the key's id, actor, source and end, never the key; by the person acting as user, or an agent under their delegated authority naming its plan. A key no key file holds as described (the served one; in process, keys_file) is refused under engram/key/unknown. 200 with the decision's gate event. */
+        post: operations["recordKey"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1722,6 +1807,13 @@ export interface components {
             to?: string;
             /** @description The item version the approver reviewed: a decision on any other version is refused (engram/approval/stale), so it never lands on content changed since it was reviewed. */
             reviewed_version?: number;
+            /** @description Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act. */
+            plan?: string;
+            /**
+             * @description elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).
+             * @enum {string}
+             */
+            asked?: "elicitation";
         };
         /** @description A batch of the approval queue (card TW24): the batch, source, facet and kind (at least one; only the actor's own items match), and with act and planned, the act over exactly those requests. */
         ApprovalsBatchRequest: {
@@ -1985,7 +2077,7 @@ export interface components {
             asks: components["schemas"]["AskStatus"][];
             policy: string;
         };
-        /** @description The owner's answer to a question asked of them (card TW16): a note or a grant, one of the two. */
+        /** @description The owner's answer to a question asked of them (card TW16): a note or a grant, one of the two; an agent under the owner's delegated authority names its plan (card TW62). */
         AnswerAskRequest: {
             actor: components["schemas"]["Actor"];
             ask_id: string;
@@ -2003,8 +2095,15 @@ export interface components {
              * @description When the asker's grant ends; 30 days from now when absent; at most a year under the policy's grant cap (grants.expiry_cap).
              */
             expires?: string;
+            /** @description Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act. */
+            plan?: string;
+            /**
+             * @description elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).
+             * @enum {string}
+             */
+            asked?: "elicitation";
         };
-        /** @description What an answer did (card TW16): the note or grant and the question's close, or one refusal; an agent under delegated authority is refused, and a question not the actor's answers as an unknown id. */
+        /** @description What an answer did (card TW16): the note or grant and the question's close, or one refusal; an agent under delegated authority answers on its plan (card TW62), and a question not the actor's answers as an unknown id. */
         AnswerAskResponse: {
             /** @enum {string} */
             outcome: "answered" | "denied" | "stale";
@@ -2267,16 +2366,37 @@ export interface components {
             opt_out: components["schemas"]["ConsentOptOut"];
             /** @description Incognito for this many seconds from the server's own clock: the plane makes the window [now, now + for_seconds); give it or the opt-out's since and until, not both. */
             for_seconds?: number;
+            /** @description Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act. */
+            plan?: string;
+            /**
+             * @description elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).
+             * @enum {string}
+             */
+            asked?: "elicitation";
         };
         ConsentWithdrawRequest: {
             actor: components["schemas"]["Actor"];
             /** @description The id of an opt-out the actor declared. */
             id: string;
+            /** @description Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act. */
+            plan?: string;
+            /**
+             * @description elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).
+             * @enum {string}
+             */
+            asked?: "elicitation";
         };
         ConsentSeenRequest: {
             actor: components["schemas"]["Actor"];
             /** @description The id of an opt-out of the actor's own scope it saw. */
             id: string;
+            /** @description Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act. */
+            plan?: string;
+            /**
+             * @description elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).
+             * @enum {string}
+             */
+            asked?: "elicitation";
         };
         /** @description A declaration, withdrawal or seen mark (card TW40): the decision, the opt-out it concerns (null on a deny), and the change's one gate event. */
         ConsentChangeResponse: {
@@ -2382,6 +2502,13 @@ export interface components {
             until?: string;
             /** @description Held back for this many seconds from the server's own clock; give it or until, not both. */
             for_seconds?: number;
+            /** @description Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act. */
+            plan?: string;
+            /**
+             * @description elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).
+             * @enum {string}
+             */
+            asked?: "elicitation";
         };
         PauseRequest: {
             actor: components["schemas"]["Actor"];
@@ -2392,14 +2519,35 @@ export interface components {
             until?: string;
             /** @description Paused for this many seconds from the server's own clock; give it or until, not both. */
             for_seconds?: number;
+            /** @description Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act. */
+            plan?: string;
+            /**
+             * @description elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).
+             * @enum {string}
+             */
+            asked?: "elicitation";
         };
         WithholdReleaseRequest: {
             actor: components["schemas"]["Actor"];
             /** @description The id of a withhold or pause the actor set. */
             id: string;
+            /** @description Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act. */
+            plan?: string;
+            /**
+             * @description elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).
+             * @enum {string}
+             */
+            asked?: "elicitation";
         };
         ResumeRequest: {
             actor: components["schemas"]["Actor"];
+            /** @description Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act. */
+            plan?: string;
+            /**
+             * @description elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).
+             * @enum {string}
+             */
+            asked?: "elicitation";
         };
         /** @description A withhold, release, pause or resume (card TW11): the decision, the row it set or lifted (null on a deny), and the change's one gate event, which names no item and no scope. */
         WithholdChangeResponse: {
@@ -2678,6 +2826,8 @@ export interface components {
             policy: string;
             /** @description To the person reading their own profile alone, and only when there is one: how many opt-outs of every write their agent declared that they have not seen (card TW40's review, F6), as /consent counts them. */
             consent_notices?: number;
+            /** @description To the person reading their own profile alone, and only when there is one: how many acts their agent made for them under delegated authority, and agent declarations, they have not seen themselves (card TW62), as /notices lists them, those their agent marked seen included. */
+            notices?: number;
         };
         /** @description One item of a twin's evidence: what the asker's own read returned of the person's items, with the rule or grant that admitted it. */
         TwinEvidenceItem: {
@@ -3018,7 +3168,7 @@ export interface components {
             grants: number;
             grantees: string[];
         };
-        /** @description A guess the twin holds for a question: content the log classes as inferred (a model's or a compaction's, active or held), which the person makes their own by answering the question themselves. */
+        /** @description A guess the twin holds for a question: content the log classes as inferred (a model's or a compaction's, active or held), which becomes the person's own when they answer the question, or when it is confirmed (card TW8; their agent may, on a plan, card TW62). */
         InterviewGuess: {
             item_id: string;
             version: number;
@@ -3390,6 +3540,8 @@ export interface components {
             id?: string;
             /** @description elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. Recorded in the reason as stated; it raises nothing, and a call that is not delegated may not state it (400). */
             asked?: components["schemas"]["ConfirmAsked"];
+            /** @description Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act. */
+            plan?: string;
         };
         /** @description What a confirmation did (card TW8), with every event as the confirmer is shown it, and the policy. */
         TwinConfirmResponse: {
@@ -3680,6 +3832,137 @@ export interface components {
             } | null;
             /** @description The policy the call was decided under: <id> v<version>. */
             policy: string;
+        };
+        /**
+         * @description A person act (card TW62), as its plan's first words name it.
+         * @enum {string}
+         */
+        PersonActName: "import" | "key" | "confirm" | "consent-declare" | "consent-withdraw" | "consent-seen" | "withhold-set" | "withhold-pause" | "withhold-release" | "withhold-resume" | "ask-answer" | "ask-decline" | "notice-seen";
+        ActPlanRequest: {
+            actor: components["schemas"]["Actor"];
+            act: components["schemas"]["PersonActName"];
+            /** @description The opt-out, withhold, guess, question or notice the act names. */
+            id?: string;
+            /** @description An answer's note. */
+            note?: string;
+            /** @description An answer's granted item. */
+            item_id?: string;
+            /**
+             * Format: date-time
+             * @description An answer's grant end, when named.
+             */
+            expires?: string;
+            /** @description consent-declare: the opt-out as it will be declared. */
+            opt_out?: {
+                scope: string;
+                topic?: string;
+                /** @enum {string} */
+                source?: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+                /** Format: date-time */
+                since?: string;
+                /** Format: date-time */
+                until?: string;
+                except_topics?: string[];
+            };
+            /** @description consent-declare, withhold-set, withhold-pause: the length as it will be asked. */
+            for_seconds?: number;
+            /** @description withhold-set: the facet held back. */
+            facet?: string;
+            /** @description withhold-set: the level; private when absent. */
+            level?: string;
+            /**
+             * Format: date-time
+             * @description withhold-set, withhold-pause: the end as it will be asked.
+             */
+            until?: string;
+        };
+        /** @description The plan of a person act as the plane words it now, or null for anything not the actor's own (alike for another person's and for none, card TW62). Appends no event. */
+        ActPlanResponse: {
+            plan: string | null;
+            reason: string;
+        };
+        /** @description An agent's act for its person not yet seen (card TW62): its first event's id (an agent declaration's opt-out id), the act (approval-batch: card TW24's batch act), the plan it was made on, when, how many events it spans, and whether the person accepted it in the client. */
+        NoticeShape: {
+            id: string;
+            act: components["schemas"]["PersonActName"] | "approval-batch";
+            plan: string | null;
+            at: string;
+            seq: number;
+            events: number;
+            asked: boolean;
+            /** @description When an agent marked it seen (card TW62's review, finding 3); it stays listed until the person's own mark. Null while no one has. */
+            seen_by_agent: {
+                at: string;
+                event_id: string;
+            } | null;
+        };
+        NoticesRequest: {
+            actor: components["schemas"]["Actor"];
+        };
+        NoticesResponse: {
+            answered: boolean;
+            reason: string;
+            person: string;
+            notices: components["schemas"]["NoticeShape"][];
+        };
+        NoticeSeenRequest: {
+            actor: components["schemas"]["Actor"];
+            /** @description The notice's id, from POST /notices. */
+            id: string;
+            /** @description Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act. */
+            plan?: string;
+            /**
+             * @description elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).
+             * @enum {string}
+             */
+            asked?: "elicitation";
+        };
+        NoticeSeenResponse: {
+            /** @enum {string} */
+            decision: "allow" | "deny";
+            notice: components["schemas"]["NoticeShape"] | null;
+            event: components["schemas"]["MemoryEvent"];
+        };
+        ImportAsPersonRequest: {
+            actor: components["schemas"]["Actor"];
+            /** @description One row as `engram import` builds it; written by import:<actor> at the least trusted of its claim, import and the actor's source, a candidate with no grants, owned by the actor. */
+            item: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** @description Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act. */
+            plan?: string;
+            /**
+             * @description elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).
+             * @enum {string}
+             */
+            asked?: "elicitation";
+        };
+        KeyRecordRequest: {
+            actor: components["schemas"]["Actor"];
+            key: {
+                /** @description The key's id, never the key. */
+                id: string;
+                /** @description The actor the key names: the person or import:<person>. */
+                actor: string;
+                /** @enum {string} */
+                source: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+                /** Format: date-time */
+                expires: string;
+            };
+            /** @description In process only (the MCP session's own client): the key file that holds the key; over HTTP the server's own key file decides, and under the waiver there is none, so the record is refused. */
+            keys_file?: string;
+            /** @description Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act. */
+            plan?: string;
+            /**
+             * @description elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).
+             * @enum {string}
+             */
+            asked?: "elicitation";
+        };
+        KeyRecordResponse: {
+            /** @enum {string} */
+            decision: "allow" | "deny";
+            event: components["schemas"]["MemoryEvent"];
         };
         /** @description A point in the log: after an event seq, or at a time. */
         DiffPoint: {
@@ -10623,6 +10906,450 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TwinVoiceLabelResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    actsPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActPlanRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActPlanResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    notices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoticesRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticesResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    seeNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoticeSeenRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticeSeenResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    importAsPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportAsPersonRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WriteResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    recordKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeyRecordRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyRecordResponse"];
                 };
             };
             /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */

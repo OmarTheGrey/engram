@@ -73,6 +73,8 @@ import {
   MemoryEvent,
   MemoryItem,
   OptOut,
+  PERSON_ACTS,
+  PLAN_MAX,
   PlannedItem,
   PlannedRequest,
   Policy,
@@ -134,6 +136,22 @@ export const Actor = ActorShape.meta({
 const validAt = Timestamp.optional().meta({
   description:
     "The time validity windows are judged at, UTC ISO 8601, when the reader asks what was true at another time. The read itself happens at the server's clock: its event's ts, and the time status, ttl and grant expiry are judged at. It sweeps nothing, and the read event's reason records it.",
+});
+
+/**
+ * What a delegated person act names (card TW62, ADR XXXX): the plan it was
+ * confirmed on, in core's words for its subject as it stands (POST
+ * /acts/plan), and whether the client asked the person. Read only when the
+ * act is delegated (a key marked for delegation, or the MCP authority
+ * client's header): the person's own act names neither.
+ */
+const planField = z.string().min(1).max(PLAN_MAX).optional().meta({
+  description:
+    "Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act.",
+});
+const askedField = z.enum(["elicitation"]).optional().meta({
+  description:
+    "elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).",
 });
 
 export const WriteRequest = z.strictObject({
@@ -408,10 +426,12 @@ export const AnswerAskRequest = z
       description:
         "When the asker's grant ends; 30 days from now when absent; at most a year under the policy's grant cap (grants.expiry_cap).",
     }),
+    plan: planField,
+    asked: askedField,
   })
   .meta({
     description:
-      "The owner's answer to a question asked of them (card TW16): a note or a grant, one of the two.",
+      "The owner's answer to a question asked of them (card TW16): a note or a grant, one of the two; an agent under the owner's delegated authority names its plan (card TW62).",
   });
 export const AnswerAskResponse = z
   .strictObject({
@@ -425,7 +445,7 @@ export const AnswerAskResponse = z
   })
   .meta({
     description:
-      "What an answer did (card TW16): the note or grant and the question's close, or one refusal; an agent under delegated authority is refused, and a question not the actor's answers as an unknown id.",
+      "What an answer did (card TW16): the note or grant and the question's close, or one refusal; an agent under delegated authority answers on its plan (card TW62), and a question not the actor's answers as an unknown id.",
   });
 
 export const RefuseRequest = z.strictObject({
@@ -437,6 +457,8 @@ export const RefuseRequest = z.strictObject({
       "The request's target; else the item's own scope's request, else its only pending one (Plane.refuse).",
   }),
   reviewed_version: reviewedVersion,
+  plan: planField,
+  asked: askedField,
 });
 
 // Batch review of an ingest (card TW24 over core's approvals.ts): the plan of
@@ -740,6 +762,10 @@ export const TwinProfileResponse = z
       description:
         "To the person reading their own profile alone, and only when there is one: how many opt-outs of every write their agent declared that they have not seen (card TW40's review, F6), as /consent counts them.",
     }),
+    notices: z.int().positive().optional().meta({
+      description:
+        "To the person reading their own profile alone, and only when there is one: how many acts their agent made for them under delegated authority, and agent declarations, they have not seen themselves (card TW62), as /notices lists them, those their agent marked seen included.",
+    }),
   })
   .meta({
     description:
@@ -1015,6 +1041,114 @@ export const TwinGrantFacetResponse = z
       "A facet grant's plan and, with planned, its act (card TW12): one grant change per planned item, each its own event.",
   });
 /**
+ * The person acts an agent completes for its person (card TW62, ADR XXXX):
+ * the plan of one as the plane words it now, the notices of the agent's
+ * acts, their seen mark, an import as the person and a key's record.
+ */
+export const PersonActName = z
+  .enum(PERSON_ACTS)
+  .meta({ description: "A person act (card TW62), as its plan's first words name it." });
+export const ActPlanRequest = z.strictObject({
+  actor: Actor,
+  act: PersonActName,
+  id: z.string().optional().meta({
+    description: "The opt-out, withhold, guess, question or notice the act names.",
+  }),
+  note: z.string().min(1).max(ASK_NOTE_MAX).optional().meta({ description: "An answer's note." }),
+  item_id: z.string().optional().meta({ description: "An answer's granted item." }),
+  expires: Timestamp.optional().meta({ description: "An answer's grant end, when named." }),
+  opt_out: OptOut.optional().meta({
+    description: "consent-declare: the opt-out as it will be declared.",
+  }),
+  for_seconds: z.int().positive().optional().meta({
+    description: "consent-declare, withhold-set, withhold-pause: the length as it will be asked.",
+  }),
+  facet: z.string().optional().meta({ description: "withhold-set: the facet held back." }),
+  level: z
+    .string()
+    .optional()
+    .meta({ description: "withhold-set: the level; private when absent." }),
+  until: Timestamp.optional().meta({
+    description: "withhold-set, withhold-pause: the end as it will be asked.",
+  }),
+});
+export const ActPlanResponse = z
+  .strictObject({
+    plan: z.string().nullable(),
+    reason: z.string(),
+  })
+  .meta({
+    description:
+      "The plan of a person act as the plane words it now, or null for anything not the actor's own (alike for another person's and for none, card TW62). Appends no event.",
+  });
+export const NoticeShape = z
+  .strictObject({
+    id: z.string(),
+    act: z.union([PersonActName, z.literal("approval-batch")]),
+    plan: z.string().nullable(),
+    at: z.string(),
+    seq: z.int().nonnegative(),
+    events: z.int().positive(),
+    asked: z.boolean(),
+    seen_by_agent: z.strictObject({ at: z.string(), event_id: z.string() }).nullable().meta({
+      description:
+        "When an agent marked it seen (card TW62's review, finding 3); it stays listed until the person's own mark. Null while no one has.",
+    }),
+  })
+  .meta({
+    description:
+      "An agent's act for its person not yet seen (card TW62): its first event's id (an agent declaration's opt-out id), the act (approval-batch: card TW24's batch act), the plan it was made on, when, how many events it spans, and whether the person accepted it in the client.",
+  });
+export const NoticesRequest = z.strictObject({ actor: Actor });
+export const NoticesResponse = z.strictObject({
+  answered: z.boolean(),
+  reason: z.string(),
+  person: z.string(),
+  notices: z.array(NoticeShape),
+});
+export const NoticeSeenRequest = z.strictObject({
+  actor: Actor,
+  id: z.string().meta({ description: "The notice's id, from POST /notices." }),
+  plan: planField,
+  asked: askedField,
+});
+export const NoticeSeenResponse = z.strictObject({
+  decision: z.enum(["allow", "deny"]),
+  notice: NoticeShape.nullable(),
+  event: MemoryEvent,
+});
+export const ImportAsPersonRequest = z.strictObject({
+  actor: Actor,
+  item: z.record(z.string(), JsonValue).meta({
+    description:
+      "One row as `engram import` builds it; written by import:<actor> at the least trusted of its claim, import and the actor's source, a candidate with no grants, owned by the actor.",
+  }),
+  plan: planField,
+  asked: askedField,
+});
+export const KeyRecordRequest = z.strictObject({
+  actor: Actor,
+  key: z.strictObject({
+    id: z.string().meta({ description: "The key's id, never the key." }),
+    actor: z
+      .string()
+      .meta({ description: "The actor the key names: the person or import:<person>." }),
+    source: ProvenanceKind,
+    expires: Timestamp,
+  }),
+  keys_file: z.string().min(1).optional().meta({
+    description:
+      "In process only (the MCP session's own client): the key file that holds the key; over HTTP the server's own key file decides, and under the waiver there is none, so the record is refused.",
+  }),
+  plan: planField,
+  asked: askedField,
+});
+export const KeyRecordResponse = z.strictObject({
+  decision: z.enum(["allow", "deny"]),
+  event: MemoryEvent,
+});
+
+/**
  * The person confirms a guess (card TW8, ADR 0067): the guess's id, and the
  * statement's id when the caller names one. Whether the act is delegated is
  * never the body's to say: the server reads it from the credential (a key
@@ -1033,6 +1167,7 @@ export const TwinConfirmRequest = z
       description:
         "elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. Recorded in the reason as stated; it raises nothing, and a call that is not delegated may not state it (400).",
     }),
+    plan: planField,
   })
   .meta({
     description:
@@ -1457,14 +1592,20 @@ export const ConsentDeclareRequest = z.strictObject({
     description:
       "Incognito for this many seconds from the server's own clock: the plane makes the window [now, now + for_seconds); give it or the opt-out's since and until, not both.",
   }),
+  plan: planField,
+  asked: askedField,
 });
 export const ConsentWithdrawRequest = z.strictObject({
   actor: Actor,
   id: z.string().meta({ description: "The id of an opt-out the actor declared." }),
+  plan: planField,
+  asked: askedField,
 });
 export const ConsentSeenRequest = z.strictObject({
   actor: Actor,
   id: z.string().meta({ description: "The id of an opt-out of the actor's own scope it saw." }),
+  plan: planField,
+  asked: askedField,
 });
 export const ConsentChangeResponse = z
   .strictObject({
@@ -1552,6 +1693,8 @@ export const WithholdRequest = z.strictObject({
     description:
       "Held back for this many seconds from the server's own clock; give it or until, not both.",
   }),
+  plan: planField,
+  asked: askedField,
 });
 export const PauseRequest = z.strictObject({
   actor: Actor,
@@ -1560,12 +1703,16 @@ export const PauseRequest = z.strictObject({
     description:
       "Paused for this many seconds from the server's own clock; give it or until, not both.",
   }),
+  plan: planField,
+  asked: askedField,
 });
 export const WithholdReleaseRequest = z.strictObject({
   actor: Actor,
   id: z.string().meta({ description: "The id of a withhold or pause the actor set." }),
+  plan: planField,
+  asked: askedField,
 });
-export const ResumeRequest = z.strictObject({ actor: Actor });
+export const ResumeRequest = z.strictObject({ actor: Actor, plan: planField, asked: askedField });
 export const WithholdChangeResponse = z
   .strictObject({
     decision: z.enum(["allow", "deny"]),
@@ -2256,6 +2403,17 @@ export const COMPONENTS = {
   TwinDraftAnswer,
   TwinVoiceLabelRequest,
   TwinVoiceLabelResponse,
+  PersonActName,
+  ActPlanRequest,
+  ActPlanResponse,
+  NoticeShape,
+  NoticesRequest,
+  NoticesResponse,
+  NoticeSeenRequest,
+  NoticeSeenResponse,
+  ImportAsPersonRequest,
+  KeyRecordRequest,
+  KeyRecordResponse,
   DiffPoint,
   DiffSide,
   DiffEntry,

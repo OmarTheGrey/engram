@@ -88,6 +88,8 @@ export * from "./plane/disclosures.ts";
 export { classText, type ExportResult, exportReason, isExportEvent } from "./plane/export.ts";
 export * from "./plane/findings.ts";
 export * from "./plane/knowledge.ts";
+export * from "./plane/notices.ts";
+export * from "./plane/person-acts.ts";
 export * from "./plane/procedures.ts";
 export {
   matchesQuery,
@@ -140,6 +142,7 @@ export * from "./policy/fold.ts";
 export * from "./policy/grants.ts";
 export * from "./policy/identifiers.ts";
 export * from "./policy/load.ts";
+export * from "./policy/person-acts.ts";
 export * from "./policy/promotion.ts";
 export * from "./policy/retention.ts";
 // Card TW22: the content guards' scan, its table and its types, unchanged,

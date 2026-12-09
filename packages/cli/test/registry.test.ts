@@ -135,6 +135,9 @@ const ADDED = [
   "resume",
   // Card TW19.
   "twin voice",
+  // Card TW62.
+  "notices list",
+  "notices seen",
 ];
 
 describe("HELP from the registry", () => {
@@ -297,6 +300,9 @@ describe("the registry's entries", () => {
       ["withhold release", {}, {}, "state"],
       ["pause", {}, {}, "state"],
       ["resume", {}, {}, "state"],
+      // Card TW62: the list reads; a seen mark appends its event.
+      ["notices list", ROOT, SERVER, "none"],
+      ["notices seen", {}, {}, "state"],
       ["explain", ROOT, SERVER, "none"],
       ["explain --absent", ROOT, SERVER, "none"],
       ["events", ROOT, SERVER, "none"],

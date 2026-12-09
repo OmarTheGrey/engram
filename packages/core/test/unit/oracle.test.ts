@@ -6,6 +6,8 @@ import type { Actor } from "../../src/plane.ts";
 import type { Grant, MemoryEvent, MemoryItem, Policy } from "../../src/schema.ts";
 import {
   acceptedHoldProblem,
+  agentActPlan,
+  agentActProblem,
   attestedKind,
   budgetVictims,
   contentKindProblem,
@@ -1146,5 +1148,53 @@ describe("contentKindProblem", () => {
     const rewrite = ev(version("user", "Dana likes tea.", { version: 3 }));
     expect(contentKindProblem([adopted, withdrawal], rewrite)).toBeUndefined();
     expect(contentKindProblem([adopted], rewrite)).toMatch(/than the import its version 1/);
+  });
+});
+
+describe("agentActProblem (card TW62): an agent's person act is accountable", () => {
+  const gate = (reason: string, decision: "allow" | "deny" = "allow"): MemoryEvent =>
+    ({
+      id: "e1",
+      seq: 7,
+      ts: "2026-12-01T00:00:00.000Z",
+      op: "gate",
+      item_id: null,
+      actor: "person:dana",
+      scope_from: "person:dana",
+      scope_to: "person:dana",
+      decision,
+      reason,
+      policy_id: "engram/withhold/release",
+      schema_version: 1,
+    }) as MemoryEvent;
+  const plan = 'release withhold w1 of person:dana, set at seq 3 "x"';
+  const named = `released it; an agent's act for person:dana under its delegated authority, on the plan ${JSON.stringify(plan)} (card TW62)`;
+
+  test("reads the plan from the reason's end, for the person it names, of an allowed event", () => {
+    expect(agentActPlan(gate(named), "person:dana")).toBe(plan);
+    expect(
+      agentActPlan(
+        gate(
+          named.replace(
+            " (card TW62)",
+            ", which the person accepted when the client asked them (card TW62)",
+          ),
+        ),
+        "person:dana",
+      ),
+    ).toBe(plan);
+    expect(agentActPlan(gate(named), "person:sam")).toBeUndefined();
+    expect(agentActPlan(gate(named, "deny"), "person:dana")).toBeUndefined();
+    expect(agentActPlan(gate(`${named} and more`), "person:dana")).toBeUndefined();
+    expect(agentActPlan(gate("released it"), "person:dana")).toBeUndefined();
+  });
+
+  test("asks a plan and a delegated attestation", () => {
+    expect(agentActProblem(gate(named), "delegated", "person:dana")).toBeUndefined();
+    expect(agentActProblem(gate(named), "api_key", "person:dana")).toMatch(/not delegated/);
+    expect(agentActProblem(gate(named), undefined, "person:dana")).toMatch(/by nothing/);
+    expect(agentActProblem(gate("released it"), "delegated", "person:dana")).toMatch(
+      /no agent's act/,
+    );
   });
 });

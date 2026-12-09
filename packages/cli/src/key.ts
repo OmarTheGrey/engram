@@ -65,15 +65,17 @@ export async function keyCommand(args: string[], io: Io): Promise<number> {
         now,
         // Card E8.18: a key for an agent's delegated governance acts.
         ...(values.delegate === true ? { delegate: true } : {}),
+        // Card TW62's review, finding 1: a key an agent makes for its person.
+        ...(typeof values["minted-plan"] === "string" ? { minted: values["minted-plan"] } : {}),
       }),
     );
     if (values.json)
       io.out(
-        `${JSON.stringify({ key, id: record.id, actor: record.actor, expires, ...(record.delegate ? { delegate: true } : {}) }, null, 2)}\n`,
+        `${JSON.stringify({ key, id: record.id, actor: record.actor, expires, ...(record.delegate ? { delegate: true } : {}), ...(record.minted === undefined ? {} : { minted: record.minted }) }, null, 2)}\n`,
       );
     else
       io.out(
-        `${key}\nkey ${record.id} for ${record.actor.id} (level ${record.actor.level}, member of ${record.actor.memberships.join(", ") || "nothing"}, source ${record.actor.source}${record.delegate ? ", for delegated acts" : ""}), expires ${expires}\nthe key is shown once; ${path} holds its hash only\n`,
+        `${key}\nkey ${record.id} for ${record.actor.id} (level ${record.actor.level}, member of ${record.actor.memberships.join(", ") || "nothing"}, source ${record.actor.source}${record.delegate ? ", for delegated acts" : ""}${record.minted === undefined ? "" : ", made by an agent for its person: its acts are attested delegated and a notice to the person"}), expires ${expires}\nthe key is shown once; ${path} holds its hash only\n`,
       );
     return 0;
   }

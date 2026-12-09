@@ -17,6 +17,7 @@ import { createEngramClient, type EngramClient } from "@engram/sdk";
 import { attestingDb, createApp, workspaceOf } from "@engram/server";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { createMcpServer, type McpOptions } from "../src/server.ts";
 import { FIXTURE, id, NOW } from "./helpers.ts";
 
@@ -137,4 +138,54 @@ export async function agentClient(
     return { ...done, plan: String(first.structured.plan) };
   };
   return { mcp, call, act };
+}
+
+/**
+ * An MCP client on the agent profile as `actor` that declares form
+ * elicitation and answers every question with `answer` (card TW62); null
+ * declares none. `asked` collects each question's message.
+ */
+export async function askingAgentClient(
+  ws: AgentWorkspace,
+  answer: "accept" | "decline" | null,
+  actor: Actor = DANA_X,
+  options: Partial<McpOptions> = {},
+) {
+  const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
+  let tokens = 0;
+  await createMcpServer({
+    client: ws.client,
+    actor,
+    now: () => NOW,
+    newId: ws.newId,
+    tools: "agent",
+    confirmToken: () => `asked-${++tokens}`,
+    ...options,
+  }).connect(serverSide);
+  const asked: string[] = [];
+  const mcp = new Client(
+    { name: "asking-test", version: "0" },
+    answer === null ? {} : { capabilities: { elicitation: { form: {} } } },
+  );
+  if (answer !== null)
+    mcp.setRequestHandler(ElicitRequestSchema, async (request) => {
+      asked.push(String((request.params as { message?: string }).message));
+      return answer === "accept"
+        ? { action: "accept", content: { confirm: true } }
+        : { action: "decline" };
+    });
+  await mcp.connect(clientSide);
+  const call = async (name: string, args: Record<string, unknown> = {}): Promise<Called> => {
+    const r = (await mcp.callTool({ name, arguments: args })) as {
+      content: { type: string; text?: string }[];
+      isError?: boolean;
+      structuredContent?: Record<string, unknown>;
+    };
+    return {
+      text: r.content.map((c) => c.text ?? "").join("\n"),
+      isError: r.isError === true,
+      structured: r.structuredContent ?? {},
+    };
+  };
+  return { mcp, call, asked };
 }
