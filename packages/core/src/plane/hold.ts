@@ -70,7 +70,15 @@ import { strictContentHash } from "../content-hash.ts";
 import { allEvents, appendEvent } from "../events.ts";
 import { itemById } from "../items.ts";
 import type { PlaneDeps } from "../plane.ts";
+import {
+  clause,
+  type Delegation,
+  delegationProblem,
+  planRefusal,
+  plans,
+} from "../policy/person-acts.ts";
 import { leastTrusted } from "../policy/promotion.ts";
+import { inReasonContext } from "../reason-context.ts";
 import { Id, type MemoryEvent, type MemoryItem } from "../schema.ts";
 import { type CitationCheck, checkReply } from "../twin/citations.ts";
 import { Facet } from "../twin/facets.ts";
@@ -84,7 +92,6 @@ import {
   HOLD_UNCITED_ID,
   HOLD_UNKNOWN_ID,
   HOLD_UNMARK_ID,
-  holdNotice,
   holdOpening,
   holdSourceReason,
   recordOf,
@@ -125,7 +132,6 @@ export {
   HELD_RELEASE_WORDS,
   HOLD_EVIDENCE_ID,
   HOLD_MARK_ID,
-  HOLD_NOTICE_ID,
   HOLD_PROMOTE_ID,
   HOLD_RULE_IDS,
   HOLD_SOURCE_ID,
@@ -166,7 +172,7 @@ export interface MarkResult {
   event: MemoryEvent;
   /** The mark was already set: nothing was appended. */
   unchanged: boolean;
-  /** The notice event an act under delegated authority left the person; null otherwise. */
+  /** The notice an act under delegated authority raised on card TW62's list (its first event); null otherwise. */
   notice: string | null;
   message: string;
 }
@@ -180,23 +186,20 @@ export interface ReviewMarkList {
 }
 
 /** How a hold act is made: the version reviewed, and whether an agent made it under delegated authority. */
-export interface HoldActOptions {
+export interface HoldActOptions extends Delegation {
   /** The version the decider reviewed: an act on another is refused as stale. */
   reviewedVersion?: number;
-  /** Set by the surface from what it knows (a delegate key, the MCP authority client), never from a request body. */
-  delegated?: boolean;
 }
 
 /** The plans core words for each hold act, which a surface's confirm step shows and binds. */
 export const holdPlans = {
   release: (h: { item_id: string; version: number; asker: string }) =>
-    `release held answer ${h.item_id} v${h.version} to ${h.asker}`,
+    plans.holdRelease({ id: h.item_id, version: h.version }, h.asker),
   edit: (h: { item_id: string; version: number; asker: string }, answer: string) =>
-    `edit held answer ${h.item_id} v${h.version} to ${h.asker} as ${strictContentHash(answer)}`,
+    plans.holdEdit({ id: h.item_id, version: h.version }, h.asker, answer),
   decline: (h: { item_id: string; version: number; asker: string }) =>
-    `decline held answer ${h.item_id} v${h.version} to ${h.asker}`,
-  clear: (m: { id: string; person: string; set_seq: number }) =>
-    `clear review-first mark ${m.id} of ${m.person}, set at seq ${m.set_seq}`,
+    plans.holdDecline({ id: h.item_id, version: h.version }, h.asker),
+  clear: (m: { id: string; person: string; set_seq: number }) => plans.holdUnmark(m),
 } as const;
 
 /** Whether `actor` acts from its own person context: the person, or the person's agent under the same id. */
@@ -253,8 +256,17 @@ function checkTarget(
   throw bad("name exactly one of facet, asker or all");
 }
 
-const delegatedWords = (person: string) =>
-  `; made by an agent under ${person}'s delegated authority, attested so, with a notice to ${person}`;
+/** The clause a delegated act's reason ends with (card TW62), or nothing for the person's own act. */
+const clauseOf = (actor: Actor, options: Delegation) =>
+  options.delegated === true && options.plan !== undefined
+    ? clause(actor.id, options.plan, options.asked)
+    : "";
+
+/** A surface's delegation checked before the log is touched (card TW62). */
+function checkDelegation(what: string, options: Delegation): void {
+  const problem = delegationProblem(what, options);
+  if (problem !== null) throw new InvalidCallError(problem);
+}
 
 const markBase = (actor: Actor, at: string) => ({
   ts: at,
@@ -282,96 +294,97 @@ export async function markReviewFirst(
   actor: Actor,
   target: ReviewTarget,
   at: string,
-  options: { delegated?: boolean } = {},
+  options: Delegation = {},
 ): Promise<MarkResult> {
   checkCall(actor, at, "markReviewFirst");
+  checkDelegation("markReviewFirst", options);
   const wanted = checkTarget("markReviewFirst", actor, target);
   const delegated = options.delegated === true;
-  return inWriteQueue(deps.db, () =>
-    deps.db.transaction((): MarkResult => {
-      const { db, newId, policy } = deps;
-      const deny = (policy_id: string, reason: string): MarkResult => ({
-        decision: "deny",
-        mark: null,
-        event: appendEvent(db, {
+  return inReasonContext(() =>
+    inWriteQueue(deps.db, () =>
+      deps.db.transaction((): MarkResult => {
+        const { db, newId, policy } = deps;
+        const deny = (policy_id: string, reason: string): MarkResult => ({
+          decision: "deny",
+          mark: null,
+          event: appendEvent(db, {
+            ...markBase(actor, at),
+            id: newId(),
+            decision: "deny",
+            reason,
+            policy_id,
+          }),
+          unchanged: false,
+          notice: null,
+          message: reason,
+        });
+        if (!personal(actor))
+          return deny(
+            HOLD_UNKNOWN_ID,
+            `${actor.id} is not a person acting in their own person scope: only a person marks their own twin's answers review-first (card TW18)`,
+          );
+        if (actor.source !== "user")
+          return deny(HOLD_SOURCE_ID, holdSourceReason(actor.id, actor.source));
+        if (policy.approval === undefined)
+          return deny(
+            APPROVAL_OFF_ID,
+            `the policy sets no approval block, so no held answer could be released or declined: ${actor.id}'s answers are not marked review-first (card TW18; a policy routes ${actor.id}'s requests to its owner first)`,
+          );
+        const route = askRouteProblem(policy, actor.id, "release, edit or decline a held answer");
+        if (route !== null) return deny(route.policy_id, route.reason);
+        const same = reviewMarkRows(db, actor.id).find(
+          (r) => r.target === wanted.target && r.facet === wanted.facet && r.asker === wanted.asker,
+        );
+        if (same !== undefined) {
+          const setBy = allEvents(db).find((e) => e.seq === same.set_seq) as MemoryEvent;
+          return {
+            decision: "allow",
+            mark: shownMark(same),
+            event: setBy,
+            unchanged: true,
+            notice: null,
+            message: `${targetWords(same)} of ${actor.id}'s twin are marked review-first already (mark ${same.id}); nothing changed`,
+          };
+        }
+        // Card TW62: an agent marks for its person on the plan it was confirmed on, asked last.
+        if (delegated) {
+          const planned = planRefusal(
+            actor.id,
+            options.plan,
+            plans.holdMark(actor.id, targetWords(wanted)),
+          );
+          if (planned !== null) return deny(planned.policy_id, planned.reason);
+        }
+        const id = newId();
+        const reason = `${actor.id} marked ${targetWords(wanted)} review-first (mark ${id}): from now on an answer of ${actor.id}'s twin it covers waits in ${actor.id}'s approval queue for release, edit or decline before it leaves (card TW18)${clauseOf(actor, options)}`;
+        const event = appendEvent(db, {
           ...markBase(actor, at),
           id: newId(),
-          decision: "deny",
+          decision: "allow",
           reason,
-          policy_id,
-        }),
-        unchanged: false,
-        notice: null,
-        message: reason,
-      });
-      if (!personal(actor))
-        return deny(
-          HOLD_UNKNOWN_ID,
-          `${actor.id} is not a person acting in their own person scope: only a person marks their own twin's answers review-first (card TW18)`,
-        );
-      if (actor.source !== "user")
-        return deny(HOLD_SOURCE_ID, holdSourceReason(actor.id, actor.source));
-      if (policy.approval === undefined)
-        return deny(
-          APPROVAL_OFF_ID,
-          `the policy sets no approval block, so no held answer could be released or declined: ${actor.id}'s answers are not marked review-first (card TW18; a policy routes ${actor.id}'s requests to its owner first)`,
-        );
-      const route = askRouteProblem(policy, actor.id, "release, edit or decline a held answer");
-      if (route !== null) return deny(route.policy_id, route.reason);
-      const same = reviewMarkRows(db, actor.id).find(
-        (r) => r.target === wanted.target && r.facet === wanted.facet && r.asker === wanted.asker,
-      );
-      if (same !== undefined) {
-        const setBy = allEvents(db).find((e) => e.seq === same.set_seq) as MemoryEvent;
+          policy_id: HOLD_MARK_ID,
+        });
+        const row: ReviewMarkRow = {
+          id,
+          person: actor.id,
+          ...wanted,
+          set_by: actor.id,
+          set_at: at,
+          set_seq: event.seq,
+          agent: delegated,
+        };
+        insertReviewMark(db, row);
         return {
           decision: "allow",
-          mark: shownMark(same),
-          event: setBy,
-          unchanged: true,
-          notice: null,
-          message: `${targetWords(same)} of ${actor.id}'s twin are marked review-first already (mark ${same.id}); nothing changed`,
+          mark: shownMark(row),
+          event,
+          unchanged: false,
+          // A notice on card TW62's list, named by its first event.
+          notice: delegated ? event.id : null,
+          message: reason,
         };
-      }
-      const id = newId();
-      const reason = `${actor.id} marked ${targetWords(wanted)} review-first (mark ${id}): from now on an answer of ${actor.id}'s twin it covers waits in ${actor.id}'s approval queue for release, edit or decline before it leaves (card TW18)${delegated ? delegatedWords(actor.id) : ""}`;
-      const event = appendEvent(db, {
-        ...markBase(actor, at),
-        id: newId(),
-        decision: "allow",
-        reason,
-        policy_id: HOLD_MARK_ID,
-      });
-      const row: ReviewMarkRow = {
-        id,
-        person: actor.id,
-        ...wanted,
-        set_by: actor.id,
-        set_at: at,
-        set_seq: event.seq,
-        agent: delegated,
-      };
-      insertReviewMark(db, row);
-      const notice = delegated
-        ? appendEvent(
-            db,
-            holdNotice(
-              actor.id,
-              `marked ${targetWords(wanted)} review-first (mark ${id})`,
-              event.id,
-              at,
-              newId(),
-            ),
-          ).id
-        : null;
-      return {
-        decision: "allow",
-        mark: shownMark(row),
-        event,
-        unchanged: false,
-        notice,
-        message: reason,
-      };
-    }),
+      }),
+    ),
   );
 }
 
@@ -385,67 +398,136 @@ export async function clearReviewFirst(
   actor: Actor,
   markId: string,
   at: string,
-  options: { delegated?: boolean } = {},
+  options: Delegation = {},
 ): Promise<MarkResult> {
   checkCall(actor, at, "clearReviewFirst");
+  checkDelegation("clearReviewFirst", options);
   if (!Id.safeParse(markId).success)
     throw new InvalidCallError(
       `clearReviewFirst: invalid mark id ${JSON.stringify(markId)}; expected a mark's id from the list`,
     );
   const delegated = options.delegated === true;
-  return inWriteQueue(deps.db, () =>
-    deps.db.transaction((): MarkResult => {
-      const { db, newId } = deps;
-      const deny = (policy_id: string, reason: string): MarkResult => ({
-        decision: "deny",
-        mark: null,
-        event: appendEvent(db, {
+  return inReasonContext(() =>
+    inWriteQueue(deps.db, () =>
+      deps.db.transaction((): MarkResult => {
+        const { db, newId } = deps;
+        const deny = (policy_id: string, reason: string): MarkResult => ({
+          decision: "deny",
+          mark: null,
+          event: appendEvent(db, {
+            ...markBase(actor, at),
+            id: newId(),
+            decision: "deny",
+            reason,
+            policy_id,
+          }),
+          unchanged: false,
+          notice: null,
+          message: reason,
+        });
+        const row = reviewMarkById(db, markId);
+        if (row === undefined || !personal(actor) || row.person !== actor.id)
+          return deny(HOLD_UNKNOWN_ID, unknownMarkReason(markId, actor.id));
+        if (actor.source !== "user")
+          return deny(HOLD_SOURCE_ID, holdSourceReason(actor.id, actor.source));
+        if (delegated) {
+          const planned = planRefusal(actor.id, options.plan, plans.holdUnmark(row));
+          if (planned !== null) return deny(planned.policy_id, planned.reason);
+        }
+        const reason = `${actor.id} cleared the review-first mark ${row.id} on ${targetWords(row)}: an answer it covered is given as before, and any answer it held stays held until released, edited or declined (card TW18)${clauseOf(actor, options)}`;
+        const event = appendEvent(db, {
           ...markBase(actor, at),
           id: newId(),
-          decision: "deny",
+          decision: "allow",
           reason,
-          policy_id,
-        }),
-        unchanged: false,
-        notice: null,
-        message: reason,
-      });
-      const row = reviewMarkById(db, markId);
-      if (row === undefined || !personal(actor) || row.person !== actor.id)
-        return deny(HOLD_UNKNOWN_ID, unknownMarkReason(markId, actor.id));
-      if (actor.source !== "user")
-        return deny(HOLD_SOURCE_ID, holdSourceReason(actor.id, actor.source));
-      const reason = `${actor.id} cleared the review-first mark ${row.id} on ${targetWords(row)}: an answer it covered is given as before, and any answer it held stays held until released, edited or declined (card TW18)${delegated ? delegatedWords(actor.id) : ""}`;
-      const event = appendEvent(db, {
-        ...markBase(actor, at),
-        id: newId(),
-        decision: "allow",
-        reason,
-        policy_id: HOLD_UNMARK_ID,
-      });
-      deleteReviewMark(db, row.id);
-      const notice = delegated
-        ? appendEvent(
-            db,
-            holdNotice(
-              actor.id,
-              `cleared the review-first mark ${row.id} on ${targetWords(row)}`,
-              event.id,
-              at,
-              newId(),
-            ),
-          ).id
-        : null;
-      return {
-        decision: "allow",
-        mark: shownMark(row),
-        event,
-        unchanged: false,
-        notice,
-        message: reason,
-      };
-    }),
+          policy_id: HOLD_UNMARK_ID,
+        });
+        deleteReviewMark(db, row.id);
+        return {
+          decision: "allow",
+          mark: shownMark(row),
+          event,
+          unchanged: false,
+          notice: delegated ? event.id : null,
+          message: reason,
+        };
+      }),
+    ),
   );
+}
+
+/** What a surface asks the plan of a hold act of (card TW62's POST /acts/plan, ADR 0071). */
+export interface HoldPlanRequest {
+  act: "hold-mark" | "hold-unmark" | "hold-release" | "hold-edit" | "hold-decline";
+  /** The mark (hold-unmark) or the held answer (release, edit, decline). */
+  id?: string;
+  /** hold-edit: the new prose as it will be submitted. */
+  answer?: string;
+  /** hold-mark: the facet, the asker, or every answer. */
+  facet?: string;
+  asker?: string;
+  all?: boolean;
+}
+
+/**
+ * The plan of a hold act of the actor's own as the plane words it now, for a
+ * surface's confirm step (card TW62): a mark by what it will hold, a mark's
+ * clearing by its id and seq, a held answer by its id, version and asker
+ * (an edit, by the new prose's hash too). Null for anything that is not the
+ * actor's own, alike for another person's and for none. Decides nothing and
+ * appends no event.
+ */
+export function holdPlanOf(
+  deps: Pick<PlaneDeps, "db">,
+  actor: Actor,
+  request: HoldPlanRequest,
+  at: string,
+): { plan: string; reason: string } | null {
+  checkCall(actor, at, "holdPlanOf");
+  if (!personal(actor)) return null;
+  const { db } = deps;
+  if (request.act === "hold-mark") {
+    let wanted: ReturnType<typeof checkTarget>;
+    try {
+      wanted = checkTarget("holdPlanOf", actor, {
+        ...(request.facet === undefined ? {} : { facet: request.facet }),
+        ...(request.asker === undefined ? {} : { asker: request.asker }),
+        ...(request.all === undefined ? {} : { all: request.all }),
+      });
+    } catch {
+      return null;
+    }
+    return {
+      plan: plans.holdMark(actor.id, targetWords(wanted)),
+      reason: "the plan of a review-first mark",
+    };
+  }
+  const id = request.id ?? "";
+  if (request.act === "hold-unmark") {
+    const row = reviewMarkById(db, id);
+    if (row === undefined || row.person !== actor.id) return null;
+    return { plan: plans.holdUnmark(row), reason: `the plan of mark ${row.id} as it stands` };
+  }
+  const item = itemById(db, id);
+  if (holdOpening(db, item) === undefined || item === undefined) return null;
+  if (item.owner !== actor.id || item.scope !== actor.id) return null;
+  const record = recordOf(item);
+  if (record === undefined) return null;
+  if (request.act === "hold-release")
+    return {
+      plan: plans.holdRelease(item, record.asker),
+      reason: `the plan of the release of held answer ${item.id} as it stands`,
+    };
+  if (request.act === "hold-decline")
+    return {
+      plan: plans.holdDecline(item, record.asker),
+      reason: `the plan of the decline of held answer ${item.id} as it stands`,
+    };
+  if (typeof request.answer !== "string" || request.answer === "") return null;
+  return {
+    plan: plans.holdEdit(item, record.asker, request.answer),
+    reason: `the plan of an edit of held answer ${item.id} as it stands`,
+  };
 }
 
 /** The actor's own review-first marks, in the order set; anyone not in their own person context gets none. Appends nothing. */
@@ -575,7 +657,7 @@ export interface HoldActResult {
   answer: RenderedTwinAnswer | null;
   /** The citation check the act ran; null when refused before it. */
   check: CitationCheck | null;
-  /** The notice event an act under delegated authority left the person; null otherwise. */
+  /** The notice an act under delegated authority raised on card TW62's list (its first event); null otherwise. */
   notice: string | null;
   message: string;
 }
@@ -661,14 +743,6 @@ const sameIds = (a: readonly string[], b: readonly string[]) =>
 
 const hashOf = (text: string) => `sha256:${createHash("sha256").update(text).digest("hex")}`;
 
-/** One notice event to the person, in its own transaction in the write queue. */
-const noticeOf = (deps: PlaneDeps, person: string, did: string, eventId: string, at: string) =>
-  inWriteQueue(deps.db, () =>
-    deps.db.transaction(() =>
-      appendEvent(deps.db, holdNotice(person, did, eventId, at, deps.newId())),
-    ),
-  );
-
 function checkItemId(what: string, itemId: string, options: HoldActOptions) {
   if (!Id.safeParse(itemId).success)
     throw new InvalidCallError(
@@ -700,73 +774,84 @@ export async function releaseHeldAnswer(
 ): Promise<HoldActResult> {
   checkCall(actor, at, "releaseHeldAnswer");
   checkItemId("releaseHeldAnswer", itemId, options);
+  checkDelegation("releaseHeldAnswer", options);
   const delegated = options.delegated === true;
   const eventId = deps.newId();
   let delivered: RenderedTwinAnswer | null = null;
   let checked: CitationCheck | null = null;
   let subject: { version: number; asker: string } | null = null;
-  const written = await plannedWrite(deps, actor, at, (): PlannedWrite | PlannedRefusal => {
-    const d = decideHeld(deps, actor, itemId, at, options);
-    if (d.kind === "refused") return d.refusal;
-    const { item, record, evidence } = d;
-    const refuse = (reason: string): PlannedRefusal => ({
-      item_id: item.id,
-      scope_to: item.scope,
-      reason,
-      policy_id: HOLD_EVIDENCE_ID,
-    });
-    if (record.reply === undefined)
-      return refuse(
-        `the held answer ${item.id} was held by the write gate (${d.request.opened_by}), not by a review-first mark, so no checked prose was kept to check again: edit it, which checks it, or decline it (card TW18)`,
+  const written = await inReasonContext(() =>
+    plannedWrite(deps, actor, at, (): PlannedWrite | PlannedRefusal => {
+      const d = decideHeld(deps, actor, itemId, at, options);
+      if (d.kind === "refused") return d.refusal;
+      const { item, record, evidence } = d;
+      const refuse = (reason: string): PlannedRefusal => ({
+        item_id: item.id,
+        scope_to: item.scope,
+        reason,
+        policy_id: HOLD_EVIDENCE_ID,
+      });
+      if (record.reply === undefined)
+        return refuse(
+          `the held answer ${item.id} was held by the write gate (${d.request.opened_by}), not by a review-first mark, so no checked prose was kept to check again: edit it, which checks it, or decline it (card TW18)`,
+        );
+      const check = checkReply(evidence, record.reply);
+      checked = check;
+      if (
+        check.outcome !== "answer" ||
+        check.text !== record.reply.answer ||
+        !sameIds(check.cited_item_ids, record.cited_item_ids)
+      )
+        return refuse(
+          `the evidence of the held answer ${item.id} no longer stands as it did when it was held (a cited item of ${actor.id}'s changed, was retired or withheld, or its grant to ${record.asker} ended): ${check.reason}; nothing is delivered: edit it, which checks it against the evidence as it stands, or decline it (card TW18)`,
+        );
+      // Card TW62: an agent releases for its person on the plan it was confirmed on, asked last.
+      if (delegated) {
+        const planned = planRefusal(actor.id, options.plan, plans.holdRelease(item, record.asker));
+        if (planned !== null) return { item_id: item.id, scope_to: item.scope, ...planned };
+      }
+      const reply: TwinReplyInput = {
+        answer: record.reply.answer,
+        gaps: record.reply.gaps,
+        conflicts: record.reply.conflicts,
+      };
+      // An agent's release is no review by the person: its label and stamp say
+      // an agent released it under delegated authority (the fix pass, item 1).
+      const review = delegated ? { ref: eventId, by: "agent" as const } : { ref: eventId };
+      const shown = agreed(
+        check,
+        render(evidence, check, reply, record.model ?? "unknown", review),
       );
-    const check = checkReply(evidence, record.reply);
-    checked = check;
-    if (
-      check.outcome !== "answer" ||
-      check.text !== record.reply.answer ||
-      !sameIds(check.cited_item_ids, record.cited_item_ids)
-    )
-      return refuse(
-        `the evidence of the held answer ${item.id} no longer stands as it did when it was held (a cited item of ${actor.id}'s changed, was retired or withheld, or its grant to ${record.asker} ended): ${check.reason}; nothing is delivered: edit it, which checks it against the evidence as it stands, or decline it (card TW18)`,
-      );
-    const reply: TwinReplyInput = {
-      answer: record.reply.answer,
-      gaps: record.reply.gaps,
-      conflicts: record.reply.conflicts,
-    };
-    // An agent's release is no review by the person: its label and stamp say
-    // an agent released it under delegated authority (the fix pass, item 1).
-    const review = delegated ? { ref: eventId, by: "agent" as const } : { ref: eventId };
-    const shown = agreed(check, render(evidence, check, reply, record.model ?? "unknown", review));
-    delivered = shown;
-    subject = { version: item.version, asker: record.asker };
-    const released: TwinAnswerRecord = {
-      ...record,
-      text: shown.text,
-      stamp: shown.stamp as TwinAnswerRecord["stamp"],
-    };
-    const writer: Actor = {
-      ...actor,
-      source: leastTrusted([item.provenance.kind, delegated ? "model" : "user"]),
-    };
-    return {
-      actor: writer,
-      item: {
-        ...item,
-        version: item.version + 1,
-        status: "retired",
-        content: { twin_answer: released },
-        provenance: { ...item.provenance, hash: hashOf(shown.text) },
-        store_ref: null,
-      } as MemoryItem,
-      recordAs: (judged, note) => [
-        judged,
-        `${note}; ${HELD_RELEASE_WORDS}: ${actor.id} released the held answer ${item.id} at version ${item.version} to ${record.asker}; a copy of its text, labelled ${delegated ? `as released by ${actor.id}'s agent and not reviewed by ${actor.id}` : "as reviewed"}, is delivered to ${record.asker} alone, never the item and never a grant; the version is retired, so it is never read, promoted or granted${delegated ? delegatedWords(actor.id) : ""}`,
-      ],
-      eventId,
-      holdAct: true,
-    };
-  });
+      delivered = shown;
+      subject = { version: item.version, asker: record.asker };
+      const released: TwinAnswerRecord = {
+        ...record,
+        text: shown.text,
+        stamp: shown.stamp as TwinAnswerRecord["stamp"],
+      };
+      const writer: Actor = {
+        ...actor,
+        source: leastTrusted([item.provenance.kind, delegated ? "model" : "user"]),
+      };
+      return {
+        actor: writer,
+        item: {
+          ...item,
+          version: item.version + 1,
+          status: "retired",
+          content: { twin_answer: released },
+          provenance: { ...item.provenance, hash: hashOf(shown.text) },
+          store_ref: null,
+        } as MemoryItem,
+        recordAs: (judged, note) => [
+          judged,
+          `${note}; ${HELD_RELEASE_WORDS}: ${actor.id} released the held answer ${item.id} at version ${item.version} to ${record.asker}; a copy of its text, labelled ${delegated ? `as released by ${actor.id}'s agent and not reviewed by ${actor.id}` : "as reviewed"}, is delivered to ${record.asker} alone, never the item and never a grant; the version is retired, so it is never read, promoted or granted${clauseOf(actor, options)}`,
+        ],
+        eventId,
+        holdAct: true,
+      };
+    }),
+  );
   const event = written.event;
   if (event.decision !== "allow" || written.item === null || subject === null)
     return {
@@ -779,17 +864,8 @@ export async function releaseHeldAnswer(
       message: `not released (${event.policy_id}): ${event.reason}`,
     };
   const { version, asker } = subject as { version: number; asker: string };
-  const notice = delegated
-    ? (
-        await noticeOf(
-          deps,
-          actor.id,
-          `released the held answer ${itemId} at version ${version} to ${asker}`,
-          event.id,
-          at,
-        )
-      ).id
-    : null;
+  // A notice on card TW62's list, named by its first event.
+  const notice = delegated ? event.id : null;
   return {
     outcome: "released",
     event,
@@ -827,6 +903,7 @@ export async function editHeldAnswer(
 ): Promise<HoldActResult> {
   checkCall(actor, at, "editHeldAnswer");
   checkItemId("editHeldAnswer", itemId, options);
+  checkDelegation("editHeldAnswer", options);
   const reply = TwinReplyShape.safeParse(edit?.reply);
   if (!reply.success)
     throw new InvalidCallError(
@@ -841,48 +918,59 @@ export async function editHeldAnswer(
   let shown: RenderedTwinAnswer | null = null;
   let checked: CitationCheck | null = null;
   let subject: { version: number; asker: string } | null = null;
-  const written = await plannedWrite(deps, actor, at, (): PlannedWrite | PlannedRefusal => {
-    const d = decideHeld(deps, actor, itemId, at, options);
-    if (d.kind === "refused") return d.refusal;
-    const { item, record, evidence } = d;
-    const check = checkReply(evidence, reply.data);
-    checked = check;
-    if (check.outcome !== "answer")
-      return {
-        item_id: item.id,
-        scope_to: item.scope,
-        reason: `the edited prose of the held answer ${item.id} is the one refusal under the citation check: ${check.reason}; nothing changes: cite the evidence, or decline it (card TW18)`,
-        policy_id: HOLD_UNCITED_ID,
+  const written = await inReasonContext(() =>
+    plannedWrite(deps, actor, at, (): PlannedWrite | PlannedRefusal => {
+      const d = decideHeld(deps, actor, itemId, at, options);
+      if (d.kind === "refused") return d.refusal;
+      const { item, record, evidence } = d;
+      const check = checkReply(evidence, reply.data);
+      checked = check;
+      if (check.outcome !== "answer")
+        return {
+          item_id: item.id,
+          scope_to: item.scope,
+          reason: `the edited prose of the held answer ${item.id} is the one refusal under the citation check: ${check.reason}; nothing changes: cite the evidence, or decline it (card TW18)`,
+          policy_id: HOLD_UNCITED_ID,
+        };
+      // Card TW62: an agent edits for its person on the plan it was confirmed on, asked last.
+      if (delegated) {
+        const planned = planRefusal(
+          actor.id,
+          options.plan,
+          plans.holdEdit(item, record.asker, reply.data.answer),
+        );
+        if (planned !== null) return { item_id: item.id, scope_to: item.scope, ...planned };
+      }
+      const model = edit.model?.trim() ?? record.model ?? "unknown";
+      const answer = agreed(check, render(evidence, check, reply.data, model));
+      shown = answer;
+      subject = { version: item.version, asker: record.asker };
+      const next: TwinAnswerRecord = {
+        ...record,
+        cited_item_ids: [...answer.stamp.cited_item_ids],
+        model,
+        text: answer.text,
+        stamp: answer.stamp as TwinAnswerRecord["stamp"],
+        reply: heldReplyOf(check),
       };
-    const model = edit.model?.trim() ?? record.model ?? "unknown";
-    const answer = agreed(check, render(evidence, check, reply.data, model));
-    shown = answer;
-    subject = { version: item.version, asker: record.asker };
-    const next: TwinAnswerRecord = {
-      ...record,
-      cited_item_ids: [...answer.stamp.cited_item_ids],
-      model,
-      text: answer.text,
-      stamp: answer.stamp as TwinAnswerRecord["stamp"],
-      reply: heldReplyOf(check),
-    };
-    return {
-      actor: { ...actor, source: delegated ? "model" : "user" },
-      item: {
-        ...item,
-        version: item.version + 1,
-        status: "candidate",
-        content: { twin_answer: next },
-        provenance: { ...item.provenance, hash: hashOf(answer.text) },
-        store_ref: null,
-      } as MemoryItem,
-      recordAs: (judged, note) => [
-        judged,
-        `${note}; ${HELD_EDIT_WORDS}: ${actor.id} edited the held answer ${item.id} to ${record.asker} from version ${item.version} to ${item.version + 1}, its prose checked again against the ask's evidence; it stays held for ${actor.id}'s release, edit or decline${delegated ? delegatedWords(actor.id) : ""}`,
-      ],
-      holdAct: true,
-    };
-  });
+      return {
+        actor: { ...actor, source: delegated ? "model" : "user" },
+        item: {
+          ...item,
+          version: item.version + 1,
+          status: "candidate",
+          content: { twin_answer: next },
+          provenance: { ...item.provenance, hash: hashOf(answer.text) },
+          store_ref: null,
+        } as MemoryItem,
+        recordAs: (judged, note) => [
+          judged,
+          `${note}; ${HELD_EDIT_WORDS}: ${actor.id} edited the held answer ${item.id} to ${record.asker} from version ${item.version} to ${item.version + 1}, its prose checked again against the ask's evidence; it stays held for ${actor.id}'s release, edit or decline${clauseOf(actor, options)}`,
+        ],
+        holdAct: true,
+      };
+    }),
+  );
   const event = written.event;
   if (event.decision !== "allow" || written.item === null || subject === null)
     return {
@@ -895,17 +983,7 @@ export async function editHeldAnswer(
       message: `not edited (${event.policy_id}): ${event.reason}`,
     };
   const { version, asker } = subject as { version: number; asker: string };
-  const notice = delegated
-    ? (
-        await noticeOf(
-          deps,
-          actor.id,
-          `edited the held answer ${itemId} to ${asker} from version ${version} to ${version + 1}`,
-          event.id,
-          at,
-        )
-      ).id
-    : null;
+  const notice = delegated ? event.id : null;
   return {
     outcome: "edited",
     event,

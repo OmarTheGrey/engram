@@ -69,6 +69,7 @@ import { addSeconds } from "../time.ts";
 import { askOpening } from "./ask-mark.ts";
 import { ERASING_ID, erasingReason, erasureOpen } from "./commit.ts";
 import { declaredRowById } from "./consent.ts";
+import { holdPlanOf } from "./hold.ts";
 import { noticeById } from "./notices.ts";
 import { inWriteQueue } from "./queue.ts";
 import { unlessHeld } from "./withheld.ts";
@@ -96,6 +97,11 @@ export interface PlanRequest {
   level?: string;
   /** A withhold's or a pause's end as requested. */
   until?: string;
+  /** hold-edit: the new prose as it will be submitted (card TW18). */
+  answer?: string;
+  /** hold-mark: the asker a mark names, or every answer (card TW18); `facet` names a facet. */
+  asker?: string;
+  all?: boolean;
 }
 
 /** The plan of a person act as the plane words it now, or none, with why. */
@@ -245,6 +251,15 @@ export function planPersonAct(
     case "import":
     case "key":
       return none("the surface words an import's and a key's plan: the plane sees neither");
+    case "hold-mark":
+    case "hold-unmark":
+    case "hold-release":
+    case "hold-edit":
+    case "hold-decline": {
+      // Card TW18: the hold's own words for its subject as it stands.
+      const planned = holdPlanOf(deps, actor, { ...request, act: request.act }, at);
+      return planned === null ? unknown() : planned;
+    }
   }
   return unknown();
 }

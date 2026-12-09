@@ -137,7 +137,6 @@ import {
   HOLD_SOURCE_ID,
   heldAnswerIn,
   heldDeclinedReason,
-  holdNotice,
   holdOpening,
   holdSourceReason,
   recordOf,
@@ -806,7 +805,7 @@ export function refuse(
       if (opening !== undefined && actor.source !== "user")
         return denied(ASK_SOURCE_ID, askSourceReason(actor.id, actor.source));
       // Card TW18: declining a held answer is the owner's governance act, as
-      // user; an agent under delegated authority may make it, with a notice.
+      // user: the owner, or an agent under their delegated authority on a plan.
       if (holding !== undefined && actor.source !== "user")
         return denied(HOLD_SOURCE_ID, holdSourceReason(actor.id, actor.source));
       // The pin first (finding F8): a rewrite since the review is stale, whatever is pending now.
@@ -850,29 +849,29 @@ export function refuse(
       }
       if (holding !== undefined) {
         const asker = r.hold?.asker ?? recordOf(holding.item as MemoryItem)?.asker ?? "its asker";
-        const declined = appendEvent(db, {
-          ...base,
-          id: newId(),
-          op: "retire",
-          item_id: item.id,
-          scope_from: item.scope,
-          scope_to: r.target,
-          decision: "allow",
-          reason: heldDeclinedReason(actor.id, item.id, asker, reason.trim()),
-          policy_id: APPROVAL_REFUSED_ID,
-        });
-        if (options.delegated !== true) return one(declined);
-        const notice = appendEvent(
-          db,
-          holdNotice(
-            actor.id,
-            `declined the held answer ${item.id} at version ${item.version} to ${asker}`,
-            declined.id,
-            at,
-            newId(),
-          ),
+        // Card TW62's person act: an agent declines on the plan it was confirmed on, asked last.
+        const delegatedHold = options.delegated === true;
+        if (delegatedHold) {
+          const planned = planRefusal(actor.id, options.plan, plans.holdDecline(held, asker));
+          if (planned !== null) return denied(planned.policy_id, planned.reason, r.target);
+        }
+        return one(
+          appendEvent(db, {
+            ...base,
+            id: newId(),
+            op: "retire",
+            item_id: item.id,
+            scope_from: item.scope,
+            scope_to: r.target,
+            decision: "allow",
+            reason: `${heldDeclinedReason(actor.id, item.id, asker, reason.trim())}${
+              delegatedHold && options.plan !== undefined
+                ? clause(actor.id, options.plan, options.asked)
+                : ""
+            }`,
+            policy_id: APPROVAL_REFUSED_ID,
+          }),
         );
-        return { decision: "allow", item: null, event: declined, events: [declined, notice] };
       }
       if (opening !== undefined)
         return one(

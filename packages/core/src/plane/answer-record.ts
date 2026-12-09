@@ -201,8 +201,6 @@ export const HOLD_WRITE_ID = "engram/hold/write";
 export const HOLD_UNCITED_ID = "engram/hold/uncited";
 /** A release whose evidence no longer stands as it did when held: nothing is delivered. */
 export const HOLD_EVIDENCE_ID = "engram/hold/evidence";
-/** The notice an agent's act under the person's delegated authority leaves the person (card TW18). */
-export const HOLD_NOTICE_ID = "engram/hold/delegated";
 
 /** Every rule id card TW18 decides under, for the dogfood report's list. */
 export const HOLD_RULE_IDS: readonly string[] = [
@@ -214,7 +212,6 @@ export const HOLD_RULE_IDS: readonly string[] = [
   HOLD_WRITE_ID,
   HOLD_UNCITED_ID,
   HOLD_EVIDENCE_ID,
-  HOLD_NOTICE_ID,
 ];
 
 /** Why a hold act made with another source than user is refused. */
@@ -227,44 +224,3 @@ export const HELD_DECLINED_TAIL =
 /** The words a decline of a held answer is recorded with; its asker is never shown the reason. */
 export const heldDeclinedReason = (actor: string, itemId: string, asker: string, reply: string) =>
   `${actor} declined the held answer ${itemId} to ${asker}: ${reply}${HELD_DECLINED_TAIL}`;
-
-/**
- * The notice an agent's act under the person's delegated authority leaves
- * the person (the lead's rule of 2026-12-09): one allowed gate event by the
- * person naming no item and no scope, so only the person's own principal
- * sees it, saying what was done and by which event. Card TW62's notice list
- * is where it is read until it is marked seen (the seam this card leaves).
- */
-export function holdNotice(
-  person: string,
-  did: string,
-  eventId: string,
-  at: string,
-  id: string,
-): {
-  id: string;
-  ts: string;
-  actor: string;
-  schema_version: 1;
-  op: "gate";
-  item_id: null;
-  scope_from: null;
-  scope_to: null;
-  decision: "allow";
-  reason: string;
-  policy_id: string;
-} {
-  return {
-    id,
-    ts: at,
-    actor: person,
-    schema_version: 1,
-    op: "gate",
-    item_id: null,
-    scope_from: null,
-    scope_to: null,
-    decision: "allow",
-    reason: `a notice to ${person}: your agent, under your delegated authority, ${did} (event ${eventId}); the act is attested as delegated, and this notice stands until you mark it seen (card TW18)`,
-    policy_id: HOLD_NOTICE_ID,
-  };
-}

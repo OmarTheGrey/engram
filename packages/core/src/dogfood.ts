@@ -339,7 +339,6 @@ export const ENGRAM_RULES: readonly string[] = [
   // Card TW62's review: a key no key file holds as described.
   "engram/key/unknown",
   // Card TW18: the review-first marks and the owner's hold of a twin's answer.
-  "engram/hold/delegated",
   "engram/hold/evidence",
   "engram/hold/mark",
   "engram/hold/promote",
