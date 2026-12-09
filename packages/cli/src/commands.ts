@@ -2985,7 +2985,7 @@ export const TWIN_CONFIRM = plane({
 });
 
 // ---------------------------------------------------------------------------
-// Card TW19 (ADR XXXX): `engram twin voice`, the person's own voice profile.
+// Card TW19 (ADR 0070): `engram twin voice`, the person's own voice profile.
 
 const VOICE_ACTS = ["show", "write", "lock", "unlock", "seen", "prompt", "label"] as const;
 type VoiceAct = (typeof VOICE_ACTS)[number];
@@ -3038,7 +3038,7 @@ const lockWords = (l: VoiceShown["lock"]) =>
   `${voiceLockText(l)}${l.notice ? " (engram twin voice seen)" : ""}`;
 
 /**
- * `engram twin voice [act]` (card TW19, ADR XXXX): the person's voice
+ * `engram twin voice [act]` (card TW19, ADR 0070): the person's voice
  * profile through the generated client, as a user-sourced actor (in process
  * the CLI is the machine's user, ADR 0049's limit; over --server the
  * credential decides). show is POST /twin/voice; write is

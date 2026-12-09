@@ -1047,7 +1047,7 @@ export const TwinConfirmResponse = Confirmed.extend({
     "What a confirmation did (card TW8), with every event as the confirmer is shown it, and the policy.",
 });
 
-// The voice profile (card TW19, ADR XXXX): one voice item per person, a
+// The voice profile (card TW19, ADR 0070): one voice item per person, a
 // profile fact {facet: tone, key: voice}, checked in core; its lock in the
 // side table `voice_locks`; drafting in the person's voice, labelled.
 export { VoiceInput, VoiceSample };

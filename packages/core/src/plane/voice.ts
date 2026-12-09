@@ -1,4 +1,4 @@
-// The voice profile on the plane (card TW19, ADR XXXX): the voice path's
+// The voice profile on the plane (card TW19, ADR 0070): the voice path's
 // write, the person's own read of their voice, and the lock. The record, its
 // check and the drafting prompt are twin/voice.ts's, pure; the keyed write
 // (twin/slots.ts writeFact) runs the voice's check on every write of the
@@ -18,7 +18,7 @@
 // The read (readVoice). Only the person's own: one narrowed Plane.read of
 // their person scope by the person, never a parameter naming another
 // person. So an employer, a manager or a colleague is never answered a
-// voice through this route (ADR 0063 decision 13; ADR XXXX decision 4): a
+// voice through this route (ADR 0063 decision 13; ADR 0070 decision 4): a
 // grant the person makes of their confirmed voice shares its text through
 // the ordinary read, and no route drafts as a person for anyone but them.
 //

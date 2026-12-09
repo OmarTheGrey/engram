@@ -1,5 +1,5 @@
 // Card TW19's acceptance test: the voice profile, and drafting in the
-// person's voice (ADR XXXX; ADR 0063 decisions 2, 3, 9 and 13). One voice
+// person's voice (ADR 0070; ADR 0063 decisions 2, 3, 9 and 13). One voice
 // item per person, a profile fact {facet: tone, key: voice} whose value is
 // the profile's lines, validated in core by validateVoice: an exemplar must
 // be a span of the sample it cites, and a habit names no action, link,

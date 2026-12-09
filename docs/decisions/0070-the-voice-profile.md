@@ -1,4 +1,4 @@
-# ADR XXXX: The voice profile: one checked fact per person, a learned one a guess, its lock in a side table, never read for anyone but its person
+# ADR 0070: The voice profile: one checked fact per person, a learned one a guess, its lock in a side table, never read for anyone but its person
 
 Status: accepted, 2026-12-09, by the orchestrating session under the lead's instruction of 2026-12-03 and the lead's words of 2026-12-05; the lead may overturn it.
 Deciders: drafted by card TW19 of the Twin plan (`docs/tasks/TW19.md`), decided by the orchestrating session under the lead's delegation.

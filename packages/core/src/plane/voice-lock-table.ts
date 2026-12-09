@@ -1,4 +1,4 @@
-// The side table of card TW19's voice locks (migration 12, ADR XXXX): one
+// The side table of card TW19's voice locks (migration 12, ADR 0070): one
 // row per person whose voice was ever locked or unlocked, holding whether it
 // is locked now, whether the last change was an agent's under the person's
 // delegated authority, and whether the person has seen that change. A leaf

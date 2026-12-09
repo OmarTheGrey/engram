@@ -7,12 +7,12 @@ chapter: design
 pillar: twin
 hypothesis: none
 evidence:
-  - docs/decisions/XXXX-the-voice-profile.md
+  - docs/decisions/0070-the-voice-profile.md
   - packages/core/src/twin/voice.ts
 supersedes: none
 ---
 
-**What.** A voice is a profile fact `{facet: tone, key: voice}` whose value is the profile's lines (`habit: ...`, `exemplar: ...`, `style: ...`), in a fixed order, in its owner's person scope (ADR XXXX, decision 1).
+**What.** A voice is a profile fact `{facet: tone, key: voice}` whose value is the profile's lines (`habit: ...`, `exemplar: ...`, `style: ...`), in a fixed order, in its owner's person scope (ADR 0070, decision 1).
 
 **Why.** Card TW6's record check admits exactly `{facet, key, value}`; any other shape would be listed apart as unfaceted, outside card TW7's slot, card TW12's facet grant, card TW11's withhold and card TW8's confirmation. Lines keep each field readable on the profile screen.
 

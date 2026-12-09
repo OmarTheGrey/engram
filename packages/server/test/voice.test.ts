@@ -1,4 +1,4 @@
-// Card TW19 over HTTP (ADR XXXX): POST /twin/voice, /twin/voice/write,
+// Card TW19 over HTTP (ADR 0070): POST /twin/voice, /twin/voice/write,
 // /twin/voice/lock, /twin/voice/seen, /twin/voice/prompt and
 // /twin/voice/label, with credentials. Dana's own key writes her voice; a
 // delegate key's write is the model's (the route acts as content), a

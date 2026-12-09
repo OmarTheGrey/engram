@@ -1606,7 +1606,7 @@ export const ROUTES: readonly Route[] = [
         ...(body.id === undefined ? {} : { id: body.id }),
       }),
   }),
-  // Card TW19 (ADR XXXX): the voice profile. Its read, write, prompt and
+  // Card TW19 (ADR 0070): the voice profile. Its read, write, prompt and
   // label are content acts (a delegate key's call is the model's, so its
   // write is a learner's proposal); the lock and its seen mark are
   // governance acts over the person's own voice, made by the person or by

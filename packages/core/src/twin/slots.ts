@@ -598,7 +598,7 @@ export interface VoiceWriteContext {
 }
 
 /**
- * The voice slot's own rules (card TW19, ADR XXXX decision 3), decided in the
+ * The voice slot's own rules (card TW19, ADR 0070 decision 3), decided in the
  * new fact's queue slot: the value passes the voice's stored check
  * (parseVoiceLines), the slot is the person's own person scope, a learner's
  * exemplars came through the voice path, and a learner's proposal is

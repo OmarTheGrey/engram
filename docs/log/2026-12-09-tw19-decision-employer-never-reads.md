@@ -7,7 +7,7 @@ chapter: design
 pillar: twin
 hypothesis: none
 evidence:
-  - docs/decisions/XXXX-the-voice-profile.md
+  - docs/decisions/0070-the-voice-profile.md
   - docs/decisions/0063-the-employee-twin.md
   - packages/server/test/voice.test.ts
 supersedes: none

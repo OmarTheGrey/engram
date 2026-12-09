@@ -13,12 +13,12 @@ evidence:
   - packages/core/test/unit/twin/voice.test.ts
   - packages/mcp/test/voice.test.ts
   - packages/server/test/voice.test.ts
-  - docs/decisions/XXXX-the-voice-profile.md
+  - docs/decisions/0070-the-voice-profile.md
   - "make test-one T=packages/core/test/unit/twin/voice.test.ts"
 supersedes: none
 ---
 
-**What.** Card TW19 built: the voice as a checked profile fact, OpenExecutive's validation and Doppelganger's stylometry ported, the lock (side table, migration 12), six routes, `engram twin voice`, seven MCP tools and two prompts, pi tools, templates and `/engram-voice`, the TUI's Voice button, the inspector's panel, ADR XXXX.
+**What.** Card TW19 built: the voice as a checked profile fact, OpenExecutive's validation and Doppelganger's stylometry ported, the lock (side table, migration 12), six routes, `engram twin voice`, seven MCP tools and two prompts, pi tools, templates and `/engram-voice`, the TUI's Voice button, the inspector's panel, ADR 0070.
 
 **Why.** ADR 0063 decisions 2, 3, 9 and 13; the lead's words of 2026-12-09.
 

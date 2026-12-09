@@ -75,7 +75,7 @@ Every ADR, 0001 to 0033, is accepted by the lead, and the lead is its decider. A
 | 0067 | The person confirms: a guess becomes the person's statement only by the person's own act, the link read from the log | accepted under the lead's instruction of 2026-12-03 and the lead's words of 2026-12-05 (card TW8); amends ADR 0063 decision 5's wording on where the link is kept |
 | 0068 | Asking a twin: one read as the asker, narrowed to the person's admitted items, answered with evidence or one refusal, and refused to an unverified asker | accepted under the lead's instruction of 2026-12-03 and the lead's words of 2026-12-05 (card TW13); amends ADR 0047 (a read narrowed to what the filter admits) |
 | 0069 | Withhold and pause: what a person keeps back is out of every other reader's reach, in a side table, judged after the read filter admits | accepted under the lead's instruction of 2026-12-03 and the lead's words of 2026-12-05 (card TW11); amends ADR 0065, decision 8 (a seventh act) |
-| XXXX | The voice profile: one checked fact per person, a learned one a guess, its lock in a side table, never read for anyone but its person | accepted under the lead's instruction of 2026-12-03 and the lead's words of 2026-12-05 (card TW19); amends ADR 0060 (the twin toolset's budget) and reads ADR 0063, decision 13, for a voice |
+| 0070 | The voice profile: one checked fact per person, a learned one a guess, its lock in a side table, never read for anyone but its person | accepted under the lead's instruction of 2026-12-03 and the lead's words of 2026-12-05 (card TW19); amends ADR 0060 (the twin toolset's budget) and reads ADR 0063, decision 13, for a voice |
 
 ---
 

@@ -117,7 +117,7 @@ const LOOPS: readonly Loop[] = [
     },
   },
   {
-    // Card TW19 (ADR XXXX): the learner, core's own instructions (the same
+    // Card TW19 (ADR 0070): the learner, core's own instructions (the same
     // text as the pi package's prompts/twin-voice.md), and the tool to submit
     // what the session's model composed. The plane calls no model.
     needs: ["twin_voice_learn"],

@@ -1,4 +1,4 @@
-// The stylometry of the voice profile (card TW19, ADR XXXX; ADR 0065): the
+// The stylometry of the voice profile (card TW19, ADR 0070; ADR 0065): the
 // code check of style, deterministic, with no model. A text's features are
 // counted, a set of texts is their mean (a style profile), and two profiles
 // are compared by style_match, 0 to 100, 100 for identical habits. A draft
@@ -143,7 +143,7 @@ export function styleGaps(generated: StyleProfile, reference: StyleProfile, top 
  * style_match: five to forty samples understate how much a person's own
  * mail varies (a reply shorter than any sample is still theirs), so the
  * bound marks a draft only when it is clearly unlike every sample, not when
- * it is merely a little shorter. This card's choice (ADR XXXX).
+ * it is merely a little shorter. This card's choice (ADR 0070).
  */
 export const STYLE_TOLERANCE = 10;
 

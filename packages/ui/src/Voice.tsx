@@ -1,4 +1,4 @@
-// The voice panel (card TW19, ADR XXXX): on the viewer's own person lane,
+// The voice panel (card TW19, ADR 0070): on the viewer's own person lane,
 // the viewer's voice profile, how they write work mail. Opening it asks POST
 // /twin/voice as the viewer (one read of the viewer's own scope); it shows
 // the voice a draft uses (the viewer's own, or a guess their agent learned),

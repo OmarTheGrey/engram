@@ -1,4 +1,4 @@
-// The person's own voice acts in pi (card TW19, ADR XXXX): `/engram-voice`,
+// The person's own voice acts in pi (card TW19, ADR 0070): `/engram-voice`,
 // a command the person runs, never the model (pi's RegisteredCommand: a
 // command is run only by the person typing it). It shows their voice and
 // its lock, locks and unlocks it, marks seen an agent's lock change, and

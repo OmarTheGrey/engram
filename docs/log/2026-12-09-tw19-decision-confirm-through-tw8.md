@@ -9,7 +9,7 @@ hypothesis: none
 evidence:
   - packages/mcp/src/agent/tools.ts
   - packages/mcp/test/voice.test.ts
-  - docs/decisions/XXXX-the-voice-profile.md
+  - docs/decisions/0070-the-voice-profile.md
 supersedes: none
 ---
 

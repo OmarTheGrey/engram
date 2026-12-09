@@ -1,4 +1,4 @@
-// The voice tools of the Engram pi extension (card TW19, ADR XXXX), behind
+// The voice tools of the Engram pi extension (card TW19, ADR 0070), behind
 // the option `voice`, absent by default, so the extension's default tool list
 // (and every registered condition's session) is unchanged. Three tools:
 //

@@ -180,7 +180,7 @@ export interface EngramExtensionOptions {
    */
   keyProvider?: KeyProvider;
   /**
-   * Card TW19 (ADR XXXX): register the voice tools (twin_voice_learn,
+   * Card TW19 (ADR 0070): register the voice tools (twin_voice_learn,
    * twin_voice_draft, twin_voice_label; ./voice.ts). Absent by default, so
    * the extension's tool list, and every registered condition's session, is
    * unchanged.

@@ -770,7 +770,7 @@ export interface Plane {
    */
   withholds(actor: Actor, at: string): Promise<WithholdList>;
   /**
-   * The actor's own voice lock (card TW19, ADR XXXX): whether it is locked,
+   * The actor's own voice lock (card TW19, ADR 0070): whether it is locked,
    * who made the last change (the person, or an agent under their delegated
    * authority) and whether that agent's change is still a notice. A neutral
    * state for anyone not in its own person context. Appends no event.

@@ -1,4 +1,4 @@
-// Card TW19 on the MCP agent profile (ADR XXXX): the voice tools, in the
+// Card TW19 on the MCP agent profile (ADR 0070): the voice tools, in the
 // twin toolset. The agent learns its person's voice from samples they gave
 // it (a guess, held as a candidate), reads it, drafts from the prompt the
 // plane builds and labels the draft (card TW15's label, with the

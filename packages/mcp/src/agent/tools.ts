@@ -2880,7 +2880,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       return gateResult(answer.data as { event: MemoryEvent } & Record<string, unknown>);
     },
   }),
-  // Card TW19 (ADR XXXX): the voice profile, in the twin toolset. Reading,
+  // Card TW19 (ADR 0070): the voice profile, in the twin toolset. Reading,
   // learning, drafting and labelling are content acts; the lock and its seen
   // mark are governance acts over the person's own voice, completable by the
   // agent under delegated authority (the lead's word of 2026-12-09): a

@@ -1,4 +1,4 @@
-// The voice profile (card TW19, ADR XXXX; ADR 0063 decisions 2, 3, 9 and
+// The voice profile (card TW19, ADR 0070; ADR 0063 decisions 2, 3, 9 and
 // 13): how a person writes their own work mail and messages, as one item of
 // their person scope, so that a draft written on their behalf reads like
 // them without a model trained on them. Pure: the record, its limits, its
@@ -7,7 +7,7 @@
 // plane/voice.ts's; the keyed write (./slots.ts) runs this module's check on
 // every write of a voice, whoever makes it and through whichever route.
 //
-// The convention (ADR XXXX, decision 1). A voice is a profile fact (card
+// The convention (ADR 0070, decision 1). A voice is a profile fact (card
 // TW6) {facet: tone, key: voice, value: [lines]} in the person's own person
 // scope, owned by the person: one slot (card TW7), so a person has one voice
 // open at a time. Each line is `<field>: <text>`, in a fixed order:
@@ -783,7 +783,7 @@ export function isVoiceItem(item: Pick<MemoryItem, "class" | "content">): boolea
 }
 
 /**
- * The drafting path's check of a stored item (ADR XXXX, decision 3): a
+ * The drafting path's check of a stored item (ADR 0070, decision 3): a
  * semantic tone fact under the voice key, in its owner's own person scope,
  * whose lines pass parseVoiceLines. A voice-shaped item written past the
  * voice path is checked here before it is used.
@@ -869,7 +869,7 @@ export const DRAFT_INTENT_MAX = 2_000;
 export const DRAFT_BODY_MAX = 6_000;
 
 /**
- * The drafting prompt for a person's voice (ADR XXXX, decision 3): the voice
+ * The drafting prompt for a person's voice (ADR 0070, decision 3): the voice
  * checked again first (checkVoiceItem), so a voice-shaped item written past
  * the voice path is refused here with InvalidCallError naming its problems;
  * the voice's owner must be the person drafted for. The thread, the intent

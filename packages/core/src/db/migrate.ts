@@ -453,7 +453,7 @@ export const MIGRATIONS: readonly Migration[] = [
     up: "ALTER TABLE event_attestations ADD COLUMN act TEXT;",
   },
   {
-    // Card TW19 (ADR XXXX): whether a person's voice profile is locked, so a
+    // Card TW19 (ADR 0070): whether a person's voice profile is locked, so a
     // learner's proposal is refused. One row per person whose voice was ever
     // locked or unlocked: the state, whether the last change was an agent's
     // under the person's delegated authority, and whether the person has
