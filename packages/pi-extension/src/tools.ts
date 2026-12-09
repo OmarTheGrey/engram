@@ -33,6 +33,44 @@ export const MEMORY_SIMULATE = {
   }),
 } as const;
 
+// Card TW17: the twin responder's two tools, registered only when the
+// extension's twinAnswer option asks for them (absent by default), so no
+// registered C5 session's tool list changes. They are not memory_* tools:
+// the runner's conditions never present them.
+export const TWIN_ANSWER_EVIDENCE = {
+  name: "twin_answer_evidence",
+  label: "Twin answer evidence",
+  description:
+    "The evidence of a colleague's ask of this person's twin, by the ask's read id, with the answer contract: the items the colleague was shown, each with its item id and trust label. Compose from these alone.",
+  parameters: Type.Object({
+    read_id: Type.String({ description: "the ask's read id" }),
+    question: Type.String({
+      minLength: 1,
+      maxLength: 2000,
+      description: "the colleague's question as they sent it; never recorded",
+    }),
+  }),
+} as const;
+
+export const TWIN_ANSWER = {
+  name: "twin_answer",
+  label: "Twin answer",
+  description:
+    "Submit the twin's answer to a colleague's ask: prose citing evidence item ids inline as [<item_id>]. Engram checks every citation, turns an answer citing nothing into the twin's one refusal, labels and stamps it, records it in the person's own scope, and returns the text to give.",
+  parameters: Type.Object({
+    read_id: Type.String({ description: "the ask's read id" }),
+    answer: Type.String({ maxLength: 8000, description: "the answer, its citations inline" }),
+    citations: Type.Optional(Type.Array(Type.String())),
+    gaps: Type.Optional(Type.Array(Type.String())),
+    conflicts: Type.Optional(
+      Type.Array(Type.Object({ item_ids: Type.Array(Type.String()), note: Type.String() })),
+    ),
+    check: Type.Optional(
+      Type.Boolean({ description: "decide and render only; nothing is recorded or given" }),
+    ),
+  }),
+} as const;
+
 /** What a memory tool says when the Plane method behind it has not landed. */
 export const notImplementedText = (tool: string, card: string) =>
   `${tool}: not implemented yet (card ${card})`;

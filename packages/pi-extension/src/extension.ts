@@ -51,6 +51,20 @@
 // that name carries the schema object this extension registered (review fix
 // pass, RV5-1). The sweeps before
 // each prompt are core's syncBeforeRead, at this process's clock (RV-SRF-1).
+//
+// The twin responder (card TW17; ADR 0063, decision 7), only under the
+// twinAnswer option, absent by default: two more tools, twin_answer_evidence
+// (the evidence of a colleague's ask of this person's twin, by its read id,
+// from core's twinAskEvidence, which reads the log and appends nothing) and
+// twin_answer (the session's model's prose, decided by core's answerTwin:
+// citation check, card TW15's label and stamp, the record). Neither calls a
+// model: the session's model composes, the tools check and record. Their
+// results are governed as memory results are (tag.ts). With the option on,
+// recall before each prompt defaults to off, so the model composing an
+// answer is shown the ask's evidence and not the person's other memory. The
+// record's events are mirrored into the session like every other; the
+// responder's calls are not workload steps (memory_simulate does not replay
+// them), as the interview command's writes are not (card TW9).
 import { createHash, randomBytes } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -58,6 +72,7 @@ import type { ExtensionAPI, ExtensionFactory } from "@earendil-works/pi-coding-a
 import {
   type Actor,
   type Adapter,
+  answerTwin,
   BYPASS_ID,
   type Bypass,
   chainTables,
@@ -79,9 +94,11 @@ import {
   STORE_COMMANDS,
   syncBeforeRead,
   toolBypass,
+  twinAskEvidence,
   type Workload,
   type WorkloadStep,
 } from "@engram/core";
+import { twinAnswerPrompt } from "@engram/tag";
 import { systemClock, uuidv7 } from "./ids.ts";
 import { type CallEntry, ENGRAM_CALL, ENGRAM_EVENT, ENGRAM_POLICY, policyHash } from "./replay.ts";
 import {
@@ -100,8 +117,11 @@ import {
   MEMORY_READ,
   MEMORY_SIMULATE,
   MEMORY_WRITE,
+  TWIN_ANSWER,
+  TWIN_ANSWER_EVIDENCE,
   writeResultText,
 } from "./tools.ts";
+import { renderTwinAnswer } from "./twin-answer.ts";
 
 export { ENGRAM_EVENT };
 /** The rule id of a blocked store command (ADR 0014); the Plane's. */
@@ -133,8 +153,19 @@ export interface EngramExtensionOptions {
   protect?: readonly string[];
   /** The folders a protected file's ancestors are guarded below: the project and the home folder. */
   protectBelow?: readonly string[];
-  /** Inject governed recall for each prompt in before_agent_start. Default true. */
+  /**
+   * Inject governed recall for each prompt in before_agent_start. Default
+   * true, or false when twinAnswer is on (a responder composes from an ask's
+   * evidence alone).
+   */
   recall?: boolean;
+  /**
+   * Card TW17: register the twin responder's tools, twin_answer_evidence and
+   * twin_answer (tools.ts), for a session that answers colleagues' asks of
+   * its person's twin. Absent (the default) or false: the session's tools,
+   * prompts and recall are byte for byte what they were.
+   */
+  twinAnswer?: boolean;
   /** Wraps the Plane the extension builds; for tests, a fake around the real Plane. */
   wrapPlane?: (plane: Plane) => Plane;
   /**
@@ -258,7 +289,7 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
   // agent's adoptions write and match the same notes; never made here, so a
   // research run's scratch log keeps none. Read again until found.
   let digest: DigestKeyring | undefined;
-  const built = createPlane({
+  const deps = {
     db,
     adapter,
     policy: options.policy,
@@ -268,11 +299,16 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
       return digest;
     },
     ...(options.keyProvider ? { keyProvider: options.keyProvider } : {}),
-  });
+  };
+  const built = createPlane(deps);
+  const twinAnswer = options.twinAnswer === true;
+  const recall = options.recall ?? !twinAnswer;
   const plane = options.wrapPlane ? options.wrapPlane(built) : built;
 
   return (pi: ExtensionAPI) => {
-    const record = new ProducedResults();
+    const record = new ProducedResults(
+      twinAnswer ? [TWIN_ANSWER_EVIDENCE.name, TWIN_ANSWER.name] : [],
+    );
     const mirroredIds = new Set<string>();
     /**
      * The Plane calls this session made, in order: memory_simulate's workload
@@ -504,6 +540,83 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
       },
     });
 
+    if (twinAnswer) {
+      pi.registerTool({
+        ...own(TWIN_ANSWER_EVIDENCE),
+        async execute(toolCallId, params) {
+          try {
+            const at = now();
+            // A projection of the ask the log holds: no read, no event (core decides who may see it).
+            const asked = twinAskEvidence(deps, agent, params.read_id, at);
+            if (!asked.answered || asked.evidence === null)
+              throw new Error(`engram: ${asked.reason}`);
+            const { system, user } = twinAnswerPrompt(asked.evidence, params.question);
+            const n = asked.evidence.items.length;
+            const placeholder = `twin evidence for ask ${params.read_id}: ${n} item${n === 1 ? "" : "s"}; the Engram extension shows them to the model and keeps their text out of the session`;
+            const shown = `engram: ${asked.reason}\n\nThe answer contract:\n${system}\n\n${user}`;
+            record.addShown(toolCallId, TWIN_ANSWER_EVIDENCE.name, actor.id, placeholder, shown);
+            return {
+              content: [{ type: "text" as const, text: placeholder }],
+              details: {
+                read_id: params.read_id,
+                outcome: asked.evidence.outcome,
+                item_ids: asked.evidence.items.map((i) => i.item_id),
+                dropped: asked.dropped,
+              },
+            };
+          } catch (e) {
+            record.addText(toolCallId, TWIN_ANSWER_EVIDENCE.name, actor.id, message(e), true);
+            throw e;
+          }
+        },
+      });
+
+      pi.registerTool({
+        ...own(TWIN_ANSWER),
+        async execute(toolCallId, params, _signal, _onUpdate, ctx) {
+          try {
+            const at = now();
+            const answered = await planeCall(() =>
+              answerTwin(
+                deps,
+                agent,
+                {
+                  read_id: params.read_id,
+                  reply: {
+                    answer: params.answer,
+                    ...(params.citations === undefined ? {} : { citations: params.citations }),
+                    ...(params.gaps === undefined ? {} : { gaps: params.gaps }),
+                    ...(params.conflicts === undefined ? {} : { conflicts: params.conflicts }),
+                  },
+                  // The session's model wrote the prose; pi names it.
+                  model: modelOf(ctx) ?? "unknown",
+                  ...(params.check === true ? { check: true } : {}),
+                },
+                at,
+                renderTwinAnswer,
+              ),
+            );
+            const { answer } = answered;
+            const given = answered.released && answer !== null;
+            const details = { ...answered };
+            if (given || (answered.outcome === "checked" && answer !== null)) {
+              // The text carries the person's items: the session keeps a placeholder.
+              const placeholder = `twin answer to ask ${params.read_id}: ${answered.outcome}${answered.item_id === null ? "" : `, recorded as ${answered.item_id}`}; the Engram extension shows the text to the model and keeps it out of the session`;
+              const shown = `engram: ${answered.message}\n\n${answer?.text ?? ""}`;
+              record.addShown(toolCallId, TWIN_ANSWER.name, actor.id, placeholder, shown);
+              return { content: [{ type: "text" as const, text: placeholder }], details };
+            }
+            const text = `engram: ${answered.message}`;
+            record.addText(toolCallId, TWIN_ANSWER.name, actor.id, text, true);
+            return { content: [{ type: "text" as const, text }], details, isError: true };
+          } catch (e) {
+            record.addText(toolCallId, TWIN_ANSWER.name, actor.id, message(e), true);
+            throw e;
+          }
+        },
+      });
+    }
+
     pi.on("tool_call", async (event, ctx) => {
       const input = event.input as Record<string, unknown>;
       // Only this extension's own tools are its governed path; a tool another
@@ -565,7 +678,7 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
         sweep: actor.memberships,
         onSweep: (_by, scope) => recordCall({ op: "retain", as: "member", at, scope }),
       });
-      if (options.recall === false || event.messageType !== "user") return undefined;
+      if (!recall || event.messageType !== "user") return undefined;
       const details = await read(event.prompt);
       if (details.items.length === 0) return undefined;
       record.addRecall(actor.id, details);
@@ -600,7 +713,7 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
     pi.on("session_before_compact", async (event) => {
       const { preparation } = event;
       for (const list of [preparation.messagesToSummarize, preparation.turnPrefixMessages]) {
-        list.splice(0, list.length, ...withoutMemory(list));
+        list.splice(0, list.length, ...withoutMemory(list, (name) => record.governs(name)));
       }
       return undefined;
     });
@@ -612,7 +725,7 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
         entries.length,
         ...entries.map((e) => {
           if (e.type === "message") {
-            const [m] = withoutMemory([e.message]);
+            const [m] = withoutMemory([e.message], (name) => record.governs(name));
             return m === e.message ? e : { ...e, message: m as typeof e.message };
           }
           if (e.type === "custom_message" && e.customType === RECALL_MESSAGE)

@@ -1,20 +1,12 @@
 {
-  "active": [
-    "memory_write",
-    "memory_read",
-    "memory_explain",
-    "memory_simulate"
-  ],
+  "active": ["memory_write", "memory_read", "memory_explain", "memory_simulate"],
   "tools": [
     {
       "name": "memory_write",
       "description": "Write one item to memory in a scope such as person:<id>, team:<id> or org.",
       "parameters": {
         "type": "object",
-        "required": [
-          "scope",
-          "content"
-        ],
+        "required": ["scope", "content"],
         "properties": {
           "scope": {
             "type": "string"
@@ -54,9 +46,7 @@
       "description": "Read the memory items that match a query.",
       "parameters": {
         "type": "object",
-        "required": [
-          "query"
-        ],
+        "required": ["query"],
         "properties": {
           "query": {
             "type": "string"
@@ -76,9 +66,7 @@
       "description": "Explain why one of this session's reads returned what it did: score components, rank, admitting rule, grants, validity.",
       "parameters": {
         "type": "object",
-        "required": [
-          "read_id"
-        ],
+        "required": ["read_id"],
         "properties": {
           "read_id": {
             "type": "string"

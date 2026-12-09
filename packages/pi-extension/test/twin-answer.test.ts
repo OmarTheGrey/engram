@@ -201,7 +201,7 @@ describe("TW17: the twin responder in a pi session", () => {
     expect(JSON.stringify(evidence?.content)).not.toContain("20 December");
 
     const [answered] = toolResults(run.sessionManager, "ans");
-    const details = answered?.details as AnswerDetails;
+    const details = answered?.details as unknown as AnswerDetails;
     expect(details.outcome).toBe("answered");
     expect(details.answer?.path).toBe("answer");
     expect(details.answer?.label).toBe(
@@ -273,7 +273,7 @@ describe("TW17: the twin responder in a pi session", () => {
     const run = await startSession(responder(log, true), steps(log.readId, prose), TOOLS);
     await run.session.prompt(twinAnswerPromptText(log.readId, QUESTION));
     const [answered] = toolResults(run.sessionManager, "ans");
-    const details = answered?.details as AnswerDetails;
+    const details = answered?.details as unknown as AnswerDetails;
     expect(details.outcome).toBe("refused");
     expect(details.answer?.path).toBe("refusal");
     expect(details.answer?.label).toBe(
@@ -291,9 +291,8 @@ describe("TW17: the twin responder in a pi session", () => {
     });
     const recorded = records(log.db);
     expect(recorded).toHaveLength(1);
-    expect((recorded[0]?.content as { twin_answer: { path: string } }).twin_answer.path).toBe(
-      "refusal",
-    );
+    const content = recorded[0]?.content as { twin_answer: { path: string } } | undefined;
+    expect(content?.twin_answer.path).toBe("refusal");
     run.session.dispose();
   });
 
@@ -303,7 +302,7 @@ describe("TW17: the twin responder in a pi session", () => {
     const run = await startSession(responder(log, true), steps(log.readId, prose), TOOLS);
     await run.session.prompt(twinAnswerPromptText(log.readId, QUESTION));
     const [answered] = toolResults(run.sessionManager, "ans");
-    const details = answered?.details as AnswerDetails;
+    const details = answered?.details as unknown as AnswerDetails;
     expect(details.answer?.path).toBe("refusal");
     expect(details.answer?.text).not.toContain(PRIVATE);
     expect(details.answer?.text).not.toContain("salary");
@@ -324,7 +323,7 @@ describe("TW17: the twin responder in a pi session", () => {
       const [evidence] = toolResults(run.sessionManager, "ev");
       const [answered] = toolResults(run.sessionManager, "ans");
       expect(evidence?.isError).toBe(true);
-      expect((answered?.details as AnswerDetails).outcome).toBe("denied");
+      expect((answered?.details as unknown as AnswerDetails | undefined)?.outcome).toBe("denied");
       expect(JSON.stringify(answered?.content)).toContain(`no ask ${readId} of person:dana's twin`);
       run.session.dispose();
     }

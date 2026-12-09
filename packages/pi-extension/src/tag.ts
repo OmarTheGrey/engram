@@ -34,6 +34,15 @@
 // event (pi's bug-report summary, compaction, branch summaries) never sends
 // memory text, and the model still gets the tagged items through `context`.
 //
+// Card TW17: the twin responder's tools (registered only under the
+// extension's twinAnswer option) are governed the same way: ProducedResults
+// is told their names (`governs`), their results are stored in the session
+// as a placeholder where they carry the person's items or the prose made
+// from them, and rebuilt from the record, or withheld, like a memory result.
+// The evidence block they show is built by card TW15's twinEvidenceBlock,
+// whose content is escaped and every tag opener defused, so it is shown as
+// built. With the option absent nothing here changes.
+//
 // What this does not cover: a `context` or later handler of another
 // extension that runs after this one can still change what is sent; an
 // extension is code in the same process and can reach the store itself, or
@@ -128,6 +137,12 @@ interface Produced {
   recall?: RecallDetails;
   /** Any other result's text, shown as it is. */
   text?: string;
+  /**
+   * A result the session holds as `placeholder` and the model is shown as
+   * `shown`, built by this extension with every content escaped (card TW17).
+   */
+  placeholder?: string;
+  shown?: string;
 }
 
 /**
@@ -138,6 +153,17 @@ interface Produced {
 export class ProducedResults {
   private readonly calls = new Map<string, Produced[]>();
   private readonly recalls = new Map<string, Produced>();
+  private readonly extra: ReadonlySet<string>;
+
+  /** `governed`: tool names beyond memory_* whose results are governed as memory (card TW17). */
+  constructor(governed: readonly string[] = []) {
+    this.extra = new Set(governed);
+  }
+
+  /** Whether results of `toolName` are memory: every memory_* name, and the names given. */
+  governs(toolName: string): boolean {
+    return isMemoryTool(toolName) || this.extra.has(toolName);
+  }
 
   private add(toolCallId: string, produced: Produced): void {
     const list = this.calls.get(toolCallId) ?? [];
@@ -151,6 +177,17 @@ export class ProducedResults {
 
   addText(toolCallId: string, toolName: string, actor: string, text: string, isError: boolean) {
     this.add(toolCallId, { toolName, actor, isError, text });
+  }
+
+  /** A result the session holds as `placeholder` and the model is shown as `shown` (card TW17). */
+  addShown(
+    toolCallId: string,
+    toolName: string,
+    actor: string,
+    placeholder: string,
+    shown: string,
+  ) {
+    this.add(toolCallId, { toolName, actor, isError: false, placeholder, shown });
   }
 
   addRecall(actor: string, recall: RecallDetails): void {
@@ -209,7 +246,7 @@ export function tagMemoryResults(
 ): { messages: AgentMessage[]; withheld: Withheld[] } {
   const withheld: Withheld[] = [];
   const out = messages.map((m): AgentMessage => {
-    if (m.role === "toolResult" && isMemoryTool(m.toolName)) {
+    if (m.role === "toolResult" && record.governs(m.toolName)) {
       const shown = messageText(m.content);
       const match = record
         .forCall(m.toolCallId)
@@ -218,7 +255,11 @@ export function tagMemoryResults(
             p.toolName === m.toolName &&
             p.actor === actor &&
             p.isError === m.isError &&
-            (p.recall ? sameRecall(p.recall, m.details) : shown === p.text),
+            (p.recall
+              ? sameRecall(p.recall, m.details)
+              : p.placeholder !== undefined
+                ? shown === p.placeholder
+                : shown === p.text),
         );
       if (!match) {
         withheld.push({
@@ -230,7 +271,11 @@ export function tagMemoryResults(
       }
       // A recorded text (a write result, a refusal, an explanation) may quote
       // what the model or a store supplied, so it is defused like the rest.
-      const textOut = match.recall ? tagRecall(match.recall) : neutraliseTags(match.text as string);
+      const textOut = match.recall
+        ? tagRecall(match.recall)
+        : match.shown !== undefined
+          ? match.shown
+          : neutraliseTags(match.text as string);
       return { ...m, content: [{ type: "text", text: textOut }] };
     }
     if (m.role === "custom" && m.customType === RECALL_MESSAGE) {
@@ -258,9 +303,12 @@ export function tagMemoryResults(
  * so memory is kept out of them altogether rather than tagged, and every
  * other message has its tag openers defused.
  */
-export function withoutMemory<M extends AgentMessage>(messages: readonly M[]): M[] {
+export function withoutMemory<M extends AgentMessage>(
+  messages: readonly M[],
+  governs: (toolName: string) => boolean = isMemoryTool,
+): M[] {
   return messages.map((m) => {
-    if (m.role === "toolResult" && isMemoryTool(m.toolName))
+    if (m.role === "toolResult" && governs(m.toolName))
       return { ...m, content: [{ type: "text", text: SUMMARY_NOTICE }], details: {} };
     if (m.role === "custom" && m.customType === RECALL_MESSAGE)
       return { ...m, content: SUMMARY_NOTICE, details: {} };
