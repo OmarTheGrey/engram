@@ -20,6 +20,7 @@ import {
   disclosureLanes,
   entryHeadline,
   grantNowText,
+  inferenceParts,
   itemHref,
   toldText,
 } from "@engram/view";
@@ -143,7 +144,19 @@ function SaidText({ entry }: { entry: Entry }) {
           ? `prose by ${entry.answer.model ?? "a model"}, recorded as ${entry.answer.item_id}`
           : `the one refusal, recorded as ${entry.answer.item_id}`}
       </figcaption>
-      <pre>{entry.answer.text}</pre>
+      <pre>
+        {inferenceParts(entry.answer.text).map((p, i) =>
+          p.inference ? (
+            // A sentence no evidence item supports, highlighted (card TW17's review).
+            // biome-ignore lint/suspicious/noArrayIndexKey: the runs of one fixed text, in order
+            <mark key={i} className="told-inference" title="no item of the evidence supports this">
+              {p.text}
+            </mark>
+          ) : (
+            p.text
+          ),
+        )}
+      </pre>
     </figure>
   );
 }

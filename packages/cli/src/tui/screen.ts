@@ -46,7 +46,8 @@ export type ScreenKind =
   // Card TW11: what is held back.
   | "withhold"
   // Card TW43: ask a twin, the colleague's side.
-  | "twin-ask";
+  | "twin-ask"
+  | "twin-answer";
 
 /** The overlays, which take the keys while open. */
 export type OverlayKind = "help" | "palette" | "confirm";

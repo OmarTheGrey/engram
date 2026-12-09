@@ -85,7 +85,7 @@ describe("a twin's answer in the record (card TW17)", () => {
         actor: { ...viewer, source: "model" },
         read_id: readId,
         reply: {
-          answer: `Dana's twin: <script>alert(1)</script> Dana prefers written standups [${GRANTED}].`,
+          answer: `Dana's twin: <script>alert(1)</script> Dana prefers written standups [${GRANTED}]. So she skips calls.`,
         },
         model: "scripted/scripted-1",
       },
@@ -104,5 +104,8 @@ describe("a twin's answer in the record (card TW17)", () => {
     expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
     expect(html).not.toContain("<script>");
     expect(html).toContain("An AI twin of dana wrote this from what dana shared with you.");
+    // Card TW17's review: an inference is highlighted; the evidence (the cited item) sits beside it.
+    expect(html).toContain('class="told-inference"');
+    expect(html).toContain("Dana prefers written standups.");
   });
 });

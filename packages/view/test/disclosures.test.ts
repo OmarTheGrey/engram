@@ -13,6 +13,7 @@ import {
   disclosureLines,
   entryHeadline,
   grantNowText,
+  inferenceParts,
   toldText,
 } from "../src/disclosures.ts";
 
@@ -212,6 +213,26 @@ describe("the owner's record, in words", () => {
       entries: [said],
     });
     expect(lines).toContain("      Dana's twin: <b>Fridays</b> [x].");
+  });
+
+  it("flags each sentence marked as inference, and names the mark under the answer (card TW17's review)", () => {
+    const text =
+      "Label.\n\nDana's twin: the freeze is on 20 December [x]. [inference] So she is relaxed.";
+    expect(inferenceParts(text)).toEqual([
+      { text: "Label.", inference: false },
+      { text: "\n", inference: false },
+      { text: "\n", inference: false },
+      { text: "Dana's twin: the freeze is on 20 December [x]. ", inference: false },
+      { text: "[inference] So she is relaxed.", inference: true },
+    ]);
+    const said = entry({
+      kind: "answer",
+      outcome: "evidence",
+      answer: { item_id: ID(952), path: "answer", text, cited_item_ids: [ID(1)], model: "m/x" },
+    });
+    expect(answerLines(said).at(-1)).toBe(
+      "      ([inference] marks a sentence no item of the evidence supports)",
+    );
   });
 
   it("arranges the record as one lane per reader, the most recent first, each item told once", () => {

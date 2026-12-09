@@ -120,9 +120,32 @@ describe("engram twin answer", () => {
     expect(sams.out).toContain(`no ask ${readId} of person:sam's twin to answer`);
   });
 
-  it("is a usage error without a read id, with --model but no --reply, or a bare --as", async () => {
+  // Card TW17's review: with no read id, the asks waiting; one answer per ask unless it supersedes.
+  it("lists the asks waiting with no read id, refuses a second answer, and supersedes the first", async () => {
+    const { as, readId, dana } = await asked();
+    const listed = await cli(["twin", "answer", ...as("person:dana")]);
+    expect(listed.code, listed.err).toBe(0);
+    expect(listed.out).toContain(`${readId}  person:sam at`);
+    expect(listed.out).not.toContain("zanzibar");
+    const answer = [
+      ...["twin", "answer", readId, ...QUESTION, "--reply", `Dana's twin: the wiki [${SHARED}].`],
+      ...["--model", "m/x"],
+    ];
+    const first = await cli([...answer, ...dana(), "--json"]);
+    expect(first.code, first.err).toBe(0);
+    const firstId = JSON.parse(first.out).item_id as string;
+    const again = await cli([...answer, ...dana()]);
+    expect(again.code).toBe(1);
+    expect(again.out).toContain(firstId);
+    const next = await cli([...answer, "--supersedes", firstId, ...dana()]);
+    expect(next.code, next.err).toBe(0);
+    expect(next.out).toMatch(/^answered: /);
+    const none = await cli(["twin", "answer", ...as("person:dana")]);
+    expect(none.out).not.toContain(readId);
+  });
+
+  it("is a usage error with --model but no --reply, or a bare --as", async () => {
     for (const args of [
-      ["twin", "answer"],
       ["twin", "answer", "01920000-0000-7000-8000-0000000e0999", "--model", "m/x"],
       ["twin", "answer", "01920000-0000-7000-8000-0000000e0999", "--reply", "x"],
       ["twin", "answer", "01920000-0000-7000-8000-0000000e0999", "--as", "dana"],

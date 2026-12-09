@@ -867,6 +867,10 @@ nav {
 .told-said {
   margin: 6px 0 0;
 }
+.told-said .told-inference {
+  background: var(--warn-bg, rgba(255, 196, 0, 0.25));
+  color: inherit;
+}
 .told-said pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

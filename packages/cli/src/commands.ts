@@ -68,6 +68,7 @@ import {
   type TwinAskEvidence,
   type TwinEvidence,
   type TwinProfile,
+  type UnansweredAsk,
   type WhoCanReadAnswer,
   type WriteCheckResult,
 } from "@engram/core";
@@ -2599,6 +2600,7 @@ export const TWIN_DISCLOSURES = plane({
 /** What POST /twin/answer/evidence answers (card TW17). */
 interface TwinAnswerEvidenceAnswer extends TwinAskEvidence {
   prompt: { system: string; user: string } | null;
+  asks: UnansweredAsk[] | null;
   policy: string;
 }
 
@@ -2622,11 +2624,9 @@ export const TWIN_ANSWER_EVIDENCE = plane({
   allowPositionals: true,
   prepare(values, positionals, io) {
     const [readId, ...words] = positionals;
-    if (readId === undefined)
-      throw new UsageError("give the ask's read id: engram twin answer <read-id> [<question>]");
-    if (values.model !== undefined || values.check === true)
+    if (values.model !== undefined || values.check === true || values.supersedes !== undefined)
       throw new UsageError(
-        "--model and --check go with --reply: engram twin answer <read-id> --reply <prose> --model <id>",
+        "--model, --check and --supersedes go with --reply: engram twin answer <read-id> --reply <prose> --model <id>",
       );
     answerActor(values);
     const question = words.join(" ").trim();
@@ -2642,7 +2642,7 @@ export const TWIN_ANSWER_EVIDENCE = plane({
   },
   request: (p, actor) => ({
     actor: must(actor),
-    read_id: p.readId,
+    ...(p.readId === undefined ? {} : { read_id: p.readId }),
     ...(p.question === undefined ? {} : { question: p.question }),
   }),
   call: async (conn, body) =>
@@ -2652,6 +2652,20 @@ export const TWIN_ANSWER_EVIDENCE = plane({
   print(p, _actor, r, conn) {
     const code = r.answered ? 0 : 1;
     if (p.json) return { code, out: json({ ...r, log: logLabel(conn) }) };
+    // No read id: the asks waiting for an answer (card TW17's review), never a question.
+    if (r.asks !== null && r.asks !== undefined)
+      return {
+        code,
+        out: text([
+          r.reason,
+          ...r.asks.map(
+            (a) =>
+              `  ${a.read_id}  ${a.asker} at ${a.at}, ${a.outcome === "refused" ? "refused" : `${a.item_count} item${a.item_count === 1 ? "" : "s"} returned`}`,
+          ),
+          "  the questions were never recorded: answer one when its colleague sends you the question,",
+          "  engram twin answer <read-id> <question>",
+        ]),
+      };
     if (!r.answered || r.evidence === null) return { code, out: text([r.reason]) };
     const lines = [
       r.reason,
@@ -2677,11 +2691,12 @@ export const TWIN_ANSWER = plane({
   options: OPTIONS["twin answer"],
   allowPositionals: true,
   prepare(values, positionals, io) {
-    const [readId, ...rest] = positionals;
-    if (readId === undefined || rest.length > 0)
+    const [readId, ...words] = positionals;
+    if (readId === undefined)
       throw new UsageError(
-        "give the ask's read id and the prose: engram twin answer <read-id> --reply <prose> --model <id>",
+        "give the ask's read id and the prose: engram twin answer <read-id> [<question>] --reply <prose> --model <id>",
       );
+    const question = words.join(" ").trim();
     if (typeof values.reply !== "string" || values.reply.trim() === "")
       throw new UsageError("--reply takes the answer's prose");
     if (typeof values.model !== "string" || values.model.trim() === "")
@@ -2698,6 +2713,8 @@ export const TWIN_ANSWER = plane({
       reply: values.reply,
       model: values.model,
       check: values.check === true,
+      question: question === "" ? undefined : question,
+      supersedes: typeof values.supersedes === "string" ? values.supersedes : undefined,
     };
   },
   request: (p, actor) => ({
@@ -2706,6 +2723,8 @@ export const TWIN_ANSWER = plane({
     reply: { answer: p.reply },
     model: p.model,
     ...(p.check ? { check: true } : {}),
+    ...(p.question === undefined ? {} : { question: p.question }),
+    ...(p.supersedes === undefined ? {} : { supersedes: p.supersedes }),
   }),
   call: async (conn, body) =>
     result(await conn.client.POST("/api/v1/twin/answer", { body })) as unknown as TwinAnswered & {

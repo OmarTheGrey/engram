@@ -24,7 +24,7 @@
 |   [x] Export a bun|   Reject a request            engram review reject <itemId>                  |                   |
 |   [i] Import a bun|   Answer a question           engram review answer <itemId>                  |                   |
 |   [I] Scan session|   What is held back           engram withhold                                |                   |
-|   [G] Stage your o|   Answer as your twin         engram twin answer <read-id> [<question>]      |                   |
+|   [G] Stage your o|   Answer as your twin         engram twin answer [<read-id> [<question>]]    |                   |
 | 5 Surfaces        |   What is not recorded        engram consent                                 |                   |
 |   [h] Serve the AP|   Who was told what           engram twin disclosures                        |                   |
 |   [m] MCP server  |   Read and explain            engram read [query]                            |                   |

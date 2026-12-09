@@ -157,6 +157,34 @@ export function disclosureLanes(record: Pick<DisclosureRecord, "entries">): Disc
   );
 }
 
+/** The mark core's citation check begins an uncited sentence with (card TW15's INFERENCE_MARK). */
+export const INFERENCE_WORDS = "[inference]";
+
+/** One run of a twin's answer: its words, and whether it is a sentence no evidence item supports. */
+export interface SaidPart {
+  text: string;
+  inference: boolean;
+}
+
+/**
+ * A twin's answer as runs to draw (card TW17's review): each line's
+ * sentences, a sentence that begins with the inference mark flagged so a
+ * surface can highlight it, the newlines kept as runs of their own.
+ */
+export function inferenceParts(text: string): SaidPart[] {
+  const out: SaidPart[] = [];
+  text.split("\n").forEach((line, i) => {
+    if (i > 0) out.push({ text: "\n", inference: false });
+    const sentences = line.split(/(?<=[.!?])\s+/);
+    sentences.forEach((s, j) => {
+      const part = j < sentences.length - 1 ? `${s} ` : s;
+      if (part === "") return;
+      out.push({ text: part, inference: s.startsWith(INFERENCE_WORDS) });
+    });
+  });
+  return out;
+}
+
 /**
  * What a twin's answer said (card TW17), its lines indented under its entry:
  * plain text, its AI label first, each control character dropped. A surface
@@ -170,7 +198,11 @@ export function answerLines(entry: DisclosureEntry, indent = "    "): string[] {
     .replace(/[\p{Cc}\u2028\u2029]/gu, (c) => (c === "\n" ? "\n" : " "))
     .split("\n")
     .map((l) => `${indent}  ${l}`.trimEnd());
-  return [head, ...body];
+  // Card TW17's review: the evidence beside the answer is its entry's items; an inference is named.
+  const legend = entry.answer.text.includes(INFERENCE_WORDS)
+    ? [`${indent}  (${INFERENCE_WORDS} marks a sentence no item of the evidence supports)`]
+    : [];
+  return [head, ...body, ...legend];
 }
 
 /** The record as the CLI prints it: its line, the note, then each entry with its items. */
