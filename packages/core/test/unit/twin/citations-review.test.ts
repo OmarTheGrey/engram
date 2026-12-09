@@ -119,7 +119,7 @@ describe("TW17 review, finding 1: gaps and conflict notes under the same rule", 
 describe("TW17 review, finding 3: control characters", () => {
   test("every control character but newline and tab is dropped before anything reads the text", () => {
     const evil = `The freeze starts on 20 December [${B}].\u001b]0;pwned\u0007\u001b[2J\tok\nnext`;
-    expect(plainCitationText(evil)).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f]/);
+    expect(plainCitationText(evil)).not.toMatch(/[^\P{Cc}\n\t]/u);
     expect(plainCitationText(evil)).toContain("\tok\nnext");
     const r = checkCitations(EVIDENCE, evil);
     expect(r.text).not.toContain("\u001b");

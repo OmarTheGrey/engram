@@ -204,7 +204,7 @@ function resolvePart(written: string, evidence: CitationEvidence): Resolved {
     return r;
   }
   // An id's shape in another alphabet is a lookalike (the review's finding 4).
-  if (LOOKALIKE.test(part) && /[^\x00-\x7f]/.test(part) && /\p{N}/u.test(part))
+  if (LOOKALIKE.test(part) && /\P{ASCII}/u.test(part) && /\p{N}/u.test(part))
     return { kind: "uncited", why: "unknown" };
   return byTitle(part, evidence, false);
 }
