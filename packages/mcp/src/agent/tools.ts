@@ -614,7 +614,9 @@ function batchFilterArgs(args: Record<string, unknown>) {
     ...(args.batch === undefined ? {} : { batch: String(args.batch) }),
     ...(args.reader === undefined ? {} : { source: String(args.reader) }),
     ...(args.facet === undefined ? {} : { facet: String(args.facet) as Facet }),
-    ...(args.kind === undefined ? {} : { kind: String(args.kind) as BatchPlanEntry["kind"] }),
+    ...(args.written_as === undefined
+      ? {}
+      : { kind: String(args.written_as) as BatchPlanEntry["kind"] }),
   };
 }
 
@@ -622,7 +624,7 @@ const hasBatchFilter = (args: Record<string, unknown>) =>
   args.batch !== undefined ||
   args.reader !== undefined ||
   args.facet !== undefined ||
-  args.kind !== undefined;
+  args.written_as !== undefined;
 
 /** The plan of a batch review (card TW24) as the authority actor, or the refusal. */
 async function batchPlan(
@@ -1394,7 +1396,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       batch: Type.Optional(Type.String({ description: "an ingest batch id, as stage printed it" })),
       reader: Type.Optional(Type.String({ description: "the ingest reader, such as codex or pi" })),
       facet: Type.Optional(Type.Union(FACETS.map((f) => Type.Literal(f)))),
-      kind: Type.Optional(Type.Union(BATCH_KINDS.map((k) => Type.Literal(k)))),
+      written_as: Type.Optional(Type.Union(BATCH_KINDS.map((k) => Type.Literal(k)))),
       reason: Type.Optional(Type.String({ minLength: 1, description: "a rejection's reason" })),
       confirm: Type.Optional(Type.String()),
     }),
@@ -1421,7 +1423,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       if (!hasBatchFilter(args))
         return errorResult(
           "invalid",
-          "engram: name the batch: give batch, reader, facet or kind.",
+          "engram: name the batch: give batch, reader, facet or written_as.",
           {
             line: "memory_approvals lists the pending requests; engram ingest stage printed each batch id.",
           },

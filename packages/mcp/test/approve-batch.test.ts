@@ -157,7 +157,11 @@ describe("memory_approve_batch (card TW24)", () => {
     await stage(ws, 331, "b5");
     await stage(ws, 332, "b5", { content: "The agent's words.", provenance: { kind: "model" } });
     const { call } = await agentClient(ws);
-    const plan = await call("memory_approve_batch", { act: "reject", kind: "model", reason: "no" });
+    const plan = await call("memory_approve_batch", {
+      act: "reject",
+      written_as: "model",
+      reason: "no",
+    });
     expect(plan.text).toContain("kind model");
     expect(plan.text).toContain("would refuse 1 request(s)");
     expect(plan.text).toContain(id(332));

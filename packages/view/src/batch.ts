@@ -85,10 +85,11 @@ export async function actInSlices(
     for (const e of a.done.not_planned) if (!named.has(e.item_id)) notPlanned.set(e.item_id, e);
   const of = (o: Done["entries"][number]["outcome"]) =>
     entries.filter((e) => e.outcome === o).length;
+  // Each part's own count by rule, summed: the plane's tally, not one made here.
   const byRule: Record<string, number> = {};
-  for (const e of entries)
-    if (e.outcome === "refused" && e.policy_id !== null)
-      byRule[e.policy_id] = (byRule[e.policy_id] ?? 0) + 1;
+  for (const a of answers)
+    for (const [rule, n] of Object.entries(a.done.counts.refused_by_rule))
+      byRule[rule] = (byRule[rule] ?? 0) + n;
   return {
     plan: first.plan,
     done: {

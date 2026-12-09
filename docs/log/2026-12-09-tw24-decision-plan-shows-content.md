@@ -15,10 +15,10 @@ evidence:
 supersedes: none
 ---
 
-**What.** Three choices. Each plan entry carries its item's content, which only the owner's plan holds; over MCP it reaches the model only inside the memory tag (ADR 0060, decision 6), each item under the rule that held it; the structured answer still withholds it. A provenance kind is a filter alone or with the others. The TUI's confirm step is `A` on the plan's result, which runs the plan's own command line with `--confirm` and its code through the router's confirmation; `review approve` and `reject` take no item when a filter names the requests.
+**What.** Three choices. Each plan entry carries its item's content, which only the owner's plan holds; over MCP it reaches the model only inside the memory tag (ADR 0060, decision 6), each item under the rule that held it; the structured answer still withholds it. A provenance kind is a filter alone or with the others (`written_as` over MCP, whose listing refuses `kind`). The TUI's confirm step is `A` on the plan's result, which runs the plan's own command line with `--confirm` and its code through the router's confirmation; `review approve` and `reject` take no item when a filter names the requests.
 
-**Why.** A review by ids alone is no review; the kind lets the person take an agent's words apart from her own; the TUI could only plan.
+**Why.** A review by ids alone is no review; the kind sets an agent's words apart; the TUI could only plan.
 
 **Result.** Tests on each surface, a browser test included.
 
-**Consequence.** The plan answer is larger; the MCP text names the first 20 of a long list, then counts.
+**Consequence.** The plan answer is larger; MCP names the first 20, then counts.

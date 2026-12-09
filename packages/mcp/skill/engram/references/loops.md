@@ -221,7 +221,7 @@ args: {"act": "accept", "batch": "b7", "confirm": "$token"}
 expect: allow
 ```
 
-Your own words are kind `model`: plan them apart from the person's rows by kind.
+Your own words are kind `model`: plan them apart from the person's rows by `written_as`, the provenance kind.
 
 ```engram-call
 tool: memory_write
@@ -231,7 +231,7 @@ expect: hold
 
 ```engram-call
 tool: memory_approve_batch
-args: {"act": "reject", "kind": "model", "reason": "a guess the user did not confirm"}
+args: {"act": "reject", "written_as": "model", "reason": "a guess the user did not confirm"}
 expect: plan
 ```
 

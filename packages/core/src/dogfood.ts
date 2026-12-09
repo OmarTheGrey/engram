@@ -267,6 +267,8 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/adopt/sealed",
   "engram/adopt/retract",
   "engram/adopt/withdrawn",
+  "engram/approval/batch-delegated",
+  "engram/approval/closed",
   "engram/approval/expired",
   "engram/approval/membership",
   "engram/approval/no-request",
