@@ -18,20 +18,20 @@
 |   [s] Simulate a p|   Your questions              engram twin asks                               |                   |
 |   [y] Policy in fo|   Read one item               engram read --item <id>                        |d                  |
 | 3 Audit           |   Who can read                engram who-can-read                            |                   |
-|   [e] Events      |   Grant a facet               engram grants --facet <facet>                  |                   |
-|   [f] Verify the l|   Confirm a guess             engram twin confirm <itemId>                   |                   |
-| 4 Data            |   Twin interview              engram twin interview                          |                   |
-|   [x] Export a bun|   Retention sweep             engram retain                                  |                   |
-|   [i] Import a bun|   Reject a request            engram review reject <itemId>                  |                   |
-|   [I] Scan session|   Your agent's acts           engram notices                                 |                   |
-|   [G] Stage your o|   Answer a question           engram review answer <itemId>                  |                   |
-| 5 Surfaces        |   What is held back           engram withhold                                |                   |
-|   [h] Serve the AP|   Mark a notice seen          engram notices seen <id>                       |                   |
-|   [m] MCP server  |   Answer as your twin         engram twin answer [<read-id> [<question>]]    |                   |
-|   [b] Claude Code |   What is not recorded        engram consent                                 |                   |
-|   [a] Keys        |   Who was told what           engram twin disclosures                        |                   |
-| 6 Machine         |   Read and explain            engram read [query]                            |                   |
-|   [d] Doctor      |   Withhold an item or a facet engram withhold set                            |                   |
+|   [e] Events      |   Held answers                engram twin held                               |                   |
+|   [f] Verify the l|   Grant a facet               engram grants --facet <facet>                  |                   |
+| 4 Data            |   Confirm a guess             engram twin confirm <itemId>                   |                   |
+|   [x] Export a bun|   Twin interview              engram twin interview                          |                   |
+|   [i] Import a bun|   Retention sweep             engram retain                                  |                   |
+|   [I] Scan session|   Reject a request            engram review reject <itemId>                  |                   |
+|   [G] Stage your o|   Your agent's acts           engram notices                                 |                   |
+| 5 Surfaces        |   Answer a question           engram review answer <itemId>                  |                   |
+|   [h] Serve the AP|   What is held back           engram withhold                                |                   |
+|   [m] MCP server  |   Mark a notice seen          engram notices seen <id>                       |                   |
+|   [b] Claude Code |   Answer as your twin         engram twin answer [<read-id> [<question>]]    |                   |
+|   [a] Keys        |   What is not recorded        engram consent                                 |                   |
+| 6 Machine         |   Review-first marks          engram twin hold                               |                   |
+|   [d] Doctor      |   Edit a held answer          engram twin held edit <itemId>                 |                   |
 |   [D] Harness memo|                                                                              |                   |
 +-------------------| enter open   tab fill   esc close                                            |-------------------+
  - doctor not run th+------------------------------------------------------------------------------+
