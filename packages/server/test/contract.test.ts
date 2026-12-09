@@ -970,6 +970,18 @@ describe("the routes, through the generated client, on the fake store", () => {
       },
     });
     hit.add("twinVoiceLabel");
+    // Card TW19's review: the authority side, the person's own key hiding the label on a draft to herself.
+    const hidden = await client.POST("/api/v1/twin/voice/label-hidden", {
+      body: {
+        actor: user,
+        draft: "A note to myself.",
+        audience: "person:dana",
+        model: "scripted/voice",
+        hide_label: true,
+      },
+    });
+    hit.add("twinVoiceLabelHidden");
+    expect(C.TwinVoiceLabelResponse.parse(hidden.data).answer?.label).toBeNull();
     expect(C.TwinVoiceLabelResponse.parse(label.data).answer?.stamp.path).toBe("draft");
     const empty = await client.POST("/api/v1/twin/voice/label", {
       body: { actor: user, draft: "   ", audience: "person:sam", model: "scripted/voice" },

@@ -13,6 +13,7 @@ import { ExplainScreen, ReadScreen } from "./read.ts";
 import { ReviewScreen } from "./review.ts";
 import { TwinAnswerScreen } from "./twin-answer.ts";
 import { TwinAskScreen } from "./twin-ask.ts";
+import { VoiceScreen } from "./voice.ts";
 import { SupersedeScreen, WhoScreen } from "./who.ts";
 import { WhyNotScreen } from "./why-not.ts";
 import { WithholdScreen } from "./withhold.ts";
@@ -41,6 +42,8 @@ const SCREENS: Readonly<Record<string, Make>> = {
   "consent list": (s, c, v, p) => new ConsentScreen(s, c, v, p),
   // Card TW11: what is held back; withhold, release, pause and resume also have their generated forms.
   "withhold list": (s, c, v, p) => new WithholdScreen(s, c, v, p),
+  // Card TW19's review: your voice, its lock, notices and a draft's style gaps.
+  "twin voice": (s, c, v, p) => new VoiceScreen(s, c, v, p),
   // Card TW43: ask a twin, the colleague's side; ask-person and asks keep their generated forms.
   "twin ask": (s, c, v, p) => new TwinAskScreen(s, c, v, p),
   // Card TW17's review: answer an ask as your twin, with a picker of the asks waiting.

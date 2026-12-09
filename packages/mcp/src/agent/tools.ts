@@ -50,7 +50,7 @@ import {
   WITHHOLD_OWNER_ID,
   type WorkloadStep,
 } from "@engram/core";
-import type { EngramClient } from "@engram/sdk";
+import type { EngramClient, StyleMarkShape, TwinVoiceResponse } from "@engram/sdk";
 import { ROUTE_ACTS } from "@engram/server";
 import {
   type RecalledItem,
@@ -70,6 +70,7 @@ import {
   batchFilterWords,
   neverGrantable,
   batchTargets as plannedOf,
+  styleGapsText,
   type TwinAskView,
   type TwinLabelled,
   type TwinLabelling,
@@ -3081,13 +3082,15 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
         const read = await post(ctx.client)("/api/v1/twin/voice", { body: { actor: ctx.content } });
         if (read.data === undefined) return failed(this as AgentTool, read);
         const a = read.data as VoiceAnswer;
+        // Card TW19's review: only a guess that came through the voice path.
         id = a.all.find(
-          (e) => e.standing === "guessed" && e.status !== "retired" && e.voice !== null,
+          (e) =>
+            e.standing === "guessed" && e.status !== "retired" && e.voice !== null && e.via_path,
         )?.item_id;
         if (id === undefined)
           return errorResult(
             "unknown",
-            "twin_voice_confirm: there is no learned voice that passes its check to confirm",
+            "twin_voice_confirm: there is no learned voice that passes its check, learned through twin_voice_learn, to confirm",
             {
               line: "learn one first with twin_voice_learn from samples your person gives you.",
             },
@@ -3173,35 +3176,85 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       model: "<provider/model-id>",
     },
     async run(args, ctx) {
-      const answer = await post(ctx.client)("/api/v1/twin/voice/label", {
-        body: {
-          actor: ctx.content,
-          draft: String(args.draft),
-          audience: String(args.audience),
-          model: String(args.model),
-        },
-      });
-      if (answer.data === undefined) return failed(this as AgentTool, answer);
-      const l = answer.data as {
-        answered: boolean;
-        reason: string;
-        answer: {
-          text: string;
-          stamp: Record<string, unknown> & { style: { below_bound: boolean } };
-        } | null;
-        voice_item_id: string | null;
-        standing: string | null;
+      return voiceLabelResult(
+        this as AgentTool,
+        ctx,
+        await post(ctx.client)("/api/v1/twin/voice/label", { body: labelBody(args, ctx.content) }),
+      );
+    },
+  }),
+  // Card TW19's review, finding 5: hiding the label is accountable. A plan
+  // and its token first, then the act on the authority side, attested as
+  // delegated and a notice to the person until seen; only on a draft to the
+  // person alone.
+  tool({
+    name: "twin_voice_hide_label",
+    title: "Twin voice hide label",
+    description:
+      "When your person asks, hide the AI label on a draft to them alone. Takes a confirm token; attested as delegated, a notice to them until seen.",
+    parameters: Type.Object({
+      draft: Type.String({ description: "the draft's body" }),
+      model: Type.String({ description: "your model, provider/model-id" }),
+      confirm: Type.Optional(Type.String()),
+    }),
+    annotations: WRITES,
+    toolset: "twin",
+    acts: actsOf("twinVoiceLabelHidden"),
+    example: { draft: "A note to myself about Thursday.", model: "<provider/model-id>" },
+    async confirm(_args, ctx) {
+      const who = ctx.authority.id;
+      return `hide the AI label on this draft, addressed to ${who} alone. Made as ${who} under delegated authority, attested as delegated, and shown to ${who} as a notice until it is marked seen.`;
+    },
+    async run(args, ctx) {
+      const body = {
+        ...labelBody({ ...args, audience: ctx.authority.id }, ctx.authority),
+        hide_label: true,
       };
-      ctx.record({ op: "read", as: "agent", at: ctx.now() });
-      if (!l.answered || l.answer === null)
-        return errorResult("unknown", `twin_voice_label: ${l.reason}`);
-      return {
-        text: `engram: ${l.reason}\n${l.answer.text}`,
-        structured: { stamp: l.answer.stamp, voice_item_id: l.voice_item_id, standing: l.standing },
-      };
+      const answer = await ctx.asAuthority(() =>
+        post(ctx.authorityClient)("/api/v1/twin/voice/label-hidden", { body }),
+      );
+      return voiceLabelResult(this as AgentTool, ctx, answer);
     },
   }),
 ];
+
+/** A label request's body from a tool's arguments. */
+const labelBody = (args: Record<string, unknown>, actor: unknown) => ({
+  actor,
+  draft: String(args.draft),
+  audience: String(args.audience),
+  model: String(args.model),
+});
+
+/** A label's answer as the model is shown it: the reason, the style gaps, the labelled text. */
+function voiceLabelResult(tool: AgentTool, ctx: ToolContext, answer: Answer): ToolResult {
+  if (answer.data === undefined) return failed(tool, answer);
+  const l = answer.data as {
+    answered: boolean;
+    reason: string;
+    answer: {
+      text: string;
+      stamp: Record<string, unknown> & { style: StyleMarkShape };
+    } | null;
+    voice_item_id: string | null;
+    standing: string | null;
+    hide: VoiceLockAnswer | null;
+  };
+  ctx.record({ op: "read", as: "agent", at: ctx.now() });
+  if (!l.answered || l.answer === null) return errorResult("unknown", `${tool.name}: ${l.reason}`);
+  if (l.hide !== null && l.hide.event !== null && l.hide.event.decision === "deny")
+    return errorResult("deny", refusal(l.hide.event), {}, withheld(l) as Record<string, unknown>);
+  const gaps = styleGapsText(l.answer.stamp.style);
+  return {
+    text: `engram: ${l.reason}${l.answer.stamp.style.below_bound ? "; below the voice's bound" : ""}${gaps === null ? "" : `\n${gaps}`}\n${l.answer.text}`,
+    structured: {
+      stamp: l.answer.stamp,
+      voice_item_id: l.voice_item_id,
+      standing: l.standing,
+      ...(l.hide === null ? {} : { hide: withheld(l.hide) as Record<string, unknown> }),
+    },
+  };
+}
 
 /** A voice read as twin_voice is answered it (card TW19). */
 interface VoiceEntryAnswer {
@@ -3215,6 +3268,7 @@ interface VoiceEntryAnswer {
   lines: string[];
   voice: unknown;
   problems: { field: string; rule: string; why: string }[];
+  via_path: boolean;
 }
 interface VoiceAnswer {
   answered: boolean;
@@ -3222,7 +3276,7 @@ interface VoiceAnswer {
   read_id: string | null;
   voice: VoiceEntryAnswer | null;
   all: VoiceEntryAnswer[];
-  lock: { locked: boolean; by: string | null; at: string | null; notice: boolean };
+  lock: TwinVoiceResponse["lock"];
 }
 interface VoiceLockAnswer {
   decision: "allow" | "deny";
@@ -3233,7 +3287,7 @@ interface VoiceLockAnswer {
 
 /** The voice as the model is shown it: a summary line, then each voice item's lines in the memory tag. */
 function voiceText(a: VoiceAnswer): string {
-  const lock = `${a.lock.locked ? "locked" : "not locked"}${a.lock.by === null ? "" : ` (last changed by ${a.lock.by === "agent" ? "an agent" : "your person"}${a.lock.notice ? ", a notice your person has not seen" : ""})`}`;
+  const lock = `${a.lock.locked ? "locked" : "not locked"}${a.lock.by === null ? "" : ` (last changed by ${a.lock.by === "agent" ? "an agent" : "your person"}${a.lock.lock_notice ? ", a notice your person has not seen" : ""})`}${a.lock.label_hidden_by_agent ? "; you hid the AI label on a draft to your person, a notice they have not seen" : ""}`;
   const head =
     a.voice === null
       ? `twin voice of ${a.person}: none that passes its check; ${lock}`
@@ -3942,6 +3996,7 @@ export const ROUTE_TOOLS: Readonly<Record<string, string>> = {
   twinVoiceSeen: "twin_voice_seen",
   twinVoicePrompt: "twin_voice_draft",
   twinVoiceLabel: "twin_voice_label",
+  twinVoiceLabelHidden: "twin_voice_hide_label",
   viewer: "memory_context",
   health: "memory_context",
 };

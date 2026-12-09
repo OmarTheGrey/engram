@@ -383,6 +383,8 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/twin/slot/stale",
   // Card TW19: a voice refused by its check or by the lock, and the lock's acts.
   "engram/twin/voice/invalid",
+  "engram/twin/voice/label-audience",
+  "engram/twin/voice/label-hide",
   "engram/twin/voice/lock",
   "engram/twin/voice/lock-context",
   "engram/twin/voice/lock-source",

@@ -1148,8 +1148,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Label a draft written on the actor's behalf (cards TW15 and TW19): the draft labelled with the AI label naming the person, first, and stamped (generated, its model, on whose behalf, to whom, the voice it cites), with the stylometry's mark against the person's voice in the stamp, never a block. The voice is read as /twin/voice reads it. The label is hidden only by the owner's switch on a draft addressed to the person alone. Answered false to an actor not in its own person context. */
+        /** Label a draft written on the actor's behalf (cards TW15 and TW19): the draft labelled with the AI label naming the person, first, and stamped (generated, its model, on whose behalf, to whom, the voice it cites), with the stylometry's mark and its gaps against the person's voice in the stamp, never a block. The voice is read as /twin/voice reads it. hide_label hides the label only on a draft addressed to the person alone and only as the person's own act, one gate event; a model-sourced act (a model key, or a delegate key, whose act here is the model's) is refused it and the label stays; an agent under the person's authority asks /twin/voice/label-hidden. A name claiming a human wrote it is refused (400). Answered false to an actor not in its own person context. */
         post: operations["twinVoiceLabel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/twin/voice/label-hidden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** /twin/voice/label on the authority side (card TW19's review): an agent under the person's delegated authority (a key marked for delegation, the MCP authority client) may hide the AI label on a draft addressed to the person alone, one gate event attested as delegated and a notice to the person until seen; refused to a model-sourced act and on a draft to anyone else. */
+        post: operations["twinVoiceLabelHidden"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3457,8 +3474,12 @@ export interface components {
             /** @description Who made the last change: the person, or an agent under their delegated authority. */
             by: ("person" | "agent") | null;
             at: string | null;
-            /** @description An agent's change the person has not marked seen. */
+            /** @description An agent's change the person has not marked seen: a lock change or a hidden label. */
             notice: boolean;
+            /** @description An agent's lock or unlock the person has not marked seen. */
+            lock_notice: boolean;
+            /** @description An agent under the person's authority hid the AI label on a draft to them, not yet seen (card TW19's review). */
+            label_hidden_by_agent: boolean;
         };
         /** @description One voice item as its person reads it (card TW19). */
         VoiceEntryShape: {
@@ -3478,6 +3499,8 @@ export interface components {
             /** @description The voice checked again; null when it fails. */
             voice: components["schemas"]["VoiceShape"] | null;
             problems: components["schemas"]["VoiceProblemShape"][];
+            /** @description Its current version came through the voice path, read from the log: only such a guess is used, and only while the voice is unlocked. */
+            via_path: boolean;
         };
         TwinVoiceRequest: {
             actor: components["schemas"]["Actor"];
@@ -3646,6 +3669,15 @@ export interface components {
             answer: components["schemas"]["TwinDraftAnswer"] | null;
             voice_item_id: string | null;
             standing: ("confirmed" | "adopted" | "guessed" | "external") | null;
+            /** @description The act of hiding the label, when hide_label was asked: its decision and its gate event. */
+            hide: {
+                /** @enum {string} */
+                decision: "allow" | "deny";
+                /** @enum {string} */
+                outcome: "changed" | "unchanged" | "denied";
+                lock: components["schemas"]["VoiceLockStateShape"];
+                event: components["schemas"]["MemoryEvent"] | null;
+            } | null;
             /** @description The policy the call was decided under: <id> v<version>. */
             policy: string;
         };
@@ -10485,6 +10517,93 @@ export interface operations {
         };
     };
     twinVoiceLabel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwinVoiceLabelRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwinVoiceLabelResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinVoiceLabelHidden: {
         parameters: {
             query?: never;
             header?: never;

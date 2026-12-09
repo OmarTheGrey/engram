@@ -102,7 +102,7 @@ async function askingClient(
 }
 
 describe("the voice tools (card TW19)", () => {
-  it("lists seven tools in the twin toolset, each on its route's side", () => {
+  it("lists eight tools in the twin toolset, each on its route's side", () => {
     const tools = agentTools({ toolsets: ["twin"] }).filter((t) => t.name.startsWith("twin_voice"));
     expect(tools.map((t) => [t.name, t.toolset, t.acts])).toEqual([
       ["twin_voice", "twin", "content"],
@@ -112,6 +112,7 @@ describe("the voice tools (card TW19)", () => {
       ["twin_voice_confirm", "twin", "authority"],
       ["twin_voice_draft", "twin", "content"],
       ["twin_voice_label", "twin", "content"],
+      ["twin_voice_hide_label", "twin", "authority"],
     ]);
   });
 
@@ -248,16 +249,11 @@ describe("the voice tools' fix pass (card TW19's review)", () => {
   it("hides the label for the person only with a confirm token, attested as delegated, a notice until seen", async () => {
     const ws = await agentWorkspace(TWIN);
     const { call, act } = await agentClient(ws);
-    const args = {
-      draft: "A note to myself about Thursday.",
-      audience: "person:dana",
-      model: "scripted/voice",
-      hide_label: true,
-    };
-    const plan = await call("twin_voice_label", args);
+    const args = { draft: "A note to myself about Thursday.", model: "scripted/voice" };
+    const plan = await call("twin_voice_hide_label", args);
     expect(plan.structured.outcome).toBe("plan");
     expect(String(plan.structured.plan)).toContain("notice");
-    const done = await act("twin_voice_label", args);
+    const done = await act("twin_voice_hide_label", args);
     expect(done.isError, done.text).toBe(false);
     expect(done.text).not.toContain("An AI twin of dana");
     const stamp = done.structured.stamp as { labelled: boolean };

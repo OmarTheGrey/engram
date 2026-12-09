@@ -3549,8 +3549,9 @@ async function withholdCase(
  * `askPerson` writes only the asker's own question and reads nothing of the
  * person's, `asks` lists only the caller's own questions, and `answerAsk`
  * refuses an outsider as for an unknown id naming no scope (card TW16);
- * `voiceLock`, `lockVoice` and `seeVoiceNotice` answer only for the
- * outsider's own voice (card TW19).
+ * `voiceLock`, `lockVoice`, `seeVoiceNotice` and `hideVoiceLabel` answer
+ * only for the outsider's own voice, and `voicePaths` names only the
+ * caller's own items that came through the voice path (card TW19).
  */
 async function planeSurfaceLeaksNothing() {
   const SECRET = "the vault code is 4711";
@@ -3579,6 +3580,7 @@ async function planeSurfaceLeaksNothing() {
     "explain",
     "explainAbsent",
     "export",
+    "hideVoiceLabel",
     "lint",
     "listScopes",
     "lockVoice",
@@ -3596,6 +3598,7 @@ async function planeSurfaceLeaksNothing() {
     "seeVoiceNotice",
     "simulate",
     "voiceLock",
+    "voicePaths",
     "whoCanRead",
     "whoCanReadItem",
     "withdrawConsent",
@@ -3855,6 +3858,8 @@ async function planeSurfaceLeaksNothing() {
     ["voiceLock", await plane.voiceLock(outsider, at)],
     ["lockVoice", await plane.lockVoice(outsider, at, { locked: false })],
     ["seeVoiceNotice", await plane.seeVoiceNotice(outsider, at)],
+    ["hideVoiceLabel", await plane.hideVoiceLabel(outsider, at, { audience: outsider.id })],
+    ["voicePaths", await plane.voicePaths(outsider, [secret.id, unknown])],
   ] as const) {
     leaks(label, answer);
     expect(JSON.stringify(answer), label).not.toContain("person:s");

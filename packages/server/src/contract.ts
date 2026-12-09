@@ -1106,7 +1106,17 @@ export const VoiceLockStateShape = z
         "Who made the last change: the person, or an agent under their delegated authority.",
     }),
     at: Timestamp.nullable(),
-    notice: z.boolean().meta({ description: "An agent's change the person has not marked seen." }),
+    notice: z.boolean().meta({
+      description:
+        "An agent's change the person has not marked seen: a lock change or a hidden label.",
+    }),
+    lock_notice: z.boolean().meta({
+      description: "An agent's lock or unlock the person has not marked seen.",
+    }),
+    label_hidden_by_agent: z.boolean().meta({
+      description:
+        "An agent under the person's authority hid the AI label on a draft to them, not yet seen (card TW19's review).",
+    }),
   })
   .meta({ description: "A person's voice lock (card TW19)." });
 export const VoiceEntryShape = z
@@ -1123,6 +1133,10 @@ export const VoiceEntryShape = z
       description: "The voice checked again; null when it fails.",
     }),
     problems: z.array(VoiceProblemShape),
+    via_path: z.boolean().meta({
+      description:
+        "Its current version came through the voice path, read from the log: only such a guess is used, and only while the voice is unlocked.",
+    }),
   })
   .meta({ description: "One voice item as its person reads it (card TW19)." });
 export const TwinVoiceRequest = z.strictObject({ actor: Actor });
@@ -1319,6 +1333,18 @@ export const TwinVoiceLabelResponse = z
     answer: TwinDraftAnswer.nullable(),
     voice_item_id: z.string().nullable(),
     standing: Standing.nullable(),
+    hide: z
+      .strictObject({
+        decision: z.enum(["allow", "deny"]),
+        outcome: z.enum(["changed", "unchanged", "denied"]),
+        lock: VoiceLockStateShape,
+        event: MemoryEvent.nullable(),
+      })
+      .nullable()
+      .meta({
+        description:
+          "The act of hiding the label, when hide_label was asked: its decision and its gate event.",
+      }),
     policy: policyField,
   })
   .meta({

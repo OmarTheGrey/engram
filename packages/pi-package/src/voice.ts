@@ -18,7 +18,10 @@ export const VOICE_COMMAND = "engram-voice";
 
 export interface VoiceCommandDeps {
   /** The workspace's plane: every act goes through it, and its events are mirrored. */
-  plane: Pick<Plane, "read" | "events" | "voiceLock" | "lockVoice" | "seeVoiceNotice" | "confirm">;
+  plane: Pick<
+    Plane,
+    "read" | "events" | "voiceLock" | "voicePaths" | "lockVoice" | "seeVoiceNotice" | "confirm"
+  >;
   /** The person the session acts for; the command acts as them with source user. */
   actor: Actor;
   mirror: (event: MemoryEvent) => void;
@@ -93,8 +96,9 @@ export async function runVoice(
   }
   if (act === "confirm") {
     const read = await mirrored(() => readVoice(deps.plane, person, deps.now()));
+    // Card TW19's review: only a guess that came through the voice path.
     const guess = read.all.find(
-      (e) => e.standing === "guessed" && e.status !== "retired" && e.voice !== null,
+      (e) => e.standing === "guessed" && e.status !== "retired" && e.voice !== null && e.via_path,
     );
     if (guess === undefined) return say("There is no learned voice of yours to confirm", "warning");
     const c = await mirrored(() => deps.plane.confirm(person, guess.item_id, deps.now()));

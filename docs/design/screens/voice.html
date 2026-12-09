@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>engram tui: voice</title>
+<style>
+html,body{margin:0;background:#1e1e1e}
+pre{margin:0;padding:12px;display:inline-block;color:#d4d4d4;background:#1e1e1e;
+font:14px/normal 'Cascadia Mono','Cascadia Code',Consolas,'DejaVu Sans Mono','Liberation Mono',Menlo,monospace;
+font-variant-ligatures:none}
+</style></head><body>
+<pre id="frame"><span style="color:#1e1e1e;background:#d4d4d4"> engram  Your voice                                                     in process  log engram.db  person:dana (person) </span>
+ person:dana: your own voice 01960000-0000-7000-8000-000000005001                                                       
+ lock: locked, last changed by you at 2026-10-29T12:00:00.000Z                                                          
+                                                                                                                        
+   length           short                                                                                               
+   greeting.team    Hi {first},                                                                                         
+   sign_off         Thanks, / Dana                                                                                      
+   habit            Keeps emails short, two or three sentences at most.                                                 
+   exemplar         I'll have the numbers to you by Thursday.                                                           
+   style            samples=5; words=17; messages=4; emoji=0; exclaim=0; question=0; lower_start=0; end_period=0; ell...
+   style.bound      88.3                                                                                                
+                                                                                                                        
+   [ Unlock ]   [ Mark seen ]                                                                                           
+   Draft          [ HEY SAM!!! LOL the numbers are coming so ]  a draft an agent wrote in your voice                    
+   Model          [ scripted/voice                           ]  the model that wrote it, provider/model-id              
+   <span style="color:#1e1e1e;background:#d4d4d4">[ Label ]</span>   addressed to you; the AI label goes first                                                                
+   ▸ Advanced: id, the test clock and this command's workspace flags                                                    
+                                                                                                                        
+ An AI twin of dana drafted this on dana's behalf. dana has not reviewed it.                                            
+ style match 35.3 against your samples (bound 88.3): below the bound, marked                                            
+ style gaps: lines per text: draft 1, samples 4; texts with !: draft 1, samples 0; texts with ?: draft 1, samples 0     
+                                                                                                                        
+ <span style="color:#00a67a">✓</span> allow   exit 0  shown, written, locked, unlocked, marked, or a prompt or label answered                              
+ allow (engram/twin/voice/lock): locked person:dana's voice: no learner's proposal replaces it until it is unlocked, and
+   person:dana's own write still does; person:dana's own act                                                            
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+$ engram twin voice --db engram.db --policy policy.yaml...na --member person:dana --member team:core --root mem   exit 0
+ ? help  l lock or unlock  e mark seen  b label the draft  r read again  J json  tab next  ; commands  esc back         </pre>
+</body></html>

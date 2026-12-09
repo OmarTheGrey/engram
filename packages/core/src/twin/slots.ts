@@ -105,7 +105,7 @@ import { overlaps, windowContains, windowOf } from "../lint/intervals.ts";
 import { proposeSupersession, type SupersessionProposal } from "../lint/supersession.ts";
 import { viewAt } from "../plane/findings.ts";
 import { classOf, itemOrigins } from "../plane/origins.ts";
-import { voiceLocked } from "../plane/voice-lock-table.ts";
+import { measuredStyle, voiceLocked } from "../plane/voice-lock-table.ts";
 import {
   heldUntrusted,
   type PlannedRefusal,
@@ -139,6 +139,7 @@ import {
   VOICE_INVALID_ID,
   VOICE_KEY,
   VOICE_LOCKED_ID,
+  VOICE_PATH_MARK,
 } from "./voice.ts";
 
 /** How many facts a slot holds open at once: one, or a list. */
@@ -624,10 +625,12 @@ function voiceRefusal(
     );
   const checked = parseVoiceLines(fact.value);
   if (!checked.ok) return refuse(VOICE_INVALID_ID, problemsText(checked.problems));
-  if (learner && checked.voice.exemplars.length > 0 && voice?.spansChecked !== true)
+  // Card TW19's review, finding 2: a learner's voice comes through the voice
+  // path or not at all, whatever it holds.
+  if (learner && voice?.spansChecked !== true)
     return refuse(
       VOICE_INVALID_ID,
-      "exemplars: uncited (a learner's exemplar is matched to the sample it cites on the voice path, POST /twin/voice/write)",
+      "a learner's voice comes through the voice path (POST /twin/voice/write, twin_voice_learn), which matches each exemplar to the sample it cites and measures the style itself",
     );
   if (learner && voiceLocked(db, slot.person))
     return refuse(
@@ -750,8 +753,24 @@ export async function writeFact(
   voice?: VoiceWriteContext,
 ): Promise<FactWritten> {
   checkCall(actor, at, "writeFact");
-  const { req, fact, scope, person } = checkRequest(actor, request);
+  const checkedRequest = checkRequest(actor, request);
+  const { req, scope, person } = checkedRequest;
+  let fact = checkedRequest.fact;
   const { db, policy } = deps;
+  // Card TW19: the voice slot is the voice path, checked here whoever writes it.
+  const voiceSlot = fact.facet === VOICE_FACET && fact.key === VOICE_KEY;
+  // Card TW19's review, finding 2: a style the plane did not measure is
+  // dropped (the person's own keyed write; a learner's is refused above).
+  let styleNote = "";
+  if (voiceSlot && voice?.spansChecked !== true && Array.isArray(fact.value)) {
+    const isStyle = (l: string) => l.startsWith("style: ") || l.startsWith("style.bound: ");
+    const style = fact.value.filter(isStyle);
+    if (style.length > 0 && !measuredStyle(db, person, style)) {
+      fact = { ...fact, value: fact.value.filter((l) => !isStyle(l)) };
+      styleNote =
+        "; its style lines were dropped: a voice's style is measured by the plane on samples, through the voice path";
+    }
+  }
   const start = req.valid_from ?? at;
   const end = req.valid_to ?? null;
   if (end !== null && compareTimestamps(end, start) <= 0)
@@ -797,8 +816,6 @@ export async function writeFact(
     schema_version: 1,
   } as MemoryItem;
   const window = windowOf(base);
-  // Card TW19: the voice slot is the voice path, checked here whoever writes it.
-  const voiceSlot = fact.facet === VOICE_FACET && fact.key === VOICE_KEY;
   let planned: SlotPlan | undefined;
 
   /** The plan, in the new fact's queue slot; throws Unchanged when the slot holds the value. */
@@ -885,7 +902,7 @@ export async function writeFact(
     planned = plan;
     const recordAs: RecordAs = (judged, note) => [
       judged,
-      `${note}; ${plan.note}${confirming === undefined ? "" : `; ${confirming.note}`}`,
+      `${note}; ${plan.note}${confirming === undefined ? "" : `; ${confirming.note}`}${voiceSlot && voice?.spansChecked === true ? `; ${VOICE_PATH_MARK}` : ""}${styleNote}`,
     ];
     if (!supersedes) {
       if (proposal.action === "append") {

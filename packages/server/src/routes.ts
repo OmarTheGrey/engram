@@ -25,6 +25,7 @@ import {
   BUNDLE_VERSION,
   BUNDLE_VERSION_CONSENT,
   batchQueue,
+  checkLabelName,
   checkProcedure,
   currentItems,
   disclosures,
@@ -243,6 +244,74 @@ const bundleOf = (
   rows: exported.rows,
   ...(exported.consent.length === 0 ? {} : { consent: exported.consent }),
 });
+
+/**
+ * A draft labelled for the actor (card TW19 and its review): the name
+ * checked, the voice read, the label hidden only when the plane allows the
+ * act (Plane.hideVoiceLabel), and the stylometry's mark in the stamp.
+ */
+async function labelVoiceDraft(
+  workspace: Workspace,
+  body: z.infer<typeof C.TwinVoiceLabelRequest>,
+  at: string,
+  delegated: boolean,
+) {
+  const name = body.name === undefined ? undefined : checkLabelName(body.name);
+  await syncStore(workspace, body.actor, at);
+  const read = await readVoice(workspace.plane, body.actor, at);
+  if (!read.answered)
+    return {
+      answered: false,
+      reason: `${body.actor.id} labels drafts only in its own voice, from its own person context`,
+      answer: null,
+      voice_item_id: null,
+      standing: null,
+      hide: null,
+      policy: policyLabel(workspace),
+    };
+  const hide =
+    body.hide_label === true
+      ? await workspace.plane.hideVoiceLabel(body.actor, at, {
+          audience: body.audience,
+          delegated,
+        })
+      : null;
+  const voice = read.voice;
+  let answer: ReturnType<typeof twinDraftAnswer>;
+  try {
+    answer = twinDraftAnswer({
+      person: body.actor.id,
+      audience: body.audience,
+      body: body.draft,
+      read_id: read.read_id,
+      cited_item_ids: voice === null ? [] : [voice.item_id],
+      model: body.model,
+      ...(name === undefined ? {} : { name }),
+      ...(hide?.decision === "allow" ? { ownerHidesLabel: true } : {}),
+    });
+  } catch (e) {
+    if (e instanceof TwinAnswerError) throw new InvalidCallError(e.message);
+    throw e;
+  }
+  const style = voiceStyleMark(voice?.voice ?? null, answer.body);
+  return {
+    answered: true,
+    reason: `${
+      voice === null
+        ? "labelled; no voice to measure the draft against, so its style is unmeasured"
+        : `labelled; measured against ${voice.standing === "confirmed" ? "the confirmed voice" : "the learned voice, a guess not yet confirmed"} ${voice.item_id}${style.below_bound ? ": its style is below the voice's bound, marked in the stamp" : ""}`
+    }${hide === null ? "" : hide.decision === "allow" ? "; the label hidden on a draft to you alone" : `; the label stays: ${hide.event?.reason ?? "refused"}`}`,
+    answer: {
+      ...answer,
+      path: "draft" as const,
+      stamp: { ...answer.stamp, path: "draft" as const, style },
+    },
+    voice_item_id: voice?.item_id ?? null,
+    standing: voice?.standing ?? null,
+    hide,
+    policy: policyLabel(workspace),
+  };
+}
 
 /** A voice read as a surface is shown it (card TW19): each entry's lines in place of the item. */
 const voiceShown = (r: VoiceRead) => {
@@ -1674,57 +1743,27 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/twin/voice/label",
     summary:
-      "Label a draft written on the actor's behalf (cards TW15 and TW19): the draft labelled with the AI label naming the person, first, and stamped (generated, its model, on whose behalf, to whom, the voice it cites), with the stylometry's mark against the person's voice in the stamp, never a block. The voice is read as /twin/voice reads it. The label is hidden only by the owner's switch on a draft addressed to the person alone. Answered false to an actor not in its own person context.",
+      "Label a draft written on the actor's behalf (cards TW15 and TW19): the draft labelled with the AI label naming the person, first, and stamped (generated, its model, on whose behalf, to whom, the voice it cites), with the stylometry's mark and its gaps against the person's voice in the stamp, never a block. The voice is read as /twin/voice reads it. hide_label hides the label only on a draft addressed to the person alone and only as the person's own act, one gate event; a model-sourced act (a model key, or a delegate key, whose act here is the model's) is refused it and the label stays; an agent under the person's authority asks /twin/voice/label-hidden. A name claiming a human wrote it is refused (400). Answered false to an actor not in its own person context.",
     request: C.TwinVoiceLabelRequest,
     response: C.TwinVoiceLabelResponse,
     errors: [400],
-    handler: async ({ workspace, body, now }) => {
-      const at = now();
-      await syncStore(workspace, body.actor, at);
-      const read = await readVoice(workspace.plane, body.actor, at);
-      if (!read.answered)
-        return {
-          answered: false,
-          reason: `${body.actor.id} labels drafts only in its own voice, from its own person context`,
-          answer: null,
-          voice_item_id: null,
-          standing: null,
-          policy: policyLabel(workspace),
-        };
-      const voice = read.voice;
-      let answer: ReturnType<typeof twinDraftAnswer>;
-      try {
-        answer = twinDraftAnswer({
-          person: body.actor.id,
-          audience: body.audience,
-          body: body.draft,
-          read_id: read.read_id,
-          cited_item_ids: voice === null ? [] : [voice.item_id],
-          model: body.model,
-          ...(body.name === undefined ? {} : { name: body.name }),
-          ...(body.hide_label === undefined ? {} : { ownerHidesLabel: body.hide_label }),
-        });
-      } catch (e) {
-        if (e instanceof TwinAnswerError) throw new InvalidCallError(e.message);
-        throw e;
-      }
-      const style = voiceStyleMark(voice?.voice ?? null, answer.body);
-      return {
-        answered: true,
-        reason:
-          voice === null
-            ? "labelled; no voice to measure the draft against, so its style is unmeasured"
-            : `labelled; measured against ${voice.standing === "confirmed" ? "the confirmed voice" : "the learned voice, a guess not yet confirmed"} ${voice.item_id}${style.below_bound ? ": its style is below the voice's bound, marked in the stamp" : ""}`,
-        answer: {
-          ...answer,
-          path: "draft" as const,
-          stamp: { ...answer.stamp, path: "draft" as const, style },
-        },
-        voice_item_id: voice?.item_id ?? null,
-        standing: voice?.standing ?? null,
-        policy: policyLabel(workspace),
-      };
-    },
+    handler: ({ workspace, body, now }) => labelVoiceDraft(workspace, body, now(), false),
+  }),
+  route<z.infer<typeof C.TwinVoiceLabelRequest>>({
+    id: "twinVoiceLabelHidden",
+    // Card TW19's review, finding 5: hiding the label is accountable. An agent
+    // under the person's delegated authority hides it only here, made as the
+    // authority actor, attested as delegated, a notice until seen.
+    acts: "authority",
+    method: "post",
+    path: "/twin/voice/label-hidden",
+    summary:
+      "/twin/voice/label on the authority side (card TW19's review): an agent under the person's delegated authority (a key marked for delegation, the MCP authority client) may hide the AI label on a draft addressed to the person alone, one gate event attested as delegated and a notice to the person until seen; refused to a model-sourced act and on a draft to anyone else.",
+    request: C.TwinVoiceLabelRequest,
+    response: C.TwinVoiceLabelResponse,
+    errors: [400],
+    handler: ({ workspace, body, now, delegated }) =>
+      labelVoiceDraft(workspace, body, now(), delegated === true),
   }),
   route<z.infer<typeof C.BypassRequest>>({
     id: "bypass",

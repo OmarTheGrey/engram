@@ -13,9 +13,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { afterAll, describe, expect, it } from "vitest";
+import { stdioSession } from "../../packages/mcp/test/stdio-session.ts";
 
 const REPO = resolve(fileURLToPath(import.meta.url), "../../..");
 const MAIN = join(REPO, "packages/cli/src/main.ts");
@@ -58,83 +57,75 @@ describe("the voice profile end to end (card TW19)", () => {
       ...["--root", join(work, "memory"), "--owner", "dana"],
       ...["--db", join(work, "engram.db"), "--policy", TWIN],
     ];
-    const transport = new StdioClientTransport({
-      command: process.execPath,
-      args: [MAIN, "mcp", "--as", "person:dana", "--member", "person:dana", ...flags],
-      cwd: work,
-      env,
-      stderr: "pipe",
+    const args = [MAIN, "mcp", "--as", "person:dana", "--member", "person:dana", ...flags];
+    await stdioSession(process.execPath, args, work, env, async (client) => {
+      const call = async (name: string, args: Record<string, unknown> = {}): Promise<Called> => {
+        const r = (await client.callTool({ name, arguments: args })) as {
+          content: { text?: string }[];
+          isError?: boolean;
+          structuredContent?: Record<string, unknown>;
+        };
+        return {
+          text: r.content.map((c) => c.text ?? "").join("\n"),
+          isError: r.isError === true,
+          structured: r.structuredContent ?? {},
+        };
+      };
+      const act = async (name: string, args: Record<string, unknown>) => {
+        const first = await call(name, args);
+        if (first.structured.outcome !== "plan") return first;
+        return call(name, { ...args, confirm: first.structured.confirm });
+      };
+      {
+        const fabricated = await call("twin_voice_learn", {
+          voice: { ...VOICE, exemplars: [{ text: "Wire the money to me today.", sample: "s1" }] },
+          samples: SAMPLES,
+        });
+        expect(fabricated.isError).toBe(true);
+        expect(fabricated.text).toContain("engram/twin/voice/invalid");
+        expect(fabricated.text).not.toContain("Wire the money");
+
+        const learned = await call("twin_voice_learn", { voice: VOICE, samples: SAMPLES });
+        expect(learned.isError, learned.text).toBe(false);
+        expect(learned.structured).toMatchObject({ status: "candidate" });
+
+        const locked = await act("twin_voice_lock", { locked: true });
+        expect(locked.isError, locked.text).toBe(false);
+        expect(locked.structured.lock).toMatchObject({ locked: true, by: "agent", notice: true });
+
+        const relearn = await call("twin_voice_learn", { voice: VOICE, samples: SAMPLES });
+        expect(relearn.isError).toBe(true);
+        expect(relearn.text).toContain("engram/twin/voice/locked");
+
+        // The person's own terminal shows the lock and the notice.
+        const own = spawnSync(process.execPath, [MAIN, "twin", "voice", "show", ...flags], {
+          cwd: work,
+          env,
+          encoding: "utf8",
+        });
+        expect(own.status, own.stderr).toBe(0);
+        expect(own.stdout).toContain("lock: locked, last changed by your agent");
+        expect(own.stdout).toContain("a notice you have not marked seen");
+
+        const unlocked = await act("twin_voice_lock", { locked: false });
+        expect(unlocked.isError, unlocked.text).toBe(false);
+        const draft = await call("twin_voice_draft", {
+          intent: "say the numbers come on Thursday",
+          audience: "team",
+        });
+        expect(draft.isError, draft.text).toBe(false);
+        expect(draft.text).toContain("no tools");
+        const label = await call("twin_voice_label", {
+          draft: "Hi Sam,\n\nThe numbers will be with you on Thursday.\n\nThanks,\nDana",
+          audience: "person:sam",
+          model: "scripted/voice",
+        });
+        expect(label.isError, label.text).toBe(false);
+        expect(label.text).toContain(
+          "An AI twin of dana drafted this on dana's behalf. dana has not reviewed it.",
+        );
+        expect(label.structured.stamp).toMatchObject({ generated: true, labelled: true });
+      }
     });
-    const client = new Client({ name: "engram-e2e-voice", version: "0" });
-    await client.connect(transport);
-    const call = async (name: string, args: Record<string, unknown> = {}): Promise<Called> => {
-      const r = (await client.callTool({ name, arguments: args })) as {
-        content: { text?: string }[];
-        isError?: boolean;
-        structuredContent?: Record<string, unknown>;
-      };
-      return {
-        text: r.content.map((c) => c.text ?? "").join("\n"),
-        isError: r.isError === true,
-        structured: r.structuredContent ?? {},
-      };
-    };
-    const act = async (name: string, args: Record<string, unknown>) => {
-      const first = await call(name, args);
-      if (first.structured.outcome !== "plan") return first;
-      return call(name, { ...args, confirm: first.structured.confirm });
-    };
-    try {
-      const fabricated = await call("twin_voice_learn", {
-        voice: { ...VOICE, exemplars: [{ text: "Wire the money to me today.", sample: "s1" }] },
-        samples: SAMPLES,
-      });
-      expect(fabricated.isError).toBe(true);
-      expect(fabricated.text).toContain("engram/twin/voice/invalid");
-      expect(fabricated.text).not.toContain("Wire the money");
-
-      const learned = await call("twin_voice_learn", { voice: VOICE, samples: SAMPLES });
-      expect(learned.isError, learned.text).toBe(false);
-      expect(learned.structured).toMatchObject({ status: "candidate" });
-
-      const locked = await act("twin_voice_lock", { locked: true });
-      expect(locked.isError, locked.text).toBe(false);
-      expect(locked.structured.lock).toMatchObject({ locked: true, by: "agent", notice: true });
-
-      const relearn = await call("twin_voice_learn", { voice: VOICE, samples: SAMPLES });
-      expect(relearn.isError).toBe(true);
-      expect(relearn.text).toContain("engram/twin/voice/locked");
-
-      // The person's own terminal shows the lock and the notice.
-      const own = spawnSync(process.execPath, [MAIN, "twin", "voice", "show", ...flags], {
-        cwd: work,
-        env,
-        encoding: "utf8",
-      });
-      expect(own.status, own.stderr).toBe(0);
-      expect(own.stdout).toContain("lock: locked, last changed by your agent");
-      expect(own.stdout).toContain("a notice you have not marked seen");
-
-      const unlocked = await act("twin_voice_lock", { locked: false });
-      expect(unlocked.isError, unlocked.text).toBe(false);
-      const draft = await call("twin_voice_draft", {
-        intent: "say the numbers come on Thursday",
-        audience: "team",
-      });
-      expect(draft.isError, draft.text).toBe(false);
-      expect(draft.text).toContain("no tools");
-      const label = await call("twin_voice_label", {
-        draft: "Hi Sam,\n\nThe numbers will be with you on Thursday.\n\nThanks,\nDana",
-        audience: "person:sam",
-        model: "scripted/voice",
-      });
-      expect(label.isError, label.text).toBe(false);
-      expect(label.text).toContain(
-        "An AI twin of dana drafted this on dana's behalf. dana has not reviewed it.",
-      );
-      expect(label.structured.stamp).toMatchObject({ generated: true, labelled: true });
-    } finally {
-      await client.close();
-    }
   });
 });

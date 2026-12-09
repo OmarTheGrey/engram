@@ -1944,6 +1944,14 @@ Ask a twin (120x36; `make tui-screens` writes it as `docs/design/screens/twin-as
  by person:sam
 ```
 
+### 8.34 Your voice (card TW19)
+
+`engram twin voice`, reached by the Voice button of the twin profile screen (8.32), the palette and a typed command, is the terminal's half of the person's voice profile; the inspector's half is the Voice panel on the viewer's own lane (`packages/ui/src/Voice.tsx`). Both take their words for the lock, the style mark and its gaps from `@engram/view` (`packages/view/src/voice.ts`). Opening it reads the voice as its plain command, without the confirmation: `twin voice` names its act as a word a form cannot see, so the spec's `writes` gives the strictest answer, and the show act writes nothing.
+
+The answer is the voice a draft uses (the person's own, or a guess their agent learned through the voice path, used only while unlocked), each line by field, the lock and who last changed it, a notice while an agent's change is unseen, and every other voice item with whether it came through the voice path. `l` locks or unlocks and `e` marks seen, each `engram twin voice lock|unlock|seen` asked about before it runs; `b` labels the draft typed in Draft, written to a temporary file removed after (`engram twin voice label --draft <file> --to <you> --model <m>`), and shows the AI label, the style mark and its gaps.
+
+Your voice (120x36; `make tui-screens` writes it as `docs/design/screens/voice.png` and `voice.ansi`).
+
 ## 9. Interaction
 
 ### 9.1 Keys

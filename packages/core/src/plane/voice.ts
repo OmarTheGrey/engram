@@ -32,6 +32,7 @@
 // agent's content actor, a model key) never locks: a lock is not content.
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import { appendEvent } from "../events.ts";
+import { itemById } from "../items.ts";
 import { windowContains, windowOf } from "../lint/intervals.ts";
 import type { Plane, PlaneDeps } from "../plane.ts";
 import { type MemoryEvent, type MemoryItem, SCHEMA_VERSION } from "../schema.ts";
@@ -52,6 +53,8 @@ import {
   VOICE_FACET,
   VOICE_INVALID_ID,
   VOICE_KEY,
+  VOICE_LABEL_AUDIENCE_ID,
+  VOICE_LABEL_HIDE_ID,
   VOICE_LOCK_CONTEXT_ID,
   VOICE_LOCK_ID,
   VOICE_LOCK_SOURCE_ID,
@@ -69,6 +72,7 @@ import {
   putVoiceLock,
   seeVoiceLockRow,
   type VoiceLockRow,
+  viaVoicePath,
   voiceLockRow,
 } from "./voice-lock-table.ts";
 import { plannedWrite } from "./write.ts";
@@ -210,18 +214,33 @@ export interface VoiceLockState {
   /** Who made the last change: the person, or an agent under their delegated authority; null when never set. */
   by: "person" | "agent" | null;
   at: string | null;
-  /** An agent's change the person has not marked seen. */
+  /** An agent's change the person has not marked seen: a lock change, or a hidden label. */
   notice: boolean;
+  /** An agent's lock or unlock the person has not marked seen. */
+  lock_notice: boolean;
+  /** An agent hid the AI label on a draft to the person, under their authority, not yet seen (card TW19's review). */
+  label_hidden_by_agent: boolean;
 }
+
+const NO_LOCK: VoiceLockState = {
+  locked: false,
+  by: null,
+  at: null,
+  notice: false,
+  lock_notice: false,
+  label_hidden_by_agent: false,
+};
 
 const stateOf = (row: VoiceLockRow | undefined): VoiceLockState =>
   row === undefined
-    ? { locked: false, by: null, at: null, notice: false }
+    ? NO_LOCK
     : {
         locked: row.locked,
         by: row.agent ? "agent" : "person",
         at: row.set_at,
-        notice: row.agent && !row.seen,
+        notice: (row.agent && !row.seen) || row.label_notice,
+        lock_notice: row.agent && !row.seen,
+        label_hidden_by_agent: row.label_notice,
       };
 
 /** Whether the actor is in its own person context: a person reading as itself. */
@@ -340,6 +359,7 @@ export async function lockVoice(
         locked: options.locked,
         agent: delegated,
         seen: !delegated,
+        label_notice: row?.label_notice ?? false,
         set_at: at,
         set_seq: event.seq,
       };
@@ -379,24 +399,113 @@ export async function seeVoiceNotice(
             policy_id: refused.policy_id,
           }),
         };
-      if (row === undefined || !row.agent || row.seen)
+      const lockNotice = row !== undefined && row.agent && !row.seen;
+      if (row === undefined || (!lockNotice && !row.label_notice))
         return { decision: "allow", outcome: "unchanged", lock: stateOf(row), event: null };
+      const what = [
+        ...(lockNotice
+          ? [
+              `the agent's ${row.locked ? "lock" : "unlock"} of ${actor.id}'s voice of ${row.set_at}`,
+            ]
+          : []),
+        ...(row.label_notice
+          ? [`the agent's hiding of the AI label on a draft to ${actor.id}`]
+          : []),
+      ].join(" and ");
       const event = appendEvent(db, {
         ...gateEvent(actor, at),
         id: newId(),
         decision: "allow",
-        reason: `marked seen the agent's ${row.locked ? "lock" : "unlock"} of ${actor.id}'s voice of ${row.set_at}${options.delegated === true ? `; marked by an agent under ${actor.id}'s delegated authority, attested so` : ""}`,
+        reason: `marked seen ${what}${options.delegated === true ? `; marked by an agent under ${actor.id}'s delegated authority, attested so` : ""}`,
         policy_id: VOICE_SEEN_ID,
       });
       seeVoiceLockRow(db, actor.id);
       return {
         decision: "allow",
         outcome: "changed",
-        lock: stateOf({ ...row, seen: true }),
+        lock: stateOf({ ...row, seen: true, label_notice: false }),
         event,
       };
     }),
   );
+}
+
+/**
+ * Hides the AI label on a draft addressed to the actor alone (card TW19's
+ * review, finding 5; ADR 0063 decision 9): the person's own act, or an
+ * agent's under their delegated authority (`options.delegated`), marked as
+ * the agent's and a notice until seen; never a model-sourced act, and never
+ * on a draft to anyone else. One `gate` event either way; the label's own
+ * rendering is the surface's (packages/tag twinDraftAnswer).
+ */
+export async function hideVoiceLabel(
+  deps: PlaneDeps,
+  actor: Actor,
+  at: string,
+  options: { audience: string; delegated?: boolean },
+): Promise<VoiceLockChange> {
+  checkCall(actor, at, "hideVoiceLabel");
+  if (typeof options?.audience !== "string" || options.audience === "")
+    throw new InvalidCallError("hideVoiceLabel: name the draft's audience");
+  const delegated = options.delegated === true;
+  const { db, newId } = deps;
+  return inWriteQueue(db, () =>
+    db.transaction((): VoiceLockChange => {
+      const row = ownContext(actor) ? voiceLockRow(db, actor.id) : undefined;
+      const refuse = (policy_id: string, reason: string): VoiceLockChange => ({
+        decision: "deny",
+        outcome: "denied",
+        lock: stateOf(row),
+        event: appendEvent(db, {
+          ...gateEvent(actor, at),
+          id: newId(),
+          decision: "deny",
+          reason,
+          policy_id,
+        }),
+      });
+      const refused = lockRefusal(actor, "hide the AI label on a draft in");
+      if (refused !== null) return refuse(refused.policy_id, refused.reason);
+      if (options.audience !== actor.id)
+        return refuse(
+          VOICE_LABEL_AUDIENCE_ID,
+          `the AI label stays on a draft to ${options.audience}: it is hidden only on a draft addressed to ${actor.id} alone (ADR 0063, decision 9)`,
+        );
+      if (erasureOpen(db, actor.id)) return refuse(ERASING_ID, erasingReason(actor.id));
+      const event = appendEvent(db, {
+        ...gateEvent(actor, at),
+        id: newId(),
+        decision: "allow",
+        reason: `hid the AI label on a draft addressed to ${actor.id} alone; ${delegated ? `by an agent under ${actor.id}'s delegated authority, attested so, a notice to ${actor.id} until marked seen` : `${actor.id}'s own act`}`,
+        policy_id: VOICE_LABEL_HIDE_ID,
+      });
+      if (!delegated) return { decision: "allow", outcome: "changed", lock: stateOf(row), event };
+      const next: VoiceLockRow = {
+        person: actor.id,
+        locked: row?.locked ?? false,
+        agent: row?.agent ?? false,
+        seen: row?.seen ?? true,
+        label_notice: true,
+        set_at: row?.set_at ?? at,
+        set_seq: row?.set_seq ?? event.seq,
+      };
+      putVoiceLock(db, next);
+      return { decision: "allow", outcome: "changed", lock: stateOf(next), event };
+    }),
+  );
+}
+
+/**
+ * Of `ids`, the actor's own items whose current version came through the
+ * voice path (viaVoicePath); nothing for anyone else's or for an actor not in
+ * its own person context. Appends nothing.
+ */
+export function voicePaths(deps: PlaneDeps, actor: Actor, ids: readonly string[]): string[] {
+  if (!ownContext(actor)) return [];
+  return ids.filter((id) => {
+    const item = itemById(deps.db, id);
+    return item !== undefined && item.owner === actor.id && viaVoicePath(deps.db, item);
+  });
 }
 
 /** One voice item as its person reads it. */
@@ -411,6 +520,11 @@ export interface VoiceEntry {
   /** The voice, checked again; null when the item fails its check (then never used). */
   voice: Voice | null;
   problems: VoiceProblem[];
+  /**
+   * The item's current version came through the voice path (viaVoicePath):
+   * only such a guess is ever used, and only while the voice is unlocked.
+   */
+  via_path: boolean;
   /** The item as read, for the drafting path. */
   item: MemoryItem;
 }
@@ -432,12 +546,17 @@ export interface VoiceRead {
 /**
  * The actor's own voice (see the module comment): one narrowed Plane.read of
  * the actor's person scope by the actor, its voice items each checked again,
- * the one a draft uses picked (the open confirmed voice, else the newest
- * guess, active or waiting), and the lock. Anyone not in its own person
- * context is not answered and nothing is read.
+ * the one a draft uses picked: the open confirmed voice (the person's own
+ * statement), else, only while the voice is unlocked, the newest guess whose
+ * current version came through the voice path (card TW19's review, finding
+ * 1: a voice-shaped item a plain write or an import made is never used, nor
+ * offered for confirmation). Anyone not in its own person context is not
+ * answered and nothing is read.
  */
+export { viaVoicePath };
+
 export async function readVoice(
-  plane: Pick<Plane, "read" | "voiceLock">,
+  plane: Pick<Plane, "read" | "voiceLock" | "voicePaths">,
   actor: Actor,
   at: string,
 ): Promise<VoiceRead> {
@@ -450,14 +569,24 @@ export async function readVoice(
       read_id: null,
       voice: null,
       all: [],
-      lock: { locked: false, by: null, at: null, notice: false },
+      lock: NO_LOCK,
     };
   const read = await plane.read(actor, {
     at,
     within: { scopes: [person], owner: person, classes: ["semantic"], origins: true, held: true },
   });
-  const entries = [...read.items, ...(read.held ?? [])]
-    .filter((i) => i.scope === person && isVoiceItem(i))
+  const shaped = [...read.items, ...(read.held ?? [])].filter(
+    (i) => i.scope === person && isVoiceItem(i),
+  );
+  const paths = new Set(
+    shaped.length === 0
+      ? []
+      : await plane.voicePaths(
+          actor,
+          shaped.map((i) => i.id),
+        ),
+  );
+  const entries = shaped
     .map((item): VoiceEntry => {
       const c = checkVoiceItem(item);
       return {
@@ -470,15 +599,17 @@ export async function readVoice(
         valid_to: item.valid_to,
         voice: c.ok ? c.voice : null,
         problems: c.ok ? [] : c.problems,
+        via_path: paths.has(item.id),
         item,
       };
     })
     .sort((a, b) => (a.valid_from < b.valid_from ? 1 : a.valid_from > b.valid_from ? -1 : 0));
+  const lock = await plane.voiceLock(actor, at);
   const usable = entries.filter((e) => e.voice !== null && e.status !== "retired");
   const open = (e: VoiceEntry) => e.status === "active" && windowContains(windowOf(e.item), at);
   const chosen =
     usable.find((e) => e.standing === "confirmed" && open(e)) ??
-    usable.find((e) => e.standing === "guessed") ??
+    (lock.locked ? undefined : usable.find((e) => e.standing === "guessed" && e.via_path)) ??
     null;
   return {
     answered: true,
@@ -486,6 +617,6 @@ export async function readVoice(
     read_id: read.event.id,
     voice: chosen,
     all: entries,
-    lock: await plane.voiceLock(actor, at),
+    lock,
   };
 }

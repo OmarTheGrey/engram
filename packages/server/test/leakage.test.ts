@@ -461,6 +461,17 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
   twinVoicePrompt: ({ actor }) => [
     { body: { actor, intent: "say the canary is fine", thread: "canary" } },
   ],
+  twinVoiceLabelHidden: ({ actor }) => [
+    {
+      body: {
+        actor,
+        draft: "The canary is fine.",
+        audience: actor.id,
+        model: "probe/model",
+        hide_label: true,
+      },
+    },
+  ],
   twinVoiceLabel: ({ actor }) => [
     {
       body: { actor, draft: "The canary is fine.", audience: "person:dana", model: "probe/model" },

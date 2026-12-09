@@ -13,7 +13,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** Everything the card adds is an MCP tool or prompt: seven tools, and two prompts (`engram_twin_voice`, `engram_twin_draft`) that serve core's learner and drafting text, the same words as pi's templates. No exception is claimed.
+**What.** Everything the card adds is an MCP tool or prompt: eight tools (the eighth, `twin_voice_hide_label`, from the review), and two prompts (`engram_twin_voice`, `engram_twin_draft`) that serve core's learner and drafting text, the same words as pi's templates. No exception is claimed.
 
 **Why.** The lead's words of 2026-12-09 and the round 3 addendum's MCP section.
 

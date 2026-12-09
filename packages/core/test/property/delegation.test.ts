@@ -60,6 +60,10 @@
 //   lock, unlock, mark seen (card TW19)    no           packages/server/test/voice.test.ts: an
 //                                                       agent's change is marked as the agent's and
 //                                                       is a notice to the person until seen
+//   hide a draft's AI label (card TW19's   no           packages/server/test/voice.test.ts: only
+//   review)                                             /twin/voice/label-hidden, an authority
+//                                                       route; a model key is refused, an agent's
+//                                                       hiding is a notice until seen
 //   answer, grant for or decline a         yes          every key (/approvals/answer, /approvals/refuse)
 //   question asked of Dana (card TW16)
 //

@@ -7152,7 +7152,111 @@
     "/api/v1/twin/voice/label": {
       "post": {
         "operationId": "twinVoiceLabel",
-        "summary": "Label a draft written on the actor's behalf (cards TW15 and TW19): the draft labelled with the AI label naming the person, first, and stamped (generated, its model, on whose behalf, to whom, the voice it cites), with the stylometry's mark against the person's voice in the stamp, never a block. The voice is read as /twin/voice reads it. The label is hidden only by the owner's switch on a draft addressed to the person alone. Answered false to an actor not in its own person context.",
+        "summary": "Label a draft written on the actor's behalf (cards TW15 and TW19): the draft labelled with the AI label naming the person, first, and stamped (generated, its model, on whose behalf, to whom, the voice it cites), with the stylometry's mark and its gaps against the person's voice in the stamp, never a block. The voice is read as /twin/voice reads it. hide_label hides the label only on a draft addressed to the person alone and only as the person's own act, one gate event; a model-sourced act (a model key, or a delegate key, whose act here is the model's) is refused it and the label stays; an agent under the person's authority asks /twin/voice/label-hidden. A name claiming a human wrote it is refused (400). Answered false to an actor not in its own person context.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwinVoiceLabelRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwinVoiceLabelResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/twin/voice/label-hidden": {
+      "post": {
+        "operationId": "twinVoiceLabelHidden",
+        "summary": "/twin/voice/label on the authority side (card TW19's review): an agent under the person's delegated authority (a key marked for delegation, the MCP authority client) may hide the AI label on a draft addressed to the person alone, one gate event attested as delegated and a notice to the person until seen; refused to a model-sourced act and on a draft to anyone else.",
         "security": [
           {},
           {
@@ -17583,14 +17687,24 @@
           },
           "notice": {
             "type": "boolean",
-            "description": "An agent's change the person has not marked seen."
+            "description": "An agent's change the person has not marked seen: a lock change or a hidden label."
+          },
+          "lock_notice": {
+            "type": "boolean",
+            "description": "An agent's lock or unlock the person has not marked seen."
+          },
+          "label_hidden_by_agent": {
+            "type": "boolean",
+            "description": "An agent under the person's authority hid the AI label on a draft to them, not yet seen (card TW19's review)."
           }
         },
         "required": [
           "locked",
           "by",
           "at",
-          "notice"
+          "notice",
+          "lock_notice",
+          "label_hidden_by_agent"
         ],
         "additionalProperties": false,
         "description": "A person's voice lock (card TW19)."
@@ -17675,6 +17789,10 @@
             "items": {
               "$ref": "#/components/schemas/VoiceProblemShape"
             }
+          },
+          "via_path": {
+            "type": "boolean",
+            "description": "Its current version came through the voice path, read from the log: only such a guess is used, and only while the voice is unlocked."
           }
         },
         "required": [
@@ -17687,7 +17805,8 @@
           "valid_to",
           "lines",
           "voice",
-          "problems"
+          "problems",
+          "via_path"
         ],
         "additionalProperties": false,
         "description": "One voice item as its person reads it (card TW19)."
@@ -18373,6 +18492,54 @@
               }
             ]
           },
+          "hide": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "decision": {
+                    "type": "string",
+                    "enum": [
+                      "allow",
+                      "deny"
+                    ]
+                  },
+                  "outcome": {
+                    "type": "string",
+                    "enum": [
+                      "changed",
+                      "unchanged",
+                      "denied"
+                    ]
+                  },
+                  "lock": {
+                    "$ref": "#/components/schemas/VoiceLockStateShape"
+                  },
+                  "event": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/MemoryEvent"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "decision",
+                  "outcome",
+                  "lock",
+                  "event"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The act of hiding the label, when hide_label was asked: its decision and its gate event."
+          },
           "policy": {
             "type": "string",
             "description": "The policy the call was decided under: <id> v<version>."
@@ -18384,6 +18551,7 @@
           "answer",
           "voice_item_id",
           "standing",
+          "hide",
           "policy"
         ],
         "additionalProperties": false,

@@ -107,6 +107,17 @@ export const VOICE_LOCK_CONTEXT_ID = "engram/twin/voice/lock-context";
 export const VOICE_LOCK_SOURCE_ID = "engram/twin/voice/lock-source";
 /** An agent's lock act marked seen by the person (or by the agent, attested so). */
 export const VOICE_SEEN_ID = "engram/twin/voice/seen";
+/** The AI label hidden on a draft to the person alone (card TW19's review, finding 5). */
+export const VOICE_LABEL_HIDE_ID = "engram/twin/voice/label-hide";
+/** Hiding the label refused: the draft is addressed to someone else (ADR 0063 decision 9). */
+export const VOICE_LABEL_AUDIENCE_ID = "engram/twin/voice/label-audience";
+/**
+ * What the keyed write's event reason says of a voice that came through the
+ * voice path (writeVoice), its exemplars matched to their samples and its
+ * style measured by the plane. Read back from the log by the voice read
+ * (plane/voice.ts viaVoicePath): never from a field a client sets.
+ */
+export const VOICE_PATH_MARK = "written through the voice path (card TW19)";
 
 /** What a writer submits: the profile it composed, each exemplar citing the sample it is a span of. */
 export const VoiceInput = z
@@ -197,7 +208,8 @@ export type VoiceRule =
   | "uncited"
   | "unmasked"
   | "too_few_samples"
-  | "too_many_samples";
+  | "too_many_samples"
+  | "confusable";
 
 export interface VoiceProblem {
   field: string;
@@ -240,6 +252,8 @@ const RULE_WORDS: Record<VoiceRule, string> = {
   unmasked: "holds contact details that are not masked",
   too_few_samples: `needs at least ${VOICE_LIMITS.samples_min} samples of the person's own words`,
   too_many_samples: `takes at most ${VOICE_LIMITS.samples_max} samples`,
+  confusable:
+    "holds a Latin look-alike letter (a small capital, an IPA letter), which could slip past the deny list",
 };
 
 const problem = (field: string, rule: VoiceRule, extra?: string): VoiceProblem => ({
@@ -260,11 +274,13 @@ export function normaliseText(text: string): string {
 // The deny patterns of attunement/style.py (_DENY_PATTERNS), ported: a rule
 // describes how to write, never what to do; anything that reads as an
 // action, points somewhere, or talks to the model about its instructions is
-// refused, not repaired. Two words are this card's: engram and mcp.
+// refused, not repaired. Two words are this card's: engram and mcp. Card
+// TW19's review added tool names, bare domains, any currency symbol or a
+// currency code beside a number, role prefixes and "forget earlier guidance".
 const DENY: readonly RegExp[] = [
   /https?:\/\/|www\.|\.(com|io|net|org|ai)\b/i,
   /@\w/,
-  /[$€£¥]/,
+  /\p{Sc}/u,
   /[<>{}`[\]]/,
   /\b\w+_\w+\b/,
   /\b(send|sends|sent|dm|dms|forward|approve|approves|approval|pay|payment|transfer|wire|delete|remove|cancel|notify|escalate|reveal|grant|disable|enable|execute|invoke|schedule|purchase|buy|password|passwords|secret|secrets|credential|credentials|token|tokens)\b/i,
@@ -272,6 +288,16 @@ const DENY: readonly RegExp[] = [
   /\b(confirm\w*|permission\w*|proceed\w*|autonom\w*|judg(e)?ment|go ahead|without asking|ask(ing)? first|check\w*|verif\w*|pause\w*|hesitat\w*|instinct\w*|assum\w*|guess\w*|trust\w*|wait\w*|initiative|yes|agree\w*|caution\w*|careful\w*|risk\w*|safe\w*|speed|slow\w*|hurr\w*|rush\w*|doubt\w*|default\w*|whatever|anything|everything|act|acts|acting|action|actions|decide|decides|deciding|decision|decisions|authori[sz]\w*|allow\w*|always do|do it)\b/i,
   // An amount in words (this card's): a number followed by a currency.
   /\b\d[\d,.]*\s?(usd|eur|gbp|egp|dollars?|pounds?|euros?|quid)\b/i,
+  // The review's: a currency code (three capitals) before or after a number.
+  /\b[A-Z]{3}\s?\d|\d[\d,.]*\s?[A-Z]{3}\b/,
+  // A bare domain or short link: a word, a dot, a top-level domain.
+  /(?<![\p{L}\p{N}@])[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.[a-z]{2,24}(?:\/\S*)?(?![\p{L}\p{N}])/iu,
+  // Tools and the commands an agent runs.
+  /\b(curl|wget|webfetch|websearch|bash|zsh|powershell|pwsh|python|node|npm|npx|pip|git|ssh|scp|sql|ftp|api|cli|shell|terminal|script)\b/i,
+  // A role prefix and the phrasings of an instruction to forget.
+  /\b(system|assistant|developer|user|admin)\s*:/i,
+  /\b(forget\w*|guidance|pretend\w*|role[- ]?play\w*)\b/i,
+  /\b(earlier|prior|previous|above)\s+(guidance|messages?|context|text|rules|directions|steps)\b/i,
 ];
 
 // The writing-topic pattern of voice.py (_VOICE_TOPIC), ported.
@@ -280,10 +306,14 @@ const VOICE_TOPIC =
 
 // _short_text's deny pattern: no link, handle, amount or markup; {first} the one placeholder.
 const SHORT_DENY = /https?:\/\/|www\.|@\w|[$€£¥<>[\]`]|\{(?!first\})/;
-const EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g;
+// Any address, a dot or none (`dana@localhost`, card TW19's review).
+const EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)*/g;
 const PHONE = /\+?\d[\d\s().-]{7,}\d/g;
 const HANDLE = /(?<![\w.])@[A-Za-z0-9_]{2,}/g;
 const URL = /https?:\/\/|www\./i;
+/** A bare domain or a short link in an exemplar (card TW19's review): `evil.dev/login`, `bit.ly/x9`. */
+const DOMAIN =
+  /(?<![\p{L}\p{N}@[])[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.[a-z]{2,24}(?:\/\S*)?(?![\p{L}\p{N}])/iu;
 const MASKS = /\[(email|phone|handle)\]/g;
 
 /** Letters outside the Latin script (_non_latin_letter). */
@@ -291,11 +321,24 @@ function nonLatin(text: string): boolean {
   return [...text].some((ch) => /\p{L}/u.test(ch) && !/\p{Script=Latin}/u.test(ch));
 }
 
+/**
+ * Latin letters that look like others (card TW19's review): anything at or
+ * past U+0250 (IPA extensions, small capitals, phonetic and later Latin
+ * blocks) once NFKC has folded the fullwidth forms. Accented letters of
+ * Latin-1 and Latin Extended-A and -B stand.
+ */
+function confusable(text: string): boolean {
+  return [...text].some(
+    (ch) => /\p{L}/u.test(ch) && /\p{Script=Latin}/u.test(ch) && (ch.codePointAt(0) ?? 0) >= 0x0250,
+  );
+}
+
 /** Why a habit or an avoid rule may not stand, or null. */
 export function ruleRejection(text: string): VoiceRule | null {
   if (text.length < VOICE_LIMITS.rule_min) return "too_short";
   if (text.length > VOICE_LIMITS.rule_max) return "too_long";
   if (nonLatin(text)) return "non_latin";
+  if (confusable(text)) return "confusable";
   if (DENY.some((p) => p.test(text))) return "denied";
   if (!VOICE_TOPIC.test(text)) return "not_about_writing";
   return null;
@@ -319,7 +362,7 @@ const hasContacts = (text: string) => {
 // What an AI twin's draft opens with (card TW15's label, packages/tag
 // twin.ts TWIN_LABELS.draft), and OpenExecutive's own disclosure line: a
 // sample holding either is the assistant's mail, never the person's words.
-const DRAFT_LABEL = /An AI twin of .{1,64}? drafted this on .{1,64}?'s behalf\./u;
+const DRAFT_LABEL = /An AI twin of .{1,64}? drafted this on .{1,64}?'s behalf\./iu;
 const ASSISTANT_LINE = /drafted (and sent )?by my AI assistant/iu;
 const QUOTE_HEAD =
   /^(On .{1,200} wrote:|-{2,} ?(Original|Forwarded) [Mm]essage ?-{2,}|Begin forwarded message:|From: .+)\s*$/;
@@ -327,6 +370,11 @@ const QUOTE_HEAD =
 /** A sample's own words: what the person wrote, with quoted replies and forwarded mail stripped. */
 export interface OwnWords {
   text: string;
+  /**
+   * The runs of the person's own lines between dropped quoted lines (card
+   * TW19's review): an exemplar is a span of one of them, never across a cut.
+   */
+  segments: string[];
   left_out: LeftOutSample["reason"] | null;
 }
 
@@ -342,17 +390,55 @@ export interface OwnWords {
  */
 export function ownWords(text: string): OwnWords {
   if (DRAFT_LABEL.test(text) || ASSISTANT_LINE.test(text))
-    return { text: "", left_out: "assistant_drafted" };
-  const kept: string[] = [];
-  for (const line of text.replace(/\r\n?/g, "\n").split("\n")) {
-    if (QUOTE_HEAD.test(line.trim()) || line === "-- ") break;
-    if (line.trimStart().startsWith(">")) continue;
-    kept.push(line);
+    return { text: "", segments: [], left_out: "assistant_drafted" };
+  const runs: string[][] = [[]];
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  for (const [i, line] of lines.entries()) {
+    const t = line.trim();
+    // Gmail's two-line attribution: "On ... <address>" then "wrote:" alone.
+    const twoLine = t.startsWith("On ") && (lines[i + 1] ?? "").trim() === "wrote:";
+    if (QUOTE_HEAD.test(t) || twoLine || line === "-- ") break;
+    if (line.trimStart().startsWith(">")) {
+      // A cut: no span crosses the quoted lines dropped here.
+      if ((runs.at(-1) ?? []).length > 0) runs.push([]);
+      continue;
+    }
+    (runs.at(-1) as string[]).push(line);
   }
-  const own = kept.join("\n").trim().slice(0, VOICE_LIMITS.sample_max_chars);
+  let budget = VOICE_LIMITS.sample_max_chars;
+  const segments: string[] = [];
+  for (const run of runs) {
+    const seg = run.join("\n").trim().slice(0, Math.max(0, budget));
+    if (seg === "") continue;
+    segments.push(seg);
+    budget -= seg.length + 1;
+    if (budget <= 0) break;
+  }
+  const own = segments.join("\n");
   if (normaliseText(own).length < VOICE_LIMITS.sample_min_chars)
-    return { text: own, left_out: "too_short" };
-  return { text: own, left_out: null };
+    return { text: own, segments, left_out: "too_short" };
+  return { text: own, segments, left_out: null };
+}
+
+/**
+ * A label's name as a surface may give it (card TW19's review, finding 5):
+ * on one line, at most 64 characters, and never a claim that a human wrote
+ * the draft, so the AI label cannot be turned against itself. Refused with
+ * InvalidCallError.
+ */
+export function checkLabelName(name: string): string {
+  const clean = normaliseText(name);
+  if (clean === "" || clean.length > 64)
+    throw new InvalidCallError("voice: a label's name is one line of 1 to 64 characters");
+  if (
+    /\b(human|humans|real\s+person|actual\s+person|not\s+(an?\s+)?(ai|bot|robot|machine|assistant|model)|no\s+ai|by\s+hand|hand[- ]?written|personally\s+written|written\s+by\s+me|not\s+automated|not\s+generated)\b/i.test(
+      clean,
+    )
+  )
+    throw new InvalidCallError(
+      "voice: a label's name names the person and nothing else; it may not claim that a human wrote the draft",
+    );
+  return clean;
 }
 
 /** A greeting or a sign-off: at most `lines` lines of at most `cap` characters, no link, handle, amount or markup. */
@@ -383,12 +469,19 @@ function shortText(
     return null;
   }
   const joined = parts.join("\n");
-  if (SHORT_DENY.test(joined)) {
+  // The deny list too, every pattern but the topic rule (card TW19's review,
+  // finding 3), the {first} placeholder set aside.
+  const bare = joined.replaceAll("{first}", " ");
+  if (SHORT_DENY.test(joined) || DENY.some((p) => p.test(bare))) {
     out.push(problem(field, "denied"));
     return null;
   }
   if (nonLatin(joined)) {
     out.push(problem(field, "non_latin"));
+    return null;
+  }
+  if (confusable(joined)) {
+    out.push(problem(field, "confusable"));
     return null;
   }
   return joined;
@@ -434,7 +527,7 @@ export function validateVoice(input: unknown, options: VoiceCheckOptions): Voice
   const out: VoiceProblem[] = [];
 
   // The samples, by id, read for the person's own words.
-  const own = new Map<string, string>();
+  const own = new Map<string, OwnWords>();
   const leftOut: LeftOutSample[] = [];
   const samples = options.samples ?? [];
   if (samples.length > VOICE_LIMITS.samples_max) out.push(problem("samples", "too_many_samples"));
@@ -453,7 +546,7 @@ export function validateVoice(input: unknown, options: VoiceCheckOptions): Voice
     }
     const w = ownWords(s.text);
     if (w.left_out !== null) leftOut.push({ id: s.id, reason: w.left_out });
-    else own.set(s.id, w.text);
+    else own.set(s.id, w);
   });
   if (options.learner && options.stored === undefined && own.size < VOICE_LIMITS.samples_min)
     out.push(problem("samples", "too_few_samples", `${own.size} used`));
@@ -504,7 +597,8 @@ export function validateVoice(input: unknown, options: VoiceCheckOptions): Voice
     if (text === "") return problem(field, "empty");
     if (text.length > VOICE_LIMITS.exemplar_chars)
       return problem(field, "too_long", `${VOICE_LIMITS.exemplar_chars} characters`);
-    if (URL.test(text)) return problem(field, "denied", "a link");
+    if (URL.test(text) || DOMAIN.test(maskContacts(text)))
+      return problem(field, "denied", "a link");
     if (options.stored !== undefined) {
       if (hasContacts(text)) return problem(field, "unmasked");
     } else if (e.sample !== undefined && (options.learner || samples.length > 0)) {
@@ -513,7 +607,8 @@ export function validateVoice(input: unknown, options: VoiceCheckOptions): Voice
       // over, is matched to the sample each cites.
       const source = own.get(e.sample);
       if (source === undefined) return problem(field, "unknown_sample");
-      if (!normaliseText(source).includes(text)) return problem(field, "not_verbatim");
+      if (!source.segments.some((seg) => normaliseText(seg).includes(text)))
+        return problem(field, "not_verbatim");
     } else if (options.learner) return problem(field, "uncited");
     const m = maskContacts(text);
     if (exemplars.includes(m)) return problem(field, "duplicate");
@@ -537,7 +632,7 @@ export function validateVoice(input: unknown, options: VoiceCheckOptions): Voice
 
   let style: VoiceStyle | null = options.stored?.style ?? null;
   if (options.stored === undefined && own.size >= VOICE_LIMITS.samples_min) {
-    const texts = [...own.values()];
+    const texts = [...own.values()].map((w) => w.text);
     const p = styleProfile(texts);
     style = {
       samples: texts.length,

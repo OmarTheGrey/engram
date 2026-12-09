@@ -82,12 +82,14 @@ import { type RevalidateOptions, type RevalidationResult, revalidate } from "./p
 import { listScopes, type ScopeList } from "./plane/scopes.ts";
 import { simulate } from "./plane/simulate.ts";
 import {
+  hideVoiceLabel,
   lockVoice,
   seeVoiceNotice,
   type VoiceLockChange,
   type VoiceLockOptions,
   type VoiceLockState,
   voiceLockState,
+  voicePaths,
 } from "./plane/voice.ts";
 import type { WhoCanReadAnswer } from "./plane/who-can-read.ts";
 import { whoCanRead, whoCanReadItem } from "./plane/who-can-read.ts";
@@ -274,6 +276,7 @@ export {
 } from "./plane/scopes.ts";
 export { checkWorkload, replayWorkload, runWorkload, SIMULATION_STORE } from "./plane/simulate.ts";
 export {
+  hideVoiceLabel,
   lockVoice,
   readVoice,
   seeVoiceNotice,
@@ -284,7 +287,9 @@ export {
   type VoiceRead,
   type VoiceWriteRequest,
   type VoiceWritten,
+  viaVoicePath,
   voiceLockState,
+  voicePaths,
   writeVoice,
 } from "./plane/voice.ts";
 export { VOICE_LOCK_TABLE, voiceLockRow } from "./plane/voice-lock-table.ts";
@@ -781,6 +786,21 @@ export interface Plane {
    * scope, none when the state already holds.
    */
   lockVoice(actor: Actor, at: string, options: VoiceLockOptions): Promise<VoiceLockChange>;
+  /**
+   * Hides the AI label on a draft addressed to the actor alone (card TW19's
+   * review): the person's act, or an agent's under their delegated authority,
+   * a notice until seen; never a model-sourced act. One `gate` event.
+   */
+  hideVoiceLabel(
+    actor: Actor,
+    at: string,
+    options: { audience: string; delegated?: boolean },
+  ): Promise<VoiceLockChange>;
+  /**
+   * Of `ids`, the actor's own items whose current version came through the
+   * voice path, read from the log (card TW19's review). Appends no event.
+   */
+  voicePaths(actor: Actor, ids: readonly string[]): Promise<string[]>;
   /** Marks an agent's lock change seen (card TW19). One `gate` event; none when nothing waits. */
   seeVoiceNotice(
     actor: Actor,
@@ -1092,6 +1112,8 @@ export function createPlane(deps: PlaneDeps): Plane {
     voiceLock: async (actor, at) => voiceLockState(deps, actor, at),
     lockVoice: (actor, at, options) => lockVoice(deps, actor, at, options),
     seeVoiceNotice: (actor, at, options) => seeVoiceNotice(deps, actor, at, options),
+    hideVoiceLabel: (actor, at, options) => hideVoiceLabel(deps, actor, at, options),
+    voicePaths: async (actor, ids) => voicePaths(deps, actor, ids),
     approvals: (actor, at) => queuedRequests(deps, actor, at),
     refuse: async (actor, itemId, reason, at, options) =>
       refuse(deps, actor, itemId, reason, at, options),

@@ -414,6 +414,9 @@ const PROBES: Record<string, (ctx: { actor: Actor; danaReadId: string; own: Own 
     ...ids.map((id) => ({ args: { item_id: id }, asks: [id] })),
   ],
   twin_voice_draft: () => [{ args: { intent: "say the canary is fine", thread: "canary" } }],
+  twin_voice_hide_label: () => [
+    { args: { draft: "The canary is fine.", model: "probe/model" } },
+  ],
   twin_voice_label: () => [
     { args: { draft: "The canary is fine.", audience: "person:dana", model: "probe/model" } },
   ],
