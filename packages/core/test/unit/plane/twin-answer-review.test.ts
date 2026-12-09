@@ -18,24 +18,19 @@
 import { readFileSync } from "node:fs";
 import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
-import { type Actor, InvalidCallError } from "../../../src/actor.ts";
+import type { Actor } from "../../../src/actor.ts";
 import { migrate } from "../../../src/db/migrate.ts";
 import { openSqlite } from "../../../src/db/sqlite.ts";
-import { allEvents, currentItems } from "../../../src/events.ts";
-import { disclosures, twinAnswerEntries } from "../../../src/plane/disclosures.ts";
+import { allEvents } from "../../../src/events.ts";
+import { disclosures } from "../../../src/plane/disclosures.ts";
 import { twinEvidence } from "../../../src/plane/twin.ts";
 import {
   answerTwin,
   type RenderedTwinAnswer,
   TWIN_ANSWER_ANSWERED_ID,
-  TWIN_ANSWER_UNKNOWN_ID,
-  TWIN_ANSWER_WORDS,
   type TwinAnswerRenderer,
-  twinAnswerIn,
   twinAnswersOf,
-  twinAskEvidence,
   twinUnansweredAsks,
-  unknownAskReason,
 } from "../../../src/plane/twin-answer.ts";
 import { createPlane } from "../../../src/plane.ts";
 import { parsePolicy } from "../../../src/policy/load.ts";
@@ -49,10 +44,10 @@ const WRITTEN = "2026-11-16T00:00:00Z";
 const ASKED = "2026-12-09T09:00:00Z";
 const ANSWERED = "2026-12-09T09:05:00Z";
 const SOON = "2026-12-09T09:03:00Z";
-const BEFORE_SOON = "2026-12-09T09:02:00Z";
+const _BEFORE_SOON = "2026-12-09T09:02:00Z";
 const LIVE = "2027-03-01T00:00:00Z";
 const ID = (n: number) => `01990000-0000-7000-8000-${String(n).padStart(12, "0")}`;
-const MISSING = ID(777);
+const _MISSING = ID(777);
 const QUESTION = "When does the deploy freeze start for the zanzibar launch?";
 
 const person = (name: string): Actor => ({

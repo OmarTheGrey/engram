@@ -16,10 +16,8 @@
 // becomes the one refusal; a grant on the record is refused. With the
 // option absent the session's tool list is byte for byte today's.
 import { readFileSync } from "node:fs";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {
   type Actor,
-  allEvents,
   createPlane,
   currentItems,
   type MemoryItem,
@@ -29,12 +27,6 @@ import {
 import type { ScriptStep } from "@engram/runner";
 import { describe, expect, it } from "vitest";
 import { createEngramExtension } from "../src/extension.ts";
-import {
-  TWIN_ANSWER,
-  TWIN_ANSWER_EVIDENCE,
-  TWIN_ANSWER_PROMPT,
-  twinAnswerPromptText,
-} from "../src/index.ts";
 import { freshLog, sentToModel, startSession, toolResults } from "./harness.ts";
 
 const TWIN = parsePolicy(
@@ -44,7 +36,7 @@ const TWIN = parsePolicy(
 const WRITTEN = "2026-11-16T00:00:00.000Z";
 const ASKED = "2026-12-09T09:00:00.000Z";
 const ANSWERED = "2026-12-09T09:05:00.000Z";
-const LATER = "2026-12-09T10:00:00.000Z";
+const _LATER = "2026-12-09T10:00:00.000Z";
 const LIVE = "2027-03-01T00:00:00.000Z";
 /** A word of the question that no item, answer or label holds: it must never reach the log. */
 const QUESTION = "When does the deploy freeze start for the zanzibar launch?";
@@ -57,7 +49,7 @@ const SAM: Actor = {
   memberships: ["person:sam"],
   source: "user",
 };
-const KIM: Actor = {
+const _KIM: Actor = {
   id: "person:kim",
   level: "person",
   memberships: ["person:kim"],
@@ -129,7 +121,7 @@ const reply = (answer: string, citations: string[] = []) => ({
 });
 
 /** The responder's two calls, then a closing text. */
-function steps(readId: string, answer: ReturnType<typeof reply>): ScriptStep[] {
+function _steps(readId: string, answer: ReturnType<typeof reply>): ScriptStep[] {
   return [
     {
       toolCall: {
@@ -153,7 +145,7 @@ const TOOLS = [
 ];
 
 /** The twin answer records in Dana's scope. */
-const records = (db: Parameters<typeof currentItems>[0]) =>
+const _records = (db: Parameters<typeof currentItems>[0]) =>
   currentItems(db).filter(
     (i) =>
       i.scope === DANA.id &&
