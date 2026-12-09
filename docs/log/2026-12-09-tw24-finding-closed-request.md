@@ -18,4 +18,4 @@ supersedes: none
 
 **Result.** A request of the actor's own, matching the filter, that closed after the plan is now refused under `engram/approval/closed`, one `promote` deny event naming how it closed, and the act goes on. An id no plan could have named is still refused whole. The inspector now also plans again before acting and decides nothing when the digest moved, as the CLI's `--confirm` does.
 
-**Consequence.** A batch act is idempotent in effect: a second run records closures, decides nothing twice.
+**Consequence.** A second run records closures and decides nothing twice.
