@@ -2,15 +2,15 @@ engram tui, line mode. Type a number or a command name; help explains; quit leav
 acting as person:dana (person), a member of person:dana, team:core
 memory: 1 read  2 read --item  3 write  4 check  5 promote  6 supersede  7 grants  8 grants --facet  9 review list  10 r
 eview approve  11 review reject  12 review answer  13 explain  14 explain --absent  15 who-can-read  16 scopes  17 twin
-profile  18 twin confirm  19 twin voice  20 twin ask  21 twin disclosures  22 twin ask-person  23 twin asks  24 twin int
-erview
-policy: 25 consent list  26 consent declare  27 consent withdraw  28 consent seen  29 withhold list  30 withhold set  31
- withhold release  32 pause  33 resume  34 retain  35 lint  36 simulate  37 policy  38 policy test  39 policy diff
-audit: 40 events  41 log verify  42 log checkpoint  43 audit export  44 audit verify  45 audit ropa  46 verify-receipt
-data: 47 export  48 export --subject  49 import  50 erase  51 ingest scan  52 ingest stage
-surfaces: 53 serve  54 mcp setup  55 mcp install  56 hook setup  57 codex hook setup  58 hook install  59 key create  60
- key list  61 key revoke
-machine: 62 operator-key create  63 operator-key rotate  64 doctor  65 discover
+profile  18 twin confirm  19 twin voice  20 twin ask  21 twin disclosures  22 twin answer  23 twin ask-person  24 twin a
+sks  25 twin interview
+policy: 26 consent list  27 consent declare  28 consent withdraw  29 consent seen  30 withhold list  31 withhold set  32
+ withhold release  33 pause  34 resume  35 retain  36 lint  37 simulate  38 policy  39 policy test  40 policy diff
+audit: 41 events  42 log verify  43 log checkpoint  44 audit export  45 audit verify  46 audit ropa  47 verify-receipt
+data: 48 export  49 export --subject  50 import  51 erase  52 ingest scan  53 ingest stage
+surfaces: 54 serve  55 mcp setup  56 mcp install  57 hook setup  58 codex hook setup  59 hook install  60 key create  61
+ key list  62 key revoke
+machine: 63 operator-key create  64 operator-key rotate  65 doctor  66 discover
 command: > write
 write one item through the plane's write gate
 content: > The deploy key rotates every 90 days.

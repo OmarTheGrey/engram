@@ -25,9 +25,9 @@
 │   [i] Import a bun│   Reject a request            engram review reject <itemId>                  │                   │
 │   [I] Scan session│   Answer a question           engram review answer <itemId>                  │                   │
 │   [G] Stage your o│   What is held back           engram withhold                                │                   │
-│ 5 Surfaces        │   What is not recorded        engram consent                                 │                   │
-│   [h] Serve the AP│   Who was told what           engram twin disclosures                        │                   │
-│   [m] MCP server  │   Read and explain            engram read [query]                            │                   │
+│ 5 Surfaces        │   Answer as your twin         engram twin answer [<read-id> [<question>]]    │                   │
+│   [h] Serve the AP│   What is not recorded        engram consent                                 │                   │
+│   [m] MCP server  │   Who was told what           engram twin disclosures                        │                   │
 │   [b] Claude Code │                                                                              │                   │
 │   ▾ 4 more below: │ enter open   tab fill   esc close                                            │                   │
 └───────────────────└──────────────────────────────────────────────────────────────────────────────┘───────────────────┘

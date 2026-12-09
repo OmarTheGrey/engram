@@ -12,7 +12,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** The twin toolset's description budget rises from 2,600 to 3,400 characters; the seven voice tools take 904 beside the 2,492 of the others, 3,396 in all (ADR 0060's amendment of 2026-12-09).
+**What.** The twin toolset's description budget rises from 2,850 (card TW17's) to 3,800 characters; the seven voice tools take 904 beside the 2,806 of the others, 3,710 in all (ADR 0060's amendment of 2026-12-09).
 
 **Why.** The lead's words of 2026-12-09 make every act reachable over MCP: read, learn, lock, seen, confirm, draft, label. Folding them into fewer tools would put unlike acts (a content write and a governance act) behind one name and one side of the route table.
 
