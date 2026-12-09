@@ -72,11 +72,16 @@
 //   spelt in words is not key material), and overlap resolution.
 // - Ported from gitleaks (https://github.com/gitleaks/gitleaks), see
 //   ../vendor/gitleaks-rules.ts, which scripts/gitleaks-rules.ts generates.
+// - The identifier packs (card TW47) are ported from Doppelganger in
+//   ./identifiers.ts, whose header names the commit; they join the
+//   personal-data rows only when the policy names them (guardRulesFor).
 
 import { canonicalJson } from "../model.ts";
-import type { MemoryItem, Policy } from "../schema.ts";
+import type { ContentGuards, MemoryItem, Policy } from "../schema.ts";
 import { GITLEAKS_ALLOW, GITLEAKS_RULES, type GitleaksAllow } from "../vendor/gitleaks-rules.ts";
 import type { WriteDecision } from "./evaluate.ts";
+import { type FoldedText, foldText } from "./fold.ts";
+import { packRules } from "./identifiers.ts";
 
 /** A guard's rule ids (ADR 0039). */
 export const SECRET_ID = "engram/write/secret";
@@ -124,6 +129,14 @@ export interface GuardRule {
   entropy?: number;
   /** What must hold of the value, given the content, the value's span and the whole match. */
   validate?: (value: string, text: string, start: number, end: number, match: string) => boolean;
+  /**
+   * The rule reads the content folded (policy/fold.ts: NFKC, format
+   * characters out, every script's digits as ASCII), and its finding is
+   * spanned in the content as written; `validate` is given the folded text.
+   * Only the identifier packs' rows set it (card TW47's review), so no rule
+   * that predates them reads anything but the content as written.
+   */
+  fold?: boolean;
 }
 
 /** What replaces a redactor's match: a replacement string, or a function of the match and its first group. */
@@ -830,6 +843,30 @@ export const GUARD_RULES: readonly GuardRule[] = SECRET_TABLE.flatMap((e) =>
   e.rule ? [e.rule] : [],
 );
 
+/** Where an identifier pack's rows join GUARD_RULES: right after the personal-data rows, before gitleaks'. */
+const PACK_AT = VENDOR.length + HEURISTIC.length + PERSONAL.length;
+const withPacks = new Map<string, readonly GuardRule[]>();
+
+/**
+ * The rules a policy's content guards scan with (card TW47): GUARD_RULES
+ * itself, the same array, unless `identifier_packs` names a pack; then
+ * GUARD_RULES with the named packs' rows (policy/identifiers.ts) after the
+ * personal-data rows, so every existing rule keeps its place and rank. The
+ * packs are pii rows, so they act only where the pii guard is on.
+ */
+export function guardRulesFor(guards: ContentGuards | undefined): readonly GuardRule[] {
+  const packs = guards?.identifier_packs;
+  if (packs === undefined || packs.length === 0) return GUARD_RULES;
+  const rows = packRules(packs);
+  const key = rows.map((r) => r.kind).join(",");
+  let rules = withPacks.get(key);
+  if (rules === undefined) {
+    rules = [...GUARD_RULES.slice(0, PACK_AT), ...rows, ...GUARD_RULES.slice(PACK_AT)];
+    withPacks.set(key, rules);
+  }
+  return rules;
+}
+
 /** The redactor's last entry, any run of 32 or more key characters, which plane/bypass.ts applies apart. */
 export const REDACTION_LONG_TOKEN = (() => {
   const e = BYPASS[BYPASS.length - 1] as TableEntry;
@@ -958,18 +995,31 @@ export function scan(
   const lower = text.toLowerCase();
   const inBenign = benignSpans(text);
   const found: Ranked[] = [];
+  // The folded text, made once and only when a rule that reads it runs.
+  let folded: { text: string; lower: string; fold: FoldedText } | undefined;
+  const foldedOnce = () => {
+    if (folded === undefined) {
+      const fold = foldText(text);
+      folded = { text: fold.text, lower: fold.text.toLowerCase(), fold };
+    }
+    return folded;
+  };
   scanning: for (const [index, rule] of rules.entries()) {
     if (!guards.has(rule.guard)) continue;
-    if (rule.keywords && !rule.keywords.some((k) => lower.includes(k))) continue;
+    const read = rule.fold === true ? foldedOnce() : undefined;
+    const source = read?.text ?? text;
+    if (rule.keywords && !rule.keywords.some((k) => (read?.lower ?? lower).includes(k))) continue;
     try {
       rule.pattern.lastIndex = 0;
-      for (const m of text.matchAll(rule.pattern)) {
+      for (const m of source.matchAll(rule.pattern)) {
         const span = valueSpan(m, rule.group);
         if (!span || span[1] <= span[0]) continue;
-        const [start, end] = span;
-        const value = text.slice(start, end);
+        const value = source.slice(span[0], span[1]);
         if (rule.entropy !== undefined && shannonEntropy(value) <= rule.entropy) continue;
-        if (rule.validate && !rule.validate(value, text, start, end, m[0])) continue;
+        if (rule.validate && !rule.validate(value, source, span[0], span[1], m[0])) continue;
+        // A folded span is reported in the content as written.
+        const start = read ? (read.fold.from[span[0]] as number) : span[0];
+        const end = read ? (read.fold.to[span[1] - 1] as number) : span[1];
         if (inBenign(start, end)) continue;
         const f: Finding = { kind: rule.kind, guard: rule.guard, tier: rule.tier, start, end };
         const decisive = decides?.(f) === true;
@@ -1053,7 +1103,7 @@ export function contentGuard(
   policy: Policy,
   item: MemoryItem,
   existing: MemoryItem | undefined,
-  rules: readonly GuardRule[] = GUARD_RULES,
+  rules: readonly GuardRule[] = guardRulesFor(policy.content_guards),
 ): WriteDecision | null {
   const guards = policy.content_guards;
   if (!guards) return null;

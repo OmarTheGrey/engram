@@ -1230,6 +1230,7 @@ export interface components {
                 /** @enum {string} */
                 injection_screen?: "off" | "default" | "hardened";
                 max_content_bytes?: number;
+                identifier_packs?: ("br" | "ca" | "cn" | "in" | "sg")[];
             };
             trust?: {
                 /** @enum {string} */

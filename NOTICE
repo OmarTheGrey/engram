@@ -435,8 +435,12 @@ Its notice, under the MIT License:
   SOFTWARE.
 
 ------------------------------------------------------------------------
-Doppelganger, ported by card TW22, its notice kept as a courtesy
+Doppelganger, the check-digit identifier packs (card TW47) and the chat-export
+parsers (card TW22)
 
+packages/core/src/policy/identifiers.ts (card TW47) ports the Verhoeff
+check and the CPF, SIN, resident identity number, Aadhaar and NRIC or FIN
+detectors of ingest/redaction/, and (card TW22)
 packages/ingest/src/readers/telegram.ts,
 packages/ingest/src/readers/whatsapp.ts, packages/ingest/src/readers/line.ts
 and packages/ingest/src/readers/signal.ts port the Telegram Desktop JSON,
@@ -444,7 +448,7 @@ WhatsApp text, LINE text and Signal chat-export parsers of
 ingest/adapters/telegram.py, ingest/adapters/whatsapp.py,
 ingest/adapters/line.py (with ingest/adapters/textexport.py) and
 ingest/adapters/signal.py from Doppelganger
-(https://github.com/NotYuSheng/Doppelganger, commit
+(https://github.com/NotYuSheng/Doppelganger, NotYuSheng/Doppelganger, commit
 681ab52c4338216b3c943ea8eeb857772411c2ad), under the MIT License:
 
   Copyright (c) 2025 Ong Yu Sheng
@@ -466,4 +470,6 @@ ingest/adapters/signal.py from Doppelganger
   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
-Modified here: see the header of each file.
+
+Modified here, card TW47: see the header of identifiers.ts.
+Modified here, card TW22: see the header of each file.

@@ -16,8 +16,12 @@
 // (docs/research/twin/06-ingestion-and-interop.md, F6); a model's name
 // redaction is card TW25's step, and no document claims names are removed.
 // A guard narrows exposure; it is never described as removing personal data
-// (ADR 0039). Card TW47's check-digit detectors join the `pii` rules this
-// reads once TW47 merges; nothing here changes for them.
+// (ADR 0039). Card TW47's check-digit detectors (Brazil's CPF, Canada's SIN,
+// China's resident identity number, India's Aadhaar, Singapore's NRIC or
+// FIN) are read here whatever the policy names: the rules are core's
+// `guardRulesFor` with every pack, so a third party's national number whose
+// check digit validates becomes a pseudonym such as `[in-aadhaar-1]`, and
+// the same digits one off are left as written.
 //
 // The review fix pass (card TW22): identifiers are found in the text as NFKC
 // folds it, with every format character (`\p{Cf}`: zero-width joiners and
@@ -32,8 +36,10 @@
 import {
   dedupKey,
   type Finding,
-  GUARD_RULES,
+  foldText,
   type GuardRule,
+  guardRulesFor,
+  IdentifierPack,
   type OwnerIdentity,
   scan,
 } from "@engram/core";
@@ -70,55 +76,23 @@ export const pseudonymRows = (table: Pseudonyms): [string, string][] => [
 ];
 
 /**
- * The guard table's personal-data rules, the email rule without the git
- * trailer's exemption: a signature is a third party's address all the same.
+ * The guard table's personal-data rules with every identifier pack's rows
+ * (card TW47), the email rule without the git trailer's exemption: a
+ * signature is a third party's address all the same.
  */
-const PII_RULES: readonly GuardRule[] = GUARD_RULES.filter((r) => r.guard === "pii").map((r) => {
-  if (r.kind !== "pii/email") return r;
-  const { validate: _exempt, ...rule } = r;
-  return rule;
-});
+const PII_RULES: readonly GuardRule[] = guardRulesFor({
+  pii: "block",
+  identifier_packs: [...IdentifierPack.options],
+})
+  .filter((r) => r.guard === "pii")
+  .map((r) => {
+    if (r.kind !== "pii/email") return r;
+    const { validate: _exempt, ...rule } = r;
+    return rule;
+  });
 
-/** A text as the rules read it, and for each of its code units the span it came from in the original. */
-interface Folded {
-  text: string;
-  from: number[];
-  to: number[];
-}
-
-const FORMAT = /^\p{Cf}$/u;
-const DIGIT = /^\p{Nd}$/u;
-
-/** A decimal digit's value: its place in its script's run of ten (Unicode keeps each run contiguous). */
-function digitValue(cp: number): string {
-  let start = cp;
-  while (start > 0 && DIGIT.test(String.fromCodePoint(start - 1))) start--;
-  return String((cp - start) % 10);
-}
-
-/** NFKC per character, format characters out, every decimal digit as ASCII: see the module comment. */
-function fold(text: string): Folded {
-  let out = "";
-  const from: number[] = [];
-  const to: number[] = [];
-  for (let i = 0; i < text.length; ) {
-    const cp = text.codePointAt(i) as number;
-    const width = cp > 0xffff ? 2 : 1;
-    const ch = text.slice(i, i + width);
-    if (!FORMAT.test(ch)) {
-      const n = [...ch.normalize("NFKC")]
-        .map((c) => (DIGIT.test(c) ? digitValue(c.codePointAt(0) as number) : c))
-        .join("");
-      for (let k = 0; k < n.length; k++) {
-        from.push(i);
-        to.push(i + width);
-      }
-      out += n;
-    }
-    i += width;
-  }
-  return { text: out, from, to };
-}
+/** The text as the rules read it: core's fold (policy/fold.ts), which this module's review fix pass wrote and card TW47's review moved to core. */
+const fold = foldText;
 
 /** A Slack member mention: `<@U...>`, with an optional `|label`. */
 const MENTION = /<@([UW][A-Z0-9]{2,})(?:\|[^>]*)?>/g;

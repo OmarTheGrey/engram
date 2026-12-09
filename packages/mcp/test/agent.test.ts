@@ -527,6 +527,53 @@ describe("the agent profile's tools, each through an MCP client", () => {
     expect(bad.isError).toBe(true);
     expect(nextOf(bad.text)[0]).toContain("a minimal valid call");
   });
+
+  // Card TW47's review: the identifier packs are reachable over the MCP. A
+  // policy naming Brazil's pack denies a CPF whose check digits validate and
+  // passes the same number one digit off; a candidate without the pack is a
+  // widening of a ceiling that holds it.
+  it("memory_policy_test and memory_policy_diff with content_guards.identifier_packs (card TW47)", async () => {
+    const { call } = await agentClient(await agentWorkspace());
+    const medium = (await call("memory_policy")).structured.policy as Record<string, unknown>;
+    const packed = { ...medium, content_guards: { pii: "block", identifier_packs: ["br"] } };
+    const unpacked = { ...medium, content_guards: { pii: "block" } };
+    const suite = {
+      suite: "the Brazilian pack",
+      at: "2026-06-01T00:00:00Z",
+      actors: {
+        dana: { id: "person:dana", level: "person", memberships: ["person:dana"], source: "user" },
+      },
+      item: { owner: "person:dana", confidence: 0.9, valid_from: "2026-01-01T00:00:00Z" },
+      items: {
+        cpf: { scope: "person:dana", class: "semantic", content: "Dana's CPF is 529.982.247-25." },
+        near: { scope: "person:dana", class: "semantic", content: "Dana's CPF is 529.982.247-26." },
+      },
+      cases: [
+        {
+          name: "a CPF whose check digits validate is denied",
+          write: { as: "dana", item: "cpf" },
+          expect: { decision: "deny", rule: "engram/write/pii" },
+        },
+        {
+          name: "the same number one check digit off passes",
+          write: { as: "dana", item: "near" },
+          expect: { decision: "allow", status: "active" },
+        },
+      ],
+    };
+    const tested = await call("memory_policy_test", { suite, policy: packed });
+    expect(tested.isError, tested.text).toBe(false);
+    expect(tested.structured).toMatchObject({ total: 2, passed: 2, failed: 0 });
+    // Without the pack the CPF is not held: the deny is the pack's.
+    const without = await call("memory_policy_test", { suite, policy: unpacked });
+    expect(without.structured).toMatchObject({ total: 2, passed: 1, failed: 1 });
+    const diff = await call("memory_policy_diff", { candidate: unpacked, ceiling: packed });
+    expect(diff.isError, diff.text).toBe(false);
+    expect(diff.structured).toMatchObject({ within: false });
+    expect(diff.structured.widenings).toContainEqual(
+      expect.objectContaining({ path: "content_guards.identifier_packs", ceiling: ["br"] }),
+    );
+  });
 });
 
 describe("delegated authority: governance acts as the launch principal with source user", () => {

@@ -194,6 +194,15 @@ export const InjectionScreen = z.enum(["off", "default", "hardened"]);
 export const TrustSwitch = z.enum(["off", "on"]);
 
 /**
+ * A pack of check-digit detectors for national identifiers (card TW47, ADR
+ * 0039's amendment of 2026-12-06), by the ISO 3166-1 code of the country that
+ * issues them: Brazil's CPF, Canada's SIN, China's resident identity number,
+ * India's Aadhaar and Singapore's NRIC or FIN. Each is a pack the personal-data
+ * guard did not already hold (policy/identifiers.ts).
+ */
+export const IdentifierPack = z.enum(["br", "ca", "cn", "in", "sg"]);
+
+/**
  * Deterministic content guards at the write gate (ADR 0039). Optional, with
  * no default, and so is every option in it: an absent block or option is
  * off, and a policy without the block parses to the object it parsed to
@@ -216,6 +225,13 @@ export const ContentGuards = z.strictObject({
   injection_screen: InjectionScreen.optional(),
   /** Largest content admitted, in bytes; absent means no limit. */
   max_content_bytes: z.int().positive().optional(),
+  /**
+   * The identifier packs whose rows join the `pii` guard's rules (card TW47).
+   * A pack holds only a number whose check digit validates; it acts only
+   * where `pii` is on, and under `pii`'s mode. Absent: the `pii` guard holds
+   * exactly what it held before the option existed.
+   */
+  identifier_packs: z.array(IdentifierPack).min(1).optional(),
 });
 
 /**
