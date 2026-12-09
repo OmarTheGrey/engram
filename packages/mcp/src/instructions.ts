@@ -51,6 +51,8 @@ const TOKENED = [
   "memory_procedure_admit",
   "twin_grant_facet",
   "twin_confirm",
+  // Card TW62's second review: the voice's confirmation is twin_confirm's act.
+  "twin_voice_confirm",
   "memory_consent_withdraw",
   "twin_withholds",
   "twin_notices",

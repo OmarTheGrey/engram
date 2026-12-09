@@ -3190,17 +3190,18 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     toolset: "twin",
     acts: actsOf("twinConfirm"),
     example: {},
+    // Card TW62: a confirmation is a person act, so its first call answers
+    // the plan core words for the guess as it stands, as twin_confirm's does.
+    async confirm(args, ctx) {
+      const id = await learnedVoiceId(args, ctx);
+      return typeof id === "string" ? personPlan(ctx, { act: "confirm", id }) : undefined;
+    },
     async run(args, ctx) {
       let id = args.item_id === undefined ? undefined : String(args.item_id);
       if (id === undefined) {
-        const read = await post(ctx.client)("/api/v1/twin/voice", { body: { actor: ctx.content } });
-        if (read.data === undefined) return failed(this as AgentTool, read);
-        const a = read.data as VoiceAnswer;
-        // Card TW19's review: only a guess that came through the voice path.
-        id = a.all.find(
-          (e) =>
-            e.standing === "guessed" && e.status !== "retired" && e.voice !== null && e.via_path,
-        )?.item_id;
+        const found = await learnedVoiceId(args, ctx);
+        if (typeof found === "object") return failed(this as AgentTool, found);
+        id = found;
         if (id === undefined)
           return errorResult(
             "unknown",
@@ -3370,6 +3371,24 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     },
   }),
 ];
+
+/**
+ * The guess twin_voice_confirm confirms: the one named, else the newest
+ * learned voice that came through the voice path and passes its check (card
+ * TW19's review); undefined for none, or the read's failed response.
+ */
+async function learnedVoiceId(
+  args: Record<string, unknown>,
+  ctx: ToolContext,
+): Promise<string | undefined | Parameters<typeof failed>[1]> {
+  if (args.item_id !== undefined) return String(args.item_id);
+  const read = await post(ctx.client)("/api/v1/twin/voice", { body: { actor: ctx.content } });
+  if (read.data === undefined) return read;
+  const a = read.data as VoiceAnswer;
+  return a.all.find(
+    (e) => e.standing === "guessed" && e.status !== "retired" && e.voice !== null && e.via_path,
+  )?.item_id;
+}
 
 /** What POST /notices answers, as twin_notices shows it. */
 interface NoticesShown {

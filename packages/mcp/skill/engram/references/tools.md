@@ -457,7 +457,7 @@ Mark seen an agent's lock or unlock of your person's voice once they saw it. Tak
 Offer the learned voice (a guess) as your person's, under twin_confirm's rules; the newest guess when no item_id.
 
 - Arguments: `item_id` (optional): string.
-- Changes state. Acts as: you, source user under delegated authority (model otherwise).
+- Changes state; confirm. Acts as: you, source user under delegated authority (model otherwise).
 - A minimal call: `{}`
 
 ### `twin_voice_draft`

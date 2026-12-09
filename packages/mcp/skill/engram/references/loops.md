@@ -848,12 +848,19 @@ args: {"confirm": "$seen"}
 expect: allow
 ```
 
-A learned voice becomes the user's own only by confirmation, through twin_confirm's rules: until the policy lets an agent confirm, your call is refused; tell the user and leave it to them.
+A learned voice becomes the user's own only by confirmation, through twin_confirm's rules: only when the user says it is right, your first call answers the plan with a confirm token, your second confirms it as theirs, and the act is a notice to them until seen (card TW62). Where the policy closes delegated confirmation (`confirmation.delegated: off`), it is refused.
 
 ```engram-call
 tool: twin_voice_confirm
 args: {}
-expect: deny
+expect: plan
+save: voiced=confirm
+```
+
+```engram-call
+tool: twin_voice_confirm
+args: {"confirm": "$voiced"}
+expect: allow
 ```
 
 ## Arguments the schema refuses
