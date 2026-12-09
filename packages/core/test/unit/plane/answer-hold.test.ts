@@ -837,6 +837,71 @@ describe("TW18: under the person's delegated authority, as card TW62's person ac
   });
 });
 
+describe("TW18's fold review: an edit's plan names its whole reply; the plan is asked after the write gate", () => {
+  const planOf = (w: Awaited<ReturnType<typeof world>>, request: PlanRequest) =>
+    planPersonAct(w.deps, DANA, request, REVIEWED).plan as string;
+  const reply = (gaps: string[] = []) => ({ ...prose(EXPERTISE, "the rewrite is in Rust"), gaps });
+
+  test("an edit's plan hashes the answer, citations, gaps and conflicts; an edit whose gaps differ from the plan's is stale", async () => {
+    const w = await world();
+    await markExpertise(w.deps);
+    const sam = await askAndAnswer(w, SAM, EXPERTISE);
+    const id = sam.answered.item_id as string;
+    const plain = planOf(w, { act: "hold-edit", id, reply: reply() });
+    const gapped = planOf(w, { act: "hold-edit", id, reply: reply(["the payments rewrite"]) });
+    expect(plain).not.toBe(gapped);
+    // The answer alone names the plain reply's plan, as before.
+    expect(planOf(w, { act: "hold-edit", id, answer: reply().answer })).toBe(plain);
+    const stale = await editHeldAnswer(
+      w.deps,
+      DANA,
+      id,
+      { reply: reply(["the payments rewrite"]), model: MODEL },
+      REVIEWED,
+      render,
+      { delegated: true, plan: plain },
+    );
+    expect(stale.outcome).toBe("denied");
+    expect(stale.event.policy_id).toBe(DELEGATED_STALE_ID);
+    const done = await editHeldAnswer(
+      w.deps,
+      DANA,
+      id,
+      { reply: reply(["the payments rewrite"]), model: MODEL },
+      REVIEWED,
+      render,
+      { delegated: true, plan: gapped },
+    );
+    expect(done.outcome, done.message).toBe("edited");
+  });
+
+  test("an agent's edit or release with no plan that the write gate refuses gets the gate's rule, not the plan's", async () => {
+    const w = await world();
+    await markExpertise(w.deps);
+    const sam = await askAndAnswer(w, SAM, EXPERTISE);
+    const id = sam.answered.item_id as string;
+    // Dana opts out of every write to her scope: the write gate refuses the record's next version.
+    const opted = await w.plane.declareConsent(DANA, { scope: DANA.id }, REVIEWED);
+    expect(opted.decision, opted.event.reason).toBe("allow");
+    const edit = await editHeldAnswer(
+      w.deps,
+      DANA,
+      id,
+      { reply: reply(), model: MODEL },
+      REVIEWED,
+      render,
+      { delegated: true },
+    );
+    expect(edit.outcome).toBe("denied");
+    expect(edit.event.policy_id).toBe("engram/write/consent");
+    const release = await releaseHeldAnswer(w.deps, DANA, id, REVIEWED, render, {
+      delegated: true,
+    });
+    expect(release.outcome).toBe("denied");
+    expect(release.event.policy_id).toBe("engram/write/consent");
+  });
+});
+
 describe("TW18: erasure, and logs with no hold", () => {
   test("the marks table is registered, and offboarding the person or an asker leaves no row naming either", async () => {
     expect(PERSON_TABLES.map((t) => t.table)).toContain(REVIEW_MARK_TABLE);

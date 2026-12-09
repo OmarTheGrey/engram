@@ -547,6 +547,40 @@ describe("hold for the owner over HTTP (card TW18)", () => {
     expect(await w.noticesOf()).toEqual([["hold-decline", declinePlan]]);
   });
 
+  it("the fold review: a delegate key's edit whose gaps differ from its plan's is stale; a model key is given no plan", async () => {
+    const w = await served();
+    const { call, keys } = w;
+    await call("/twin/hold/mark", keys.dana, { actor: asBody(DANA), all: true });
+    const { answered } = await w.askAndAnswer();
+    const itemId = answered.item_id as string;
+    const planned = { ...prose("the payments rewrite is written in Rust"), gaps: [] as string[] };
+    const plan = await w.planOf(keys.delegate, { act: "hold-edit", id: itemId, reply: planned });
+    // The same prose with a gap the plan never named.
+    const sent = { ...planned, gaps: ["the payments rewrite"] };
+    const stale = C.HoldActResponse.parse(
+      (
+        await call("/twin/held/edit", keys.delegate, {
+          actor: asBody(DANA),
+          item_id: itemId,
+          reply: sent,
+          model: "scripted/scripted-2",
+          plan,
+        })
+      ).body,
+    );
+    expect([stale.outcome, stale.event.policy_id]).toEqual(["denied", DELEGATED_STALE_ID]);
+    // A model key, the content actor's, is refused every hold act, so it is given no plan.
+    for (const request of [
+      { act: "hold-release", id: itemId },
+      { act: "hold-mark", all: true },
+    ]) {
+      const r = C.ActPlanResponse.parse(
+        (await call("/acts/plan", keys.model, { actor: asBody(DANA), ...request })).body,
+      );
+      expect(r.plan, JSON.stringify(request)).toBeNull();
+    }
+  });
+
   it("a non-owner is refused each act as for an id the log never held, naming no scope", async () => {
     const w = await served();
     const { call, keys } = w;

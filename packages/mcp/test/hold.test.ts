@@ -243,6 +243,26 @@ describe("the hold tools (card TW18)", () => {
     expect(delivered?.text).toContain("after review");
   });
 
+  it("the fold review: an edit's plan names its gaps; changing them after the plan is refused, and nothing changes", async () => {
+    const { ws, dana, hold } = await marked();
+    const { itemId } = await hold();
+    const args = { item_id: itemId, act: "edit", answer: EDITED, model: "m/x" };
+    const plain = await dana.call("twin_held", args);
+    const gapped = await dana.call("twin_held", { ...args, gaps: ["When does the team ship?"] });
+    expect(plain.structured.outcome).toBe("plan");
+    expect(gapped.structured.plan).not.toBe(plain.structured.plan);
+    const before = ws.workspace.plane.events().length;
+    const r = await dana.call("twin_held", {
+      ...args,
+      gaps: ["When does the team ship?"],
+      confirm: plain.structured.confirm,
+    });
+    expect(r.isError).toBe(true);
+    expect(ws.workspace.plane.events()).toHaveLength(before);
+    const listed = (await dana.call("twin_held")).structured.held as Record<string, unknown>[];
+    expect(listed[0]).toMatchObject({ version: 1, state: "pending" });
+  });
+
   it("an edit that cites nothing is refused, and nothing changes", async () => {
     const { dana, hold } = await marked();
     const { itemId } = await hold();
