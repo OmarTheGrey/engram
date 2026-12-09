@@ -1,4 +1,4 @@
-// The side table of card TW19's voice locks (migration 11, ADR XXXX): one
+// The side table of card TW19's voice locks (migration 12, ADR XXXX): one
 // row per person whose voice was ever locked or unlocked, holding whether it
 // is locked now, whether the last change was an agent's under the person's
 // delegated authority, and whether the person has seen that change. A leaf
@@ -6,7 +6,7 @@
 // plane's lock acts (plane/voice.ts).
 import type { Db } from "../db/db.ts";
 
-/** The side table's name (migration 11). */
+/** The side table's name (migration 12). */
 export const VOICE_LOCK_TABLE = "voice_locks";
 
 const COLUMNS = "person, locked, agent, seen, set_at, set_seq";
@@ -27,7 +27,7 @@ export interface VoiceLockRow {
 
 const hasTable = new WeakMap<Db, boolean>();
 
-/** Whether `db` holds migration 11's table; a present table is cached per handle. */
+/** Whether `db` holds migration 12's table; a present table is cached per handle. */
 export function voiceLockTable(db: Db): boolean {
   if (hasTable.get(db)) return true;
   const sql =

@@ -23,7 +23,7 @@
 // the ordinary read, and no route drafts as a person for anyone but them.
 //
 // The lock (lockVoice, seeVoiceNotice). A governance act over the person's
-// own voice, kept in the side table `voice_locks` (migration 11) and
+// own voice, kept in the side table `voice_locks` (migration 12) and
 // recorded as one `gate` event naming no item and no scope, so it is shown
 // only to its maker. The person locks and unlocks; so may an agent under the
 // person's delegated authority (the lead's word of 2026-12-09: every act

@@ -94,7 +94,7 @@ ADR 0067, ADR 0063 decision 5. `src/plane/confirm.ts` and the pure rules in `src
 
 ## The voice profile (card TW19)
 
-ADR XXXX. `src/twin/voice.ts` (pure), `src/twin/stylometry.ts` (pure), `src/plane/voice.ts` and the side table of `src/plane/voice-lock-table.ts` (migration 11).
+ADR XXXX. `src/twin/voice.ts` (pure), `src/twin/stylometry.ts` (pure), `src/plane/voice.ts` and the side table of `src/plane/voice-lock-table.ts` (migration 12).
 
 - `validateVoice(input, { samples, learner })`: OpenExecutive's limits and rules, ported: habits and things to avoid about the writing, naming no action, link, handle, amount, tool name or instruction; short greetings and sign-off; each exemplar a verbatim span of the sample it cites (`ownWords`: quoted replies and forwarded mail dropped, an AI twin's labelled draft left out), contact details masked; a failing field refuses the profile, its problems naming fields and rules, never text.
 - `voiceLines` and `parseVoiceLines`: the voice as the lines of a profile fact `{facet: tone, key: voice}`; `checkVoiceItem`: the drafting path's check of a stored item.
