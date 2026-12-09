@@ -5244,3 +5244,411 @@ describe("every content route, called with a delegate key (card TW38, ROUTE_ACTS
     expect(calls).toBeGreaterThanOrEqual(content.length);
   }, 300_000);
 });
+
+// ---------------------------------- generator 9, card TW18's hold acts (ADR 0071)
+//
+// Card TW18 folded into card TW62: every act on the owner's hold of a twin's
+// answer (a review-first mark and its clearing; a held answer's release,
+// edit and decline) is a person act. Over random operations on a served app
+// with keys (Dana's own key, her agent's delegate key, and its model key),
+// with Sam asking Dana's twin and her agent answering, the judge holds after
+// every step:
+// - an act made with the model key (the content actor) appends no allowed
+//   event: the plane refuses it (engram/hold/source);
+// - an act made with the delegate key that names no plan is refused
+//   (engram/delegated/plan), one that names a genuinely older plan of its
+//   held answer (one fetched from POST /acts/plan before the answer moved
+//   on to a later version) is refused (engram/delegated/stale) when nothing
+//   else refuses it first, and one on the plan core words now is allowed
+//   only accountably: each allowed event is judged by the oracle's
+//   agentActProblem (its reason names the agent's act for Dana on a plan,
+//   attested delegated) and names exactly the plan it was made on, an edit
+//   or a release is recorded `model`, and a release's delivered stamp says
+//   the agent released it (`owner_reviewed` false, `review_by` agent);
+// - Dana's own act carries no clause;
+// - Dana's notice list holds exactly one notice per distinct plan of an
+//   allowed agent act, each named as a hold act.
+// The runs must reach an agent's allowed hold act and a stale refusal
+// through a real older plan (floors), on SQLite and embedded Postgres.
+
+type HoldWho = "dana" | "delegate" | "model";
+type HoldPlanVariant = "right" | "none" | "stale";
+type HoldOp =
+  | { op: "mark"; who: HoldWho; target: "facet" | "asker" | "all"; plan: HoldPlanVariant }
+  | { op: "unmark"; who: HoldWho; pick: number; plan: HoldPlanVariant }
+  | { op: "answer" }
+  | {
+      op: "release" | "edit" | "decline";
+      who: HoldWho;
+      pick: number;
+      plan: HoldPlanVariant;
+    };
+
+const arbHoldWho = fc.constantFrom<HoldWho>("delegate", "delegate", "delegate", "dana", "model");
+const arbHoldPlan = fc.constantFrom<HoldPlanVariant>(
+  "right",
+  "right",
+  "right",
+  "none",
+  "stale",
+  "stale",
+);
+const arbHoldOp: fc.Arbitrary<HoldOp> = fc.oneof(
+  {
+    weight: 2,
+    arbitrary: fc.record({
+      op: fc.constant("mark" as const),
+      who: arbHoldWho,
+      target: fc.constantFrom<"facet" | "asker" | "all">("facet", "asker", "all"),
+      plan: arbHoldPlan,
+    }),
+  },
+  {
+    weight: 1,
+    arbitrary: fc.record({
+      op: fc.constant("unmark" as const),
+      who: arbHoldWho,
+      pick: fc.nat(7),
+      plan: arbHoldPlan,
+    }),
+  },
+  { weight: 3, arbitrary: fc.record({ op: fc.constant("answer" as const) }) },
+  {
+    weight: 4,
+    arbitrary: fc.record({
+      op: fc.constantFrom<"release" | "edit" | "decline">("edit", "edit", "release", "decline"),
+      who: arbHoldWho,
+      pick: fc.nat(7),
+      plan: arbHoldPlan,
+    }),
+  },
+);
+const arbHoldCase = fc.array(arbHoldOp, { minLength: 3, maxLength: 12 });
+
+interface HoldSeen {
+  agentHoldActs: number;
+  staleSent: number;
+  staleRefusals: number;
+  staleNone: number;
+  planRefusals: number;
+  sourceRefusals: number;
+  personHoldActs: number;
+}
+
+const HOLD_DANA: Actor = {
+  id: "person:dana",
+  level: "person",
+  memberships: ["person:dana"],
+  source: "user",
+};
+const HOLD_SAM: Actor = {
+  id: "person:sam",
+  level: "person",
+  memberships: ["person:sam"],
+  source: "user",
+};
+const HOLD_AT = "2026-12-09T10:00:00.000Z";
+const HOLD_EXPIRES = "2027-03-01T00:00:00.000Z";
+const HOLD_FACT = "01960000-0000-7000-8000-000000000001";
+const holdBody = ({ id, level, memberships }: Actor) => ({ id, level, memberships });
+
+const HOLD_POLICY: Policy = {
+  ...parsePolicy(
+    readFileSync(new URL("../../../pi-package/profiles/twin.yaml", import.meta.url), "utf8"),
+    "twin.yaml",
+  ),
+  id: "profile.twin+holds",
+  approval: { routes: [{ scope: "person", approvers: ["owner"], expires_after: 7 * 86_400 }] },
+};
+
+const holdProse = (n: number) => ({
+  answer: `Dana's twin: according to Dana, the payments rewrite uses Rust, take ${n} [${HOLD_FACT}].`,
+  citations: [HOLD_FACT],
+});
+
+async function runHoldCase(backend: Backend, ops: readonly HoldOp[], seen: HoldSeen) {
+  const raw = backend.open();
+  const dir = mkdtempSync(join(tmpdir(), "engram-tw18-hold-"));
+  try {
+    migrate(raw);
+    let n = 0;
+    const deps: PlaneDeps = {
+      db: attestingDb(raw),
+      adapter: createFakeAdapter(),
+      policy: HOLD_POLICY,
+      newId: () => `01960000-0000-7000-8000-${String(900_000 + ++n).padStart(12, "0")}`,
+    };
+    const workspace = workspaceOf(deps);
+    const wrote = await workspace.plane.write(
+      HOLD_DANA,
+      {
+        id: HOLD_FACT,
+        class: "semantic",
+        scope: HOLD_DANA.id,
+        owner: HOLD_DANA.id,
+        content: { facet: "expertise", key: "languages", value: "Rust for the payments rewrite" },
+        provenance: {
+          kind: "user",
+          ref: "t",
+          hash: `sha256:${"0".repeat(64)}`,
+          actor: HOLD_DANA.id,
+        },
+        confidence: 0.9,
+        valid_from: "2026-11-01T00:00:00Z",
+        valid_to: null,
+        ttl: null,
+        grants: [{ to: HOLD_SAM.id, class: "semantic", mode: "read", expires: HOLD_EXPIRES }],
+        version: 1,
+        lineage: [],
+        status: "active",
+        store_ref: null,
+        schema_version: 1,
+      } as MemoryItem,
+      "2026-11-16T00:00:00.000Z",
+    );
+    expect(wrote.event.decision, wrote.event.reason).toBe("allow");
+    const path = join(dir, "keys.json");
+    const key = (actor: Actor & { source: NonNullable<Actor["source"]> }, delegate = false) =>
+      createKey(path, {
+        actor,
+        expires: HOLD_EXPIRES,
+        now: HOLD_AT,
+        ...(delegate ? { delegate } : {}),
+      }).key;
+    const keys: Record<HoldWho | "sam", string> = {
+      dana: key({ ...HOLD_DANA, source: "user" }),
+      delegate: key({ ...HOLD_DANA, source: "user" }, true),
+      model: key({ ...HOLD_DANA, source: "model" }),
+      sam: key({ ...HOLD_SAM, source: "user" }),
+    };
+    const credentials = openCredentials({ keys: path }, (p) => p) as Credentials;
+    const auth: AppAuth = {
+      mode: "credentials",
+      credentials,
+      resource: "http://127.0.0.1:7313/",
+    };
+    const app = createApp(workspace, { port: 7313, now: () => HOLD_AT, auth });
+    const call = async (route: string, k: string, body: Record<string, unknown>) => {
+      const r = await app.fetch(
+        new Request(`http://127.0.0.1:7313/api/v1${route}`, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${k}` },
+          body: JSON.stringify(body),
+        }),
+      );
+      return (await r.json()) as Record<string, unknown>;
+    };
+    const planNow = async (request: Record<string, unknown>) =>
+      ((await call("/acts/plan", keys.delegate, { actor: holdBody(HOLD_DANA), ...request })).plan ??
+        null) as string | null;
+    /** Every plan fetched per held answer, oldest first: a stale act names an older one. */
+    const history = new Map<string, string[]>();
+    const agentPlans = new Set<string>();
+    let asks = 0;
+    const heldIds = async () =>
+      (
+        (
+          (await call("/twin/held", keys.dana, { actor: holdBody(HOLD_DANA) })) as {
+            held: { item_id: string; state: string }[];
+          }
+        ).held ?? []
+      ).map((h) => h.item_id);
+    const markIds = async () =>
+      (
+        (await call("/twin/hold/marks", keys.dana, { actor: holdBody(HOLD_DANA) })) as {
+          marks: { id: string }[];
+        }
+      ).marks.map((m) => m.id);
+    for (const [i, o] of ops.entries()) {
+      const where = `step ${i} ${JSON.stringify(o)}`;
+      const before = allEvents(deps.db).length;
+      let sent: string | undefined;
+      let variant: HoldPlanVariant = "right";
+      if (o.op === "answer") {
+        asks += 1;
+        const asked = (await call("/twin/ask", keys.sam, {
+          actor: holdBody(HOLD_SAM),
+          person: HOLD_DANA.id,
+          question: "the payments rewrite",
+        })) as { evidence?: { read_id: string } };
+        if (asked.evidence === undefined) continue;
+        await call("/twin/answer", keys.delegate, {
+          actor: holdBody(HOLD_DANA),
+          read_id: asked.evidence.read_id,
+          reply: holdProse(asks),
+          model: "scripted/scripted-1",
+        });
+        // The answer is the agent's content, not a person act: no clause, judged below.
+      } else {
+        // The plan the act would name: core's now, none, or an older one of the same held answer.
+        let request: Record<string, unknown>;
+        let route: string;
+        let body: Record<string, unknown>;
+        if (o.op === "mark") {
+          const target =
+            o.target === "facet"
+              ? { facet: "expertise" }
+              : o.target === "asker"
+                ? { asker: HOLD_SAM.id }
+                : { all: true };
+          request = { act: "hold-mark", ...target };
+          route = "/twin/hold/mark";
+          body = { actor: holdBody(HOLD_DANA), ...target };
+        } else if (o.op === "unmark") {
+          const ids = await markIds();
+          const id =
+            ids[o.pick % Math.max(1, ids.length)] ?? "01960000-0000-7000-8000-000000000999";
+          request = { act: "hold-unmark", id };
+          route = "/twin/hold/unmark";
+          body = { actor: holdBody(HOLD_DANA), mark_id: id };
+        } else {
+          const ids = await heldIds();
+          if (ids.length === 0) continue;
+          const id = ids[o.pick % ids.length] as string;
+          const prose = holdProse(100 + i);
+          request = {
+            act: `hold-${o.op}`,
+            id,
+            ...(o.op === "edit" ? { answer: prose.answer } : {}),
+          };
+          route =
+            o.op === "release"
+              ? "/twin/held/release"
+              : o.op === "edit"
+                ? "/twin/held/edit"
+                : "/approvals/refuse";
+          body = {
+            actor: holdBody(HOLD_DANA),
+            item_id: id,
+            ...(o.op === "edit" ? { reply: prose, model: "scripted/scripted-2" } : {}),
+            ...(o.op === "decline" ? { reason: `not now, take ${i}` } : {}),
+          };
+        }
+        const now = await planNow(request);
+        const subject = String(request.id ?? JSON.stringify(request));
+        const past = history.get(subject) ?? [];
+        if (now !== null && past.at(-1) !== now) history.set(subject, [...past, now]);
+        variant = o.plan;
+        if (o.who === "delegate") {
+          if (variant === "none") sent = undefined;
+          else if (variant === "stale") {
+            const older = (history.get(subject) ?? []).filter((p) => p !== now);
+            if (older.length === 0 || o.op === "mark") {
+              seen.staleNone += 1;
+              variant = "right";
+              sent = now ?? undefined;
+            } else {
+              seen.staleSent += 1;
+              sent = older[older.length - 1];
+            }
+          } else sent = now ?? undefined;
+        }
+        const k = keys[o.who];
+        await call(route, k, { ...body, ...(sent === undefined ? {} : { plan: sent }) });
+      }
+      const appended = allEvents(deps.db).slice(before);
+      const method = (e: MemoryEvent) => attestations(raw).find((a) => a.event_id === e.id)?.method;
+      if (o.op === "answer") {
+        for (const e of appended)
+          expect(clauseIn(e.reason), `${where}: an answer is no person act`).toBeNull();
+        continue;
+      }
+      const allowed = appended.filter((e) => e.decision === "allow" && e.op !== "read");
+      if (o.who === "model") {
+        expect(allowed, `${where}: the content actor makes no hold act`).toEqual([]);
+        if (appended.some((e) => e.policy_id === "engram/hold/source")) seen.sourceRefusals += 1;
+      } else if (o.who === "dana") {
+        for (const e of allowed)
+          expect(clauseIn(e.reason), `${where}: Dana's own act names no plan`).toBeNull();
+        if (allowed.length > 0) seen.personHoldActs += 1;
+      } else {
+        if (variant === "none") {
+          expect(allowed, `${where}: no plan, nothing done`).toEqual([]);
+          if (appended.some((e) => e.policy_id === "engram/delegated/plan")) seen.planRefusals += 1;
+        } else if (variant === "stale") {
+          expect(allowed, `${where}: a stale plan, nothing done`).toEqual([]);
+          if (appended.some((e) => e.policy_id === "engram/delegated/stale"))
+            seen.staleRefusals += 1;
+        } else {
+          for (const e of allowed) {
+            expect(agentActProblem(e, method(e), HOLD_DANA.id), where).toBeUndefined();
+            expect(agentActPlan(e, HOLD_DANA.id), `${where}: the plan it was made on`).toBe(sent);
+            if ((o.op === "release" || o.op === "edit") && e.item)
+              expect(e.item.provenance.kind, `${where}: the agent's words are the model's`).toBe(
+                "model",
+              );
+            if (o.op === "release" && e.item) {
+              const stamp = (e.item.content as { twin_answer: { stamp: Record<string, unknown> } })
+                .twin_answer.stamp;
+              expect(stamp, `${where}: never told as the person's review`).toMatchObject({
+                owner_reviewed: false,
+                review_by: "agent",
+              });
+            }
+            agentPlans.add(sent as string);
+          }
+          if (allowed.length > 0) seen.agentHoldActs += 1;
+        }
+      }
+      // One notice per distinct plan of an allowed agent act, each named as a hold act.
+      const notices = listNotices(deps, HOLD_DANA, HOLD_AT).notices;
+      expect(
+        notices.map((x) => x.plan).sort(),
+        `${where}: one notice per plan of the agent's hold acts`,
+      ).toEqual([...agentPlans].sort());
+      for (const x of notices) expect(String(x.act), where).toMatch(/^hold-/);
+    }
+  } finally {
+    raw.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const HOLD_NAME =
+  "the owner's hold of a twin's answer is decided by the person, or by her agent session only accountably: on core's plan, attested, one notice per plan, a stale plan refused, never as the person's review (cards TW18, TW62)";
+
+forEachBackend((backend) => {
+  describe(`card TW18's hold acts on ${backend.name} (generator 9)`, () => {
+    test(
+      HOLD_NAME,
+      async () => {
+        const seen: HoldSeen = {
+          agentHoldActs: 0,
+          staleSent: 0,
+          staleRefusals: 0,
+          staleNone: 0,
+          planRefusals: 0,
+          sourceRefusals: 0,
+          personHoldActs: 0,
+        };
+        const runs = backend.runs(RUNS);
+        const out = (await fc.check(
+          fc.asyncProperty(arbHoldCase, (ops) => runHoldCase(backend, ops, seen)),
+          {
+            numRuns: runs,
+            seed: SEED ?? seedFor(`${backend.name} ${HOLD_NAME}`),
+            ...(PATH === undefined ? {} : { path: PATH, endOnFailure: true }),
+          },
+        )) as fc.RunDetails<[HoldOp[]]>;
+        if (out.failed)
+          throw new Error(
+            `on ${backend.name}: replay with ENGRAM_DELEGATION_SEED=${out.seed} ENGRAM_DELEGATION_PATH=${out.counterexamplePath ?? ""} (generator 9)\n${fc.defaultReportMessage(out)}`,
+            { cause: out.errorInstance },
+          );
+        if (env("ENGRAM_DELEGATION_SEEN"))
+          process.stderr.write(`${backend.name} hold ${JSON.stringify(seen)}\n`);
+        if (PATH !== undefined) return;
+        const floor = Math.max(1, Math.floor(runs / 20));
+        for (const k of [
+          "agentHoldActs",
+          "staleRefusals",
+          "planRefusals",
+          "sourceRefusals",
+          "personHoldActs",
+        ] as const)
+          expect(seen[k], `${k}: ${JSON.stringify(seen)}`).toBeGreaterThanOrEqual(floor);
+      },
+      SLOW,
+    );
+  });
+});

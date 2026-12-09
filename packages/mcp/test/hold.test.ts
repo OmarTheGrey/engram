@@ -6,7 +6,9 @@
 // lists it, its text and citations only inside the memory tag; a release,
 // an edit and a decline each go through core's plan and a confirm token,
 // pinned to the version the plan showed, attested as delegated, and leave
-// dana a notice (engram/hold/delegated). sam's twin_delivered then shows the
+// dana a notice on card TW62's list (ADR 0071): each is a person act on
+// core's plan (POST /acts/plan), its event ending with core's clause, a mark
+// and its clearing too. sam's twin_delivered then shows the
 // released text, or the one refusal. memory_approvals carries the held
 // answer's text only in the tag, and memory_approve on it is refused by the
 // plane (engram/hold/promote) with a next line naming twin_held. A token
@@ -45,7 +47,11 @@ const nextOf = (text: string) => text.split("\n").find((l) => l.startsWith("next
 async function marked() {
   const ws = await agentWorkspace(ROUTED);
   const dana = await agentClient(ws);
-  const mark = await dana.call("twin_hold", { asker: SAM.id });
+  // Card TW18 folded into card TW62: a mark the agent sets for dana is a person act on core's plan.
+  const plan = await dana.call("twin_hold", { asker: SAM.id });
+  expect(plan.structured.outcome, plan.text).toBe("plan");
+  expect(String(plan.structured.plan)).toBe(`hold for review answers to ${SAM.id} of ${DANA_X.id}`);
+  const mark = await dana.call("twin_hold", { asker: SAM.id, confirm: plan.structured.confirm });
   expect(mark.isError, mark.text).toBe(false);
   const hold = async () => {
     const ask = await twinEvidence(ws.workspace.plane, SAM_ASKER, DANA_X.id, QUESTION, NOW);
@@ -62,6 +68,10 @@ async function marked() {
 
 const methodOf = (ws: AgentWorkspace, eventId: string) =>
   attestations(ws.raw).find((a) => a.event_id === eventId)?.method;
+
+/** dana's notices on card TW62's list: the act and the first event of each. */
+const noticesOf = async (ws: AgentWorkspace) =>
+  (await ws.workspace.plane.notices(DANA_X, NOW)).notices.map((n) => [n.act, n.id]);
 
 describe("the hold tools (card TW18)", () => {
   it("lists three tools in the twin toolset, each on its routes' side", () => {
@@ -82,9 +92,8 @@ describe("the hold tools (card TW18)", () => {
     const event = mark.structured.event as { id: string; policy_id: string; actor: string };
     expect(event).toMatchObject({ policy_id: "engram/hold/mark", actor: DANA_X.id });
     expect(methodOf(ws, event.id)).toBe("delegated");
-    expect(mark.structured.notice).toEqual(expect.any(String));
-    const notice = ws.workspace.plane.events().find((e) => e.id === mark.structured.notice);
-    expect(notice?.policy_id).toBe("engram/hold/delegated");
+    expect(mark.structured.notice).toBe(event.id);
+    expect(await noticesOf(ws)).toEqual([["hold-mark", event.id]]);
     expect(mark.text).toContain("notice");
     const listed = await dana.call("twin_hold");
     expect(listed.isError).toBe(false);
@@ -94,14 +103,16 @@ describe("the hold tools (card TW18)", () => {
     ]);
     // The same mark again is unchanged: nothing appended.
     const before = ws.workspace.plane.events().length;
-    const again = await dana.call("twin_hold", { asker: SAM.id });
+    const plan = await dana.call("twin_hold", { asker: SAM.id });
+    const again = await dana.call("twin_hold", { asker: SAM.id, confirm: plan.structured.confirm });
     expect(again.structured).toMatchObject({ decision: "allow", unchanged: true });
     expect(ws.workspace.plane.events()).toHaveLength(before);
   });
 
   it("refuses a mark under a policy with no approval route, and two targets at once", async () => {
     const { call } = await agentClient(await agentWorkspace());
-    const off = await call("twin_hold", { all: true });
+    const plan = await call("twin_hold", { all: true });
+    const off = await call("twin_hold", { all: true, confirm: plan.structured.confirm });
     expect(off.isError).toBe(true);
     expect(off.text).toContain("engram/approval/off");
     const both = await call("twin_hold", { all: true, asker: SAM.id });
@@ -177,8 +188,8 @@ describe("the hold tools (card TW18)", () => {
       version: 2,
     });
     expect(methodOf(ws, String(done.structured.event_id))).toBe("delegated");
-    const notice = ws.workspace.plane.events().find((e) => e.id === done.structured.notice);
-    expect(notice?.policy_id).toBe("engram/hold/delegated");
+    expect(done.structured.notice).toBe(done.structured.event_id);
+    expect((await noticesOf(ws)).map(([act]) => act)).toEqual(["hold-mark", "hold-release"]);
     expect(done.text).toContain("twin_delivered");
     // Card TW18's fix pass: the agent released it, so it is labelled and
     // stamped as the agent's release, never as the person's review.
@@ -219,7 +230,7 @@ describe("the hold tools (card TW18)", () => {
     expect(edited.isError, edited.text).toBe(false);
     expect(edited.structured).toMatchObject({ held_outcome: "edited", version: 2 });
     expect(methodOf(ws, String(edited.structured.event_id))).toBe("delegated");
-    expect(edited.structured.notice).toEqual(expect.any(String));
+    expect(edited.structured.notice).toBe(edited.structured.event_id);
     const release = await dana.call("twin_held", { item_id: itemId, act: "release" });
     expect(String(release.structured.plan)).toContain(`release held answer ${itemId} v2`);
     const done = await dana.call("twin_held", {
@@ -284,8 +295,8 @@ describe("the hold tools (card TW18)", () => {
       policy_id: "engram/approval/refused",
     });
     expect(methodOf(ws, String(done.structured.event_id))).toBe("delegated");
-    const notice = ws.workspace.plane.events().find((e) => e.id === done.structured.notice);
-    expect(notice?.policy_id).toBe("engram/hold/delegated");
+    expect(done.structured.notice).toBe(done.structured.event_id);
+    expect((await noticesOf(ws)).map(([act]) => act)).toEqual(["hold-mark", "hold-decline"]);
     const sam = await agentClient(ws, SAM);
     const got = await sam.call("twin_delivered");
     // Card TW18's fix pass: a refusal names no event, as an expiry does not.
@@ -349,7 +360,8 @@ describe("the hold tools (card TW18)", () => {
     const event = done.structured.event as { id: string; policy_id: string };
     expect(event.policy_id).toBe("engram/hold/unmark");
     expect(methodOf(ws, event.id)).toBe("delegated");
-    expect(done.structured.notice).toEqual(expect.any(String));
+    expect(done.structured.notice).toBe(event.id);
+    expect((await noticesOf(ws)).map(([act]) => act)).toEqual(["hold-mark", "hold-unmark"]);
     expect((await dana.call("twin_hold")).structured.marks).toEqual([]);
   });
 
