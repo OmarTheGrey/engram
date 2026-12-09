@@ -23,15 +23,15 @@
 │ 4 Data            │   Twin interview              engram twin interview                          │                   │
 │   [x] Export a bun│   Retention sweep             engram retain                                  │                   │
 │   [i] Import a bun│   Reject a request            engram review reject <itemId>                  │                   │
-│   [I] Scan session│   Answer a question           engram review answer <itemId>                  │                   │
-│   [G] Stage your o│   What is held back           engram withhold                                │                   │
-│ 5 Surfaces        │   Answer as your twin         engram twin answer [<read-id> [<question>]]    │                   │
-│   [h] Serve the AP│   What is not recorded        engram consent                                 │                   │
-│   [m] MCP server  │   Who was told what           engram twin disclosures                        │                   │
-│   [b] Claude Code │   Read and explain            engram read [query]                            │                   │
-│   [a] Keys        │   Withhold an item or a facet engram withhold set                            │                   │
-│ 6 Machine         │   Release what is held back   engram withhold release <id>                   │                   │
-│   [d] Doctor      │   Export a bundle             engram export                                  │                   │
+│   [I] Scan session│   Your agent's acts           engram notices                                 │                   │
+│   [G] Stage your o│   Answer a question           engram review answer <itemId>                  │                   │
+│ 5 Surfaces        │   What is held back           engram withhold                                │                   │
+│   [h] Serve the AP│   Mark a notice seen          engram notices seen <id>                       │                   │
+│   [m] MCP server  │   Answer as your twin         engram twin answer [<read-id> [<question>]]    │                   │
+│   [b] Claude Code │   What is not recorded        engram consent                                 │                   │
+│   [a] Keys        │   Who was told what           engram twin disclosures                        │                   │
+│ 6 Machine         │   Read and explain            engram read [query]                            │                   │
+│   [d] Doctor      │   Withhold an item or a facet engram withhold set                            │                   │
 │   [D] Harness memo│                                                                              │                   │
 └───────────────────│ enter open   tab fill   esc close                                            │───────────────────┘
  · doctor not run th└──────────────────────────────────────────────────────────────────────────────┘
