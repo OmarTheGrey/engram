@@ -13,7 +13,10 @@
 // retire is the item's next version written retired (POST /items, after one
 // read of the item by its id, POST /read/{itemId}), and a withhold or its
 // release is card TW11's (POST /withhold, /withhold/release; the list is POST
-// /withholds). Each is one call the plane decides.
+// /withholds). Each is one call the plane decides. Ask a twin (card TW43):
+// the question to a person's twin is TW13's read as the viewer (POST
+// /twin/ask), the question sent to the person is TW16's (POST
+// /twin/ask-person), and the viewer's own questions are POST /twin/asks.
 
 import {
   attestationsBySeq,
@@ -28,6 +31,8 @@ import type {
   Actor,
   AnswerAskResponse,
   ApprovalsResponse,
+  AskPersonResponse,
+  AsksResponse,
   ConsentChangeResponse,
   ConsentListResponse,
   ConsentOptOut,
@@ -51,6 +56,7 @@ import type {
   Replay,
   ResolveFindingResponse,
   ScopeDiff,
+  TwinAskResponse,
   TwinConfirmResponse,
   TwinFactResponse,
   TwinInterviewAnswerResponse,
@@ -646,6 +652,54 @@ export async function fetchDiff(
       ...(from === undefined ? {} : { from }),
       ...(to === undefined ? {} : { to }),
     },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+/**
+ * The viewer asks `person`'s twin (card TW13, from card TW43's page): one
+ * read as the viewer, never as the person, narrowed to the person's items.
+ * A server under --insecure-loopback refuses it (403 unverified_actor),
+ * since the viewer is self-asserted there.
+ */
+export async function fetchTwinAsk(
+  client: EngramClient,
+  viewer: Actor,
+  person: string,
+  question: string,
+  at?: string,
+): Promise<TwinAskResponse> {
+  const { data, error, response } = await client.POST("/api/v1/twin/ask", {
+    body: {
+      actor: { ...viewer, source: "user" },
+      person,
+      question,
+      ...(at === undefined || at === "" ? {} : { at }),
+    },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+/** The viewer sends a question to the person themselves (card TW16): it waits in their queue. */
+export async function askPerson(
+  client: EngramClient,
+  viewer: Actor,
+  person: string,
+  question: string,
+): Promise<AskPersonResponse> {
+  const { data, error, response } = await client.POST("/api/v1/twin/ask-person", {
+    body: { actor: { ...viewer, source: "user" }, person, question },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+/** The viewer's own questions to others (card TW16), each with its state. */
+export async function fetchAsks(client: EngramClient, viewer: Actor): Promise<AsksResponse> {
+  const { data, error, response } = await client.POST("/api/v1/twin/asks", {
+    body: { actor: { ...viewer, source: "user" } },
   });
   if (data === undefined) fail(response, error);
   return data;

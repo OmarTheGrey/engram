@@ -87,11 +87,9 @@ async function seed(dir: string) {
   for (const item of [
     note(1, "Sam keeps the deploy rota in the team wiki.", [toDana]),
     note(2, "Sam's dentist appointment is on Tuesday."),
-    note(
-      3,
-      "Deploy rota link: \u001b]8;;http://evil.example/\u0007click\u001b]8;;\u0007 ‮edoc",
-      [toDana],
-    ),
+    note(3, "Deploy rota link: \u001b]8;;http://evil.example/\u0007click\u001b]8;;\u0007 ‮edoc", [
+      toDana,
+    ]),
   ]) {
     const r = await workspace.plane.write(SAM, item, "2026-10-20T00:00:00Z");
     if (r.event.decision !== "allow") throw new Error(`seed ${item.id}: ${r.event.reason}`);
@@ -147,9 +145,12 @@ describe("Ask a twin, the colleague's side (card TW43)", () => {
     expect(at).toBeGreaterThan(-1);
     expect(heading).toBeGreaterThan(at);
     expect(text).toContain("Sam keeps the deploy rota in the team wiki.");
-    expect(text).toContain("by person:sam's grant to person:dana until 2026-12-31T00:00:00.000Z");
+    expect(text).toContain(ROTA);
+    expect(text).toContain("by person:sam's grant to person:dana until 2026-12-31T00:00:00Z");
     expect(text).toContain("sam's own words");
-    expect(text).toMatch(/stamp engram\.twin\.stamp\/1: evidence, read \S+, cites 2 items, no model/);
+    expect(text).toMatch(
+      /stamp engram\.twin\.stamp\/1: evidence, read \S+, cites 2 items, no model/,
+    );
     expect(text).not.toContain("dentist");
     expect(text).not.toContain(DENTIST);
     // The hyperlink's target and the override never reach the terminal.
@@ -192,7 +193,7 @@ describe("Ask a twin, the colleague's side (card TW43)", () => {
     expect(h.screen()).toBe("form");
     await h.press("\x13");
     expect(h.overlay()).toBe("confirm");
-    expect(await h.text()).toContain("engram twin ask-person person:sam dentist appointment");
+    expect(await h.text()).toContain('engram twin ask-person person:sam "dentist appointment"');
     await h.press("y");
     expect(await h.text()).toContain("sent as question");
     expect(h.ran().map((a) => a.slice(0, 2).join(" "))).toEqual(["twin ask", "twin ask-person"]);

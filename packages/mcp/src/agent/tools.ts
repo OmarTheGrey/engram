@@ -39,7 +39,13 @@ import {
 } from "@engram/core";
 import type { EngramClient } from "@engram/sdk";
 import { ROUTE_ACTS } from "@engram/server";
-import { type RecalledItem, recallDetails, tagRecall, writeResultText } from "@engram/tag";
+import {
+  type RecalledItem,
+  recallDetails,
+  tagRecall,
+  twinEvidenceAnswer,
+  writeResultText,
+} from "@engram/tag";
 import { type TSchema, Type } from "typebox";
 import {
   type ActorRole,
@@ -2463,7 +2469,9 @@ interface AskAnswer {
 
 /**
  * A twin's answer as the model is shown it (card TW13): one line naming whose
- * twin was asked and how many items it gave, the disclosure or the refusal,
+ * twin was asked and how many items it gave, card TW15's label (card TW43:
+ * the first line of the answer itself, as the inspector and the terminal
+ * show it), the disclosure or the refusal,
  * then the evidence inside the memory tag, as data (ADR 0060, decision 6),
  * each line naming the item's kind, standing and what admitted it.
  */
@@ -2477,7 +2485,7 @@ function askText({ evidence: e, event }: AskAnswer): string {
     policy_id: i.policy_id,
   }));
   const head = `twin of ${e.person} asked as ${e.asker}: ${e.outcome === "refused" ? "refused" : `${items.length} item${items.length === 1 ? "" : "s"} of evidence`}`;
-  return `${head}\n${e.refusal ?? e.disclosure}\n${tagRecall({ read_id: e.read_id, policy_id: event.policy_id, filtered: 0, items, explanations: [] })}`;
+  return `${head}\n${twinEvidenceAnswer(e).label ?? ""}\n${e.refusal ?? e.disclosure}\n${tagRecall({ read_id: e.read_id, policy_id: event.policy_id, filtered: 0, items, explanations: [] })}`;
 }
 
 /** A request of the approval queue as POST /approvals gives it; `ask` on a question (card TW16). */
@@ -2559,8 +2567,18 @@ function asksText(asks: readonly AskStatusShape[]): string {
 }
 
 /** The answer's metadata (decision 6): ids, standings, kinds, validity, rules and grants; never content or a fact's key. */
-function askMeta({ evidence: e, event }: AskAnswer): Record<string, unknown> {
+function askMeta(answer: AskAnswer): Record<string, unknown> {
+  const { evidence: e, event } = answer;
+  // Card TW43, on the lead's word that the MCP carries everything a screen
+  // shows: card TW15's label and stamp and each item's trust, built by TW15's
+  // own function from the route's answer (the route carries neither before
+  // card TW17), and the responder's prose where the route carries it.
+  const labelled = twinEvidenceAnswer(e);
+  const trust = new Map(labelled.citations.map((c) => [c.item_id, c.trust]));
   return {
+    label: labelled.label,
+    stamp: labelled.stamp,
+    prose: proseOf(answer),
     outcome: e.outcome,
     read_id: e.read_id,
     person: e.person,
@@ -2585,8 +2603,31 @@ function askMeta({ evidence: e, event }: AskAnswer): Record<string, unknown> {
       policy_id: i.policy_id,
       grants_used: i.grants_used,
       grant: i.grant,
+      trust: trust.get(i.item_id) ?? null,
     })),
   };
+}
+
+/**
+ * Card TW17's seam, as the inspector and the terminal read it (@engram/view's
+ * twinProseOf): a responder's labelled prose the route carries for this read,
+ * as `prose` or as an `answer` of path answer; null when it carries none, as
+ * before TW17. Never shown without its label.
+ */
+function proseOf(answer: AskAnswer): Record<string, unknown> | null {
+  const carried = answer as AskAnswer & { prose?: unknown; answer?: unknown };
+  for (const value of [carried.prose, carried.answer]) {
+    if (typeof value !== "object" || value === null) continue;
+    const v = value as { path?: unknown; label?: unknown; stamp?: { read_id?: unknown } };
+    if (
+      v.path === "answer" &&
+      typeof v.label === "string" &&
+      v.label !== "" &&
+      v.stamp?.read_id === answer.evidence.read_id
+    )
+      return value as Record<string, unknown>;
+  }
+  return null;
 }
 
 /**

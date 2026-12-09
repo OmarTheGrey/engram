@@ -1915,6 +1915,35 @@ Twin profile (120x36, an earlier frame after a correction and a withhold; `make 
 $ engram withhold set --item 0196000...ana --member team:core --root mem   exit 0  (the profile was read again after it)
 ```
 
+### 8.33 Ask a twin (card TW43)
+
+`engram twin ask <person> <question> [--at]`, reached by the Ask button of the twin profile screens (8.32), the palette and a typed command, is the terminal's half of the colleague's side of a twin; the inspector's half is `#/ask` (`packages/ui/src/TwinAsk.tsx`). Both draw `@engram/view`'s `twinAskView` over the route's answer, with card TW15's label, stamp and trust words built by `@engram/tag`'s own functions from that answer (`packages/cli/src/twin-label.ts`), since the route does not carry them before card TW17. Enter or ctrl+s runs the plain command.
+
+The answer is drawn in one order whatever it holds: the label, bold, first; the head (`person:sam's twin, asked as person:dana: 2 items of evidence`); prose under its own label only when a responder's answer for this read reaches the screen (card TW17's seam, `twinProseOf`); the disclosure line; each cited item on five rows (its words, its trust in TW15's words, its kind, class, scope, version and validity, the membership or grant that admitted it with its rule, its id); or the one refusal and a line naming Ask the person; and the stamp. The refusal is the same frame whether nothing was shared, nothing matches or there is no such person, but for the name (`packages/cli/test/tui/screens.test.ts` holds `twin-ask-refused` and `twin-ask-unknown` to that). Ask the person opens `engram twin ask-person` with the person and the question filled in, asked about before it runs (card TW16); Your questions opens `engram twin asks`. Every string from the log is drawn through `oneLine`, which removes terminal sequences and, since card TW43, the bidirectional controls (`clean` in `layout.ts`).
+
+Ask a twin (120x36; `make tui-screens` writes it as `docs/design/screens/twin-ask.png`, kept byte for byte as `twin-ask.ansi`):
+
+```text
+ An AI twin of sam gathered this from what sam shared with you. sam has not reviewed it.
+ person:sam's twin, asked as person:dana: 2 items of evidence
+   Evidence from person:sam's twin, read as person:dana: only items person:sam shared with person:dana, ...
+
+   1. Sam owns the deploy checklist.
+      stated, sam's own words
+      user, semantic, in team:core, v1, valid from 2026-10-21T00:00:00.000Z, no end
+      by membership of team:core, rule fixture.inspector/read/person
+      01940000-0000-7000-8000-000000000006
+
+   2. Sam keeps the deploy rota in the team wiki.
+      stated, sam's own words
+      user, semantic, in person:sam, v1, valid from 2026-10-01T00:00:00Z, no end
+      by person:sam's grant to person:dana until 2026-12-31T00:00:00Z, rule fixture.inspector/read/grants
+      01960000-0000-7000-8000-000000009301
+
+ stamp engram.twin.stamp/1: evidence, read 01960000-0000-7000-8000-000000005002, cites 2 items, no model, not reviewed
+ by person:sam
+```
+
 ## 9. Interaction
 
 ### 9.1 Keys

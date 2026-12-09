@@ -39,6 +39,8 @@ export const EVERYWHERE: readonly ScreenKind[] = [
   "consent",
   // Card TW11.
   "withhold",
+  // Card TW43.
+  "twin-ask",
   "surface",
 ];
 
@@ -68,6 +70,8 @@ export const RICH: readonly ScreenKind[] = [
   "consent",
   // Card TW11.
   "withhold",
+  // Card TW43.
+  "twin-ask",
 ];
 
 /** The rich screens that show a command's result, with its plain and JSON views. */
@@ -284,6 +288,7 @@ export const KEYS: readonly KeyAction[] = [
       "interview",
       "consent",
       "withhold",
+      "twin-ask",
       "surface",
     ],
   },

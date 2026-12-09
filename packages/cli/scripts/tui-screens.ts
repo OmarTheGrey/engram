@@ -768,7 +768,7 @@ export const SCREENS: ScreenSpec[] = [
     ],
     seed: seedColleague,
     drive: async (d) => {
-      await askTwin(d, "person:sam", "deploy rota checklist");
+      await askTwin(d, "person:sam", "deploy");
     },
   },
   {

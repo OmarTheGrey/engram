@@ -64,8 +64,15 @@
 // Who was told what (card TW14): at `#/told` (Disclosures.tsx), the viewer's
 // own record of each read through its grants and each ask of its twin, one
 // lane per reader; an item's page asks who was told that item.
+//
+// Ask a twin (card TW43): at `#/ask` and `#/ask/<person>` (TwinAsk.tsx), the
+// colleague's side: a question to a named person's twin, read as the viewer,
+// its answer under card TW15's label with each cited item and the rule that
+// admitted it, or the one refusal with Ask the person (card TW16). It reads
+// no lanes: arriving there records no read; only asking does.
 
 import {
+  ASK_HASH,
   DIFF_HASH,
   DISCLOSURES_HASH,
   EMPTY_DRAFT,
@@ -89,6 +96,7 @@ import {
   laneGroups,
   NO_FILTER,
   PROCEDURES_HASH,
+  parseAskRoute,
   parseProceduresRoute,
   parseRoute,
   type Route,
@@ -123,6 +131,7 @@ import { ProfilePanel } from "./Profile.tsx";
 import { EventDetail, Pair } from "./parts.tsx";
 import { Queue } from "./Queue.tsx";
 import { ScopeDiffScreen } from "./ScopeDiff.tsx";
+import { TwinAsk } from "./TwinAsk.tsx";
 import { TwinProfile } from "./TwinProfile.tsx";
 
 const ItemPage = lazy(() => import("./ItemPage.tsx"));
@@ -157,6 +166,8 @@ export function App({ client, credential }: { client: EngramClient; credential?:
   const [outcome, setOutcome] = useState<GrantOutcome | null>(null);
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash));
   const procedures = parseProceduresRoute(hash);
+  // Card TW43: Ask a twin, for the person its address names.
+  const asking = parseAskRoute(hash);
 
   useEffect(() => {
     const follow = () => {
@@ -205,7 +216,9 @@ export function App({ client, credential }: { client: EngramClient; credential?:
   // Card TW10: the twin profile screen reads the profile, not the lanes.
   // Card TW14: the record of who was told what reads only the record, so
   // viewing it appends nothing.
-  const onDiff = hash === DIFF_HASH || route.page === "twin" || hash === DISCLOSURES_HASH;
+  // Card TW43: Ask a twin reads only when the viewer asks.
+  const onDiff =
+    hash === DIFF_HASH || route.page === "twin" || hash === DISCLOSURES_HASH || asking !== null;
 
   useEffect(() => {
     if (viewer === null || onDiff) return;
@@ -269,6 +282,9 @@ export function App({ client, credential }: { client: EngramClient; credential?:
           </a>{" "}
           <a href={DISCLOSURES_HASH} data-testid="nav-told">
             Who was told
+          </a>{" "}
+          <a href={ASK_HASH} data-testid="nav-ask">
+            Ask a twin
           </a>
         </nav>
         {ready && <ViewerPicker viewer={viewer} onChange={chooseViewer} />}
@@ -308,6 +324,14 @@ export function App({ client, credential }: { client: EngramClient; credential?:
           person={route.person ?? viewer.id}
         />
       )}
+      {viewer !== null && asking !== null && (
+        <TwinAsk
+          key={`${viewer.id} ${asking.person ?? ""}`}
+          client={client}
+          viewer={viewer}
+          person={asking.person}
+        />
+      )}
       {viewer !== null && hash === QUEUE_HASH && <Queue client={client} viewer={viewer} />}
       {viewer !== null && hash === CONSENT_HASH && (
         <Consent key={viewer.id} client={client} viewer={viewer} />
@@ -335,6 +359,7 @@ export function App({ client, credential }: { client: EngramClient; credential?:
         hash !== DIFF_HASH &&
         hash !== FINDINGS_HASH &&
         hash !== KNOWLEDGE_HASH &&
+        asking === null &&
         procedures === null && (
           <main>
             <Lanes

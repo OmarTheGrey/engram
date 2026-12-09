@@ -1341,3 +1341,38 @@ input:focus-visible {
 .twin-outcome.deny {
   border-color: var(--deny);
 }
+
+/* Ask a twin (card TW43): the label first and plain, then the evidence or the one refusal. */
+.twin-ask-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+  margin: 8px 0 12px;
+}
+
+.twin-ask-form textarea {
+  min-width: min(480px, 100%);
+}
+
+.twin-ask-answer {
+  margin: 12px 0;
+}
+
+.twin-ask-label {
+  border-left: 4px solid var(--accent);
+  padding: 4px 8px;
+  font-weight: 600;
+}
+
+.twin-ask-prose {
+  margin: 8px 0;
+}
+
+.twin-ask-person {
+  margin: 8px 0;
+}
+
+.twin-asks ul {
+  padding-left: 18px;
+}

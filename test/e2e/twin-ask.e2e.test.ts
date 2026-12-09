@@ -79,10 +79,18 @@ describe.skipIf(skip !== undefined)("a colleague asks a twin from the inspector"
   async function ask(person: string, question: string) {
     await page.getByTestId("twin-ask-person").fill(person);
     await page.getByTestId("twin-ask-question").fill(question);
-    const before = await page.getByTestId("twin-ask-answer").getAttribute("data-read").catch(() => null);
+    const before = await page
+      .getByTestId("twin-ask-answer")
+      .getAttribute("data-read")
+      .catch(() => null);
     await page.getByTestId("twin-ask-submit").click();
     await expect
-      .poll(() => page.getByTestId("twin-ask-answer").getAttribute("data-read").catch(() => null))
+      .poll(() =>
+        page
+          .getByTestId("twin-ask-answer")
+          .getAttribute("data-read")
+          .catch(() => null),
+      )
       .not.toBe(before);
     return page.getByTestId("twin-ask-answer");
   }

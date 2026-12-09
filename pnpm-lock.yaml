@@ -123,6 +123,9 @@ importers:
       '@engram/server':
         specifier: workspace:*
         version: link:../server
+      '@engram/tag':
+        specifier: workspace:*
+        version: link:../tag
       '@engram/view':
         specifier: workspace:*
         version: link:../view
@@ -387,6 +390,9 @@ importers:
       '@dagrejs/dagre':
         specifier: 3.1.3
         version: 3.1.3
+      '@engram/tag':
+        specifier: workspace:*
+        version: link:../tag
       '@engram/view':
         specifier: workspace:*
         version: link:../view

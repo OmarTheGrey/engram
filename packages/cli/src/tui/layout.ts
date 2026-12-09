@@ -14,9 +14,20 @@ import type { Theme } from "./theme.ts";
 export { visibleWidth };
 
 /**
+ * The bidirectional controls (U+061C, U+200E, U+200F, U+202A to U+202E,
+ * U+2066 to U+2069): a value holding one would draw reversed on any screen
+ * (card TW10's review; dropped since card TW43, which draws other people's
+ * words in a twin's answer).
+ */
+const BIDI = new Set([
+  0x061c, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069,
+]);
+
+/**
  * `text` with every escape sequence and every C0 and C1 control character
- * removed but the newline, and tabs as spaces (review finding I2): a
- * command's output, a memory's content, never reaches the terminal raw.
+ * removed but the newline, tabs as spaces (review finding I2), and no
+ * bidirectional control (BIDI): a command's output, a memory's content,
+ * never reaches the terminal raw.
  */
 export function clean(text: string): string {
   let out = "";
@@ -24,6 +35,7 @@ export function clean(text: string): string {
     const c = ch.codePointAt(0) ?? 0;
     if (ch === "\n") out += ch;
     else if (ch === "\t") out += "    ";
+    else if (BIDI.has(c)) continue;
     else if (c >= 32 && (c < 127 || c > 159)) out += ch;
   }
   return out;

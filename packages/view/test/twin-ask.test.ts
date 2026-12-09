@@ -103,7 +103,9 @@ describe("a twin's answer laid out for the colleague who asked", () => {
     expect(v.outcome).toBe("evidence");
     // The label is TW15's own, word for word, never composed here.
     expect(v.label).toBe(twinLabel("evidence", "dana"));
-    expect(v.label).toBe(twinEvidenceAnswer(evidence("person:dana", [item(1), role])).label);
+    expect(v.label).toBe(
+      twinEvidenceAnswer(evidence("person:dana", [item(1), role]) as never).label,
+    );
     expect(v.heading).toBe("person:dana's twin, asked as person:sam: 2 items of evidence");
     expect(v.disclosure).toContain("No model wrote it");
     expect(v.refusal).toBeNull();
@@ -146,14 +148,17 @@ describe("a twin's answer laid out for the colleague who asked", () => {
     const shared = twinAskView(response(evidence("person:dana", [])), TW15, "salary");
     const nobody = twinAskView(response(evidence("person:nobody", [], ID(901))), TW15, "salary");
     expect(shared.outcome).toBe("refused");
-    expect(shared.label).toBe(twinRefusalAnswer(evidence("person:dana", [])).label);
+    expect(shared.label).toBe(twinRefusalAnswer(evidence("person:dana", []) as never).label);
     expect(shared.rows).toEqual([]);
     expect(shared.disclosure).toBeNull();
     expect(shared.refusal).toContain("does not say whether");
     // From the refusal, ask the person: the same offer in both cases.
     expect(shared.askPerson).toEqual({ person: "person:dana", question: "salary" });
     const neutral = (v: unknown, person: string, name: string, read: string) =>
-      JSON.stringify(v).replaceAll(person, "<person>").replaceAll(name, "<name>").replaceAll(read, "<read>");
+      JSON.stringify(v)
+        .replaceAll(person, "<person>")
+        .replaceAll(name, "<name>")
+        .replaceAll(read, "<read>");
     expect(neutral(shared, "person:dana", "dana", READ)).toBe(
       neutral(nobody, "person:nobody", "nobody", ID(901)),
     );
@@ -222,11 +227,15 @@ describe("a twin's answer laid out for the colleague who asked", () => {
     });
     // The evidence is still shown under its own label.
     expect(shown.label).toBe(twinLabel("evidence", "dana"));
-    expect(twinAskView(response(e, { prose: { ...prose, label: null } }), TW15, "q").prose).toBeNull();
+    expect(
+      twinAskView(response(e, { prose: { ...prose, label: null } }), TW15, "q").prose,
+    ).toBeNull();
     const elsewhere = { ...prose, stamp: { ...prose.stamp, read_id: ID(999) } };
     expect(twinAskView(response(e, { prose: elsewhere }), TW15, "q").prose).toBeNull();
     // A refusal shows no prose, whatever came with it.
-    expect(twinAskView(response(evidence("person:dana", []), { prose }), TW15, "q").prose).toBeNull();
+    expect(
+      twinAskView(response(evidence("person:dana", []), { prose }), TW15, "q").prose,
+    ).toBeNull();
   });
 
   it("carries content as it is: each surface escapes it for its own medium", () => {
