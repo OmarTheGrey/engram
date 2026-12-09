@@ -8,8 +8,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { twinAnswerPromptText } from "@engram/pi-extension/twin-answer";
 import { VOICE_DRAFT_SYSTEM, VOICE_LEARN_INSTRUCTIONS } from "@engram/core";
+import { twinAnswerPromptText } from "@engram/pi-extension/twin-answer";
 import type { McpPrompt, Registry } from "./resources.ts";
 
 /** The skill folder this package ships. */
