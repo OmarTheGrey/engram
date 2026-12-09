@@ -64,8 +64,9 @@ describe.skipIf(skip !== undefined)("a colleague asks a twin from the inspector"
   const failures: string[] = [];
 
   /** A page acting as the key given in its address, watched for errors and outside requests. */
-  async function open(url: string, key?: string): Promise<Page> {
+  async function open(url: string, key?: string, init?: string): Promise<Page> {
     const p = await browser.newPage({ viewport: { width: 1400, height: 1000 } });
+    if (init !== undefined) await p.addInitScript(init);
     p.on("request", (r) => {
       if (!r.url().startsWith(`${url}/`)) outside.push(r.url());
     });
@@ -76,7 +77,8 @@ describe.skipIf(skip !== undefined)("a colleague asks a twin from the inspector"
   }
 
   /** Asks `person`'s twin `question` on the open page and waits for the answer. */
-  async function ask(person: string, question: string) {
+  async function ask(person: string, question: string, on: Page = page) {
+    const page = on;
     await page.getByTestId("twin-ask-person").fill(person);
     await page.getByTestId("twin-ask-question").fill(question);
     const before = await page
@@ -228,6 +230,111 @@ describe.skipIf(skip !== undefined)("a colleague asks a twin from the inspector"
     expect(await question.first().textContent()).toContain("person:sam");
     expect(await question.first().textContent()).toContain("When does Mira visit?");
     await dana.close();
+  });
+
+  // Card TW43's fix pass, finding 5: the validity time, and the links to Ask a twin.
+  it("asks with a validity time, judged before Dana's notes began, and is refused", async () => {
+    await page.getByTestId("twin-ask-at").fill("2026-10-15T00:00:00.000Z");
+    const sent = page.waitForRequest((r) => r.url().endsWith("/api/v1/twin/ask"));
+    const answer = await ask("person:dana", "written standups");
+    expect((await sent).postDataJSON().at).toBe("2026-10-15T00:00:00.000Z");
+    expect(await answer.getAttribute("data-outcome")).toBe("refused");
+    await page.getByTestId("twin-ask-at").fill("");
+  });
+
+  it("links to Ask a twin from Dana's profile and from her lane, the person filled in", async () => {
+    await page.getByTestId("nav-workspace").click();
+    const lane = page.locator('[data-testid="lane"][data-scope="person:dana"]');
+    await lane.waitFor();
+    expect(await lane.getByTestId("lane-ask").getAttribute("href")).toBe("#/ask/person%3Adana");
+    await page.evaluate(`location.hash = "#/twin/person%3Adana"`);
+    await page.getByTestId("twin-ask-link").click();
+    await page.getByTestId("twin-ask-form").waitFor();
+    expect(await page.getByTestId("twin-ask-person").inputValue()).toBe("person:dana");
+  });
+
+  /**
+   * A script for a fresh page that hands `mutate` (the source of a function
+   * of the answer's JSON) each POST /twin/ask answer before the inspector
+   * reads it, as card TW17's route will carry more. It runs in the browser
+   * (the test process reaches no socket under ENGRAM_OFFLINE=1), wrapping the
+   * fetch the generated client takes when the page loads.
+   */
+  const carrying = (mutate: string) => `(() => {
+    const mutate = ${mutate};
+    const fetched = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const r = await fetched(input, init);
+      const url = typeof input === "string" ? input : input.url;
+      if (!url.endsWith("/api/v1/twin/ask") || !r.ok) return r;
+      const j = await r.clone().json();
+      mutate(j);
+      return new Response(JSON.stringify(j), { status: r.status, headers: r.headers });
+    };
+  })();`;
+
+  /** A page as Sam on Ask a twin whose answers `mutate` changes. */
+  async function carried(mutate: string) {
+    const p = await open(server.url, keys.sam, carrying(mutate));
+    await p.getByTestId("nav-ask").click();
+    await p.getByTestId("twin-ask-form").waitFor();
+    return p;
+  }
+
+  // Findings 2 and 6, on the answer as the route will carry it once card
+  // TW17 adds the label and the responder's prose.
+  it("shows the label the route carries, and a responder's prose under its label, its citations linking to the rows", async () => {
+    const proseLabel = twinLabel("answer", "dana");
+    const p = await carried(`(j) => {
+      const ids = j.evidence.items.map((i) => i.item_id);
+      const stamp = { format: "engram.twin.stamp/1", ai_system: true, model: null, generated: false,
+        on_behalf_of: j.evidence.person, audience: j.evidence.asker, read_id: j.evidence.read_id,
+        cited_item_ids: ids, owner_reviewed: false, review_ref: null, labelled: true };
+      j.answer = { path: "evidence", label: "The route's own label for this evidence.", body: "", text: "",
+        citations: ids.map((id) => ({ item_id: id, trust: "stated" })), gaps: [], conflicts: [],
+        stamp: { ...stamp, path: "evidence" } };
+      const cited = ${JSON.stringify([STANDUPS, MARKUP])};
+      j.prose = { path: "answer", label: ${JSON.stringify(proseLabel)},
+        body: "Dana's twin: standups are written [" + cited[0] + "], from a template <b>here</b> [" + cited[1] + "].",
+        citations: cited.map((id) => ({ item_id: id, trust: "stated" })), gaps: [], conflicts: [],
+        stamp: { ...stamp, path: "answer", generated: true, model: "scripted/model", cited_item_ids: cited } };
+    }`);
+    await ask("person:dana", "written standups", p);
+    expect(await p.getByTestId("twin-ask-label").textContent()).toBe(
+      "The route's own label for this evidence.",
+    );
+    const prose = p.getByTestId("twin-ask-prose");
+    expect(await prose.getByTestId("twin-ask-prose-label").textContent()).toBe(proseLabel);
+    expect(await prose.textContent()).toContain("<b>here</b>");
+    expect(await prose.locator("b").count()).toBe(0);
+    const cites = prose.getByTestId("twin-ask-prose-cite");
+    expect(await cites.evaluateAll((els) => els.map((e) => e.getAttribute("data-id")))).toEqual([
+      STANDUPS,
+      MARKUP,
+    ]);
+    await cites.first().click();
+    expect(await p.evaluate("document.activeElement?.getAttribute('data-id')")).toBe(STANDUPS);
+    expect(p.url()).toContain("#/ask");
+    await p.close();
+  });
+
+  it("shows why, and nothing of the answer, when the label the route carries is not its own", async () => {
+    const p = await carried(`(j) => {
+      j.answer = { path: "evidence", label: "A label for another person.", body: "", text: "",
+        citations: [], gaps: [], conflicts: [],
+        stamp: { format: "engram.twin.stamp/1", path: "evidence", ai_system: true, generated: false,
+          model: null, on_behalf_of: "person:lee", audience: j.evidence.asker,
+          read_id: j.evidence.read_id, cited_item_ids: [], owner_reviewed: false,
+          review_ref: null, labelled: true } };
+    }`);
+    await p.getByTestId("twin-ask-person").fill("person:dana");
+    await p.getByTestId("twin-ask-question").fill("written standups");
+    await p.getByTestId("twin-ask-submit").click();
+    const alert = p.locator('[data-testid="twin-ask"] [role="alert"]');
+    await alert.waitFor();
+    expect(await alert.textContent()).toContain("on behalf of person:lee");
+    expect(await p.getByTestId("twin-ask-answer").count()).toBe(0);
+    await p.close();
   });
 
   it("says plainly, under the loopback waiver, that asking needs a server with credentials", async () => {

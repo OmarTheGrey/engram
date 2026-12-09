@@ -14,7 +14,13 @@
 // Nothing here decides: under the loopback waiver the server refuses to ask
 // (the viewer is self-asserted there), and the page says so plainly.
 
-import { itemHref, TWIN_ASK_NOTE, type TwinAskView, twinAskView } from "@engram/view";
+import {
+  itemHref,
+  type ProsePart,
+  TWIN_ASK_NOTE,
+  type TwinAskView,
+  twinAskView,
+} from "@engram/view";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import type { Actor, AskPersonResponse, AskStatus, EngramClient } from "./api/index.ts";
 import { ApiError, askPerson, fetchAsks, fetchTwinAsk } from "./data.ts";
@@ -26,6 +32,45 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export const UNVERIFIED_ASK =
   "This inspector is served under --insecure-loopback, where the viewer is self-asserted, so the server refuses to ask a twin: a twin is read only as a verified asker (ADR 0063, decision 6). Serve the workspace with credentials (engram serve --keys or --issuer) and open the page with your own key.";
 
+/** The element id of an evidence row, which a citation in prose links to (card TW43's fix pass, 6). */
+const rowAnchor = (itemId: string) => `twin-ask-row-${itemId}`;
+
+/**
+ * A responder's prose (card TW17), its citations links to their evidence
+ * rows: a click focuses the row in place (the page's address names the page,
+ * so a fragment link would leave it); the link's own address is the item's
+ * page.
+ */
+function ProseBody({ parts }: { parts: readonly ProsePart[] }) {
+  return (
+    <p data-testid="twin-ask-prose-body">
+      {parts.map((p, i) =>
+        "cite" in p ? (
+          <a
+            // biome-ignore lint/suspicious/noArrayIndexKey: the parts are a fixed sequence of one body
+            key={i}
+            href={itemHref(p.cite)}
+            data-testid="twin-ask-prose-cite"
+            data-id={p.cite}
+            title={p.cite}
+            onClick={(e) => {
+              e.preventDefault();
+              const row = document.getElementById(rowAnchor(p.cite));
+              row?.scrollIntoView({ block: "nearest" });
+              row?.focus();
+            }}
+          >
+            [{p.rank}]
+          </a>
+        ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the parts are a fixed sequence of one body
+          <span key={i}>{p.text}</span>
+        ),
+      )}
+    </p>
+  );
+}
+
 /** One cited item: its words, its trust, and what admitted it. */
 function EvidenceRow({ row }: { row: TwinAskView["rows"][number] }) {
   return (
@@ -34,6 +79,8 @@ function EvidenceRow({ row }: { row: TwinAskView["rows"][number] }) {
       data-testid="twin-ask-item"
       data-id={row.itemId}
       data-rule={row.policy_id}
+      id={rowAnchor(row.itemId)}
+      tabIndex={-1}
     >
       <a href={itemHref(row.itemId)} data-testid="twin-ask-item-open">
         <code>{row.itemId.slice(-12)}</code>
@@ -129,10 +176,10 @@ function Answer({
       <h3 data-testid="twin-ask-heading">{view.heading}</h3>
       {view.prose !== null && (
         <div className="twin-ask-prose" data-testid="twin-ask-prose">
-          <p className="twin-ask-label" role="note">
+          <p className="twin-ask-label" role="note" data-testid="twin-ask-prose-label">
             {view.prose.label}
           </p>
-          <p>{view.prose.body}</p>
+          <ProseBody parts={view.prose.parts} />
         </div>
       )}
       {view.disclosure !== null && (
@@ -211,6 +258,8 @@ export function TwinAsk({
 }) {
   const [person, setPerson] = useState(initial ?? "");
   const [question, setQuestion] = useState("");
+  // Card TW43's fix pass, finding 5: the time validity windows are judged at, as the terminal offers it.
+  const [at, setAt] = useState("");
   const [view, setView] = useState<TwinAskView | null>(null);
   const [asked, setAsked] = useState(0);
   const [unverified, setUnverified] = useState(false);
@@ -232,7 +281,7 @@ export function TwinAsk({
     if (who === "" || words === "") return;
     setBusy(true);
     setError(null);
-    fetchTwinAsk(client, viewer, who, words)
+    fetchTwinAsk(client, viewer, who, words, at.trim())
       .then((answer) => {
         setUnverified(false);
         setView(twinAskView(answer, twinLabelling, words));
@@ -274,6 +323,15 @@ export function TwinAsk({
             maxLength={2000}
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
+          />
+        </label>{" "}
+        <label>
+          Validity at{" "}
+          <input
+            data-testid="twin-ask-at"
+            placeholder="empty for now"
+            value={at}
+            onChange={(e) => setAt(e.target.value)}
           />
         </label>{" "}
         <button type="submit" data-testid="twin-ask-submit" disabled={busy}>

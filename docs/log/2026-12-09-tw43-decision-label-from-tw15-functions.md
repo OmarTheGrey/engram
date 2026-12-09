@@ -14,10 +14,10 @@ evidence:
 supersedes: none
 ---
 
-**What.** The label, stamp and trust words come from card TW15's own functions in `@engram/tag` (`twinEvidenceAnswer`, `TRUST_WORDS`, `twinName`), injected by each surface into `@engram/view`'s `twinAskView` as a `TwinLabelling`; the view prefers a labelled `answer` the route carries.
+**What.** The label, stamp and trust words come from card TW15's own functions in `@engram/tag`, injected by each surface into `@engram/view` as a `TwinLabelling`. Every surface prefers a labelled `answer` the route carries, through the view's `twinAnswerOf`: the screens through `twinAskView`, `twin_ask` and `engram twin ask` directly.
 
-**Why.** The card said to stop if the route carried no label; the round 3 addendum overrode it: take the label from TW15's functions, never change the route (card TW17 owns it). `@engram/view` may import only the client's types (its package test), so the functions are handed in, as `knownItems` takes core's predicate. `packages/ui` and `packages/cli` gain `@engram/tag` as a workspace dependency; its runtime closure is typebox alone.
+**Why.** The card said to stop if the route carried no label; the round 3 addendum overrode it: use TW15's functions, never change the route (card TW17 owns it). `@engram/view` imports only the client's types, so the functions are handed in. `packages/ui` and `packages/cli` gain `@engram/tag`, `packages/mcp` gains `@engram/view`.
 
-**Result.** No screen composes a label; the view throws on a missing label or one stamped for another read.
+**Result.** No surface composes a label; `twinAnswerOf` throws on a missing label or one not bound to its answer (read, path, person, asker, cited ids), and each surface says why.
 
 **Consequence.** When TW17's route carries `answer`, every surface shows it unchanged.

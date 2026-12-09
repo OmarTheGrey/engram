@@ -104,12 +104,17 @@ export interface TwinAskRow {
   policy_id: string;
 }
 
+/** A piece of prose: its words, or a citation of one of the answer's evidence rows (by its id and rank). */
+export type ProsePart = { text: string } | { cite: string; rank: number };
+
 /** A responder's prose (card TW17), shown only under its own label. */
 export interface TwinAskProse {
   label: string;
   body: string;
   cited: string[];
   model: string | null;
+  /** The body as text and citations, each citation a link to its evidence row (proseParts). */
+  parts: ProsePart[];
 }
 
 /** A twin's answer, laid out for the colleague who asked. */
@@ -161,10 +166,80 @@ export function twinProseOf(response: TwinAskResponse): TwinLabelled | undefined
   return undefined;
 }
 
-/** The labelled evidence answer the route carries (card TW17), when it carries one for this read. */
+/** The labelled evidence answer the route carries (card TW17), when it carries one. */
 function carriedAnswer(response: TwinAskResponse): TwinLabelled | undefined {
   const l = labelledOf((response as TwinAskResponse & { answer?: unknown }).answer);
   return l !== undefined && l.path !== "answer" ? l : undefined;
+}
+
+/**
+ * Why `l` is not the label of the answer `e` (null when it is): a label is
+ * shown only on the read it was stamped for, on the path of its outcome, on
+ * behalf of this person, addressed to this asker, citing only items this
+ * read returned (card TW43's review, finding 3).
+ */
+function bindingProblem(l: TwinLabelled, e: TwinEvidence, path: string): string | null {
+  const s = l.stamp;
+  if (s.read_id !== e.read_id) return `it was made for read ${s.read_id}, not ${e.read_id}`;
+  if (s.path !== path || l.path !== path) return `its path is ${s.path}, not ${path}`;
+  if (s.on_behalf_of !== e.person)
+    return `it speaks on behalf of ${s.on_behalf_of}, not ${e.person}`;
+  if (s.audience !== e.asker) return `it is addressed to ${s.audience}, not ${e.asker}`;
+  const returned = new Set(e.outcome === "evidence" ? e.items.map((i) => i.item_id) : []);
+  const stray = [...s.cited_item_ids, ...l.citations.map((c) => c.item_id)].find(
+    (id) => !returned.has(id),
+  );
+  return stray === undefined ? null : `it cites ${stray}, which this read did not return`;
+}
+
+/**
+ * The labelled answer every surface shows for the route's answer: the one
+ * the route carries (card TW17), else card TW15's, built by `labelling`.
+ * Throws when it has no label or is not this answer's (bindingProblem):
+ * no surface shows a twin's answer without its own label.
+ */
+export function twinAnswerOf(response: TwinAskResponse, labelling: TwinLabelling): TwinLabelled {
+  const e = response.evidence;
+  const labelled = carriedAnswer(response) ?? labelling.answer(e);
+  if (labelled.label === null || labelled.label === "")
+    throw new Error("a twin's answer is shown only with its label, and this one has none");
+  const problem = bindingProblem(labelled, e, e.outcome === "evidence" ? "evidence" : "refusal");
+  if (problem !== null) throw new Error(`the label is not this answer's: ${problem}`);
+  return labelled;
+}
+
+/** A bracketed group: `[<id>]`, or several ids split by commas, semicolons or spaces (as card TW15 reads them). */
+const BRACKET = /\[([^[\]\n]{1,800})\]/g;
+
+/**
+ * Prose as text and citations: each bracketed group whose every part is the
+ * id of one of `rows` becomes those citations, in order, each with its row's
+ * rank; anything else (an unknown id, a word such as `[sic]`) stays text.
+ */
+export function proseParts(
+  body: string,
+  rows: readonly { itemId: string; rank: number }[],
+): ProsePart[] {
+  const rank = new Map(rows.map((r) => [r.itemId, r.rank]));
+  const out: ProsePart[] = [];
+  /** Text joins the text before it, so a part of text is never followed by another. */
+  const text = (t: string) => {
+    const last = out.at(-1);
+    if (last !== undefined && "text" in last) last.text += t;
+    else out.push({ text: t });
+  };
+  let at = 0;
+  for (const m of body.matchAll(BRACKET)) {
+    const ids = (m[1] ?? "").split(/\s*[,;]\s*|\s+/).filter((x) => x !== "");
+    const start = m.index ?? 0;
+    if (start > at) text(body.slice(at, start));
+    if (ids.length > 0 && ids.every((id) => rank.has(id)))
+      for (const id of ids) out.push({ cite: id, rank: rank.get(id) ?? 0 });
+    else text(m[0]);
+    at = start + m[0].length;
+  }
+  if (at < body.length) text(body.slice(at));
+  return out;
 }
 
 /** An item's words: a profile fact's value when it is text, else its content as text. */
@@ -198,8 +273,10 @@ function stampLine(s: TwinStampShape): string {
 
 /**
  * The answer to `question` as a screen lays it out, from the route's answer
- * and card TW15's functions. Throws when the label is missing or belongs to
- * another read: a screen shows no twin's answer without its own label.
+ * and card TW15's functions. Throws when the label is missing or is not this
+ * answer's (twinAnswerOf): a screen shows no twin's answer without its own
+ * label. Prose is shown only when it is bound to this answer as its label
+ * is, on the path `answer`.
  */
 export function twinAskView(
   response: TwinAskResponse,
@@ -207,11 +284,8 @@ export function twinAskView(
   question: string,
 ): TwinAskView {
   const e = response.evidence;
-  const labelled = carriedAnswer(response) ?? labelling.answer(e);
-  if (labelled.label === null || labelled.label === "")
-    throw new Error("a twin's answer is shown only with its label, and this one has none");
-  if (labelled.stamp.read_id !== e.read_id)
-    throw new Error(`the label was made for read ${labelled.stamp.read_id}, not ${e.read_id}`);
+  const labelled = twinAnswerOf(response, labelling);
+  const label = labelled.label ?? "";
   const name = labelling.name(e.person);
   const trusts = new Map(labelled.citations.map((c) => [c.item_id, c.trust ?? ""]));
   const evidence = e.outcome === "evidence";
@@ -239,12 +313,13 @@ export function twinAskView(
     prose !== undefined &&
     prose.label !== null &&
     prose.label !== "" &&
-    prose.stamp.read_id === e.read_id
+    bindingProblem(prose, e, "answer") === null
       ? {
           label: prose.label,
           body: prose.body,
           cited: [...prose.stamp.cited_item_ids],
           model: prose.stamp.model,
+          parts: proseParts(prose.body, rows),
         }
       : null;
   return {
@@ -252,7 +327,7 @@ export function twinAskView(
     person: e.person,
     asker: e.asker,
     readId: e.read_id,
-    label: labelled.label,
+    label,
     heading: `${e.person}'s twin, asked as ${e.asker}: ${evidence ? `${plural(rows.length, "item")} of evidence` : "refused"}`,
     disclosure: evidence ? e.disclosure : null,
     rows,

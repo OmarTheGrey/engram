@@ -12,10 +12,10 @@ evidence:
 supersedes: none
 ---
 
-**What.** Prose reaches a screen only through `twinProseOf`: a labelled answer of path `answer` (card TW15's shape) the route carries as `prose`, or as `answer` when that is prose, stamped for this read and with a non-empty label. The MCP tool reads the same seam into `prose`.
+**What.** Prose reaches a surface only through `twinProseOf`: a labelled answer of path `answer` the route carries as `prose`, or as `answer` when that is prose, with a non-empty label and bound to this answer as a label must be (read, person, asker, cited ids among the evidence). `twin_ask` shows it under its label inside the memory tag. Each citation of an evidence row links to the row: a link that focuses it in the inspector, `[n]` keyed to the row's number in the terminal.
 
-**Why.** Card TW17 is built beside this card and owns the route. A named seam lets its output fill the screens with no change here, and a check in one place keeps prose from ever showing without its label or under another read's.
+**Why.** Card TW17 is built beside this card and owns the route. A named seam lets its output fill the surfaces with no change here.
 
-**Result.** With no responder, no screen shows prose (`twin-ask-prose` absent in Chromium; `prose: null` over MCP). TW17 had not merged at the rebase.
+**Result.** With no responder, no surface shows prose. TW17 had not merged at the last fetch.
 
-**Consequence.** If TW17 names the field otherwise, `twinProseOf` and `proseOf` in `tools.ts` are the two places to change.
+**Consequence.** If TW17 names the field otherwise, `twinProseOf` is the one place to change.

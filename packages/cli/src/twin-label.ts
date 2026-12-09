@@ -7,8 +7,10 @@
 // them in (the inspector does the same, packages/ui/src/twin-label.ts). It
 // sits outside src/tui since it hands the route's answer on whole, which
 // the TUI's no-policy guard keeps out of drawing code.
+
+import type { TwinAskResponse } from "@engram/sdk";
 import { TRUST_WORDS, twinEvidenceAnswer, twinName } from "@engram/tag";
-import type { TwinLabelling } from "@engram/view";
+import { type TwinLabelled, type TwinLabelling, twinAnswerOf } from "@engram/view";
 
 export const twinLabelling: TwinLabelling = {
   answer: (evidence) =>
@@ -16,3 +18,11 @@ export const twinLabelling: TwinLabelling = {
   trustWords: TRUST_WORDS,
   name: (person) => twinName(person),
 };
+
+/**
+ * The label and stamp the CLI shows for the route's answer: the route's own
+ * when it carries them (card TW17), else card TW15's; throws when the label
+ * is not this answer's (@engram/view's twinAnswerOf, card TW43's fix pass).
+ */
+export const twinAnswerShown = (response: TwinAskResponse): TwinLabelled =>
+  twinAnswerOf(response, twinLabelling);

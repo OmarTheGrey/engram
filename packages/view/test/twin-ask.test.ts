@@ -18,8 +18,10 @@ import {
   ASK_HASH,
   askHref,
   parseAskRoute,
+  proseParts,
   TWIN_ASK_NOTE,
   type TwinLabelling,
+  twinAnswerOf,
   twinAskView,
   twinProseOf,
 } from "../src/twin-ask.ts";
@@ -224,6 +226,12 @@ describe("a twin's answer laid out for the colleague who asked", () => {
       body: prose.body,
       cited: [ID(1)],
       model: "scripted/model",
+      // Fix pass, finding 6: each cited id is a link to its evidence row.
+      parts: [
+        { text: "Dana's twin: Dana prefers written standups " },
+        { cite: ID(1), rank: 1 },
+        { text: "." },
+      ],
     });
     // The evidence is still shown under its own label.
     expect(shown.label).toBe(twinLabel("evidence", "dana"));
@@ -236,6 +244,106 @@ describe("a twin's answer laid out for the colleague who asked", () => {
     expect(
       twinAskView(response(evidence("person:dana", []), { prose }), TW15, "q").prose,
     ).toBeNull();
+  });
+
+  // Card TW43's fix pass, finding 3 (the reviewer's cases V1, V2 and V3):
+  // a label is shown only on the answer it was made for: its path matches
+  // the outcome, it speaks for this person to this asker, and it cites only
+  // the evidence this read returned. A carried label is held to the same.
+  it("V1: refuses a label made on behalf of another person", () => {
+    const e = evidence("person:dana", [item(1)]);
+    const other: TwinLabelling = {
+      ...TW15,
+      answer: (p) => TW15.answer({ ...p, person: "person:lee" }),
+    };
+    expect(() => twinAskView(response(e), other, "q")).toThrow(/on behalf of person:lee/);
+    const carried = twinEvidenceAnswer({ ...e, person: "person:lee" } as never);
+    expect(() => twinAskView(response(e, { answer: carried }), TW15, "q")).toThrow(/on behalf/);
+  });
+
+  it("V2: refuses a label addressed to another asker", () => {
+    const e = evidence("person:dana", [item(1)]);
+    const other: TwinLabelling = {
+      ...TW15,
+      answer: (p) => TW15.answer({ ...p, asker: "person:kim" }),
+    };
+    expect(() => twinAskView(response(e), other, "q")).toThrow(/addressed to person:kim/);
+  });
+
+  it("V3: refuses a label whose path is not the answer's outcome", () => {
+    const e = evidence("person:dana", [item(1)]);
+    const refusal = twinRefusalAnswer({ ...e, refusal: "no", outcome: "refused" } as never);
+    expect(() => twinAskView(response(e, { answer: refusal }), TW15, "q")).toThrow(/path/);
+    const refused = evidence("person:dana", []);
+    const evidenceLabel = {
+      ...twinEvidenceAnswer(e as never),
+      stamp: { ...twinEvidenceAnswer(e as never).stamp, cited_item_ids: [] },
+    };
+    expect(() => twinAskView(response(refused, { answer: evidenceLabel }), TW15, "q")).toThrow(
+      /path/,
+    );
+  });
+
+  it("refuses a label that cites an item this read did not return", () => {
+    const e = evidence("person:dana", [item(1)]);
+    const label = twinEvidenceAnswer(e as never);
+    const stray = {
+      ...label,
+      citations: [...label.citations, { item_id: ID(7), trust: "stated" }],
+      stamp: { ...label.stamp, cited_item_ids: [ID(1), ID(7)] },
+    };
+    expect(() => twinAskView(response(e, { answer: stray }), TW15, "q")).toThrow(/cites/);
+  });
+
+  it("twinAnswerOf is the one label every surface shows: the route's when carried, else TW15's", () => {
+    const e = evidence("person:dana", [item(1)]);
+    expect(twinAnswerOf(response(e), TW15).label).toBe(twinLabel("evidence", "dana"));
+    const carried = { ...twinEvidenceAnswer(e as never), label: "carried" };
+    expect(twinAnswerOf(response(e, { answer: carried }), TW15).label).toBe("carried");
+  });
+
+  it("shows no prose bound to another person, asker, path or evidence", () => {
+    const e = evidence("person:dana", [item(1)]);
+    const stamp = {
+      format: "engram.twin.stamp/1",
+      path: "answer",
+      generated: true,
+      model: "scripted/model",
+      read_id: READ,
+      cited_item_ids: [ID(1)],
+      on_behalf_of: "person:dana",
+      audience: "person:sam",
+      owner_reviewed: false,
+      labelled: true,
+    };
+    const prose = {
+      path: "answer",
+      label: twinLabel("answer", "dana"),
+      body: `Standups are written [${ID(1)}].`,
+      citations: [{ item_id: ID(1), trust: "stated" }],
+      stamp,
+    };
+    expect(twinAskView(response(e, { prose }), TW15, "q").prose).not.toBeNull();
+    for (const bad of [
+      { ...prose, stamp: { ...stamp, on_behalf_of: "person:lee" } },
+      { ...prose, stamp: { ...stamp, audience: "person:kim" } },
+      { ...prose, stamp: { ...stamp, path: "draft" } },
+      { ...prose, stamp: { ...stamp, cited_item_ids: [ID(1), ID(7)] } },
+    ])
+      expect(twinAskView(response(e, { prose: bad }), TW15, "q").prose).toBeNull();
+  });
+
+  it("splits prose into text and citations of the evidence rows, leaving anything else as text", () => {
+    const rows = [
+      { itemId: ID(1), rank: 1 },
+      { itemId: ID(2), rank: 2 },
+    ];
+    expect(proseParts(`A [${ID(1)}, ${ID(2)}] then [sic] and [${ID(9)}].`, rows)).toEqual([
+      { text: "A " },
+      { cite: ID(1), rank: 1 },
+      { cite: ID(2), rank: 2 },
+      { text: ` then [sic] and [${ID(9)}].` },
+    ]);
   });
 
   it("carries content as it is: each surface escapes it for its own medium", () => {

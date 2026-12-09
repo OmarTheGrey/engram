@@ -16,6 +16,9 @@ import { openWorkspace } from "@engram/server";
 import { describe, expect, it } from "vitest";
 import { twinLabel } from "../../../tag/src/index.ts";
 import { command } from "../../src/registry.ts";
+import { type TwinAskScreen, twinAskLines } from "../../src/tui/screens/twin-ask.ts";
+import { makeTheme } from "../../src/tui/theme.ts";
+import { twinLabelling } from "../../src/twin-label.ts";
 import { NOW, REPO, tempDir, testId } from "../helpers.ts";
 import { type Harness, startHarness } from "./harness.ts";
 
@@ -214,4 +217,61 @@ describe("Ask a twin, the colleague's side (card TW43)", () => {
     again.close();
     expect(asked.map((a) => [a.person, a.state])).toEqual([["person:sam", "pending"]]);
   }, 60_000);
+
+  // Card TW43's fix pass, finding 4: when the view refuses an answer (its
+  // label is not its own), the screen says why, as the inspector does.
+  it("says why it shows no answer when the label is not this answer's (fix pass, 4)", async () => {
+    const dir = await tempDir();
+    (await seed(dir)).close();
+    const h = await start(dir);
+    h.app.openCommand(command("twin ask") as never, {}, ["person:sam"]);
+    await h.app.settled();
+    const screen = h.app.top() as unknown as TwinAskScreen;
+    screen.labelling = {
+      ...twinLabelling,
+      answer: (e) => twinLabelling.answer({ ...e, person: "person:lee" }),
+    };
+    await h.focusField("pos:question");
+    await h.type("deploy rota");
+    await h.press("\x13");
+    await yesIfAsked(h);
+    const text = await h.text();
+    expect(text).toContain("not shown: the label is not this answer's");
+    expect(text).toContain("on behalf of person:lee");
+    expect(text).not.toContain("Sam keeps the deploy rota");
+    await h.quit();
+  }, 60_000);
+
+  // Finding 6: a responder's prose under its own label, each citation a
+  // reference to its evidence row's number.
+  it("draws a responder's prose under its label, each citation a reference to its row (fix pass, 6)", () => {
+    const theme = makeTheme("none", "unicode");
+    const view = {
+      outcome: "evidence",
+      person: "person:sam",
+      asker: "person:dana",
+      readId: "r",
+      label: "An AI twin of sam gathered this.",
+      heading: "person:sam's twin, asked as person:dana: 1 item of evidence",
+      disclosure: null,
+      rows: [],
+      refusal: null,
+      stamp: "stamp",
+      prose: {
+        label: "An AI twin of sam wrote this.",
+        body: `Sam keeps it [${ROTA}].`,
+        cited: [ROTA],
+        model: "scripted/model",
+        parts: [{ text: "Sam keeps it " }, { cite: ROTA, rank: 1 }, { text: "." }],
+      },
+      askPerson: null,
+    } as const;
+    const lines = twinAskLines(theme, view as never, 100).join("\n");
+    expect(lines).toContain("An AI twin of sam wrote this.");
+    expect(lines).toContain("Sam keeps it [1].");
+    expect(lines).toContain(`[1] ${ROTA}`);
+    expect(lines.indexOf("An AI twin of sam wrote this.")).toBeLessThan(
+      lines.indexOf("Sam keeps it"),
+    );
+  });
 });

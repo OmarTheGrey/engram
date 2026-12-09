@@ -7,7 +7,8 @@ import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { TWIN_STAMP_FORMAT, twinLabel } from "../../tag/src/index.ts";
+import { TWIN_STAMP_FORMAT, twinEvidenceAnswer, twinLabel } from "../../tag/src/index.ts";
+import { twinAnswerShown } from "../src/twin-label.ts";
 import { cli, logEvents, tempDir } from "./helpers.ts";
 
 const SHARED = "01920000-0000-7000-8000-0000000d0001";
@@ -136,5 +137,25 @@ describe("engram twin ask", () => {
       read_id: j.evidence.read_id,
       cited_item_ids: [SHARED],
     });
+  });
+
+  // Card TW43's fix pass, finding 2: the command shows the label the route
+  // carries (card TW17) over its own, through @engram/view's twinAnswerOf,
+  // and refuses an answer whose label is not its own.
+  it("prefers a label the route carries, and refuses one bound to another person (fix pass)", async () => {
+    const { as } = await asked();
+    const j = JSON.parse(
+      (await cli(["twin", "ask", "dana", "deploy", ...as("person:sam"), "--json"])).out,
+    );
+    const response = { evidence: j.evidence, event: j.event, sync: null, policy: j.policy };
+    expect(twinAnswerShown(response).label).toBe(twinLabel("evidence", "dana"));
+    const carried = { ...twinEvidenceAnswer(j.evidence), label: "the route's label" };
+    expect(twinAnswerShown({ ...response, answer: carried } as never).label).toBe(
+      "the route's label",
+    );
+    const elsewhere = twinEvidenceAnswer({ ...j.evidence, person: "person:lee" });
+    expect(() => twinAnswerShown({ ...response, answer: elsewhere } as never)).toThrow(
+      /on behalf of person:lee/,
+    );
   });
 });

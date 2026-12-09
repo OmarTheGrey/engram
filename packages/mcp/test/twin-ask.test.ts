@@ -5,8 +5,14 @@
 // one who does not exist, and is refused when the launch actor is
 // self-asserted over HTTP (ADR 0063, decision 6).
 import { describe, expect, it } from "vitest";
-import { TRUST_LABELS, TWIN_STAMP_FORMAT, twinLabel } from "../../tag/src/index.ts";
+import {
+  TRUST_LABELS,
+  TWIN_STAMP_FORMAT,
+  twinEvidenceAnswer,
+  twinLabel,
+} from "../../tag/src/index.ts";
 import { agentTools } from "../src/agent/profile.ts";
+import { askShown } from "../src/agent/tools.ts";
 import { agentClient, agentWorkspace, DANA_X, SAM } from "./agent-helpers.ts";
 import { FIXTURE } from "./helpers.ts";
 
@@ -127,6 +133,8 @@ describe("twin_ask", () => {
     );
     // No responder answered: no prose is carried (card TW17 fills it).
     expect(r.structured.prose).toBeNull();
+    // Fix pass, finding 5: the refusal's offer is the screens' Ask the person; evidence has none.
+    expect(r.text).not.toContain("twin_ask_person");
   });
 
   it("labels the one refusal alike for a person who shared nothing and one no one holds (card TW43)", async () => {
@@ -142,5 +150,98 @@ describe("twin_ask", () => {
     expect(dana.text.split("\n")[1]).toBe(dana.structured.label);
     expect((dana.structured.stamp as { path: string }).path).toBe("refusal");
     expect((dana.structured.stamp as { cited_item_ids: string[] }).cited_item_ids).toEqual([]);
+    // Fix pass, finding 5: it ends with the offer the screens make, naming twin_ask_person.
+    expect(dana.text.trimEnd().split("\n").at(-1)).toBe(
+      'To ask person:dana directly, call twin_ask_person with person "person:dana" and your question; it waits in their queue for them to answer, grant or decline.',
+    );
+  });
+
+  // Card TW43's fix pass, findings 1 and 2, on the answer as the route would
+  // carry it once card TW17 adds the label and the responder's prose.
+  const ID = (n: number) => `01990000-0000-7000-8000-${String(n).padStart(12, "0")}`;
+  const READ = ID(900);
+  const packet = {
+    outcome: "evidence" as const,
+    person: "person:dana",
+    asker: "person:sam",
+    read_id: READ,
+    at: "2026-11-19T12:00:00.000Z",
+    valid_at: "2026-11-19T12:00:00.000Z",
+    disclosure: "Evidence from person:dana's twin, read as person:sam.",
+    refusal: null,
+    items: [
+      {
+        item_id: ID(1),
+        version: 1,
+        scope: "person:dana",
+        class: "semantic" as const,
+        kind: "user" as const,
+        standing: "confirmed" as const,
+        fact: null,
+        content: "Dana prefers written standups.",
+        confidence: 0.9,
+        valid_from: "2026-11-01T00:00:00.000Z",
+        valid_to: null,
+        rank: 1,
+        score: { total: 1, components: {} },
+        admitted_by: "grant" as const,
+        policy_id: "profile.twin/read/grants",
+        grants_used: ["person:sam"],
+        grant: {
+          to: "person:sam",
+          class: "semantic",
+          mode: "read",
+          expires: "2026-12-31T00:00:00.000Z",
+        },
+      },
+    ],
+  };
+  const event = { id: READ, op: "read", decision: "allow", reason: "r", policy_id: "p/read" };
+  const prose = {
+    path: "answer",
+    label: twinLabel("answer", "dana"),
+    body: `Dana's twin: Dana prefers written standups [${ID(1)}].`,
+    citations: [{ item_id: ID(1), trust: "stated" }],
+    gaps: [],
+    conflicts: [],
+    stamp: {
+      format: TWIN_STAMP_FORMAT,
+      path: "answer",
+      ai_system: true,
+      generated: true,
+      model: "scripted/model",
+      on_behalf_of: "person:dana",
+      audience: "person:sam",
+      read_id: READ,
+      cited_item_ids: [ID(1)],
+      owner_reviewed: false,
+      review_ref: null,
+      labelled: true,
+    },
+  };
+
+  it("shows a responder's prose under its label inside the memory tag, and only its label and stamp in structured content (finding 1)", () => {
+    const r = askShown({ evidence: packet, event, prose } as never, "standups?");
+    expect(r.text).toContain(prose.label);
+    const tagged = r.text.slice(r.text.indexOf(prose.label));
+    expect(tagged).toMatch(/^[^\n]+\n<engram:memory /);
+    expect(tagged).toContain("Dana's twin: Dana prefers written standups");
+    expect(r.structured?.prose).toEqual({ label: prose.label, stamp: prose.stamp });
+    expect(JSON.stringify(r.structured)).not.toContain("prefers written standups");
+  });
+
+  it("prefers the label the route carries over its own (finding 2)", () => {
+    const carried = { ...twinEvidenceAnswer(packet as never), label: "the route's label" };
+    const r = askShown({ evidence: packet, event, answer: carried } as never, "q");
+    expect(r.structured?.label).toBe("the route's label");
+    expect(r.text.split("\n")[1]).toBe("the route's label");
+  });
+
+  it("refuses to show an answer whose carried label is not its own (finding 3)", () => {
+    const carried = twinEvidenceAnswer({ ...packet, person: "person:lee" } as never);
+    const r = askShown({ evidence: packet, event, answer: carried } as never, "q");
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("not this answer's");
+    expect(r.text).not.toContain("prefers written standups");
   });
 });

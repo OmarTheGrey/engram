@@ -213,6 +213,9 @@ importers:
       '@engram/tag':
         specifier: workspace:*
         version: link:../tag
+      '@engram/view':
+        specifier: workspace:*
+        version: link:../view
       '@hono/node-server':
         specifier: 2.1.5
         version: 2.1.5(hono@4.13.13)

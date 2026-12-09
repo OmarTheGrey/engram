@@ -73,6 +73,7 @@
 
 import {
   ASK_HASH,
+  askHref,
   DIFF_HASH,
   DISCLOSURES_HASH,
   EMPTY_DRAFT,
@@ -592,6 +593,15 @@ function LaneView({
     <div className="lane" data-testid="lane" data-scope={lane.scope} data-kind={lane.kind}>
       <h4>
         {lane.scope} <span className="muted">{lane.member ? "member" : "through a grant"}</span>
+        {/* Card TW43: a colleague's person lane links to Ask a twin for that person. */}
+        {lane.kind === "person" && !lane.member && (
+          <>
+            {" "}
+            <a href={askHref(lane.scope)} data-testid="lane-ask" className="muted">
+              Ask this twin
+            </a>
+          </>
+        )}
       </h4>
       {profile}
       {lane.items.length === 0 && <p className="muted">nothing to read</p>}

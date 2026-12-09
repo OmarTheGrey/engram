@@ -14,11 +14,18 @@
 // passes `safe` (no control sequence, no bidirectional control) before it
 // reaches the terminal. Nothing here decides.
 import type { TwinAskRequest, TwinAskResponse } from "@engram/sdk";
-import { TWIN_ASK_NOTE, type TwinAskView, twinAskView } from "@engram/view";
+import {
+  type ProsePart,
+  TWIN_ASK_NOTE,
+  type TwinAskView,
+  type TwinLabelling,
+  twinAskView,
+} from "@engram/view";
 import { command } from "../../registry.ts";
 import { twinLabelling } from "../../twin-label.ts";
 import { cut, para } from "../layout.ts";
 import type { Ctx } from "../screen.ts";
+import type { Theme } from "../theme.ts";
 import {
   answerOf,
   decisionHead,
@@ -31,9 +38,69 @@ import {
 
 const ROUTE = /\/api\/v1\/twin\/ask$/;
 
+/** Prose as the terminal draws it: each citation of an evidence row as `[n]`, its row's number (card TW43's fix pass, 6). */
+const proseText = (parts: readonly ProsePart[]) =>
+  parts.map((p) => ("cite" in p ? `[${p.rank}]` : oneLine(p.text))).join("");
+
+/**
+ * A twin's answer as the screen draws it: the label first, then a
+ * responder's prose under its own label with its citations as `[n]` and the
+ * key from each number to its item, the disclosure, each evidence row
+ * numbered by its rank, or the one refusal and the offer to ask the person,
+ * then the stamp. Every string from the log goes through oneLine (safe).
+ */
+export function twinAskLines(t: Theme, v: TwinAskView, width: number): string[] {
+  const lines: string[] = [
+    ...para(t.bold(oneLine(v.label)), width),
+    cut(` ${oneLine(v.heading)}`, width),
+  ];
+  if (v.prose !== null) {
+    const cited = v.prose.parts.flatMap((p) => ("cite" in p ? [p] : []));
+    const keys = [...new Map(cited.map((c) => [c.cite, c.rank])).entries()];
+    lines.push(
+      "",
+      ...para(t.bold(oneLine(v.prose.label)), width, "   "),
+      ...para(proseText(v.prose.parts), width, "   "),
+      ...keys.map(([id, rank]) => cut(`     [${rank}] ${oneLine(id)}`, width)),
+    );
+  }
+  if (v.disclosure !== null) lines.push(...para(oneLine(v.disclosure), width, "   "));
+  for (const r of v.rows)
+    lines.push(
+      "",
+      ...para(
+        `${r.rank}. ${r.fact === null ? "" : `${oneLine(r.fact)}: `}${oneLine(r.content)}`,
+        width,
+        "   ",
+      ),
+      cut(`      ${oneLine(r.trust)}, ${oneLine(r.trustWords)}`, width),
+      cut(
+        `      ${r.kind}, ${r.class}, in ${oneLine(r.scope)}, v${r.version}, ${oneLine(r.validity)}`,
+        width,
+      ),
+      cut(`      ${oneLine(r.admitted)}, rule ${oneLine(r.policy_id)}`, width),
+      cut(`      ${oneLine(r.itemId)}`, width),
+    );
+  if (v.refusal !== null)
+    lines.push(
+      "",
+      ...para(oneLine(v.refusal), width, "   "),
+      "",
+      ...para(
+        `[ Ask the person ] sends this question to ${oneLine(v.askPerson?.person ?? v.person)} themselves, to answer, grant or decline: tab to it, then enter.`,
+        width,
+        "   ",
+      ),
+    );
+  lines.push("", ...para(t.dim(oneLine(v.stamp)), width));
+  return lines;
+}
+
 export class TwinAskScreen extends RichScreen {
   readonly kind = "twin-ask" as const;
   protected top = 0;
+  /** Card TW15's functions (../../twin-label.ts); a test may hand in others. */
+  labelling: TwinLabelling = twinLabelling;
 
   override title(): string {
     return "Ask a twin";
@@ -58,16 +125,22 @@ export class TwinAskScreen extends RichScreen {
     return answerOf<TwinAskResponse>(this.result, ROUTE);
   }
 
-  /** The answer laid out, or undefined when there is none (or it came with no label of its own). */
-  view(): TwinAskView | undefined {
+  /** The answer laid out, or why it is not shown (its label is missing or not its own); undefined with no answer. */
+  private laidOut(): { view: TwinAskView } | { why: string } | undefined {
     const a = this.answer();
     if (a === undefined) return undefined;
     const question = requestOf<TwinAskRequest>(this.result, ROUTE)?.question ?? "";
     try {
-      return twinAskView(a, twinLabelling, question);
-    } catch {
-      return undefined;
+      return { view: twinAskView(a, this.labelling, question) };
+    } catch (e) {
+      return { why: e instanceof Error ? e.message : String(e) };
     }
+  }
+
+  /** The answer laid out, or undefined when there is none or it is not shown. */
+  view(): TwinAskView | undefined {
+    const l = this.laidOut();
+    return l !== undefined && "view" in l ? l.view : undefined;
   }
 
   private async ask(ctx: Ctx, argv?: readonly string[]): Promise<void> {
@@ -139,51 +212,6 @@ export class TwinAskScreen extends RichScreen {
     return "enter ask  tab person, question, time or a button  up down scroll  v plain  J json";
   }
 
-  /** The answer's lines: the label first, then the evidence or the refusal, then the stamp. */
-  private answerLines(ctx: Ctx, v: TwinAskView, width: number): string[] {
-    const t = ctx.theme;
-    const lines: string[] = [
-      ...para(t.bold(oneLine(v.label)), width),
-      cut(` ${oneLine(v.heading)}`, width),
-    ];
-    if (v.prose !== null)
-      lines.push(
-        "",
-        ...para(t.bold(oneLine(v.prose.label)), width, "   "),
-        ...para(oneLine(v.prose.body), width, "   "),
-      );
-    if (v.disclosure !== null) lines.push(...para(oneLine(v.disclosure), width, "   "));
-    for (const r of v.rows)
-      lines.push(
-        "",
-        ...para(
-          `${r.rank}. ${r.fact === null ? "" : `${oneLine(r.fact)}: `}${oneLine(r.content)}`,
-          width,
-          "   ",
-        ),
-        cut(`      ${oneLine(r.trust)}, ${oneLine(r.trustWords)}`, width),
-        cut(
-          `      ${r.kind}, ${r.class}, in ${oneLine(r.scope)}, v${r.version}, ${oneLine(r.validity)}`,
-          width,
-        ),
-        cut(`      ${oneLine(r.admitted)}, rule ${oneLine(r.policy_id)}`, width),
-        cut(`      ${oneLine(r.itemId)}`, width),
-      );
-    if (v.refusal !== null)
-      lines.push(
-        "",
-        ...para(oneLine(v.refusal), width, "   "),
-        "",
-        ...para(
-          `[ Ask the person ] sends this question to ${oneLine(v.askPerson?.person ?? v.person)} themselves, to answer, grant or decline: tab to it, then enter.`,
-          width,
-          "   ",
-        ),
-      );
-    lines.push("", ...para(t.dim(oneLine(v.stamp)), width));
-    return lines;
-  }
-
   protected body(ctx: Ctx, width: number, height: number): string[] {
     const out = [
       ...this.errorHead(ctx, width),
@@ -201,13 +229,26 @@ export class TwinAskScreen extends RichScreen {
       if (r === undefined) out.push("", ...para(TWIN_ASK_NOTE, width));
       return out;
     }
-    const v = this.view();
-    if (v === undefined) {
+    const l = this.laidOut();
+    if (l === undefined) {
       out.push("", decisionHead(ctx.theme, this.command_, r), "", ...errorLines(r, width));
       return out;
     }
-    // Every string from the log is drawn through oneLine (safe) in answerLines.
-    const lines = this.answerLines(ctx, v, width);
+    if ("why" in l) {
+      // Card TW43's fix pass, finding 4: why no answer is drawn, as the inspector says it.
+      out.push(
+        "",
+        ...para(ctx.theme.status("fail", `not shown: ${oneLine(l.why)}`), width),
+        ...para(
+          "The answer is shown only under its own label; nothing of it is drawn.",
+          width,
+          "   ",
+        ),
+      );
+      return out;
+    }
+    // Every string from the log is drawn through oneLine (safe) in twinAskLines.
+    const lines = twinAskLines(ctx.theme, l.view, width);
     const room = Math.max(1, height - out.length - 1);
     this.top = Math.min(this.top, Math.max(0, lines.length - room));
     out.push("", ...lines.slice(this.top, this.top + room));
