@@ -40,10 +40,13 @@
 // (Plane.changeGrants, ADR 0034); then one `retire` of the question under
 // `engram/ask/answered` closes the request as answered and names the answer.
 // A decline is Plane.refuse (approvals.ts); an expiry is the sweep's. Only
-// the owner, acting as user and not under delegated authority, answers,
-// grants or declines: an agent session is refused (`engram/ask/source`,
-// `engram/ask/delegated`), and anyone else, the asker included, is refused
-// as for an id the log never held (`engram/ask/unknown`). The asker sees
+// the owner, acting as user, answers, grants or declines: the person, or
+// since card TW62 an agent under their delegated authority, on a plan naming
+// the question and the answer as they stand (person-acts.ts), each event of
+// its act ending with the clause that names it the agent's, and a notice to
+// the person until seen. The content actor and a model key are refused
+// (`engram/ask/source`); anyone else, the asker included, is refused as for
+// an id the log never held (`engram/ask/unknown`). The asker sees
 // its questions with asksOf: their words, state and the answer or reply,
 // never the route, the approvers or the owner's items.
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
@@ -54,6 +57,13 @@ import { allEvents, appendEvent } from "../events.ts";
 import { itemById } from "../items.ts";
 import type { PlaneDeps } from "../plane.ts";
 import { INJECTION_SCREEN_ID, injectionHold } from "../policy/injection-screen.ts";
+import {
+  clause,
+  type Delegation,
+  delegationProblem,
+  planRefusal,
+  plans,
+} from "../policy/person-acts.ts";
 import { routeFor } from "../policy/promotion.ts";
 import { contentGuard } from "../policy/secrets.ts";
 import {
@@ -79,13 +89,11 @@ import {
   ANSWER_REF,
   ANSWERS_MARK,
   ASK_ANSWERED_ID,
-  ASK_DELEGATED_ID,
   ASK_LIMIT_ID,
   ASK_OPEN_ID,
   ASK_REF,
   ASK_SOURCE_ID,
   ASK_UNKNOWN_ID,
-  askDelegatedReason,
   askOpening,
   askSourceReason,
   HELD_MARK,
@@ -138,10 +146,13 @@ export type AskAnswer =
     };
 
 /** What the surface tells core about the answer or decline (as card TW8's confirm). */
-export interface AskActOptions {
-  /** The act is an agent's under the person's delegated authority: refused (card TW16). */
-  delegated?: boolean;
-}
+/**
+ * What the surface tells core of an answer or a decline (card TW16, as card
+ * TW62 opens it): whether it is an agent's under the person's delegated
+ * authority, the plan it was confirmed on, and whether the client asked the
+ * person. A delegated act names its plan; its events end with the clause.
+ */
+export type AskActOptions = Delegation;
 
 export type AskOutcome = "answered" | "denied" | "stale";
 
@@ -433,7 +444,8 @@ function answerProblem(
   actor: Actor,
   askId: string,
   at: string,
-  delegated: boolean,
+  delegation: Delegation,
+  plan?: (item: MemoryItem, asker: string) => string,
 ): Problem | { item: MemoryItem; request: ApprovalRequest } {
   const { db, policy } = deps;
   if (policy.approval === undefined)
@@ -459,8 +471,6 @@ function answerProblem(
   const own = { scope_from: item.scope, scope_to: item.scope };
   if (actor.source !== "user")
     return { policy_id: ASK_SOURCE_ID, reason: askSourceReason(actor.id, actor.source), ...own };
-  if (delegated)
-    return { policy_id: ASK_DELEGATED_ID, reason: askDelegatedReason(actor.id), ...own };
   const all = approvalQueue(policy, allEvents(db), at).filter((r) => r.item_id === askId);
   const request = all.find((r) => r.state === "pending" && r.version === item.version);
   if (request === undefined) {
@@ -486,6 +496,11 @@ function answerProblem(
       reason: `the policy routes no requests of ${request.target} to its owner, so no one may answer a question there`,
       ...own,
     };
+  // Card TW62: an agent answers for its person on the plan it was confirmed on.
+  if (delegation.delegated === true && plan !== undefined) {
+    const r = planRefusal(actor.id, delegation.plan, plan(item, request.requester));
+    if (r !== null) return { ...r, ...own };
+  }
   return { item, request };
 }
 
@@ -522,8 +537,22 @@ export async function answerAsk(
 ): Promise<AskAnswered> {
   checkCall(actor, at, "answerAsk");
   checkAnswer(askId, answer);
+  const problem = delegationProblem("Plane.answerAsk", options);
+  if (problem !== null) throw new InvalidCallError(problem);
   const { db, newId } = deps;
   const delegated = options.delegated === true;
+  // The plan core words for this answer, from the question and the item as they stand.
+  const planOf = (item: MemoryItem, asker: string) =>
+    "note" in answer
+      ? plans.answerNote(item, asker, answer.note, answer.expires)
+      : plans.answerGrant(
+          item,
+          asker,
+          { id: answer.item_id, version: itemById(db, answer.item_id)?.version ?? 0 },
+          answer.expires,
+        );
+  const tail =
+    delegated && options.plan !== undefined ? clause(actor.id, options.plan, options.asked) : "";
   const isNote = "note" in answer;
   // A time past the last representable one has no expiry to give: the cap refuses it.
   const expires = answer.expires ?? addSeconds(at, ASK_ANSWER_SECONDS) ?? at;
@@ -555,7 +584,7 @@ export async function answerAsk(
   // 1. The check, in its own slot.
   const first = await inWriteQueue(db, () =>
     db.transaction((): MemoryEvent | { item: MemoryItem; request: ApprovalRequest } => {
-      const p = answerProblem(deps, actor, askId, at, delegated);
+      const p = answerProblem(deps, actor, askId, at, options, planOf);
       return "policy_id" in p ? deny(p) : p;
     }),
   );
@@ -595,17 +624,17 @@ export async function answerAsk(
       schema_version: 1,
     });
     const written = await plannedWrite(deps, actor, at, () => {
-      const p = answerProblem(deps, actor, askId, at, delegated);
+      const p = answerProblem(deps, actor, askId, at, options, planOf);
       if ("policy_id" in p) return { item_id: askId, scope_to: null, ...p };
       return {
         actor,
         item: note,
         recordAs: (judged, n) => [
           judged,
-          `${n}; the answer to question ${askId} of ${asker} (card TW16), granted to ${asker} until ${expires}`,
+          `${n}; the answer to question ${askId} of ${asker} (card TW16), granted to ${asker} until ${expires}${tail}`,
         ],
         recheck: () =>
-          "policy_id" in answerProblem(deps, actor, askId, at, delegated)
+          "policy_id" in answerProblem(deps, actor, askId, at, options, planOf)
             ? {
                 stale: `question ${askId} closed after the answer was planned`,
                 policy_id: APPROVAL_NO_REQUEST_ID,
@@ -633,6 +662,7 @@ export async function answerAsk(
     };
     const changed = await changeGrants(deps, actor, answer.item_id, { add: [grant] }, at, {
       ...(target === undefined ? {} : { version: target.version }),
+      ...(tail === "" ? {} : { tail }),
     });
     event = changed.event;
     answerId = answer.item_id;
@@ -642,7 +672,8 @@ export async function answerAsk(
   // 3. The close, while the question is still open.
   const closed = await inWriteQueue(db, () =>
     db.transaction(() => {
-      const p = answerProblem(deps, actor, askId, at, delegated);
+      // The plan was checked before the answer; the grant raised its item's version since.
+      const p = answerProblem(deps, actor, askId, at, options);
       if ("policy_id" in p || p.item.version !== version) return null;
       return appendEvent(db, {
         ts: at,
@@ -654,14 +685,14 @@ export async function answerAsk(
         scope_from: p.item.scope,
         scope_to: p.request.target,
         decision: "allow",
-        reason: answeredReason(
+        reason: `${answeredReason(
           actor.id,
           askId,
           asker,
           answerId,
           expires,
           isNote ? "note" : "grant",
-        ),
+        )}${tail}`,
         policy_id: ASK_ANSWERED_ID,
       });
     }),

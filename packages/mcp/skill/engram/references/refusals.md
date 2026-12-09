@@ -21,6 +21,7 @@ The plane decides by policy, and the same call under the same policy gets the sa
 ## What delegated authority allows, and what it still denies
 
 - Allowed: accepting your own held candidate in your own person scope (the owner's acceptance, ADR 0049), through a confirm token whose plan names the hold's rule and reason.
+- Allowed, as the user's act on a plan (card TW62): confirming a guess, withdrawing an opt-out or marking one seen, releasing a withhold or resuming, answering or declining a question asked of the user, importing or staging their own words as theirs, making a key of theirs, and a declaration or withhold beyond your 30-day bound. Each is refused with no plan (`engram/delegated/plan`) or a plan that no longer names what it would change (`engram/delegated/stale`): ask for a fresh plan. Each is recorded as yours for them and a notice to them until seen.
 - Denied: an episodic candidate's acceptance (it needs corroboration), a procedure's (it needs its replay validation), and a guard-held item's while it carries a live grant (it needs a second reviewer).
 - Denied until accepted: a grant on a candidate in your own person scope (`engram/grant/candidate`). A grant lets another person read the item: ask the user first, and only when the user asks for both, check its content, accept it, then grant it.
 - Denied: accepting your own candidate while it carries a live grant (`engram/promote/owner-grants`). Remove its grants, accept it, then grant again, each when the user asks for it.

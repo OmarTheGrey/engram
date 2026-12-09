@@ -48,6 +48,18 @@ async function runLoop(loop: SkillLoop) {
     const asked = await twinEvidence(ws.workspace.plane, asker, "person:dana", ask.question, NOW);
     saved[`ask${i + 1}`] = asked.evidence.read_id;
   }
+  // Card TW62: a colleague's question to dana, asked before the loop.
+  if (loop.asked !== undefined) {
+    const by = {
+      id: loop.asked.by,
+      level: "person" as const,
+      memberships: [loop.asked.by, "org"],
+      source: "user" as const,
+    };
+    const sent = await ws.workspace.plane.askPerson(by, DANA_X.id, loop.asked.question, NOW);
+    expect(sent.decision, `${loop.file}, ${loop.name}: ${sent.event.reason}`).toBe("allow");
+    saved.question = sent.ask_id;
+  }
   // Card TW42: a procedural candidate of dana's agent, and a replay of it that passes.
   if (loop.procedure !== undefined) {
     const candidate = {

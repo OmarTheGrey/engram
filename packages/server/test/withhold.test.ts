@@ -1,13 +1,25 @@
 // Card TW11 over HTTP (ADR 0069): POST /withhold, /withhold/release, /pause,
 // /resume and /withholds. Dana grants Eve an item; an agent with Dana's
 // delegate key withholds it for her, as her governance act attested as
-// delegated (the route acts as authority), only with an end; Eve's read
-// then answers as for an item never granted to her; the same delegate key's
-// release and resume are the model's (the routes act as content) and are
-// refused; Dana's own key lifts them. A list is answered to Dana and holds
-// nothing for Eve.
+// delegated (the route acts as authority), within its bound with no plan;
+// Eve's read then answers as for an item never granted to her. Since card
+// TW62 every one of these routes acts as authority: the same delegate key
+// releases and resumes for Dana, and withholds or pauses beyond its bound
+// (no end, a sensitive level), each only on the plan POST /acts/plan words
+// for its subject as it stands (none is refused under engram/delegated/plan,
+// a beyond-bound act with none under engram/withhold/agent-bound as before),
+// each allowed event attested delegated and its reason ending with the
+// clause that names it the agent's act. Dana's own key lifts with no plan, as
+// before. A list is answered to Dana and holds nothing for Eve.
 import { join } from "node:path";
-import { WITHHOLD_AGENT_BOUND_ID, WITHHOLD_OWNER_ID, WITHHOLD_SET_ID } from "@engram/core";
+import {
+  clause,
+  clauseIn,
+  DELEGATED_PLAN_ID,
+  plans,
+  WITHHOLD_AGENT_BOUND_ID,
+  WITHHOLD_SET_ID,
+} from "@engram/core";
 import { describe, expect, it } from "vitest";
 import { type AppAuth, createApp } from "../src/app.ts";
 import { attestations } from "../src/attest.ts";
@@ -82,21 +94,32 @@ async function served() {
 }
 
 describe("withhold and pause over HTTP (card TW11)", () => {
-  it("lets a delegate key withhold for its person only with an end, keeps the item from a grantee, and leaves its lifting to the person's own key", async () => {
+  it("lets a delegate key withhold for its person with an end, keeps the item from a grantee, releases it only on a plan, and withholds beyond its bound only on one", async () => {
     const { raw, call, personKey, delegateKey, eveKey, granted } = await served();
+    const method = (eventId: string) =>
+      attestations(raw).find((a) => a.event_id === eventId)?.method;
+    const planOf = async (body: Record<string, unknown>) =>
+      (
+        (await call("/acts/plan", delegateKey, { actor: asDana, ...body })).body as {
+          plan: string | null;
+        }
+      ).plan;
     const before = (await call(`/read/${granted}`, eveKey, { actor: asEve })).body as Read;
     expect(before.items.map((i) => i.id)).toEqual([granted]);
 
     const open = (await call("/withhold", delegateKey, { actor: asDana, item_id: granted }))
       .body as Change;
     expect(open.event).toMatchObject({ decision: "deny", policy_id: WITHHOLD_AGENT_BOUND_ID });
+    // Within the bound no plan is asked.
+    expect(await planOf({ act: "withhold-set", item_id: granted, for_seconds: 7200 })).toBeNull();
     const held = (
       await call("/withhold", delegateKey, { actor: asDana, item_id: granted, for_seconds: 7200 })
     ).body as Change;
     expect(held.decision, held.event.reason).toBe("allow");
     expect(held.event).toMatchObject({ policy_id: WITHHOLD_SET_ID, scope_to: null });
+    expect(clauseIn(held.event.reason)).toBeNull();
     expect(held.withhold).toMatchObject({ agent: true, until: "2026-10-29T14:00:00.000Z" });
-    expect(attestations(raw).find((a) => a.event_id === held.event.id)?.method).toBe("delegated");
+    expect(method(held.event.id)).toBe("delegated");
 
     // Eve, a grantee, reads it as an id the log never held.
     const byId = (await call(`/read/${granted}`, eveKey, { actor: asEve })).body as Read;
@@ -112,27 +135,76 @@ describe("withhold and pause over HTTP (card TW11)", () => {
     const own = (await call(`/read/${granted}`, personKey, { actor: asDana })).body as Read;
     expect(own.items.map((i) => i.id)).toEqual([granted]);
 
-    // The delegate key's release is the model's, and refused; Dana's own key lifts it.
+    // The delegate key's release: no plan, refused; on the plan of the withhold as it stands, allowed.
     const id = held.withhold?.id as string;
     const byAgent = (await call("/withhold/release", delegateKey, { actor: asDana, id }))
       .body as Change;
-    expect(byAgent.event).toMatchObject({ decision: "deny", policy_id: WITHHOLD_OWNER_ID });
-    const byPerson = (await call("/withhold/release", personKey, { actor: asDana, id }))
-      .body as Change;
-    expect(byPerson.decision, byPerson.event.reason).toBe("allow");
+    expect(byAgent.event).toMatchObject({ decision: "deny", policy_id: DELEGATED_PLAN_ID });
+    expect(method(byAgent.event.id)).toBe("delegated");
+    const releasePlan = (await planOf({ act: "withhold-release", id })) as string;
+    expect(releasePlan).toMatch(
+      new RegExp(`^release withhold ${id} of person:dana, set at seq \\d+$`),
+    );
+    const released = (
+      await call("/withhold/release", delegateKey, { actor: asDana, id, plan: releasePlan })
+    ).body as Change;
+    expect(released.decision, released.event.reason).toBe("allow");
+    expect(released.event.reason.endsWith(clause("person:dana", releasePlan))).toBe(true);
+    expect(method(released.event.id)).toBe("delegated");
     const after = (await call(`/read/${granted}`, eveKey, { actor: asEve })).body as Read;
     expect(after.items.map((i) => i.id)).toEqual([granted]);
+
+    // Beyond its bound (sensitive, which has no end): refused with no plan, allowed on its plan.
+    const sensitive = { actor: asDana, item_id: granted, level: "sensitive" };
+    const unplanned = (await call("/withhold", delegateKey, sensitive)).body as Change;
+    expect(unplanned.event).toMatchObject({ decision: "deny", policy_id: WITHHOLD_AGENT_BOUND_ID });
+    const setPlan = (await planOf({
+      act: "withhold-set",
+      item_id: granted,
+      level: "sensitive",
+    })) as string;
+    expect(setPlan).toBe(
+      plans.withhold("person:dana", `item ${granted}`, "sensitive", "with no end"),
+    );
+    const beyond = (await call("/withhold", delegateKey, { ...sensitive, plan: setPlan }))
+      .body as Change;
+    expect(beyond.decision, beyond.event.reason).toBe("allow");
+    expect(beyond.event.reason.endsWith(clause("person:dana", setPlan))).toBe(true);
+    expect(method(beyond.event.id)).toBe("delegated");
+    expect(((await call(`/read/${granted}`, eveKey, { actor: asEve })).body as Read).items).toEqual(
+      [],
+    );
+    // Dana's own key lifts it with no plan: no clause, attested by her key.
+    const byPerson = (
+      await call("/withhold/release", personKey, { actor: asDana, id: beyond.withhold?.id })
+    ).body as Change;
+    expect(byPerson.decision, byPerson.event.reason).toBe("allow");
+    expect(clauseIn(byPerson.event.reason)).toBeNull();
+    expect(method(byPerson.event.id)).toBe("api_key");
+    expect(
+      ((await call(`/read/${granted}`, eveKey, { actor: asEve })).body as Read).items.map(
+        (i) => i.id,
+      ),
+    ).toEqual([granted]);
   });
 
-  it("pauses through a delegate key with an end; only the person's own key resumes", async () => {
-    const { call, personKey, delegateKey, eveKey } = await served();
+  it("pauses through a delegate key with an end; it resumes only on a plan, and pauses with no end only on one; the person's own key resumes with none", async () => {
+    const { raw, call, personKey, delegateKey, eveKey } = await served();
+    const method = (eventId: string) =>
+      attestations(raw).find((a) => a.event_id === eventId)?.method;
+    const planOf = async (body: Record<string, unknown>) =>
+      (
+        (await call("/acts/plan", delegateKey, { actor: asDana, ...body })).body as {
+          plan: string | null;
+        }
+      ).plan;
     const paused = (await call("/pause", delegateKey, { actor: asDana, for_seconds: 3600 }))
       .body as Change;
     expect(paused.decision, paused.event.reason).toBe("allow");
     const eves = (await call("/read", eveKey, { actor: asEve })).body as Read;
     expect(eves.items).toEqual([]);
     const byAgent = (await call("/resume", delegateKey, { actor: asDana })).body as Change;
-    expect(byAgent.event).toMatchObject({ decision: "deny", policy_id: WITHHOLD_OWNER_ID });
+    expect(byAgent.event).toMatchObject({ decision: "deny", policy_id: DELEGATED_PLAN_ID });
     const listed = (await call("/withholds", personKey, { actor: asDana })).body as {
       paused: boolean;
       withholds: { target: string; agent: boolean; attestation: { method: string } | null }[];
@@ -140,12 +212,40 @@ describe("withhold and pause over HTTP (card TW11)", () => {
     expect(listed.paused).toBe(true);
     expect(listed.withholds).toMatchObject([{ target: "pause", agent: true }]);
     expect(listed.withholds[0]?.attestation).toMatchObject({ method: "delegated" });
+    // The delegate key's list is answered too: the route is on the authority side.
+    expect((await call("/withholds", delegateKey, { actor: asDana })).body).toMatchObject({
+      answered: true,
+      paused: true,
+    });
     // Eve's list is of her own scope: nothing of Dana's.
     const evesList = (await call("/withholds", eveKey, { actor: asEve })).body;
     expect(evesList).toMatchObject({ answered: true, paused: false, withholds: [] });
     expect(JSON.stringify(evesList)).not.toContain("person:dana");
-    const resumed = (await call("/resume", personKey, { actor: asDana })).body as Change;
+
+    const resumePlan = (await planOf({ act: "withhold-resume" })) as string;
+    expect(resumePlan).toMatch(/^resume the twin of person:dana: lift pause \S+, set at seq \d+$/);
+    const resumed = (await call("/resume", delegateKey, { actor: asDana, plan: resumePlan }))
+      .body as Change;
     expect(resumed.decision, resumed.event.reason).toBe("allow");
+    expect(resumed.event.reason.endsWith(clause("person:dana", resumePlan))).toBe(true);
+    expect(method(resumed.event.id)).toBe("delegated");
+    expect(((await call("/read", eveKey, { actor: asEve })).body as Read).items).toHaveLength(1);
+
+    // A pause with no end is beyond the agent's bound: refused with no plan, allowed on its plan.
+    const unplanned = (await call("/pause", delegateKey, { actor: asDana })).body as Change;
+    expect(unplanned.event).toMatchObject({ decision: "deny", policy_id: WITHHOLD_AGENT_BOUND_ID });
+    const pausePlan = (await planOf({ act: "withhold-pause" })) as string;
+    expect(pausePlan).toBe(plans.pause("person:dana", "with no end"));
+    const endless = (await call("/pause", delegateKey, { actor: asDana, plan: pausePlan }))
+      .body as Change;
+    expect(endless.decision, endless.event.reason).toBe("allow");
+    expect(endless.event.reason.endsWith(clause("person:dana", pausePlan))).toBe(true);
+    expect(method(endless.event.id)).toBe("delegated");
+    expect(((await call("/read", eveKey, { actor: asEve })).body as Read).items).toEqual([]);
+    const byPerson = (await call("/resume", personKey, { actor: asDana })).body as Change;
+    expect(byPerson.decision, byPerson.event.reason).toBe("allow");
+    expect(clauseIn(byPerson.event.reason)).toBeNull();
+    expect(method(byPerson.event.id)).toBe("api_key");
     expect(((await call("/read", eveKey, { actor: asEve })).body as Read).items).toHaveLength(1);
   });
 
@@ -232,14 +332,14 @@ describe("withhold and pause over HTTP (card TW11)", () => {
     expect(workspace.plane.events()).toHaveLength(before);
   });
 
-  it("places withholding and pausing on the authority side and listing, releasing and resuming on the content side", () => {
+  it("places withholding, pausing, listing, releasing and resuming on the authority side (card TW62)", () => {
     const acts = Object.fromEntries(ROUTES.map((r) => [r.id, r.acts]));
     expect(acts).toMatchObject({
       withhold: "authority",
       pause: "authority",
-      releaseWithhold: "content",
-      resume: "content",
-      withholds: "content",
+      releaseWithhold: "authority",
+      resume: "authority",
+      withholds: "authority",
     });
   });
 });

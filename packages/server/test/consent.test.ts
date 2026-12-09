@@ -1,13 +1,28 @@
 // Card TW40 over HTTP (ADR 0052's amendment of 2026-12-05): POST /consent,
-// /consent/declare and /consent/withdraw. A person declares an opt-out with
-// their own key; an agent with the person's delegate key declares one too,
-// as the person's governance act, attested as delegated (the route acts as
-// authority), and a covered write by it is refused; the same delegate key's
-// withdrawal is the model's (the route acts as content) and is refused;
-// the person's own key withdraws it. A list is answered to the person and
-// to nobody else, and appends no event.
+// /consent/declare, /consent/withdraw and /consent/seen. A person declares an
+// opt-out with their own key; an agent with the person's delegate key
+// declares one too, as the person's governance act, attested as delegated
+// (the route acts as authority), and a covered write by it is refused. Since
+// card TW62 every one of these routes acts as authority: the delegate key
+// withdraws and marks seen for its person, and declares beyond an agent's
+// bound (no end), each only on the plan POST /acts/plan words for its subject
+// as it stands (none is refused under engram/delegated/plan, a beyond-bound
+// declaration with none under engram/consent/agent-bound as before), each
+// allowed event attested delegated and its reason ending with the clause that
+// names it the agent's act. The person's own key withdraws with no plan, as
+// before. A list is answered to the person and to nobody else, and appends
+// no event.
 import { join } from "node:path";
-import { CONSENT_DECLARE_ID, CONSENT_ID, CONSENT_OWNER_ID } from "@engram/core";
+import {
+  CONSENT_AGENT_BOUND_ID,
+  CONSENT_DECLARE_ID,
+  CONSENT_ID,
+  clause,
+  clauseIn,
+  DELEGATED_PLAN_ID,
+  DELEGATED_STALE_ID,
+  plans,
+} from "@engram/core";
 import { describe, expect, it } from "vitest";
 import { type AppAuth, createApp } from "../src/app.ts";
 import { attestations } from "../src/attest.ts";
@@ -57,16 +72,33 @@ async function served() {
 }
 
 describe("consent over HTTP (card TW40)", () => {
-  it("declares as the person's governance act through a delegate key, refuses its covered write and its withdrawal, and lets the person's own key withdraw", async () => {
+  it("declares as the person's governance act through a delegate key, refuses its covered write; the delegate key withdraws, marks seen and declares beyond its bound only on a plan; the person's own key withdraws with none", async () => {
     const { raw, workspace, call, personKey, delegateKey } = await served();
-    // An agent's declaration always ends (card TW40's review, F6).
+    const method = (eventId: string) =>
+      attestations(raw).find((a) => a.event_id === eventId)?.method;
+    const planOf = async (body: Record<string, unknown>) =>
+      (await call("/acts/plan", delegateKey, { actor: asDana, ...body })).body as {
+        plan: string | null;
+        reason: string;
+      };
+    // An agent's declaration with no end is beyond its bound: with no plan, refused as before.
     const open = (
       await call("/consent/declare", delegateKey, {
         actor: { ...asDana, source: "user" },
         opt_out: { scope: "person:dana", topic: "salary" },
       })
     ).body as Change;
-    expect(open.event).toMatchObject({ decision: "deny", policy_id: "engram/consent/agent-bound" });
+    expect(open.event).toMatchObject({ decision: "deny", policy_id: CONSENT_AGENT_BOUND_ID });
+    // Within the bound no plan is asked.
+    expect(
+      (
+        await planOf({
+          act: "consent-declare",
+          opt_out: { scope: "person:dana", topic: "salary" },
+          for_seconds: 7200,
+        })
+      ).plan,
+    ).toBeNull();
     const declared = (
       await call("/consent/declare", delegateKey, {
         actor: { ...asDana, source: "user" },
@@ -78,9 +110,8 @@ describe("consent over HTTP (card TW40)", () => {
     expect(declared.opt_out).toMatchObject({ since: NOW, agent: true });
     expect(declared.decision, declared.event.reason).toBe("allow");
     expect(declared.event.policy_id).toBe(CONSENT_DECLARE_ID);
-    expect(attestations(raw).find((a) => a.event_id === declared.event.id)?.method).toBe(
-      "delegated",
-    );
+    expect(clauseIn(declared.event.reason)).toBeNull();
+    expect(method(declared.event.id)).toBe("delegated");
     const optOut = declared.opt_out?.id as string;
 
     // The same key's write of covered content is the model's, and refused.
@@ -93,11 +124,6 @@ describe("consent over HTTP (card TW40)", () => {
     expect(written.event).toMatchObject({ decision: "deny", policy_id: CONSENT_ID });
     expect(written.event.reason).toContain(`declared opt-out ${optOut}`);
     expect(written.event.reason.toLowerCase()).not.toContain("salary");
-
-    // Its withdrawal is the model's: an agent never lifts an opt-out.
-    const byAgent = (await call("/consent/withdraw", delegateKey, { actor: asDana, id: optOut }))
-      .body as Change;
-    expect(byAgent.event).toMatchObject({ decision: "deny", policy_id: CONSENT_OWNER_ID });
 
     const listed = (await call("/consent", personKey, { actor: asDana })).body as {
       answered: boolean;
@@ -115,19 +141,80 @@ describe("consent over HTTP (card TW40)", () => {
       { id: optOut, topic: "salary", active: true, agent: true },
     ]);
     expect(listed.declared[0]?.attestation).toMatchObject({ delegated: true, method: "delegated" });
-    // The person sees it; the delegate key cannot mark it seen.
-    const agentSeen = (await call("/consent/seen", delegateKey, { actor: asDana, id: optOut }))
-      .body as Change;
-    expect(agentSeen.event).toMatchObject({ decision: "deny", policy_id: CONSENT_OWNER_ID });
-    const personSeen = (await call("/consent/seen", personKey, { actor: asDana, id: optOut }))
-      .body as Change;
-    expect(personSeen.event).toMatchObject({ decision: "allow", policy_id: "engram/consent/seen" });
+    // The delegate key's list is answered too: the route is on the authority side.
+    expect(
+      ((await call("/consent", delegateKey, { actor: asDana })).body as { answered: boolean })
+        .answered,
+    ).toBe(true);
 
-    const byPerson = (await call("/consent/withdraw", personKey, { actor: asDana, id: optOut }))
+    // The delegate key marks it seen only on its plan.
+    const seenNone = (await call("/consent/seen", delegateKey, { actor: asDana, id: optOut }))
       .body as Change;
+    expect(seenNone.event).toMatchObject({ decision: "deny", policy_id: DELEGATED_PLAN_ID });
+    expect(method(seenNone.event.id)).toBe("delegated");
+    const seenPlan = (await planOf({ act: "consent-seen", id: optOut })).plan as string;
+    // Core's words for the opt-out as it stands: its id, scope and the seq it was declared at.
+    const subject = {
+      id: optOut,
+      scope: "person:dana",
+      declared_seq: workspace.plane.events().find((e) => e.id === declared.event.id)?.seq ?? -1,
+    };
+    expect(seenPlan).toBe(plans.consentSeen(subject));
+    const seen = (
+      await call("/consent/seen", delegateKey, { actor: asDana, id: optOut, plan: seenPlan })
+    ).body as Change;
+    expect(seen.event).toMatchObject({ decision: "allow", policy_id: "engram/consent/seen" });
+    expect(seen.event.reason.endsWith(clause("person:dana", seenPlan))).toBe(true);
+    expect(method(seen.event.id)).toBe("delegated");
+
+    // Its withdrawal: no plan, refused; a plan of another act, stale; its own plan, allowed.
+    const byAgent = (await call("/consent/withdraw", delegateKey, { actor: asDana, id: optOut }))
+      .body as Change;
+    expect(byAgent.event).toMatchObject({ decision: "deny", policy_id: DELEGATED_PLAN_ID });
+    const stale = (
+      await call("/consent/withdraw", delegateKey, { actor: asDana, id: optOut, plan: seenPlan })
+    ).body as Change;
+    expect(stale.event).toMatchObject({ decision: "deny", policy_id: DELEGATED_STALE_ID });
+    const withdrawPlan = (await planOf({ act: "consent-withdraw", id: optOut })).plan as string;
+    expect(withdrawPlan).toBe(plans.consentWithdraw(subject));
+    const withdrawn = (
+      await call("/consent/withdraw", delegateKey, {
+        actor: asDana,
+        id: optOut,
+        plan: withdrawPlan,
+      })
+    ).body as Change;
+    expect(withdrawn.decision, withdrawn.event.reason).toBe("allow");
+    expect(withdrawn.event.reason.endsWith(clause("person:dana", withdrawPlan))).toBe(true);
+    expect(method(withdrawn.event.id)).toBe("delegated");
+
+    // Beyond its bound (no end), the delegate key declares on the plan the plane words.
+    const declarePlan = (
+      await planOf({ act: "consent-declare", opt_out: { scope: "person:dana", topic: "salary" } })
+    ).plan as string;
+    expect(declarePlan).toMatch(
+      /^declare an opt-out of person:dana \(.*\), with no end, beyond an agent's bound$/,
+    );
+    const beyond = (
+      await call("/consent/declare", delegateKey, {
+        actor: asDana,
+        opt_out: { scope: "person:dana", topic: "salary" },
+        plan: declarePlan,
+      })
+    ).body as Change;
+    expect(beyond.decision, beyond.event.reason).toBe("allow");
+    expect(beyond.event.reason.endsWith(clause("person:dana", declarePlan))).toBe(true);
+    expect(method(beyond.event.id)).toBe("delegated");
+
+    // The person's own key withdraws it with no plan: no clause, attested by her key.
+    const byPerson = (
+      await call("/consent/withdraw", personKey, { actor: asDana, id: beyond.opt_out?.id })
+    ).body as Change;
     expect(byPerson.decision, byPerson.event.reason).toBe("allow");
-    expect(attestations(raw).find((a) => a.event_id === byPerson.event.id)?.method).toBe("api_key");
-    expect(workspace.plane.events().filter((e) => e.op === "gate")).toHaveLength(6);
+    expect(clauseIn(byPerson.event.reason)).toBeNull();
+    expect(method(byPerson.event.id)).toBe("api_key");
+    // One gate event per call above but the covered write, whose event is a write.
+    expect(workspace.plane.events().filter((e) => e.op === "gate")).toHaveLength(9);
   });
 
   it("heads the person's own twin profile with an agent's unseen opt-out of every write, and no one else's (F6)", async () => {
@@ -174,13 +261,13 @@ describe("consent over HTTP (card TW40)", () => {
     expect(workspace.plane.events()).toHaveLength(before);
   });
 
-  it("places declaring on the authority side and listing, withdrawing and seeing on the content side", () => {
+  it("places declaring, listing, withdrawing and seeing on the authority side (card TW62)", () => {
     const acts = Object.fromEntries(ROUTES.map((r) => [r.id, r.acts]));
     expect(acts).toMatchObject({
-      consent: "content",
+      consent: "authority",
       declareConsent: "authority",
-      withdrawConsent: "content",
-      seeConsent: "content",
+      withdrawConsent: "authority",
+      seeConsent: "authority",
     });
   });
 

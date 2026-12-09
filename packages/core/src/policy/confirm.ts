@@ -9,27 +9,33 @@
 //   engram/confirm/source      the act's source is not user: the agent's content actor, a model key,
 //                              an import, a tool, or an actor that states no source
 //   engram/confirm/delegated   the act is delegated (an agent under the person's authority) and the
-//                              policy's confirmation.delegated is not on
+//                              policy's confirmation.delegated is off (card TW62: absent is open)
+//   engram/delegated/plan      the act is delegated and names no plan (card TW62, person-acts.ts)
+//   engram/delegated/stale     the act is delegated and its plan no longer names the guess as it stands
 //   engram/confirm/already     the log already holds a confirmation of this guess (two calls at
 //                              once land one statement; card TW8's review, finding 1)
 //   engram/confirm/not-a-guess the item is retired, or its content is not a guess: the person's own,
 //                              adopted, or someone else's words
 //   engram/confirm/stale       the guess changed between the call and its turn in the write queue
 //
-// The division (card TW38, acts.ts). Confirming mints the person's statement,
-// so it is content, not governance (ADR 0063 decision 5): an act made under
-// delegation is the model's, as actingSource makes any delegated content act.
-// Its route stands on the authority side of the route table only so that a
+// The division (card TW38, acts.ts). Confirming mints the person's statement
+// (ADR 0063 decision 5). Card TW62, on the lead's words of 2026-12-09 ("Any
+// person only acts must be doable through the mcp"), places it on the
+// governance side unless the policy closes it: an agent under delegated
+// authority confirms for its person as user, on a plan naming the guess and
+// its version, its act recorded as the agent's and a notice to the person
+// until seen. A policy may close it with `confirmation.delegated: off`; then
+// a delegated act is the model's, refused, as before card TW62 every policy
+// that named no option was. The route stands on the authority side, so a
 // delegated call reaches core as the person, with its delegation stated and
-// attested, rather than already lowered to model with nothing to say why;
-// core then places it with confirmActs, which is the content side unless the
-// policy's `confirmation.delegated` is on. One line, read twice: no second
+// attested; core places it with confirmActs. One line, read twice: no second
 // line is drawn here.
 import type { Actor } from "../actor.ts";
 import { type ActRole, actingSource } from "../acts.ts";
 import type { MemoryItem, Policy } from "../schema.ts";
 import { compareTimestamps } from "../time.ts";
 import { readableScope } from "./evaluate.ts";
+import { planRefusal, plans } from "./person-acts.ts";
 import { NEXT_STEP_MARK } from "./promotion.ts";
 
 /** The id names no item the actor may read as a member (said alike for none and for another's). */
@@ -47,16 +53,19 @@ export const CONFIRM_NOT_A_GUESS_ID = "engram/confirm/not-a-guess";
 /** The guess changed between the call and its turn. */
 export const CONFIRM_STALE_ID = "engram/confirm/stale";
 
-/** Whether the policy lets an actor under the person's delegated authority confirm (ADR 0063 decision 5). */
+/**
+ * Whether the policy lets an actor under the person's delegated authority
+ * confirm (ADR 0063 decision 5): open unless `confirmation.delegated` is
+ * `off` (card TW62; before it, only `on` opened it).
+ */
 export const delegatedConfirmation = (policy: Policy): boolean =>
-  policy.confirmation?.delegated === "on";
+  policy.confirmation?.delegated !== "off";
 
 /**
  * Which side of ADR 0060's division a confirmation stands on under `policy`:
- * content (the default, and whenever the option is absent or off), so a
- * delegated act is the model's; governance only under
- * `confirmation.delegated: on`, so a delegated act keeps the person's source
- * and is attested as delegated.
+ * governance (absent, and `on`), so a delegated act keeps the person's
+ * source and is attested as delegated; content only under
+ * `confirmation.delegated: off`, so a delegated act is the model's.
  */
 export const confirmActs = (policy: Policy): ActRole =>
   delegatedConfirmation(policy) ? "authority" : "content";
@@ -104,6 +113,7 @@ export function confirmRefusal(
   askedId: string,
   subject: ConfirmSubject,
   delegated: boolean,
+  plan?: string,
 ): ConfirmRefusal | null {
   const { item } = subject;
   if (item === undefined || !readableScope(policy, actor, item.scope))
@@ -123,12 +133,12 @@ export function confirmRefusal(
     if (delegated && actor.source === "user")
       return {
         policy_id: CONFIRM_DELEGATED_ID,
-        reason: `item ${item.id} is not confirmed: the act is delegated, an agent's under ${actor.id}'s authority, and confirming mints ${actor.id}'s own statement, content, not governance (ADR 0063, decision 5), so a delegated act is the model's (card TW38's division, acts.ts); the policy's confirmation.delegated is not on${NEXT_STEP_MARK}the person confirms it themselves, on a surface that is theirs`,
+        reason: `item ${item.id} is not confirmed: the act is delegated, an agent's under ${actor.id}'s authority, and the policy's confirmation.delegated is off, so a delegated confirmation is the model's (card TW38's division, acts.ts; card TW62)${NEXT_STEP_MARK}the person confirms it on a surface that is theirs, or the policy opens it`,
         scope_to: item.scope,
       };
     return {
       policy_id: CONFIRM_SOURCE_ID,
-      reason: `item ${item.id} is not confirmed: the act's source is ${source ?? "unstated"}, and only a user-sourced act states a guess as the person's own (ADR 0063, decision 5; what an agent writes is the model's, ADR 0060)${NEXT_STEP_MARK}the person confirms it themselves, on a surface that is theirs`,
+      reason: `item ${item.id} is not confirmed: the act's source is ${source ?? "unstated"}, and only a user-sourced act states a guess as the person's own (ADR 0063, decision 5; what an agent writes as content is the model's, ADR 0060)${NEXT_STEP_MARK}the person confirms it, or an agent under their delegated authority does (card TW62)`,
       scope_to: item.scope,
     };
   }
@@ -164,5 +174,10 @@ export function confirmRefusal(
       } (ADR 0063, decisions 4 and 5)`,
       scope_to: item.scope,
     };
+  // Card TW62: a delegated confirmation names its plan, the guess as it stands.
+  if (delegated) {
+    const r = planRefusal(item.owner, plan, plans.confirm(item));
+    if (r !== null) return { ...r, scope_to: item.scope };
+  }
   return null;
 }

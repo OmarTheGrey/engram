@@ -120,6 +120,12 @@ export interface GrantChangeOptions {
    * amendment of 2026-12-06). Absent, no version is checked.
    */
   version?: number;
+  /**
+   * Words the allowed event's reason ends with: an answer by grant made by
+   * an agent for its person names its plan there (card TW62). Core's own
+   * callers set it; no surface passes it.
+   */
+  tail?: string;
 }
 
 /**
@@ -229,7 +235,7 @@ async function decideAndCommit(
         ...common,
         id: newId(),
         decision: "allow",
-        reason: d.reason,
+        reason: `${d.reason}${options.tail ?? ""}`,
         policy_id: d.policy_id,
         item: stored,
       }),
@@ -291,6 +297,9 @@ export function changeGrants(
     throw new InvalidCallError(
       `Plane.changeGrants: version ${JSON.stringify(version)} is not a whole number of at least 1`,
     );
-  const opts: GrantChangeOptions = version === undefined ? {} : { version };
+  const opts: GrantChangeOptions = {
+    ...(version === undefined ? {} : { version }),
+    ...(options.tail === undefined ? {} : { tail: options.tail }),
+  };
   return inWriteQueue(deps.db, () => decideAndCommit(deps, actor, itemId, checked, at, opts));
 }

@@ -104,11 +104,16 @@ import {
   facetDoneLines,
   facetPlanLines,
   grantLines,
+  type NoticeSeenAnswer,
+  type NoticesAnswer,
+  noticeLine,
+  noticesLines,
   optOutWords,
   plural,
   policyDiffLines,
   policyLines,
   preview,
+  profileNoticeLine,
   reviewLines,
   type SupersedeAnswer,
   scopesLines,
@@ -1862,6 +1867,87 @@ export const RESUME = plane({
   print: (p, _actor, answer, conn) => withholdChangeOut(p.json, answer, conn),
 });
 
+/** The subcommands of `engram notices` (card TW62). */
+const NOTICES_USAGE = "give a subcommand: engram notices [list] | seen <id>";
+
+/**
+ * `engram notices [list] | seen <id>` (card TW62): the acts an agent made
+ * for its person under delegated authority, through the generated client.
+ * list is one POST /notices as the actor and appends nothing; seen is POST
+ * /notices/seen as the person acting as user, the person's own act on their
+ * own surface (no plan, no delegation), one gate event. The plane decides
+ * who has which notice: an id naming none of the actor's is refused alike
+ * for another person's and for none. Exit 0 when listed or allowed, 1 when
+ * refused or denied.
+ */
+export const NOTICES = plane({
+  options: OPTIONS.notices,
+  allowPositionals: true,
+  prepare(values, positionals, io) {
+    const [given, ...rest] = positionals;
+    const sub = given ?? "list";
+    if (sub !== "list" && sub !== "seen") throw new UsageError(NOTICES_USAGE);
+    if (sub === "list" && rest.length > 0)
+      throw new UsageError("engram notices list takes no positional argument");
+    if (sub === "seen" && (rest.length !== 1 || !Id.safeParse(rest[0]).success))
+      throw new UsageError(
+        "give exactly one notice id, as engram notices list names it: engram notices seen <id>",
+      );
+    const clock = callClock(values, io);
+    const actor = buildActor(values, values.owner, "user");
+    return {
+      io: clock.io,
+      flags: values,
+      session:
+        sub === "list"
+          ? { requireStore: false, readOnlyStore: true }
+          : ({ requireStore: false } as const),
+      actor: () => actor,
+      json: values.json === true,
+      sub,
+      id: rest[0] ?? "",
+    };
+  },
+  request: (p, actor) => {
+    const who = must(actor);
+    return p.sub === "list"
+      ? { route: "list" as const, body: { actor: who } }
+      : { route: "seen" as const, body: { actor: who, id: p.id } };
+  },
+  call: async (conn, request) =>
+    request.route === "list"
+      ? {
+          kind: "list" as const,
+          list: result(
+            await conn.client.POST("/api/v1/notices", { body: request.body }),
+          ) as unknown as NoticesAnswer,
+        }
+      : {
+          kind: "seen" as const,
+          seen: result(
+            await conn.client.POST("/api/v1/notices/seen", { body: request.body }),
+          ) as unknown as NoticeSeenAnswer,
+        },
+  print: (p, _actor, answer, conn) => {
+    if (answer.kind === "list")
+      return {
+        code: answer.list.answered ? 0 : 1,
+        out: p.json ? json(answer.list) : text([...noticesLines(answer.list), logHint(conn)]),
+      };
+    const c = answer.seen;
+    return {
+      code: c.decision === "allow" ? 0 : 1,
+      out: p.json
+        ? json(c)
+        : text([
+            ...decisionLines(c.event as unknown as MemoryEvent, null),
+            ...(c.notice === null ? [] : [`seen: ${noticeLine(c.notice)}`]),
+            logHint(conn),
+          ]),
+    };
+  },
+});
+
 /**
  * `engram explain <readId>`: the explanations a read recorded. Or `engram
  * explain --absent <id> [query]` (card E2.17): why the item is not in the
@@ -2379,6 +2465,10 @@ interface TwinProfileAnswer {
   policy: string;
   /** Card TW40's review, F6: the person's own unseen agent opt-outs of every write. */
   consent_notices?: number;
+  /** Card TW62's second review: how many of those the person's agent marked seen. */
+  notices_seen_by_agent?: number;
+  /** Card TW62: the person's own unseen notices of their agent's acts, as engram notices lists them. */
+  notices?: number;
 }
 
 /**
@@ -2426,8 +2516,11 @@ export const TWIN_PROFILE = plane({
     const [head, counts, ...rest] = profileLines(r.profile);
     // Card TW40's review, F6: an agent's unseen opt-out of every write first.
     const notice = consentNotice({ notices: r.consent_notices ?? 0 });
+    // Card TW62: the acts the person's agent made for them, not yet seen.
+    const acts = profileNoticeLine(r.notices, r.notices_seen_by_agent);
     const lines = [
       ...(notice === null ? [] : [`notice: ${notice} (engram consent)`]),
+      ...(acts === null ? [] : [acts]),
       `${head} under ${r.policy}`,
       ...(r.sync ? syncLines(r.sync) : []),
       counts ?? "",
@@ -3295,6 +3388,9 @@ export function pauseCommand(args: string[], io: Io): Promise<number> {
 export function resumeCommand(args: string[], io: Io): Promise<number> {
   return runPlane(RESUME, args, io);
 }
+export function noticesCommand(args: string[], io: Io): Promise<number> {
+  return runPlane(NOTICES, args, io);
+}
 export function explainCommand(args: string[], io: Io): Promise<number> {
   return runPlane(EXPLAIN, args, io);
 }
@@ -3726,6 +3822,7 @@ export async function importRows(
   planned: readonly Planned[],
   newId: () => string,
   source: ImportReport["source"],
+  send?: (actor: Actor, item: MemoryItem) => Promise<unknown>,
 ): Promise<ImportReport> {
   const ids = new Map<string, string>();
   const rows: ImportedRow[] = [];
@@ -3739,7 +3836,11 @@ export async function importRows(
       scope: p.scope,
       lineage: lineage.lineage,
     });
-    const answer = result(await client.POST("/api/v1/items", { body: { actor, item } }));
+    // Card TW62: an agent's import as its person sends each row to its own route.
+    const answer =
+      send === undefined
+        ? result(await client.POST("/api/v1/items", { body: { actor, item } }))
+        : await send(actor, item);
     const { item: stored, event } = answer as unknown as {
       item: MemoryItem | null;
       event: MemoryEvent;

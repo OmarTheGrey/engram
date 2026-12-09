@@ -18,6 +18,11 @@
 //   never lands in the role scope, which refuses it;
 // - the dogfood report's replay of the whole log finds no violation.
 //
+// A confirmation (card TW8), Dana's or, since card TW62, her agent's made
+// for her accountably on a plan, writes the guess's words as a new item with
+// no lineage, outside what this property's one item and its lineage can
+// know; the delegation property (delegation.test.ts) judges it.
+//
 // Guards against vacuity: the runs must reach floored writes, new words by
 // each source, Dana's recovery of her own words after an agent's no-op,
 // floored copies, closes, owner acceptances and grant changes.

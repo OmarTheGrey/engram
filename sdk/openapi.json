@@ -1332,7 +1332,7 @@
     "/api/v1/approvals/answer": {
       "post": {
         "operationId": "answerAsk",
-        "summary": "Answer a question asked of the actor (card TW16, ADR 0053 as amended): with a note of the actor's own, written to their person scope through the write gate and granted to the asker until expires, or with a time-boxed grant of an item the actor holds (as /grants); then the question closes as answered (engram/ask/answered), one retire. Only its owner, acting as user and not under delegated authority, answers; anyone else is refused as for an unknown id (engram/ask/unknown). A decline is /approvals/refuse. 200 with what happened; a malformed answer is 400 with no event.",
+        "summary": "Answer a question asked of the actor (card TW16, ADR 0053 as amended): with a note of the actor's own, written to their person scope through the write gate and granted to the asker until expires, or with a time-boxed grant of an item the actor holds (as /grants); then the question closes as answered (engram/ask/answered), one retire. Only its owner, acting as user, answers: the person, or an agent under their delegated authority naming its plan (card TW62); anyone else is refused as for an unknown id (engram/ask/unknown). A decline is /approvals/refuse. 200 with what happened; a malformed answer is 400 with no event.",
         "security": [
           {},
           {
@@ -1986,7 +1986,7 @@
     "/api/v1/consent/declare": {
       "post": {
         "operationId": "declareConsent",
-        "summary": "Declare a consent opt-out for the actor's own person scope (card TW40, ADR 0052's amendment): a topic, a source, a window (Incognito) or carve-outs. Only the person acting as user declares; from then on a covered write is denied under engram/write/consent. 200 with the decision's gate event.",
+        "summary": "Declare a consent opt-out for the actor's own person scope (card TW40, ADR 0052's amendment): a topic, a source, a window (Incognito) or carve-outs. Only the person acting as user declares, or an agent under their delegated authority (beyond 30 days on a plan, card TW62); from then on a covered write is denied under engram/write/consent. 200 with the decision's gate event.",
         "security": [
           {},
           {
@@ -2090,7 +2090,7 @@
     "/api/v1/consent/withdraw": {
       "post": {
         "operationId": "withdrawConsent",
-        "summary": "Withdraw a consent opt-out the actor declared (card TW40): only the person acting as user lifts one, never an agent. An id naming no opt-out of the actor's own is refused alike, naming no scope. 200 with the decision's gate event.",
+        "summary": "Withdraw a consent opt-out the actor declared (card TW40): the person acting as user, or an agent under their delegated authority naming its plan (card TW62). An id naming no opt-out of the actor's own is refused alike, naming no scope. 200 with the decision's gate event.",
         "security": [
           {},
           {
@@ -2194,7 +2194,7 @@
     "/api/v1/consent/seen": {
       "post": {
         "operationId": "seeConsent",
-        "summary": "Mark a declaration of the actor's own scope seen (card TW40's review, F6): an agent's declaration of every write is a notice until the person, acting as user, sees it. 200 with the decision's gate event.",
+        "summary": "Mark a declaration of the actor's own scope seen (card TW40's review, F6): an agent's declaration of every write is a notice until the person, acting as user, or an agent under their delegated authority naming its plan (card TW62), marks it seen. 200 with the decision's gate event.",
         "security": [
           {},
           {
@@ -2402,7 +2402,7 @@
     "/api/v1/withhold/release": {
       "post": {
         "operationId": "releaseWithhold",
-        "summary": "Release a withhold or a pause the actor set (card TW11): only the person acting as user lifts one, never an agent. An id naming no row of the actor's own is refused alike, naming no scope. 200 with the decision's gate event.",
+        "summary": "Release a withhold or a pause the actor set (card TW11): the person acting as user, or an agent under their delegated authority naming its plan (card TW62). An id naming no row of the actor's own is refused alike, naming no scope. 200 with the decision's gate event.",
         "security": [
           {},
           {
@@ -2610,7 +2610,7 @@
     "/api/v1/resume": {
       "post": {
         "operationId": "resume",
-        "summary": "Resume the actor's paused twin (card TW11): the person's own act, never an agent's. 200 with the decision's gate event.",
+        "summary": "Resume the actor's paused twin (card TW11): the person acting as user, or an agent under their delegated authority naming its plan (card TW62). 200 with the decision's gate event.",
         "security": [
           {},
           {
@@ -6404,7 +6404,7 @@
     "/api/v1/twin/confirm": {
       "post": {
         "operationId": "twinConfirm",
-        "summary": "The person confirms a guess (card TW8, ADR 0063 decision 5): the owner's user-sourced write of the guess's words as a new item with no lineage, the guess retired, the link read from the statement's own event (its provenance ref and its reason). A profile fact goes through the keyed write (card TW7), so its slot keeps one value. Refused, one deny event, to anyone who may not read the guess's scope (as an unknown id), to anyone but its owner, to an act whose source is not user, and to a delegated act (a key marked for delegation, the MCP authority client) unless the policy's confirmation.delegated is on, and to a guess the log already holds a confirmation of. With a store, the same sweep and adoption as /read run first.",
+        "summary": "The person confirms a guess (card TW8, ADR 0063 decision 5): the owner's user-sourced write of the guess's words as a new item with no lineage, the guess retired, the link read from the statement's own event (its provenance ref and its reason). A profile fact goes through the keyed write (card TW7), so its slot keeps one value. Refused, one deny event, to anyone who may not read the guess's scope (as an unknown id), to anyone but its owner, to an act whose source is not user, to a delegated act (a key marked for delegation, the MCP authority client) when the policy's confirmation.delegated is off or it names no plan or a stale one (card TW62), and to a guess the log already holds a confirmation of. With a store, the same sweep and adoption as /read run first.",
         "security": [
           {},
           {
@@ -7280,6 +7280,536 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TwinVoiceLabelResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/acts/plan": {
+      "post": {
+        "operationId": "actsPlan",
+        "summary": "The plan of a person act as the plane words it now (card TW62, ADR 0071): an opt-out, a withhold, the pause, a guess, a question or a notice of the actor's own, as it stands, which a delegated act must name. Null for anything else, alike for another person's and for none. Decides nothing; appends no event.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActPlanRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActPlanResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notices": {
+      "post": {
+        "operationId": "notices",
+        "summary": "The actor's notices (card TW62): each act an agent made for the person under delegated authority, and each agent declaration of an opt-out (card TW40), not yet seen; answered only in the actor's own person context. Appends no event.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoticesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notices/seen": {
+      "post": {
+        "operationId": "seeNotice",
+        "summary": "Mark a notice seen (card TW62): the person acting as user, or an agent under their delegated authority naming its plan; an agent declaration's notice is its opt-out's seen mark. An id naming no notice of the actor's is refused alike for another's and for none. 200 with the decision's gate event.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoticeSeenRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticeSeenResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/items/import": {
+      "post": {
+        "operationId": "importAsPerson",
+        "summary": "One row of an import as the actor's own (card TW62, ADR 0071): written by import:<actor> at the least trusted of the row's claim, import and the actor's source, a candidate with no grants, owned by the actor, as `engram import` writes it; an agent under the actor's delegated authority names its plan and the row is recorded as its act. 200 with the write's decision; an item that fails its shape is 400.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportAsPersonRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WriteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "the workspace has no store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/keys/record": {
+      "post": {
+        "operationId": "recordKey",
+        "summary": "Record a key that outranks the agent, made for the actor or its import actor (card TW62, ADR 0071): one gate event naming the key's id, actor, source and end, never the key; by the person acting as user, or an agent under their delegated authority naming its plan. A key no key file holds as described (the served one; in process, keys_file) is refused under engram/key/unknown. 200 with the decision's gate event.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyRecordRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyRecordResponse"
                 }
               }
             }
@@ -9889,6 +10419,19 @@
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991
+          },
+          "plan": {
+            "description": "Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "asked": {
+            "description": "elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).",
+            "type": "string",
+            "enum": [
+              "elicitation"
+            ]
           }
         },
         "required": [
@@ -11145,6 +11688,19 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "plan": {
+            "description": "Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "asked": {
+            "description": "elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).",
+            "type": "string",
+            "enum": [
+              "elicitation"
+            ]
           }
         },
         "required": [
@@ -11152,7 +11708,7 @@
           "ask_id"
         ],
         "additionalProperties": false,
-        "description": "The owner's answer to a question asked of them (card TW16): a note or a grant, one of the two."
+        "description": "The owner's answer to a question asked of them (card TW16): a note or a grant, one of the two; an agent under the owner's delegated authority names its plan (card TW62)."
       },
       "AnswerAskResponse": {
         "type": "object",
@@ -11211,7 +11767,7 @@
           "message"
         ],
         "additionalProperties": false,
-        "description": "What an answer did (card TW16): the note or grant and the question's close, or one refusal; an agent under delegated authority is refused, and a question not the actor's answers as an unknown id."
+        "description": "What an answer did (card TW16): the note or grant and the question's close, or one refusal; an agent under delegated authority answers on its plan (card TW62), and a question not the actor's answers as an unknown id."
       },
       "ReplayOutcome": {
         "type": "object",
@@ -12339,6 +12895,19 @@
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991
+          },
+          "plan": {
+            "description": "Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "asked": {
+            "description": "elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).",
+            "type": "string",
+            "enum": [
+              "elicitation"
+            ]
           }
         },
         "required": [
@@ -12356,6 +12925,19 @@
           "id": {
             "type": "string",
             "description": "The id of an opt-out the actor declared."
+          },
+          "plan": {
+            "description": "Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "asked": {
+            "description": "elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).",
+            "type": "string",
+            "enum": [
+              "elicitation"
+            ]
           }
         },
         "required": [
@@ -12373,6 +12955,19 @@
           "id": {
             "type": "string",
             "description": "The id of an opt-out of the actor's own scope it saw."
+          },
+          "plan": {
+            "description": "Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "asked": {
+            "description": "elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).",
+            "type": "string",
+            "enum": [
+              "elicitation"
+            ]
           }
         },
         "required": [
@@ -12706,6 +13301,19 @@
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991
+          },
+          "plan": {
+            "description": "Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "asked": {
+            "description": "elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).",
+            "type": "string",
+            "enum": [
+              "elicitation"
+            ]
           }
         },
         "required": [
@@ -12730,6 +13338,19 @@
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991
+          },
+          "plan": {
+            "description": "Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "asked": {
+            "description": "elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).",
+            "type": "string",
+            "enum": [
+              "elicitation"
+            ]
           }
         },
         "required": [
@@ -12746,6 +13367,19 @@
           "id": {
             "type": "string",
             "description": "The id of a withhold or pause the actor set."
+          },
+          "plan": {
+            "description": "Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "asked": {
+            "description": "elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).",
+            "type": "string",
+            "enum": [
+              "elicitation"
+            ]
           }
         },
         "required": [
@@ -12759,6 +13393,19 @@
         "properties": {
           "actor": {
             "$ref": "#/components/schemas/Actor"
+          },
+          "plan": {
+            "description": "Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "asked": {
+            "description": "elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).",
+            "type": "string",
+            "enum": [
+              "elicitation"
+            ]
           }
         },
         "required": [
@@ -13895,6 +14542,18 @@
           },
           "consent_notices": {
             "description": "To the person reading their own profile alone, and only when there is one: how many opt-outs of every write their agent declared that they have not seen (card TW40's review, F6), as /consent counts them.",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "notices": {
+            "description": "To the person reading their own profile alone, and only when there is one: how many acts their agent made for them under delegated authority, and agent declarations, they have not seen themselves (card TW62), as /notices lists them, those their agent marked seen included.",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "notices_seen_by_agent": {
+            "description": "To the person reading their own profile alone, and only when there is one: how many of `notices` their agent marked seen (card TW62's second review), which stay until the person's own mark.",
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991
@@ -15543,7 +16202,7 @@
           "value"
         ],
         "additionalProperties": false,
-        "description": "A guess the twin holds for a question: content the log classes as inferred (a model's or a compaction's, active or held), which the person makes their own by answering the question themselves."
+        "description": "A guess the twin holds for a question: content the log classes as inferred (a model's or a compaction's, active or held), which becomes the person's own when they answer the question, or when it is confirmed (card TW8; their agent may, on a plan, card TW62)."
       },
       "InterviewQuestionState": {
         "type": "object",
@@ -17306,6 +17965,12 @@
           "asked": {
             "description": "elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. Recorded in the reason as stated; it raises nothing, and a call that is not delegated may not state it (400).",
             "$ref": "#/components/schemas/ConfirmAsked"
+          },
+          "plan": {
+            "description": "Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
           }
         },
         "required": [
@@ -18556,6 +19221,449 @@
         ],
         "additionalProperties": false,
         "description": "A draft labelled with card TW15's label and stamped, with the stylometry's mark against the person's voice; refused (answered false) to an actor not in its own person context."
+      },
+      "PersonActName": {
+        "type": "string",
+        "enum": [
+          "import",
+          "key",
+          "confirm",
+          "consent-declare",
+          "consent-withdraw",
+          "consent-seen",
+          "withhold-set",
+          "withhold-pause",
+          "withhold-release",
+          "withhold-resume",
+          "ask-answer",
+          "ask-decline",
+          "notice-seen"
+        ],
+        "description": "A person act (card TW62), as its plan's first words name it."
+      },
+      "ActPlanRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "act": {
+            "$ref": "#/components/schemas/PersonActName"
+          },
+          "id": {
+            "description": "The opt-out, withhold, guess, question or notice the act names.",
+            "type": "string"
+          },
+          "note": {
+            "description": "An answer's note.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000
+          },
+          "item_id": {
+            "description": "An answer's granted item.",
+            "type": "string"
+          },
+          "expires": {
+            "description": "An answer's grant end, when named.",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "opt_out": {
+            "description": "consent-declare: the opt-out as it will be declared.",
+            "type": "object",
+            "properties": {
+              "scope": {
+                "type": "string",
+                "pattern": "^person:[A-Za-z0-9._\\-/]+$"
+              },
+              "topic": {
+                "type": "string",
+                "minLength": 1
+              },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "user",
+                  "document",
+                  "tool",
+                  "model",
+                  "import",
+                  "compaction",
+                  "external"
+                ]
+              },
+              "since": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              "until": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              "except_topics": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "for_seconds": {
+            "description": "consent-declare, withhold-set, withhold-pause: the length as it will be asked.",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "facet": {
+            "description": "withhold-set: the facet held back.",
+            "type": "string"
+          },
+          "level": {
+            "description": "withhold-set: the level; private when absent.",
+            "type": "string"
+          },
+          "until": {
+            "description": "withhold-set, withhold-pause: the end as it will be asked.",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "actor",
+          "act"
+        ],
+        "additionalProperties": false
+      },
+      "ActPlanResponse": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "description": "The plan of a person act as the plane words it now, or null for anything not the actor's own (alike for another person's and for none, card TW62). Appends no event."
+      },
+      "NoticeShape": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "act": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonActName"
+              },
+              {
+                "type": "string",
+                "const": "approval-batch"
+              }
+            ]
+          },
+          "plan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "at": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "events": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "asked": {
+            "type": "boolean"
+          },
+          "seen_by_agent": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "at": {
+                    "type": "string"
+                  },
+                  "event_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "at",
+                  "event_id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When an agent marked it seen (card TW62's review, finding 3); it stays listed until the person's own mark. Null while no one has."
+          }
+        },
+        "required": [
+          "id",
+          "act",
+          "plan",
+          "at",
+          "seq",
+          "events",
+          "asked",
+          "seen_by_agent"
+        ],
+        "additionalProperties": false,
+        "description": "An agent's act for its person not yet seen (card TW62): its first event's id (an agent declaration's opt-out id), the act (approval-batch: card TW24's batch act), the plan it was made on, when, how many events it spans, and whether the person accepted it in the client."
+      },
+      "NoticesRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "additionalProperties": false
+      },
+      "NoticesResponse": {
+        "type": "object",
+        "properties": {
+          "answered": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "person": {
+            "type": "string"
+          },
+          "notices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NoticeShape"
+            }
+          }
+        },
+        "required": [
+          "answered",
+          "reason",
+          "person",
+          "notices"
+        ],
+        "additionalProperties": false
+      },
+      "NoticeSeenRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "id": {
+            "type": "string",
+            "description": "The notice's id, from POST /notices."
+          },
+          "plan": {
+            "description": "Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "asked": {
+            "description": "elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).",
+            "type": "string",
+            "enum": [
+              "elicitation"
+            ]
+          }
+        },
+        "required": [
+          "actor",
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "NoticeSeenResponse": {
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "deny"
+            ]
+          },
+          "notice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NoticeShape"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "event": {
+            "$ref": "#/components/schemas/MemoryEvent"
+          }
+        },
+        "required": [
+          "decision",
+          "notice",
+          "event"
+        ],
+        "additionalProperties": false
+      },
+      "ImportAsPersonRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "item": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "One row as `engram import` builds it; written by import:<actor> at the least trusted of its claim, import and the actor's source, a candidate with no grants, owned by the actor."
+          },
+          "plan": {
+            "description": "Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "asked": {
+            "description": "elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).",
+            "type": "string",
+            "enum": [
+              "elicitation"
+            ]
+          }
+        },
+        "required": [
+          "actor",
+          "item"
+        ],
+        "additionalProperties": false
+      },
+      "KeyRecordRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "key": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The key's id, never the key."
+              },
+              "actor": {
+                "type": "string",
+                "description": "The actor the key names: the person or import:<person>."
+              },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "user",
+                  "document",
+                  "tool",
+                  "model",
+                  "import",
+                  "compaction",
+                  "external"
+                ]
+              },
+              "expires": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              }
+            },
+            "required": [
+              "id",
+              "actor",
+              "source",
+              "expires"
+            ],
+            "additionalProperties": false
+          },
+          "keys_file": {
+            "description": "In process only (the MCP session's own client): the key file that holds the key; over HTTP the server's own key file decides, and under the waiver there is none, so the record is refused.",
+            "type": "string",
+            "minLength": 1
+          },
+          "plan": {
+            "description": "Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "asked": {
+            "description": "elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).",
+            "type": "string",
+            "enum": [
+              "elicitation"
+            ]
+          }
+        },
+        "required": [
+          "actor",
+          "key"
+        ],
+        "additionalProperties": false
+      },
+      "KeyRecordResponse": {
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "deny"
+            ]
+          },
+          "event": {
+            "$ref": "#/components/schemas/MemoryEvent"
+          }
+        },
+        "required": [
+          "decision",
+          "event"
+        ],
+        "additionalProperties": false
       },
       "DiffPoint": {
         "anyOf": [
@@ -22151,12 +23259,17 @@
           "delegate": {
             "type": "boolean",
             "description": "True when the credential is an API key marked for an agent's delegated governance acts (`engram key create --delegate`, card E8.18): every event made with it is attested under method `delegated`. `engram mcp --server` takes ENGRAM_AUTHORITY_TOKEN only when this is true."
+          },
+          "minted": {
+            "type": "boolean",
+            "description": "True when the credential is an API key an agent made for its person on a plan (card TW62: `engram key create --minted-plan`): every act made with it is attested under method `delegated` and named with that plan. `engram mcp --server` refuses it as ENGRAM_AUTHORITY_TOKEN, which takes a key marked for delegation."
           }
         },
         "required": [
           "viewer",
           "credential",
-          "delegate"
+          "delegate",
+          "minted"
         ],
         "additionalProperties": false
       },

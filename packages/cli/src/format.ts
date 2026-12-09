@@ -26,6 +26,9 @@ import type {
   ConsentListResponse,
   ConsentOptOut,
   EventAttestation,
+  NoticeSeenResponse,
+  NoticeShape,
+  NoticesResponse,
   WithholdChangeResponse,
   WithholdListResponse,
   WithholdRowShape,
@@ -673,3 +676,45 @@ export function withholdLines(a: WithholdListAnswer): string[] {
       : []),
   ];
 }
+
+/** What POST /notices answers (card TW62). */
+export type NoticesAnswer = NoticesResponse;
+/** What POST /notices/seen answers. */
+export type NoticeSeenAnswer = NoticeSeenResponse;
+
+/** One notice as a line: its id, the act, when, the plan it was made on, how many events. */
+export function noticeLine(n: NoticeShape): string {
+  const plan =
+    n.plan !== null
+      ? `on the plan ${JSON.stringify(n.plan)}`
+      : n.act === "approval-batch"
+        ? "a batch your agent accepted or rejected (engram review lists it)"
+        : "an opt-out your agent declared (engram consent lists it)";
+  const seen =
+    n.seen_by_agent === null ? "" : `; seen by your agent at ${n.seen_by_agent.at}, not yet by you`;
+  return `${n.id}  ${n.act} at ${n.at}; ${plan}; ${plural(n.events, "event")}${n.asked ? "; you accepted it when the client asked you" : ""}${seen}`;
+}
+
+/** How many of the notices an agent marked seen (card TW62's review, finding 3). */
+const seenByAgent = (a: NoticesAnswer) => a.notices.filter((n) => n.seen_by_agent !== null).length;
+
+/** The acts an agent made for its person not yet seen by the person (card TW62), oldest first. */
+export function noticesLines(a: NoticesAnswer): string[] {
+  if (!a.answered) return [a.reason];
+  return [
+    `${a.person}: ${plural(a.notices.length, "act")} your agent made for you under your delegated authority, not yet seen by you${seenByAgent(a) === 0 ? "" : ` (${seenByAgent(a)} marked seen by your agent)`}`,
+    ...a.notices.map((n) => `  ${noticeLine(n)}`),
+    a.notices.length === 0
+      ? "  no notices: you have seen every act your agent made for you"
+      : "  mark one seen: engram notices seen <id>",
+  ];
+}
+
+/** The twin profile's line for the person's unseen notices (card TW62), or null for none. */
+export const profileNoticeLine = (
+  notices: number | undefined,
+  seenByAgent?: number,
+): string | null =>
+  notices === undefined || notices === 0
+    ? null
+    : `notice: ${plural(notices, "act")} your agent made for you under your delegated authority, not yet seen by you${(seenByAgent ?? 0) > 0 ? ` (${seenByAgent} seen by your agent)` : ""} (engram notices)`;

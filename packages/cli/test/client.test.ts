@@ -260,6 +260,8 @@ describe("engram serve", () => {
       credential: false,
       // Card E8.18: no credential, so no key marked for delegation.
       delegate: false,
+      // Card TW62's second review: no credential, so no key an agent made.
+      minted: false,
     });
   });
 

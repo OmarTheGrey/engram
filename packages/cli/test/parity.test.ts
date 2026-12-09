@@ -773,6 +773,10 @@ const PROBES: Record<string, (a: Actor) => string[][]> = {
   "withhold release": () => ids.map((id) => ["withhold", "release", id]),
   pause: () => [["pause", "--for", "1h"]],
   resume: () => [["resume"]],
+  // Card TW62: the actor's own notices; a seen mark under every id, which
+  // names no notice of the actor's.
+  "notices list": () => [["notices", "list"]],
+  "notices seen": () => ids.map((id) => ["notices", "seen", id]),
 };
 const seededReadId = () => seeded.danaReadId;
 

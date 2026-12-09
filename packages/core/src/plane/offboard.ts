@@ -286,7 +286,7 @@ async function run(
   if (actor.source !== "user" || outside.length > 0) {
     const reason =
       actor.source !== "user"
-        ? `${actor.id} is not user-sourced; offboarding is a person's act, never an agent's`
+        ? `${actor.id} is not user-sourced; offboarding is made as user, by the person or an agent under their delegated authority, never by a model-sourced actor`
         : `${actor.id} is not a member of ${outside.join(", ")}; only a member may offboard them`;
     const event = appendEvent(db, {
       ...base,

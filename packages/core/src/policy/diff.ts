@@ -52,7 +52,7 @@
 // a sweep or a promotion, and erasure decides how, not whether, a scope is
 // erased.
 //
-//   confirmation.delegated     not on where the ceiling has it off (TW8)
+//   confirmation.delegated     not open where the ceiling has it off (TW8; TW62: absent is open)
 //   purposes                   no purpose the ceiling does not list; every forbid entry of the
 //                              ceiling kept with every level; no reach higher than the ceiling's,
 //                              a purpose with no reach entry reaching past every level (TW20)
@@ -748,14 +748,18 @@ const reachOf = (p: Policy, purpose: string) =>
 const redirectDays = (p: Policy) =>
   p.offboarding === undefined ? 0 : (p.offboarding.redirect_days ?? 30);
 
+/** Whether a policy leaves delegated confirmation open (card TW62: open unless `off`). */
+const openConfirm = (p: Policy) => p.confirmation?.delegated !== "off";
+
 function twinWidenings(
   candidate: Policy,
   ceiling: Policy,
   widen: (path: string, ceil: unknown, cand: unknown, reason: string) => void,
 ): void {
-  // Confirmation (TW8, ADR 0063 decision 5): delegated confirmation lets an
-  // agent mint the person's statement, which the ceiling keeps to the person.
-  if (on(candidate.confirmation?.delegated) && !on(ceiling.confirmation?.delegated))
+  // Confirmation (TW8, ADR 0063 decision 5; card TW62): delegated
+  // confirmation lets an agent mint the person's statement; it is open unless
+  // a policy sets it off, so a candidate widens a ceiling that closes it.
+  if (openConfirm(candidate) && !openConfirm(ceiling))
     widen(
       "confirmation.delegated",
       ceiling.confirmation?.delegated,

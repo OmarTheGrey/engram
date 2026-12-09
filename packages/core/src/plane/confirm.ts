@@ -101,6 +101,9 @@ export {
   confirmRefusal,
   delegatedConfirmation,
 } from "../policy/confirm.ts";
+
+import { clause } from "../policy/person-acts.ts";
+
 export * from "./confirm-link.ts";
 
 /** The provenance ref of a statement that is no profile fact. */
@@ -124,6 +127,14 @@ export interface ConfirmOptions {
    * harness may automate, produced the answer).
    */
   asked?: ConfirmAsked;
+  /**
+   * The plan a delegated confirmation was shown and confirmed on (card
+   * TW62): core's words for the guess as it stands (person-acts.ts
+   * plans.confirm). Required under delegation; read only then.
+   */
+  plan?: string;
+  /** Over HTTP the client's answer is the surface's claim, not the person's acceptance (card TW62's review, finding 4). */
+  askedClaim?: boolean;
 }
 
 export const ConfirmOutcome = z.enum(["confirmed", "held", "unchanged", "denied"]);
@@ -174,6 +185,8 @@ function checkIds(itemId: unknown, options: ConfirmOptions): void {
     );
   if (options.asked !== undefined && !ConfirmAsked.safeParse(options.asked).success)
     throw new InvalidCallError(`confirm: invalid asked ${JSON.stringify(options.asked)}`);
+  if (options.plan !== undefined && typeof options.plan !== "string")
+    throw new InvalidCallError("confirm: a plan is text");
   // Card TW8's review, finding 4: only a surface acting under delegation asks
   // the person through a client; on the person's own call the claim is false.
   if (options.asked !== undefined && options.delegated !== true)
@@ -222,8 +235,22 @@ function confirmNote(actor: Actor, proposal: string, options: ConfirmOptions): s
     options.delegated === true ? DELEGATED_WORDS : null,
     options.asked === "elicitation" ? ASKED_WORDS : null,
   ].filter((x) => x !== null);
-  return `a confirmation (card TW8, ADR 0067): ${actor.id} ${statesWords(proposal)}${how.length === 0 ? "" : ` (${how.join("; ")})`}; the link is kept in this event (the statement's provenance ref and this reason), not in lineage, so the guess's model content does not reach this statement, and the guess itself stays refused every grant (engram/grant/held-untrusted)`;
+  return `a confirmation (card TW8, ADR 0067): ${actor.id} ${statesWords(proposal)}${how.length === 0 ? "" : ` (${how.join("; ")})`}; the link is kept in this event (the statement's provenance ref and this reason), not in lineage, so the guess's model content does not reach this statement, and the guess itself stays refused every grant (engram/grant/held-untrusted)${agentClause(actor, options)}`;
 }
+
+/** The clause a delegated confirmation's events end with (card TW62); empty for the person's own. */
+const agentClause = (actor: Actor, options: ConfirmOptions): string =>
+  options.delegated === true && options.plan !== undefined
+    ? clause(
+        actor.id,
+        options.plan,
+        options.asked === undefined
+          ? undefined
+          : options.askedClaim === true
+            ? "claimed"
+            : "elicitation",
+      )
+    : "";
 
 /** The statement of a guess that is no profile fact. */
 function statementOf(actor: Actor, guess: MemoryItem, id: string): MemoryItem {
@@ -259,6 +286,7 @@ function retireGuess(
   at: string,
   guess: MemoryItem,
   statement: string,
+  tail: string,
 ): Promise<WriteResult> {
   const { db } = deps;
   return plannedWrite(deps, actor, at, () => {
@@ -276,7 +304,7 @@ function retireGuess(
       item: { ...now, status: "retired", version: now.version + 1, store_ref: null } as MemoryItem,
       recordAs: (judged) => [
         { ...judged, provenance: p } as MemoryItem,
-        `provenance kept as item ${now.id} holds it (kind ${p.kind}, actor ${p.actor}): retiring it changes no content; confirmed: ${actor.id} stated its words as their own in ${statement} (card TW8, ADR 0067), so the guess is retired and its record kept; the link is in the statement's event, not in lineage`,
+        `provenance kept as item ${now.id} holds it (kind ${p.kind}, actor ${p.actor}): retiring it changes no content; confirmed: ${actor.id} stated its words as their own in ${statement} (card TW8, ADR 0067), so the guess is retired and its record kept; the link is in the statement's event, not in lineage${tail}`,
       ],
     };
   });
@@ -302,7 +330,7 @@ export async function confirm(
   const version = first?.version;
   const refuseNow = (): PlannedRefusal | null => {
     const subject = subjectOf(db, itemId, actor, at);
-    const r = confirmRefusal(policy, actor, itemId, subject, delegated);
+    const r = confirmRefusal(policy, actor, itemId, subject, delegated, options.plan);
     if (r !== null) return { item_id: itemId, ...r };
     if (subject.item?.version !== version)
       return {
@@ -330,7 +358,14 @@ export async function confirm(
         };
   };
   const note = confirmNote(actor, itemId, options);
-  const pre = confirmRefusal(policy, actor, itemId, subjectOf(db, itemId, actor, at), delegated);
+  const pre = confirmRefusal(
+    policy,
+    actor,
+    itemId,
+    subjectOf(db, itemId, actor, at),
+    delegated,
+    options.plan,
+  );
   const fact = pre === null && first !== undefined ? factOf(first) : undefined;
 
   let written: {
@@ -401,7 +436,7 @@ export async function confirm(
   let retired: MemoryEvent | null = null;
   const retention = [...written.retention];
   if (statement !== null && statement.status === "active" && first !== undefined) {
-    const r = await retireGuess(deps, actor, at, first, statement.id);
+    const r = await retireGuess(deps, actor, at, first, statement.id, agentClause(actor, options));
     const shown = disclosedWrite(actor, r, viewAt(db, policy, at));
     retired = shown.event;
     retention.push(...shown.retention);
@@ -447,7 +482,14 @@ export function checkConfirm(
   checkCall(actor, at, "checkConfirm");
   checkIds(itemId, options);
   const subject = subjectOf(deps.db, itemId, actor, at);
-  const r = confirmRefusal(deps.policy, actor, itemId, subject, options.delegated === true);
+  const r = confirmRefusal(
+    deps.policy,
+    actor,
+    itemId,
+    subject,
+    options.delegated === true,
+    options.plan,
+  );
   if (r !== null) return { decision: "deny", reason: r.reason, policy_id: r.policy_id };
   const guess = subject.item as MemoryItem;
   const id = options.id ?? "01000000-0000-7000-8000-000000000000";

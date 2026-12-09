@@ -32,6 +32,7 @@ const TWIN = parsePolicy(
   "twin.yaml",
 );
 const ON: Policy = { ...TWIN, confirmation: { delegated: "on" } };
+const OFF: Policy = { ...TWIN, confirmation: { delegated: "off" } };
 
 /** Five of Dana's own work emails, synthetic. */
 const SAMPLES = [
@@ -189,11 +190,23 @@ describe("the voice tools (card TW19)", () => {
     expect(r.text).toContain(VOICE_LOCK_SOURCE_ID);
   });
 
-  it("confirms a learned voice through card TW8's route: refused under delegation as it stands, confirmed under confirmation.delegated", async () => {
+  it("confirms a learned voice through card TW8's route: on a plan with a confirm token (card TW62), refused when confirmation.delegated is off, confirmed when on", async () => {
+    // Card TW62 opened a delegated confirmation on a plan unless the policy closes it.
     const ws = await agentWorkspace(TWIN);
-    const { call } = await agentClient(ws);
+    const { call, act } = await agentClient(ws);
     await call("twin_voice_learn", { voice: VOICE, samples: SAMPLES });
-    const refused = await call("twin_voice_confirm");
+    const planned = await call("twin_voice_confirm");
+    expect(planned.isError, planned.text).toBe(false);
+    expect(planned.structured.outcome).toBe("plan");
+    expect(String(planned.structured.plan)).toContain("as the own statement of person:dana");
+    const done = await act("twin_voice_confirm");
+    expect(done.isError, done.text).toBe(false);
+    expect((await call("twin_voice")).structured).toMatchObject({ standing: "confirmed" });
+
+    const off = await agentWorkspace(OFF);
+    const offClient = await agentClient(off);
+    await offClient.call("twin_voice_learn", { voice: VOICE, samples: SAMPLES });
+    const refused = await offClient.act("twin_voice_confirm");
     expect(refused.isError).toBe(true);
     expect(refused.text).toContain(CONFIRM_DELEGATED_ID);
     expect(nextOf(refused.text)).not.toMatch(/engram |--as|`/);
@@ -201,7 +214,7 @@ describe("the voice tools (card TW19)", () => {
     const on = await agentWorkspace(ON);
     const onClient = await agentClient(on);
     await onClient.call("twin_voice_learn", { voice: VOICE, samples: SAMPLES });
-    const confirmed = await onClient.call("twin_voice_confirm");
+    const confirmed = await onClient.act("twin_voice_confirm");
     expect(confirmed.isError, confirmed.text).toBe(false);
     const read = await onClient.call("twin_voice");
     expect(read.structured).toMatchObject({ standing: "confirmed" });

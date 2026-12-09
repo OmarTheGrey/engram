@@ -923,14 +923,15 @@ export async function writeFact(
       }
       // Named in its lineage, as card L6's path names a predecessor: what it
       // would replace stays readable. It cannot be accepted into the slot
-      // (slotAcceptRefusal); the person writes the new value themselves.
+      // (slotAcceptRefusal); the person writes the new value, or confirms
+      // the guess (card TW8; their agent may on a plan, card TW62).
       plan.status = "candidate";
       // Only a predecessor that never held untrusted content: a proposal of
       // trusted content (an import's) must stay grantable once the person writes it.
       plan.lineage = proposal.replaces
         .map((r) => r.item_id)
         .filter((r) => heldUntrusted(db, r) === null);
-      plan.note = `a keyed write (card TW7) in the ${slotWords(slot)}: a proposal (update) by ${actor.id} as source ${actor.source ?? "unattested"}: ${proposal.reason}; it ends nothing, and it cannot be accepted into the slot: ${person} writes the new value themselves`;
+      plan.note = `a keyed write (card TW7) in the ${slotWords(slot)}: a proposal (update) by ${actor.id} as source ${actor.source ?? "unattested"}: ${proposal.reason}; it ends nothing, and it cannot be accepted into the slot: ${person} writes the new value, or confirms this guess as theirs (card TW8; their agent may, on a plan, card TW62)`;
       return {
         actor,
         item: { ...base, status: "candidate", lineage: plan.lineage } as MemoryItem,
@@ -1134,7 +1135,7 @@ function messageOf(
         ? `appended: ${id} was written, but ${tried - allowed} of ${tried} ends were refused, so the slot may hold more than one value until you write it again`
         : `appended: ${id} was written${answers}`;
     case "proposed":
-      return `proposed: ${id} waits for ${slot.person} as a candidate that would replace ${plan?.proposal.replaces.map((r) => r.item_id).join(", ") ?? "the slot's fact"}; it cannot be accepted into the slot as it stands: ${slot.person} writes the new value themselves, which ends the old one and answers this proposal`;
+      return `proposed: ${id} waits for ${slot.person} as a candidate that would replace ${plan?.proposal.replaces.map((r) => r.item_id).join(", ") ?? "the slot's fact"}; it cannot be accepted into the slot as it stands: ${slot.person} writes the new value, or confirms this guess as theirs (their agent may, on a plan, card TW62), which ends the old one and answers this proposal`;
     case "held":
       return `held: the gate held ${id} as a candidate (${w.event.policy_id}); nothing was ended`;
     default:
@@ -1390,7 +1391,7 @@ export function slotAcceptRefusal(
     p.action === "abort" ? [p.same_as?.item_id] : p.replaces.map((r) => r.item_id)
   ).join(", ");
   return {
-    reason: `item ${item.id} proposes ${p.action === "abort" ? "a value" : "an update of"} the ${slotWords(slot)} that ${held} ${p.action === "abort" ? "already holds" : "holds"}: accepting it would leave two open values for one slot, so it is not accepted (card TW7)${NEXT_STEP_MARK}the person writes the new value themselves; their own keyed write ends ${held}, is their own statement, and answers this proposal`,
+    reason: `item ${item.id} proposes ${p.action === "abort" ? "a value" : "an update of"} the ${slotWords(slot)} that ${held} ${p.action === "abort" ? "already holds" : "holds"}: accepting it would leave two open values for one slot, so it is not accepted (card TW7)${NEXT_STEP_MARK}the person writes the new value, or confirms this guess as theirs (their agent may, on a plan, card TW62); either ends ${held}, is their statement, and answers this proposal`,
     policy_id: SLOT_ACCEPT_ID,
   };
 }

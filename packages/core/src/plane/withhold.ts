@@ -32,6 +32,15 @@ import { appendEvent } from "../events.ts";
 import { itemById } from "../items.ts";
 import type { PlaneDeps } from "../plane.ts";
 import {
+  type Asked,
+  clause,
+  type Delegation,
+  delegationProblem,
+  endWords,
+  plans,
+} from "../policy/person-acts.ts";
+import {
+  beyondWithholdBound,
   DEFAULT_WITHHOLD_LEVEL,
   evaluateLift,
   evaluateSet,
@@ -80,9 +89,14 @@ export interface WithholdOptions {
   /**
    * The surface made the call for an agent under delegated authority (a
    * delegate key, or the MCP server's authority actor): the row must end
-   * within AGENT_WITHHOLD_DAYS, is never sensitive, and is marked as the agent's.
+   * within AGENT_WITHHOLD_DAYS, is never sensitive, and is marked as the
+   * agent's; beyond that bound it names its plan (card TW62).
    */
   delegated?: boolean;
+  /** An agent's withhold or pause beyond its bound names its plan (card TW62). */
+  plan?: string;
+  /** The client asked the person and the person accepted (card TW62). */
+  asked?: Asked;
 }
 
 /** What a pause asks for: an end, or none (until resumed). */
@@ -195,13 +209,26 @@ async function set(
   spec: WithholdSpec,
   at: string,
   delegated: boolean,
+  delegation: Delegation & { beyond?: string },
 ): Promise<WithholdChange> {
+  const problem = delegationProblem(`Plane.${spec.target === "pause" ? "pause" : "withhold"}`, {
+    ...delegation,
+    delegated,
+  });
+  if (problem !== null) throw new InvalidCallError(problem);
+  // Card TW62: an agent's withhold or pause beyond its bound is a person act, on a plan.
+  const beyond = delegated && beyondWithholdBound(spec, at);
   const { db, newId } = deps;
   return inWriteQueue(db, () =>
     db.transaction((): WithholdChange => {
       const item = spec.item_id === undefined ? undefined : itemById(db, spec.item_id);
       const existing = withholdRows(db, actor.id);
-      const d = evaluateSet(actor, spec, item, existing, { delegated, at });
+      const d = evaluateSet(actor, spec, item, existing, {
+        delegated,
+        at,
+        ...(delegation.plan === undefined ? {} : { plan: delegation.plan }),
+        ...(delegation.beyond === undefined ? {} : { beyond: delegation.beyond }),
+      });
       const refuse = (policy_id: string, reason: string): WithholdChange => ({
         decision: "deny",
         withhold: null,
@@ -217,10 +244,11 @@ async function set(
       // While an offboarding erases the scope nothing in it changes (as card TW40's acts).
       if (erasureOpen(db, actor.id)) return refuse(ERASING_ID, erasingReason(actor.id));
       const rowId = newId();
-      const reason =
+      const reason = `${
         spec.target === "pause"
           ? `paused ${actor.id}'s twin as ${rowId}: every item of ${actor.id} is kept from every reader but ${actor.id}, ${spec.until === undefined ? "until resumed" : `until ${spec.until}`}`
-          : `withheld ${heldText(spec)} of ${actor.id} as ${rowId}: kept from every reader but ${actor.id}, whatever grant names them`;
+          : `withheld ${heldText(spec)} of ${actor.id} as ${rowId}: kept from every reader but ${actor.id}, whatever grant names them`
+      }${beyond && delegation.plan !== undefined ? clause(actor.id, delegation.plan, delegation.asked) : ""}`;
       const event = appendEvent(db, {
         ...gateEvent(actor, at),
         id: newId(),
@@ -257,8 +285,23 @@ export async function withhold(
 ): Promise<WithholdChange> {
   checkCall(actor, at, "withhold");
   const spec = checkRequest(request, at, options.forSeconds);
-  return set(deps, actor, spec, at, options.delegated === true);
+  const what = spec.target === "item" ? `item ${spec.item_id}` : `facet ${spec.facet}`;
+  return set(deps, actor, spec, at, options.delegated === true, {
+    ...delegationFields(options),
+    beyond: plans.withhold(
+      actor.id,
+      what,
+      spec.level,
+      endWords(request.until as string | undefined, options.forSeconds),
+    ),
+  });
 }
+
+/** The plan and the client's answer an option bag carries (card TW62). */
+const delegationFields = (o: Delegation): Delegation => ({
+  ...(o.plan === undefined ? {} : { plan: o.plan }),
+  ...(o.asked === undefined ? {} : { asked: o.asked }),
+});
 
 /** Plane.pause: the person, acting as user, keeps every item of their person scope from every reader but themself. */
 export async function pause(
@@ -274,7 +317,10 @@ export async function pause(
     level: DEFAULT_WITHHOLD_LEVEL,
     ...(until === undefined ? {} : { until }),
   };
-  return set(deps, actor, spec, at, options.delegated === true);
+  return set(deps, actor, spec, at, options.delegated === true, {
+    ...delegationFields(options),
+    beyond: plans.pause(actor.id, endWords(options.until, options.forSeconds)),
+  });
 }
 
 /** Lifts `row` (a release or a resume), in the write queue. */
@@ -285,12 +331,15 @@ async function lift(
   asked: string,
   find: (db: Db) => WithholdRow | undefined,
   at: string,
+  delegation: Delegation,
 ): Promise<WithholdChange> {
+  const problem = delegationProblem(`Plane.${kind}`, delegation);
+  if (problem !== null) throw new InvalidCallError(problem);
   const { db, newId } = deps;
   return inWriteQueue(db, () =>
     db.transaction((): WithholdChange => {
       const row = find(db);
-      const d = evaluateLift(actor, kind, asked, row);
+      const d = evaluateLift(actor, kind, asked, row, delegation);
       const refuse = (policy_id: string, reason: string): WithholdChange => ({
         decision: "deny",
         withhold: null,
@@ -313,9 +362,12 @@ async function lift(
         id: newId(),
         decision: "allow",
         reason:
-          kind === "resume"
+          (kind === "resume"
             ? `resumed ${row.person}'s twin: lifted pause ${row.id}, set by ${row.set_by} at ${row.set_at}; its items are read as before it was set`
-            : `released ${what} ${row.id} of ${row.person}, set by ${row.agent ? "an agent under its delegated authority" : row.set_by} at ${row.set_at}; its items are read as before it was set`,
+            : `released ${what} ${row.id} of ${row.person}, set by ${row.agent ? "an agent under its delegated authority" : row.set_by} at ${row.set_at}; its items are read as before it was set`) +
+          (delegation.delegated === true && delegation.plan !== undefined
+            ? clause(row.person, delegation.plan, delegation.asked)
+            : ""),
         policy_id: d.policy_id,
       });
       deleteWithhold(db, row.id);
@@ -326,22 +378,41 @@ async function lift(
 
 /**
  * Plane.release: the person, acting as user, lifts a withhold (or a pause)
- * of their own. One event either way; on allow, the row is deleted.
+ * of their own, or an agent under their delegated authority does on a plan
+ * (card TW62). One event either way; on allow, the row is deleted.
  */
 export async function release(
   deps: PlaneDeps,
   actor: Actor,
   withholdId: string,
   at: string,
+  delegation: Delegation = {},
 ): Promise<WithholdChange> {
   checkCall(actor, at, "release");
   if (!Id.safeParse(withholdId).success)
     throw new InvalidCallError(`Plane.release: ${JSON.stringify(withholdId)} is not a withhold id`);
-  return lift(deps, actor, "release", withholdId, (db) => withholdRowById(db, withholdId), at);
+  return lift(
+    deps,
+    actor,
+    "release",
+    withholdId,
+    (db) => withholdRowById(db, withholdId),
+    at,
+    delegation,
+  );
 }
 
-/** Plane.resume: the person, acting as user, lifts their pause. One event either way. */
-export async function resume(deps: PlaneDeps, actor: Actor, at: string): Promise<WithholdChange> {
+/**
+ * Plane.resume: the person, acting as user, lifts their pause, or an agent
+ * under their delegated authority does on a plan (card TW62). One event
+ * either way.
+ */
+export async function resume(
+  deps: PlaneDeps,
+  actor: Actor,
+  at: string,
+  delegation: Delegation = {},
+): Promise<WithholdChange> {
   checkCall(actor, at, "resume");
   return lift(
     deps,
@@ -350,6 +421,7 @@ export async function resume(deps: PlaneDeps, actor: Actor, at: string): Promise
     "pause",
     (db) => withholdRows(db, actor.id).find((r) => r.target === "pause"),
     at,
+    delegation,
   );
 }
 

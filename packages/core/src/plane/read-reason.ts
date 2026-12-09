@@ -29,6 +29,7 @@
 // finds a refused ask too; shownReadReason drops that clause, so the asker
 // is shown the same reason whether the person exists or not.
 import { z } from "zod";
+import { clauseIn, withoutClause } from "../policy/person-acts.ts";
 import type { MemoryEvent } from "../schema.ts";
 
 const count = z.int().nonnegative();
@@ -104,7 +105,7 @@ export function formatReadReason(
  */
 export function readNarrowedBy(event: Pick<MemoryEvent, "op" | "reason">): string | null {
   if (event.op !== "read" || parseReadReason(event.reason) === null) return null;
-  return REASON.exec(event.reason)?.[12] ?? null;
+  return REASON.exec(withoutClause(event.reason))?.[12] ?? null;
 }
 
 const VALID_AT_CLAUSE = "; validity windows judged at ";
@@ -132,7 +133,12 @@ const REASON =
  * older read's or another event's, is returned as it is but for that count.
  */
 export function shownReadReason(reason: string): string {
-  return reason.replace(OUT_OF_REACH_COUNT, OUT_OF_REACH_WITHHELD).replace(ASKED_AT_END, "");
+  // Card TW62's second review, finding A: a read made with a key an agent
+  // made for its person ends with that key's clause, which stays shown.
+  const c = clauseIn(reason);
+  const body = c === null ? reason : reason.slice(0, c.at);
+  const clause = c === null ? "" : reason.slice(c.at);
+  return `${body.replace(OUT_OF_REACH_COUNT, OUT_OF_REACH_WITHHELD).replace(ASKED_AT_END, "")}${clause}`;
 }
 
 /**
@@ -143,7 +149,7 @@ export function shownReadReason(reason: string): string {
  */
 export function readAskedOf(event: Pick<MemoryEvent, "op" | "reason">): string | null {
   if (event.op !== "read" || parseReadReason(event.reason) === null) return null;
-  return REASON.exec(event.reason)?.[14] ?? null;
+  return REASON.exec(withoutClause(event.reason))?.[14] ?? null;
 }
 
 /**
@@ -154,7 +160,7 @@ export function readAskedOf(event: Pick<MemoryEvent, "op" | "reason">): string |
  */
 export function readValidAt(event: Pick<MemoryEvent, "op" | "reason">): string | null {
   if (event.op !== "read" || parseReadReason(event.reason) === null) return null;
-  return REASON.exec(event.reason)?.[11] ?? null;
+  return REASON.exec(withoutClause(event.reason))?.[11] ?? null;
 }
 
 /**
@@ -164,7 +170,7 @@ export function readValidAt(event: Pick<MemoryEvent, "op" | "reason">): string |
  */
 export function readByIdTarget(event: Pick<MemoryEvent, "op" | "reason">): string | null {
   if (event.op !== "read" || parseReadReason(event.reason) === null) return null;
-  return REASON.exec(event.reason)?.[13] ?? null;
+  return REASON.exec(withoutClause(event.reason))?.[13] ?? null;
 }
 
 /**
@@ -172,7 +178,8 @@ export function readByIdTarget(event: Pick<MemoryEvent, "op" | "reason">): strin
  * (an older read event, or one whose filtered total is not its categories' sum).
  */
 export function parseReadReason(reason: string): ReadCounts | null {
-  const m = REASON.exec(reason);
+  // A minted key's read ends with its clause (card TW62's second review, A).
+  const m = REASON.exec(withoutClause(reason));
   if (m === null) return null;
   const [returned, candidates, filtered, outside_validity, not_active, expired, excluded] = m
     .slice(1, 8)

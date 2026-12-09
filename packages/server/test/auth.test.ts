@@ -591,7 +591,12 @@ describe("card TW34: a token's act claim is recorded and never decides", () => {
     expect(b).toEqual(a);
     const viewer = async (token: string) => (await s.call("/api/v1/viewer", { token })).json();
     expect(await viewer(acting)).toEqual(await viewer(plain));
-    expect(await viewer(acting)).toEqual({ viewer: DANA, credential: true, delegate: false });
+    expect(await viewer(acting)).toEqual({
+      viewer: DANA,
+      credential: true,
+      delegate: false,
+      minted: false,
+    });
   });
 });
 
@@ -734,9 +739,19 @@ describe("the inspector's credential (card E8.8)", () => {
     const dana = await s.call("/api/v1/viewer", { token: s.keys.dana });
     expect(dana.status).toBe(200);
     // credential: true says the viewer is the key's actor, its source the one every call is stamped with.
-    expect(await dana.json()).toEqual({ viewer: DANA, credential: true, delegate: false });
+    expect(await dana.json()).toEqual({
+      viewer: DANA,
+      credential: true,
+      delegate: false,
+      minted: false,
+    });
     const agent = await s.call("/api/v1/viewer", { token: s.keys.agent });
-    expect(await agent.json()).toEqual({ viewer: AGENT, credential: true, delegate: false });
+    expect(await agent.json()).toEqual({
+      viewer: AGENT,
+      credential: true,
+      delegate: false,
+      minted: false,
+    });
     expect((await s.call("/api/v1/viewer")).status).toBe(401);
   });
 

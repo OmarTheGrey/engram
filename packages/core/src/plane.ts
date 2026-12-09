@@ -16,6 +16,7 @@
 // confirmation of a guess (card TW8, plane/confirm.ts) through
 // policy/confirm.ts and the write gate. Methods whose cards have
 // not landed reject with NotImplementedYet, naming the card that implements them.
+
 import type { Actor } from "./actor.ts";
 import type { Adapter } from "./adapter.ts";
 import type { DigestKeyring } from "./crypto/digest-key.ts";
@@ -27,6 +28,7 @@ import type { DistillMethod, Session } from "./distill.ts";
 import { allEvents } from "./events.ts";
 import type { ModelLintSetup } from "./lint/model.ts";
 import type { NliLintSetup } from "./lint/nli.ts";
+import { inReasonContext } from "./reason-context.ts";
 
 export {
   ADOPT_ERASED_ID,
@@ -77,6 +79,17 @@ import type { BundleOptions } from "./portable.ts";
 
 export { accessTime } from "./plane/read.ts";
 
+import { listNotices, type NoticeList, type NoticeSeen, seeNotice } from "./plane/notices.ts";
+import {
+  importAsPerson,
+  type KeyLookup,
+  type KeyMinted,
+  type KeyRecorded,
+  type PlannedAct,
+  type PlanRequest,
+  planPersonAct,
+  recordKey,
+} from "./plane/person-acts.ts";
 import { retain } from "./plane/retention.ts";
 import { type RevalidateOptions, type RevalidationResult, revalidate } from "./plane/revalidate.ts";
 import { listScopes, type ScopeList } from "./plane/scopes.ts";
@@ -108,6 +121,7 @@ import {
 import { checkWrite, gatedWrite } from "./plane/write.ts";
 import type { OptOut } from "./policy/consent.ts";
 import type { GrantChange } from "./policy/grants.ts";
+import type { Delegation } from "./policy/person-acts.ts";
 import type { Explanation, MemoryEvent, MemoryItem, Policy } from "./schema.ts";
 import type { SimReport, Workload } from "./simulate.ts";
 
@@ -687,9 +701,9 @@ export interface Plane {
    * event under policy/confirm.ts's rules, to an actor who may not read the
    * guess's scope (as an unknown id), to anyone but its owner, to an act
    * whose source is not user, to a delegated act (`options.delegated`, which
-   * the surface sets from what it knows) unless the policy's
-   * `confirmation.delegated` is on, and for an item that is no standing
-   * guess. Runs in the write queue. An invalid actor, time, id or option is
+   * the surface sets from what it knows) when the policy's
+   * `confirmation.delegated` is off, or that names no plan or a stale one
+   * (card TW62), and for an item that is no standing guess. Runs in the write queue. An invalid actor, time, id or option is
    * refused with InvalidCallError before the log is touched.
    */
   confirm(actor: Actor, itemId: string, at: string, options?: ConfirmOptions): Promise<Confirmed>;
@@ -705,14 +719,20 @@ export interface Plane {
     options?: ConfirmOptions,
   ): Promise<WriteCheckResult>;
   /**
-   * Withdraws an opt-out the actor declared (card TW40): only the person
-   * acting as user lifts one, never an agent. An id naming no opt-out of the
-   * actor's own scope is refused alike for another person's and for none,
-   * naming no scope. Every decision is one `gate` event; on allow the row is
-   * deleted. Runs in the write queue. An invalid actor, time or id is
-   * refused with InvalidCallError.
+   * Withdraws an opt-out the actor declared (card TW40): the person acting
+   * as user, or an agent under their delegated authority on a plan (card
+   * TW62, `delegation`, which the surface sets), its reason then naming it
+   * as the agent's act. An id naming no opt-out of the actor's own scope is
+   * refused alike for another person's and for none, naming no scope. Every
+   * decision is one `gate` event; on allow the row is deleted. Runs in the
+   * write queue. An invalid actor, time or id is refused with InvalidCallError.
    */
-  withdrawConsent(actor: Actor, optOutId: string, at: string): Promise<ConsentChange>;
+  withdrawConsent(
+    actor: Actor,
+    optOutId: string,
+    at: string,
+    delegation?: Delegation,
+  ): Promise<ConsentChange>;
   /**
    * What is not being recorded in a person scope at `at` (card TW40): the
    * opt-outs declared there and the policy's own, each with whether its
@@ -723,9 +743,15 @@ export interface Plane {
   /**
    * The person, acting as user, marks that they saw a declaration of their
    * scope (card TW40's review, F6): an agent's declaration of every write is
-   * a notice until then. Never an agent's act. One `gate` event either way.
+   * a notice until then; an agent under their delegated authority may mark
+   * it on a plan (card TW62). One `gate` event either way.
    */
-  seeConsent(actor: Actor, optOutId: string, at: string): Promise<ConsentChange>;
+  seeConsent(
+    actor: Actor,
+    optOutId: string,
+    at: string,
+    delegation?: Delegation,
+  ): Promise<ConsentChange>;
   /**
    * Keeps an item or a facet of the actor's own person scope from every
    * reader but the actor, until a date or until released (card TW11, ADR
@@ -748,12 +774,18 @@ export interface Plane {
     options?: WithholdOptions,
   ): Promise<WithholdChange>;
   /**
-   * Lifts a withhold or a pause the actor set (card TW11): only the person
-   * acting as user, never an agent. An id naming no row of the actor's own
-   * is refused alike for another person's and for none. One `gate` event
-   * either way; on allow the row is deleted.
+   * Lifts a withhold or a pause the actor set (card TW11): the person acting
+   * as user, or an agent under their delegated authority on a plan (card
+   * TW62). An id naming no row of the actor's own is refused alike for
+   * another person's and for none. One `gate` event either way; on allow the
+   * row is deleted.
    */
-  release(actor: Actor, withholdId: string, at: string): Promise<WithholdChange>;
+  release(
+    actor: Actor,
+    withholdId: string,
+    at: string,
+    delegation?: Delegation,
+  ): Promise<WithholdChange>;
   /**
    * Pauses the actor's twin (card TW11): every item of its person scope kept
    * from every reader but the actor until it resumes, or until
@@ -761,8 +793,8 @@ export interface Plane {
    * 30 days. One `gate` event either way.
    */
   pause(actor: Actor, at: string, options?: PauseOptions): Promise<WithholdChange>;
-  /** Resumes the actor's paused twin (card TW11): the person's own act, never an agent's. One `gate` event either way. */
-  resume(actor: Actor, at: string): Promise<WithholdChange>;
+  /** Resumes the actor's paused twin (card TW11): the person's act, or an agent's for them on a plan (card TW62). One `gate` event either way. */
+  resume(actor: Actor, at: string, delegation?: Delegation): Promise<WithholdChange>;
   /**
    * What the actor holds back in its own person scope at `at` (card TW11):
    * every row, whether each is in force, and whether its twin is paused.
@@ -808,6 +840,54 @@ export interface Plane {
     options?: { delegated?: boolean },
   ): Promise<VoiceLockChange>;
   /**
+   * The plan of a person act as the plane words it now (card TW62): an
+   * opt-out, a withhold, a pause, a guess, a question or a notice of the
+   * actor's own, as it stands, which a delegated act must name. None for
+   * anything else, alike for another person's and for none. Appends no event.
+   */
+  planPersonAct(actor: Actor, request: PlanRequest, at: string): Promise<PlannedAct>;
+  /**
+   * One row of an import as the actor's own (card TW62): written by the
+   * import actor at the least trusted of the row's claim, `import` and the
+   * actor's source, a candidate with no grants, as `engram import` writes
+   * it; a delegated call names its plan and is recorded as the agent's act.
+   */
+  importAsPerson(
+    actor: Actor,
+    item: unknown,
+    at: string,
+    delegation?: Delegation,
+  ): Promise<WriteResult>;
+  /**
+   * Records a key that outranks the agent, made for the actor or its import
+   * actor (card TW62): one `gate` event naming the key's id, actor, source
+   * and end, never the key; by the person acting as user, or an agent under
+   * their delegated authority on a plan.
+   */
+  recordKey(
+    actor: Actor,
+    key: KeyMinted,
+    at: string,
+    delegation?: Delegation,
+    known?: KeyLookup,
+  ): Promise<KeyRecorded>;
+  /**
+   * The actor's notices (card TW62): each act an agent made for the person
+   * under delegated authority, and each agent declaration of card TW40, not
+   * yet seen. Answered only in the actor's own person context. Appends no event.
+   */
+  notices(actor: Actor, at: string): Promise<NoticeList>;
+  /**
+   * Marks a notice seen (card TW62): the person acting as user, or an agent
+   * under their delegated authority on a plan. One `gate` event either way.
+   */
+  seeNotice(
+    actor: Actor,
+    noticeId: string,
+    at: string,
+    delegation?: Delegation,
+  ): Promise<NoticeSeen>;
+  /**
    * The approval queue at `at` as `actor` may see it (card E2.19,
    * plane/approvals.ts): every request (a held write, or a promotion asked
    * for that waits for a reviewer) on an item whose scope the actor may read
@@ -833,7 +913,7 @@ export interface Plane {
     itemId: string,
     reason: string,
     at: string,
-    options?: { reviewedVersion?: number; target?: string; delegated?: boolean },
+    options?: { reviewedVersion?: number; target?: string } & Delegation,
   ): Promise<GateResult>;
   /**
    * Asks a person directly (card TW16, ADR 0053 as card TW16 amends it): the
@@ -853,9 +933,10 @@ export interface Plane {
    * written as their own and granted to the asker until `expires`, or with
    * a time-boxed grant of an item they hold (changeGrants); then the
    * question closes as answered (`engram/ask/answered`). Only the owner,
-   * acting as user and not under delegated authority (`options.delegated`,
-   * set by the surface), answers; anyone else is refused as for an unknown
-   * id. A decline is `refuse`.
+   * acting as user, answers: the person, or an agent under their delegated
+   * authority on a plan (card TW62; `options`, set by the surface), its
+   * events then naming it as the agent's act; anyone else is refused as for
+   * an unknown id. A decline is `refuse`.
    */
   answerAsk(
     actor: Actor,
@@ -1081,7 +1162,7 @@ export function createPlane(deps: PlaneDeps): Plane {
   // Card E9.13: under erasure.mode shred the handle seals a person scope's
   // content on write (crypto/sealed.ts); without a provider, shred refuses.
   prepareSealing(deps);
-  return {
+  return inContexts({
     write: (actor, item, at) => gatedWrite(deps, actor, item, at),
     checkWrite: async (actor, item, at) => checkWrite(deps, actor, item, at),
     read: (actor, query) => filteredRead(deps, actor, query),
@@ -1098,22 +1179,33 @@ export function createPlane(deps: PlaneDeps): Plane {
       changeGrants(deps, actor, itemId, change, at, options),
     declareConsent: (actor, optOut, at, options) =>
       declareConsent(deps, actor, optOut, at, options),
-    seeConsent: (actor, optOutId, at) => seeConsent(deps, actor, optOutId, at),
+    seeConsent: (actor, optOutId, at, delegation) =>
+      seeConsent(deps, actor, optOutId, at, delegation),
     confirm: (actor, itemId, at, options) => confirm(deps, actor, itemId, at, options),
     checkConfirm: async (actor, itemId, at, options) =>
       checkConfirm(deps, actor, itemId, at, options),
-    withdrawConsent: (actor, optOutId, at) => withdrawConsent(deps, actor, optOutId, at),
+    withdrawConsent: (actor, optOutId, at, delegation) =>
+      withdrawConsent(deps, actor, optOutId, at, delegation),
     consent: async (actor, scope, at) => listConsent(deps, actor, scope, at),
     withhold: (actor, request, at, options) => withhold(deps, actor, request, at, options),
-    release: (actor, withholdId, at) => release(deps, actor, withholdId, at),
+    release: (actor, withholdId, at, delegation) =>
+      release(deps, actor, withholdId, at, delegation),
     pause: (actor, at, options) => pause(deps, actor, at, options),
-    resume: (actor, at) => resume(deps, actor, at),
+    resume: (actor, at, delegation) => resume(deps, actor, at, delegation),
     withholds: async (actor, at) => listWithholds(deps, actor, at),
     voiceLock: async (actor, at) => voiceLockState(deps, actor, at),
     lockVoice: (actor, at, options) => lockVoice(deps, actor, at, options),
     seeVoiceNotice: (actor, at, options) => seeVoiceNotice(deps, actor, at, options),
     hideVoiceLabel: (actor, at, options) => hideVoiceLabel(deps, actor, at, options),
     voicePaths: async (actor, ids) => voicePaths(deps, actor, ids),
+    planPersonAct: async (actor, request, at) => planPersonAct(deps, actor, request, at),
+    importAsPerson: (actor, item, at, delegation) =>
+      importAsPerson(deps, actor, item, at, delegation),
+    recordKey: (actor, key, at, delegation, known) =>
+      recordKey(deps, actor, key, at, delegation, known),
+    notices: async (actor, at) => listNotices(deps, actor, at),
+    seeNotice: (actor, noticeId, at, delegation) =>
+      seeNotice(deps, actor, noticeId, at, delegation),
     approvals: (actor, at) => queuedRequests(deps, actor, at),
     refuse: async (actor, itemId, reason, at, options) =>
       refuse(deps, actor, itemId, reason, at, options),
@@ -1134,5 +1226,21 @@ export function createPlane(deps: PlaneDeps): Plane {
     whoCanReadItem: (actor, itemId, at) => whoCanReadItem(deps, actor, itemId, at),
     whoCanRead: (actor, scope, at) => whoCanRead(deps, actor, scope, at),
     events: () => allEvents(deps.db),
-  };
+  });
+}
+
+/**
+ * Each of the plane's calls in a reason context of its own (card TW62's
+ * second review, finding B; reason-context.ts), or in the caller's when it
+ * runs in one, so the clauses a call words are known as core's.
+ */
+function inContexts(plane: Plane): Plane {
+  const out: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(plane))
+    out[name] =
+      typeof value === "function"
+        ? (...args: unknown[]) =>
+            inReasonContext(() => (value as (...a: unknown[]) => unknown)(...args))
+        : value;
+  return out as unknown as Plane;
 }

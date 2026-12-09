@@ -6,6 +6,8 @@
 import { parseEvent, parseItem, storedEvent } from "./crypto/sealed.ts";
 import type { Db, Row } from "./db/db.ts";
 import { linkEvent } from "./log/chain.ts";
+import { clauseIn } from "./policy/person-acts.ts";
+import { reasonContext, withTail } from "./reason-context.ts";
 import { type MemoryEvent, MemoryEvent as MemoryEventSchema, type MemoryItem } from "./schema.ts";
 
 export type EventInput = Omit<MemoryEvent, "seq">;
@@ -193,7 +195,47 @@ function checkConsistency(input: EventInput): void {
  * stored, projected and chained is the event with a person scope's content
  * sealed; the event returned is the plaintext one.
  */
-export function appendEvent(db: Db, input: EventInput): MemoryEvent {
+/**
+ * Card TW62's review, finding 1: a served surface runs a request made with a
+ * key an agent made for its person inside `withReasonTail`, so every allowed
+ * event it appends that carries no clause core worded for its own act ends
+ * with `tail`, the clause naming the plan the key was made on: each act of
+ * that key is named and is a notice to the person, as a delegate's acts are.
+ */
+export function withReasonTail<T>(tail: string, fn: () => T): T {
+  return withTail(tail, fn);
+}
+
+/** A caller's text shaped like card TW62's clause, made to read as no clause. */
+const SHAPED = /an agent's act for (\S+) under its delegated authority, on the plan/g;
+const neutralised = (text: string) =>
+  text.replace(
+    SHAPED,
+    "an agent's act, as a caller wrote it, for $1 under its delegated authority, on the plan",
+  );
+
+/**
+ * The input as appended (card TW62's second review, finding B): in a
+ * reason context, a reason's ending is a clause only when core worded it in
+ * this context (reason-context.ts); every other text shaped like one is
+ * neutralised, and, inside a minted key's request, an allowed event with no
+ * clause of core's ends with the key's. Outside any context the input is
+ * appended as given.
+ */
+function tailed(input: EventInput): EventInput {
+  const ctx = reasonContext();
+  if (ctx === undefined) return input;
+  const c = clauseIn(input.reason);
+  const own = c !== null && ctx.own.has(input.reason.slice(c.at));
+  const body = own && c !== null ? input.reason.slice(0, c.at) : input.reason;
+  const ending = own && c !== null ? input.reason.slice(c.at) : "";
+  const tail = !own && ctx.tail !== undefined && input.decision === "allow" ? ctx.tail : "";
+  const reason = `${neutralised(body)}${ending}${tail}`;
+  return reason === input.reason ? input : { ...input, reason };
+}
+
+export function appendEvent(db: Db, given: EventInput): MemoryEvent {
+  const input = tailed(given);
   checkConsistency(input);
   return db.transaction(() => {
     const next = db.prepare("SELECT coalesce(max(seq) + 1, 0) AS seq FROM events").get();

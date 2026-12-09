@@ -398,6 +398,20 @@ describe("card E8.18: --tools, --authority and --toolsets", () => {
     expect(plain.err).toContain("--source user --delegate");
   });
 
+  it("card TW62's second review, finding E: refuses a key an agent made for its person as the authority token, saying what it is", async () => {
+    const minted = await cli(ARGS, {
+      env: { ENGRAM_TOKEN: "m", ENGRAM_AUTHORITY_TOKEN: "k" },
+      transport: stubSeq([
+        MODEL,
+        { viewer: adaWith("user"), credential: true, delegate: false, minted: true },
+      ]),
+    });
+    expect(minted.code).toBe(2);
+    expect(minted.err).toContain("a key an agent made for person:ada");
+    expect(minted.err).not.toContain("as the person's own");
+    expect(minted.err).toContain("--source user --delegate");
+  });
+
   it("accepts --toolsets naming a toolset the CLI's extra tools declare (finding 9)", async () => {
     const off = registerMcpTools({
       name: "engram_dummy",

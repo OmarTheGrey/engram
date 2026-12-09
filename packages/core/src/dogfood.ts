@@ -305,6 +305,9 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/consent/seen",
   "engram/consent/unknown",
   "engram/consent/withdraw",
+  // Card TW62: an agent's person act with no plan or a stale one.
+  "engram/delegated/plan",
+  "engram/delegated/stale",
   "engram/drift/membership",
   "engram/drift/not-due",
   "engram/drift/off",
@@ -328,10 +331,22 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/grant/stale",
   "engram/grant/status",
   "engram/grant/unchanged",
+  // Card TW62's review: an import as the person by anyone but that person.
+  "engram/import/person",
+  // Card TW62: a key that outranks the agent, recorded, or refused.
+  "engram/key/minted",
+  "engram/key/owner",
+  // Card TW62's review: a key no key file holds as described.
+  "engram/key/unknown",
   // Card OKP: the operator key rotated (crypto/rotate.ts).
   "engram/keys/rotate-operator",
   "engram/lint/membership",
   "engram/lint/run",
+  // Card TW62: a notice of an agent's act marked seen, or refused.
+  // Card TW62's review: a key's own notice marked seen with that key.
+  "engram/notice/own-key",
+  "engram/notice/seen",
+  "engram/notice/unknown",
   "engram/offboard/begin",
   "engram/offboard/conflict",
   "engram/offboard/erase",

@@ -95,6 +95,8 @@ const ACTION_WORD: Readonly<Record<string, string>> = {
   "withhold release": "Release",
   pause: "Pause",
   resume: "Resume",
+  // Card TW62.
+  "notices seen": "Mark seen",
   // Card OKP's commands (#214), their words by card TUI-W.
   "operator-key create": "Create",
   "operator-key rotate": "Rotate",
@@ -456,6 +458,16 @@ function ownConfirmation(
         ...base,
         lines: [
           `Pauses your twin as ${actor}, ${end}: no one but you reads your person scope, whatever grant they hold. The plane decides and records it as one event.`,
+        ],
+      };
+    }
+    // Card TW62: a seen mark changes nothing the agent did; it ends the notice.
+    case "notices seen": {
+      const id = positionalsOf(spec, argv)[0] ?? "the notice";
+      return {
+        ...base,
+        lines: [
+          `Marks notice ${id} seen as ${actor}: the act it names stays as it was, and the notice leaves your list and your profile. The plane records it as one event.`,
         ],
       };
     }

@@ -1,17 +1,35 @@
 // Card E8.1's acceptance: contract tests hit every route against the fake
 // adapter, through the generated client (card E8.3: a client call round-trips
 // against the server), each response checked against the route's response
-// schema; and every route is in the OpenAPI document.
+// schema; and every route is in the OpenAPI document. Card TW62 adds the
+// person acts' five routes (POST /acts/plan, /notices, /notices/seen,
+// /items/import and /keys/record), hit as Dana and as her agent through the
+// MCP authority client's header.
+
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   appendEvent,
+  clause,
+  clauseIn,
+  DELEGATED_PLAN_ID,
   importedWrite,
   ingestRef,
+  KEY_MINTED_ID,
+  KEY_OWNER_ID,
+  KEY_UNKNOWN_ID,
   loadPreset,
   type MemoryEvent,
+  NOTICE_SEEN_ID,
+  NOTICE_UNKNOWN_ID,
+  plans,
   readCounts,
 } from "@engram/core";
 import { describe, expect, it } from "vitest";
+import { DELEGATION_HEADER } from "../src/attest.ts";
 import * as C from "../src/contract.ts";
+import { createKey } from "../src/keys.ts";
 import { openApiDocument } from "../src/openapi.ts";
 import { API_PREFIX, ROUTES } from "../src/routes.ts";
 import { keepLogChain } from "../src/workspace.ts";
@@ -989,6 +1007,215 @@ describe("the routes, through the generated client, on the fake store", () => {
     expect(empty.response.status).toBe(400);
   });
 
+  it("actsPlan, notices, seeNotice, importAsPerson, recordKey: an agent's person acts on their plans, each a notice until seen (card TW62)", async () => {
+    const { client, workspace } = testWorkspace();
+    const owner = { ...dana, source: "user" as const };
+    // The MCP authority client's header: in process, the call is delegated.
+    const agent = { [DELEGATION_HEADER]: "mcp" };
+    const declared = C.ConsentChangeResponse.parse(
+      (
+        await client.POST("/api/v1/consent/declare", {
+          body: { actor: owner, opt_out: { scope: "person:dana", topic: "salary" } },
+        })
+      ).data,
+    );
+    const optOut = declared.opt_out?.id as string;
+
+    // The plan of the withdrawal as the plane words it now; another's id has none. No event.
+    const before = workspace.plane.events().length;
+    const planned = await client.POST("/api/v1/acts/plan", {
+      body: { actor: owner, act: "consent-withdraw", id: optOut },
+    });
+    hit.add("actsPlan");
+    expect(planned.response.status).toBe(200);
+    const plan = C.ActPlanResponse.parse(planned.data).plan as string;
+    expect(plan).toMatch(
+      new RegExp(`^withdraw opt-out ${optOut} of person:dana, declared at seq \\d+$`),
+    );
+    const evesPlan = C.ActPlanResponse.parse(
+      (
+        await client.POST("/api/v1/acts/plan", {
+          body: { actor: eve, act: "consent-withdraw", id: optOut },
+        })
+      ).data,
+    );
+    const nonePlan = C.ActPlanResponse.parse(
+      (
+        await client.POST("/api/v1/acts/plan", {
+          body: { actor: eve, act: "consent-withdraw", id: id(999) },
+        })
+      ).data,
+    );
+    expect(evesPlan.plan).toBeNull();
+    expect(evesPlan.reason.replace(optOut, "<id>")).toBe(nonePlan.reason.replace(id(999), "<id>"));
+    expect(workspace.plane.events().length).toBe(before);
+    const bad = await client.POST("/api/v1/acts/plan", {
+      body: { actor: owner, act: "nothing" as never },
+    });
+    expect(bad.response.status).toBe(400);
+
+    // The agent withdraws on it: allowed, named its act; a notice to Dana until seen.
+    const withdrawn = C.ConsentChangeResponse.parse(
+      (
+        await client.POST("/api/v1/consent/withdraw", {
+          body: { actor: owner, id: optOut, plan },
+          headers: agent,
+        })
+      ).data,
+    );
+    expect(withdrawn.decision).toBe("allow");
+    expect(withdrawn.event.reason.endsWith(clause("person:dana", plan))).toBe(true);
+    const listed = await client.POST("/api/v1/notices", { body: { actor: owner } });
+    hit.add("notices");
+    expect(listed.response.status).toBe(200);
+    const notices = C.NoticesResponse.parse(listed.data);
+    expect(notices).toMatchObject({ answered: true, person: "person:dana" });
+    expect(notices.notices).toMatchObject([
+      { id: withdrawn.event.id, act: "consent-withdraw", plan, events: 1, asked: false },
+    ]);
+    // Eve is answered with nothing about Dana.
+    const evesNotices = C.NoticesResponse.parse(
+      (await client.POST("/api/v1/notices", { body: { actor: eve } })).data,
+    );
+    expect(evesNotices.notices).toEqual([]);
+    expect(JSON.stringify(evesNotices)).not.toContain("person:dana");
+
+    // Dana marks it seen with no plan; it leaves the list. Another's or no notice is refused alike.
+    const seen = await client.POST("/api/v1/notices/seen", {
+      body: { actor: owner, id: withdrawn.event.id },
+    });
+    hit.add("seeNotice");
+    expect(seen.response.status).toBe(200);
+    const seenBody = C.NoticeSeenResponse.parse(seen.data);
+    expect(seenBody).toMatchObject({
+      decision: "allow",
+      notice: { id: withdrawn.event.id },
+      event: { op: "gate", policy_id: NOTICE_SEEN_ID },
+    });
+    expect(
+      C.NoticesResponse.parse(
+        (await client.POST("/api/v1/notices", { body: { actor: owner } })).data,
+      ).notices,
+    ).toEqual([]);
+    const unknown = C.NoticeSeenResponse.parse(
+      (await client.POST("/api/v1/notices/seen", { body: { actor: eve, id: withdrawn.event.id } }))
+        .data,
+    );
+    expect(unknown).toMatchObject({
+      decision: "deny",
+      notice: null,
+      event: { policy_id: NOTICE_UNKNOWN_ID },
+    });
+
+    // An import as the person: written by import:person:dana at import, a candidate, no grants.
+    const row = itemFor(901, {
+      grants: [
+        { to: "person:eve", class: "semantic", mode: "read", expires: "2026-12-29T12:00:00.000Z" },
+      ],
+    });
+    const imported = await client.POST("/api/v1/items/import", {
+      body: { actor: owner, item: row },
+    });
+    hit.add("importAsPerson");
+    expect(imported.response.status).toBe(200);
+    const importBody = C.WriteResponse.parse(imported.data);
+    expect(importBody.event).toMatchObject({
+      op: "write",
+      decision: "allow",
+      actor: "import:person:dana",
+    });
+    expect(importBody.item).toMatchObject({
+      owner: "person:dana",
+      status: "candidate",
+      grants: [],
+      provenance: { kind: "import" },
+    });
+    expect(clauseIn(importBody.event.reason)).toBeNull();
+    // The agent's import names its plan: none, refused; a plan of the import's form, allowed.
+    const unplanned = C.WriteResponse.parse(
+      (
+        await client.POST("/api/v1/items/import", {
+          body: { actor: owner, item: itemFor(902) },
+          headers: agent,
+        })
+      ).data,
+    );
+    expect(unplanned.event).toMatchObject({ decision: "deny", policy_id: DELEGATED_PLAN_ID });
+    const importPlan = plans.import("person:dana", 1, "a pasted list");
+    const byAgent = C.WriteResponse.parse(
+      (
+        await client.POST("/api/v1/items/import", {
+          body: { actor: owner, item: itemFor(902), plan: importPlan },
+          headers: agent,
+        })
+      ).data,
+    );
+    expect(byAgent.event.decision).toBe("allow");
+    expect(byAgent.event.reason.endsWith(clause("person:dana", importPlan))).toBe(true);
+    const malformedRow = await client.POST("/api/v1/items/import", {
+      body: { actor: owner, item: { id: "not-an-item" } },
+    });
+    expect(malformedRow.response.status).toBe(400);
+
+    // A key's record: Dana's own key, never the key; one naming another person is refused.
+    // In process the key file is named (card TW62's review, finding 7): an id in no key file
+    // is refused, and an agent's record needs the key the file marks as made on its plan.
+    const keyPlan = plans.key("person:dana", "user", "2026-12-29T12:00:00.000Z");
+    const keysFile = join(mkdtempSync(join(tmpdir(), "engram-contract-keys-")), "keys.json");
+    const made = createKey(keysFile, {
+      actor: { ...owner, level: "person", memberships: ["person:dana"] },
+      expires: "2026-12-29T12:00:00.000Z",
+      now: "2026-10-29T12:00:00.000Z",
+      minted: keyPlan,
+    }).record;
+    const key = {
+      id: made.id,
+      actor: "person:dana",
+      source: "user" as const,
+      expires: "2026-12-29T12:00:00.000Z",
+    };
+    for (const body of [
+      { actor: owner, key },
+      { actor: owner, key: { ...key, id: "k_in_no_file" }, keys_file: keysFile },
+    ])
+      expect(
+        C.KeyRecordResponse.parse((await client.POST("/api/v1/keys/record", { body })).data),
+      ).toMatchObject({ decision: "deny", event: { policy_id: KEY_UNKNOWN_ID } });
+    const recorded = await client.POST("/api/v1/keys/record", {
+      body: { actor: owner, key, keys_file: keysFile },
+    });
+    hit.add("recordKey");
+    expect(recorded.response.status).toBe(200);
+    expect(C.KeyRecordResponse.parse(recorded.data)).toMatchObject({
+      decision: "allow",
+      event: { op: "gate", policy_id: KEY_MINTED_ID },
+    });
+    const agentKey = C.KeyRecordResponse.parse(
+      (
+        await client.POST("/api/v1/keys/record", {
+          body: { actor: owner, key, plan: keyPlan, keys_file: keysFile },
+          headers: agent,
+        })
+      ).data,
+    );
+    expect(agentKey.decision).toBe("allow");
+    expect(agentKey.event.reason.endsWith(clause("person:dana", keyPlan))).toBe(true);
+    const others = C.KeyRecordResponse.parse(
+      (
+        await client.POST("/api/v1/keys/record", {
+          body: { actor: owner, key: { ...key, actor: "person:eve" } },
+        })
+      ).data,
+    );
+    expect(others).toMatchObject({ decision: "deny", event: { policy_id: KEY_OWNER_ID } });
+    // The agent's acts (the import and the key) are Dana's notices now.
+    expect(
+      C.NoticesResponse.parse(
+        (await client.POST("/api/v1/notices", { body: { actor: owner } })).data,
+      ).notices.map((n) => n.act),
+    ).toEqual(["import", "key"]);
+  });
+
   it("retain: a member sweeps its scope; a non-member gets a deny event", async () => {
     const { client } = testWorkspace();
     const own = await client.POST("/api/v1/retain", {
@@ -1461,12 +1688,14 @@ describe("the routes, through the generated client, on the fake store", () => {
       viewer: dana,
       credential: false,
       delegate: false,
+      minted: false,
     });
     const none = await testWorkspace().client.GET("/api/v1/viewer");
     expect(C.ViewerResponse.parse(none.data)).toEqual({
       viewer: null,
       credential: false,
       delegate: false,
+      minted: false,
     });
   });
 

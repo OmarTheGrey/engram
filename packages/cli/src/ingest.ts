@@ -46,6 +46,7 @@ import {
   type Actor,
   type Importer,
   ingestLogKey,
+  type MemoryItem,
   type OwnerIdentity,
   PersonScope,
   type Policy,
@@ -243,6 +244,12 @@ export interface StageInput {
   policy: Policy;
   newId: () => string;
   now: () => string;
+  /**
+   * Card TW62: how each row is sent when an agent stages the person's
+   * prompts as the person's own (memory_ingest with as_person, through POST
+   * /items/import); absent, each row is POST /items as before.
+   */
+  send?: ((actor: Actor, item: MemoryItem) => Promise<unknown>) | undefined;
 }
 
 /** Whether the policy turns a content guard on: secrets or personal data. */
@@ -441,7 +448,7 @@ export async function stageSources(
     source: r.source,
     note: r.note ?? null,
   }));
-  const report = await importRows(client, importer, planned, input.newId, "ingest");
+  const report = await importRows(client, importer, planned, input.newId, "ingest", input.send);
   let cached = 0;
   const decided = new Map(report.decisions.map((d) => [d.from, d]));
   if (input.cache !== undefined)

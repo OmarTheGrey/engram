@@ -3,9 +3,14 @@
 // profile. Whether an act is delegated is the server's to say, from the
 // credential (a key marked for delegation), never the body's: the route
 // stands on the authority side, so the delegate key's call reaches core as
-// the person with `delegated` set, and core refuses it unless the policy's
-// confirmation.delegated is on; a model key's call is refused by its source.
-// Dana's own key confirms, and the statement can then be granted.
+// the person with `delegated` set. Since card TW62 the policy's
+// confirmation.delegated absent is open, as `on` is: the delegate key
+// confirms for Dana on the plan POST /acts/plan words for the guess as it
+// stands (none is refused under engram/delegated/plan), attested delegated
+// and its reason ending with the clause that names it the agent's act;
+// `off` closes it (engram/confirm/delegated). A model key's call is refused
+// by its source under every policy. Dana's own key confirms with no plan,
+// and a statement can then be granted.
 //
 // The probe (the card's brief): an agent holding Dana's delegate key or a
 // model key cannot reach a grantable statement of her guess's words by any
@@ -20,12 +25,17 @@ import { createFakeAdapter } from "@engram/adapters";
 import {
   CONFIRM_DELEGATED_ID,
   CONFIRM_SOURCE_ID,
+  clause,
+  clauseIn,
   currentItems,
+  DELEGATED_PLAN_ID,
+  DELEGATED_STALE_ID,
   type MemoryItem,
   migrate,
   openSqlite,
   type Policy,
   parsePolicy,
+  plans,
   wordsContentHash,
 } from "@engram/core";
 import { describe, expect, it } from "vitest";
@@ -119,21 +129,21 @@ async function served(policy: Policy = TWIN) {
   return { raw, call, keys: { person, delegate, model, sam } };
 }
 
-const ev = (a: Answer) => a.body.event as { id: string; policy_id: string; decision: string };
+const ev = (a: Answer) =>
+  a.body.event as { id: string; policy_id: string; decision: string; reason: string };
 
 describe("POST /twin/confirm (card TW8)", () => {
-  it("refuses the delegate key by its delegation and the model key by its source, and lets Dana's own key confirm", async () => {
+  it("absent is open (card TW62): the delegate key confirms only on its plan, attested delegated and named the agent's act; the model key is refused by its source", async () => {
     const { raw, call, keys } = await served();
+    const method = (a: Answer) => attestations(raw).find((r) => r.event_id === ev(a).id)?.method;
     const byDelegate = await call("/twin/confirm", keys.delegate, {
       actor: asDana,
       item_id: id(1),
     });
     expect(byDelegate.status).toBe(200);
-    expect(ev(byDelegate)).toMatchObject({ decision: "deny", policy_id: CONFIRM_DELEGATED_ID });
+    expect(ev(byDelegate)).toMatchObject({ decision: "deny", policy_id: DELEGATED_PLAN_ID });
     // Attested as delegated: whose act it was is on the record, refused or not.
-    expect(attestations(raw).find((a) => a.event_id === ev(byDelegate).id)?.method).toBe(
-      "delegated",
-    );
+    expect(method(byDelegate)).toBe("delegated");
     const byModel = await call("/twin/confirm", keys.model, { actor: asDana, item_id: id(1) });
     expect(ev(byModel)).toMatchObject({ decision: "deny", policy_id: CONFIRM_SOURCE_ID });
     // The body cannot claim the person's act: a source it sends is the credential's.
@@ -147,8 +157,7 @@ describe("POST /twin/confirm (card TW8)", () => {
       actor: asDana,
       item_id: id(1),
     });
-    expect(check.body).toMatchObject({ decision: "deny", policy_id: CONFIRM_DELEGATED_ID });
-
+    expect(check.body).toMatchObject({ decision: "deny", policy_id: DELEGATED_PLAN_ID });
     // `asked` is the delegated surface's claim only (the review's finding 4).
     const claimedAsked = await call("/twin/confirm", keys.person, {
       actor: asDana,
@@ -156,11 +165,48 @@ describe("POST /twin/confirm (card TW8)", () => {
       asked: "elicitation",
     });
     expect(claimedAsked.status).toBe(400);
-    const byDana = await call("/twin/confirm", keys.person, { actor: asDana, item_id: id(1) });
-    expect(byDana.body.outcome, JSON.stringify(byDana.body)).toBe("confirmed");
-    const statement = byDana.body.item as MemoryItem;
+
+    // The plan the plane words for the guess as it stands; a stale one is refused.
+    const planned = await call("/acts/plan", keys.delegate, {
+      actor: asDana,
+      act: "confirm",
+      id: id(1),
+    });
+    const plan = planned.body.plan as string;
+    expect(plan).toBe(plans.confirm({ id: id(1), version: 1, owner: "person:dana" }));
+    const stale = await call("/twin/confirm", keys.delegate, {
+      actor: asDana,
+      item_id: id(1),
+      plan: plans.confirm({ id: id(1), version: 9, owner: "person:dana" }),
+    });
+    expect(ev(stale)).toMatchObject({ decision: "deny", policy_id: DELEGATED_STALE_ID });
+    // The model key's plan changes nothing: it is refused by its source.
+    const modelPlanned = await call("/twin/confirm", keys.model, {
+      actor: asDana,
+      item_id: id(1),
+      plan,
+    });
+    expect(ev(modelPlanned).policy_id).toBe(CONFIRM_SOURCE_ID);
+    const checked = await call("/twin/confirm/check", keys.delegate, {
+      actor: asDana,
+      item_id: id(1),
+      plan,
+    });
+    expect(checked.body).toMatchObject({ decision: "allow" });
+
+    const confirmed = await call("/twin/confirm", keys.delegate, {
+      actor: asDana,
+      item_id: id(1),
+      plan,
+    });
+    expect(confirmed.body.outcome, JSON.stringify(confirmed.body)).toBe("confirmed");
+    expect(confirmed.body.link).toMatchObject({ delegated: true, proposal_id: id(1) });
+    const statement = confirmed.body.item as MemoryItem;
     expect(statement.provenance.kind).toBe("user");
-    expect(attestations(raw).find((a) => a.event_id === ev(byDana).id)?.method).toBe("api_key");
+    expect(ev(confirmed)).toMatchObject({ decision: "allow" });
+    expect(ev(confirmed).reason).toContain(clause("person:dana", plan));
+    expect(method(confirmed)).toBe("delegated");
+    // The statement is Dana's: her own key grants it, and Sam reads it.
     const granted = await call("/grants", keys.person, {
       actor: asDana,
       item_id: statement.id,
@@ -171,16 +217,57 @@ describe("POST /twin/confirm (card TW8)", () => {
     expect((read.body.items as MemoryItem[]).map((i) => i.id)).toEqual([statement.id]);
   });
 
-  it("under confirmation.delegated on, the delegate key confirms, recorded and attested as delegated; the model key still cannot", async () => {
-    const { raw, call, keys } = await served({ ...TWIN, confirmation: { delegated: "on" } });
-    const byModel = await call("/twin/confirm", keys.model, { actor: asDana, item_id: id(1) });
-    expect(ev(byModel).policy_id).toBe(CONFIRM_SOURCE_ID);
-    const byDelegate = await call("/twin/confirm", keys.delegate, {
+  it("under confirmation.delegated off the delegate key is refused, plan or none; on, it confirms on its plan; the model key never; Dana's own key confirms with no plan", async () => {
+    const closed = await served({ ...TWIN, confirmation: { delegated: "off" } });
+    const offPlan = (
+      await closed.call("/acts/plan", closed.keys.delegate, {
+        actor: asDana,
+        act: "confirm",
+        id: id(1),
+      })
+    ).body.plan as string;
+    for (const body of [
+      { actor: asDana, item_id: id(1) },
+      { actor: asDana, item_id: id(1), plan: offPlan },
+    ]) {
+      const refused = await closed.call("/twin/confirm", closed.keys.delegate, body);
+      expect(ev(refused)).toMatchObject({ decision: "deny", policy_id: CONFIRM_DELEGATED_ID });
+      expect(attestations(closed.raw).find((a) => a.event_id === ev(refused).id)?.method).toBe(
+        "delegated",
+      );
+      const check = await closed.call("/twin/confirm/check", closed.keys.delegate, body);
+      expect(check.body).toMatchObject({ decision: "deny", policy_id: CONFIRM_DELEGATED_ID });
+    }
+    const byModelOff = await closed.call("/twin/confirm", closed.keys.model, {
       actor: asDana,
       item_id: id(1),
     });
+    expect(ev(byModelOff).policy_id).toBe(CONFIRM_SOURCE_ID);
+    // The person's own act is unchanged: no plan, no clause, attested by her key.
+    const byDana = await closed.call("/twin/confirm", closed.keys.person, {
+      actor: asDana,
+      item_id: id(1),
+    });
+    expect(byDana.body.outcome, JSON.stringify(byDana.body)).toBe("confirmed");
+    expect(clauseIn(ev(byDana).reason)).toBeNull();
+    expect(attestations(closed.raw).find((a) => a.event_id === ev(byDana).id)?.method).toBe(
+      "api_key",
+    );
+
+    const { raw, call, keys } = await served({ ...TWIN, confirmation: { delegated: "on" } });
+    const byModel = await call("/twin/confirm", keys.model, { actor: asDana, item_id: id(1) });
+    expect(ev(byModel).policy_id).toBe(CONFIRM_SOURCE_ID);
+    const unplanned = await call("/twin/confirm", keys.delegate, { actor: asDana, item_id: id(1) });
+    expect(ev(unplanned).policy_id).toBe(DELEGATED_PLAN_ID);
+    const plan = plans.confirm({ id: id(1), version: 1, owner: "person:dana" });
+    const byDelegate = await call("/twin/confirm", keys.delegate, {
+      actor: asDana,
+      item_id: id(1),
+      plan,
+    });
     expect(byDelegate.body.outcome).toBe("confirmed");
     expect(byDelegate.body.link).toMatchObject({ delegated: true, proposal_id: id(1) });
+    expect(ev(byDelegate).reason).toContain(clause("person:dana", plan));
     expect(attestations(raw).find((a) => a.event_id === ev(byDelegate).id)?.method).toBe(
       "delegated",
     );

@@ -284,6 +284,27 @@ const PATHS: Readonly<
       await h.press("u");
     },
   },
+  // Card TW62: the profile screen's Notices and Mark a notice seen buttons.
+  "notices list": {
+    from: "the profile screen's Notices button (reached by T on the read screen)",
+    drive: async (h) => {
+      await h.press("r", SAVE);
+      if (h.overlay() === "confirm") await h.press("y");
+      await h.text();
+      await h.press("T");
+      await pressOn(h, "button:notices");
+    },
+  },
+  "notices seen": {
+    from: "the profile screen's Mark a notice seen button (reached by T on the read screen)",
+    drive: async (h) => {
+      await h.press("r", SAVE);
+      if (h.overlay() === "confirm") await h.press("y");
+      await h.text();
+      await h.press("T");
+      await pressOn(h, "button:notice-seen");
+    },
+  },
   "policy test": {
     from: "the policy screen, Test cases",
     drive: async (h) => {

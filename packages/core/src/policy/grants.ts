@@ -11,7 +11,7 @@
 // Rule ids:
 //   engram/grant/change      an allowed change
 //   engram/grant/owner       the actor cannot read the item's scope as a member, or is not its owner
-//   engram/grant/source      the actor is not user-sourced: consent is a person's act, never an agent's
+//   engram/grant/source      the actor is not user-sourced: consent is made as user (the person, or a delegate), never as the model
 //   engram/grant/status      the item is retired
 //   engram/grant/expired     an added grant has expired already
 //   engram/grant/unchanged   a removal names a grant the item does not carry, or an addition one it does

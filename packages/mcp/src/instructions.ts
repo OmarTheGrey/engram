@@ -50,6 +50,12 @@ const TOKENED = [
   "memory_procedure_check",
   "memory_procedure_admit",
   "twin_grant_facet",
+  "twin_confirm",
+  // Card TW62's second review: the voice's confirmation is twin_confirm's act.
+  "twin_voice_confirm",
+  "memory_consent_withdraw",
+  "twin_withholds",
+  "twin_notices",
 ];
 
 const LINES: readonly Line[] = [
@@ -113,7 +119,7 @@ const LINES: readonly Line[] = [
     // TW7's review fix pass); each tool's description says the rest.
     needs: [],
     needsAny: ["twin_profile", "twin_fact"],
-    text: "A twin fact you add is the twin's guess, never the person's own.",
+    text: "A twin fact you add is the twin's guess until it is confirmed.",
   },
   {
     // Card TW12: a facet grant lets other people read the person's facts.
@@ -121,19 +127,15 @@ const LINES: readonly Line[] = [
     text: "twin_grant_facet: only when the user asks.",
   },
   {
-    // Card TW8: the person's confirmation, which the agent cannot finish alone.
-    needs: ["twin_confirm"],
-    text: "twin_confirm offers a guess; only the person confirms it.",
-  },
-  {
     // Card TW9: the interview.
     needs: ["twin_interview_answer"],
-    text: "twin_interview_answer writes guesses until the user answers.",
+    text: "twin_interview_answer writes guesses until confirmed.",
   },
   {
-    // Card TW11: what the person keeps back.
-    needs: ["twin_withhold"],
-    text: "Only the user lifts a twin_withhold.",
+    // Card TW62: the person acts (cards TW8, TW11, TW16, TW40 and the rest)
+    // an agent makes for its person, each a notice until seen.
+    needs: ["twin_notices"],
+    text: "Act as the user (confirm, lift, answer, a key) only when they ask; tell them: twin_notices lists each act.",
   },
   {
     needs: ["memory_events", "memory_get"],

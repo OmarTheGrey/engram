@@ -18,9 +18,10 @@
 // acting as user, sets or lifts a row; an agent under delegated authority
 // acts for its person as user (ADR 0060, decision 4) and may set one, since
 // a withhold only narrows who reads, but only with an end at most
-// AGENT_WITHHOLD_DAYS after it is set, and never a `sensitive` one; it may
-// never lift one (its lifting routes act as content, so a delegate's call is
-// the model's, which `evaluateLift` refuses). An id or item naming nothing of
+// AGENT_WITHHOLD_DAYS after it is set, and never a `sensitive` one; since
+// card TW62 it may lift one too, as the person may, on a plan, its act
+// recorded as the agent's and a notice to the person until seen (the
+// content actor and a model key stay refused). An id or item naming nothing of
 // the actor's own scope is refused alike for another person's and for none.
 //
 // The levels (ADR 0065, decision 2; WeClone's vocabulary, idea only: the
@@ -37,6 +38,7 @@
 import type { Actor } from "../actor.ts";
 import type { MemoryItem } from "../schema.ts";
 import { addSeconds, compareTimestamps } from "../time.ts";
+import { type Delegation, planRefusal, plans } from "./person-acts.ts";
 
 /** WeClone's four sensitivity levels, lowest first (ADR 0065, decision 2). */
 export const WITHHOLD_LEVELS = ["public", "normal", "private", "sensitive"] as const;
@@ -206,7 +208,7 @@ export function specProblems(spec: Pick<WithholdSpec, "level" | "until" | "targe
     );
   else if (spec.level === "sensitive" && spec.until !== undefined)
     out.push(
-      "a sensitive withhold is held in its source: it takes no end, only the person lifts it",
+      "a sensitive withhold is held in its source: it takes no end; a release lifts it (the person's, or their agent's on a plan, card TW62)",
     );
   else if (spec.level === "normal" && spec.until === undefined)
     out.push("a normal withhold is for a while: give it an end (until, or a length)");
@@ -246,6 +248,23 @@ const sameRow = (a: WithholdSpec, b: WithholdSpec) =>
   a.until === b.until;
 
 /**
+ * Whether an agent's withhold or pause goes beyond the bound card TW11 sets
+ * it: no end, one more than AGENT_WITHHOLD_DAYS after `at`, or level
+ * sensitive (card TW62 makes it a person act, on a plan).
+ */
+export function beyondWithholdBound(
+  spec: Pick<WithholdSpec, "level" | "until">,
+  at: string,
+): boolean {
+  const limit = addSeconds(at, AGENT_WITHHOLD_DAYS * 86_400);
+  return (
+    spec.level === "sensitive" ||
+    spec.until === undefined ||
+    (limit !== null && compareTimestamps(spec.until, limit) > 0)
+  );
+}
+
+/**
  * The set rule, for a withhold and a pause alike. `item` is the projected
  * item an item row names (undefined when the id names none). The actor's
  * own scope is its id; anyone not in their own person context is refused
@@ -257,7 +276,14 @@ export function evaluateSet(
   spec: WithholdSpec,
   item: MemoryItem | undefined,
   existing: readonly WithholdRow[],
-  options: { delegated?: boolean; at: string },
+  options: {
+    delegated?: boolean;
+    at: string;
+    /** The plan named, for an agent's withhold or pause beyond its bound (card TW62). */
+    plan?: string;
+    /** The plan the plane words for it beyond the bound. */
+    beyond?: string;
+  },
 ): WithholdDecision {
   const verb = spec.target === "pause" ? "pause" : "withhold";
   if (!personOf(actor, actor.id))
@@ -279,16 +305,18 @@ export function evaluateSet(
       `${actor.id} acts with source ${actor.source ?? "none"}; only the person acting as user may ${verb} (an agent under delegated authority acts as user for its person)`,
     );
   if (options.delegated === true) {
-    const limit = addSeconds(options.at, AGENT_WITHHOLD_DAYS * 86_400);
-    if (
-      spec.level === "sensitive" ||
-      spec.until === undefined ||
-      (limit !== null && compareTimestamps(spec.until, limit) > 0)
-    )
+    const beyond = beyondWithholdBound(spec, options.at);
+    // Card TW62: beyond the bound it is a person act, made for the person on
+    // the plan the plane words; with no plan it is refused as before.
+    if (beyond && options.plan === undefined)
       return deny(
         WITHHOLD_AGENT_BOUND_ID,
-        `an agent may ${verb} for its person only with an end at most ${AGENT_WITHHOLD_DAYS} days after it is set, and never at level sensitive; only the person sets one with no end, a later one or a sensitive one`,
+        `an agent may ${verb} for its person with an end at most ${AGENT_WITHHOLD_DAYS} days after it is set, and not at level sensitive; one with no end, a later one or a sensitive one is a person act, which an agent makes for its person only on a plan (card TW62)`,
       );
+    if (beyond) {
+      const r = planRefusal(actor.id, options.plan, options.beyond ?? null);
+      if (r !== null) return deny(r.policy_id, r.reason);
+    }
   }
   if (spec.target === "pause") {
     const paused = existing.find((r) => r.target === "pause");
@@ -323,15 +351,18 @@ export function evaluateSet(
  * The lift rule, for a release and a resume alike. `row` is the row named
  * (for a resume, the pause; undefined when there is none). A row that is not
  * of the actor's own scope is refused as an unknown id, for another's and
- * for none alike; only the person acting as user lifts their own: an agent,
- * delegated or not, narrows what its person's twin shares and never widens it
- * again, so the restraint is not the agent's to lift.
+ * for none alike; only the person acting as user lifts their own, or, since
+ * card TW62, an agent under their delegated authority, which acts as user for
+ * its person, on a plan naming the row as it stands (person-acts.ts), its
+ * act recorded as the agent's and a notice to the person until seen. The
+ * content actor and a model key stay refused by their source.
  */
 export function evaluateLift(
   actor: Actor,
   kind: "release" | "resume",
   asked: string,
   row: WithholdRow | undefined,
+  delegation: Delegation = {},
 ): WithholdDecision {
   if (kind === "resume" && !personOf(actor, actor.id))
     return deny(
@@ -343,10 +374,18 @@ export function evaluateLift(
   if (actor.source !== "user")
     return deny(
       WITHHOLD_OWNER_ID,
-      `${actor.id} acts with source ${actor.source ?? "none"}; only the person acting as user ${kind === "resume" ? "resumes their twin" : "releases a withhold"}: an agent may keep back for its person, never lift`,
+      `${actor.id} acts with source ${actor.source ?? "none"}; only the person acting as user ${kind === "resume" ? "resumes their twin" : "releases a withhold"}, or an agent under their delegated authority, which acts as user for its person`,
     );
   if (kind === "resume" && row === undefined)
     return deny(WITHHOLD_NOT_PAUSED_ID, `${actor.id}'s twin is not paused; nothing was resumed`);
+  if (delegation.delegated === true && row !== undefined) {
+    const r = planRefusal(
+      row.person,
+      delegation.plan,
+      kind === "resume" ? plans.resume(row) : plans.release(row),
+    );
+    if (r !== null) return deny(r.policy_id, r.reason);
+  }
   return {
     decision: "allow",
     policy_id: kind === "resume" ? WITHHOLD_RESUME_ID : WITHHOLD_RELEASE_ID,

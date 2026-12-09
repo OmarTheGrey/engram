@@ -12,13 +12,23 @@
 //
 // Since card TW38: (B) the key tool under delegated authority makes only a
 // model key, the import actor's model key, or the principal's delegate key,
-// and refuses an import-sourced one with a next: line naming the person's
-// way; (A) a server records a content act made with a delegate-marked key as
-// the model's (attested as the delegate's), and its governance acts stay the
-// person's, attested delegated, as before. So both paths end with the grant
-// refused under engram/write/grant and bob reading nothing. A person's own
-// keys made at a terminal act as before. Temporary homes and folders only; no
-// network, no model.
+// and refuses an import-sourced one; (A) a server records a content act made
+// with a delegate-marked key as the model's (attested as the delegate's), and
+// its governance acts stay the person's, attested delegated, as before. So
+// both paths end with the grant refused under engram/write/grant and bob
+// reading nothing. A person's own keys made at a terminal act as before.
+//
+// Card TW62 changed (B): an agent may now make a key above itself, a user
+// key not marked for delegation or an import key, as its person's act
+// (as_person), which is the probe's first step made accountable rather than
+// prevented. Without as_person the import key is still refused and none is
+// made, its next: line naming as_person; with it, the first call answers a
+// plan and a confirm token, the second makes the key, and the plane records
+// it (engram/key/minted), attested delegated, its reason ending with the
+// clause that names the act as the agent's for its person on that plan, a
+// notice to the person until seen. The rest of the probe (the content the key
+// writes, its acceptance and grant) is what the person's own key would do.
+// Temporary homes and folders only; no network, no model.
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Actor, allEvents, type MemoryEvent } from "@engram/core";
@@ -195,14 +205,17 @@ function expectClosed(steps: Awaited<ReturnType<typeof share>>, text: string) {
 }
 
 describe("TW38 (B): the key tool under delegated authority never mints a key above the session", () => {
-  it("refuses an import-sourced key with a next: line naming the person's way, and makes none", async () => {
+  it("refuses an import-sourced key without as_person, its next: line naming as_person, and makes none", async () => {
     const p = await place();
     const { dana } = await agentSession(p);
     const r = await dana.call("engram_key_create", { source: "import", for: "import" });
     expect(r.isError).toBe(true);
-    expect(r.text).toMatch(/a key this session makes never outranks it/);
+    expect(r.structured.outcome).toBe("invalid");
     expect(r.text).toMatch(
-      /next: an import key is the person's own to make, outside this session; tell the user so/,
+      /^an import-sourced key would record what it writes as imported, above this session's own content \(model\): set as_person to make it as your person's act, on a plan, a notice to them until seen$/m,
+    );
+    expect(r.text).toMatch(
+      /^next: call engram_key_create again with as_person true, when your person asks for such a key$/m,
     );
     // No command an agent with a shell could copy (review of card TW38, as card TW1's).
     expect(r.text).not.toMatch(/engram key create|--source|--as /);
@@ -211,6 +224,87 @@ describe("TW38 (B): the key tool under delegated authority never mints a key abo
     // Self-sourced import for the principal too.
     const self = await dana.call("engram_key_create", { source: "import" });
     expect(self.isError).toBe(true);
+    expect(self.structured.outcome).toBe("invalid");
+    expect((await dana.call("engram_key_list", { keys: p.keys })).structured.keys ?? []).toEqual(
+      [],
+    );
+  });
+
+  it("with as_person, makes the import key on a plan, recorded as the agent's act for its person, attested delegated", async () => {
+    // The probe's first step, now allowed and accountable (card TW62).
+    const p = await place();
+    const { dana, done } = await agentSession(p);
+    const args = { source: "import", for: "import", as_person: true, expires: EXPIRES };
+    const first = await dana.call("engram_key_create", args);
+    expect(first.isError, first.text).toBe(false);
+    expect(first.structured.outcome).toBe("plan");
+    const plan = String(first.structured.plan).split(" (resolved: ")[0];
+    expect(plan).toBe(
+      `make a key of source import for import:person:dana, expiring ${EXPIRES}, which outranks the agent`,
+    );
+    // The plan alone makes nothing.
+    expect((await dana.call("engram_key_list", { keys: p.keys })).structured.keys ?? []).toEqual(
+      [],
+    );
+    const made = await dana.call("engram_key_create", {
+      ...args,
+      confirm: first.structured.confirm,
+    });
+    expect(made.isError, made.text).toBe(false);
+    expect(made.structured).toMatchObject({
+      actor: { id: "import:person:dana", source: "import" },
+      delegate: false,
+      content_recorded_as: "import",
+      expires: EXPIRES,
+      plan,
+    });
+    expect(made.text).toContain("your person's own key, made by you for them");
+    const secret = secretOf(made);
+    expect(made.text).not.toContain(secret);
+    const listed = await dana.call("engram_key_list", { keys: p.keys });
+    expect((listed.structured.keys as { id: string }[]).map((k) => k.id)).toEqual([
+      made.structured.id,
+    ]);
+    // Card TW62's review, finding 1: the key file marks it as made on its plan, so a
+    // served surface attests every act with it delegated and names the plan.
+    const file = JSON.parse(readFileSync(p.keys, "utf8")) as {
+      keys: { id: string; minted?: string; delegate?: true }[];
+    };
+    expect(file.keys.find((k) => k.id === made.structured.id)).toMatchObject({ minted: plan });
+    expect(file.keys.find((k) => k.id === made.structured.id)?.delegate).toBeUndefined();
+    done();
+    const workspace = openWorkspace({
+      root: p.root,
+      owner: "dana",
+      db: p.db,
+      policy: TWIN,
+      requireStore: true,
+      cwd: p.project,
+      home: p.home,
+      env: {},
+      newId,
+    });
+    workspace.open();
+    try {
+      const db = workspace.deps.db;
+      const minted = allEvents(db).filter((e) => e.policy_id === "engram/key/minted");
+      expect(minted).toHaveLength(1);
+      const [event] = minted as [MemoryEvent];
+      expect(event).toMatchObject({ decision: "allow", actor: DANA.id, op: "gate" });
+      expect(event.reason).toContain(`key ${String(made.structured.id)} for import:person:dana`);
+      expect(event.reason).not.toContain(secret);
+      expect(
+        event.reason.endsWith(
+          `; an agent's act for person:dana under its delegated authority, on the plan ${JSON.stringify(plan)} (card TW62)`,
+        ),
+      ).toBe(true);
+      expect(attestations(db).find((a) => a.event_id === event.id)).toMatchObject({
+        method: "delegated",
+        actor: DANA.id,
+      });
+    } finally {
+      workspace.close();
+    }
   });
 
   it("makes the import actor's key model-sourced; its write, claiming user, is the agent's content", async () => {

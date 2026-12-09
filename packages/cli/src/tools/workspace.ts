@@ -12,10 +12,13 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
+  type Actor,
   type AuditStatement,
   type BundleRow,
   envelopeText,
   importKind,
+  type MemoryItem,
+  plans,
   type ReceiptStatement,
   signAuditStatement,
   signErasureReceipt,
@@ -29,6 +32,7 @@ import { AUDIT_FOLDER, EXPORTS_FOLDER } from "../secret-places.ts";
 import { checkpointSigner } from "../signing.ts";
 import {
   answerOf,
+  askPersonFirst,
   authorityOf,
   type Claim,
   type CliTool,
@@ -97,13 +101,53 @@ function signerAt(path: string) {
   }
 }
 
+/** The source an import's plan names: the file's kind and its sha256, never its content (card TW62). */
+function importSource(args: Record<string, unknown>, path: string): string {
+  return `${args.claude === undefined ? "the bundle" : "the list"} ${sha256(readFileSync(path, "utf8"))}`;
+}
+
+/** The rows an import plans, as `engram import` plans them, with the file they come from. */
+async function plannedImport(args: Record<string, unknown>, ctx: ToolContext) {
+  if ((args.file === undefined) === (args.claude === undefined))
+    throw new ToolRefusal(
+      "give exactly one source: file (a bundle) or claude (a pasted memory list)",
+    );
+  if (args.confidence !== undefined && args.claude === undefined)
+    throw new ToolRefusal("confidence applies to claude only; a bundle row keeps its own");
+  const file = pathArg(ctx, args, "file", "content");
+  const claude = pathArg(ctx, args, "claude", "content");
+  const planned = await planImport(
+    { ...(file === undefined ? {} : { file }), ...(claude === undefined ? {} : { claude }) },
+    {
+      scope: args.scope as string | undefined,
+      confidence: args.confidence as number | undefined,
+      identity: pathsArg(ctx, args, "identity", "key"),
+      "passphrase-file": pathArg(ctx, args, "passphrase_file", "key"),
+    },
+    ctx.content,
+    ctx.io.now(),
+    ctx.io,
+  );
+  return { planned, path: (file ?? claude) as string, claude: claude !== undefined };
+}
+
+/**
+ * The plan of an import as the person's own (card TW62), in core's words
+ * (plans.import): the rows, the file's kind and sha256, and the import actor.
+ */
+async function importPlan(args: Record<string, unknown>, ctx: ToolContext): Promise<string> {
+  const person = authorityOf(ctx, "importing as your person's own").id;
+  const { planned, path } = await plannedImport(args, ctx);
+  return plans.import(person, planned.length, importSource(args, path));
+}
+
 export const IMPORT: CliTool = {
   name: "memory_import",
   toolset: "data",
   example: { claude: "memory.txt" },
   command: "import",
   description:
-    "Import memories from a file: a bundle (as memory_export_subject writes, plain or age encrypted) or, with claude, a pasted Claude memory list. Each row is a candidate by import:<you> at your own source, model: your content, which cannot be granted; the gate decides each. Answers the id map.",
+    "Import memories from a file: a bundle (as memory_export_subject writes, plain or age encrypted) or, with claude, a pasted Claude memory list. Each row is a candidate by import:<you>; the gate decides each. Your own content (model) unless as_person. Answers the id map.",
   inputSchema: schema({
     file: str("a bundle file"),
     claude: str(
@@ -120,47 +164,64 @@ export const IMPORT: CliTool = {
     },
     identity: strs("age identity files to decrypt an encrypted bundle with"),
     passphrase_file: str("a file whose first line is the passphrase to decrypt with"),
+    as_person: {
+      type: "boolean",
+      description:
+        "import as your person's own list, recorded import as `engram import` does, when they ask: a plan first, then the act, a notice to them until seen",
+    },
   }),
   annotations: notes("Import memories", {}),
   authority: false,
+  async plan(args, ctx) {
+    if (args.as_person !== true) return undefined;
+    return {
+      tool: this.name,
+      steps: [await importPlan(args, ctx)],
+      resolved: { ...args },
+    };
+  },
   async run(args, ctx) {
-    if ((args.file === undefined) === (args.claude === undefined))
-      throw new ToolRefusal(
-        "give exactly one source: file (a bundle) or claude (a pasted memory list)",
-      );
-    if (args.confidence !== undefined && args.claude === undefined)
-      throw new ToolRefusal("confidence applies to claude only; a bundle row keeps its own");
-    const file = pathArg(ctx, args, "file", "content");
-    const claude = pathArg(ctx, args, "claude", "content");
-    const planned = await planImport(
-      { ...(file === undefined ? {} : { file }), ...(claude === undefined ? {} : { claude }) },
-      {
-        scope: args.scope as string | undefined,
-        confidence: args.confidence as number | undefined,
-        identity: pathsArg(ctx, args, "identity", "key"),
-        "passphrase-file": pathArg(ctx, args, "passphrase_file", "key"),
-      },
-      ctx.content,
-      ctx.io.now(),
-      ctx.io,
-    );
+    const { planned, path, claude } = await plannedImport(args, ctx);
+    const kindOf = claude ? "claude" : "bundle";
+    // Card TW62: as the person's own, through the authority client, each row
+    // as `engram import` writes it, named as this session's act for its person.
+    if (args.as_person === true) {
+      const person = authorityOf(ctx, "importing as your person's own");
+      const plan = plans.import(person.id, planned.length, importSource(args, path));
+      const asked = await askPersonFirst(ctx, `import ${planned.length} rows as your own`);
+      if (asked === null)
+        return {
+          ok: true,
+          text: `${this.name}: your person declined the import when the client asked them; nothing was imported`,
+          structured: { outcome: "declined" },
+        };
+      const send = async (_actor: Actor, item: MemoryItem) =>
+        result(
+          await ctx.asAuthority(() =>
+            ctx.authorityClient.POST("/api/v1/items/import", {
+              body: { actor: person, item, plan, ...asked },
+            }),
+          ),
+        );
+      const importer = { ...person, source: "user" as const };
+      const report = await importRows(ctx.client, importer, planned, ctx.io.newId, kindOf, send);
+      return {
+        ok: report.denied === 0,
+        ...(report.denied === 0 ? {} : { outcome: "deny" as const }),
+        text: `${this.name}: ${report.rows} rows as ${report.actor}, ${report.allowed} allowed, ${report.denied} denied${report.lineage_dropped > 0 ? `, ${report.lineage_dropped} lineage pointers dropped` : ""}; recorded as ${person.id}'s own (import), candidates they or you may accept, each your act for them under delegated authority, a notice to them until seen`,
+        structured: { ...report, plan },
+      };
+    }
     // The session's own source; a content actor naming none fails closed as
     // model, as core's importKind reads it (review of card TW1).
     const importer = { ...ctx.content, source: ctx.content.source ?? "model" };
-    const report = await importRows(
-      ctx.client,
-      importer,
-      planned,
-      ctx.io.newId,
-      claude === undefined ? "bundle" : "claude",
-    );
+    const report = await importRows(ctx.client, importer, planned, ctx.io.newId, kindOf);
     // Card TW1: the rows take this session's own source, so an agent's import
-    // is its own content (model), which no grant can share; say so, and that a
-    // person imports their own list instead. Nothing here names a command an
-    // agent with a shell could copy (review of card TW1).
+    // is its own content (model), which no grant can share; say so, and that
+    // as_person imports a person's own list as theirs (card TW62).
     const own = importKind("import", importer.source);
-    // A denied row's answer gets the agent profile's own next: line instead.
-    const next = "\nnext: to share a person's own list, the person imports the list themselves";
+    const next =
+      "\nnext: to import a person's own list as theirs, when they ask, call memory_import again with as_person";
     const note =
       own === "import"
         ? ""

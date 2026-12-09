@@ -239,6 +239,9 @@ describe("the frame's keys", () => {
         "withhold release",
         "pause",
         "resume",
+        // The acts of your agent, on the profile screen's Notices buttons (card TW62).
+        "notices list",
+        "notices seen",
       ]).toContain(s.name);
     await wide.quit();
   });

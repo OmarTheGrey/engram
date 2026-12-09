@@ -6,9 +6,11 @@
 // so the guess's model content does not
 // reach the statement and card E2.15's rule (engram/grant/held-untrusted)
 // still refuses every grant of the guess. A model-sourced actor never
-// confirms, and a delegated one only under `confirmation.delegated: on`,
-// absent by default and from every registered preset. Real Plane over the
-// fake adapter, under the twin profile.
+// confirms. Since card TW62 a delegated one confirms for its person on a
+// plan naming the guess and its version, its act named as the agent's,
+// unless the policy closes it (`confirmation.delegated: off`, absent from
+// every registered preset). Real Plane over the fake adapter, under the twin
+// profile.
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { allEvents } from "../../../src/events.ts";
@@ -31,6 +33,12 @@ import {
 import { GRANT_HELD_UNTRUSTED_ID } from "../../../src/plane/write.ts";
 import type { Actor } from "../../../src/plane.ts";
 import { parsePolicy } from "../../../src/policy/load.ts";
+import {
+  clause,
+  DELEGATED_PLAN_ID,
+  DELEGATED_STALE_ID,
+  plans,
+} from "../../../src/policy/person-acts.ts";
 import type { Grant, MemoryEvent, MemoryItem, Policy } from "../../../src/schema.ts";
 import { twinProfile } from "../../../src/twin/profile.ts";
 import { writeFact } from "../../../src/twin/slots.ts";
@@ -42,6 +50,8 @@ const TWIN = parsePolicy(
 );
 /** The twin profile with delegated confirmation turned on (card TW39's option, built here). */
 const DELEGATING: Policy = { ...TWIN, confirmation: { delegated: "on" } };
+/** The twin profile with delegated confirmation closed (card TW62: absent is open). */
+const CLOSED: Policy = { ...TWIN, confirmation: { delegated: "off" } };
 /** The twin profile with both trust options on, so invariant 8's two readings are judged. */
 const TRUSTING: Policy = { ...TWIN, trust: { unattested_floor: "on", protect_trusted: "on" } };
 
@@ -203,23 +213,35 @@ describe("card TW8: the person confirms a guess", () => {
     expect(rows(env)).toEqual([]);
   });
 
-  test("a confirmation stated as delegated is denied with its rule; under confirmation.delegated on it is allowed, with its own record", async () => {
-    const off = await withGuess();
+  test("a delegated confirmation is the agent's act for its person on a plan (card TW62); closed under confirmation.delegated off", async () => {
+    const off = await withGuess(CLOSED);
     const denied = await off.plane.confirm(authority, id(1), T1, { delegated: true });
     expect(denied.decision).toBe("deny");
     expect(denied.event?.policy_id).toBe(CONFIRM_DELEGATED_ID);
-    expect(denied.event?.reason).toContain("confirmation.delegated");
+    expect(denied.event?.reason).toContain("confirmation.delegated is off");
     expect(rows(off)).toEqual([]);
 
-    const on = await withGuess(DELEGATING);
-    const allowed = await on.plane.confirm(authority, id(1), T1, { delegated: true });
-    expect(allowed.decision, allowed.message).toBe("allow");
-    expect(allowed.item?.provenance.kind).toBe("user");
-    expect(allowed.event?.reason).toContain("delegated");
-    expect(rows(on)).toHaveLength(1);
-    expect(rows(on)[0]).toMatchObject({ delegated: true });
-    expect(confirmationOf(on.db, allowed.item?.id as string)?.delegated).toBe(true);
-    // Under the option a model-sourced actor still never confirms.
+    for (const policy of [TWIN, DELEGATING]) {
+      const open = await withGuess(policy);
+      const unplanned = await open.plane.confirm(authority, id(1), T1, { delegated: true });
+      expect(unplanned.event?.policy_id).toBe(DELEGATED_PLAN_ID);
+      const stale = await open.plane.confirm(authority, id(1), T1, {
+        delegated: true,
+        plan: "confirm guess 0 v9 as the own statement of person:dana",
+      });
+      expect(stale.event?.policy_id).toBe(DELEGATED_STALE_ID);
+      expect(rows(open)).toEqual([]);
+      const plan = plans.confirm(itemById(open.db, id(1)) as MemoryItem);
+      const allowed = await open.plane.confirm(authority, id(1), T1, { delegated: true, plan });
+      expect(allowed.decision, allowed.message).toBe("allow");
+      expect(allowed.item?.provenance.kind).toBe("user");
+      expect(allowed.event?.reason).toContain(clause(PERSON, plan));
+      expect(allowed.retired?.reason).toContain(clause(PERSON, plan));
+      expect(rows(open)).toHaveLength(1);
+      expect(rows(open)[0]).toMatchObject({ delegated: true });
+      expect(confirmationOf(open.db, allowed.item?.id as string)?.delegated).toBe(true);
+    }
+    // A model-sourced actor still never confirms.
     const env = await withGuess(DELEGATING);
     const model = await env.plane.confirm(agent, id(1), T1, { delegated: true });
     expect(model.event?.policy_id).toBe(CONFIRM_SOURCE_ID);
@@ -287,6 +309,10 @@ describe("card TW8: the person confirms a guess", () => {
     expect((await env.plane.checkConfirm(agent, id(1), T1)).policy_id).toBe(CONFIRM_SOURCE_ID);
     expect(
       (await env.plane.checkConfirm(authority, id(1), T1, { delegated: true })).policy_id,
+    ).toBe(DELEGATED_PLAN_ID);
+    const closed = await withGuess(CLOSED);
+    expect(
+      (await closed.plane.checkConfirm(authority, id(1), T1, { delegated: true })).policy_id,
     ).toBe(CONFIRM_DELEGATED_ID);
     expect((await env.plane.checkConfirm(dana, id(1), T1)).decision).toBe("allow");
     expect(allEvents(env.db).length).toBe(before);

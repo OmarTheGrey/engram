@@ -85,7 +85,7 @@ describe("twin_fact", () => {
     });
     expect(done.isError).toBe(true);
     expect(done.text).toContain("(engram/twin/slot/accept-update)");
-    expect(done.text).toContain("writes the new value themselves");
+    expect(done.text).toContain("writes the new value, or confirms this guess as theirs");
     expect(itemById(ws.db, itemId)?.status).toBe("candidate");
     expect(itemById(ws.db, held.item?.id as string)?.valid_to).toBeNull();
   });

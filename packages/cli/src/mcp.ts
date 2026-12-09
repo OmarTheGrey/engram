@@ -108,7 +108,7 @@ async function authorityClientOf(
   const client = createEngramClient({ baseUrl: server, fetch: wrap(withToken(fetch, token)) });
   const { data, response } = await client.GET("/api/v1/viewer");
   const answer = data as
-    | { viewer?: Actor | null; credential?: boolean; delegate?: boolean }
+    | { viewer?: Actor | null; credential?: boolean; delegate?: boolean; minted?: boolean }
     | undefined;
   const viewer = answer?.viewer;
   if (response.status === 401 || answer === undefined || viewer?.source !== "user")
@@ -118,6 +118,13 @@ async function authorityClientOf(
   if (actorId !== undefined && viewer.id !== actorId)
     throw new UsageError(
       `${AUTHORITY_TOKEN_ENV} is a credential of ${viewer.id}, but engram mcp acts as ${actorId}; delegated authority is the same principal's, so give a user-sourced key of ${actorId}`,
+    );
+  // Card TW62's second review, finding E: a key an agent made for its person
+  // is attested delegated already, but every act made with it is named with
+  // the plan it was made on, so it is no session's authority key.
+  if (answer.minted === true)
+    throw new UsageError(
+      `${AUTHORITY_TOKEN_ENV} is a key an agent made for ${viewer.id} on a plan: the server attests every act made with it as delegated and names each with that plan, so it is not the session's authority key; create a key marked for delegation with engram key create --keys <file> --as ${viewer.id} --source user --delegate --expires <iso>`,
     );
   // Review finding 3: an auditor must tell a delegated act from a person's, so
   // the key must be marked for delegation; the server attests its events so.

@@ -45,8 +45,15 @@ export type ConfirmLink = z.infer<typeof ConfirmLink>;
 export const statesWords = (proposal: string) =>
   `states the words of the guess ${proposal} as their own`;
 
-/** How a delegated confirmation's reason says so. */
+/**
+ * How a delegated confirmation's reason says so. Card TW62 opened delegated
+ * confirmation unless the policy closes it, so the words changed; a log
+ * written before it says DELEGATED_WORDS_TW8, which confirmationIn still reads.
+ */
 export const DELEGATED_WORDS =
+  "a delegated act, which the policy's confirmation.delegated leaves open, attested as delegated and counted apart";
+/** The words a delegated confirmation's reason carried before card TW62. */
+export const DELEGATED_WORDS_TW8 =
   "a delegated act, allowed by the policy's confirmation.delegated: on, attested as delegated and counted apart";
 /** How a reason says the calling surface asked the person through the MCP client. */
 export const ASKED_WORDS =
@@ -70,7 +77,7 @@ export function confirmationIn(e: MemoryEvent): ConfirmLink | undefined {
     scope: e.item.scope,
     seq: e.seq,
     confirmed_at: e.ts,
-    delegated: e.reason.includes(DELEGATED_WORDS),
+    delegated: e.reason.includes(DELEGATED_WORDS) || e.reason.includes(DELEGATED_WORDS_TW8),
     asked: e.reason.includes(ASKED_WORDS) ? "elicitation" : null,
   };
 }

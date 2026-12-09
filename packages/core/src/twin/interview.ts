@@ -326,7 +326,7 @@ export const InterviewGuess = z
   })
   .meta({
     description:
-      "A guess the twin holds for a question: content the log classes as inferred (a model's or a compaction's, active or held), which the person makes their own by answering the question themselves.",
+      "A guess the twin holds for a question: content the log classes as inferred (a model's or a compaction's, active or held), which becomes the person's own when they answer the question, or when it is confirmed (card TW8; their agent may, on a plan, card TW62).",
   });
 export type InterviewGuess = z.infer<typeof InterviewGuess>;
 
