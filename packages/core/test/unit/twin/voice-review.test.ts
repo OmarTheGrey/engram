@@ -188,7 +188,7 @@ describe("finding 2: the voice slot is the voice path's", () => {
       T0,
     );
     expect(w.event?.decision).toBe("allow");
-    const value = (w.item?.content as { value: string[] }).value;
+    const value = (w.item?.content as { value: string[] } | undefined)?.value;
     expect(value).toEqual(["habit: Keeps emails short, two or three sentences at most."]);
     expect(w.event?.reason).toContain("style");
   });

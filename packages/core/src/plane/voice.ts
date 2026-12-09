@@ -399,7 +399,7 @@ export async function seeVoiceNotice(
             policy_id: refused.policy_id,
           }),
         };
-      const lockNotice = row !== undefined && row.agent && !row.seen;
+      const lockNotice = row?.agent === true && !row.seen;
       if (row === undefined || (!lockNotice && !row.label_notice))
         return { decision: "allow", outcome: "unchanged", lock: stateOf(row), event: null };
       const what = [
