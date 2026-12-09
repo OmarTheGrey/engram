@@ -27,6 +27,14 @@ export const READER_NAMES = [
 export type ReaderName = (typeof READER_NAMES)[number];
 
 /**
+ * Every source a record may come from: the file readers above, and (card
+ * TW23) a git repository's history and a saved file of review comments,
+ * which are read only when named (`--git`, `--reviews`), never by a walk.
+ */
+export const SOURCE_NAMES = [...READER_NAMES, "git", "gh-reviews"] as const;
+export type SourceName = (typeof SOURCE_NAMES)[number];
+
+/**
  * What a record is, for the counts `engram ingest scan` prints: a human's
  * typed turn (`prompt`); a human's turn a harness filled (`injected`: an
  * expanded command, a reminder, a command's output, a marker, context);
@@ -41,7 +49,8 @@ export type ReaderName = (typeof READER_NAMES)[number];
  * human turn the source names another author for (`named`); anything else
  * the format holds (`other`: snapshots, settings, events). Card TW22 adds
  * a mail's or a chat's message as its sender wrote it, quotes taken out
- * (`message`), and a calendar's event (`event`).
+ * (`message`), and a calendar's event (`event`); card TW23 a commit's
+ * message (`commit`) and a review comment (`review_comment`).
  */
 export const RECORD_KINDS = [
   "prompt",
@@ -62,12 +71,14 @@ export const RECORD_KINDS = [
   "other",
   "message",
   "event",
+  "commit",
+  "review_comment",
 ] as const;
 export type RecordKind = (typeof RECORD_KINDS)[number];
 
 /** One record of a source: the shape the card names, with its kind for the counts. */
 export interface IngestRecord {
-  source: ReaderName;
+  source: SourceName;
   /** The record's own id in its source (an entry's uuid, a message's id), or its line. */
   record_id: string;
   author: RecordAuthor;
@@ -107,7 +118,7 @@ export interface SourceInput {
 
 /** What a reader read from one source. */
 export interface ReadResult {
-  reader: ReaderName;
+  reader: SourceName;
   /** Set by the walk: the source as found (path, size, modified time, sha256). */
   source?: SourceMeta;
   /** Set by the walk: a session file outside its harness's own folders (`--allow-outside`). */
@@ -144,7 +155,7 @@ export interface SyncReader extends Reader {
  * names one of the person's ids, and before a stage writes one, third
  * parties' identifiers inside its text become pseudonyms (redact.ts).
  */
-export const MULTI_PARTY: ReadonlySet<ReaderName> = new Set([
+export const MULTI_PARTY: ReadonlySet<SourceName> = new Set([
   "mbox",
   "eml",
   "ics",

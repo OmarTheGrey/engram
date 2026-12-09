@@ -83,6 +83,9 @@ const ACTION_WORD: Readonly<Record<string, string>> = {
   "audit export": "Export",
   "review approve": "Approve",
   "review reject": "Reject",
+  // Card TW16.
+  "review answer": "Answer",
+  "twin ask-person": "Send",
   // Card TW40.
   "consent declare": "Declare",
   "consent withdraw": "Withdraw",

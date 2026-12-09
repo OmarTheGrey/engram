@@ -36,7 +36,7 @@
 // as the person's own confirmation that she may (Engram cannot check
 // another person's consent).
 
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import {
   type Actor,
   type Importer,
@@ -49,18 +49,29 @@ import {
 import {
   cacheFolder,
   cacheRecord,
+  GitSourceError,
+  gitRepositoryRefusal,
+  gitToolRows,
   type HarnessPlaces,
   MIN_CHARS,
+  type PlannedRecord,
   READER_NAMES,
+  type Read,
   type ReaderName,
+  readGit,
+  readReviews,
   readSources,
+  repoEmail,
   type ScanReport,
   type SourceLine,
+  type SourceName,
   type StagePlan,
   scanCounts,
   sourceLines,
+  stagedCounts,
   stagedKeys,
   stagePlan,
+  UnknownFormatError,
 } from "@engram/ingest";
 import { type ImportReport, importRows, logHint, parse, session } from "./commands.ts";
 import type { Connection } from "./connect.ts";
@@ -161,7 +172,7 @@ export function scanLines(report: ScanReport): string[] {
 
 /** A row a dry run shows: the prompt's first line, its file and its locator. */
 export interface DryRow {
-  source: ReaderName;
+  source: SourceName;
   file: string;
   locator: string;
   first_line: string;
@@ -175,7 +186,7 @@ export interface StageReport extends Omit<ImportReport, "source"> {
   dry_run: boolean;
   /** A dry run's rows: what a stage would write. */
   would_write: DryRow[];
-  read: { source: ReaderName; files: number; own: number }[];
+  read: { source: SourceName; files: number; own: number }[];
   sources: SourceLine[];
   skipped: StagePlan["skipped"];
   refused: ScanReport["refused"];
@@ -203,6 +214,10 @@ export interface StageInput {
   identity?: OwnerIdentity | undefined;
   /** Also stage what others wrote in those sources, as `external` (card TW22). */
   includeReceived?: boolean | undefined;
+  /** Card TW23: a git repository whose history to stage, and the person's author addresses in it. */
+  git?: { repo: string; emails: readonly string[] } | undefined;
+  /** Card TW23: a saved file of review comments, the person's logins, and whether to stage others' as external. */
+  reviews?: { file: string; logins: readonly string[]; others: boolean } | undefined;
   /**
    * This log's cache folder (`<.engram>/ingest/<ingestLogKey>`), where the
    * person's own rows are kept; undefined for an agent's stage, whose rows
@@ -225,6 +240,38 @@ const firstLine = (text: string) => {
   return [...line].length > 100 ? `${[...line].slice(0, 100).join("")}...` : line;
 };
 
+/** Several plans as one: their rows in order, their skipped counts summed. */
+function joinPlans(plans: readonly StagePlan[]): StagePlan {
+  const rows: PlannedRecord[] = [];
+  const skipped: StagePlan["skipped"] = {
+    short: 0,
+    repeated: 0,
+    already_staged: 0,
+    before_since: 0,
+    outside: 0,
+    screened: {},
+    received: 0,
+  };
+  const third_party: StagePlan["third_party"] = { seen: 0, pseudonymised: 0, in_grantable: 0 };
+  for (const p of plans) {
+    rows.push(...p.rows);
+    for (const k of [
+      "short",
+      "repeated",
+      "already_staged",
+      "before_since",
+      "outside",
+      "received",
+    ] as const)
+      skipped[k] += p.skipped[k];
+    for (const [k, n] of Object.entries(p.skipped.screened))
+      skipped.screened[k] = (skipped.screened[k] ?? 0) + n;
+    for (const k of ["seen", "pseudonymised", "in_grantable"] as const)
+      third_party[k] += p.third_party[k];
+  }
+  return { rows, skipped, third_party };
+}
+
 /**
  * Stages the person's own prompts under `input.paths` (see the module
  * comment): read, planned (core's authorship, screen, dedup and reference),
@@ -237,24 +284,89 @@ export async function stageSources(
   input: StageInput,
 ): Promise<StageReport> {
   const identity = input.identity ?? identityOf();
-  const read = await readSources(input.paths, input.cwd, {
-    harness: input.harness,
-    ...(input.format === undefined ? {} : { format: input.format }),
-  });
+  const read: Read =
+    input.paths.length === 0
+      ? { results: [], refused: [], skipped: [], bounded: [] }
+      : await readSources(input.paths, input.cwd, {
+          harness: input.harness,
+          ...(input.format === undefined ? {} : { format: input.format }),
+        });
   const counts = scanCounts(read, identity, input.now());
   // The batch: the run's own id, a plain segment the provenance reference carries.
   const batch = input.newId();
-  const plan = stagePlan(read, {
-    identity,
+  const options = {
     batch,
     at: input.now(),
     minChars: input.minChars,
     ...(input.since === undefined ? {} : { since: input.since }),
     confidence: input.confidence,
-    already: input.cache === undefined ? new Set() : stagedKeys(input.cache, input.scope),
+    already: input.cache === undefined ? new Set<string>() : stagedKeys(input.cache, input.scope),
     allowOutside: input.allowOutside,
-    includeReceived: input.includeReceived === true,
+  };
+  const plans: StagePlan[] = [
+    stagePlan(read, { ...options, identity, includeReceived: input.includeReceived === true }),
+  ];
+  const readLines = counts.sources.map((s) => ({ source: s.source, files: s.files, own: s.own }));
+  const sources = sourceLines(read);
+  const refused = [...read.refused];
+  const one = (result: Read["results"][number]): Read => ({
+    results: [result],
+    refused: [],
+    skipped: [],
+    bounded: [],
   });
+  // Card TW23: a repository's history and a saved review file, each read only when named.
+  if (input.git !== undefined)
+    try {
+      const history = readGit(resolve(input.cwd, input.git.repo));
+      const identity = { ids: input.git.emails };
+      const messages = stagePlan(one(history.result), { ...options, identity });
+      const tool = gitToolRows(history, {
+        ...options,
+        identity,
+        ...(input.cache === undefined
+          ? {}
+          : { staged: stagedCounts(input.cache, input.scope, history.repo) }),
+      });
+      const counted = { ...messages.skipped, screened: { ...messages.skipped.screened } };
+      counted.already_staged += tool.skipped.already_staged;
+      for (const [k, n] of Object.entries(tool.skipped.screened))
+        counted.screened[k] = (counted.screened[k] ?? 0) + n;
+      plans.push({
+        rows: [...messages.rows, ...tool.rows],
+        skipped: counted,
+        third_party: messages.third_party,
+      });
+      readLines.push({ source: "git", files: 1, own: messages.rows.length });
+      sources.push(...sourceLines(one(history.result)));
+    } catch (e) {
+      if (!(e instanceof GitSourceError || e instanceof UnknownFormatError)) throw e;
+      refused.push({ path: input.git.repo, reason: e.message });
+    }
+  if (input.reviews !== undefined)
+    try {
+      const comments = readReviews(input.reviews.file, input.cwd);
+      const plan = stagePlan(one(comments), {
+        ...options,
+        identity: { ids: input.reviews.logins },
+        ...(input.reviews.others ? { others: "external" as const } : {}),
+      });
+      plans.push(plan);
+      readLines.push({
+        source: "gh-reviews",
+        files: 1,
+        own: plan.rows.filter((r) => r.source.provenance.kind === "import").length,
+      });
+      sources.push(...sourceLines(one(comments)));
+    } catch (e) {
+      // A file that is not one, or cannot be read (ENOENT, EISDIR, EACCES), is refused by name.
+      if (
+        !(e instanceof UnknownFormatError || typeof (e as NodeJS.ErrnoException).code === "string")
+      )
+        throw e;
+      refused.push({ path: input.reviews.file, reason: (e as Error).message });
+    }
+  const plan = joinPlans(plans);
   const warnings = guarded(input.policy)
     ? []
     : [
@@ -266,10 +378,10 @@ export async function stageSources(
     );
   const base = {
     batch,
-    read: counts.sources.map((s) => ({ source: s.source, files: s.files, own: s.own })),
-    sources: sourceLines(read),
+    read: readLines,
+    sources,
     skipped: plan.skipped,
-    refused: read.refused,
+    refused,
     warnings,
     third_party: plan.third_party,
   };
@@ -305,7 +417,7 @@ export async function stageSources(
     scope: input.scope,
     lineage: [] as string[],
     source: r.source,
-    note: null,
+    note: r.note ?? null,
   }));
   const report = await importRows(client, importer, planned, input.newId, "ingest");
   let cached = 0;
@@ -313,13 +425,23 @@ export async function stageSources(
   if (input.cache !== undefined)
     for (const [i, row] of plan.rows.entries()) {
       const decision = decided.get(from(i));
-      // Only the person's own rows: an import the plane recorded as `import`.
-      if (decision?.decision !== "allow" || decision.kind !== "import") continue;
-      cacheRecord(input.cache, input.scope, row.record, {
-        item_id: decision.to,
-        batch,
-        file: row.file,
-      });
+      // Only the person's own rows: an import the plane recorded as `import`,
+      // and (card TW23) a count over their commits it recorded as `tool`.
+      if (decision?.decision !== "allow") continue;
+      const kind =
+        decision.kind === "import"
+          ? "import"
+          : decision.kind === "tool" && row.source.provenance.kind === "tool"
+            ? "tool"
+            : undefined;
+      if (kind === undefined) continue;
+      cacheRecord(
+        input.cache,
+        input.scope,
+        row.record,
+        { item_id: decision.to, batch, file: row.file },
+        kind,
+      );
       cached++;
     }
   return {
@@ -367,6 +489,51 @@ export function stageLines(r: StageReport, owner: string): string[] {
   ];
 }
 
+/**
+ * The git source a stage reads (card TW23), as `engram ingest stage --git`
+ * and the memory_ingest tool take it: refused unless `repo` is a git work
+ * tree (a bare one, or one git refuses for its owner, said as such); the person's addresses are those given (`flag` names where), in
+ * lower case, else the repository's own user.email, else refused, so the
+ * person's commits are always told from others'.
+ */
+export function gitSource(
+  repo: string,
+  emails: readonly string[] | undefined,
+  cwd: string,
+  flag: string,
+): NonNullable<StageInput["git"]> {
+  const refusal = gitRepositoryRefusal(resolve(cwd, repo));
+  if (refusal !== undefined) throw new UsageError(`${repo} ${refusal}; nothing read`);
+  const given = (emails ?? []).map((e) => e.trim().toLowerCase()).filter((e) => e !== "");
+  const fallback = given.length > 0 ? undefined : repoEmail(resolve(cwd, repo));
+  const found = given.length > 0 ? given : fallback === undefined ? [] : [fallback];
+  if (found.length === 0)
+    throw new UsageError(
+      `${repo} names no user.email; give ${flag} <your commit address> so your commits are told from others'`,
+    );
+  return { repo, emails: found };
+}
+
+/**
+ * The review source a stage reads (card TW23): the file, the person's
+ * logins (`flag` names where) in lower case, since GitHub logins ignore case
+ * (review finding 4), and required, since a comment is the person's by its
+ * author's login; and whether others' comments are offered as external.
+ */
+export function reviewsSource(
+  file: string,
+  logins: readonly string[] | undefined,
+  others: boolean,
+  flag: string,
+): NonNullable<StageInput["reviews"]> {
+  const found = (logins ?? []).map((l) => l.trim().toLowerCase()).filter((l) => l !== "");
+  if (found.length === 0)
+    throw new UsageError(
+      `the review file needs ${flag} <your GitHub login>: a comment is yours by its author's login`,
+    );
+  return { file, logins: found, others };
+}
+
 /** The machine's harness folders, as the CLI sees them. */
 const harnessOf = (io: Io): HarnessPlaces => ({ home: io.home, env: io.env });
 
@@ -378,8 +545,25 @@ export async function ingestCommand(args: string[], io: Io): Promise<number> {
     throw new UsageError(
       "give a subcommand: engram ingest scan <path>... or engram ingest stage <path>...",
     );
-  if (paths.length === 0)
+  // Card TW23: a stage may name only a repository or a review file.
+  const named = sub === "stage" && (values.git !== undefined || values.reviews !== undefined);
+  if (paths.length === 0 && !named)
     throw new UsageError(`give the sessions or exports to ${sub}: files, folders or export ZIPs`);
+  if (sub === "scan" && (values.git !== undefined || values.reviews !== undefined))
+    throw new UsageError("--git and --reviews are engram ingest stage's; scan reads sessions");
+  // Each source's own flags without the source are refused, not ignored (finding 8).
+  if (values["include-others"] === true && values.reviews === undefined)
+    throw new UsageError("--include-others stages a review file's other comments; give --reviews");
+  if (values.login !== undefined && values.reviews === undefined)
+    throw new UsageError("--login names whose review comments are yours; give --reviews <file>");
+  if (values.email !== undefined && values.git === undefined)
+    throw new UsageError("--email names whose commits are yours; give --git <repo>");
+  const git =
+    values.git === undefined ? undefined : gitSource(values.git, values.email, io.cwd, "--email");
+  const reviews =
+    values.reviews === undefined
+      ? undefined
+      : reviewsSource(values.reviews, values.login, values["include-others"] === true, "--login");
   const format = formatOf(values.format);
   if (sub === "scan") {
     const report = await scanSources(
@@ -443,6 +627,8 @@ export async function ingestCommand(args: string[], io: Io): Promise<number> {
         policy: ws.policy,
         newId: io.newId,
         now: io.now,
+        ...(git === undefined ? {} : { git }),
+        ...(reviews === undefined ? {} : { reviews }),
       },
     );
     io.out(

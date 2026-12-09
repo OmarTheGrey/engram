@@ -14,20 +14,28 @@
 // .engram folder or a folder --allow-path names, never one of Engram's own
 // files, the source cache included. Card TW22 adds `me` (the person's ids
 // in mail, calendar and chat sources) to both, and `include_received` to
-// memory_ingest, whose external rows an agent stages as its own too.
+// memory_ingest, whose external rows an agent stages as its own too. Card
+// TW23 (its review fix pass, finding 3): memory_ingest also takes a git
+// repository (`git`, `emails`) and a saved review file (`reviews`,
+// `logins`, `include_others`), each path checked as `paths` is, the same
+// checks as the CLI's flags (`gitSource`, `reviewsSource`); an agent's rows
+// from them are its own `model` content too.
 import { importKind, PersonScope, type Policy } from "@engram/core";
 import { READER_NAMES, type ReaderName } from "@engram/ingest";
 import { result } from "../connect.ts";
 import {
   CONFIDENCE,
+  gitSource,
   identityOf,
   MIN_CHARS,
+  reviewsSource,
   scanLines,
   scanSources,
   stageSources,
 } from "../ingest.ts";
 import {
   type CliTool,
+  pathArg,
   pathsArg,
   type ToolAnnotations,
   ToolRefusal,
@@ -100,39 +108,80 @@ export const INGEST_STAGE: CliTool = {
   example: { paths: ["sessions"] },
   command: "ingest stage",
   description:
-    "Stage the person's typed prompts from sessions and exports as candidates. What you stage is your own content (model), never grantable.",
-  inputSchema: schema(
-    {
-      paths: PATHS,
-      format: FORMAT,
-      since: {
-        type: "string",
-        description: "only records written at or after this time (ISO 8601)",
-      },
-      min_chars: {
-        type: "number",
-        description: `the shortest prompt staged (default ${MIN_CHARS})`,
-        minimum: 1,
-      },
-      dry_run: { type: "boolean", description: "only list what would be staged" },
-      allow_outside: {
-        type: "boolean",
-        description: "also stage session files outside the harnesses' own folders",
-      },
-      me: ME,
-      include_received: {
-        type: "boolean",
-        description:
-          "also stage what other people wrote in mail, calendar and chat sources, as external (never grantable)",
-      },
+    "Stage the person's words from sessions, exports, mail, chats, git commits or reviews as candidates. What you stage is your own content (model), never grantable.",
+  inputSchema: schema({
+    paths: PATHS,
+    format: FORMAT,
+    since: {
+      type: "string",
+      description: "only records written at or after this time (ISO 8601)",
     },
-    ["paths"],
-  ),
+    min_chars: {
+      type: "number",
+      description: `the shortest prompt staged (default ${MIN_CHARS})`,
+      minimum: 1,
+    },
+    dry_run: { type: "boolean", description: "only list what would be staged" },
+    allow_outside: {
+      type: "boolean",
+      description: "also stage session files outside the harnesses' own folders",
+    },
+    git: {
+      type: "string",
+      description:
+        "a git repository: the person's commit messages, and counts of their commits per folder and year; no file content",
+    },
+    emails: {
+      type: "array",
+      description: "git: the person's author addresses (default the repository's user.email)",
+      items: { type: "string" },
+    },
+    reviews: {
+      type: "string",
+      description: "a file of review comments saved from gh api's JSON output",
+    },
+    logins: {
+      type: "array",
+      description: "reviews: the person's GitHub logins; required with reviews",
+      items: { type: "string" },
+    },
+    include_others: {
+      type: "boolean",
+      description: "reviews: also offer colleagues' comments, as external",
+    },
+    me: ME,
+    include_received: {
+      type: "boolean",
+      description:
+        "also stage what others wrote in mail, calendar and chat sources, as external (never grantable)",
+    },
+  }),
   annotations: notes("Stage own prompts", false),
   authority: false,
   async run(args, ctx) {
     const paths = pathsArg(ctx, args, "paths", "content");
-    if (paths.length === 0) throw new ToolRefusal("give paths: at least one file or folder");
+    // Card TW23's sources, each path checked as `paths` is (the review fix pass, finding 3).
+    const repo = pathArg(ctx, args, "git", "content");
+    const file = pathArg(ctx, args, "reviews", "content");
+    if (paths.length === 0 && repo === undefined && file === undefined)
+      throw new ToolRefusal("give paths (at least one file or folder), git or reviews");
+    if (args.emails !== undefined && repo === undefined)
+      throw new ToolRefusal("emails names whose commits are the person's; give git");
+    if ((args.logins !== undefined || args.include_others === true) && file === undefined)
+      throw new ToolRefusal("logins and include_others go with reviews; give reviews");
+    const git =
+      repo === undefined
+        ? undefined
+        : gitSource(repo, args.emails as string[] | undefined, ctx.io.cwd, "emails");
+    const reviews =
+      file === undefined
+        ? undefined
+        : reviewsSource(
+            file,
+            args.logins as string[] | undefined,
+            args.include_others === true,
+            "logins",
+          );
     const minChars = (args.min_chars as number | undefined) ?? MIN_CHARS;
     if (!Number.isInteger(minChars)) throw new ToolRefusal("min_chars must be a whole number");
     const since = args.since as string | undefined;
@@ -164,6 +213,8 @@ export const INGEST_STAGE: CliTool = {
       policy,
       newId: ctx.io.newId,
       now: ctx.io.now,
+      ...(git === undefined ? {} : { git }),
+      ...(reviews === undefined ? {} : { reviews }),
     });
     const own = importKind("import", importer.source);
     const note =

@@ -185,14 +185,18 @@ export class Form {
   }
 
   /**
-   * Whether the --at field is offered: on a read and on why not this item
-   * (card E2.17), where it is the time validity windows are judged at, else
-   * only with the test clock on (docs/design/tui.md 3.2).
+   * Whether the --at field is offered: on a read, on why not this item
+   * (card E2.17) and on the twin profile (card TW7's field, passed since card
+   * TW10's fix pass), where it is the time validity windows are judged at,
+   * else only with the test clock on (docs/design/tui.md 3.2).
    */
   offersAt(): boolean {
     return (
       this.spec.name.startsWith("read") ||
       this.spec.name === "explain --absent" ||
+      this.spec.name === "twin profile" ||
+      // Card TW43 (round 2's follow-up "twin ask never sends its validity time"): the screen draws the field.
+      this.spec.name === "twin ask" ||
       this.get("test-clock") === true
     );
   }

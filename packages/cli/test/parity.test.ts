@@ -369,6 +369,12 @@ const USER_OPS = (readId: string): UserOp[] => [
     verified: { actor: SAM },
   },
   {
+    // Card TW14.
+    name: "twin disclosures, the owner's record",
+    argv: ["twin", "disclosures", ...as(DANA)],
+    http: { path: "/twin/disclosures", body: { actor: DANA } },
+  },
+  {
     // Card TW9.
     name: "twin interview, listed",
     argv: ["twin", "interview", "--list", ...as(SAM)],
@@ -630,6 +636,12 @@ const PROBES: Record<string, (a: Actor) => string[][]> = {
   "review approve": () =>
     ids.map((id) => ["review", "approve", id, "--to", "team:x", "--reviewed-version", "1"]),
   "review reject": () => ids.map((id) => ["review", "reject", id, "--note", "a probe's refusal"]),
+  // Card TW16: an answer of every id, by a note and by a grant of each id.
+  "review answer": () =>
+    ids.flatMap((id) => [
+      ["review", "answer", id, "--note", "a probe's answer"],
+      ["review", "answer", id, "--grant", id],
+    ]),
   supersede: () =>
     ids.flatMap((id) => [
       ["supersede", id],
@@ -686,6 +698,18 @@ const PROBES: Record<string, (a: Actor) => string[][]> = {
     ["person:dana", "person:fred", a.id, "person:nobody"].map((p) => [
       ...["twin", "ask", p, "What", "of", "the", "canary?"],
     ]),
+  // Card TW14: the actor's own record of what was told to whom, whole and of each id.
+  "twin disclosures": () => [
+    ["twin", "disclosures"],
+    ...ids.map((id) => ["twin", "disclosures", "--item", id]),
+  ],
+  // Card TW16: a question sent to every person scope and one no one holds,
+  // and the actor's own questions.
+  "twin ask-person": () =>
+    ["person:dana", "person:fred", "person:nobody"].map((p) => [
+      ...["twin", "ask-person", p, "What", "of", "the", "canary?"],
+    ]),
+  "twin asks": () => [["twin", "asks"]],
   // Card TW9: the interview listed as the actor, and one answer of each shape
   // written into the actor's own person scope, through the one-call modes.
   "twin interview": () => [

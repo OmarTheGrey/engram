@@ -33,7 +33,8 @@ import { type Actor, createEngramClient, type ReadResponse } from "../src/api/in
 // root does not depend on.
 export { createFakeAdapter } from "@engram/adapters";
 // Card TW4: a log that attests, for the whose-act test (test/e2e/whose-act.e2e.test.ts).
-export { loadPreset, migrate, openSqlite, readCounts } from "@engram/core";
+// Card TW14: the twin profile, for the record's test (test/e2e/disclosures.e2e.test.ts).
+export { loadPreset, migrate, openSqlite, parsePolicy, readCounts } from "@engram/core";
 export {
   attestingDb,
   builtUi,
@@ -234,15 +235,48 @@ export const knowledgeWorkspace = () => fixtureWorkspace(KNOWLEDGE_DIR, KNOWLEDG
 /** The twin screens' fixture workspace (card E9.4), under the twin profile. */
 export const twinWorkspace = () => fixtureWorkspace(TWIN_DIR, TWIN_PROFILE);
 
+/**
+ * The twin profile screen's fixture workspace (card TW10): dana's facts by
+ * facet, two of them granted to sam, two guesses of her agent's and a note,
+ * under the twin profile. A sibling of the twin screens' workload, whose
+ * lanes and counts other tests pin (fixtures/workspaces/twin/profile.json).
+ */
+export const twinProfileWorkspace = () => fixtureWorkspace(TWIN_DIR, TWIN_PROFILE, "profile.json");
+
+/**
+ * Ask a twin's fixture workspace (card TW43): the twin screens' workload and
+ * one more note dana shares with sam, a note of markup the screens must show
+ * as text (fixtures/workspaces/twin/ask.json), under the twin profile with an
+ * approval route for person scopes to their owner added here, so a refused
+ * question can be sent to the person (card TW16). The profile itself is not
+ * edited (card TW30 does that).
+ */
+export const twinAskWorkspace = () =>
+  fixtureWorkspace(TWIN_DIR, TWIN_PROFILE, "ask.json", {
+    policy: (p) => ({
+      ...p,
+      approval: {
+        routes: [{ scope: "person" as const, approvers: ["owner"], expires_after: 604_800 }],
+      },
+    }),
+  });
+
 /** The workspace after a fixture's workload, with each read's response by actor name. */
 export async function fixtureWorkspace(
   dir: string,
   policyFile: string,
   file = "workload.json",
-  extra: { distillTasks?: ReadonlyMap<string, string> } = {},
+  extra: {
+    distillTasks?: ReadonlyMap<string, string>;
+    /** The policy as the workspace decides with it, from the file's (card TW43's approval route). */
+    policy?: (p: Policy) => Policy;
+  } = {},
 ) {
   const w = workload(dir, file);
-  const load = (path: string) => parsePolicy(readFileSync(path, "utf8"), path);
+  const load = (path: string) => {
+    const p = parsePolicy(readFileSync(path, "utf8"), path);
+    return extra.policy === undefined ? p : extra.policy(p);
+  };
   const policy = load(policyFile);
   const db = openSqlite(":memory:");
   migrate(db);

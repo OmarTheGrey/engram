@@ -61,6 +61,9 @@ const AGENT = [
   "memory_policy_diff",
   "twin_profile",
   "twin_ask",
+  "twin_disclosures",
+  // Card TW16, in the twin toolset.
+  "twin_ask_person",
   "twin_interview",
   "twin_interview_answer",
   "twin_fact",
@@ -88,8 +91,10 @@ const DESCRIPTION_BUDGET = 6_500;
  * 2026-12-05): every twin tool of the plan's cards, TW6's twin_profile first.
  * Raised from 2,000 to 2,400 by card TW11, whose two tools did not fit beside
  * those of cards TW8, TW12 and TW13 (ADR 0060's amendment of 2026-12-07).
+ * Raised to 2,600 by card TW16, whose `twin_ask_person` did not fit beside
+ * card TW14's `twin_disclosures` (ADR 0060's amendment of 2026-12-08).
  */
-const TWIN_DESCRIPTION_BUDGET = 2_400;
+const TWIN_DESCRIPTION_BUDGET = 2_600;
 
 const nextOf = (text: string) => text.split("\n").filter((l) => l.startsWith("next: "));
 

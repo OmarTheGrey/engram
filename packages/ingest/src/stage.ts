@@ -28,6 +28,7 @@ import {
   authorship,
   dedupKey,
   type ImportSource,
+  ingestKind,
   ingestRef,
   type OwnerIdentity,
   screenStaged,
@@ -36,9 +37,9 @@ import {
   type IngestRecord,
   MULTI_PARTY,
   RECORD_KINDS,
-  type ReaderName,
   type RecordKind,
   type SourceMeta,
+  type SourceName,
 } from "./reader.ts";
 import { newPseudonyms, redact, thirdPartyIdentifiers } from "./redact.ts";
 import type { Read, Refusal } from "./sources.ts";
@@ -47,7 +48,7 @@ import type { Read, Refusal } from "./sources.ts";
 export const MIN_CHARS = 12;
 
 export interface SourceCounts {
-  source: ReaderName;
+  source: SourceName;
   files: number;
   /** The format versions the files state (a Claude Code or Codex version, a schema version). */
   versions: string[];
@@ -61,7 +62,7 @@ export interface SourceCounts {
 
 /** A source read, as scan and stage print it. */
 export interface SourceLine extends SourceMeta {
-  reader: ReaderName;
+  reader: SourceName;
   /** A session file outside its harness's own folders. */
   outside: boolean;
 }
@@ -97,7 +98,7 @@ export const sourceLines = (read: Read): SourceLine[] =>
 
 /** The counts of a read, per reader and kind; no record's text. */
 export function scanCounts(read: Read, identity: OwnerIdentity, at: string): ScanReport {
-  const by = new Map<ReaderName, SourceCounts>();
+  const by = new Map<SourceName, SourceCounts>();
   for (const result of read.results) {
     const c = by.get(result.reader) ?? {
       source: result.reader,
@@ -165,9 +166,18 @@ export interface StageOptions {
   /** Stage from session files outside their harness's own folders too. */
   allowOutside: boolean;
   /**
-   * Also stage what other people wrote in a mail, calendar or chat source,
-   * as `external` (card TW22); the person confirms they may (Engram cannot
-   * check another person's consent).
+   * Card TW23: also stage what another named person typed (a colleague's
+   * review comment), claiming kind `external`, never `import`: the person's
+   * own words only are `import`. Absent, others' records are never staged.
+   */
+  others?: "external";
+  /**
+   * Card TW22: also stage what other people wrote in a mail, calendar or
+   * chat source, as `external`; the same as `others: "external"` (core's
+   * `ingestKind`), named apart so a stage can count what it left out. The
+   * person confirms they may (Engram cannot check another person's
+   * consent), and the gate decides: every shipped policy refuses an
+   * `external` row in a person scope.
    */
   includeReceived?: boolean;
 }
@@ -178,6 +188,8 @@ export interface PlannedRecord {
   file: SourceMeta;
   /** The row the import writes. */
   source: ImportSource;
+  /** Card TW23: what the stage's report says beside the row (a count that replaces an earlier one). */
+  note?: string;
 }
 
 export interface StagePlan {
@@ -220,6 +232,7 @@ export function stagePlan(read: Read, options: StageOptions): StagePlan {
   };
   const thirdParty = { seen: 0, pseudonymised: 0, in_grantable: 0 };
   const table = newPseudonyms();
+  const others = options.includeReceived === true ? ("external" as const) : options.others;
   const since = options.since === undefined ? undefined : Date.parse(options.since);
   if (since !== undefined && Number.isNaN(since))
     throw new Error(`since ${options.since} is not a time`);
@@ -232,19 +245,21 @@ export function stagePlan(read: Read, options: StageOptions): StagePlan {
       sha256: "",
     };
     for (const raw of result.records) {
-      const received =
-        MULTI_PARTY.has(raw.source) &&
-        raw.author.typed &&
-        raw.text.trim() !== "" &&
-        authorship(raw.author, options.identity) === "other-person";
-      if (!received && !ownWithText(raw, options.identity)) continue;
+      if (raw.text.trim() === "") continue;
+      // Card TW22 folded into card TW23's rule: received words are core's
+      // `external` kind, asked for by either option.
+      const kind = ingestKind(raw.author, options.identity, others);
+      const multi = MULTI_PARTY.has(raw.source);
+      // Another person's typed message in a mail, calendar or chat source.
+      const received = multi && ingestKind(raw.author, options.identity, "external") === "external";
+      if (kind === undefined && !received) continue;
       const record = { ...raw, text: raw.text.trim() };
-      if (MULTI_PARTY.has(raw.source)) {
-        thirdParty.seen += thirdPartyIdentifiers(record.text, options.identity);
-        if (received && options.includeReceived !== true) {
-          skipped.received++;
-          continue;
-        }
+      if (multi) thirdParty.seen += thirdPartyIdentifiers(record.text, options.identity);
+      if (kind === undefined) {
+        skipped.received++;
+        continue;
+      }
+      if (multi) {
         const r = redact(record.text, options.identity, table);
         record.text = r.text;
         thirdParty.pseudonymised += r.replaced;
@@ -270,7 +285,7 @@ export function stagePlan(read: Read, options: StageOptions): StagePlan {
       // The cache holds only rows staged as the person's own, never another
       // party's words, so a received row is not checked against it: a second
       // stage with --include-received stages its external rows again.
-      if (!received && options.already.has(key)) {
+      if (kind === "import" && options.already.has(key)) {
         skipped.already_staged++;
         continue;
       }
@@ -290,7 +305,7 @@ export function stagePlan(read: Read, options: StageOptions): StagePlan {
           valid_to: record.valid_to ?? null,
           ttl: null,
           status: "candidate",
-          provenance: { kind: received ? "external" : "import" },
+          provenance: { kind },
           ref: ingestRef({
             batch: options.batch,
             source: record.source,

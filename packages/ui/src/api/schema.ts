@@ -187,6 +187,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/approvals/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer a question asked of the actor (card TW16, ADR 0053 as amended): with a note of the actor's own, written to their person scope through the write gate and granted to the asker until expires, or with a time-boxed grant of an item the actor holds (as /grants); then the question closes as answered (engram/ask/answered), one retire. Only its owner, acting as user and not under delegated authority, answers; anyone else is refused as for an unknown id (engram/ask/unknown). A decline is /approvals/refuse. 200 with what happened; a malformed answer is 400 with no event. */
+        post: operations["answerAsk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/procedures": {
         parameters: {
             query?: never;
@@ -833,6 +850,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/twin/disclosures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The owner's record of what was told to whom (card TW14, ADR 0063 decision 10): each read by another actor that returned the actor's items through a grant, and each ask of the actor's twin, evidence or refused: who, how they were verified (never by which credential), when, which of the actor's items as they stood when read, the rule and grant that admitted each, and whether that grant holds now. Never the read's reason, counts, other items, scores or ranks, nor its question, which the log does not hold. Answered only from the actor's own person context; one item's record (item_id) answers alike for an item the actor does not own and one never held. Appends no event. */
+        post: operations["twinDisclosures"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/twin/ask-person": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask a person directly (card TW16; ADR 0063 decision 8; ADR 0053 as amended): the question waits in the person's approval queue as a candidate of kind external in their scope, kept in the log alone, shown to the person alone and never read, promoted or granted; the person answers it with a note or a grant to the actor, or declines it, and unanswered it expires by the person's route. Refused, one event, without an approval route for the person's scope naming owner (engram/approval/off, engram/approval/route), over one open question per asker and person (engram/ask/limit), or by a content guard; the injection screen's hold is shown to the person. Nothing about the person's items is read, so the answer is the same for a live person and one the log never held (not for an offboarded person: the asker's list then shows the question closed, and under erasure.mode shred a new ask is refused; card TW28's). Refused with 403 unverified_actor under --insecure-loopback, where the asker is self-asserted. */
+        post: operations["twinAskPerson"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/twin/asks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The actor's own questions to others (card TW16), in the order asked: each with its words, whom it asked, its state (pending, answered, declined, expired or closed), and the answer's item and grant end or the person's reply; never the person's items, route or approvers. An expiry reads the same recorded or not. Appends no event. */
+        post: operations["twinAsks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/twin/interview": {
         parameters: {
             query?: never;
@@ -1425,16 +1493,27 @@ export interface components {
             expires_at: string | null;
             /** @description A drift restore's request on a retired procedure (card D4), approved by presenting the replay again (Plane.revalidate), not by approve. */
             restore: boolean;
-            /** @enum {string} */
-            state: "pending" | "approved" | "denied" | "expired";
+            /**
+             * @description answered: a question asked of the actor (card TW16) its owner answered with a note or a grant; the other states as any request's.
+             * @enum {string}
+             */
+            state: "pending" | "approved" | "denied" | "expired" | "answered";
             /** @description Pending and past expires_at at the server's clock: the next approval attempt records it expired. */
             due: boolean;
             closed_by: string | null;
             closed_at: string | null;
             closed_under: string | null;
             closer: string | null;
-            /** @description The actor may approve it now: pending, not due, the actor an approver its route names, and the promotion gate would allow the review. */
+            /** @description The actor may approve it now: pending, not due, the actor an approver its route names, and the promotion gate would allow the review. On a question (card TW16): the actor is its owner, acting as user, and may answer or decline it. */
             may_decide: boolean;
+            /** @description Present only on a question asked of the actor (card TW16, ADR 0053 as amended): a request answered with a note or a grant (/approvals/answer) or declined (/approvals/refuse), never approved. */
+            ask?: {
+                asker: string;
+                /** @description The asker's words, shown to the owner alone; null once an offboarding of the asker erased them. */
+                question: string | null;
+                /** @description The rule that held the question when the injection screen or a content guard did; else null. */
+                held: string | null;
+            };
         };
         ApprovalsResponse: {
             requests: components["schemas"]["QueuedRequest"][];
@@ -1458,6 +1537,81 @@ export interface components {
             to?: string;
             /** @description The item version the approver reviewed: a decision on any other version is refused (engram/approval/stale), so it never lands on content changed since it was reviewed. */
             reviewed_version?: number;
+        };
+        AskPersonRequest: {
+            actor: components["schemas"]["Actor"];
+            /** @description Whom to ask, as their person scope: person:<id>. Never the actor itself. */
+            person: string;
+            /** @description The question, at most 2000 characters: kept as a candidate of kind external in the person's scope, shown to the person alone, never read, promoted or granted; at most 1 open per asker and person. */
+            question: string;
+        };
+        /** @description What an ask did (card TW16): one event either way. Its answer is the same for a person the log never held as for a live one; not for an offboarded person, whose questions the asker's list shows closed and, under erasure.mode shred, whose scope refuses a new one (card TW28's). */
+        AskPersonResponse: {
+            /** @enum {string} */
+            decision: "allow" | "deny";
+            /** @description The question's id; null when refused. */
+            ask_id: string | null;
+            expires_at: string | null;
+            event: components["schemas"]["MemoryEvent"];
+            message: string;
+            policy: string;
+        };
+        AsksRequest: {
+            actor: components["schemas"]["Actor"];
+        };
+        /** @description One of the actor's own questions to others (card TW16): its words, whom it asked, its state, and the answer or the reply; never the person's items, route or approvers. */
+        AskStatus: {
+            ask_id: string;
+            person: string;
+            question: string | null;
+            /** Format: date-time */
+            opened_at: string;
+            expires_at: string | null;
+            /** @enum {string} */
+            state: "pending" | "answered" | "declined" | "expired" | "closed";
+            closed_at: string | null;
+            /** @description The item that answers it, read through a grant to the asker until expires. */
+            answer: {
+                item_id: string;
+                expires: string | null;
+            } | null;
+            /** @description The person's reply with a decline. */
+            reply: string | null;
+        };
+        AsksResponse: {
+            asks: components["schemas"]["AskStatus"][];
+            policy: string;
+        };
+        /** @description The owner's answer to a question asked of them (card TW16): a note or a grant, one of the two. */
+        AnswerAskRequest: {
+            actor: components["schemas"]["Actor"];
+            ask_id: string;
+            /** @description Answer with a note of your own, written to your scope and granted to the asker. */
+            note?: string;
+            /**
+             * @description The note's class; semantic when absent.
+             * @enum {string}
+             */
+            class?: "semantic" | "episodic";
+            /** @description Answer with a time-boxed grant of an item you hold, instead of a note. */
+            item_id?: string;
+            /**
+             * Format: date-time
+             * @description When the asker's grant ends; 30 days from now when absent; at most a year under the policy's grant cap (grants.expiry_cap).
+             */
+            expires?: string;
+        };
+        /** @description What an answer did (card TW16): the note or grant and the question's close, or one refusal; an agent under delegated authority is refused, and a question not the actor's answers as an unknown id. */
+        AnswerAskResponse: {
+            /** @enum {string} */
+            outcome: "answered" | "denied" | "stale";
+            /** @enum {string} */
+            decision: "allow" | "deny";
+            answer_id: string | null;
+            grant: components["schemas"]["Grant"] | null;
+            event: components["schemas"]["MemoryEvent"];
+            events: components["schemas"]["MemoryEvent"][];
+            message: string;
         };
         ReplayOutcome: {
             task: string;
@@ -2187,6 +2341,67 @@ export interface components {
             sync: components["schemas"]["StoreSync"] | null;
             /** @description The policy the read was decided under: <id> v<version>. */
             policy: string;
+        };
+        /** @description How a reader was verified (card TW4's projection), never by which credential: no requester, issuer, subject or key id. */
+        DisclosureVerification: {
+            /**
+             * @description attested: a served surface recorded how the reader was verified; unattested: none did (a read made in process, or over MCP stdio); withheld: the row names another requester.
+             * @enum {string}
+             */
+            status: "attested" | "unattested" | "withheld";
+            /** @description http, mcp_http or mcp_stdio; null unless attested. */
+            surface: string | null;
+            /** @description jwt, api_key, insecure_loopback (self-asserted) or delegated (an agent's act under its person's authority); null unless attested. */
+            method: string | null;
+            delegated: boolean;
+            /** @description The reader's source where the read's row fixes it (a delegated read is the model's); else null. */
+            source: ("user" | "document" | "tool" | "model" | "import" | "compaction" | "external") | null;
+            source_basis: ("provenance" | "delegated_governance" | "delegated_content") | null;
+        };
+        /** @description One of the owner's items a read returned, as it stood when read, with the rule or grant that admitted it; nothing of the read's other items, scores or ranks. */
+        DisclosedItem: {
+            /** Format: uuid */
+            item_id: string;
+            version: number;
+            scope: string;
+            /** @enum {string} */
+            class: "episodic" | "semantic" | "procedural";
+            content: string | {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** @enum {string} */
+            admitted_by: "grant" | "membership";
+            policy_id: string;
+            grant: components["schemas"]["Grant"] | null;
+            grant_now: ("held" | "ended" | "removed") | null;
+        };
+        /** @description One read by another actor that returned the owner's items, or one ask of the owner's twin: who, how verified, when, which items and which grant. Never the read's reason, counts, other items, scores or ranks, nor its question. */
+        DisclosureEntry: {
+            /** @enum {string} */
+            kind: "read" | "ask" | "answer";
+            /** Format: uuid */
+            read_id: string;
+            reader: string;
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            outcome: "returned" | "evidence" | "refused";
+            verified: components["schemas"]["DisclosureVerification"];
+            items: components["schemas"]["DisclosedItem"][];
+        };
+        /** @description The owner's record of what was told to whom (card TW14, ADR 0063 decision 10): each read by another actor that returned the owner's items through a grant, and each ask of the owner's twin. Shown to the owner alone. Appends no event. */
+        DisclosureRecord: {
+            answered: boolean;
+            reason: string;
+            owner: string;
+            /** Format: date-time */
+            at: string;
+            entries: components["schemas"]["DisclosureEntry"][];
+        };
+        TwinDisclosuresRequest: {
+            actor: components["schemas"]["Actor"];
+            /** @description Only this item's rows. An item the actor does not own, one no one read and one the log never held answer alike. */
+            item_id?: string;
         };
         /** @description One topic of the work interview, in the order it is asked. */
         InterviewTopic: {
@@ -4391,6 +4606,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GateResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    answerAsk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerAskRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswerAskResponse"];
                 };
             };
             /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
@@ -7759,6 +8070,267 @@ export interface operations {
                 };
             };
             /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor); or, on this route, an ask by a self-asserted actor under --insecure-loopback (unverified_actor, ADR 0063 decision 6) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinDisclosures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwinDisclosuresRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DisclosureRecord"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinAskPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskPersonRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskPersonResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor); or, on this route, a question sent by a self-asserted actor under --insecure-loopback (unverified_actor, card TW16) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinAsks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AsksRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AsksResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;

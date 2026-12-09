@@ -50,6 +50,22 @@
 // 7da8def05ab4, obsidian_wiki/staging.py; ported: the design, rewritten) is
 // the version key and the `reviewedVersion` pin: a decision is about the
 // version its approver reviewed, and a rewrite closes the request.
+//
+// A question asked of a person (card TW16, ADR 0053 as card TW16 amends it;
+// plane/ask.ts) is a held write like any other: Plane.askPerson's own event
+// (`engram/ask/open`) lands a candidate of kind `external` in the person's
+// scope, so the queue opens a request on it, with the person's route and
+// expiry, and marks it an ask (`ask`, with the asker). It closes as
+//   answered  the owner's close under `engram/ask/answered` (a retire, after
+//             the note or grant that answered it), never a promotion;
+//   denied    the owner's decline (Plane.refuse, `engram/approval/refused`)
+//             or anything else that closes a held write;
+//   expired   as any request does.
+// Only its owner is shown it in Plane.approvals, with the question's words,
+// and only its owner, acting as user and not under delegated authority,
+// declines it: the route's `owner` decides alone here, widening ADR 0053's
+// decision 7 for asks and for nothing else. A log with no ask gives every
+// request exactly the fields and states it gave before the card.
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import { allEvents, appendEvent, applyEvent, erases } from "../events.ts";
 import { itemById } from "../items.ts";
@@ -72,6 +88,17 @@ import {
 } from "../policy/promotion.ts";
 import { Id, type MemoryEvent, type MemoryItem, type Policy, Scope } from "../schema.ts";
 import { addSeconds, compareTimestamps } from "../time.ts";
+import {
+  ASK_ANSWERED_ID,
+  ASK_DELEGATED_ID,
+  ASK_OPEN_ID,
+  ASK_SOURCE_ID,
+  askDelegatedReason,
+  askOpening,
+  askSourceReason,
+  declinedReason,
+  heldByIn,
+} from "./ask-mark.ts";
 import { authorsOf, promotionDecision } from "./promote.ts";
 import { inWriteQueue } from "./queue.ts";
 import { unlessHeld } from "./withheld.ts";
@@ -84,7 +111,7 @@ export const APPROVAL_MEMBERSHIP_ID = "engram/approval/membership";
 /** A refusal or sweep under a policy with no approval block (finding F2). */
 export const APPROVAL_OFF_ID = "engram/approval/off";
 
-export type RequestState = "pending" | "approved" | "denied" | "expired";
+export type RequestState = "pending" | "approved" | "denied" | "expired" | "answered";
 
 /** One request of the approval queue, as the log gives it. */
 export interface ApprovalRequest {
@@ -115,6 +142,12 @@ export interface ApprovalRequest {
   closed_at: string | null;
   closed_under: string | null;
   closer: string | null;
+  /**
+   * A question asked of the person whose scope holds the item (card TW16):
+   * who asked. Absent on every other request, so a log with no ask gives
+   * the queue it gave before.
+   */
+  ask?: { asker: string };
 }
 
 function opened(
@@ -144,6 +177,7 @@ function opened(
     closed_at: null,
     closed_under: null,
     closer: null,
+    ...(e.policy_id === ASK_OPEN_ID ? { ask: { asker: e.actor } } : {}),
   };
 }
 
@@ -163,6 +197,9 @@ function closing(e: MemoryEvent, r: ApprovalRequest): RequestState | null {
   }
   const version = r.version;
   if (e.decision !== "allow") return null;
+  // Card TW16: the owner's answer closes a question as answered.
+  if (e.op === "retire" && e.policy_id === ASK_ANSWERED_ID && r.ask !== undefined)
+    return "answered";
   if (e.op === "retire" || e.op === "evict") return "denied";
   if ((e.op === "write" || e.op === "update") && e.item && e.item.version !== version)
     return "denied";
@@ -323,13 +360,56 @@ export function deciderProblem(
 }
 
 /** A request as Plane.approvals shows it to one actor. */
-export interface QueuedRequest extends ApprovalRequest {
+export interface QueuedRequest extends Omit<ApprovalRequest, "ask"> {
   /**
    * The actor may approve it now: pending, not due, the actor an approver the
    * route names, and the promotion gate would allow their review (for a
    * procedure, whose admission needs its replay, the approver rules only).
+   * On a question (card TW16): the actor is its owner, acting as user, and
+   * the route names `owner`; it is answered (Plane.answerAsk) or declined.
    */
   may_decide: boolean;
+  /**
+   * A question asked of the actor (card TW16), shown to its owner alone: who
+   * asked, the question's words (null once an offboarding erased them), and
+   * the rule that held it when the injection screen or a content guard did.
+   */
+  ask?: { asker: string; question: string | null; held: string | null };
+}
+
+/** Why the route lets no one but its owner decide a question into `target`, or null. */
+function askRouteProblem(
+  policy: Policy,
+  target: string,
+): { policy_id: string; reason: string } | null {
+  const route = routeFor(policy, target);
+  if (route?.approvers.includes("owner")) return null;
+  return {
+    policy_id: APPROVAL_ROUTE_ID,
+    reason: `the policy routes no requests of ${target} to its owner, so no one may answer or decline a question there`,
+  };
+}
+
+/** A question as Plane.approvals shows it to its owner (card TW16). */
+function shownAsk(
+  deps: PlaneDeps,
+  actor: Actor,
+  r: ApprovalRequest & { ask: { asker: string } },
+  opening: MemoryEvent | undefined,
+): QueuedRequest {
+  const stored = itemById(deps.db, r.item_id);
+  const live = r.state === "pending" && !r.due && stored?.version === r.version;
+  const question =
+    stored === undefined
+      ? null
+      : typeof stored.content === "string"
+        ? stored.content
+        : JSON.stringify(stored.content);
+  return {
+    ...r,
+    ask: { asker: r.ask.asker, question, held: opening ? heldByIn(opening.reason) : null },
+    may_decide: live && actor.source === "user" && askRouteProblem(deps.policy, r.target) === null,
+  };
 }
 
 /**
@@ -346,8 +426,16 @@ export async function approvals(
 ): Promise<QueuedRequest[]> {
   checkCall(actor, at, "approvals");
   const out: QueuedRequest[] = [];
-  for (const r of approvalQueue(deps.policy, allEvents(deps.db), at)) {
+  const events = allEvents(deps.db);
+  for (const r of approvalQueue(deps.policy, events, at)) {
     if (!readableScope(deps.policy, actor, r.scope)) continue;
+    // A question is its owner's alone (card TW16): no other member is shown it.
+    if (r.ask !== undefined) {
+      if (actor.id !== r.scope) continue;
+      const opening = events.find((e) => e.id === r.opened_by);
+      out.push(shownAsk(deps, actor, r as ApprovalRequest & { ask: { asker: string } }, opening));
+      continue;
+    }
     // A withheld candidate is not listed to anyone but its owner (card TW11).
     const stored = itemById(deps.db, r.item_id);
     const now = unlessHeld(deps.db, actor, stored, at);
@@ -366,7 +454,9 @@ export async function approvals(
           review: true,
           reviewedVersion: r.version,
         }).decision === "allow");
-    out.push({ ...r, may_decide: allowed });
+    // A request that is no question carries no `ask` key: its fields are what they were.
+    const { ask: _none, ...request } = r;
+    out.push({ ...request, may_decide: allowed });
   }
   return out;
 }
@@ -479,7 +569,7 @@ export function refuse(
   itemId: string,
   reason: string,
   at: string,
-  options: { reviewedVersion?: number; target?: string } = {},
+  options: { reviewedVersion?: number; target?: string; delegated?: boolean } = {},
 ): Promise<GateResult> {
   checkCall(actor, at, "refuse");
   if (options.target !== undefined && !Scope.safeParse(options.target).success)
@@ -522,7 +612,14 @@ export function refuse(
           }),
         );
       const held = unlessHeld(db, actor, itemById(db, itemId), at);
-      if (!held || !canReach(policy, actor, held, at))
+      // A question is declined by its owner alone (card TW16): to anyone else
+      // it is refused as an id the actor cannot access is, word for word.
+      const opening = askOpening(db, held);
+      if (
+        !held ||
+        !canReach(policy, actor, held, at) ||
+        (opening !== undefined && !(held.owner === actor.id && held.scope === actor.id))
+      )
         return one(
           appendEvent(db, {
             ...base,
@@ -556,6 +653,11 @@ export function refuse(
             policy_id,
           }),
         );
+      // Card TW16: declining a question is the person's own act, as user and never delegated.
+      if (opening !== undefined && actor.source !== "user")
+        return denied(ASK_SOURCE_ID, askSourceReason(actor.id, actor.source));
+      if (opening !== undefined && options.delegated === true)
+        return denied(ASK_DELEGATED_ID, askDelegatedReason(actor.id));
       // The pin first (finding F8): a rewrite since the review is stale, whatever is pending now.
       if (pinned !== undefined && pinned !== held.version)
         return denied(
@@ -580,8 +682,26 @@ export function refuse(
       if (r.due) return denied(APPROVAL_EXPIRED_ID, expiryReason(r, at), r.target);
       // A restore's request is decided on the procedure as the candidate it was.
       const item = r.restore ? ({ ...held, status: "candidate" } as MemoryItem) : held;
-      const problem = deciderProblem(deps, actor, item, r.target);
+      // A question's owner decides it alone where the route names `owner` (card TW16).
+      const problem =
+        opening !== undefined
+          ? askRouteProblem(policy, r.target)
+          : deciderProblem(deps, actor, item, r.target);
       if (problem) return denied(problem.policy_id, problem.reason, r.target);
+      if (opening !== undefined)
+        return one(
+          appendEvent(db, {
+            ...base,
+            id: newId(),
+            op: "retire",
+            item_id: item.id,
+            scope_from: item.scope,
+            scope_to: r.target,
+            decision: "allow",
+            reason: declinedReason(actor.id, item.id, opening.actor, reason.trim()),
+            policy_id: APPROVAL_REFUSED_ID,
+          }),
+        );
       const why = `${actor.id} refused the request for item ${item.id} at version ${item.version} into ${r.target}: ${reason.trim()}`;
       if (held.status === "candidate" && r.target === held.scope)
         return one(
