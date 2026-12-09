@@ -18,7 +18,9 @@
 // themselves, and Your questions opens `engram twin asks`, what you asked
 // and how each was answered; its Answer an ask button (card TW17) opens
 // `engram twin answer`, your twin's prose answer to a colleague's ask, under
-// the citation check, labelled and recorded. Card TW10's full profile screen (./twin.ts,
+// the citation check, labelled and recorded; its Voice button (card TW19)
+// opens `engram twin voice`, the person's voice profile, its lock and
+// drafting in their voice. Card TW10's full profile screen (./twin.ts,
 // TwinScreen), with its acts, extends it: the router opens that one for
 // `twin profile`. Every word about the profile is the
 // plane's, grouped by @engram/view's profileView. Card TW40's review (F6): an
@@ -64,6 +66,8 @@ export class ProfileScreen extends RichScreen {
       { kind: "button", id: "button:asks", label: "Your questions" },
       // Card TW17: your twin's prose answer to a colleague's ask.
       { kind: "button", id: "button:answer", label: "Answer an ask" },
+      // Card TW19: your voice profile, for drafts in your voice.
+      { kind: "button", id: "button:voice", label: "Voice" },
       ...this.advancedStops(),
       ...(this.result === undefined ? [] : [{ kind: "list", id: "result" } as Stop]),
     ];
@@ -127,6 +131,11 @@ export class ProfileScreen extends RichScreen {
           const person = this.form.get("person");
           if (spec !== undefined)
             ctx.openCommand(spec, {}, typeof person === "string" && person !== "" ? [person] : []);
+          return true;
+        }
+        if (stop?.id === "button:voice") {
+          const spec = command("twin voice");
+          if (spec !== undefined) ctx.openCommand(spec, {});
           return true;
         }
         if (stop?.id === "button:told") {
@@ -229,6 +238,11 @@ export class ProfileScreen extends RichScreen {
       // Card TW17: your twin's prose answer to a colleague's ask.
       cut(
         ` ${this.button(ctx, "button:answer", "Answer an ask")}  your twin answers a colleague's ask in prose, checked, labelled and recorded`,
+        width,
+      ),
+      // Card TW19: the voice profile, its lock, and drafting in your voice.
+      cut(
+        ` ${this.button(ctx, "button:voice", "Voice")}  how you write: drafts in your voice, labelled, and its lock`,
         width,
       ),
       ...this.guessLine(width),

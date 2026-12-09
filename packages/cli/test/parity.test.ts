@@ -756,6 +756,15 @@ const PROBES: Record<string, (a: Actor) => string[][]> = {
   // Card TW11: the actor's own list; a withhold of every canary id and of a
   // facet; a release under every id, which names no row the actor set; the
   // actor's own pause, for an hour, and resume.
+  // Card TW19: the actor's own voice, shown, locked, unlocked, marked seen and
+  // drafted from; none names another's scope (write and label read files).
+  "twin voice": () => [
+    ["twin", "voice"],
+    ["twin", "voice", "lock"],
+    ["twin", "voice", "unlock"],
+    ["twin", "voice", "seen"],
+    ["twin", "voice", "prompt", "--intent", "say the canary is fine"],
+  ],
   "withhold list": () => [["withhold", "list"]],
   "withhold set": () => [
     ...ids.map((id) => ["withhold", "set", "--item", id]),

@@ -7,12 +7,14 @@
 // theirs through the workspace's plane. With ENGRAM_TWIN_ANSWER=on (card
 // TW17), the extension also registers the twin responder's tools, which the
 // prompt template /twin-answer (prompts/twin-answer.md) addresses.
+// The person's own voice acts are card TW19's (./voice.ts).
 import { homedir, userInfo } from "node:os";
 import { CONFIG_DIR_NAME, type ExtensionAPI, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { createEngramExtension, ENGRAM_EVENT, uuidv7 } from "@engram/pi-extension";
 import { MEMORY_DB, openWorkspace } from "@engram/server";
 import { packageConfig, protectedPaths } from "./config.ts";
 import { registerInterview } from "./interview.ts";
+import { registerVoice } from "./voice.ts";
 
 export default async function engram(pi: ExtensionAPI): Promise<void> {
   const cwd = process.cwd();
@@ -51,6 +53,8 @@ export default async function engram(pi: ExtensionAPI): Promise<void> {
     protect,
     protectBelow: [cwd, homedir()],
     ...(config.twinAnswer ? { twinAnswer: true } : {}),
+    // Card TW19: the voice tools, only under ENGRAM_VOICE=on.
+    ...(config.voice === true ? { voice: true } : {}),
   })(pi);
   // Card TW9: the person's own interview, a command the model cannot call.
   registerInterview(pi, {
@@ -59,6 +63,13 @@ export default async function engram(pi: ExtensionAPI): Promise<void> {
     mirror: (event) => pi.appendEntry(ENGRAM_EVENT, event),
     now: () => new Date().toISOString(),
     newId: uuidv7,
+  });
+  // Card TW19: the person's own voice acts, a command the model cannot call.
+  registerVoice(pi, {
+    plane: workspace.plane,
+    actor: config.actor,
+    mirror: (event) => pi.appendEntry(ENGRAM_EVENT, event),
+    now: () => new Date().toISOString(),
   });
   // Registered after the Engram extension's own handlers, so the log closes last.
   pi.on("session_shutdown", () => workspace.close());

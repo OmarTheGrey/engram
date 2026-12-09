@@ -920,6 +920,63 @@ describe("the routes, through the generated client, on the fake store", () => {
     expect(workspace.plane.events().length).toBe(count);
   });
 
+  it("the voice routes: write, read, lock, seen, prompt and label, each parsed by its schema (card TW19)", async () => {
+    const { client } = testWorkspace();
+    const user = { ...dana, source: "user" as const };
+    const samples = [1, 2, 3, 4, 5].map((n) => ({
+      id: `s${n}`,
+      text: `Hi Sam,\n\nShort note number ${n}: the numbers come on Thursday.\n\nThanks,\nDana`,
+    }));
+    const voice = {
+      habits: ["Keeps emails short, two or three sentences at most."],
+      exemplars: [{ text: "the numbers come on Thursday.", sample: "s1" }],
+    };
+    const written = await client.POST("/api/v1/twin/voice/write", {
+      body: { actor: user, voice, samples },
+    });
+    hit.add("twinVoiceWrite");
+    expect(C.TwinVoiceWriteResponse.parse(written.data)).toMatchObject({
+      outcome: "appended",
+      learner: false,
+    });
+    const read = await client.POST("/api/v1/twin/voice", { body: { actor: user } });
+    hit.add("twinVoice");
+    expect(C.TwinVoiceResponse.parse(read.data).voice?.standing).toBe("confirmed");
+    const lock = await client.POST("/api/v1/twin/voice/lock", {
+      body: { actor: user, locked: true },
+    });
+    hit.add("twinVoiceLock");
+    expect(C.TwinVoiceLockResponse.parse(lock.data)).toMatchObject({
+      decision: "allow",
+      lock: { locked: true, by: "person", notice: false },
+    });
+    const seen = await client.POST("/api/v1/twin/voice/seen", { body: { actor: user } });
+    hit.add("twinVoiceSeen");
+    expect(C.TwinVoiceLockResponse.parse(seen.data)).toMatchObject({
+      outcome: "unchanged",
+      event: null,
+    });
+    const prompt = await client.POST("/api/v1/twin/voice/prompt", {
+      body: { actor: user, intent: "say the numbers come on Thursday" },
+    });
+    hit.add("twinVoicePrompt");
+    expect(C.TwinVoicePromptResponse.parse(prompt.data).answered).toBe(true);
+    const label = await client.POST("/api/v1/twin/voice/label", {
+      body: {
+        actor: user,
+        draft: "The numbers come on Thursday.",
+        audience: "person:sam",
+        model: "scripted/voice",
+      },
+    });
+    hit.add("twinVoiceLabel");
+    expect(C.TwinVoiceLabelResponse.parse(label.data).answer?.stamp.path).toBe("draft");
+    const empty = await client.POST("/api/v1/twin/voice/label", {
+      body: { actor: user, draft: "   ", audience: "person:sam", model: "scripted/voice" },
+    });
+    expect(empty.response.status).toBe(400);
+  });
+
   it("retain: a member sweeps its scope; a non-member gets a deny event", async () => {
     const { client } = testWorkspace();
     const own = await client.POST("/api/v1/retain", {

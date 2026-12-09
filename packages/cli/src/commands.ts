@@ -15,7 +15,7 @@
 // command parses are its registry entry's (./registry.ts).
 import { createHash } from "node:crypto";
 import { readFileSync, statSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { basename, dirname, extname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
   type AbsenceExplanation,
@@ -2867,6 +2867,8 @@ export async function twinCommand(args: string[], io: Io): Promise<number> {
   if (sub === "asks") return runPlane(TWIN_ASKS, rest, io);
   // Card TW8: the person confirms a guess.
   if (sub === "confirm") return runPlane(TWIN_CONFIRM, rest, io);
+  // Card TW19: the person's voice profile.
+  if (sub === "voice") return runPlane(TWIN_VOICE, rest, io);
   // Card TW13: a question to a person's twin, read as the actor.
   if (sub === "ask") return runPlane(TWIN_ASK, rest, io);
   // Card TW14: the actor's own record of what was told to whom.
@@ -2880,7 +2882,7 @@ export async function twinCommand(args: string[], io: Io): Promise<number> {
   // Card TW9: the interview, typed by the person.
   if (sub === "interview") return (await import("./twin.ts")).twinInterviewCommand(rest, io);
   throw new UsageError(
-    `engram twin takes profile, confirm, ask, answer, ask-person, asks, disclosures or interview, not ${JSON.stringify(sub ?? "")}`,
+    `engram twin takes profile, confirm, voice, ask, answer, ask-person, asks, disclosures or interview, not ${JSON.stringify(sub ?? "")}`,
   );
 }
 
@@ -2973,6 +2975,255 @@ export const TWIN_CONFIRM = plane({
     };
   },
 });
+
+// ---------------------------------------------------------------------------
+// Card TW19 (ADR XXXX): `engram twin voice`, the person's own voice profile.
+
+const VOICE_ACTS = ["show", "write", "lock", "unlock", "seen", "prompt", "label"] as const;
+type VoiceAct = (typeof VOICE_ACTS)[number];
+const VOICE_USAGE =
+  "engram twin voice [show] | write --file <profile.json> [--sample <file>]... | lock | unlock | seen | prompt --intent <text> [--thread <file>] [--audience <a>] | label --draft <file> --to <id> --model <m> [--hide-label]";
+/** Each act's own flags; any other act refuses them. */
+const VOICE_FLAGS: Record<VoiceAct, readonly string[]> = {
+  show: [],
+  write: ["file", "sample"],
+  lock: [],
+  unlock: [],
+  seen: [],
+  prompt: ["intent", "thread", "audience"],
+  label: ["draft", "to", "model", "hide-label"],
+};
+
+const voiceFile = (io: Io, flag: string, path: string): string => {
+  try {
+    return readFileSync(resolve(io.cwd, path), "utf8");
+  } catch {
+    throw new UsageError(`--${flag} ${path} is not a readable file`);
+  }
+};
+
+interface VoiceLine {
+  item_id: string;
+  standing: string;
+  status: string;
+  kind: string;
+  lines: string[];
+  problems: { field: string; rule: string; why: string }[];
+}
+interface VoiceShown {
+  answered: boolean;
+  person: string;
+  voice: VoiceLine | null;
+  all: VoiceLine[];
+  lock: { locked: boolean; by: string | null; at: string | null; notice: boolean };
+  policy: string;
+}
+interface VoiceLockShown {
+  decision: string;
+  outcome: string;
+  lock: VoiceShown["lock"];
+  event: MemoryEvent | null;
+  policy: string;
+}
+
+const lockWords = (l: VoiceShown["lock"]) =>
+  `${l.locked ? "locked" : "not locked"}${l.by === null ? "" : `, last changed by ${l.by === "agent" ? "your agent" : "you"} at ${l.at}`}${l.notice ? "; a notice you have not marked seen (engram twin voice seen)" : ""}`;
+
+/**
+ * `engram twin voice [act]` (card TW19, ADR XXXX): the person's voice
+ * profile through the generated client, as a user-sourced actor (in process
+ * the CLI is the machine's user, ADR 0049's limit; over --server the
+ * credential decides). show is POST /twin/voice; write is
+ * /twin/voice/write, the person's own voice, which replaces the one they
+ * have; lock, unlock and seen are /twin/voice/lock and /twin/voice/seen;
+ * prompt is /twin/voice/prompt, no model called; label is
+ * /twin/voice/label. Confirming a learned voice is `engram twin confirm`.
+ */
+export const TWIN_VOICE: PlaneCommand<
+  (typeof OPTIONS)["twin voice"],
+  Prepared & { act: VoiceAct; body: Record<string, unknown> },
+  { act: VoiceAct; body: Record<string, unknown> },
+  { act: VoiceAct; data: Record<string, unknown> }
+> = {
+  options: OPTIONS["twin voice"],
+  allowPositionals: true,
+  prepare(values, positionals, io) {
+    const [given, ...rest] = positionals;
+    const act = (given ?? "show") as VoiceAct;
+    if (!VOICE_ACTS.includes(act) || rest.length > 0) throw new UsageError(VOICE_USAGE);
+    const named = Object.keys(VOICE_FLAGS).flatMap((a) => VOICE_FLAGS[a as VoiceAct]);
+    for (const flag of named)
+      if (
+        (values as Record<string, unknown>)[flag] !== undefined &&
+        !VOICE_FLAGS[act].includes(flag)
+      )
+        throw new UsageError(`--${flag} is not engram twin voice ${act}'s: ${VOICE_USAGE}`);
+    const body: Record<string, unknown> = {};
+    if (act === "write") {
+      if (values.file === undefined) throw new UsageError("write takes --file <profile.json>");
+      try {
+        body.voice = JSON.parse(voiceFile(io, "file", values.file));
+      } catch (e) {
+        if (e instanceof UsageError) throw e;
+        throw new UsageError(`--file ${values.file} is not JSON`);
+      }
+      const samples = (values.sample ?? []).map((f) => ({
+        id: basename(f, extname(f)),
+        text: voiceFile(io, "sample", f),
+      }));
+      if (samples.length > 0) body.samples = samples;
+    }
+    if (act === "lock" || act === "unlock") body.locked = act === "lock";
+    if (act === "prompt") {
+      if (values.intent === undefined) throw new UsageError("prompt takes --intent <text>");
+      body.intent = values.intent;
+      if (values.thread !== undefined) body.thread = voiceFile(io, "thread", values.thread);
+      if (values.audience !== undefined) body.audience = values.audience;
+    }
+    if (act === "label") {
+      if (values.draft === undefined || values.to === undefined || values.model === undefined)
+        throw new UsageError("label takes --draft <file>, --to <id> and --model <provider/model>");
+      body.draft = voiceFile(io, "draft", values.draft);
+      body.audience = values.to;
+      body.model = values.model;
+      if (values["hide-label"] === true) body.hide_label = true;
+    }
+    const clock = callClock(values, io);
+    const actor = buildActor(values, values.owner, "user");
+    return {
+      io: clock.io,
+      flags: values,
+      session: { requireStore: false },
+      actor: () => actor,
+      json: values.json === true,
+      act,
+      body,
+    };
+  },
+  request: (p, actor) => ({ act: p.act, body: { actor: must(actor), ...p.body } }),
+  call: async (conn, { act, body }) => {
+    const path =
+      act === "show"
+        ? "/api/v1/twin/voice"
+        : act === "write"
+          ? "/api/v1/twin/voice/write"
+          : act === "lock" || act === "unlock"
+            ? "/api/v1/twin/voice/lock"
+            : act === "seen"
+              ? "/api/v1/twin/voice/seen"
+              : act === "prompt"
+                ? "/api/v1/twin/voice/prompt"
+                : "/api/v1/twin/voice/label";
+    const post = conn.client.POST as unknown as (
+      path: string,
+      init: { body: unknown },
+    ) => Promise<Parameters<typeof result>[0]>;
+    return { act, data: result(await post(path, { body })) as Record<string, unknown> };
+  },
+  print: (p, _actor, { act, data }, conn) => {
+    if (p.json) {
+      const refused =
+        (data.event as MemoryEvent | null | undefined)?.decision === "deny" ||
+        data.answered === false;
+      return { code: refused ? 1 : 0, out: json(data) };
+    }
+    if (act === "show") {
+      const v = data as unknown as VoiceShown;
+      if (!v.answered)
+        return {
+          code: 1,
+          out: text([`${v.person} reads only its own voice, from its own person context`]),
+        };
+      const lines = [
+        v.voice === null
+          ? `voice of ${v.person}: none that passes its check`
+          : `voice of ${v.person}: ${v.voice.item_id}, ${v.voice.standing === "confirmed" ? "your own" : "a guess your agent learned; engram twin confirm makes it yours"}`,
+        `lock: ${lockWords(v.lock)}`,
+      ];
+      for (const e of v.all) {
+        lines.push(
+          `${e.item_id} ${e.standing} ${e.status} (${e.kind})${e.problems.length === 0 ? "" : `: fails its check, never used: ${e.problems.map((x) => `${x.field} ${x.rule}`).join("; ")}`}`,
+        );
+        for (const l of e.lines) lines.push(`  ${l.replaceAll("\n", " / ")}`);
+      }
+      return { code: 0, out: text([...lines, `policy ${v.policy}`, logHint(conn)]) };
+    }
+    if (act === "write") {
+      const w = data as {
+        message: string;
+        problems: { why: string }[];
+        left_out: { id: string; reason: string }[];
+        masked: number;
+        item: MemoryItem | null;
+        event: MemoryEvent | null;
+      };
+      return {
+        code: w.event?.decision === "deny" ? 1 : 0,
+        out: text([
+          w.message,
+          ...w.problems.map((x) => `problem: ${x.why}`),
+          ...w.left_out.map((l) => `sample ${l.id} left out: ${l.reason.replaceAll("_", " ")}`),
+          ...(w.masked === 0 ? [] : [`exemplars masked: ${w.masked}`]),
+          ...(w.event === null ? [] : decisionLines(w.event, w.item)),
+          logHint(conn),
+        ]),
+      };
+    }
+    if (act === "lock" || act === "unlock" || act === "seen") {
+      const l = data as unknown as VoiceLockShown;
+      return {
+        code: l.decision === "deny" ? 1 : 0,
+        out: text([
+          l.event === null
+            ? "unchanged: nothing was written"
+            : `${l.event.decision} (${l.event.policy_id}): ${l.event.reason}`,
+          `lock: ${lockWords(l.lock)}`,
+          logHint(conn),
+        ]),
+      };
+    }
+    if (act === "prompt") {
+      const q = data as {
+        answered: boolean;
+        reason: string;
+        system: string | null;
+        user: string | null;
+      };
+      return {
+        code: q.answered ? 0 : 1,
+        out: text(q.answered ? [q.reason, "", q.system ?? "", "", q.user ?? ""] : [q.reason]),
+      };
+    }
+    const l = data as {
+      answered: boolean;
+      reason: string;
+      answer: {
+        text: string;
+        stamp: {
+          model: string | null;
+          audience: string;
+          labelled: boolean;
+          style: {
+            measured: boolean;
+            match: number | null;
+            bound: number | null;
+            below_bound: boolean;
+          };
+        };
+      } | null;
+    };
+    if (!l.answered || l.answer === null) return { code: 1, out: text([l.reason]) };
+    const st = l.answer.stamp;
+    return {
+      code: 0,
+      out: text([
+        l.answer.text,
+        "",
+        `stamp: generated by ${st.model}, to ${st.audience}, ${st.labelled ? "labelled" : "label hidden by you, to yourself alone"}; ${st.style.measured ? `style match ${st.style.match} against your samples (bound ${st.style.bound})${st.style.below_bound ? ": below the bound, marked" : ""}` : "style unmeasured"}`,
+      ]),
+    };
+  },
+};
 
 export function readCommand(args: string[], io: Io): Promise<number> {
   return runPlane(READ, args, io);
