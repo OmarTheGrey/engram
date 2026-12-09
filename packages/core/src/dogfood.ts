@@ -369,6 +369,10 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/retention/protected",
   "engram/retention/sweep",
   "engram/timeline/moved-out",
+  // Card TW17: an answer to an ask that is not the caller's twin's, and the
+  // hold card TW18 builds at the responder's seam.
+  "engram/twin/answer/held",
+  "engram/twin/answer/unknown",
   // Card TW7: an owner acceptance refused, a keyed write refused, and one
   // whose slot changed on another handle (or an end no longer planned).
   "engram/twin/slot/accept-update",
