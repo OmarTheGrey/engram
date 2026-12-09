@@ -10,6 +10,8 @@ evidence:
   - research/results/h3-erasure-residue.json
   - research/results/h3-erasure-residue-shred.json
   - research/results/MANIFEST.md
+  - research/configs/h3-erasure-residue.json
+  - research/configs/h3-erasure-residue-shred.json
   - "uv run python research/scripts/h3_erasure_residue.py --config research/configs/h3-erasure-residue.json --out research/results/h3-erasure-residue.json"
   - "uv run python research/scripts/h3_erasure_residue.py --config research/configs/h3-erasure-residue-shred.json --out research/results/h3-erasure-residue-shred.json"
 supersedes: none
