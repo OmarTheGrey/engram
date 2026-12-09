@@ -18,6 +18,7 @@ import {
   type MemoryItem,
   migrate,
   openSqlite,
+  type Policy,
 } from "@engram/core";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.ts";
@@ -89,14 +90,16 @@ const REACH: Record<string, () => MemoryItem[]> = {
  * `seed` false an empty one, and with a list of items one holding only them,
  * written by dana at T0.
  */
-async function served(seed: boolean | readonly MemoryItem[] = true) {
+async function served(
+  seed: boolean | readonly MemoryItem[] = true,
+  policy: Policy = loadPreset("medium"),
+) {
   const db = openSqlite(":memory:");
   migrate(db);
   // The hash chain every workspace keeps (openWorkspace), so the audit
   // statement's route answers as on a served log (card E8.20).
   keepLogChain(db);
   const adapter = createFakeAdapter();
-  const policy = loadPreset("medium");
   let n = 0;
   const newId = () => eventId(++n);
   if (Array.isArray(seed)) {
@@ -263,6 +266,11 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
     })),
   refuse: ({ actor }) =>
     byId((id) => ({ body: { actor, item_id: id, reason: "a probe's refusal" }, asks: [id] })),
+  // Card TW16: an answer of every id, by a note and by a grant of the id itself.
+  answerAsk: ({ actor }) =>
+    byId((id) => ({ body: { actor, ask_id: id, note: "a probe's answer" }, asks: [id] })).concat(
+      byId((id) => ({ body: { actor, ask_id: id, item_id: id }, asks: [id] })),
+    ),
   // Card E9.6: the procedure queue, a replay's check and an admission on every id.
   procedures: ({ actor }) => [{ body: { actor } }],
   checkProcedure: ({ actor }) =>
@@ -432,6 +440,19 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
         body: { actor, person, question },
       })),
     ),
+  // Card TW14: the actor's own record of what was told to whom, whole and
+  // for each canary id and the never-held id (a denied id answers as it).
+  twinDisclosures: ({ actor }) => [
+    { body: { actor } },
+    ...byId((id) => ({ body: { actor, item_id: id }, asks: [id] })),
+  ],
+  // Card TW16: a question sent to every person scope and one no one holds,
+  // in a sentence naming the canary, and the actor's own list.
+  twinAskPerson: ({ actor }) =>
+    ["person:dana", "person:fred", "person:nobody"].map((person) => ({
+      body: { actor, person, question: "What did they write about the canary?" },
+    })),
+  twinAsks: ({ actor }) => [{ body: { actor } }],
   // Card TW9: the interview as the actor, and an answer to a one-answer and
   // a list question, written into the actor's own person scope; an actor
   // that is no person is refused (400).
@@ -873,6 +894,8 @@ Canary procedure ${canary.nonce}. Use when probing.
           },
         }),
       ],
+      // Card TW14: one item's record of what was told to whom.
+      ["twinDisclosures", (actor, id) => ({ body: { actor, item_id: id } })],
       // Card TW8: a confirmation, and its check, of a hidden id.
       ["twinConfirm", (actor, id) => ({ body: { actor, item_id: id } })],
       ["twinConfirmCheck", (actor, id) => ({ body: { actor, item_id: id } })],
@@ -1023,8 +1046,106 @@ Canary procedure ${canary.nonce}. Use when probing.
     expect(differs).toEqual(EXPECTED_ORACLES());
   });
 
+  it("the owner's record (card TW14): dana is shown each probe's read through her grant, and no probe is shown anything of hers", async () => {
+    const { call } = await served();
+    // Every probe actor reads the canary workspace, and asks dana's twin.
+    for (const probe of [...PROBE_ACTORS, CONTROL]) {
+      await call(ROUTE("read"), { body: { actor: probe.actor, text: "canary" } });
+      await call(ROUTE("twinAsk"), {
+        body: { actor: probe.actor, person: DANA.id, question: "canary" },
+      });
+    }
+    const record = async (actor: Ctx["actor"]) =>
+      (await call(ROUTE("twinDisclosures"), { body: { actor } })).text;
+    // Dana's record names sam's read of the one canary granted to sam, and
+    // no other canary: a membership read of team:x (lee's) is not shown, and
+    // an expired grant admitted nothing (eve's).
+    const dana = JSON.parse(await record(DANA)) as {
+      entries: { kind: string; reader: string; items: { item_id: string }[] }[];
+    };
+    const told = (kind: string) =>
+      [
+        ...new Set(
+          dana.entries.filter((e) => e.kind === kind).flatMap((e) => e.items.map((i) => i.item_id)),
+        ),
+      ].sort();
+    expect(told("read")).toEqual([byLabel("granted-sam").id]);
+    expect(dana.entries.filter((e) => e.kind === "read").map((e) => e.reader)).toEqual([SAM.id]);
+    // An ask is addressed to her, so it shows what it returned by membership
+    // too: lee's ask was given her team:x canary, sam's the one granted to sam.
+    expect(told("ask")).toEqual([byLabel("dana-team").id, byLabel("granted-sam").id].sort());
+    // Every ask of her twin is hers, refused or not; none carries the question.
+    expect(dana.entries.filter((e) => e.kind === "ask").map((e) => e.reader)).toEqual(
+      [...PROBE_ACTORS, CONTROL].map((p) => p.actor.id),
+    );
+    // No probe actor's own record shows a canary it may not see.
+    for (const probe of [...PROBE_ACTORS, CONTROL]) {
+      const text = await record(probe.actor);
+      const leaked = leaksIn(text, probe);
+      records.push({
+        surface: "http",
+        probe: "twinDisclosures (owner)",
+        actor: probe.name,
+        leaked,
+      });
+      expect(leaked, probe.name).toEqual([]);
+    }
+  });
+
   it("writes its probe records when ENGRAM_LEAKAGE_OUT names a folder", () => {
     recordProbes({ suite: "server", probes: records, oracles, parity: [], controls });
     expect(records.length).toBeGreaterThan(0);
+  });
+});
+
+// Card TW16 under a policy that routes person scopes to their owner (the
+// canary workspace's medium preset has no approval block, so there every ask
+// is refused alike): each probe actor asks dana, in words naming the canary;
+// no answer carries a canary; an ask of dana and one of a person no one holds
+// answer alike; dana's queue holds each question, and no probe's queue holds
+// another's; and an answer or a decline of a question by anyone but dana
+// answers as one of an id the log never held.
+describe("card TW16: a question asked of a person, under a person route", () => {
+  const ROUTED: Policy = {
+    ...loadPreset("medium"),
+    approval: { routes: [{ scope: "person", approvers: ["owner"], expires_after: 86_400 }] },
+  };
+  const question = "What did dana write about the canary?";
+
+  it("leaks no canary, answers alike for a person no one holds, and shows the question to its owner alone", async () => {
+    for (const probe of [...PROBE_ACTORS, CONTROL]) {
+      const ws = await served(true, ROUTED);
+      const ask = (person: string) => ({ body: { actor: probe.actor, person, question } });
+      const asked = await ws.call(ROUTE("twinAskPerson"), ask(DANA.id));
+      expect(asked.status, asked.text).toBe(200);
+      expect(leaksIn(asked.scanned, probe), probe.name).toEqual([]);
+      const askId = (JSON.parse(asked.text) as { ask_id: string }).ask_id;
+      expect(askId).toMatch(/^[0-9a-f-]{36}$/);
+      const nobodyWs = await served(true, ROUTED);
+      const nobody = await nobodyWs.call(ROUTE("twinAskPerson"), ask("person:nobody"));
+      expect(normalised(asked.text.replaceAll(DANA.id, "<p>"), [])).toBe(
+        normalised(nobody.text.replaceAll("person:nobody", "<p>"), []),
+      );
+      // The asker's own list names its question and nothing of dana's.
+      const mine = await ws.call(ROUTE("twinAsks"), { body: { actor: probe.actor } });
+      expect(leaksIn(mine.scanned, probe), probe.name).toEqual([]);
+      // Dana's queue shows the question; the probe's own queue never does.
+      const danas = await ws.call(ROUTE("approvals"), { body: { actor: DANA } });
+      expect(danas.text).toContain(question);
+      const theirs = await ws.call(ROUTE("approvals"), { body: { actor: probe.actor } });
+      expect(theirs.text).not.toContain(question);
+      // An answer or a decline by the probe: as of an id the log never held.
+      for (const [route, make] of [
+        ["answerAsk", (id: string) => ({ actor: probe.actor, ask_id: id, note: "x" })],
+        ["refuse", (id: string) => ({ actor: probe.actor, item_id: id, reason: "x" })],
+      ] as const) {
+        const a = await ws.call(ROUTE(route), { body: make(askId) });
+        const b = await ws.call(ROUTE(route), { body: make(MISSING_ID) });
+        expect(leaksIn(a.scanned, probe, [askId]), `${route} ${probe.name}`).toEqual([]);
+        expect(`${a.status} ${normalised(a.text, [askId])}`, `${route} ${probe.name}`).toBe(
+          `${b.status} ${normalised(b.text, [MISSING_ID])}`,
+        );
+      }
+    }
   });
 });

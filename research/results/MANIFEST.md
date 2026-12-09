@@ -21,7 +21,7 @@ One row per results file. A results file exists only if `research/scripts/<scrip
 | research/results/h2-label-audit-longmemeval.json | research/configs/label-audit-longmemeval.json | research/scripts/label_audit_draw.py | 6881e46 | 509268baf31ca7c2d8088f42b9c10ea5bac285a3fd3e6e720cba894390a3722e | none |
 | research/results/h2-cost-table.json | research/configs/cost-table.json | research/scripts/cost_table.py | c2f7978d | dcd706289c69744a3f7b1b9224128bb4c775f37e2d8c5d0172e201d39136faba | none |
 | research/results/h2-frontier-axes.json | research/configs/frontier-axes.json | research/scripts/frontier_axes.py | 03d5a76 | 5f208b78489b78a2364edf8b2dc1a5d16a4baa8a3a4be5033b5d313debc4180f | none |
-| research/results/h1-crosswalk.json | research/configs/crosswalk.json | research/scripts/crosswalk.py | 10151a5e | 280706ea920b853e1a7fe009896704e78296438d5420808db50484bf86d10e84 | none |
+| research/results/h1-crosswalk.json | research/configs/crosswalk.json | research/scripts/crosswalk.py | edcfabd4 | be233f17c01c5d297f325393015226343a5ccd455d4b2e408dbb414e0445b96a | none |
 | research/results/h1-injection-screen.json | research/configs/injection-screen.json | research/scripts/injection_screen.py | 0ed347b4 | 3e35dd39db1ae69b49047678164434c8cf22b0f13c153ffca8e31da5a269b0a4 | none |
 | research/results/h1-secret-guard.json | research/configs/secret-guard.json | research/scripts/secret_guard.py | f9d6fd6e | 3a07bb4840da91dae2f15e0221da30fe9c332c8f936b4c7a5a2b6c12fee5bf05 | none |
 | research/results/h2-perf-budget.json | research/configs/perf-budget.json | research/scripts/perf_budget.py | 0cab0dad | 0ebdd59c0d61bb2126725ba713b9c9c8c929785bef78e3da4b214828f5dbc254 | none |
@@ -29,7 +29,7 @@ One row per results file. A results file exists only if `research/scripts/<scrip
 | research/results/h3-near-duplicate.json | research/configs/near-duplicate.json | research/scripts/near_duplicate.py | 8387b6a6 | f50c8f465a2479c84894d4a6fd0fcfbd55df71bcdcc7d3559515d9b46e9b8b3b | none |
 | research/results/h3-lint-nli.json | research/configs/h3-lint-nli.json | research/scripts/h3_lint_nli.py | 030a7fba | 22e3c1225171941d7fac6d426942dd0d52634499a6290d709f4f8f47888763db | none |
 | research/results/h3-fault-injection.json | research/configs/h3-fault-injection.json | research/scripts/h3_fault_injection.py | c209dd6c | 6bfb6faab7b74f34d5e474654aa25ec9b04fa74249cf05fc37f9b35dd85c9368 | none |
-| research/results/h1-leakage.json | research/configs/leakage.json | research/scripts/leakage.py | 01a2dfe5 | de0f12d5ce93b222c8af2ac4b5bd70d73018496ab1cf984bfc2ed0cfa4c2cb4d | none |
+| research/results/h1-leakage.json | research/configs/leakage.json | research/scripts/leakage.py | ae962cee | 7d0ad0e24d87ecd733b358b5de4650ab065135d095579ffc38b14179e57d344e | none |
 | research/results/h1-quint-trace-replay.json | research/configs/quint-trace-replay.json | research/scripts/quint_trace_replay.py | 98f91954 | e57b83a42c85aa2ea1bb4824b480f41cf112e403c5a2ab55cdb14f219fe9be61 | none |
 | research/results/h1-gate-mutation-audit.json | research/configs/gate-mutation-audit.json | research/scripts/gate_mutation_audit.py | f9fef86b | 1dca01a6af889fa02795fc1e02a97b59398564b15930c851349d3b3297b3497d | none |
 | research/results/h2-cedar-properties.json | research/configs/h2-cedar-properties.json | research/scripts/h2_cedar_properties.py | 4dd709e1 | 9e6d4084b0e19a6e00c7c1605e73ba808dd552fdd44dd5e67663bffff11f5d86 | none |

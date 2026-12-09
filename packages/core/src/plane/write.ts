@@ -68,6 +68,7 @@ import { ITEM_TTL_ID } from "../policy/retention.ts";
 import { unattestedFloor } from "../policy/trust.ts";
 import { Id, type MemoryEvent, MemoryItem, type Policy, ProvenanceKind, Scope } from "../schema.ts";
 import { compareTimestamps } from "../time.ts";
+import { ASK_WRITE_ID, isAsk } from "./ask-mark.ts";
 import {
   ADOPT_WITHDRAWN_ID,
   type Basis,
@@ -642,6 +643,15 @@ function planeRefusal(
   const scopes = [...new Set([item.scope, ...(existing ? [existing.scope] : [])])];
   const erasing = scopes.find((s) => erasureOpen(db, s, marksOf));
   if (erasing) return { reason: erasingReason(erasing), policy_id: ERASING_ID };
+  // Card TW16: a question asked of a person is answered or declined, never
+  // rewritten, by its owner or anyone (adoption of a record under its id
+  // included). Only the gate's allow reaches here, so the writer is a member
+  // of its scope; the log is asked only for an item that carries the ask's ref.
+  if (existing !== undefined && isAsk(db, existing))
+    return {
+      reason: `item ${existing.id} is a question asked of ${existing.owner} (card TW16): its owner answers it with a note or a grant, or declines it; it is never rewritten`,
+      policy_id: ASK_WRITE_ID,
+    };
   if (adopting || existing) return null;
   // A new item under an id an offboarding took out of the store, erased or
   // swept, is refused: adoption refuses and deletes a record under such an id

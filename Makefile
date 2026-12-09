@@ -191,6 +191,8 @@ RUNNER_FIXTURES += d2-induce-fixture
 RUNNER_FIXTURES += d3-validate-fixture
 # After D3: card D4 re-validates D3's admitted procedure on a changed pool, from D3's cassettes and its own.
 RUNNER_FIXTURES += d4-drift-fixture
+# Card TW25: typed candidates with verified spans from invented staged records.
+RUNNER_FIXTURES += tw-extract-fixture
 
 # MEM-INV-Bench at its pinned commit (card B4); the vendoring clones it here when missing.
 MEM_INV_UPSTREAM ?= .engram/upstream/mem-inv-bench

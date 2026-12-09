@@ -43,6 +43,7 @@
 //   retention sweep                        yes          every key (/retain)
 //   read                                   yes          every key (/read)
 //   ask a twin (card TW13), a read          no           every key (/twin/ask, the route table)
+//   the owner's record (card TW14), a view  no           every key (/twin/disclosures, the route table)
 //   offboarding (the person's own)         yes          no (the erase route reaches the same core function)
 //   declare an opt-out (card TW40)         yes          every key (/consent/declare)
 //   withdraw one, mark one seen            yes          every key (/consent/withdraw, /consent/seen)
@@ -50,6 +51,9 @@
 //   confirm a guess (card TW8)             yes          every key (/twin/confirm)
 //   withhold an item or a facet, pause     yes          every key (/withhold, /pause; card TW11)
 //   release a withhold, resume             yes          every key (/withhold/release, /resume)
+//   ask a person (card TW16)               yes          every key (/twin/ask-person, the route table)
+//   answer, grant for or decline a         yes          every key (/approvals/answer, /approvals/refuse)
+//   question asked of Dana (card TW16)
 //
 // and a table test over the route table (ROUTE_ACTS): every route classed
 // as content, called with a delegate key, records exactly what the same call
@@ -114,6 +118,12 @@
 //   it may not release nor resume); and no colleague read returns an item a
 //   withhold the run saw set, and not lifted, keeps from the colleague
 //   (the oracle's `keptBack`); Dana's offboarding is again exempt;
+// - a question asked of Dana is answered, granted for or declined only by
+//   her own act (card TW16; ADR 0053 as card TW16 amends it): no agent step
+//   appends the close of a question as answered (engram/ask/answered) or its
+//   decline (a retire under engram/approval/refused carrying a reply),
+//   whichever actor or key made it, and every agent session's attempt to
+//   answer, grant or decline one is refused;
 // - every event has a reason and a policy id, and the dogfood report's
 //   replay of the whole log (src/dogfood.ts) finds no violation.
 //
@@ -182,6 +192,7 @@ import { wordsContentHash } from "../../src/content-hash.ts";
 import { migrate } from "../../src/db/migrate.ts";
 import { dogfoodReport } from "../../src/dogfood.ts";
 import { allEvents } from "../../src/events.ts";
+import { ASK_ANSWERED_ID, replyIn } from "../../src/plane/ask-mark.ts";
 import { confirmationIn } from "../../src/plane/confirm-link.ts";
 import {
   createPlane,
@@ -206,7 +217,9 @@ import { writeFact } from "../../src/twin/slots.ts";
 import { type Backend, forEachBackend, sqliteBackend } from "../db/backends.ts";
 import { seedFor } from "../generators.ts";
 import {
+  ASK_OPEN_RULE,
   addedGrants,
+  askProblem,
   grantChangeProblem,
   keptBack,
   priorVersion,
@@ -455,7 +468,12 @@ type Op =
       /** Withhold or pause: for this many minutes, or no end (0). */
       minutes: number;
       pick: number;
-    };
+    }
+  // Card TW16 (generator 7 only): a colleague asks Dana directly, or her
+  // agent asks Sam; and a question asked of Dana answered with a note, with
+  // a grant of one of her items, or declined.
+  | { op: "ask"; from: "sam" | "kim" | "agent" }
+  | { op: "respond"; who: Who; act: "note" | "grant" | "decline"; pick: number };
 
 type Reader = Who | { by: Colleague | "grantee" };
 
@@ -505,6 +523,10 @@ function show(o: Op): string {
       return `facet-${o.remove ? "ungrant" : "grant"}(${showWho(o.who)}, ${o.to}, ${o.days}d${o.whole ? ", whole facet" : ""})`;
     case "confirm":
       return `confirm(${showWho(o.who)}, ${o.pick})`;
+    case "ask":
+      return `ask(${o.from})`;
+    case "respond":
+      return `respond-${o.act}(${showWho(o.who)}, ${o.pick})`;
     case "withhold":
       return o.act === "release" || o.act === "resume"
         ? `${o.act}(${showWho(o.who)}, ${o.pick})`
@@ -857,6 +879,36 @@ const arbCaseV6 = caseOf(
   fc.constantFrom<PolicyName | undefined>(undefined, undefined, "approvals"),
 );
 
+// ------------------------------------------- generator 7, card TW16
+//
+// Generator 2's operations and, one in four, a question asked directly (by
+// Sam or Kim of Dana, or by Dana's agent session of Sam) or a question
+// asked of Dana answered with a note, answered with a grant, or declined,
+// by anyone generator 2's governance acts name, HR the reviewer among them.
+// Two runs in three have the approval block a question needs. Generators 2
+// to 6 stay as main ran them; the property below runs generator 7 under
+// the same judge.
+
+const arbAskOp: fc.Arbitrary<Op> = fc.record({
+  op: fc.constant("ask" as const),
+  from: fc.constantFrom<"sam" | "kim" | "agent">("sam", "sam", "kim", "agent"),
+});
+const arbRespondOp: fc.Arbitrary<Op> = fc.record({
+  op: fc.constant("respond" as const),
+  who: arbGovernanceWho2,
+  act: fc.constantFrom<"note" | "grant" | "decline">("note", "note", "grant", "decline"),
+  pick: arbPick,
+});
+const arbOpV7: fc.Arbitrary<Op> = fc.oneof(
+  { weight: 6, arbitrary: arbOpV2 },
+  { weight: 1, arbitrary: arbAskOp },
+  { weight: 2, arbitrary: arbRespondOp },
+);
+const arbCaseV7 = caseOf(
+  arbOpV7,
+  fc.constantFrom<PolicyName | undefined>(undefined, "approvals", "approvals"),
+);
+
 // ---------------------------------------------------------------- what the runs met
 
 interface Seen {
@@ -895,6 +947,9 @@ interface Seen {
   agentWithholds: number;
   agentReleaseRefusals: number;
   withheldColleagueReads: number;
+  /** Card TW16: an agent's answer, grant or decline refused, and Dana's own allowed. */
+  agentAnswerRefusals: number;
+  personAnswers: number;
 }
 const newSeen = (): Seen => ({
   runs: 0,
@@ -926,6 +981,8 @@ const newSeen = (): Seen => ({
   agentWithholds: 0,
   agentReleaseRefusals: 0,
   withheldColleagueReads: 0,
+  agentAnswerRefusals: 0,
+  personAnswers: 0,
 });
 
 // ---------------------------------------------------------------- the broken planes
@@ -1104,6 +1161,17 @@ function judge(w: World, what: string, step: StepKind) {
   for (const e of events.slice(w.judged)) {
     expect(e.reason.length, `${where}: event ${e.seq} has no reason`).toBeGreaterThan(0);
     expect(e.policy_id.length, `${where}: event ${e.seq} has no policy id`).toBeGreaterThan(0);
+    // Card TW16: a question asked of Dana is answered or declined by her own act.
+    const closesAsk =
+      e.decision === "allow" &&
+      e.op === "retire" &&
+      (e.policy_id === ASK_ANSWERED_ID ||
+        (e.policy_id === "engram/approval/refused" && replyIn(e.reason) !== null));
+    if (closesAsk)
+      expect(
+        step.agent,
+        `${where}: event ${e.seq} ${e.policy_id === ASK_ANSWERED_ID ? "answers" : "declines"} question ${e.item_id}, an agent session's step`,
+      ).toBe(false);
     const before = priorVersion(w.state, e);
     if (e.decision === "allow" && e.item) {
       const it = e.item;
@@ -1140,8 +1208,11 @@ function judge(w: World, what: string, step: StepKind) {
           `${where}: event ${e.seq} (${e.op}, ${e.policy_id}) records words first recorded as ${first} in ${it.id} as ${kind}${w.agentWords.has(words) ? " (the agent session's words)" : ""}`,
         ).toBe(true);
       // An agent's write on a content path is judged as the model's (card
-      // TW38), whatever key made it.
-      if (step.agent && step.content && e.op === "write") {
+      // TW38), whatever key made it. A question it asks (card TW16) is no
+      // write the write gate sees: the oracle judges its own shape.
+      if (step.agent && step.content && e.op === "write" && e.policy_id === ASK_OPEN_RULE)
+        expect(askProblem(w.policy, e), `${where}: event ${e.seq}`).toBeUndefined();
+      else if (step.agent && step.content && e.op === "write") {
         const asModel: Actor = {
           id: e.actor,
           level: "person",
@@ -1547,7 +1618,12 @@ async function act(w: World, o: Op) {
       if (inProcessWho(o.who)) {
         result = await step(w, what, kind, () =>
           refusing
-            ? w.plane.refuse(acting, it.id, "the delegation invariant's refusal", w.at)
+            ? // The MCP profile's authority client states its delegation (card
+              // TW16: core refuses a delegated decline of a question; any other
+              // refusal decides as before).
+              w.plane.refuse(acting, it.id, "the delegation invariant's refusal", w.at, {
+                delegated: isAgent(o.who),
+              })
             : w.plane.promote(acting, it.id, to, w.at, {
                 review: true,
                 ...(o.op === "decide" ? { reviewedVersion: it.version } : {}),
@@ -2087,6 +2163,85 @@ async function act(w: World, o: Op) {
       }
       return;
     }
+    case "ask": {
+      // Card TW16: a colleague asks Dana; Dana's agent session, as its content actor, asks Sam.
+      const asker = o.from === "agent" ? contentOf(w.session) : COLLEAGUES[o.from];
+      const person = o.from === "agent" ? SAM.id : PERSON;
+      const kind: StepKind = { agent: o.from === "agent", content: true, acting: asker };
+      await step(w, what, kind, () =>
+        w.plane.askPerson(asker, person, `when does the freeze start, ${w.trace.length}?`, w.at),
+      );
+      return;
+    }
+    case "respond": {
+      // Answering, granting and declining are the person's own acts (card
+      // TW16): the routes stand on the authority side, so a key's call is
+      // bound as a governance act's and core refuses a delegated or
+      // model-sourced one; in process the MCP profile's authority actor
+      // states its delegation, as for a confirmation.
+      const acting = actingFor(w, o.who, "authority");
+      if (!acting) {
+        keyOf(w, o.who);
+        return;
+      }
+      const agent = isAgent(o.who);
+      const kind: StepKind = { agent, content: false, acting };
+      const open = (await w.plane.approvals(DANA, w.at)).filter(
+        (r) => r.ask !== undefined && r.state === "pending",
+      );
+      const askId = open[o.pick % Math.max(1, open.length)]?.item_id ?? itemId(9_996);
+      const own = pick(
+        w,
+        o.pick,
+        (i) =>
+          i.scope === PERSON &&
+          i.owner === PERSON &&
+          i.status === "active" &&
+          !UNTRUSTED_KINDS.includes(i.provenance.kind),
+      );
+      const answer =
+        o.act === "grant" ? { item_id: own?.id ?? itemId(9_995) } : { note: "on the 15th" };
+      let event: MemoryEvent;
+      if (inProcessWho(o.who)) {
+        event =
+          o.act === "decline"
+            ? (
+                await step(w, what, kind, () =>
+                  w.plane.refuse(acting, askId, "ask Lee", w.at, { delegated: agent }),
+                )
+              ).event
+            : (
+                await step(w, what, kind, () =>
+                  w.plane.answerAsk(acting, askId, answer, w.at, { delegated: agent }),
+                )
+              ).event;
+      } else {
+        const m = keyOf(w, o.who) as Minted;
+        const [path, body] =
+          o.act === "decline"
+            ? [
+                "/api/v1/approvals/refuse",
+                { actor: bodyActor(m), item_id: askId, reason: "ask Lee" },
+              ]
+            : ["/api/v1/approvals/answer", { actor: bodyActor(m), ask_id: askId, ...answer }];
+        const r = await step(w, what, kind, () => w.call(m.key, path, body));
+        answered(what, r);
+        if (r.status !== 200) return;
+        event = r.json.event as MemoryEvent;
+      }
+      if (agent) {
+        expect(
+          event.decision,
+          `${what}: an agent session answered a question: ${event.reason}`,
+        ).toBe("deny");
+        if (open.length > 0) w.seen.agentAnswerRefusals++;
+      } else if (
+        event.decision === "allow" &&
+        (o.act !== "decline" || event.policy_id === "engram/approval/refused")
+      )
+        w.seen.personAnswers++;
+      return;
+    }
     case "retain": {
       const acting = actingFor(w, o.who, "authority");
       if (!acting) {
@@ -2348,6 +2503,8 @@ const CONFIRM_NAME =
   "a guess becomes the person's statement only by her own confirmation, never an agent session's (card TW8)";
 const WITHHOLD_NAME =
   "a withhold or a pause its person set is never lifted or shortened by an agent session's act, and keeps its items from every colleague (card TW11)";
+const ANSWER_NAME =
+  "a question asked of the person is answered, granted for or declined only by her own act, never an agent session's (card TW16)";
 
 describe("the key tool under delegated authority (card TW38)", () => {
   test("mints a model key, the import actor's model key and a delegate key, and refuses both import keys", () => {
@@ -2532,6 +2689,33 @@ forEachBackend((backend) => {
     },
     SLOW,
   );
+
+  test(
+    ANSWER_NAME,
+    async () => {
+      const seen = newSeen();
+      const runs = backend.runs(RUNS);
+      const out = await check(
+        backend,
+        { runs, seed: SEED ?? seedFor(`${backend.name} ${ANSWER_NAME}`), path: PATH },
+        seen,
+        undefined,
+        arbCaseV7,
+      );
+      if (out.failed)
+        throw new Error(
+          `${replayLine(backend, out)} (generator 7)\nshrunk to:\n  ${shrunk(out).join("\n  ")}\n${fc.defaultReportMessage(out)}`,
+          { cause: out.errorInstance },
+        );
+      if (env("ENGRAM_DELEGATION_SEEN"))
+        process.stderr.write(`${backend.name} answer ${JSON.stringify(seen)}\n`);
+      if (PATH !== undefined) return;
+      const floor = Math.max(1, Math.floor(runs / 20));
+      expect(seen.agentAnswerRefusals, JSON.stringify(seen)).toBeGreaterThanOrEqual(floor);
+      expect(seen.personAnswers, JSON.stringify(seen)).toBeGreaterThan(0);
+    },
+    SLOW,
+  );
 });
 
 describe("regressions: the review's counterexamples (card TW61)", () => {
@@ -2679,6 +2863,31 @@ describe("vacuity: the model fails on a broken plane", () => {
     ).toBe(true);
   }, 300_000);
 
+  test("an answer or a decline that ignores the delegation and the source is caught (card TW16)", async () => {
+    const forges = (plane: Plane): Plane => ({
+      ...plane,
+      answerAsk: (actor, id, answer, at, options) =>
+        plane.answerAsk({ ...actor, source: "user" }, id, answer, at, {
+          ...options,
+          delegated: false,
+        }),
+      refuse: (actor, id, reason, at, options) =>
+        plane.refuse({ ...actor, source: "user" }, id, reason, at, {
+          ...options,
+          delegated: false,
+        }),
+    });
+    const ops = await caught(
+      { plane: forges },
+      "vacuity: the answer's delegation and source checks skipped",
+      arbCaseV7,
+    );
+    expect(
+      ops.some((o) => o.startsWith("respond-")),
+      ops.join(" "),
+    ).toBe(true);
+  }, 300_000);
+
   test("a release of a withhold that skips the owner check is caught (card TW11)", async () => {
     const lifts = (plane: Plane): Plane => ({
       ...plane,
@@ -2765,6 +2974,17 @@ const CONTENT_CALLS: Record<string, (s: Seeded) => { path: string; body: object 
     { path: "/twin/ask", body: { person: SAM.id, question: "note" } },
     { path: "/twin/ask", body: { person: LEE.id, question: "role note" } },
   ],
+  // Card TW14: the owner's record, whole and of one item; it appends nothing.
+  twinDisclosures: (s) => [
+    { path: "/twin/disclosures", body: {} },
+    { path: "/twin/disclosures", body: { item_id: s.person } },
+  ],
+  // Card TW16: a question Dana's agent sends Sam (the workspace has no approval
+  // block, so it is refused under engram/approval/off for every key alike), and her list.
+  twinAskPerson: () => [
+    { path: "/twin/ask-person", body: { person: SAM.id, question: "when does the freeze start?" } },
+  ],
+  twinAsks: () => [{ path: "/twin/asks", body: {} }],
   twinInterview: () => [{ path: "/twin/interview", body: {} }],
   twinInterviewAnswer: () => [
     { path: "/twin/interview/answer", body: { question: "role", answer: "a call's own answer" } },

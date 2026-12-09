@@ -2,6 +2,7 @@
 // 8.9 to 8.15 and 8.20 to 8.24): the router opens these in place of the
 // generated form. Every other command keeps its generated form (./form.ts).
 // There is no Procedures screen (8.25): the palette names it, with no action.
+// Card TW10: the twin profile screen (8.32), `twin profile` with its acts.
 import type { CommandSpec, Values } from "../../registry.ts";
 import type { Ctx, Screen } from "../screen.ts";
 import {
@@ -18,6 +19,7 @@ import { DiscoverScreen, DoctorScreen } from "./machine.ts";
 import { LintScreen, RetainScreen, SimulateScreen } from "./policy.ts";
 import { ServeScreen } from "./serve.ts";
 import { HookScreen, McpScreen } from "./setup.ts";
+import { TwinScreen } from "./twin.ts";
 
 type Make = (spec: CommandSpec, ctx: Ctx, values: Values, positionals: readonly string[]) => Screen;
 
@@ -42,6 +44,8 @@ export const SURFACE_SCREENS: Readonly<Record<string, Make>> = {
   "audit verify": (s, c, v, p) => new AuditVerifyScreen(s, c, v, p),
   // Card E9.14: reached from the log verify screen and the palette.
   "verify-receipt": (s, c, v, p) => new VerifyReceiptScreen(s, c, v, p),
+  // Card TW10: what my twin holds about me, and the person's acts on it.
+  "twin profile": (s, c, v, p) => new TwinScreen(s, c, v, p),
 };
 
 /** A command's hand-made screen, or undefined for its generated form. */

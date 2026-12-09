@@ -10,15 +10,25 @@
 // the editor shows with their rule; and the grantee's view follows the
 // grants. A grant change recorded as an event is the card's acceptance.
 //
+// Card TW10's acceptance, the second describe: the twin profile screen at
+// #/twin on the profile fixture (fixtures/workspaces/twin/profile.json). Dana
+// reads her twin by facet, confirmed apart from guessed, each line with its
+// source and who can read it; she corrects one fact, retires one, confirms a
+// guess and withholds one, each one route call the plane decides (counted
+// from the page's own requests), and the screen then shows the new state; a
+// stale act is refused with its rule and reason on screen; and sam, a
+// grantee, sees only what was granted to him and is offered no act.
+//
 // Chromium comes from `pnpm exec playwright install chromium`. Locally a
 // missing browser skips with the reason printed; under CI (CI set) it fails.
 import { type Browser, chromium, type Locator, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { writeFact } from "../../packages/core/src/index.ts";
+import { type MemoryEvent, writeFact } from "../../packages/core/src/index.ts";
 import {
   builtUi,
   type Listening,
   listen,
+  twinProfileWorkspace,
   twinWorkspace,
   UI_DIST,
 } from "../../packages/ui/test/workspace.ts";
@@ -506,3 +516,359 @@ describe.skipIf(skip !== undefined)("the twin screens on the twin fixture worksp
     expect(failures).toEqual([]);
   });
 });
+
+describe.skipIf(skip !== undefined)(
+  "card TW10: the twin profile screen on the profile fixture",
+  () => {
+    let browser: Browser;
+    let fixture: Awaited<ReturnType<typeof twinProfileWorkspace>>;
+    let server: Listening;
+    let page: Page;
+    const outside: string[] = [];
+    const failures: string[] = [];
+    /** Every API call the page made, in order, as "POST /twin/facts". */
+    const calls: string[] = [];
+    const [ROLE, DOMAINS, WORKS_WITH, MEETINGS, CURRENT, REGISTER, AFTER_HOURS, NOTE] = ids([
+      21, 22, 23, 24, 25, 26, 27, 28,
+    ]) as [string, string, string, string, string, string, string, string];
+
+    const line = (itemId: string): Locator =>
+      page.locator(`[data-testid="twin-line"][data-id="${itemId}"]`);
+    const facetLines = (facet: string) =>
+      page
+        .locator(`[data-testid="twin-facet"][data-facet="${facet}"] [data-testid="twin-line"]`)
+        .evaluateAll((ls) =>
+          ls.map((l) => [l.getAttribute("data-id"), l.getAttribute("data-badge")]),
+        );
+    const lastSeq = () => fixture.workspace.plane.events().at(-1)?.seq ?? -1;
+    /** The events since `seq` but the reads: what the act itself appended. */
+    const eventsAfter = (seq: number): MemoryEvent[] =>
+      fixture.workspace.plane.events().filter((e) => e.seq > seq && e.op !== "read");
+    /** The calls the page made since `from` that change something: every one but the reads. */
+    const READS = new Set([
+      "POST /twin/profile",
+      "POST /who-can-read/item",
+      "POST /withholds",
+      "POST /read",
+      "POST /events",
+      "POST /events/attestations",
+      "GET /viewer",
+    ]);
+    const actsSince = (from: number) =>
+      calls.slice(from).filter((c) => !READS.has(c) && !c.startsWith("POST /read/"));
+
+    /** Opens an act on a line, answers its dialog, and waits for the plane's outcome on screen. */
+    async function act(itemId: string, name: string, typed?: string) {
+      const from = calls.length;
+      const since = lastSeq();
+      await line(itemId).locator(`[data-testid="twin-act"][data-act="${name}"]`).click();
+      const dialog = page.getByTestId("twin-dialog");
+      await dialog.waitFor();
+      expect(await dialog.getAttribute("data-act")).toBe(name);
+      if (typed !== undefined) await dialog.getByTestId("twin-correct-value").fill(typed);
+      await dialog.getByTestId("twin-dialog-go").click();
+      const outcome = page.getByTestId("twin-outcome");
+      await expect.poll(() => outcome.getAttribute("data-act")).toBe(name);
+      await expect.poll(() => outcome.getAttribute("data-item")).toBe(itemId);
+      // The screen reads the profile again after the act.
+      await expect
+        .poll(() => calls.slice(from).filter((c) => c === "POST /twin/profile").length)
+        .toBe(1);
+      await page
+        .getByTestId("twin-page")
+        .locator('[data-testid="twin-lines"][data-busy="false"]')
+        .waitFor();
+      return { outcome, acts: actsSince(from), events: eventsAfter(since) };
+    }
+
+    beforeAll(async () => {
+      if (builtUi() === null)
+        throw new Error(
+          `the inspector is not built in ${UI_DIST}; run make ui (make test-e2e does)`,
+        );
+      browser = await chromium.launch();
+      fixture = await twinProfileWorkspace();
+      server = await listen(fixture.workspace, {
+        port: 0,
+        now: () => fixture.workload.now,
+        auth: { insecureLoopback: true },
+      });
+      page = await browser.newPage();
+      page.on("request", (r) => {
+        if (!r.url().startsWith(`${server.url}/`)) outside.push(r.url());
+        const path = new URL(r.url()).pathname;
+        if (path.startsWith("/api/v1/"))
+          calls.push(`${r.method()} ${path.slice("/api/v1".length)}`);
+      });
+      page.on("pageerror", (e) => failures.push(String(e)));
+      page.on("console", (m) => m.type() === "error" && failures.push(m.text()));
+      await page.goto(`${server.url}/#/twin`);
+      await page.locator('[data-testid="twin-lines"][data-busy="false"]').waitFor();
+    });
+
+    afterAll(async () => {
+      await browser?.close();
+      await server?.close();
+    });
+
+    it("is reached from the header, and shows dana's twin by facet, confirmed apart from guessed", async () => {
+      expect(await page.getByTestId("nav-twin").getAttribute("href")).toBe("#/twin");
+      const root = page.getByTestId("twin-page");
+      expect(await root.getAttribute("data-person")).toBe("person:dana");
+      expect(await page.getByTestId("twin-heading").textContent()).toContain("Your twin");
+      expect(await page.getByTestId("twin-counts").textContent()).toContain(
+        "8 lines: 5 confirmed, 2 guessed, 1 note",
+      );
+      expect(await facetLines("identity")).toEqual([[ROLE, "confirmed"]]);
+      expect(await facetLines("preferences")).toEqual([[MEETINGS, "confirmed"]]);
+      expect(await facetLines("tone")).toEqual([[REGISTER, "guessed"]]);
+      expect(await facetLines("boundaries")).toEqual([[AFTER_HOURS, "guessed"]]);
+      expect(await line(NOTE).getAttribute("data-badge")).toBe("note");
+      // Each standing with its count and what it means.
+      expect(
+        await page
+          .getByTestId("twin-standing")
+          .evaluateAll((s) =>
+            s.map((x) => [x.getAttribute("data-standing"), x.getAttribute("data-count")]),
+          ),
+      ).toEqual([
+        ["confirmed", "5"],
+        ["adopted", "0"],
+        ["guessed", "2"],
+        ["external", "0"],
+      ]);
+    });
+
+    it("shows each line's source and who can read it, from the plane's own answers", async () => {
+      expect(await line(DOMAINS).getByTestId("twin-source").textContent()).toBe("your own words");
+      expect(await line(REGISTER).getByTestId("twin-source").textContent()).toContain(
+        "the twin's guess: an agent wrote it",
+      );
+      await expect
+        .poll(() => line(DOMAINS).getByTestId("twin-readers").textContent())
+        .toContain("person:sam (grant until 2026-12-31)");
+      expect(
+        await line(DOMAINS)
+          .getByTestId("twin-reader")
+          .evaluateAll((r) => r.map((x) => x.getAttribute("data-who"))),
+      ).toEqual(["you", "person:sam"]);
+      expect(await line(ROLE).getByTestId("twin-readers").textContent()).toContain("only you");
+      expect(await line(REGISTER).getByTestId("twin-readers").textContent()).toContain("only you");
+      // The audience: everyone besides dana who reads part of her twin now.
+      expect(
+        await page
+          .getByTestId("twin-audience-who")
+          .evaluateAll((a) =>
+            a.map((x) => [x.getAttribute("data-who"), x.getAttribute("data-lines")]),
+          ),
+      ).toEqual([["person:sam", "2"]]);
+      // A guess offers confirm; a fact of hers does not; every line offers correct or retire.
+      const actsOf = (id: string) =>
+        line(id)
+          .getByTestId("twin-act")
+          .evaluateAll((b) => b.map((x) => x.getAttribute("data-act")));
+      expect(await actsOf(REGISTER)).toEqual(["correct", "retire", "confirm", "withhold"]);
+      expect(await actsOf(ROLE)).toEqual(["correct", "retire", "withhold"]);
+      expect(await actsOf(NOTE)).toEqual(["retire", "withhold"]);
+    });
+
+    it("corrects a fact: one keyed write (POST /twin/facts) the plane decides, the slot's old value ended", async () => {
+      const { outcome, acts, events } = await act(MEETINGS, "correct", "afternoons");
+      expect(acts).toEqual(["POST /twin/facts"]);
+      expect(await outcome.getAttribute("data-decision")).toBe("allow");
+      expect(await outcome.getByTestId("twin-outcome-policy").textContent()).toBe(
+        "profile.twin/write/person",
+      );
+      const written = events.filter((e) => e.op === "write" && e.decision === "allow");
+      expect(written.map((e) => [e.actor, e.item?.provenance.kind])).toEqual([
+        ["person:dana", "user"],
+        ["person:dana", "user"],
+      ]);
+      const fact = written.find((e) => e.item_id !== MEETINGS);
+      expect(fact?.item?.content).toEqual({
+        facet: "preferences",
+        key: "meetings",
+        value: "afternoons",
+      });
+      // The screen shows the new state: the new fact holds the slot, the old one is gone.
+      expect(await facetLines("preferences")).toEqual([[fact?.item_id, "confirmed"]]);
+      expect(
+        await line(fact?.item_id as string)
+          .getByTestId("twin-value")
+          .textContent(),
+      ).toBe("afternoons");
+    });
+
+    it("retires a fact: its next version written retired through POST /items, and gone from the screen", async () => {
+      const { outcome, acts, events } = await act(CURRENT, "retire");
+      expect(acts).toEqual(["POST /items"]);
+      expect(await outcome.getAttribute("data-decision")).toBe("allow");
+      const written = events.filter((e) => e.op === "write");
+      expect(written).toHaveLength(1);
+      expect(written[0]).toMatchObject({
+        decision: "allow",
+        actor: "person:dana",
+        item_id: CURRENT,
+      });
+      expect(written[0]?.item).toMatchObject({ status: "retired", version: 2 });
+      expect(await line(CURRENT).count()).toBe(0);
+      expect(await page.getByTestId("twin-empty").textContent()).toContain("projects");
+    });
+
+    it("confirms a guess as her own: one POST /twin/confirm, the statement confirmed and naming the guess", async () => {
+      const { outcome, acts, events } = await act(REGISTER, "confirm");
+      expect(acts).toEqual(["POST /twin/confirm"]);
+      expect(await outcome.getAttribute("data-decision")).toBe("allow");
+      expect(await outcome.textContent()).toContain("confirmed:");
+      const statement = events.find((e) => e.op === "write" && e.item_id !== REGISTER);
+      expect(statement?.item?.provenance.kind).toBe("user");
+      expect(await facetLines("tone")).toEqual([[statement?.item_id, "confirmed"]]);
+      expect(
+        await line(statement?.item_id as string)
+          .getByTestId("twin-note")
+          .textContent(),
+      ).toBe(`confirms the twin's guess ${REGISTER}`);
+    });
+
+    it("withholds a granted fact: one POST /withhold, the line held back and sam no longer among its readers", async () => {
+      const { outcome, acts, events } = await act(WORKS_WITH, "withhold");
+      expect(acts).toEqual(["POST /withhold"]);
+      expect(await outcome.getAttribute("data-decision")).toBe("allow");
+      expect(await outcome.getByTestId("twin-outcome-policy").textContent()).toBe(
+        "engram/withhold/set",
+      );
+      expect(events.map((e) => [e.op, e.decision, e.policy_id])).toEqual([
+        ["gate", "allow", "engram/withhold/set"],
+      ]);
+      expect(await line(WORKS_WITH).getAttribute("data-withheld")).toBe("true");
+      await expect
+        .poll(() => line(WORKS_WITH).getByTestId("twin-readers").textContent())
+        .toContain("held back");
+      expect(
+        await line(WORKS_WITH)
+          .getByTestId("twin-act")
+          .evaluateAll((b) => b.map((x) => x.getAttribute("data-act"))),
+      ).toEqual(["correct", "retire", "release"]);
+      await expect
+        .poll(() =>
+          page
+            .getByTestId("twin-audience-who")
+            .evaluateAll((a) =>
+              a.map((x) => [x.getAttribute("data-who"), x.getAttribute("data-lines")]),
+            ),
+        )
+        .toEqual([["person:sam", "1"]]);
+    });
+
+    it("releases the withhold: one POST /withhold/release, sam a reader again; then withholds it once more", async () => {
+      const released = await act(WORKS_WITH, "release");
+      expect(released.acts).toEqual(["POST /withhold/release"]);
+      expect(await released.outcome.getAttribute("data-decision")).toBe("allow");
+      expect(released.events.map((e) => [e.op, e.decision])).toEqual([["gate", "allow"]]);
+      expect(await line(WORKS_WITH).getAttribute("data-withheld")).toBe("false");
+      await expect
+        .poll(() =>
+          page
+            .getByTestId("twin-audience-who")
+            .evaluateAll((a) =>
+              a.map((x) => [x.getAttribute("data-who"), x.getAttribute("data-lines")]),
+            ),
+        )
+        .toEqual([["person:sam", "2"]]);
+      const again = await act(WORKS_WITH, "withhold");
+      expect(again.acts).toEqual(["POST /withhold"]);
+      expect(await line(WORKS_WITH).getAttribute("data-withheld")).toBe("true");
+    });
+
+    it("refuses a stale retire before any write: the item changed since the screen read it (fix pass, 3)", async () => {
+      // Another surface writes a new version of the role after the screen read it.
+      const now = fixture.workspace.plane
+        .events()
+        .filter((e) => e.item_id === ROLE && e.item !== undefined && e.item !== null)
+        .at(-1)?.item;
+      if (now === undefined || now === null) throw new Error("no role item");
+      const dana = fixture.workload.actors.dana as Parameters<typeof writeFact>[1];
+      const moved = await fixture.workspace.plane.write(
+        dana,
+        {
+          ...now,
+          version: now.version + 1,
+          content: {
+            facet: "identity",
+            key: "role",
+            value: "Release manager for payments and billing",
+          },
+          store_ref: null,
+        } as typeof now,
+        fixture.workload.now,
+      );
+      expect(moved.event.decision).toBe("allow");
+      const from = calls.length;
+      const since = lastSeq();
+      await line(ROLE).locator('[data-testid="twin-act"][data-act="retire"]').click();
+      await page.getByTestId("twin-dialog-go").click();
+      await expect
+        .poll(() => page.getByTestId("twin-dialog-problem").textContent())
+        .toContain("changed since you read it (version 2 now, 1 shown)");
+      // The by-id read only: no write was sent, and the plane appended nothing but that read.
+      expect(actsSince(from)).toEqual([]);
+      expect(eventsAfter(since)).toEqual([]);
+      await page.getByTestId("twin-dialog-cancel").click();
+      await page.getByTestId("twin-read").click();
+      await expect
+        .poll(() => line(ROLE).getByTestId("twin-value").textContent())
+        .toBe("Release manager for payments and billing");
+    });
+
+    it("shows a refusal with its rule and reason: a guess confirmed elsewhere since the screen was read", async () => {
+      // Another surface confirms the guess first, so the screen's line is stale.
+      const dana = { ...(fixture.workload.actors.dana as Parameters<typeof writeFact>[1]) };
+      const other = await fixture.workspace.plane.confirm(dana, AFTER_HOURS, fixture.workload.now);
+      expect(other.decision).toBe("allow");
+      const { outcome, acts, events } = await act(AFTER_HOURS, "confirm");
+      expect(acts).toEqual(["POST /twin/confirm"]);
+      expect(await outcome.getAttribute("data-decision")).toBe("deny");
+      const [refusal] = events;
+      expect(events).toHaveLength(1);
+      expect(refusal?.decision).toBe("deny");
+      expect(await outcome.getByTestId("twin-outcome-policy").textContent()).toBe(
+        refusal?.policy_id,
+      );
+      expect(await outcome.getAttribute("data-event")).toBe(refusal?.id);
+      // The screen read again shows the plane's state: the guess is gone, the statement stands.
+      expect(await line(AFTER_HOURS).count()).toBe(0);
+    });
+
+    it("shows sam, a grantee, only the fact granted to him, with no act offered", async () => {
+      await page.getByTestId("viewer-id").fill("person:sam");
+      await page.getByTestId("viewer-memberships").fill("person:sam");
+      await page.getByTestId("viewer-apply").click();
+      await expect
+        .poll(() => page.getByTestId("viewer-current").textContent())
+        .toContain("person:sam");
+      // A pasted link to dana's twin, as sam: the same page, the viewer kept.
+      const twinHash = `#/twin/${encodeURIComponent("person:dana")}`;
+      await page.evaluate(`window.location.hash = ${JSON.stringify(twinHash)}`);
+      const root = page.locator('[data-testid="twin-page"][data-person="person:dana"]');
+      await root.locator('[data-testid="twin-lines"][data-busy="false"]').waitFor();
+      expect(await page.getByTestId("twin-heading").textContent()).toContain(
+        "person:dana's twin, as you may see it",
+      );
+      const shown = await page
+        .getByTestId("twin-line")
+        .evaluateAll((ls) => ls.map((l) => l.getAttribute("data-id")));
+      expect(shown).toEqual([DOMAINS]);
+      expect(await page.getByTestId("twin-act").count()).toBe(0);
+      await expect
+        .poll(() => line(DOMAINS).getByTestId("twin-readers").textContent())
+        .toContain("you");
+      expect(await line(DOMAINS).getByTestId("twin-readers-yours").count()).toBe(1);
+      expect(await page.getByTestId("twin-waiting").count()).toBe(0);
+    });
+
+    it("fetched nothing but its own server, with no error on the page", () => {
+      expect(outside).toEqual([]);
+      expect(failures).toEqual([]);
+    });
+  },
+);

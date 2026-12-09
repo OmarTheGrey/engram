@@ -437,7 +437,8 @@ export function arrangeProfile(
     facets,
     unfaceted,
     waiting: owner
-      ? (read.held ?? []).filter((i) => i.owner === person).map((i) => waitingOf(i, read.items))
+      ? // A question asked of the person (card TW16) is no held candidate: the read leaves it out by the log's mark.
+        (read.held ?? []).filter((i) => i.owner === person).map((i) => waitingOf(i, read.items))
       : null,
     not_owned: owner ? notOwned : null,
     budget: {

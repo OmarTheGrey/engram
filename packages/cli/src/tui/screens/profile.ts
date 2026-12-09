@@ -11,8 +11,14 @@
 // twin's guesses the person's own profile lists, which the form lets them
 // change, so a guess becomes their statement by their own act; its Ask
 // button (card TW13) opens `engram twin ask` for the person in its field: a
-// question to that twin, read as you. Card TW10's
-// full profile screen, with its corrections, builds on it. Every word about the profile is the
+// question to that twin, read as you; its Who was told button (card TW14)
+// opens `engram twin disclosures`, your own record of what was told to whom;
+// its Ask the person button (card TW16) opens `engram twin ask-person` for
+// the same person, to send a question the twin refused to the person
+// themselves, and Your questions opens `engram twin asks`, what you asked
+// and how each was answered. Card TW10's full profile screen (./twin.ts,
+// TwinScreen), with its acts, extends it: the router opens that one for
+// `twin profile`. Every word about the profile is the
 // plane's, grouped by @engram/view's profileView. Card TW40's review (F6): an
 // agent's unseen opt-out of every write is a notice at its top.
 import type { TwinProfileResponse } from "@engram/sdk";
@@ -32,7 +38,7 @@ const ROUTE = /\/api\/v1\/twin\/profile$/;
 
 export class ProfileScreen extends RichScreen {
   readonly kind = "profile" as const;
-  private top = 0;
+  protected top = 0;
 
   override title(): string {
     return "Twin profile";
@@ -49,12 +55,17 @@ export class ProfileScreen extends RichScreen {
       { kind: "button", id: "button:confirm", label: "Confirm a guess" },
       // Card TW13: a question to this person's twin, read as you.
       { kind: "button", id: "button:ask", label: "Ask" },
+      // Card TW14: your own record of who read your items through a grant or asked your twin.
+      { kind: "button", id: "button:told", label: "Who was told" },
+      // Card TW16: the question sent to the person, and the questions you sent.
+      { kind: "button", id: "button:ask-person", label: "Ask the person" },
+      { kind: "button", id: "button:asks", label: "Your questions" },
       ...this.advancedStops(),
       ...(this.result === undefined ? [] : [{ kind: "list", id: "result" } as Stop]),
     ];
   }
 
-  private async ask(ctx: Ctx, argv?: readonly string[]): Promise<void> {
+  protected async ask(ctx: Ctx, argv?: readonly string[]): Promise<void> {
     this.top = 0;
     if ((await this.run(ctx, argv)) !== undefined) this.focusOn("result");
   }
@@ -95,11 +106,28 @@ export class ProfileScreen extends RichScreen {
             ctx.openCommand(spec, {}, guess === undefined ? [] : [guess.itemId]);
           return true;
         }
+        if (stop?.id === "button:ask-person") {
+          const spec = command("twin ask-person");
+          const person = this.form.get("person");
+          if (spec !== undefined)
+            ctx.openCommand(spec, {}, typeof person === "string" && person !== "" ? [person] : []);
+          return true;
+        }
+        if (stop?.id === "button:asks") {
+          const spec = command("twin asks");
+          if (spec !== undefined) ctx.openCommand(spec, {});
+          return true;
+        }
         if (stop?.id === "button:ask") {
           const spec = command("twin ask");
           const person = this.form.get("person");
           if (spec !== undefined)
             ctx.openCommand(spec, {}, typeof person === "string" && person !== "" ? [person] : []);
+          return true;
+        }
+        if (stop?.id === "button:told") {
+          const spec = command("twin disclosures");
+          if (spec !== undefined) ctx.openCommand(spec, {});
           return true;
         }
         if (stop?.id === "advanced") {
@@ -117,7 +145,10 @@ export class ProfileScreen extends RichScreen {
         if (
           stop?.id === "button:interview" ||
           stop?.id === "button:confirm" ||
-          stop?.id === "button:ask"
+          stop?.id === "button:ask" ||
+          stop?.id === "button:told" ||
+          stop?.id === "button:ask-person" ||
+          stop?.id === "button:asks"
         )
           return this.onKey("accept", ctx, stop);
         if (stop?.id === "advanced") this.advancedOpen = !this.advancedOpen;
@@ -163,9 +194,9 @@ export class ProfileScreen extends RichScreen {
     return "J json  enter read  tab person, budget or time  up down scroll";
   }
 
-  protected body(ctx: Ctx, width: number, height: number): string[] {
-    const t = ctx.theme;
-    const out = [
+  /** The fields and the buttons above the answer (card TW10's screen draws its own answer below them). */
+  protected headLines(ctx: Ctx, width: number): string[] {
+    return [
       ...this.errorHead(ctx, width),
       this.fieldRow(ctx, "person", width, 12, "empty for you"),
       this.fieldRow(ctx, "budget", width, 12, "characters; empty for 8000"),
@@ -175,13 +206,24 @@ export class ProfileScreen extends RichScreen {
         ` ${this.button(ctx, "button:interview", "Interview")}  build it from your answers   ${this.button(ctx, "button:ask", "Ask")}  question this twin, as you`,
         width,
       ),
+      // Card TW14 shares this row; card TW16 adds the row below.
       cut(
-        ` ${this.button(ctx, "button:confirm", "Confirm a guess")}   state one of the twin's guesses as your own, which you can then share`,
+        ` ${this.button(ctx, "button:confirm", "Confirm a guess")}  state a guess as your own   ${this.button(ctx, "button:told", "Who was told")}  your record of who was told what`,
+        width,
+      ),
+      // Card TW16: the question sent to the person, and the questions you sent.
+      cut(
+        ` ${this.button(ctx, "button:ask-person", "Ask the person")}  send what the twin refused to the person   ${this.button(ctx, "button:asks", "Your questions")}  what you asked, and the answers`,
         width,
       ),
       ...this.guessLine(width),
       ...this.advancedLines(ctx, width),
     ];
+  }
+
+  protected body(ctx: Ctx, width: number, height: number): string[] {
+    const t = ctx.theme;
+    const out = this.headLines(ctx, width);
     const r = this.result;
     if (r === undefined || this.edited) {
       if (r === undefined)

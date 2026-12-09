@@ -11,7 +11,8 @@
 // "Confirm as mine" (card TW8): POST /twin/confirm as the viewer, which the
 // plane decides; the panel then reads the profile again, where the statement
 // stands confirmed and names the guess it states. Card TW10's full profile
-// screen, with its corrections, builds on it. Nothing here decides anything.
+// screen (TwinProfile.tsx, `#/twin`) builds on it, and the panel links to
+// it. Nothing here decides anything.
 // Card TW40's review (F6): on the person's own profile, an agent's unseen
 // opt-out of every write is a notice at the top, pointing at the consent page.
 import {
@@ -22,6 +23,7 @@ import {
   profileCounts,
   profileView,
   STANDING_WORDS,
+  twinHref,
 } from "@engram/view";
 import { useState } from "react";
 import type { Actor, EngramClient, TwinProfileResponse } from "./api/index.ts";
@@ -73,6 +75,10 @@ export function ProfilePanel({
       <button type="button" data-testid="profile-open" onClick={open} disabled={busy}>
         {answer === null ? "Twin profile" : "Read the twin profile again"}
       </button>{" "}
+      {/* Card TW10: the full screen, where the person corrects, retires, confirms and withholds. */}
+      <a href={twinHref(person)} data-testid="profile-full">
+        The full profile screen
+      </a>{" "}
       <label>
         as of{" "}
         <input

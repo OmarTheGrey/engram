@@ -69,6 +69,7 @@ import {
 } from "../schema.ts";
 import { compareTimestamps } from "../time.ts";
 import { disclosedGrantsUsed, disclosedItem } from "../visible.ts";
+import { isAsk } from "./ask-mark.ts";
 import { itemOrigins } from "./origins.ts";
 import { formatReadReason, shownReadReason } from "./read-reason.ts";
 import { matchesQuery, queryTerms, retrieve, scoreComponents } from "./retrieve.ts";
@@ -481,7 +482,11 @@ export async function filteredRead(
             (i) =>
               i.status === "candidate" &&
               i.owner === actor.id &&
-              readableScope(policy, actor, i.scope),
+              readableScope(policy, actor, i.scope) &&
+              // Card TW16: a question asked of the reader waits in their
+              // approval queue, answered or declined, never accepted; the
+              // log's mark says so (asked only of an item carrying its ref).
+              !isAsk(db, i),
           )
         : [];
     if (within?.origins === true)

@@ -10,6 +10,9 @@
 // Who can read this memory (card E2.13) is the one panel that asks the
 // server: the plane's answer for the viewer (WhoCanRead.tsx), shown for any
 // id, so an item the viewer may not see gets the refusal an unknown id gets.
+// Who was told this (card TW14) asks the plane for the item's rows of the
+// viewer's own record, which answer alike for an item that is not the
+// viewer's and one never held.
 
 import {
   type GraphNode,
@@ -24,7 +27,8 @@ import {
   versionText,
 } from "@engram/view";
 import { useMemo, useState } from "react";
-import type { MemoryEvent } from "./api/index.ts";
+import type { DisclosureRecord, MemoryEvent } from "./api/index.ts";
+import { ToldPanel } from "./Disclosures.tsx";
 import type { Inspection } from "./data.ts";
 import { EventTable } from "./EventTable.tsx";
 import { nodeLabel, ProvenanceGraphView } from "./ProvenanceGraph.tsx";
@@ -38,11 +42,14 @@ export default function ItemPage({
   itemId,
   inspection,
   onAsk,
+  onTold,
 }: {
   itemId: string;
   inspection: Inspection;
   /** Asks the plane who can read an item, as the viewer (card E2.13). */
   onAsk: Ask;
+  /** Asks the plane who was told an item, from the viewer's own record (card TW14). */
+  onTold?: (itemId: string) => Promise<DisclosureRecord>;
 }) {
   const { items } = inspection.read;
   const { events } = inspection;
@@ -75,6 +82,7 @@ export default function ItemPage({
         Item <code>{itemId}</code>
       </h2>
       <WhoCanRead itemId={itemId} onAsk={onAsk} />
+      {onTold !== undefined && <ToldPanel itemId={itemId} onTold={onTold} />}
       {graph === null || focus === null ? (
         <p className="empty" data-testid="item-unknown">
           Nothing this viewer may see shows this item.
