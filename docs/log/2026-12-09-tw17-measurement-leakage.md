@@ -16,7 +16,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** The proof-of-concept row `research/results/h1-leakage.json` rerun by its script on card TW17's branch, on `origin/post-dogfood` at 384d9b34, so the HTTP suite also probes `POST /twin/answer/evidence` and `/twin/answer` and a released answer to each probe actor's ask, and the CLI and TUI suites `engram twin answer`. A proof of concept on fixtures, never a hypothesis result.
+**What.** The proof-of-concept row `research/results/h1-leakage.json` rerun by its script on card TW17's branch rebased onto `origin/post-dogfood` at 05a54976 (card TW43 in; the same bytes as on 384d9b34), so the HTTP suite also probes `POST /twin/answer/evidence` and `/twin/answer` and a released answer to each probe actor's ask, and the CLI and TUI suites `engram twin answer`. A proof of concept on fixtures, never a hypothesis result.
 
 **Why.** The round's addendum: a route that adds probes regenerates the row by its script.
 
