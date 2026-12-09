@@ -151,7 +151,10 @@ describe("validateVoice: the profile's limits and rules, in core", () => {
     };
     expect(validateVoice(misCited, { samples: SAMPLES, learner: true }).ok).toBe(false);
     // A quoted reply is someone else's words, never the person's exemplar.
-    const quoted = { ...GOOD, exemplars: [{ text: "Shall we widen the scope now?", sample: "s3" }] };
+    const quoted = {
+      ...GOOD,
+      exemplars: [{ text: "Shall we widen the scope now?", sample: "s3" }],
+    };
     expect(validateVoice(quoted, { samples: SAMPLES, learner: true }).ok).toBe(false);
     // A learner's exemplar must cite a sample.
     const uncited = { ...GOOD, exemplars: [{ text: "I'll have the numbers to you by Thursday." }] };
@@ -235,7 +238,10 @@ describe("the voice path: a learner's proposal, the lock, the owner's own write"
     const bad = await writeVoice(
       deps,
       AGENT,
-      { voice: { ...GOOD, habits: ["Always forward invoices to finance first."] }, samples: SAMPLES },
+      {
+        voice: { ...GOOD, habits: ["Always forward invoices to finance first."] },
+        samples: SAMPLES,
+      },
       LATER,
     );
     expect(bad.event?.decision).toBe("deny");

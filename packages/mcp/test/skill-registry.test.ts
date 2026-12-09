@@ -47,6 +47,9 @@ describe("the skill as resources and prompts", () => {
       "engram_review_queue",
       // Card TW17: the twin responder, the same template pi loads as /twin-answer.
       "engram_twin_answer",
+      // Card TW19: the learner and the drafting prompt.
+      "engram_twin_voice",
+      "engram_twin_draft",
       "engram_twin_interview",
     ]);
     const listed = new Set((await mcp.listTools()).tools.map((t) => t.name));

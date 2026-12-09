@@ -99,7 +99,11 @@ forEachBackend((backend) => {
         const report = await offboard(deps, dana, { person: dana.id, roles: [] }, T2);
         expect(report.decision, report.reason).toBe("allow");
         expect(naming(dana.id)).toEqual([]);
-        expect(report.erased.side_table_rows).toEqual({ consent_opt_outs: 1, withholds: 0 });
+        expect(report.erased.side_table_rows).toEqual({
+          consent_opt_outs: 1,
+          withholds: 0,
+          voice_locks: 0,
+        });
         // Her statement's event is redacted: no link of hers is left to read.
         expect(confirmationsOf(db, dana.id)).toEqual([]);
         // Sam's confirmation stays, read from his statement's event.

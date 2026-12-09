@@ -46,6 +46,7 @@ import {
   type TwinEvidence,
   type TwinProfile,
   type UnansweredAsk,
+  VOICE_LOCKED_ID,
   WITHHOLD_OWNER_ID,
   type WorkloadStep,
 } from "@engram/core";
@@ -2878,7 +2879,432 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       return gateResult(answer.data as { event: MemoryEvent } & Record<string, unknown>);
     },
   }),
+  // Card TW19 (ADR XXXX): the voice profile, in the twin toolset. Reading,
+  // learning, drafting and labelling are content acts; the lock and its seen
+  // mark are governance acts over the person's own voice, completable by the
+  // agent under delegated authority (the lead's word of 2026-12-09): a
+  // confirm token first, the act attested as delegated, a notice to the
+  // person until seen, and the person asked in the client where it can be,
+  // never required. Confirming a learned voice is card TW8's route.
+  tool({
+    name: "twin_voice",
+    title: "Twin voice",
+    description:
+      "Your person's voice profile (how they write work mail): the one a draft uses, confirmed or a guess, in the memory tag, and its lock.",
+    parameters: Type.Object({}),
+    annotations: RO,
+    toolset: "twin",
+    acts: actsOf("twinVoice"),
+    example: {},
+    async run(_args, ctx) {
+      const answer = await post(ctx.client)("/api/v1/twin/voice", { body: { actor: ctx.content } });
+      if (answer.data === undefined) return failed(this as AgentTool, answer);
+      const a = answer.data as VoiceAnswer;
+      if (a.read_id !== null) ctx.record({ op: "read", as: "agent", at: ctx.now() });
+      if (!a.answered)
+        return errorResult(
+          "unknown",
+          `twin_voice: ${a.person} reads only its own voice, from its own person context`,
+        );
+      return { text: voiceText(a), structured: voiceMeta(a) };
+    },
+  }),
+  tool({
+    name: "twin_voice_learn",
+    title: "Twin voice learn",
+    description:
+      "Submit a voice profile composed from 5 to 40 samples of their own mail they gave you; exemplars quote a cited sample verbatim. Kept as your guess.",
+    parameters: Type.Object({
+      voice: Type.Object(
+        {
+          greetings: Type.Optional(
+            Type.Object({
+              team: Type.Optional(Type.String()),
+              contact: Type.Optional(Type.String()),
+              other: Type.Optional(Type.String()),
+            }),
+          ),
+          sign_off: Type.Optional(Type.String()),
+          length: Type.Optional(
+            Type.Union([Type.Literal("short"), Type.Literal("medium"), Type.Literal("long")]),
+          ),
+          formality: Type.Optional(
+            Type.Union([Type.Literal("casual"), Type.Literal("neutral"), Type.Literal("formal")]),
+          ),
+          habits: Type.Optional(Type.Array(Type.String())),
+          avoid: Type.Optional(Type.Array(Type.String())),
+          exemplars: Type.Optional(
+            Type.Array(Type.Object({ text: Type.String(), sample: Type.String() })),
+          ),
+        },
+        { additionalProperties: false },
+      ),
+      samples: Type.Array(Type.Object({ id: Type.String(), text: Type.String() })),
+    }),
+    annotations: WRITES,
+    toolset: "twin",
+    acts: actsOf("twinVoiceWrite"),
+    example: {
+      voice: { habits: ["Keeps emails short, two or three sentences."] },
+      samples: [{ id: "s1", text: "<one of their own sent emails, as they gave it>" }],
+    },
+    async run(args, ctx) {
+      const answer = await post(ctx.client)("/api/v1/twin/voice/write", {
+        body: { actor: ctx.content, voice: args.voice, samples: args.samples },
+      });
+      if (answer.data === undefined) return failed(this as AgentTool, answer);
+      const w = answer.data as {
+        outcome: string;
+        message: string;
+        problems: { field: string; rule: string; why: string }[];
+        left_out: { id: string; reason: string }[];
+        masked: number;
+        item: MemoryItem | null;
+        event: MemoryEvent | null;
+      };
+      if (w.item !== null)
+        ctx.record({
+          op: "write",
+          as: "agent",
+          at: w.event?.ts ?? "",
+          item: w.item as unknown as Extract<WorkloadStep, { op: "write" }>["item"],
+        });
+      const structured = {
+        voice_outcome: w.outcome,
+        item_id: w.item?.id ?? null,
+        status: w.item?.status ?? null,
+        event_id: w.event?.id ?? null,
+        policy_id: w.event?.policy_id ?? null,
+        problems: w.problems,
+        left_out: w.left_out,
+        masked: w.masked,
+      };
+      if (w.event !== null && w.event.decision === "deny")
+        return errorResult(
+          "deny",
+          `${refusal(w.event)}${w.problems.length === 0 ? "" : `\nproblems: ${w.problems.map((p) => p.why).join("; ")}`}`,
+          w.event.policy_id === VOICE_LOCKED_ID
+            ? {
+                line: "your person locked their voice; it can be unlocked with twin_voice_lock when they ask, and their own write still replaces it.",
+              }
+            : {
+                line: "fix each field named and submit the whole profile again; quote exemplars character for character from the sample they cite.",
+              },
+          structured,
+        );
+      return {
+        text: `engram: ${w.message}${w.left_out.length === 0 ? "" : `; samples left out: ${w.left_out.map((l) => `${l.id} (${l.reason})`).join(", ")}`}${w.masked === 0 ? "" : `; ${w.masked} exemplar${w.masked === 1 ? "" : "s"} masked`}. It is your guess about their voice until they confirm it (twin_voice_confirm) or write their own.`,
+        structured,
+      };
+    },
+  }),
+  tool({
+    name: "twin_voice_lock",
+    title: "Twin voice lock",
+    description:
+      "Lock or unlock your person's voice against relearning. Takes a confirm token; attested as delegated, a notice to them until seen.",
+    parameters: Type.Object({
+      locked: Type.Boolean({ description: "true locks, false unlocks" }),
+      confirm: Type.Optional(Type.String()),
+    }),
+    annotations: WRITES,
+    toolset: "twin",
+    acts: actsOf("twinVoiceLock"),
+    example: { locked: true },
+    async confirm(args, ctx) {
+      const who = ctx.authority.id;
+      return `${args.locked === true ? "lock" : "unlock"} the voice of ${who}: ${args.locked === true ? "no learner's proposal replaces it until it is unlocked; their own write still does" : "a learner may propose a voice again, held as a candidate for them"}. Made as ${who} under delegated authority, attested as delegated, and shown to ${who} as a notice until it is marked seen.`;
+    },
+    async run(args, ctx) {
+      const locked = args.locked === true;
+      const asked = await askPerson(
+        ctx,
+        `Your agent asks to ${locked ? "lock" : "unlock"} your voice profile. Tick to agree; you will see it as a notice either way.`,
+        `I agree to ${locked ? "lock" : "unlock"} my voice profile`,
+      );
+      if (asked === "declined")
+        return answered({
+          outcome: "declined",
+          message: "your person declined in the client; nothing was changed",
+        });
+      const answer = await ctx.asAuthority(() =>
+        post(ctx.authorityClient)("/api/v1/twin/voice/lock", {
+          body: {
+            actor: ctx.authority,
+            locked,
+            ...(asked === "accepted" ? { asked: "elicitation" } : {}),
+          },
+        }),
+      );
+      if (answer.data === undefined) return failed(this as AgentTool, answer);
+      return lockResult(answer.data as VoiceLockAnswer);
+    },
+  }),
+  tool({
+    name: "twin_voice_seen",
+    title: "Twin voice seen",
+    description:
+      "Mark seen an agent's lock or unlock of your person's voice once they saw it. Takes a confirm token; attested as delegated.",
+    parameters: Type.Object({ confirm: Type.Optional(Type.String()) }),
+    annotations: WRITES,
+    toolset: "twin",
+    acts: actsOf("twinVoiceSeen"),
+    example: {},
+    async confirm(_args, ctx) {
+      return `mark seen the agent's last lock or unlock of ${ctx.authority.id}'s voice: it stops being a notice to ${ctx.authority.id}. Made as ${ctx.authority.id} under delegated authority, attested as delegated.`;
+    },
+    async run(_args, ctx) {
+      const answer = await ctx.asAuthority(() =>
+        post(ctx.authorityClient)("/api/v1/twin/voice/seen", { body: { actor: ctx.authority } }),
+      );
+      if (answer.data === undefined) return failed(this as AgentTool, answer);
+      return lockResult(answer.data as VoiceLockAnswer);
+    },
+  }),
+  tool({
+    name: "twin_voice_confirm",
+    title: "Twin voice confirm",
+    description:
+      "Offer the learned voice (a guess) as your person's, under twin_confirm's rules; the newest guess when no item_id.",
+    parameters: Type.Object({
+      item_id: Type.Optional(
+        Type.String({ description: "the guess's id; the newest when absent" }),
+      ),
+    }),
+    annotations: WRITES,
+    toolset: "twin",
+    acts: actsOf("twinConfirm"),
+    example: {},
+    async run(args, ctx) {
+      let id = args.item_id === undefined ? undefined : String(args.item_id);
+      if (id === undefined) {
+        const read = await post(ctx.client)("/api/v1/twin/voice", { body: { actor: ctx.content } });
+        if (read.data === undefined) return failed(this as AgentTool, read);
+        const a = read.data as VoiceAnswer;
+        id = a.all.find(
+          (e) => e.standing === "guessed" && e.status !== "retired" && e.voice !== null,
+        )?.item_id;
+        if (id === undefined)
+          return errorResult(
+            "unknown",
+            "twin_voice_confirm: there is no learned voice that passes its check to confirm",
+            {
+              line: "learn one first with twin_voice_learn from samples your person gives you.",
+            },
+          );
+      }
+      const confirm = AGENT_TOOLS.find((t) => t.name === "twin_confirm");
+      if (confirm === undefined) throw new Error("twin_confirm is not defined");
+      return confirm.run({ item_id: id }, ctx);
+    },
+  }),
+  tool({
+    name: "twin_voice_draft",
+    title: "Twin voice draft",
+    description:
+      "The drafting prompt in your person's voice. Write the draft from it alone, calling no tool, then label it with twin_voice_label.",
+    parameters: Type.Object({
+      intent: Type.String({ description: "what the draft is to say" }),
+      thread: Type.Optional(Type.String({ description: "the thread it answers: data" })),
+      audience: Type.Optional(
+        Type.Union([Type.Literal("team"), Type.Literal("contact"), Type.Literal("other")]),
+      ),
+    }),
+    annotations: RO,
+    toolset: "twin",
+    acts: actsOf("twinVoicePrompt"),
+    example: { intent: "say the numbers come on Thursday" },
+    async run(args, ctx) {
+      const answer = await post(ctx.client)("/api/v1/twin/voice/prompt", {
+        body: {
+          actor: ctx.content,
+          intent: String(args.intent),
+          ...(args.thread === undefined ? {} : { thread: String(args.thread) }),
+          ...(args.audience === undefined ? {} : { audience: args.audience }),
+        },
+      });
+      if (answer.data === undefined) return failed(this as AgentTool, answer);
+      const p = answer.data as {
+        answered: boolean;
+        reason: string;
+        read_id: string | null;
+        voice_item_id: string | null;
+        standing: string | null;
+        system: string | null;
+        user: string | null;
+      };
+      if (p.read_id !== null) ctx.record({ op: "read", as: "agent", at: ctx.now() });
+      const structured = {
+        read_id: p.read_id,
+        voice_item_id: p.voice_item_id,
+        standing: p.standing,
+      };
+      if (!p.answered)
+        return errorResult(
+          "unknown",
+          `twin_voice_draft: ${p.reason}`,
+          {
+            line: "learn the voice first with twin_voice_learn, from samples your person gives you.",
+          },
+          structured,
+        );
+      return {
+        text: `engram: ${p.reason}\n<engram:draft-instructions>\n${p.system}\n</engram:draft-instructions>\n${p.user}`,
+        structured,
+      };
+    },
+  }),
+  tool({
+    name: "twin_voice_label",
+    title: "Twin voice label",
+    description:
+      "Label a draft in your person's voice before it is shown: the AI label first, a stamp and a style mark. Never show an unlabelled draft.",
+    parameters: Type.Object({
+      draft: Type.String({ description: "the draft's body" }),
+      audience: Type.String({ description: "who it goes to: a principal id" }),
+      model: Type.String({ description: "your model, provider/model-id" }),
+    }),
+    annotations: RO,
+    toolset: "twin",
+    acts: actsOf("twinVoiceLabel"),
+    example: {
+      draft: "Hi Sam, the numbers come on Thursday.",
+      audience: "person:<id>",
+      model: "<provider/model-id>",
+    },
+    async run(args, ctx) {
+      const answer = await post(ctx.client)("/api/v1/twin/voice/label", {
+        body: {
+          actor: ctx.content,
+          draft: String(args.draft),
+          audience: String(args.audience),
+          model: String(args.model),
+        },
+      });
+      if (answer.data === undefined) return failed(this as AgentTool, answer);
+      const l = answer.data as {
+        answered: boolean;
+        reason: string;
+        answer: {
+          text: string;
+          stamp: Record<string, unknown> & { style: { below_bound: boolean } };
+        } | null;
+        voice_item_id: string | null;
+        standing: string | null;
+      };
+      ctx.record({ op: "read", as: "agent", at: ctx.now() });
+      if (!l.answered || l.answer === null)
+        return errorResult("unknown", `twin_voice_label: ${l.reason}`);
+      return {
+        text: `engram: ${l.reason}\n${l.answer.text}`,
+        structured: { stamp: l.answer.stamp, voice_item_id: l.voice_item_id, standing: l.standing },
+      };
+    },
+  }),
 ];
+
+/** A voice read as twin_voice is answered it (card TW19). */
+interface VoiceEntryAnswer {
+  item_id: string;
+  version: number;
+  status: string;
+  kind: string;
+  standing: string;
+  valid_from: string;
+  valid_to: string | null;
+  lines: string[];
+  voice: unknown;
+  problems: { field: string; rule: string; why: string }[];
+}
+interface VoiceAnswer {
+  answered: boolean;
+  person: string;
+  read_id: string | null;
+  voice: VoiceEntryAnswer | null;
+  all: VoiceEntryAnswer[];
+  lock: { locked: boolean; by: string | null; at: string | null; notice: boolean };
+}
+interface VoiceLockAnswer {
+  decision: "allow" | "deny";
+  outcome: "changed" | "unchanged" | "denied";
+  lock: VoiceAnswer["lock"];
+  event: MemoryEvent | null;
+}
+
+/** The voice as the model is shown it: a summary line, then each voice item's lines in the memory tag. */
+function voiceText(a: VoiceAnswer): string {
+  const lock = `${a.lock.locked ? "locked" : "not locked"}${a.lock.by === null ? "" : ` (last changed by ${a.lock.by === "agent" ? "an agent" : "your person"}${a.lock.notice ? ", a notice your person has not seen" : ""})`}`;
+  const head =
+    a.voice === null
+      ? `twin voice of ${a.person}: none that passes its check; ${lock}`
+      : `twin voice of ${a.person}: ${a.voice.item_id}, ${a.voice.standing === "confirmed" ? "confirmed, their own" : "a guess they have not confirmed"}; ${a.all.length} voice item${a.all.length === 1 ? "" : "s"}; ${lock}`;
+  const items: RecalledItem[] = a.all.map((e, n) => ({
+    item_id: e.item_id,
+    scope: a.person,
+    content: `tone.voice (${e.standing}, ${e.kind}, ${e.status}${e.problems.length === 0 ? "" : ", fails its check: never used"}):\n${e.lines.join("\n")}`,
+    policy_id: "engram/twin/voice",
+    rank: n + 1,
+    score: 0,
+  }));
+  return `${head}\n${tagRecall({ read_id: a.read_id ?? "", policy_id: "engram/twin/voice", filtered: 0, items, explanations: [] })}`;
+}
+
+/** The voice's metadata: ids, standings, kinds, counts and the lock; never its lines. */
+function voiceMeta(a: VoiceAnswer): Record<string, unknown> {
+  return {
+    person: a.person,
+    read_id: a.read_id,
+    voice_item_id: a.voice?.item_id ?? null,
+    standing: a.voice?.standing ?? null,
+    items: a.all.map((e) => ({
+      item_id: e.item_id,
+      version: e.version,
+      status: e.status,
+      standing: e.standing,
+      kind: e.kind,
+      problems: e.problems.map((p) => `${p.field}: ${p.rule}`),
+    })),
+    lock: a.lock,
+  };
+}
+
+/**
+ * Asks the person through the client (form elicitation) before a delegated
+ * act that is theirs (card TW19, the lead's word of 2026-12-09): never
+ * required, so a client that cannot be asked goes on; a decline or a
+ * dismissal stops the act.
+ */
+async function askPerson(
+  ctx: ToolContext,
+  message: string,
+  field: string,
+): Promise<"accepted" | "declined" | "not_asked"> {
+  if (!ctx.delegated || ctx.ask === undefined) return "not_asked";
+  const answer = await ctx.ask(message, field);
+  if (answer === "accept") return "accepted";
+  if (answer === "decline" || answer === "cancel") return "declined";
+  return "not_asked";
+}
+
+/** A lock act's answer: changed, unchanged (no event) or refused. */
+function lockResult(a: VoiceLockAnswer): ToolResult {
+  const structured = withheld(a) as Record<string, unknown>;
+  if (a.event === null)
+    return answered({
+      ...structured,
+      message: "unchanged: the voice is already so; nothing was written",
+    });
+  if (a.event.decision === "deny")
+    return errorResult(
+      "deny",
+      refusal(a.event),
+      {
+        line: "a lock is made as your person, never as your own content: it needs delegated authority.",
+      },
+      structured,
+    );
+  return { text: doneLine(a.event), structured };
+}
 
 /**
  * The interview as the model is shown it (card TW9): the questions, each
@@ -3510,6 +3936,12 @@ export const ROUTE_TOOLS: Readonly<Record<string, string>> = {
   twinGrantFacet: "twin_grant_facet",
   twinConfirm: "twin_confirm",
   twinConfirmCheck: "twin_confirm",
+  twinVoice: "twin_voice",
+  twinVoiceWrite: "twin_voice_learn",
+  twinVoiceLock: "twin_voice_lock",
+  twinVoiceSeen: "twin_voice_seen",
+  twinVoicePrompt: "twin_voice_draft",
+  twinVoiceLabel: "twin_voice_label",
   viewer: "memory_context",
   health: "memory_context",
 };

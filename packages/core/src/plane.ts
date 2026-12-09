@@ -81,6 +81,14 @@ import { retain } from "./plane/retention.ts";
 import { type RevalidateOptions, type RevalidationResult, revalidate } from "./plane/revalidate.ts";
 import { listScopes, type ScopeList } from "./plane/scopes.ts";
 import { simulate } from "./plane/simulate.ts";
+import {
+  lockVoice,
+  seeVoiceNotice,
+  type VoiceLockChange,
+  type VoiceLockOptions,
+  type VoiceLockState,
+  voiceLockState,
+} from "./plane/voice.ts";
 import type { WhoCanReadAnswer } from "./plane/who-can-read.ts";
 import { whoCanRead, whoCanReadItem } from "./plane/who-can-read.ts";
 import {
@@ -265,6 +273,21 @@ export {
   type VisibleScope,
 } from "./plane/scopes.ts";
 export { checkWorkload, replayWorkload, runWorkload, SIMULATION_STORE } from "./plane/simulate.ts";
+export {
+  lockVoice,
+  readVoice,
+  seeVoiceNotice,
+  type VoiceEntry,
+  type VoiceLockChange,
+  type VoiceLockOptions,
+  type VoiceLockState,
+  type VoiceRead,
+  type VoiceWriteRequest,
+  type VoiceWritten,
+  voiceLockState,
+  writeVoice,
+} from "./plane/voice.ts";
+export { VOICE_LOCK_TABLE, voiceLockRow } from "./plane/voice-lock-table.ts";
 export {
   itemReaders,
   itemRefusal,
@@ -742,6 +765,29 @@ export interface Plane {
    */
   withholds(actor: Actor, at: string): Promise<WithholdList>;
   /**
+   * The actor's own voice lock (card TW19, ADR XXXX): whether it is locked,
+   * who made the last change (the person, or an agent under their delegated
+   * authority) and whether that agent's change is still a notice. A neutral
+   * state for anyone not in its own person context. Appends no event.
+   */
+  voiceLock(actor: Actor, at: string): Promise<VoiceLockState>;
+  /**
+   * Locks or unlocks the actor's own voice (card TW19): while locked, a
+   * learner's proposal is refused (engram/twin/voice/locked) and the
+   * person's own write still replaces the voice. The person's act, or an
+   * agent's under their delegated authority (`options.delegated`), marked
+   * as the agent's and a notice until seen; never a model-sourced act. Kept
+   * in the side table `voice_locks`; one `gate` event naming no item and no
+   * scope, none when the state already holds.
+   */
+  lockVoice(actor: Actor, at: string, options: VoiceLockOptions): Promise<VoiceLockChange>;
+  /** Marks an agent's lock change seen (card TW19). One `gate` event; none when nothing waits. */
+  seeVoiceNotice(
+    actor: Actor,
+    at: string,
+    options?: { delegated?: boolean },
+  ): Promise<VoiceLockChange>;
+  /**
    * The approval queue at `at` as `actor` may see it (card E2.19,
    * plane/approvals.ts): every request (a held write, or a promotion asked
    * for that waits for a reviewer) on an item whose scope the actor may read
@@ -1043,6 +1089,9 @@ export function createPlane(deps: PlaneDeps): Plane {
     pause: (actor, at, options) => pause(deps, actor, at, options),
     resume: (actor, at) => resume(deps, actor, at),
     withholds: async (actor, at) => listWithholds(deps, actor, at),
+    voiceLock: async (actor, at) => voiceLockState(deps, actor, at),
+    lockVoice: (actor, at, options) => lockVoice(deps, actor, at, options),
+    seeVoiceNotice: (actor, at, options) => seeVoiceNotice(deps, actor, at, options),
     approvals: (actor, at) => queuedRequests(deps, actor, at),
     refuse: async (actor, itemId, reason, at, options) =>
       refuse(deps, actor, itemId, reason, at, options),

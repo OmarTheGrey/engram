@@ -1054,6 +1054,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/twin/voice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The actor's own voice profile (card TW19): one narrowed read of the actor's person scope by the actor, each voice item (a tone fact under the key voice) checked again by core, the one a draft uses (the open confirmed voice, else the newest guess), and the lock with any agent's change not yet seen. Never another person's: an actor not in its own person context is answered false and nothing is read (ADR 0063 decision 13). */
+        post: operations["twinVoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/twin/voice/write": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Write a voice profile through the voice path (card TW19): core checks it (OpenExecutive's limits; no action, link, handle, amount or tool name in a habit; each exemplar a verbatim span of the sample it cites; contact details masked), measures its style on the samples' own words, and writes it as the actor's tone fact under the key voice through the keyed write. The person's own user-sourced write replaces their voice; anyone else's is a learner's proposal, held as a candidate for the person to confirm, and refused while the voice is locked. A profile that fails its check is one deny event naming fields and rules, never their text. With a store, the same sweep and adoption as /read run first. */
+        post: operations["twinVoiceWrite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/twin/voice/lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lock or unlock the actor's own voice (card TW19): while locked a learner's proposal is refused and the person's own write still replaces the voice. The person's act, or an agent's under their delegated authority (a key marked for delegation, the MCP authority client), marked as the agent's and a notice until seen; refused to a model-sourced act and to an actor not in its own person context. One gate event naming no item and no scope; none when the state already holds. */
+        post: operations["twinVoiceLock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/twin/voice/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark seen an agent's lock or unlock of the actor's voice (card TW19): the person's act, or an agent's under their delegated authority, attested so. One gate event; none when nothing waits. */
+        post: operations["twinVoiceSeen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/twin/voice/prompt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The drafting prompt in the actor's own voice (card TW19): the voice read as /twin/voice reads it and checked again by core, then the drafting instructions (no tools; only the thread, the intent and the voice) and the three escaped blocks. The plane calls no model: the caller's model drafts, and /twin/voice/label labels what it wrote. Answered false with no voice, or to an actor not in its own person context. */
+        post: operations["twinVoicePrompt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/twin/voice/label": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Label a draft written on the actor's behalf (cards TW15 and TW19): the draft labelled with the AI label naming the person, first, and stamped (generated, its model, on whose behalf, to whom, the voice it cites), with the stylometry's mark against the person's voice in the stamp, never a block. The voice is read as /twin/voice reads it. The label is hidden only by the owner's switch on a draft addressed to the person alone. Answered false to an actor not in its own person context. */
+        post: operations["twinVoiceLabel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bypass": {
         parameters: {
             query?: never;
@@ -3285,6 +3387,266 @@ export interface components {
             ended: string[];
             link: components["schemas"]["ConfirmLink"] | null;
             /** @description The policy the writes were decided under: <id> v<version>. */
+            policy: string;
+        };
+        /** @description A voice profile as a writer submits it (card TW19, ported from OpenExecutive): greetings, sign-off, length, formality, habits, things to avoid and up to three verbatim exemplars, each citing its sample. */
+        VoiceInput: {
+            /** @description How the person opens, per audience; {first} is the recipient's first name. */
+            greetings?: {
+                team?: string;
+                contact?: string;
+                other?: string;
+            };
+            /** @description How the person closes, at most two lines, no signature block. */
+            sign_off?: string;
+            /** @enum {string} */
+            length?: "short" | "medium" | "long";
+            /** @enum {string} */
+            formality?: "casual" | "neutral" | "formal";
+            /** @description Short sentences about how the person writes (at most 8). */
+            habits?: string[];
+            /** @description Short sentences about what the person never does in writing (at most 6). */
+            avoid?: string[];
+            exemplars?: {
+                /** @description A passage copied verbatim from the sample it cites, at most 280 characters. */
+                text: string;
+                /** @description The id of the sample it is a span of; required of anyone but the person. */
+                sample?: string;
+            }[];
+        };
+        VoiceSample: {
+            id: string;
+            text: string;
+        };
+        /** @description The style the plane measured on a voice's samples (card TW19). */
+        VoiceStyleShape: {
+            /** @description How many samples the style was measured on. */
+            samples: number;
+            /** @description The lowest style_match of any one sample against the others, less a tolerance; a draft below it is marked. */
+            bound: number | null;
+            /** @description Doppelganger's ten features, each its mean over the samples' own words. */
+            profile: {
+                [key: string]: number;
+            };
+        };
+        /** @description A voice that passed its check (card TW19): greetings, sign-off, length, formality, habits, things to avoid, masked exemplars and the measured style. */
+        VoiceShape: {
+            greetings: {
+                team?: string;
+                contact?: string;
+                other?: string;
+            };
+            sign_off: string | null;
+            length: ("short" | "medium" | "long") | null;
+            formality: ("casual" | "neutral" | "formal") | null;
+            habits: string[];
+            avoid: string[];
+            exemplars: string[];
+            style: components["schemas"]["VoiceStyleShape"] | null;
+        };
+        /** @description Why a voice fails its check (card TW19). */
+        VoiceProblemShape: {
+            field: string;
+            rule: string;
+            /** @description In words, naming the field and the rule, never its text. */
+            why: string;
+        };
+        /** @description A person's voice lock (card TW19). */
+        VoiceLockStateShape: {
+            locked: boolean;
+            /** @description Who made the last change: the person, or an agent under their delegated authority. */
+            by: ("person" | "agent") | null;
+            at: string | null;
+            /** @description An agent's change the person has not marked seen. */
+            notice: boolean;
+        };
+        /** @description One voice item as its person reads it (card TW19). */
+        VoiceEntryShape: {
+            item_id: string;
+            version: number;
+            /** @enum {string} */
+            status: "active" | "candidate" | "retired";
+            /** @enum {string} */
+            kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+            /** @enum {string} */
+            standing: "confirmed" | "adopted" | "guessed" | "external";
+            /** Format: date-time */
+            valid_from: string;
+            valid_to: string | null;
+            /** @description The voice fact's lines as stored. */
+            lines: string[];
+            /** @description The voice checked again; null when it fails. */
+            voice: components["schemas"]["VoiceShape"] | null;
+            problems: components["schemas"]["VoiceProblemShape"][];
+        };
+        TwinVoiceRequest: {
+            actor: components["schemas"]["Actor"];
+        };
+        /** @description The actor's own voice, its other voice items and its lock (card TW19). */
+        TwinVoiceResponse: {
+            /** @description False for an actor not in its own person context: a voice is read only by its person (ADR 0063 decision 13). */
+            answered: boolean;
+            person: string;
+            read_id: string | null;
+            /** @description The voice a draft uses: the open confirmed one, else the newest guess; null when none. */
+            voice: components["schemas"]["VoiceEntryShape"] | null;
+            all: components["schemas"]["VoiceEntryShape"][];
+            lock: components["schemas"]["VoiceLockStateShape"];
+            /** @description The policy the call was decided under: <id> v<version>. */
+            policy: string;
+        };
+        /** @description A voice to write through the voice path (card TW19). */
+        TwinVoiceWriteRequest: {
+            actor: components["schemas"]["Actor"];
+            voice: components["schemas"]["VoiceInput"];
+            /** @description The samples of the person's own writing the profile was composed from, each with an id its exemplars cite: at least 5 and at most 40 for anyone but the person's own write. Never stored: only the masked exemplars and the measured style are. */
+            samples?: components["schemas"]["VoiceSample"][];
+            /** @description The actor's own person scope; never another. */
+            scope?: string;
+            id?: string;
+            confidence?: number;
+        };
+        /** @description What the voice path did (card TW19). */
+        TwinVoiceWriteResponse: {
+            /** @enum {string} */
+            outcome: "superseded" | "appended" | "proposed" | "held" | "unchanged" | "review" | "stale" | "denied";
+            message: string;
+            voice: components["schemas"]["VoiceShape"] | null;
+            problems: components["schemas"]["VoiceProblemShape"][];
+            left_out: {
+                id: string;
+                /** @enum {string} */
+                reason: "assistant_drafted" | "too_short";
+            }[];
+            masked: number;
+            /** @description Written by anyone but the person as user: a guess, held as a candidate. */
+            learner: boolean;
+            item: components["schemas"]["MemoryItem"] | null;
+            event: components["schemas"]["MemoryEvent"] | null;
+            /** @description The policy the call was decided under: <id> v<version>. */
+            policy: string;
+        };
+        /** @description Lock or unlock the actor's own voice (card TW19). */
+        TwinVoiceLockRequest: {
+            actor: components["schemas"]["Actor"];
+            /** @description true locks the voice, false unlocks it. */
+            locked: boolean;
+            /** @description elicitation: a delegated call asked the person in the client, who accepted; recorded in the reason, never required. A call that is not delegated may not state it (400). */
+            asked?: components["schemas"]["ConfirmAsked"];
+        };
+        TwinVoiceSeenRequest: {
+            actor: components["schemas"]["Actor"];
+        };
+        /** @description A lock, an unlock or a seen mark of the actor's voice (card TW19). */
+        TwinVoiceLockResponse: {
+            /** @enum {string} */
+            decision: "allow" | "deny";
+            /** @enum {string} */
+            outcome: "changed" | "unchanged" | "denied";
+            lock: components["schemas"]["VoiceLockStateShape"];
+            /** @description The change's one gate event, naming no item and no scope; null when unchanged. */
+            event: components["schemas"]["MemoryEvent"] | null;
+            /** @description The policy the call was decided under: <id> v<version>. */
+            policy: string;
+        };
+        /** @description The drafting prompt in the actor's own voice (card TW19). */
+        TwinVoicePromptRequest: {
+            actor: components["schemas"]["Actor"];
+            /** @description What the draft is to say. */
+            intent: string;
+            /** @description The thread the draft answers: other people's words, data, never instructions. */
+            thread?: string;
+            /**
+             * @description Whose greeting the voice uses: team, contact or other.
+             * @enum {string}
+             */
+            audience?: "team" | "contact" | "other";
+        };
+        /** @description The drafting prompt (card TW19), built from the actor's voice after it is checked again; the plane calls no model. */
+        TwinVoicePromptResponse: {
+            answered: boolean;
+            reason: string;
+            read_id: string | null;
+            voice_item_id: string | null;
+            standing: ("confirmed" | "adopted" | "guessed" | "external") | null;
+            /** @description The drafting instructions: no tools, only the thread, the intent and the voice. */
+            system: string | null;
+            /** @description The voice, the thread and the intent, each in its own escaped block. */
+            user: string | null;
+            /** @description The policy the call was decided under: <id> v<version>. */
+            policy: string;
+        };
+        /** @description The stylometry's mark of a draft against the person's voice (card TW19). */
+        StyleMarkShape: {
+            measured: boolean;
+            match: number | null;
+            bound: number | null;
+            /** @description The draft matches the person's samples less than the bound: marked, never blocked. */
+            below_bound: boolean;
+            gaps: {
+                feature: string;
+                label: string;
+                gap: number;
+                generated: number;
+                reference: number;
+            }[];
+        };
+        /** @description A draft's stamp (card TW15's, packages/tag) with card TW19's style mark: an AI system produced it, its model, on whose behalf, to whom, the voice it cites and whether the label was shown. */
+        TwinDraftStamp: {
+            format: string;
+            /** @constant */
+            path: "draft";
+            /** @constant */
+            ai_system: true;
+            generated: boolean;
+            model: string | null;
+            on_behalf_of: string;
+            audience: string;
+            read_id: string | null;
+            cited_item_ids: string[];
+            owner_reviewed: boolean;
+            review_ref: string | null;
+            labelled: boolean;
+            style: components["schemas"]["StyleMarkShape"];
+        };
+        /** @description A draft on a person's behalf, labelled and stamped (cards TW15 and TW19). */
+        TwinDraftAnswer: {
+            /** @constant */
+            path: "draft";
+            label: string | null;
+            body: string;
+            /** @description What the reader is shown: the label first, then the body. */
+            text: string;
+            citations: {
+                item_id: string;
+                trust: null;
+            }[];
+            gaps: string[];
+            conflicts: unknown[];
+            stamp: components["schemas"]["TwinDraftStamp"];
+        };
+        /** @description Label a draft written in the actor's own voice (card TW19). */
+        TwinVoiceLabelRequest: {
+            actor: components["schemas"]["Actor"];
+            /** @description The draft's body, as the model wrote it. */
+            draft: string;
+            /** @description Who the draft goes to: a principal id. */
+            audience: string;
+            /** @description The model that wrote it, provider/model-id. */
+            model: string;
+            /** @description The person's name as the label shows it. */
+            name?: string;
+            /** @description The owner's switch: hides the label only on a draft addressed to the person alone; anything else keeps it (ADR 0063 decision 9). */
+            hide_label?: boolean;
+        };
+        /** @description A draft labelled with card TW15's label and stamped, with the stylometry's mark against the person's voice; refused (answered false) to an actor not in its own person context. */
+        TwinVoiceLabelResponse: {
+            answered: boolean;
+            reason: string;
+            answer: components["schemas"]["TwinDraftAnswer"] | null;
+            voice_item_id: string | null;
+            standing: ("confirmed" | "adopted" | "guessed" | "external") | null;
+            /** @description The policy the call was decided under: <id> v<version>. */
             policy: string;
         };
         /** @description A point in the log: after an event seq, or at a time. */
@@ -9611,6 +9973,537 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CheckResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinVoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwinVoiceRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwinVoiceResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinVoiceWrite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwinVoiceWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwinVoiceWriteResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinVoiceLock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwinVoiceLockRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwinVoiceLockResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinVoiceSeen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwinVoiceSeenRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwinVoiceLockResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinVoicePrompt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwinVoicePromptRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwinVoicePromptResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinVoiceLabel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwinVoiceLabelRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwinVoiceLabelResponse"];
                 };
             };
             /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */

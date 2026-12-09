@@ -82,6 +82,14 @@ const AGENT = [
   // Card TW11, in the twin toolset.
   "twin_withholds",
   "twin_withhold",
+  // Card TW19, in the twin toolset.
+  "twin_voice",
+  "twin_voice_learn",
+  "twin_voice_lock",
+  "twin_voice_seen",
+  "twin_voice_confirm",
+  "twin_voice_draft",
+  "twin_voice_label",
 ];
 
 /** The next: line of `outcome` for a session listing every tool, under delegation. */
@@ -103,9 +111,12 @@ const DESCRIPTION_BUDGET = 6_800;
  * card TW14's `twin_disclosures` (ADR 0060's amendment of 2026-12-08).
  * Raised to 2,850 by card TW17, whose two responder tools (the lead's word
  * of 2026-12-09: everything reachable over MCP) did not fit beside them
- * (ADR 0060's amendment of 2026-12-09).
+ * (ADR 0060's amendment of 2026-12-09). Raised to 3,800 by card TW19, whose
+ * seven voice tools (read, learn, lock, seen, confirm, draft, label: every
+ * act reachable over MCP, the same word) did not fit beside them (ADR 0060's
+ * amendment of 2026-12-09, card TW19).
  */
-const TWIN_DESCRIPTION_BUDGET = 2_850;
+const TWIN_DESCRIPTION_BUDGET = 3_800;
 
 const nextOf = (text: string) => text.split("\n").filter((l) => l.startsWith("next: "));
 
