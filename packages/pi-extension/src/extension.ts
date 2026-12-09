@@ -95,6 +95,7 @@ import {
   syncBeforeRead,
   toolBypass,
   twinAskEvidence,
+  twinUnansweredAsks,
   type Workload,
   type WorkloadStep,
 } from "@engram/core";
@@ -547,23 +548,40 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
           try {
             const at = now();
             // A projection of the ask the log holds: no read, no event (core decides who may see it).
+            // No read id: the asks waiting for an answer (card TW17's review), ids and times only.
+            if (params.read_id === undefined) {
+              const asks = twinUnansweredAsks(deps, agent, at);
+              const text = [
+                `engram: ${asks.length} ask${asks.length === 1 ? "" : "s"} of ${actor.id}'s twin with no answer yet, the newest first`,
+                ...asks.map(
+                  (a) =>
+                    `- read_id ${a.read_id}: ${a.asker} at ${a.at}, ${a.item_count} item${a.item_count === 1 ? "" : "s"} returned`,
+                ),
+                "The questions were never recorded: answer one only when its colleague sends you the question.",
+              ].join("\n");
+              record.addText(toolCallId, TWIN_ANSWER_EVIDENCE.name, actor.id, text, false);
+              const details: Record<string, unknown> = { asks };
+              return { content: [{ type: "text" as const, text }], details };
+            }
             const asked = twinAskEvidence(deps, agent, params.read_id, at);
             if (!asked.answered || asked.evidence === null)
               throw new Error(`engram: ${asked.reason}`);
+            if (params.question === undefined)
+              throw new Error(
+                "engram: give the colleague's question with the read id: the twin answers only when addressed, and the question was never recorded",
+              );
             const { system, user } = twinAnswerPrompt(asked.evidence, params.question);
             const n = asked.evidence.items.length;
             const placeholder = `twin evidence for ask ${params.read_id}: ${n} item${n === 1 ? "" : "s"}; the Engram extension shows them to the model and keeps their text out of the session`;
             const shown = `engram: ${asked.reason}\n\nThe answer contract:\n${system}\n\n${user}`;
             record.addShown(toolCallId, TWIN_ANSWER_EVIDENCE.name, actor.id, placeholder, shown);
-            return {
-              content: [{ type: "text" as const, text: placeholder }],
-              details: {
-                read_id: params.read_id,
-                outcome: asked.evidence.outcome,
-                item_ids: asked.evidence.items.map((i) => i.item_id),
-                dropped: asked.dropped,
-              },
+            const details: Record<string, unknown> = {
+              read_id: params.read_id,
+              outcome: asked.evidence.outcome,
+              item_ids: asked.evidence.items.map((i) => i.item_id),
+              dropped: asked.dropped,
             };
+            return { content: [{ type: "text" as const, text: placeholder }], details };
           } catch (e) {
             record.addText(toolCallId, TWIN_ANSWER_EVIDENCE.name, actor.id, message(e), true);
             throw e;
@@ -591,6 +609,8 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
                   // The session's model wrote the prose; pi names it.
                   model: modelOf(ctx) ?? "unknown",
                   ...(params.check === true ? { check: true } : {}),
+                  ...(params.question === undefined ? {} : { question: params.question }),
+                  ...(params.supersedes === undefined ? {} : { supersedes: params.supersedes }),
                 },
                 at,
                 renderTwinAnswer,

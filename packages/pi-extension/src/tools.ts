@@ -43,12 +43,16 @@ export const TWIN_ANSWER_EVIDENCE = {
   description:
     "The evidence of a colleague's ask of this person's twin, by the ask's read id, with the answer contract: the items the colleague was shown, each with its item id and trust label. Compose from these alone.",
   parameters: Type.Object({
-    read_id: Type.String({ description: "the ask's read id" }),
-    question: Type.String({
-      minLength: 1,
-      maxLength: 2000,
-      description: "the colleague's question as they sent it; never recorded",
-    }),
+    read_id: Type.Optional(
+      Type.String({ description: "the ask's read id; none lists the asks waiting for an answer" }),
+    ),
+    question: Type.Optional(
+      Type.String({
+        minLength: 1,
+        maxLength: 2000,
+        description: "the colleague's question as they sent it; never recorded",
+      }),
+    ),
   }),
 } as const;
 
@@ -67,6 +71,12 @@ export const TWIN_ANSWER = {
     ),
     check: Type.Optional(
       Type.Boolean({ description: "decide and render only; nothing is recorded or given" }),
+    ),
+    question: Type.Optional(
+      Type.String({ maxLength: 2000, description: "the colleague's question; never recorded" }),
+    ),
+    supersedes: Type.Optional(
+      Type.String({ description: "the record id of the latest answer to this ask, to replace it" }),
     ),
   }),
 } as const;
