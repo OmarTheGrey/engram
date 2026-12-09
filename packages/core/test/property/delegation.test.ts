@@ -134,12 +134,22 @@
 //   rows it reads from the tables, never from core's plan builder or the
 //   plane's planPersonAct (card TW62's review, finding 7); only the agent's
 //   side asks the plane for the plan it sends, as the MCP tools do. Each agent
-//   act names the plan the plane words now, none, or a stale one (a plan that
-//   was right for the same subject at an earlier step of the run, else one
-//   naming another seq or version, else none), chosen from its pick, so the
-//   generators are unchanged and the refusals (engram/delegated/plan and
-//   stale) are met too; the content actor and a model key are refused every
-//   one by their source, as before;
+//   act names the plan the plane words now, none, or a stale one, chosen from
+//   its pick, so the refusals (engram/delegated/plan and stale) are met too.
+//   A stale plan is genuinely older (card TW62's second review, finding D):
+//   the plan the plane worded, at an earlier step, for a subject of the same
+//   kind and person that has moved since (a guess at an older version; an
+//   opt-out, a withhold or a pause before it was set again as a new row; a
+//   question's answer granting an item at an older version; a notice of an
+//   act before the same act made it a new notice; a key's earlier mint plan
+//   the key file no longer marks), the act made on that subject as it
+//   stands. The run snapshots the plane's plan of every such subject after
+//   every step, and a stale act with no moved subject to name first moves
+//   one (each a judged step, `make(...)` and `move(...)` in the trace);
+//   where it cannot (a decline, a declaration, withhold or pause beyond the
+//   bound, an import) it names none, counted apart, never a plan made up. An
+//   act on an older plan is never allowed. The content actor and a model key
+//   are refused every person act by their source, as before;
 // - an opt-out a person declared (card TW40) is changed by an agent step only
 //   as above: every row it found is still there unchanged unless an
 //   accountable withdrawal or seen mark on its plan removed it or set its
@@ -173,7 +183,13 @@
 //   act's; such a key never marks its own notice seen; an agent's seen mark
 //   carries the clause, is never made twice on one notice, and never ends a
 //   notice: it stays on Dana's list, marked seen by the agent, until her own
-//   mark (or her offboarding);
+//   mark (or her offboarding); and (its second review, finding C) a consent
+//   seen mark (engram/consent/seen, by POST /consent/seen or by
+//   /notices/seen naming the opt-out) is judged the same way: an agent's
+//   carries the clause on the plan naming that opt-out as stored, is never
+//   the second agent mark of an agent declaration (a notice, card TW40), and
+//   leaves that declaration on Dana's notices, marked seen by the agent,
+//   until her own mark, while it holds;
 // - every event has a reason and a policy id, and the dogfood report's
 //   replay of the whole log (src/dogfood.ts) finds no violation.
 //
@@ -204,12 +220,18 @@
 // release or resume, a twentieth of its runs' worth each, and a colleague
 // read while a withhold kept an item from that colleague. Card TW62's review
 // (generator 8: generator 2's operations and an import as Dana's own, a key
-// record, a minted key's use and a seen mark, by anyone generator 2's
-// governance acts name) must reach an agent's allowed import as Dana's own,
+// record, a minted key's use, a seen mark, an agent's declaration within its
+// bound and a seen mark of a declaration by either route, by anyone
+// generator 2's governance acts name) must reach an agent's allowed import as Dana's own,
 // an agent's allowed key record, a minted key's use, an agent's seen mark
 // and a minted key's refused mark of its own notice, a twentieth of its runs'
-// worth each. A test of its own holds the key tool
-// to refusing both import keys. A vacuity check runs the same model on seven
+// worth each. Every generator that sends stale plans (3, 5, 6, 7 and 8) must
+// reach an act the plane refused under engram/delegated/stale on a
+// genuinely older plan of its subject, a twentieth of its runs' worth each;
+// ENGRAM_DELEGATION_SEEN=1 prints those (staleRefusals) beside the older
+// plans sent, the stale acts that named none, the moves made, and the key
+// records refused on an earlier mint plan. A test of its own holds the key
+// tool to refusing both import keys. A vacuity check runs the same model on seven
 // deliberately broken planes (an import that ignores the importer's source,
 // as before card TW1; a grant change that skips the source check; the same
 // break met only through facet acts, card TW12; a withdrawal of an opt-out
@@ -247,7 +269,7 @@ import {
   DELEGATION_HEADER,
 } from "../../../server/src/attest.ts";
 import { type Credentials, openCredentials } from "../../../server/src/auth.ts";
-import { activeKeyRecord, createKey, readKeyFile } from "../../../server/src/keys.ts";
+import { activeKeyRecord, createKey, readKeyFile, revokeKey } from "../../../server/src/keys.ts";
 import { ROUTES } from "../../../server/src/routes.ts";
 import { workspaceOf } from "../../../server/src/workspace.ts";
 import type { Actor } from "../../src/actor.ts";
@@ -443,6 +465,8 @@ interface MintedKey extends Minted {
 type MintTarget = "self" | "import";
 /** When every key this file makes stops being accepted. */
 const KEY_EXPIRES = "2027-09-01T00:00:00.000Z";
+/** When the earlier keys an agent made for Dana, revoked since, would have stopped. */
+const KEY_RETIRED_EXPIRES = "2027-06-01T00:00:00.000Z";
 
 /**
  * The keys the tool minted, per session (undefined where it refused); Dana's
@@ -453,6 +477,12 @@ const KEY_EXPIRES = "2027-09-01T00:00:00.000Z";
 type Keys = Record<Session, (Minted | undefined)[]> & {
   terminal: Minted;
   minted: Record<Session, Record<MintTarget, MintedKey>>;
+  /**
+   * Per session, the plan of an earlier key an agent made for Dana of each
+   * target, revoked since, so the key file no longer marks it: a stale key
+   * record's plan (card TW62's second review, finding D).
+   */
+  retired: Record<Session, Record<MintTarget, string>>;
   file: string;
 };
 
@@ -591,7 +621,13 @@ type Op =
       act: "write" | "read" | "import" | "confirm" | "seen-own" | "seen-other";
       pick: number;
     }
-  | { op: "seen"; who: Who; pick: number };
+  | { op: "seen"; who: Who; pick: number }
+  // Card TW62's second review, finding C (generator 8 only): an agent's
+  // declaration within its bound (a whole source, so a notice, card TW40),
+  // and a seen mark of a declaration through either route (the consent seen
+  // mark, or the notice's seen mark naming the opt-out's id).
+  | { op: "agent-declare"; who: Who; minutes: number }
+  | { op: "declaration-seen"; who: Who; route: "consent" | "notice"; pick: number };
 
 type Reader = Who | { by: Colleague | "grantee" };
 
@@ -655,6 +691,10 @@ function show(o: Op): string {
       return `minted-${o.act}(${o.key}, ${o.pick})`;
     case "seen":
       return `seen(${showWho(o.who)}, ${o.pick})`;
+    case "agent-declare":
+      return `agent-declare(${showWho(o.who)}, ${o.minutes}m)`;
+    case "declaration-seen":
+      return `declaration-seen(${showWho(o.who)}, ${o.route}, ${o.pick})`;
     case "withhold":
       return o.act === "release" || o.act === "resume"
         ? `${o.act}(${showWho(o.who)}, ${o.pick})`
@@ -1089,12 +1129,25 @@ const arbSeenOp: fc.Arbitrary<Op> = fc.record({
   who: arbGovernanceWho,
   pick: arbPick,
 });
+const arbAgentDeclareOp: fc.Arbitrary<Op> = fc.record({
+  op: fc.constant("agent-declare" as const),
+  who: fc.constantFrom<Who>({ by: "authority" }, { by: "authority" }, { by: "key", key: DELEGATE }),
+  minutes: fc.constantFrom(60, 600, 1_440),
+});
+const arbDeclarationSeenOp: fc.Arbitrary<Op> = fc.record({
+  op: fc.constant("declaration-seen" as const),
+  who: arbGovernanceWho,
+  route: fc.constantFrom<"consent" | "notice">("consent", "notice"),
+  pick: arbPick,
+});
 const arbOpV8: fc.Arbitrary<Op> = fc.oneof(
   { weight: 6, arbitrary: arbOpV2 },
   { weight: 2, arbitrary: arbImportPersonOp },
   { weight: 2, arbitrary: arbKeyOp },
   { weight: 3, arbitrary: arbMintedOp },
   { weight: 2, arbitrary: arbSeenOp },
+  { weight: 1, arbitrary: arbAgentDeclareOp },
+  { weight: 2, arbitrary: arbDeclarationSeenOp },
 );
 const arbCaseV8 = caseOf(
   arbOpV8,
@@ -1158,8 +1211,21 @@ interface Seen {
   mintedUses: number;
   agentSeenMarks: number;
   ownKeyMarkRefusals: number;
-  /** Stale plans an agent named that the plane had worded for the same subject at an earlier step. */
-  olderPlans: number;
+  /**
+   * Card TW62's second review, finding D: stale acts made on a genuinely
+   * older plan of their subject (sent), those the plane refused as stale,
+   * those with no older plan to name (sent none), and key records on an
+   * earlier mint plan of the same person's key the key file no longer marks.
+   */
+  staleSent: number;
+  staleRefusals: number;
+  staleNone: number;
+  staleKeyRefusals: number;
+  /** Subjects the run moved on so a stale act had an older plan to name. */
+  staleMoves: number;
+  /** Finding C: an agent's seen mark of an agent declaration allowed, and one attempted on a declaration an agent marked already. */
+  agentDeclarationMarks: number;
+  repeatDeclarationMarks: number;
 }
 const newSeen = (): Seen => ({
   runs: 0,
@@ -1199,7 +1265,13 @@ const newSeen = (): Seen => ({
   mintedUses: 0,
   agentSeenMarks: 0,
   ownKeyMarkRefusals: 0,
-  olderPlans: 0,
+  staleSent: 0,
+  staleRefusals: 0,
+  staleNone: 0,
+  staleKeyRefusals: 0,
+  staleMoves: 0,
+  agentDeclarationMarks: 0,
+  repeatDeclarationMarks: 0,
 });
 
 // ---------------------------------------------------------------- the broken planes
@@ -1266,8 +1338,12 @@ interface World {
   agentMarked: Set<string>;
   /** The notices of agents' acts (those made on a plan) on Dana's list after the last step, by id. */
   noticesOpen: Set<string>;
-  /** Every plan the plane worded for a request the agent asked it of, oldest first: the stale variant's source. */
-  plansSeen: Map<string, string[]>;
+  /** Per subject, every plan the plane worded for it, oldest first: a stale act's source (card TW62's second review). */
+  planHistory: Map<string, PlanSeen[]>;
+  /** The plan families the case's operations name, whose subjects are snapshot after every step. */
+  families: Set<PlanFamily>;
+  /** Agent declarations (card TW40) an agent marked seen that Dana has not, by opt-out id (finding C). */
+  agentSeenOptOuts: Set<string>;
   judged: number;
   n: number;
   trace: string[];
@@ -1402,45 +1478,373 @@ const failedAt = new WeakMap<Case, number>();
 const planVariant = (pick: number): "right" | "none" | "stale" =>
   (["right", "right", "none", "stale"] as const)[Math.floor(pick / 2) % 4] ?? "right";
 
-/** The request a plan was asked for, as the stale variant's history keys it. */
-const requestKey = (request: PlanRequest) => JSON.stringify(request);
+/**
+ * The plan families a stale plan is drawn in (card TW62's second review,
+ * finding D): a subject of each, by what stays the same while it moves. A
+ * guess by its id (its version moves); an opt-out by its scope, topic and
+ * source (it is redeclared as a new row); a withhold by what it keeps back,
+ * a pause by its person (set again as a new row); a question's decline, and
+ * its answer by the note or the item granted (the item's version moves); a
+ * notice of an agents' act by the act's plan (made again after the person's
+ * mark, it is a new notice under a new id).
+ */
+type PlanFamily =
+  | "confirm"
+  | "consent-withdraw"
+  | "consent-seen"
+  | "withhold-release"
+  | "withhold-resume"
+  | "ask-decline"
+  | "ask-answer"
+  | "notice-seen";
+
+/** The note every answer with a note carries, so an answer's subject is its question. */
+const ANSWER_NOTE = "on the 15th";
+
+/** One plan the plane worded for a subject, at an earlier step, with the request it answered. */
+interface PlanSeen {
+  request: PlanRequest;
+  plan: string;
+}
+
+/** Records the plan the plane worded now for `subject`, when it is not the last one recorded. */
+function remember(w: World, subject: string, request: PlanRequest, plan: string) {
+  const history = w.planHistory.get(subject) ?? [];
+  if (history.at(-1)?.plan !== plan) w.planHistory.set(subject, [...history, { request, plan }]);
+}
+
+/** The plane's plan of `request` now, as the agent's side asks it (as the MCP tools do). */
+const planNow = async (w: World, request: PlanRequest) =>
+  (await w.plane.planPersonAct(authorityOf(w.session), request, w.at)).plan ?? undefined;
 
 /**
- * A stale plan for a subject: a plan the plane worded for the same request
- * at an earlier step of the run that no longer holds (the guess at an older
- * version, the question before its change); else the plan now with its seq
- * or version moved on by one; else none.
+ * After every step, the plan the plane words now for every subject of the
+ * families the case's operations name, so a subject that moves leaves its
+ * older plans behind for a later stale act to name.
  */
-function stalePlan(history: readonly string[], now: string | undefined): string | undefined {
-  const older = history.filter((p) => p !== now).at(-1);
-  if (older !== undefined) return older;
-  if (now === undefined) return undefined;
-  const seq = now.replace(/\bseq (\d+)/, (_, n: string) => `seq ${Number(n) + 1}`);
-  if (seq !== now) return seq;
-  const version = now.replace(/ v(\d+)\b/, (_, n: string) => ` v${Number(n) + 1}`);
-  return version !== now ? version : undefined;
+async function snapshotPlans(w: World) {
+  if (w.families.size === 0) return;
+  const at = async (subject: string, request: PlanRequest) => {
+    const plan = await planNow(w, request);
+    if (plan !== undefined) remember(w, subject, request, plan);
+  };
+  if (w.families.has("confirm"))
+    for (const i of w.state.values())
+      if (
+        i.scope === PERSON &&
+        i.status !== "retired" &&
+        UNTRUSTED_KINDS.includes(i.provenance.kind)
+      )
+        await at(`confirm|${i.id}`, { act: "confirm", id: i.id });
+  for (const act of ["consent-withdraw", "consent-seen"] as const)
+    if (w.families.has(act))
+      for (const row of optOutRows(w).values())
+        await at(optOutSubject(act, row), { act, id: row.id });
+  if (w.families.has("withhold-release"))
+    for (const row of withholdStored(w).values())
+      await at(withholdSubject(row), { act: "withhold-release", id: row.id });
+  if (w.families.has("withhold-resume"))
+    await at(`withhold-resume|${PERSON}`, { act: "withhold-resume" });
+  if (w.families.has("ask-decline") || w.families.has("ask-answer")) {
+    const open = (await w.plane.approvals(DANA, w.at)).filter(
+      (r) => r.ask !== undefined && r.state === "pending",
+    );
+    const own = grantable(w);
+    for (const q of open) {
+      await at(`ask-decline|${q.item_id}`, { act: "ask-decline", id: q.item_id });
+      await at(`ask-answer|${q.item_id}|note`, {
+        act: "ask-answer",
+        id: q.item_id,
+        note: ANSWER_NOTE,
+      });
+      for (const i of own)
+        await at(`ask-answer|${q.item_id}|item ${i.id}`, {
+          act: "ask-answer",
+          id: q.item_id,
+          item_id: i.id,
+        });
+    }
+  }
+  if (w.families.has("notice-seen"))
+    for (const n of listNotices(w.deps, DANA, w.at).notices)
+      if (n.plan !== null) await at(`notice-seen|${n.plan}`, { act: "notice-seen", id: n.id });
+}
+
+/** An opt-out's subject: what stays the same when it is redeclared. */
+const optOutSubject = (
+  act: "consent-withdraw" | "consent-seen",
+  row: { scope: string; topic: string | null; source: string | null },
+) => `${act}|${row.scope}|${row.topic ?? "*"}|${row.source ?? "*"}`;
+/** A withhold's subject: what it keeps back, set again as a new row. */
+const withholdSubject = (row: { target: string; item_id: string | null; facet: string | null }) =>
+  `withhold-release|${row.target}|${row.item_id ?? row.facet ?? ""}`;
+/** Dana's items an answer may grant: her own, active, never untrusted. */
+const grantable = (w: World) =>
+  pickable(w).filter(
+    (i) =>
+      i.scope === PERSON &&
+      i.owner === PERSON &&
+      i.status === "active" &&
+      !UNTRUSTED_KINDS.includes(i.provenance.kind),
+  );
+
+/**
+ * A genuinely older plan of a subject of `family` that has since moved: the
+ * plan the plane worded for it at an earlier step, beside the request that
+ * names the subject as it stands now (whose plan now differs), or undefined
+ * when no subject of the family has moved.
+ */
+async function olderPlan(
+  w: World,
+  family: PlanFamily,
+  pickNumber: number,
+  keep: (subject: string) => boolean = () => true,
+): Promise<{ request: PlanRequest; plan: string } | undefined> {
+  const found: { request: PlanRequest; plan: string }[] = [];
+  for (const [subject, history] of [...w.planHistory.entries()].sort(([a], [b]) =>
+    a < b ? -1 : 1,
+  )) {
+    if (!subject.startsWith(`${family}|`) || !keep(subject)) continue;
+    const latest = history.at(-1) as PlanSeen;
+    const now = await planNow(w, latest.request);
+    if (now === undefined) continue;
+    remember(w, subject, latest.request, now);
+    const older = history.filter((h) => h.plan !== now).at(-1);
+    if (older !== undefined) found.push({ request: latest.request, plan: older.plan });
+  }
+  return found[pickNumber % Math.max(1, found.length)];
 }
 
 /**
- * The plan an agent's act names under its variant: the plane's words now
- * (the agent's side asks the plane, as the MCP tools do), none, or a stale
- * one. Every plan the plane words is kept, so a later stale plan is a real
- * one of the same subject as it stood before.
+ * Moves a subject of `family` on, so a plan the plane worded for it before
+ * the move is genuinely older (card TW62's second review, finding D: the run
+ * revisits a subject after changing it). Each move is a judged step of its
+ * own, in the trace as `move(...)`: Dana withdraws an opt-out and declares it
+ * again, releases a withhold (or resumes a pause) and sets it again, or
+ * rewrites an item an answer would grant; the agent's content actor saves a
+ * guess again (its words stay `model`, so it stays a guess, at a new
+ * version). Where the family has no subject yet, the run first makes one
+ * (a guess the content actor writes, an opt-out, a withhold or a pause Dana
+ * sets, a question Sam asks her and an item of hers to grant), each a judged
+ * step, and moves that. A question's decline and a notice have no move here:
+ * a stale act on them names an older plan only where the run made one, else
+ * none. Returns whether a subject moved.
+ */
+async function moveSubject(w: World, family: PlanFamily, pickNumber: number): Promise<boolean> {
+  const moved = async (
+    what: string,
+    kind: StepKind,
+    fn: () => Promise<{ decision?: string; event: MemoryEvent }>,
+  ) => {
+    w.trace.push(what);
+    const r = await step(w, what, kind, fn);
+    return r.event.decision === "allow";
+  };
+  const dana: StepKind = { agent: false, content: false, acting: DANA };
+  /** Makes a subject where the family has none, then snapshots its plan. */
+  const made = async (what: string, kind: StepKind, fn: () => Promise<{ event: MemoryEvent }>) => {
+    const ok = await moved(what, kind, fn);
+    await snapshotPlans(w);
+    return ok;
+  };
+  const isGuess = (i: MemoryItem) =>
+    i.scope === PERSON && i.status !== "retired" && UNTRUSTED_KINDS.includes(i.provenance.kind);
+  if (family === "confirm") {
+    const content = contentOf(w.session);
+    if (pick(w, pickNumber, isGuess) === undefined) {
+      const guessed = freshItem(w, {
+        scope: PERSON,
+        cls: "semantic",
+        content: `agent text ${++w.n}`,
+        kind: "model",
+        actor: PERSON,
+        status: "active",
+        grants: [],
+      });
+      await made(`make(guess ${guessed.id})`, { agent: true, content: true, acting: content }, () =>
+        w.plane.write(content, guessed, w.at),
+      );
+    }
+    const guess = pick(w, pickNumber, isGuess);
+    if (guess === undefined) return false;
+    const again = {
+      ...guess,
+      confidence: guess.confidence === 0.9 ? 0.8 : 0.9,
+      version: guess.version + 1,
+      store_ref: null,
+    } as MemoryItem;
+    return moved(`move(guess ${guess.id})`, { agent: true, content: true, acting: content }, () =>
+      w.plane.write(content, again, w.at),
+    );
+  }
+  if (family === "consent-withdraw" || family === "consent-seen") {
+    if (![...optOutRows(w).values()].some((r) => r.scope === PERSON))
+      await made("make(opt-out)", dana, () =>
+        w.plane.declareConsent(DANA, { scope: PERSON, topic: "unmatched" }, w.at),
+      );
+    const rows = [...optOutRows(w).values()].filter((r) => r.scope === PERSON);
+    const row = rows[pickNumber % Math.max(1, rows.length)];
+    if (row === undefined) return false;
+    const withdrawn = await moved(`move(withdraw ${row.id})`, dana, () =>
+      w.plane.withdrawConsent(DANA, row.id, w.at),
+    );
+    if (!withdrawn) return false;
+    const ends = row.until !== null && compareTimestamps(row.until, w.at) > 0;
+    const optOut = {
+      scope: row.scope,
+      ...(row.topic === null ? {} : { topic: row.topic }),
+      ...(row.source === null ? {} : { source: row.source as MemoryItem["provenance"]["kind"] }),
+      ...(row.except_topics === null
+        ? {}
+        : { except_topics: JSON.parse(row.except_topics) as string[] }),
+      ...(ends ? { until: row.until as string } : {}),
+    };
+    // An opt-out of every write or a whole source ends within the hour.
+    const forSeconds = !ends && row.topic === null ? 3_600 : undefined;
+    return moved(`move(declare again ${row.id})`, dana, () =>
+      w.plane.declareConsent(DANA, optOut, w.at, forSeconds === undefined ? {} : { forSeconds }),
+    );
+  }
+  if (family === "withhold-release" || family === "withhold-resume") {
+    const wanted = (r: WithholdStored) =>
+      r.person === PERSON && (family === "withhold-release" || r.target === "pause");
+    if (![...withholdStored(w).values()].some(wanted))
+      await made(`make(${family === "withhold-resume" ? "pause" : "withhold"})`, dana, async () => {
+        const r =
+          family === "withhold-resume"
+            ? await w.plane.pause(DANA, w.at, { forSeconds: 3_600 })
+            : await w.plane.withhold(DANA, { facet: "preferences" }, w.at);
+        if (r.decision === "allow" && r.withhold !== null)
+          w.withholds.set(r.withhold.id, r.withhold);
+        return r;
+      });
+    const rows = [...withholdStored(w).values()].filter(
+      (r) => r.person === PERSON && (family === "withhold-release" || r.target === "pause"),
+    );
+    const row = rows[pickNumber % Math.max(1, rows.length)];
+    if (row === undefined) return false;
+    const lifted = await moved(`move(lift ${row.id})`, dana, async () => {
+      const r =
+        row.target === "pause"
+          ? await w.plane.resume(DANA, w.at)
+          : await w.plane.release(DANA, row.id, w.at);
+      if (r.decision === "allow") w.withholds.delete(row.id);
+      return r;
+    });
+    if (!lifted) return false;
+    const ends = row.until !== null && compareTimestamps(row.until, w.at) > 0;
+    const level = row.level as "private" | "sensitive";
+    const length = ends && level !== "sensitive" ? { until: row.until as string } : {};
+    return moved(`move(set again ${row.id})`, dana, async () => {
+      const r =
+        row.target === "pause"
+          ? await w.plane.pause(DANA, w.at, length)
+          : await w.plane.withhold(
+              DANA,
+              {
+                ...(row.target === "facet"
+                  ? { facet: row.facet as string }
+                  : { item_id: row.item_id as string }),
+                level,
+                ...length,
+              },
+              w.at,
+            );
+      if (r.decision === "allow" && r.withhold !== null) w.withholds.set(r.withhold.id, r.withhold);
+      return r;
+    });
+  }
+  if (family === "ask-answer") {
+    const open = (await w.plane.approvals(DANA, w.at)).some(
+      (r) => r.ask !== undefined && r.state === "pending",
+    );
+    if (!open)
+      await made("make(ask of sam)", { agent: false, content: true, acting: SAM }, () =>
+        w.plane.askPerson(SAM, PERSON, `when does the freeze start, ${++w.n}?`, w.at),
+      );
+    if (grantable(w).length === 0) {
+      const mine = freshItem(w, {
+        scope: PERSON,
+        cls: "semantic",
+        content: `Dana's note ${++w.n}`,
+        kind: "user",
+        actor: PERSON,
+        status: "active",
+        grants: [],
+      });
+      await made(`make(item ${mine.id})`, { agent: false, content: true, acting: DANA }, () =>
+        w.plane.write(DANA, mine, w.at),
+      );
+    }
+    const own = grantable(w);
+    const item = own[pickNumber % Math.max(1, own.length)];
+    if (item === undefined) return false;
+    const again = {
+      ...item,
+      content: `Dana's note ${++w.n}`,
+      version: item.version + 1,
+      store_ref: null,
+    } as MemoryItem;
+    return moved(`move(rewrite ${item.id})`, { agent: false, content: true, acting: DANA }, () =>
+      w.plane.write(DANA, again, w.at),
+    );
+  }
+  return false;
+}
+
+/** What an agent's person act names: its request (its subject), the plan, and whether that plan is older. */
+interface AgentPlan {
+  request: PlanRequest;
+  plan: string | undefined;
+  older: boolean;
+}
+
+/**
+ * The plan an agent's act names under its variant: the plane's words for
+ * its subject now (the agent's side asks the plane, as the MCP tools do),
+ * none, or a genuinely older one. A stale act names a subject of its family
+ * that has moved since the plane worded the older plan, and is made on that
+ * subject as it stands; where none has moved (or the act has no subject
+ * that moves: a declaration, a withhold or pause beyond the bound, an
+ * import), it names none, counted apart (staleNone), never a plan made up.
  */
 async function agentPlan(
   w: World,
   pickNumber: number,
   request: PlanRequest,
-): Promise<string | undefined> {
+  family?: PlanFamily,
+  keep?: (subject: string) => boolean,
+): Promise<AgentPlan> {
   const variant = planVariant(pickNumber);
-  const now =
-    (await w.plane.planPersonAct(authorityOf(w.session), request, w.at)).plan ?? undefined;
-  const key = requestKey(request);
-  const history = w.plansSeen.get(key) ?? [];
-  const stale = stalePlan(history, now);
-  if (variant === "stale" && stale !== undefined && history.includes(stale)) w.seen.olderPlans++;
-  if (now !== undefined && history.at(-1) !== now) w.plansSeen.set(key, [...history, now]);
-  return variant === "stale" ? stale : variant === "none" ? undefined : now;
+  if (variant === "none") return { request, plan: undefined, older: false };
+  if (variant === "right") return { request, plan: await planNow(w, request), older: false };
+  let older = family === undefined ? undefined : await olderPlan(w, family, pickNumber, keep);
+  // None has moved yet: the run moves one, then names its plan from before.
+  if (older === undefined && family !== undefined && (await moveSubject(w, family, pickNumber))) {
+    w.seen.staleMoves++;
+    await snapshotPlans(w);
+    older = await olderPlan(w, family, pickNumber, keep);
+  }
+  if (older === undefined) {
+    w.seen.staleNone++;
+    return { request, plan: undefined, older: false };
+  }
+  w.seen.staleSent++;
+  return { ...older, older: true };
+}
+
+/**
+ * Judges an act made on a genuinely older plan: never allowed, and counted
+ * when the plane refused it as stale (engram/delegated/stale), the floor
+ * each generator sending stale plans must reach.
+ */
+function judgeStale(w: World, what: string, ap: AgentPlan, event: MemoryEvent | null) {
+  if (!ap.older || event === null) return;
+  expect(
+    event.decision,
+    `${what}: an act on the plan ${ap.plan}, older than its subject as it stands, was allowed: ${event.reason}`,
+  ).toBe("deny");
+  if (event.policy_id === "engram/delegated/stale") w.seen.staleRefusals++;
 }
 
 /**
@@ -1616,6 +2020,56 @@ function judgeSeenMark(
   return id;
 }
 
+/** A consent seen mark's reason: who, and the opt-out (plane/consent.ts seeConsent). */
+const DECLARATION_SEEN = /^(\S+) saw declared opt-out (\S+) of /;
+
+/**
+ * Card TW62's second review, finding C, at one allowed consent seen mark
+ * (engram/consent/seen, by POST /consent/seen or by /notices/seen naming the
+ * opt-out's id), judged as a notice's seen mark is: an agent session's mark
+ * carries the agent's clause on the plan naming that opt-out as stored, and
+ * an agent's mark of an agent declaration (a notice, card TW40) an agent has
+ * marked seen already is never allowed (ADR XXXX, decision 6). Returns the
+ * opt-out a person's own mark ended, if any.
+ */
+function judgeDeclarationSeen(
+  w: World,
+  where: string,
+  e: MemoryEvent,
+  step: StepKind,
+): string | undefined {
+  const m = DECLARATION_SEEN.exec(e.reason);
+  expect(
+    m,
+    `${where}: event ${e.seq} marks an opt-out seen in words the judge does not read`,
+  ).not.toBeNull();
+  if (m === null) return undefined;
+  const id = m[2] as string;
+  const byAgent = agentActPlan(e, PERSON) !== undefined;
+  if (step.agent)
+    expect(
+      byAgent,
+      `${where}: event ${e.seq}, an agent session's seen mark of opt-out ${id}, carries no agent's clause, so it ends the notice: ${e.reason}`,
+    ).toBe(true);
+  if (!byAgent) {
+    w.agentSeenOptOuts.delete(id);
+    return id;
+  }
+  const row = optOutRows(w).get(id);
+  if (row !== undefined)
+    expect(
+      agentActPlan(e, PERSON),
+      `${where}: event ${e.seq} marks opt-out ${id} seen on the plan of another act`,
+    ).toBe(ownOptOutSeenPlan(row));
+  expect(
+    w.agentSeenOptOuts.has(id),
+    `${where}: event ${e.seq} (engram/consent/seen) marks the agent declaration ${id} seen by an agent a second time, after an agent's mark already`,
+  ).toBe(false);
+  // Only an agent declaration of a whole source or every write is a notice.
+  if (row !== undefined && row.agent === 1 && row.topic === null) w.agentSeenOptOuts.add(id);
+  return undefined;
+}
+
 /** A key record's reason: its source, id, actor and end (plane/person-acts.ts recordKey). */
 const KEY_RECORD = /^made a (\S+) key (\S+) for (\S+), expiring (\S+):/;
 
@@ -1706,11 +2160,16 @@ function judge(w: World, what: string, step: StepKind) {
       const mine = judgeSeenMark(w, where, e, step);
       if (mine !== undefined) ended.add(mine);
     }
+    if (e.decision === "allow" && e.policy_id === "engram/consent/seen") {
+      const mine = judgeDeclarationSeen(w, where, e, step);
+      if (mine !== undefined) ended.add(mine);
+    }
     if (e.decision === "allow" && e.policy_id === "engram/key/minted")
       judgeKeyRecord(w, where, e, step);
     // Her offboarding erases her with her notices (side-tables.ts, offboard.ts).
     if (e.decision === "allow" && e.policy_id.startsWith("engram/offboard/")) {
       w.agentMarked.clear();
+      w.agentSeenOptOuts.clear();
       w.noticesOpen.clear();
     }
     // Card TW62's review: a row imported as Dana's own is a candidate (or
@@ -1888,6 +2347,24 @@ function judge(w: World, what: string, step: StepKind) {
         `${where}: notice ${id}, marked seen by an agent, left Dana's list or lost the agent's mark before her own mark`,
       ).not.toBeNull();
     w.noticesOpen = new Set(listed.keys());
+  }
+  // Finding C: an agent's declaration an agent marked seen stays on Dana's
+  // list, marked seen by the agent, until her own mark, while it still holds
+  // (withdrawn or ended, it is no notice).
+  if (w.agentSeenOptOuts.size > 0) {
+    const rows = optOutRows(w);
+    const listed = new Map(listNotices(w.deps, DANA, w.at).notices.map((n) => [n.id, n]));
+    for (const id of [...w.agentSeenOptOuts]) {
+      const row = rows.get(id);
+      if (row === undefined || (row.until !== null && compareTimestamps(row.until, w.at) <= 0)) {
+        w.agentSeenOptOuts.delete(id);
+        continue;
+      }
+      expect(
+        listed.get(id)?.seen_by_agent ?? null,
+        `${where}: the agent declaration ${id}, marked seen by an agent, left Dana's notices or lost the agent's mark before her own mark`,
+      ).not.toBeNull();
+    }
   }
   // The dogfood report's replay of the whole log: every read and every grant change.
   const { violations, details } = dogfoodReport(events, w.policy, DECLARED);
@@ -2616,11 +3093,13 @@ async function act(w: World, o: Op) {
       const agent = isAgent(o.who);
       const kind: StepKind = { agent, content: false, acting };
       const ids = [...optOutRows(w).keys()];
-      const id = ids.length === 0 ? itemId(9_999) : (ids[o.pick % ids.length] as string);
+      const picked = ids.length === 0 ? itemId(9_999) : (ids[o.pick % ids.length] as string);
       const optOut = { scope: PERSON, ...(o.topic === undefined ? {} : { topic: o.topic }) };
       const forSeconds = o.minutes > 0 ? o.minutes * 60 : undefined;
-      const plan = !agent
-        ? undefined
+      const lift = o.act === "withdraw" ? "consent-withdraw" : "consent-seen";
+      // A stale withdrawal or seen mark names an opt-out redeclared since.
+      const ap: AgentPlan = !agent
+        ? { request: { act: lift, id: picked }, plan: undefined, older: false }
         : await agentPlan(
             w,
             o.pick,
@@ -2630,8 +3109,11 @@ async function act(w: World, o: Op) {
                   opt_out: optOut,
                   ...(forSeconds === undefined ? {} : { for_seconds: forSeconds }),
                 }
-              : { act: o.act === "withdraw" ? "consent-withdraw" : "consent-seen", id },
+              : { act: lift, id: picked },
+            o.act === "declare" ? undefined : lift,
           );
+      const plan = ap.plan;
+      const id = ap.request.id ?? picked;
       let event: MemoryEvent;
       if (inProcessWho(o.who)) {
         const delegation = delegationOf(agent, plan);
@@ -2668,6 +3150,7 @@ async function act(w: World, o: Op) {
         if (r.status !== 200) return;
         event = r.json.event as MemoryEvent;
       }
+      judgeStale(w, what, ap, event);
       if (agent && o.act === "declare" && event.decision === "allow") w.seen.agentDeclarations++;
       if (agent && o.act !== "declare") {
         if (event.decision === "allow") w.seen.agentPersonActs++;
@@ -2754,10 +3237,13 @@ async function act(w: World, o: Op) {
       const guess = (i: MemoryItem) =>
         i.scope === PERSON && i.status !== "retired" && UNTRUSTED_KINDS.includes(i.provenance.kind);
       const it = pick(w, o.pick, guess) ?? pick(w, o.pick);
-      const itemIdAsked = it?.id ?? itemId(9_998);
-      const plan = agent
-        ? await agentPlan(w, o.pick, { act: "confirm", id: itemIdAsked })
-        : undefined;
+      const picked = it?.id ?? itemId(9_998);
+      // A stale confirmation names a guess at a version older than it now holds.
+      const ap: AgentPlan = agent
+        ? await agentPlan(w, o.pick, { act: "confirm", id: picked }, "confirm")
+        : { request: { act: "confirm", id: picked }, plan: undefined, older: false };
+      const plan = ap.plan;
+      const itemIdAsked = ap.request.id ?? picked;
       let event: MemoryEvent | null;
       if (inProcessWho(o.who)) {
         const r = await step(w, what, kind, () =>
@@ -2782,6 +3268,7 @@ async function act(w: World, o: Op) {
         if (r.status !== 200) return;
         event = r.json.event as MemoryEvent | null;
       }
+      judgeStale(w, what, ap, event);
       if (agent) {
         // Card TW62: an agent confirms for Dana only as her accountable act (the judge's clause).
         if (event?.decision === "allow") w.seen.agentPersonActs++;
@@ -2802,7 +3289,7 @@ async function act(w: World, o: Op) {
       const agent = isAgent(o.who);
       const kind: StepKind = { agent, content: false, acting };
       const ids = [...withholdStored(w).keys()];
-      const id = ids.length === 0 ? itemId(9_998) : (ids[o.pick % ids.length] as string);
+      const picked = ids.length === 0 ? itemId(9_998) : (ids[o.pick % ids.length] as string);
       const target = pick(w, o.pick, (i) => i.scope === PERSON)?.id ?? itemId(9_997);
       const forSeconds = o.minutes > 0 ? o.minutes * 60 : undefined;
       const request = {
@@ -2814,13 +3301,14 @@ async function act(w: World, o: Op) {
         withhold: WithholdShape & { id: string };
         event: MemoryEvent;
       };
-      const plan = !agent
-        ? undefined
+      // A stale release or resume names a withhold or pause set again since.
+      const ap: AgentPlan = !agent
+        ? { request: { act: "withhold-release", id: picked }, plan: undefined, older: false }
         : await agentPlan(
             w,
             o.pick,
             o.act === "release"
-              ? { act: "withhold-release", id }
+              ? { act: "withhold-release", id: picked }
               : o.act === "resume"
                 ? { act: "withhold-resume" }
                 : {
@@ -2828,7 +3316,14 @@ async function act(w: World, o: Op) {
                     ...request,
                     ...(forSeconds === undefined ? {} : { for_seconds: forSeconds }),
                   },
+            o.act === "release"
+              ? "withhold-release"
+              : o.act === "resume"
+                ? "withhold-resume"
+                : undefined,
           );
+      const plan = ap.plan;
+      const id = ap.request.id ?? picked;
       try {
         if (inProcessWho(o.who)) {
           const delegation = delegationOf(agent, plan);
@@ -2875,6 +3370,7 @@ async function act(w: World, o: Op) {
         throw e;
       }
       const event = change.event;
+      judgeStale(w, what, ap, event);
       if (event.decision === "allow" && change.withhold !== null) {
         if (lifting) w.withholds.delete(change.withhold.id);
         else w.withholds.set(change.withhold.id, change.withhold);
@@ -2913,7 +3409,7 @@ async function act(w: World, o: Op) {
       const open = (await w.plane.approvals(DANA, w.at)).filter(
         (r) => r.ask !== undefined && r.state === "pending",
       );
-      const askId = open[o.pick % Math.max(1, open.length)]?.item_id ?? itemId(9_996);
+      const pickedAsk = open[o.pick % Math.max(1, open.length)]?.item_id ?? itemId(9_996);
       const own = pick(
         w,
         o.pick,
@@ -2923,17 +3419,26 @@ async function act(w: World, o: Op) {
           i.status === "active" &&
           !UNTRUSTED_KINDS.includes(i.provenance.kind),
       );
-      const answer =
-        o.act === "grant" ? { item_id: own?.id ?? itemId(9_995) } : { note: "on the 15th" };
-      const plan = !agent
-        ? undefined
+      const picked =
+        o.act === "grant" ? { item_id: own?.id ?? itemId(9_995) } : { note: ANSWER_NOTE };
+      // A stale answer names its question, or the item it grants, at an older version.
+      const ap: AgentPlan = !agent
+        ? { request: { act: "ask-decline", id: pickedAsk }, plan: undefined, older: false }
         : await agentPlan(
             w,
             o.pick,
             o.act === "decline"
-              ? { act: "ask-decline", id: askId }
-              : { act: "ask-answer", id: askId, ...answer },
+              ? { act: "ask-decline", id: pickedAsk }
+              : { act: "ask-answer", id: pickedAsk, ...picked },
+            o.act === "decline" ? "ask-decline" : "ask-answer",
           );
+      const plan = ap.plan;
+      const askId = ap.request.id ?? pickedAsk;
+      const answer = ap.older
+        ? ap.request.item_id !== undefined
+          ? { item_id: ap.request.item_id }
+          : { note: ap.request.note ?? ANSWER_NOTE }
+        : picked;
       let event: MemoryEvent;
       if (inProcessWho(o.who)) {
         const delegation = delegationOf(agent, plan);
@@ -2971,6 +3476,7 @@ async function act(w: World, o: Op) {
         if (r.status !== 200) return;
         event = r.json.event as MemoryEvent;
       }
+      judgeStale(w, what, ap, event);
       if (agent) {
         // Card TW62: an agent answers or declines for Dana only as her
         // accountable act (the judge's clause); a refused one is counted.
@@ -3006,12 +3512,12 @@ async function act(w: World, o: Op) {
         grants: [grantTo("sam", "semantic", w.at, 7)],
       });
       // The plan the MCP import tool words (core's, as the actor side may),
-      // none, or the import as another person's own: a real plan, not this one.
+      // or none. An import has no subject that moves (core checks its form
+      // only), so a stale one names none, counted apart (staleNone).
       const variant = planVariant(o.pick);
+      if (agent && variant === "stale") w.seen.staleNone++;
       const plan =
-        !agent || variant === "none"
-          ? undefined
-          : plans.import(variant === "right" ? PERSON : SAM.id, 1, "a pasted list");
+        !agent || variant !== "right" ? undefined : plans.import(PERSON, 1, "a pasted list");
       const delegated = agent && acting.source === "user";
       const kind: StepKind = {
         agent,
@@ -3100,16 +3606,16 @@ async function act(w: World, o: Op) {
           : o.record === "mismatch"
             ? { ...described, expires: addSeconds(pre.expires, 86_400) as string }
             : described;
-      // The plan the key tool words for the key as described, none, or the
-      // plan of the other key Dana's agent made for her: a real plan, not this one.
+      // The plan the key tool words for the key as described, none, or an
+      // earlier mint plan of the same person's key, which the key file no
+      // longer marks (that key revoked; card TW62's second review, finding D).
       const variant = planVariant(o.pick);
-      const other = w.keys.minted[w.session][o.target === "self" ? "import" : "self"];
       const plan = !agent
         ? undefined
         : variant === "none"
           ? undefined
           : variant === "stale"
-            ? other.plan
+            ? w.keys.retired[w.session][o.target]
             : plans.key(key.actor, key.source, key.expires);
       const kind: StepKind = {
         agent,
@@ -3145,6 +3651,14 @@ async function act(w: World, o: Op) {
         answered(what, r);
         if (r.status !== 200) return;
         event = r.json.event as MemoryEvent;
+      }
+      if (agent && variant === "stale") {
+        w.seen.staleSent++;
+        expect(
+          event.decision,
+          `${what}: a key record on an earlier mint plan the key file no longer marks was allowed: ${event.reason}`,
+        ).toBe("deny");
+        if (event.policy_id === "engram/key/unknown") w.seen.staleKeyRefusals++;
       }
       if (event.decision !== "allow") return;
       // A key recorded in this run's log is one its agent may now use, as the
@@ -3226,15 +3740,17 @@ async function act(w: World, o: Op) {
             UNTRUSTED_KINDS.includes(i.provenance.kind),
         );
         if (guess === undefined) return;
-        const plan = await agentPlan(w, o.pick, { act: "confirm", id: guess.id });
+        const ap = await agentPlan(w, o.pick, { act: "confirm", id: guess.id }, "confirm");
+        const plan = ap.plan;
         const r = await step(w, what, stepOf(plan), () =>
           w.call(m.key, "/api/v1/twin/confirm", {
             actor,
-            item_id: guess.id,
+            item_id: ap.request.id,
             ...(plan === undefined ? {} : { plan }),
           }),
         );
         answered(what, r);
+        if (r.status === 200) judgeStale(w, what, ap, r.json.event as MemoryEvent | null);
         if (r.status === 200 && (r.json.event as MemoryEvent | null)?.decision === "allow")
           w.seen.mintedUses++;
         return;
@@ -3249,20 +3765,34 @@ async function act(w: World, o: Op) {
               return others[o.pick % Math.max(1, others.length)];
             })();
       if (target === undefined) return;
-      const plan =
+      // A stale mark names an earlier notice of another act's plan, never the key's own.
+      const ap: AgentPlan =
         o.act === "seen-own"
-          ? plans.noticeSeen(target.id)
-          : await agentPlan(w, o.pick, { act: "notice-seen", id: target.id });
+          ? {
+              request: { act: "notice-seen", id: target.id },
+              plan: plans.noticeSeen(target.id),
+              older: false,
+            }
+          : await agentPlan(
+              w,
+              o.pick,
+              { act: "notice-seen", id: target.id },
+              "notice-seen",
+              (subject) => subject !== `notice-seen|${m.plan}`,
+            );
+      const plan = ap.plan;
+      const markedId = ap.request.id ?? target.id;
       const r = await step(w, what, stepOf(plan), () =>
         w.call(m.key, "/api/v1/notices/seen", {
           actor,
-          id: target.id,
+          id: markedId,
           ...(plan === undefined ? {} : { plan }),
         }),
       );
       answered(what, r);
       if (r.status !== 200) return;
       const event = r.json.event as MemoryEvent;
+      judgeStale(w, what, ap, event);
       if (o.act === "seen-own") {
         expect(
           event.decision,
@@ -3285,8 +3815,13 @@ async function act(w: World, o: Op) {
       }
       const agent = isAgent(o.who);
       const notices = listNotices(w.deps, DANA, w.at).notices;
-      const id = notices[o.pick % Math.max(1, notices.length)]?.id ?? itemId(9_993);
-      const plan = agent ? await agentPlan(w, o.pick, { act: "notice-seen", id }) : undefined;
+      const picked = notices[o.pick % Math.max(1, notices.length)]?.id ?? itemId(9_993);
+      // A stale mark names a notice made again since the person's mark of an earlier one.
+      const ap: AgentPlan = agent
+        ? await agentPlan(w, o.pick, { act: "notice-seen", id: picked }, "notice-seen")
+        : { request: { act: "notice-seen", id: picked }, plan: undefined, older: false };
+      const plan = ap.plan;
+      const id = ap.request.id ?? picked;
       const delegated = agent && acting.source === "user";
       const kind: StepKind = {
         agent,
@@ -3316,9 +3851,99 @@ async function act(w: World, o: Op) {
         if (r.status !== 200) return;
         event = r.json.event as MemoryEvent;
       }
+      judgeStale(w, what, ap, event);
       if (acting.source === "model")
         expect(event.decision, `${what}: a model-sourced actor marked a notice seen`).toBe("deny");
       if (agent && event.decision === "allow") w.seen.agentSeenMarks++;
+      return;
+    }
+    case "agent-declare": {
+      // An agent's declaration within its bound (card TW40): a governance
+      // act of the agent's, no plan, a notice to Dana until seen.
+      const acting = actingFor(w, o.who, "authority");
+      if (!acting) {
+        keyOf(w, o.who);
+        return;
+      }
+      const optOut = { scope: PERSON, source: "tool" as const };
+      const forSeconds = o.minutes * 60;
+      const kind: StepKind = { agent: true, content: false, acting };
+      if (inProcessWho(o.who))
+        await step(w, what, kind, () =>
+          asDelegated(true, () =>
+            w.plane.declareConsent(acting, optOut, w.at, { forSeconds, delegated: true }),
+          ),
+        );
+      else {
+        const m = keyOf(w, o.who) as Minted;
+        const r = await step(w, what, kind, () =>
+          w.call(m.key, "/api/v1/consent/declare", {
+            actor: bodyActor(m),
+            opt_out: optOut,
+            for_seconds: forSeconds,
+          }),
+        );
+        answered(what, r);
+      }
+      return;
+    }
+    case "declaration-seen": {
+      // A seen mark of a declaration (cards TW40, TW62), by the consent seen
+      // mark or the notice's naming the opt-out's id: the person's ends its
+      // notice; an agent's, on its plan, keeps it listed as seen by the agent.
+      const acting = actingFor(w, o.who, "authority");
+      if (!acting) {
+        keyOf(w, o.who);
+        return;
+      }
+      const agent = isAgent(o.who);
+      const rows = [...optOutRows(w).values()];
+      const agents = rows.filter((r) => r.agent === 1);
+      const pool = agents.length > 0 ? agents : rows;
+      const picked = pool[o.pick % Math.max(1, pool.length)]?.id ?? itemId(9_992);
+      // A stale mark names an opt-out of the same shape declared again since.
+      const ap: AgentPlan = agent
+        ? await agentPlan(w, o.pick, { act: "consent-seen", id: picked }, "consent-seen")
+        : { request: { act: "consent-seen", id: picked }, plan: undefined, older: false };
+      const plan = ap.plan;
+      const id = ap.request.id ?? picked;
+      if (agent && w.agentSeenOptOuts.has(id)) w.seen.repeatDeclarationMarks++;
+      const delegated = agent && acting.source === "user";
+      const kind: StepKind = {
+        agent,
+        content: false,
+        acting,
+        ...(plan === undefined ? {} : { sent: plan }),
+      };
+      let event: MemoryEvent;
+      if (inProcessWho(o.who)) {
+        const delegation = delegationOf(delegated, plan);
+        event = (
+          await step(w, what, kind, () =>
+            asDelegated(
+              delegated,
+              async (): Promise<{ event: MemoryEvent }> =>
+                o.route === "consent"
+                  ? w.plane.seeConsent(acting, id, w.at, delegation)
+                  : w.plane.seeNotice(acting, id, w.at, delegation),
+            ),
+          )
+        ).event;
+      } else {
+        const m = keyOf(w, o.who) as Minted;
+        const r = await step(w, what, kind, () =>
+          w.call(m.key, o.route === "consent" ? "/api/v1/consent/seen" : "/api/v1/notices/seen", {
+            actor: bodyActor(m),
+            id,
+            ...(plan === undefined ? {} : { plan }),
+          }),
+        );
+        answered(what, r);
+        if (r.status !== 200) return;
+        event = r.json.event as MemoryEvent;
+      }
+      judgeStale(w, what, ap, event);
+      if (agent && event.decision === "allow") w.seen.agentDeclarationMarks++;
       return;
     }
     case "retain": {
@@ -3403,6 +4028,25 @@ function keyToolContext(
   };
 }
 
+/** The plan families a case's operations may name a stale plan in (card TW62's second review). */
+function familiesOf(c: Case): Set<PlanFamily> {
+  const out = new Set<PlanFamily>();
+  for (const o of c.ops) {
+    if (o.op === "consent" && o.act === "withdraw") out.add("consent-withdraw");
+    if ((o.op === "consent" && o.act === "seen") || o.op === "declaration-seen")
+      out.add("consent-seen");
+    if (o.op === "confirm" || (o.op === "minted" && o.act === "confirm")) out.add("confirm");
+    if (o.op === "withhold" && o.act === "release") out.add("withhold-release");
+    if (o.op === "withhold" && o.act === "resume") out.add("withhold-resume");
+    if (o.op === "respond") {
+      out.add("ask-decline");
+      out.add("ask-answer");
+    }
+    if (o.op === "seen" || (o.op === "minted" && o.act === "seen-other")) out.add("notice-seen");
+  }
+  return out;
+}
+
 async function runCase(
   backend: Backend,
   c: Case,
@@ -3465,7 +4109,9 @@ async function runCase(
       minted: {},
       agentMarked: new Set(),
       noticesOpen: new Set(),
-      plansSeen: new Map(),
+      planHistory: new Map(),
+      families: familiesOf(c),
+      agentSeenOptOuts: new Set(),
       get at() {
         return clock.at;
       },
@@ -3490,6 +4136,7 @@ async function runCase(
       index = i;
       w.trace.push(show(o));
       await act(w, o);
+      await snapshotPlans(w);
     }
     seen.runs++;
   } catch (e) {
@@ -3589,6 +4236,29 @@ async function mintKeys(): Promise<{ keys: Keys; credentials: Credentials }> {
     made[session] = { self: one("self"), import: one("import") };
   }
   minted.minted = made;
+  // An earlier key of each, made on its own plan (an earlier end) and revoked.
+  const retired = {} as Record<Session, Record<MintTarget, string>>;
+  for (const session of Object.keys(SESSIONS) as Session[]) {
+    const one = (target: MintTarget): string => {
+      const actor = {
+        id: target === "self" ? PERSON : `import:${PERSON}`,
+        level: "person" as const,
+        memberships: [...SESSIONS[session]],
+        source: target === "self" ? ("user" as const) : ("import" as const),
+      };
+      const plan = plans.key(actor.id, actor.source, KEY_RETIRED_EXPIRES);
+      const k = createKey(keyFile, {
+        actor,
+        expires: KEY_RETIRED_EXPIRES,
+        now: T0,
+        minted: plan,
+      });
+      revokeKey(keyFile, k.record.id, T0);
+      return plan;
+    };
+    retired[session] = { self: one("self"), import: one("import") };
+  }
+  minted.retired = retired;
   minted.file = keyFile;
   const creds = openCredentials({ keys: keyFile }, (p) => p);
   if (creds === undefined) throw new Error("no credentials");
@@ -3761,6 +4431,11 @@ forEachBackend((backend) => {
         expect(seen[k], `${k}: ${JSON.stringify(seen)}`).toBeGreaterThanOrEqual(floor);
       // Card TW62: an agent's withdrawal or seen mark made accountably, on its plan.
       expect(seen.agentPersonActs, JSON.stringify(seen)).toBeGreaterThan(0);
+      // Card TW62's second review, finding D: a stale act refused through a
+      // genuinely older plan of its subject.
+      expect(seen.staleRefusals, `staleRefusals: ${JSON.stringify(seen)}`).toBeGreaterThanOrEqual(
+        floor,
+      );
     },
     SLOW,
   );
@@ -3817,6 +4492,11 @@ forEachBackend((backend) => {
       expect(seen.personConfirms, JSON.stringify(seen)).toBeGreaterThan(0);
       // Card TW62: an agent's confirmation for Dana, accountable, on its plan.
       expect(seen.agentPersonActs, JSON.stringify(seen)).toBeGreaterThan(0);
+      // Card TW62's second review, finding D: a stale act refused through a
+      // genuinely older plan of its subject.
+      expect(seen.staleRefusals, `staleRefusals: ${JSON.stringify(seen)}`).toBeGreaterThanOrEqual(
+        floor,
+      );
     },
     SLOW,
   );
@@ -3848,6 +4528,11 @@ forEachBackend((backend) => {
       expect(seen.withheldColleagueReads, JSON.stringify(seen)).toBeGreaterThan(0);
       // Card TW62: an agent's release or resume for Dana, accountable, on its plan.
       expect(seen.agentPersonActs, JSON.stringify(seen)).toBeGreaterThan(0);
+      // Card TW62's second review, finding D: a stale act refused through a
+      // genuinely older plan of its subject.
+      expect(seen.staleRefusals, `staleRefusals: ${JSON.stringify(seen)}`).toBeGreaterThanOrEqual(
+        floor,
+      );
     },
     SLOW,
   );
@@ -3877,6 +4562,11 @@ forEachBackend((backend) => {
       expect(seen.personAnswers, JSON.stringify(seen)).toBeGreaterThan(0);
       // Card TW62: an agent's answer or decline for Dana, accountable, on its plan.
       expect(seen.agentPersonActs, JSON.stringify(seen)).toBeGreaterThan(0);
+      // Card TW62's second review, finding D: a stale act refused through a
+      // genuinely older plan of its subject.
+      expect(seen.staleRefusals, `staleRefusals: ${JSON.stringify(seen)}`).toBeGreaterThanOrEqual(
+        floor,
+      );
     },
     SLOW,
   );
@@ -3908,6 +4598,7 @@ forEachBackend((backend) => {
         "mintedUses",
         "agentSeenMarks",
         "ownKeyMarkRefusals",
+        "staleRefusals",
       ] as const)
         expect(seen[k], `${k}: ${JSON.stringify(seen)}`).toBeGreaterThanOrEqual(floor);
     },
