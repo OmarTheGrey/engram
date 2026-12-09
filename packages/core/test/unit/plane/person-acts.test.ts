@@ -1,4 +1,4 @@
-// Card TW62 (ADR XXXX): every person-only act an agent completes for its
+// Card TW62 (ADR 0071): every person-only act an agent completes for its
 // person under delegated authority, on the plane. Each act names the plan
 // the plane words for its subject as it stands; one with none or a stale one
 // is refused; an allowed one's events end with the clause that names it the

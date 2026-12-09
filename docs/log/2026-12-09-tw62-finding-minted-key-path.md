@@ -18,6 +18,6 @@ supersedes: none
 
 **Why.** Such a key is a standing delegation, so every use is an agent's act the person should see.
 
-**Result.** The key file marks it with its mint plan; a served surface treats it as delegated, attests every act `delegated`, tails every allowed event of its request with the clause naming the mint plan, and refuses its seen mark of its own notice. What remains: the trace exists only on a served surface that reads the key file; a copied key file or raw log access carries no mark, and revocation is the person's remedy (ADR XXXX, Consequences).
+**Result.** The key file marks it with its mint plan; a served surface treats it as delegated, attests every act `delegated`, tails every allowed event of its request with the clause naming the mint plan, and refuses its seen mark of its own notice. What remains: the trace exists only on a served surface that reads the key file; a copied key file or raw log access carries no mark, and revocation is the person's remedy (ADR 0071, Consequences).
 
 **Consequence.** A key's uses gather on its notice; after the person's mark, the next use is a new notice.

@@ -367,7 +367,7 @@ const CONFIRM_PERSON_RULES: ReadonlySet<string> = new Set([
 
 /**
  * The plan of a person act this session makes for its person (card TW62, ADR
- * XXXX), as the plane words it now (POST /acts/plan), bound into the confirm
+ * 0071), as the plane words it now (POST /acts/plan), bound into the confirm
  * token, so the second call acts on exactly the plan the first showed and
  * names it to the plane. None outside delegated authority (the act is then
  * the content actor's, refused by its source, as before), nor for a subject
@@ -3331,7 +3331,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       return voiceLabelResult(this as AgentTool, ctx, answer);
     },
   }),
-  // Card TW62 (ADR XXXX): each act this session made for its person under
+  // Card TW62 (ADR 0071): each act this session made for its person under
   // delegated authority is a notice to them until marked seen; marking one
   // seen is the person's act, which this session may make for them on a plan.
   tool({

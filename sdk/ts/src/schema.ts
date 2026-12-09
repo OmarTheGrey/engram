@@ -1182,7 +1182,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The plan of a person act as the plane words it now (card TW62, ADR XXXX): an opt-out, a withhold, the pause, a guess, a question or a notice of the actor's own, as it stands, which a delegated act must name. Null for anything else, alike for another person's and for none. Decides nothing; appends no event. */
+        /** The plan of a person act as the plane words it now (card TW62, ADR 0071): an opt-out, a withhold, the pause, a guess, a question or a notice of the actor's own, as it stands, which a delegated act must name. Null for anything else, alike for another person's and for none. Decides nothing; appends no event. */
         post: operations["actsPlan"];
         delete?: never;
         options?: never;
@@ -1233,7 +1233,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** One row of an import as the actor's own (card TW62, ADR XXXX): written by import:<actor> at the least trusted of the row's claim, import and the actor's source, a candidate with no grants, owned by the actor, as `engram import` writes it; an agent under the actor's delegated authority names its plan and the row is recorded as its act. 200 with the write's decision; an item that fails its shape is 400. */
+        /** One row of an import as the actor's own (card TW62, ADR 0071): written by import:<actor> at the least trusted of the row's claim, import and the actor's source, a candidate with no grants, owned by the actor, as `engram import` writes it; an agent under the actor's delegated authority names its plan and the row is recorded as its act. 200 with the write's decision; an item that fails its shape is 400. */
         post: operations["importAsPerson"];
         delete?: never;
         options?: never;
@@ -1250,7 +1250,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Record a key that outranks the agent, made for the actor or its import actor (card TW62, ADR XXXX): one gate event naming the key's id, actor, source and end, never the key; by the person acting as user, or an agent under their delegated authority naming its plan. A key no key file holds as described (the served one; in process, keys_file) is refused under engram/key/unknown. 200 with the decision's gate event. */
+        /** Record a key that outranks the agent, made for the actor or its import actor (card TW62, ADR 0071): one gate event naming the key's id, actor, source and end, never the key; by the person acting as user, or an agent under their delegated authority naming its plan. A key no key file holds as described (the served one; in process, keys_file) is refused under engram/key/unknown. 200 with the decision's gate event. */
         post: operations["recordKey"];
         delete?: never;
         options?: never;

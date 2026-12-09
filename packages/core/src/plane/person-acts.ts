@@ -1,4 +1,4 @@
-// The person acts on the plane (card TW62, ADR XXXX): the plan of an act as
+// The person acts on the plane (card TW62, ADR 0071): the plan of an act as
 // the plane words it now, for a surface's confirm step; an import as the
 // person; and the record of a key that outranks the agent. The rules are
 // policy/person-acts.ts's; each act's own rule (consent, withhold, confirm,

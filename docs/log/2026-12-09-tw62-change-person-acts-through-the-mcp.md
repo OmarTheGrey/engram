@@ -25,4 +25,4 @@ supersedes: none
 
 **Result.** Pilot-run code edited: `packages/core/src/plane/write.ts` (one reason's words), `plane.ts`, `index.ts`, `oracle.ts`, `dogfood.ts`, `policy/cedar.ts`, `policy/diff.ts`; `packages/server/src/routes.ts`, `contract.ts`, `app.ts`. Registered bytes: see `2026-12-09-tw62-finding-registered-bytes.md`.
 
-**Consequence.** ADR XXXX; seven ADRs amended.
+**Consequence.** ADR 0071; seven ADRs amended.

@@ -1,5 +1,5 @@
 // The person-only acts an agent completes for its person (card TW62, ADR
-// XXXX, on the lead's words of 2026-12-09: "Any person only acts must be
+// 0071, on the lead's words of 2026-12-09: "Any person only acts must be
 // doable through the mcp, I said it must have everything no exceptions").
 // Pure: no clock, no store, no model.
 //

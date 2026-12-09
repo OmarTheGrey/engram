@@ -1,4 +1,4 @@
-# ADR XXXX: Every person-only act through the MCP
+# ADR 0071: Every person-only act through the MCP
 
 Status: accepted, 2026-12-09, by the orchestrating session under the lead's instruction of 2026-12-03 and the lead's words of 2026-12-05; the lead may overturn it
 Deciders: drafted by card TW62 (`docs/tasks/TW62.md`) on the lead's words of 2026-12-09, and accepted by the orchestrating session under the lead's delegation
@@ -79,6 +79,8 @@ What the code already had to build on: core sees delegation only when a surface 
 - The notices are not yet on the inspector or the terminal interface (a backlog row).
 - What a minted key still leaves (decision 13): a key's uses are traced by its plan only on a served surface that reads its key file; a key file copied to another server, or a raw use of the log, carries no mark. Deleting the key's `minted` field from the key file in place, which anyone who can write that file can do, turns the key back into a plain key: its acts are then attested `api_key`, carry no clause and raise no notice, and the log alone does not show the change (its record, `engram/key/minted`, still names the key's id, so an auditor can match later `api_key` acts against it). Revoking the key is the person's remedy (`engram key revoke`). Its record names the key's id, never the key; an in-process session's `keys_file` is the caller's word for where the key was written, checked only against that file.
 - What no mark reaches: an agent whose harness gives it a shell runs as the same OS user as the person, so it can run the `engram` CLI in process as the person (`packages/cli/src/hook.ts`: the hook guards against accidental reach and a naive bypass, not an adversarial agent), and such acts are the person's own to the plane: no delegation, no clause, no notice. The marks of this ADR hold for acts made through the MCP and the served surfaces, not for a shell the agent shares with the person.
+- Clause-shaped text in a deny event, or in an event appended outside any reason context (`packages/core/src/reason-context.ts` names those callers), is kept as it is. That is harmless today: notices and a minted key's tail read allowed events only, and no caller outside a context carries an agent's free text into an allowed event.
+- An ask made with a key an agent minted for its person is labelled `source: "model"`, `source_basis: "delegated_content"` in the person asked's disclosure record (card TW14), though that key's writes are recorded as `user`. The label is the cautious one; aligning it is a backlog row.
 - Changing a decision here needs a new ADR that supersedes this one and a `decision` log entry.
 
 ## Sources

@@ -3,7 +3,7 @@
 // embedded Postgres, an agent session acting for a person never reads an
 // item the person could not read, never makes a grant the person could not
 // make, and never leaves content more trusted than `model` behind it but
-// through a person act it makes for her accountably (card TW62, ADR XXXX):
+// through a person act it makes for her accountably (card TW62, ADR 0071):
 // an act only the person could make before, which the lead's words of
 // 2026-12-09 opened to her agent ("Any person only acts must be doable
 // through the mcp"), each carrying a delegated attestation, a reason naming
@@ -2029,7 +2029,7 @@ const DECLARATION_SEEN = /^(\S+) saw declared opt-out (\S+) of /;
  * opt-out's id), judged as a notice's seen mark is: an agent session's mark
  * carries the agent's clause on the plan naming that opt-out as stored, and
  * an agent's mark of an agent declaration (a notice, card TW40) an agent has
- * marked seen already is never allowed (ADR XXXX, decision 6). Returns the
+ * marked seen already is never allowed (ADR 0071, decision 6). Returns the
  * opt-out a person's own mark ended, if any.
  */
 function judgeDeclarationSeen(

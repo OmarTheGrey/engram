@@ -11,6 +11,11 @@
 // The context also carries the tail a request made with a key an agent
 // made for its person ends each allowed event with (card TW62's review,
 // finding 1).
+// Outside any context (pi's logFromSession, the runner's fault fixtures,
+// bench residue, the CLI's erase and key rotation) appendEvent keeps
+// clause-shaped text as it is: none of those callers carries an agent's
+// free text into an allowed event. A new caller that does must run inside
+// `inReasonContext`, or it reopens finding B (card TW62's third review).
 import { AsyncLocalStorage } from "node:async_hooks";
 
 /** One call's context: the key's clause to end allowed events with, and the clauses core worded. */

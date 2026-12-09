@@ -1,4 +1,4 @@
-// The notices of an agent's acts for its person (card TW62, ADR XXXX; it
+// The notices of an agent's acts for its person (card TW62, ADR 0071; it
 // generalises card TW40's notice of an agent's declaration). Each person act
 // an agent completes under delegated authority is a notice to the person, on
 // their twin profile and their notice list, until the person marks it seen;

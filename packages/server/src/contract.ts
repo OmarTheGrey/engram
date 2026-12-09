@@ -139,7 +139,7 @@ const validAt = Timestamp.optional().meta({
 });
 
 /**
- * What a delegated person act names (card TW62, ADR XXXX): the plan it was
+ * What a delegated person act names (card TW62, ADR 0071): the plan it was
  * confirmed on, in core's words for its subject as it stands (POST
  * /acts/plan), and whether the client asked the person. Read only when the
  * act is delegated (a key marked for delegation, or the MCP authority
@@ -1045,7 +1045,7 @@ export const TwinGrantFacetResponse = z
       "A facet grant's plan and, with planned, its act (card TW12): one grant change per planned item, each its own event.",
   });
 /**
- * The person acts an agent completes for its person (card TW62, ADR XXXX):
+ * The person acts an agent completes for its person (card TW62, ADR 0071):
  * the plan of one as the plane words it now, the notices of the agent's
  * acts, their seen mark, an import as the person and a key's record.
  */

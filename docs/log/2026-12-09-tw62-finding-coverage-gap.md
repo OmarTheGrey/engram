@@ -8,7 +8,7 @@ pillar: twin
 hypothesis: none
 evidence:
   - packages/core/test/property/delegation.test.ts
-  - docs/decisions/XXXX-every-person-act-through-the-mcp.md
+  - docs/decisions/0071-every-person-act-through-the-mcp.md
 supersedes: none
 ---
 

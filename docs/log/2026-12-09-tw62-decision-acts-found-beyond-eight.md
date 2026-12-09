@@ -10,7 +10,7 @@ evidence:
   - packages/core/src/policy/consent.ts
   - packages/core/src/policy/withhold.ts
   - packages/cli/src/tools/ingest.ts
-  - docs/decisions/XXXX-every-person-act-through-the-mcp.md
+  - docs/decisions/0071-every-person-act-through-the-mcp.md
 supersedes: none
 ---
 

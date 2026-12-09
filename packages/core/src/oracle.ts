@@ -1766,7 +1766,7 @@ export function keptBack(
   return false;
 }
 
-// Card TW62 (ADR XXXX): an act only the person could make (a withdrawal, a
+// Card TW62 (ADR 0071): an act only the person could make (a withdrawal, a
 // seen mark, a release or resume, a confirmation, an answer or decline, an
 // import or a key as theirs) an agent under their delegated authority now
 // makes for them, accountably. The oracle's own reading of what makes it

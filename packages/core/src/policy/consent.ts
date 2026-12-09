@@ -600,7 +600,7 @@ export function evaluateSeen(
   const plan = delegatedPlan(row.scope, delegation, plans.consentSeen(row));
   if (plan !== null) return plan;
   // Card TW62's second review, finding C: an agent's mark leaves the
-  // declaration listed until the person's own (ADR XXXX decision 6), so a
+  // declaration listed until the person's own (ADR 0071 decision 6), so a
   // second agent mark, or one after the person's, adds nothing and is refused.
   if (delegation.delegated === true && row.seen_at !== null && row.seen_at !== undefined)
     return {

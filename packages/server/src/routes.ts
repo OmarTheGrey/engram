@@ -803,7 +803,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.ConsentWithdrawRequest>>({
     id: "withdrawConsent",
-    // A person act (card TW62, ADR XXXX): the person withdraws, or an agent
+    // A person act (card TW62, ADR 0071): the person withdraws, or an agent
     // under their delegated authority does on a plan, as user, attested as
     // delegated and recorded as the agent's act, a notice until seen.
     acts: "authority",
@@ -873,7 +873,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.WithholdReleaseRequest>>({
     id: "releaseWithhold",
-    // A person act (card TW62, ADR XXXX): the person releases, or an agent
+    // A person act (card TW62, ADR 0071): the person releases, or an agent
     // under their delegated authority does on a plan, as user, attested as
     // delegated and recorded as the agent's act, a notice until seen.
     acts: "authority",
@@ -1866,7 +1866,7 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/acts/plan",
     summary:
-      "The plan of a person act as the plane words it now (card TW62, ADR XXXX): an opt-out, a withhold, the pause, a guess, a question or a notice of the actor's own, as it stands, which a delegated act must name. Null for anything else, alike for another person's and for none. Decides nothing; appends no event.",
+      "The plan of a person act as the plane words it now (card TW62, ADR 0071): an opt-out, a withhold, the pause, a guess, a question or a notice of the actor's own, as it stands, which a delegated act must name. Null for anything else, alike for another person's and for none. Decides nothing; appends no event.",
     request: C.ActPlanRequest,
     response: C.ActPlanResponse,
     errors: [400],
@@ -1916,7 +1916,7 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/items/import",
     summary:
-      "One row of an import as the actor's own (card TW62, ADR XXXX): written by import:<actor> at the least trusted of the row's claim, import and the actor's source, a candidate with no grants, owned by the actor, as `engram import` writes it; an agent under the actor's delegated authority names its plan and the row is recorded as its act. 200 with the write's decision; an item that fails its shape is 400.",
+      "One row of an import as the actor's own (card TW62, ADR 0071): written by import:<actor> at the least trusted of the row's claim, import and the actor's source, a candidate with no grants, owned by the actor, as `engram import` writes it; an agent under the actor's delegated authority names its plan and the row is recorded as its act. 200 with the write's decision; an item that fails its shape is 400.",
     request: C.ImportAsPersonRequest,
     response: C.WriteResponse,
     errors: [400, 503],
@@ -1935,7 +1935,7 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/keys/record",
     summary:
-      "Record a key that outranks the agent, made for the actor or its import actor (card TW62, ADR XXXX): one gate event naming the key's id, actor, source and end, never the key; by the person acting as user, or an agent under their delegated authority naming its plan. A key no key file holds as described (the served one; in process, keys_file) is refused under engram/key/unknown. 200 with the decision's gate event.",
+      "Record a key that outranks the agent, made for the actor or its import actor (card TW62, ADR 0071): one gate event naming the key's id, actor, source and end, never the key; by the person acting as user, or an agent under their delegated authority naming its plan. A key no key file holds as described (the served one; in process, keys_file) is refused under engram/key/unknown. 200 with the decision's gate event.",
     request: C.KeyRecordRequest,
     response: C.KeyRecordResponse,
     errors: [400],
