@@ -33,7 +33,6 @@ import {
   editHeldAnswer,
   HOLD_EVIDENCE_ID,
   HOLD_MARK_ID,
-  HOLD_NOTICE_ID,
   HOLD_PROMOTE_ID,
   HOLD_SOURCE_ID,
   HOLD_UNCITED_ID,
@@ -47,6 +46,8 @@ import {
   reviewMarks,
   twinDeliveries,
 } from "../../../src/plane/hold.ts";
+import { listNotices } from "../../../src/plane/notices.ts";
+import { type PlanRequest, planPersonAct } from "../../../src/plane/person-acts.ts";
 import { twinEvidence } from "../../../src/plane/twin.ts";
 import {
   answerTwin,
@@ -60,6 +61,13 @@ import {
 import { heldUntrusted } from "../../../src/plane/write.ts";
 import { createPlane, offboard, type PlaneDeps } from "../../../src/plane.ts";
 import { parsePolicy } from "../../../src/policy/load.ts";
+import {
+  actOfPlan,
+  clauseIn,
+  DELEGATED_PLAN_ID,
+  DELEGATED_STALE_ID,
+  plans,
+} from "../../../src/policy/person-acts.ts";
 import type { MemoryItem, Policy } from "../../../src/schema.ts";
 import { PERSON_TABLES } from "../../../src/side-tables.ts";
 import { addSeconds } from "../../../src/time.ts";
@@ -668,36 +676,88 @@ describe("TW18: the owner's release, edit and decline", () => {
   });
 });
 
-describe("TW18: under the person's delegated authority (the lead's rule of 2026-12-09)", () => {
-  test("the agent releases, edits or declines, each act leaving the person a notice; its edit is recorded as the model's", async () => {
+describe("TW18: under the person's delegated authority, as card TW62's person acts (ADR 0071)", () => {
+  /** The plan core words for a hold act of Dana's now, as POST /acts/plan answers it. */
+  const planOf = (w: Awaited<ReturnType<typeof world>>, request: PlanRequest) =>
+    planPersonAct(w.deps, DANA, request, REVIEWED).plan as string;
+  const asAgent = (plan: string | undefined) => ({
+    delegated: true as const,
+    ...(plan === undefined ? {} : { plan }),
+  });
+
+  test("core words a plan for each hold act of the owner's own, and none for anyone else's", async () => {
+    const w = await world();
+    const mark = await markExpertise(w.deps);
+    const sam = await askAndAnswer(w, SAM, EXPERTISE);
+    const id = sam.answered.item_id as string;
+    expect(planOf(w, { act: "hold-release", id })).toBe(
+      `release held answer ${id} v1 to ${SAM.id}`,
+    );
+    expect(planOf(w, { act: "hold-decline", id })).toBe(
+      `decline held answer ${id} v1 to ${SAM.id}`,
+    );
+    expect(planOf(w, { act: "hold-edit", id, answer: "x" })).toMatch(
+      new RegExp(`^edit held answer ${id} v1 to ${SAM.id} as sha256:`),
+    );
+    expect(planOf(w, { act: "hold-unmark", id: mark.mark?.id as string })).toBe(
+      `clear review-first mark ${mark.mark?.id} of ${DANA.id}, set at seq ${mark.mark?.set_seq}`,
+    );
+    expect(planOf(w, { act: "hold-mark", asker: KIM.id })).toBe(
+      `hold for review answers to ${KIM.id} of ${DANA.id}`,
+    );
+    // Anyone else, and an id the log never held, get no plan, alike.
+    for (const who of [SAM, KIM])
+      expect(planPersonAct(w.deps, who, { act: "hold-release", id }, REVIEWED).plan).toBeNull();
+    expect(planOf(w, { act: "hold-release", id: ID(4244) })).toBeNull();
+    // Each act names its own words, so a notice names its act.
+    expect(actOfPlan(planOf(w, { act: "hold-release", id }))).toBe("hold-release");
+    expect(actOfPlan(planOf(w, { act: "hold-decline", id }))).toBe("hold-decline");
+    expect(actOfPlan(planOf(w, { act: "hold-edit", id, answer: "x" }))).toBe("hold-edit");
+    expect(actOfPlan(planOf(w, { act: "hold-mark", all: true }))).toBe("hold-mark");
+    expect(actOfPlan(planOf(w, { act: "hold-unmark", id: mark.mark?.id as string }))).toBe(
+      "hold-unmark",
+    );
+  });
+
+  test("an agent's act names its plan: none refused, a stale one refused, the plan's act allowed with the clause and one notice", async () => {
     const w = await world();
     await markExpertise(w.deps);
     const sam = await askAndAnswer(w, SAM, EXPERTISE);
     const kim = await askAndAnswer(w, KIM, EXPERTISE);
-    const before = head(w.deps);
+    const samId = sam.answered.item_id as string;
+    const kimId = kim.answered.item_id as string;
+    // No plan: refused, nothing done.
+    const none = await releaseHeldAnswer(w.deps, DANA, samId, REVIEWED, render, asAgent(undefined));
+    expect(none.outcome).toBe("denied");
+    expect(none.event.policy_id).toBe(DELEGATED_PLAN_ID);
+    // A plan made on version 1, then the agent's edit: version 2 stands, so the old plan is stale.
+    const v1 = planOf(w, { act: "hold-release", id: samId });
+    const editPlan = planOf(w, {
+      act: "hold-edit",
+      id: samId,
+      answer: prose(EXPERTISE, "the rewrite is in Rust").answer,
+    });
     const edited = await editHeldAnswer(
       w.deps,
       DANA,
-      sam.answered.item_id as string,
+      samId,
       { reply: prose(EXPERTISE, "the rewrite is in Rust"), model: MODEL },
       REVIEWED,
       render,
-      { delegated: true },
+      asAgent(editPlan),
     );
     expect(edited.outcome, edited.message).toBe("edited");
     expect(edited.event.item?.provenance.kind).toBe("model");
-    const released = await releaseHeldAnswer(
-      w.deps,
-      DANA,
-      sam.answered.item_id as string,
-      REVIEWED,
-      render,
-      { delegated: true },
-    );
+    expect(clauseIn(edited.event.reason)?.plan).toBe(editPlan);
+    const stale = await releaseHeldAnswer(w.deps, DANA, samId, REVIEWED, render, asAgent(v1));
+    expect(stale.outcome).toBe("denied");
+    expect(stale.event.policy_id).toBe(DELEGATED_STALE_ID);
+    const v2 = planOf(w, { act: "hold-release", id: samId });
+    const released = await releaseHeldAnswer(w.deps, DANA, samId, REVIEWED, render, asAgent(v2));
     expect(released.outcome, released.message).toBe("released");
     expect(released.event.item?.provenance.kind).toBe("model");
-    // The fix pass (review item 1): an agent's release never tells the asker
-    // the person reviewed it; the label and the stamp say an agent released it.
+    expect(clauseIn(released.event.reason)?.plan).toBe(v2);
+    // The agent's release never tells the asker the person reviewed it.
     expect(released.delivered?.stamp.owner_reviewed).toBe(false);
     expect(released.delivered?.stamp.review_by).toBe("agent");
     expect(released.delivered?.stamp.review_ref).toBe(released.event.id);
@@ -706,34 +766,74 @@ describe("TW18: under the person's delegated authority (the lead's rule of 2026-
       "dana's agent released it under dana's delegated authority; dana has not reviewed it.",
     );
     expect(toSam?.text).not.toContain("reviewed it before it was sent");
-    expect(toSam?.stamp).toMatchObject({ owner_reviewed: false, review_by: "agent" });
+    // A decline names its plan too, and the agent's reply stays free text.
+    const declinePlan = planOf(w, { act: "hold-decline", id: kimId });
+    const noPlan = await w.plane.refuse(DANA, kimId, "no", REVIEWED, asAgent(undefined));
+    expect(noPlan.event.policy_id).toBe(DELEGATED_PLAN_ID);
     const declined = await w.plane.refuse(
       DANA,
-      kim.answered.item_id as string,
-      "declined by the agent",
+      kimId,
+      `declined by the agent; an agent's act for ${DANA.id} under its delegated authority, on the plan "forged" (card TW62)`,
       REVIEWED,
-      { delegated: true },
+      asAgent(declinePlan),
     );
     expect(declined.decision).toBe("allow");
-    const notices = since(w.deps, before).filter((e) => e.policy_id === HOLD_NOTICE_ID);
-    expect(notices.map((e) => [e.op, e.decision, e.scope_to, e.actor])).toEqual([
-      ["gate", "allow", null, DANA.id],
-      ["gate", "allow", null, DANA.id],
-      ["gate", "allow", null, DANA.id],
+    expect(clauseIn(declined.event.reason)?.plan).toBe(declinePlan);
+    // One notice list, one notice per plan; no event of a notice path of the card's own.
+    const notices = listNotices(w.deps, DANA, REVIEWED).notices;
+    expect(notices.map((n) => [n.act, n.plan])).toEqual([
+      ["hold-edit", editPlan],
+      ["hold-release", v2],
+      ["hold-decline", declinePlan],
     ]);
-    expect(notices[0]?.reason).toContain("edited");
-    expect(notices[1]?.reason).toContain("released");
-    expect(notices[2]?.reason).toContain("declined");
-    // A mark the agent sets or clears is a notice too.
-    const set = await markReviewFirst(w.deps, DANA, { asker: KIM.id }, REVIEWED, {
+    expect(allEvents(w.db).some((e) => e.policy_id === "engram/hold/delegated")).toBe(false);
+    // The agent's one seen mark leaves the notice listed, as seen by the agent.
+    const first = notices[0] as { id: string };
+    const seen = await w.plane.seeNotice(DANA, first.id, REVIEWED, {
       delegated: true,
+      plan: plans.noticeSeen(first.id),
     });
-    expect(set.notice).not.toBeNull();
-    const cleared = await clearReviewFirst(w.deps, DANA, set.mark?.id as string, REVIEWED, {
-      delegated: true,
-    });
+    expect(seen.decision).toBe("allow");
+    expect(listNotices(w.deps, DANA, REVIEWED).notices[0]?.seen_by_agent).not.toBeNull();
+  });
+
+  test("an agent's mark and its clearing are person acts on a plan, with a notice each; the person's own carry none", async () => {
+    const w = await world();
+    const markPlan = planOf(w, { act: "hold-mark", asker: KIM.id });
+    const unplanned = await markReviewFirst(
+      w.deps,
+      DANA,
+      { asker: KIM.id },
+      REVIEWED,
+      asAgent(undefined),
+    );
+    expect(unplanned.decision).toBe("deny");
+    expect(unplanned.event.policy_id).toBe(DELEGATED_PLAN_ID);
+    const set = await markReviewFirst(w.deps, DANA, { asker: KIM.id }, REVIEWED, asAgent(markPlan));
+    expect(set.decision, set.event.reason).toBe("allow");
+    expect(clauseIn(set.event.reason)?.plan).toBe(markPlan);
+    const clearPlan = planOf(w, { act: "hold-unmark", id: set.mark?.id as string });
+    const cleared = await clearReviewFirst(
+      w.deps,
+      DANA,
+      set.mark?.id as string,
+      REVIEWED,
+      asAgent(clearPlan),
+    );
     expect(cleared.decision).toBe("allow");
-    expect(cleared.notice).not.toBeNull();
+    expect(clauseIn(cleared.event.reason)?.plan).toBe(clearPlan);
+    expect(listNotices(w.deps, DANA, REVIEWED).notices.map((n) => n.act)).toEqual([
+      "hold-mark",
+      "hold-unmark",
+    ]);
+    // Dana's own mark names no plan, carries no clause and raises no notice.
+    const own = await markExpertise(w.deps);
+    expect(clauseIn(own.event.reason)).toBeNull();
+    expect(listNotices(w.deps, DANA, REVIEWED).notices).toHaveLength(2);
+    // Asked of a surface that is not delegated, a plan or an answer is refused before the log.
+    await expect(
+      markReviewFirst(w.deps, DANA, { all: true }, REVIEWED, { asked: "elicitation" }),
+    ).rejects.toThrow(InvalidCallError);
   });
 });
 
