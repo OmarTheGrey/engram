@@ -1,22 +1,20 @@
 [7m engram  Ask a twin                                                     in process  log engram.db  person:dana (person) [0m
- [38;2;0;166;122m✓[0m allow   exit 1  the refusal, or an error
+   Person         [ person:sam                               ]  whose twin: person:<id>
+   Question       [ dentist appointment                      ]  matched by its words; never recorded
+   Judge validity [                                          ]  validity at; empty for now
+ [ Ask ]  question this twin, as you   [ Ask the person ]  send the question to them   [ Your questions ]  what you a...
+   ▸ Advanced: id, the test clock and this command's workspace flags
 
- twin of person:nobody asked as person:dana under fixture.inspector v1: refused
-   person:nobody's twin has nothing it may tell person:dana about this. It does not say whether nothing was shared with
- person:dana, nothing matches, or there is no such person. person:dana may ask person:nobody directly.
-   returned 0 of 0 candidates; 0 filtered (0 outside the validity window, 0 not active, 0 past their ttl, 0 by a
- grant's class or expiry); items outside the reader's reach are not counted for the reader; narrowed by owner and
- admitted
- store files at ~/demo/mem
- retention: 0 expired, 0 evicted
- imported 0 of 7 memories: 0 allowed, 0 denied, 7 already in the log
+ [1mAn AI system sent this reply about sam. sam has not reviewed it.[0m
+ person:sam's twin, asked as person:dana: refused
 
- log ~/demo/engram.db; engram explain 01960000-0000-7000-8000-000000005004 --db ~/demo/engram.db
+   person:sam's twin has nothing it may tell person:dana about this. It does not say whether nothing was shared with
+   person:dana, nothing matches, or there is no such person. person:dana may ask person:sam directly.
 
+   [ Ask the person ] sends this question to person:sam themselves, to answer, grant or decline: tab to it, then enter.
 
-
-
-
+ [2mstamp engram.twin.stamp/1: refusal, read 01960000-0000-7000-8000-000000005002, cites 0 items, no model, not reviewed by[0m
+ [2mperson:sam[0m
 
 
 
@@ -32,5 +30,7 @@
 
 
 
-$ engram twin ask person:nobody "release engineering" -...na --member person:dana --member team:core --root mem   exit 1
- ? help  r run again  up down scroll  ; commands  esc back
+
+
+$ engram twin ask person:sam "dentist appointment" --db...na --member person:dana --member team:core --root mem   exit 1
+ ? help  enter ask  tab person, question, time or a button  up down scroll  v plain  J json  ; commands  esc back

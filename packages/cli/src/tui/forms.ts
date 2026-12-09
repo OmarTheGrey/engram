@@ -195,6 +195,8 @@ export class Form {
       this.spec.name.startsWith("read") ||
       this.spec.name === "explain --absent" ||
       this.spec.name === "twin profile" ||
+      // Card TW43 (round 2's follow-up "twin ask never sends its validity time"): the screen draws the field.
+      this.spec.name === "twin ask" ||
       this.get("test-clock") === true
     );
   }

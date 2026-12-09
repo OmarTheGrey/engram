@@ -1,36 +1,36 @@
 [7m engram  Ask a twin                                                     in process  log engram.db  person:dana (person) [0m
- [38;2;0;166;122m✓[0m allow   exit 0  evidence
+   Person         [ person:sam                               ]  whose twin: person:<id>
+   Question       [ deploy                                   ]  matched by its words; never recorded
+   Judge validity [                                          ]  validity at; empty for now
+ [ Ask ]  question this twin, as you   [ Ask the person ]  send the question to them   [ Your questions ]  what you a...
+   ▸ Advanced: id, the test clock and this command's workspace flags
 
- twin of person:dana asked as person:dana under fixture.inspector v1: 1 item of evidence, readable by your membership
- of its scope
-   Evidence from person:dana's twin, read as person:dana: only items person:dana shared with person:dana, or that
- person:dana may read as a member of their scope, each with the rule that admitted it. No model was called, and
- person:dana has not reviewed this answer: it is person:dana's record, not person:dana's reply.
-   returned 1 of 1 candidates; 0 filtered (0 outside the validity window, 0 not active, 0 past their ttl, 0 by a
- grant's class or expiry); items outside the reader's reach are not counted for the reader; narrowed by owner and
- admitted
-   1. 01960000-0000-7000-8000-000000005001 v1 person:dana semantic, confirmed (user), expertise.work_skills
-      by membership (fixture.inspector/read/person); valid from 2026-10-29T12:00:00.000Z; score 2.900
-      {"facet":"expertise","key":"work_skills","value":"release engineering; Postgres"}
- store files at ~/demo/mem
- retention: 0 expired, 0 evicted
- imported 0 of 7 memories: 0 allowed, 0 denied, 7 already in the log
+ [1mAn AI twin of sam gathered this from what sam shared with you. sam has not reviewed it.[0m
+ person:sam's twin, asked as person:dana: 2 items of evidence
+   Evidence from person:sam's twin, read as person:dana: only items person:sam shared with person:dana, or that
+   person:dana may read as a member of their scope, each with the rule that admitted it. No model was called, and
+   person:sam has not reviewed this answer: it is person:sam's record, not person:sam's reply.
 
- log ~/demo/engram.db; engram explain 01960000-0000-7000-8000-000000005004 --db ~/demo/engram.db
+   1. Sam owns the deploy checklist.
+      stated, sam's own words
+      user, semantic, in team:core, v1, valid from 2026-10-21T00:00:00.000Z, no end
+      by membership of team:core, rule fixture.inspector/read/person
+      01940000-0000-7000-8000-000000000006
 
+   2. Sam keeps the deploy rota in the team wiki.
+      stated, sam's own words
+      user, semantic, in person:sam, v1, valid from 2026-10-01T00:00:00Z, no end
+      by person:sam's grant to person:dana until 2026-12-31T00:00:00Z, rule fixture.inspector/read/grants
+      01960000-0000-7000-8000-000000009301
 
-
-
-
-
-
-
-
-
+ [2mstamp engram.twin.stamp/1: evidence, read 01960000-0000-7000-8000-000000005002, cites 2 items, no model, not reviewed  [0m
+ [2mby person:sam[0m
 
 
 
 
 
-$ engram twin ask person:dana "release engineering" --d...na --member person:dana --member team:core --root mem   exit 0
- ? help  r run again  up down scroll  ; commands  esc back
+
+
+$ engram twin ask person:sam deploy --db engram.db --po...na --member person:dana --member team:core --root mem   exit 0
+ ? help  enter ask  tab person, question, time or a button  up down scroll  v plain  J json  ; commands  esc back

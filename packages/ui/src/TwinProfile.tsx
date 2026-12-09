@@ -18,6 +18,7 @@
 import {
   actQuestion,
   askedLines,
+  askHref,
   confirmOutcome,
   correctionOf,
   correctOutcome,
@@ -202,6 +203,14 @@ export function TwinProfile({
               ? "What your twin holds about you, by facet: your own words apart from the twin's guesses, each with where it came from and who can read it. Correct, retire, confirm or withhold any line; the plane decides each act."
               : `What ${person}'s twin holds that you may read: only what was granted to you. Nothing here is yours to change.`}
           </p>
+          {/* Card TW43: ask this twin a question, as the viewer. */}
+          {viewer.id !== person && (
+            <p>
+              <a href={askHref(person)} data-testid="twin-ask-link">
+                Ask {person}'s twin a question
+              </a>
+            </p>
+          )}
           {view !== null && (
             <p>
               <strong data-testid="twin-counts">{view.counts}</strong>{" "}

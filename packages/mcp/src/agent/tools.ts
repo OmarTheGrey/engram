@@ -39,7 +39,23 @@ import {
 } from "@engram/core";
 import type { EngramClient } from "@engram/sdk";
 import { ROUTE_ACTS } from "@engram/server";
-import { type RecalledItem, recallDetails, tagRecall, writeResultText } from "@engram/tag";
+import {
+  type RecalledItem,
+  recallDetails,
+  TRUST_WORDS,
+  tagRecall,
+  twinEvidenceAnswer,
+  twinName,
+  writeResultText,
+} from "@engram/tag";
+import {
+  type TwinAskView,
+  type TwinLabelled,
+  type TwinLabelling,
+  twinAnswerOf,
+  twinAskView,
+  twinProseOf,
+} from "@engram/view";
 import { type TSchema, Type } from "typebox";
 import {
   type ActorRole,
@@ -1828,7 +1844,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       if (answer.data === undefined) return failed(this as AgentTool, answer);
       const a = answer.data as AskAnswer;
       ctx.record({ op: "read", as: "agent", at: a.evidence.at });
-      return { text: askText(a), structured: askMeta(a) };
+      return askShown(a, String(args.question));
     },
   }),
   // Card TW14 (ADR 0063 decision 10): the person's own record of what was
@@ -2462,12 +2478,49 @@ interface AskAnswer {
 }
 
 /**
- * A twin's answer as the model is shown it (card TW13): one line naming whose
- * twin was asked and how many items it gave, the disclosure or the refusal,
- * then the evidence inside the memory tag, as data (ADR 0060, decision 6),
- * each line naming the item's kind, standing and what admitted it.
+ * Card TW15's functions, as every surface injects them into @engram/view
+ * (card TW43): the label, the stamp and the trust words are @engram/tag's
+ * own, built from the route's answer; a label the route carries (card TW17)
+ * is preferred by twinAnswerOf.
  */
-function askText({ evidence: e, event }: AskAnswer): string {
+const TWIN_LABELLING: TwinLabelling = {
+  answer: (evidence) =>
+    twinEvidenceAnswer(evidence as unknown as Parameters<typeof twinEvidenceAnswer>[0]),
+  trustWords: TRUST_WORDS,
+  name: (person) => twinName(person),
+};
+
+/** What the refusal ends with: the screens' Ask the person, as the tool that makes it. */
+const askPersonOffer = (person: string) =>
+  `To ask ${person} directly, call twin_ask_person with person "${person}" and your question; it waits in their queue for them to answer, grant or decline.`;
+
+/**
+ * A twin's answer as the model is shown it (card TW13; card TW43's label,
+ * prose and offer): one line naming whose twin was asked and how many items
+ * it gave; the answer's label (the route's when it carries one, else card
+ * TW15's), the first line of the answer itself, as the inspector and the
+ * terminal show it; a responder's prose (card TW17) under its own label,
+ * inside the memory tag as data (ADR 0060, decisions 6 and 7); the
+ * disclosure or the refusal; the evidence inside the memory tag, each line
+ * naming the item's kind, standing and what admitted it; and on the refusal
+ * the offer to ask the person. Structured content carries ids, rules, the
+ * labels and stamps, never content. An answer whose label is not its own
+ * (@engram/view's twinAnswerOf) is refused, its content unshown.
+ */
+export function askShown(a: AskAnswer, question: string): ToolResult {
+  const response = a as unknown as Parameters<typeof twinAskView>[0];
+  let view: TwinAskView;
+  let labelled: TwinLabelled;
+  try {
+    labelled = twinAnswerOf(response, TWIN_LABELLING);
+    view = twinAskView(response, TWIN_LABELLING, question);
+  } catch (e) {
+    return errorResult("failure", `twin_ask: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  return { text: askText(a, view), structured: askMeta(a, view, labelled, response) };
+}
+
+function askText({ evidence: e, event }: AskAnswer, view: TwinAskView): string {
   const items: RecalledItem[] = e.items.map((i) => ({
     item_id: i.item_id,
     scope: i.scope,
@@ -2477,7 +2530,42 @@ function askText({ evidence: e, event }: AskAnswer): string {
     policy_id: i.policy_id,
   }));
   const head = `twin of ${e.person} asked as ${e.asker}: ${e.outcome === "refused" ? "refused" : `${items.length} item${items.length === 1 ? "" : "s"} of evidence`}`;
-  return `${head}\n${e.refusal ?? e.disclosure}\n${tagRecall({ read_id: e.read_id, policy_id: event.policy_id, filtered: 0, items, explanations: [] })}`;
+  const prose =
+    view.prose === null
+      ? []
+      : [
+          view.prose.label,
+          tagRecall({
+            read_id: e.read_id,
+            policy_id: event.policy_id,
+            filtered: 0,
+            items: [
+              {
+                item_id: `answer:${e.read_id}`,
+                scope: e.person,
+                content: view.prose.body,
+                rank: 0,
+                score: 0,
+                policy_id: event.policy_id,
+              },
+            ],
+            explanations: [],
+          }),
+        ];
+  return [
+    head,
+    view.label,
+    ...prose,
+    e.refusal ?? e.disclosure,
+    tagRecall({
+      read_id: e.read_id,
+      policy_id: event.policy_id,
+      filtered: 0,
+      items,
+      explanations: [],
+    }),
+    ...(view.askPerson === null ? [] : [askPersonOffer(view.askPerson.person)]),
+  ].join("\n");
 }
 
 /** A request of the approval queue as POST /approvals gives it; `ask` on a question (card TW16). */
@@ -2559,8 +2647,23 @@ function asksText(asks: readonly AskStatusShape[]): string {
 }
 
 /** The answer's metadata (decision 6): ids, standings, kinds, validity, rules and grants; never content or a fact's key. */
-function askMeta({ evidence: e, event }: AskAnswer): Record<string, unknown> {
+function askMeta(
+  answer: AskAnswer,
+  view: TwinAskView,
+  labelled: TwinLabelled,
+  response: Parameters<typeof twinAskView>[0],
+): Record<string, unknown> {
+  const { evidence: e, event } = answer;
+  // Card TW43, on the lead's word that the MCP carries everything a screen
+  // shows: the label and stamp (the route's when it carries them, card TW17)
+  // and each item's trust, and of a responder's prose its label and stamp
+  // only, its words being in the memory tag (ADR 0060, decision 7).
+  const trust = new Map(view.rows.map((r) => [r.itemId, r.trust]));
+  const prose = view.prose === null ? undefined : twinProseOf(response);
   return {
+    label: view.label,
+    stamp: labelled.stamp,
+    prose: prose === undefined ? null : { label: prose.label, stamp: prose.stamp },
     outcome: e.outcome,
     read_id: e.read_id,
     person: e.person,
@@ -2585,6 +2688,7 @@ function askMeta({ evidence: e, event }: AskAnswer): Record<string, unknown> {
       policy_id: i.policy_id,
       grants_used: i.grants_used,
       grant: i.grant,
+      trust: trust.get(i.item_id) ?? null,
     })),
   };
 }

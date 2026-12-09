@@ -1,9 +1,11 @@
 // The docs' TUI screenshots (`make tui-screens`, packages/cli/scripts/tui-screens.ts):
-// the script's frame capture, without Chromium, for three screens, against
+// the script's frame capture, without Chromium, for four screens, against
 // the committed .ansi files under docs/design/screens/, so a TUI change that
 // moves them is caught here and the screenshots are regenerated with it.
 // The capture writes nothing outside its temporary workspace: not the
-// repository's tracked files, not the real ~/.engram.
+// repository's tracked files, not the real ~/.engram. Card TW43 adds Ask a
+// twin (twin-ask) to the four, and holds its two refusals, what sam kept and
+// a person no one holds, to one frame but for the name.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -19,7 +21,7 @@ import {
   workFolder,
 } from "../../scripts/tui-screens.ts";
 
-const CHECKED = ["home", "read", "write-deny"];
+const CHECKED = ["home", "read", "write-deny", "twin-ask"];
 
 /** The real ~/.engram as names, sizes and times; empty when it does not exist. */
 function realEngram(): string[] {
@@ -38,7 +40,7 @@ const gitStatus = () =>
   });
 
 describe("make tui-screens", () => {
-  it("captures home, read and write deny byte for byte as committed, writing only inside its workspace", async () => {
+  it("captures home, read, write deny and Ask a twin byte for byte as committed, writing only inside its workspace", async () => {
     const temp = mkdtempSync(join(tmpdir(), TEMP_PREFIX));
     const work = join(temp, "work");
     const before = { engram: realEngram(), git: gitStatus() };
@@ -90,4 +92,22 @@ describe("make tui-screens", () => {
     await expect(shoot(spec, "dark", outside)).rejects.toThrow(/is not under/);
     expect(existsSync(outside)).toBe(false);
   });
+
+  it("draws the refusal alike for what sam kept and a person no one holds, but for the name (card TW43)", async () => {
+    const temp = mkdtempSync(join(tmpdir(), TEMP_PREFIX));
+    const work = join(temp, "work");
+    const frame = async (name: string, person: string) => {
+      const spec = SCREENS.find((s) => s.name === name);
+      if (spec === undefined) throw new Error(`no screen ${name}`);
+      const shot = await shoot(spec, "dark", work);
+      expect(shot.ansi).toBe(readFileSync(join(OUT, `${shot.file}.ansi`), "utf8"));
+      return shot.ansi
+        .replaceAll(`person:${person}`, "<person>")
+        .replace(new RegExp(String.raw`\b${person}\b`, "g"), "<name>");
+    };
+    const kept = await frame("twin-ask-refused", "sam");
+    expect(kept).toContain("Ask the person");
+    expect(await frame("twin-ask-unknown", "kit")).toBe(kept);
+    rmSync(temp, { recursive: true, force: true });
+  }, 60_000);
 });

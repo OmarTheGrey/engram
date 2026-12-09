@@ -107,6 +107,7 @@ import {
 import { OPTIONS, type OptionSpec } from "./registry.ts";
 import type { Io } from "./run.ts";
 import { buildActor, checkNumber, checkTime, loadPolicy, MEMORY_DB, UsageError } from "./setup.ts";
+import { twinAnswerShown } from "./twin-label.ts";
 
 type Options = Readonly<Record<string, OptionSpec>>;
 
@@ -2305,9 +2306,26 @@ export const TWIN_ASK = plane({
     result(await conn.client.POST("/api/v1/twin/ask", { body })) as unknown as TwinAskAnswer,
   print(p, _actor, r, conn) {
     const code = r.evidence.outcome === "evidence" ? 0 : 1;
-    if (p.json) return { code, out: json({ ...r, log: logLabel(conn) }) };
+    // Card TW43: the label and stamp the route carries (card TW17), else card
+    // TW15's, built by TW15's own function from the route's answer; an
+    // answer whose label is not its own is refused, its content unprinted.
+    let shown: ReturnType<typeof twinAnswerShown>;
+    try {
+      shown = twinAnswerShown(r as unknown as Parameters<typeof twinAnswerShown>[0]);
+    } catch (e) {
+      return {
+        code: 1,
+        out: "",
+        err: `engram twin ask: ${e instanceof Error ? e.message : String(e)}\n`,
+      };
+    }
+    const { label, stamp } = shown;
+    if (p.json) return { code, out: json({ ...r, label, stamp, log: logLabel(conn) }) };
+    const [head = "", ...rest] = evidenceLines(r.evidence, r.event.reason, r.policy);
     const lines = [
-      ...evidenceLines(r.evidence, r.event.reason, r.policy),
+      head,
+      `  ${label ?? ""}`,
+      ...rest,
       ...(r.sync ? syncLines(r.sync) : []),
       "",
       logHint(conn, r.evidence.read_id),
