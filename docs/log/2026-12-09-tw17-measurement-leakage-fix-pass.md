@@ -16,7 +16,7 @@ evidence:
 supersedes: docs/log/2026-12-09-tw17-measurement-leakage.md
 ---
 
-**What.** The proof-of-concept row `research/results/h1-leakage.json` rerun by its script after card TW17's review fix pass, rebased onto `origin/post-dogfood` at 565b2010 (cards TW22, TW24 and TW34 in; the same bytes as on b91fd451), so the HTTP suite also probes the asks listing of `POST /twin/answer/evidence`, and the CLI and TUI suites `engram twin answer` with no read id. A proof of concept on fixtures, never a hypothesis result.
+**What.** The proof-of-concept row `research/results/h1-leakage.json` rerun by its script after card TW17's review fix pass, rebased onto `origin/post-dogfood` at a3f3780d (cards TW22, TW24, TW34 and TW47 in; the same bytes as on b91fd451), so the HTTP suite also probes the asks listing of `POST /twin/answer/evidence`, and the CLI and TUI suites `engram twin answer` with no read id. A proof of concept on fixtures, never a hypothesis result.
 
 **Why.** The round's addendum: a route that adds probes regenerates the row by its script.
 
