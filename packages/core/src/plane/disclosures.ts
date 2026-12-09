@@ -161,6 +161,8 @@ export const DisclosureEntry = z
         cited_item_ids: z.array(z.string()),
         /** The model that wrote the prose; null for the refusal, which no model wrote. */
         model: z.string().nullable(),
+        /** The earlier answer to the same ask this one supersedes; null for the first (card TW17's review). */
+        replaces: Id.nullable().optional(),
       })
       .optional(),
   })
@@ -220,6 +222,7 @@ function answerEntry(link: TwinAnswerLink, ask: DisclosureEntry | undefined): Di
       text: link.record.text,
       cited_item_ids: [...link.record.cited_item_ids],
       model: link.record.model,
+      replaces: link.record.replaces ?? null,
     },
   };
 }

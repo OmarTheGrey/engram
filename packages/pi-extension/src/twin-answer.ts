@@ -56,8 +56,9 @@ export const renderTwinAnswer: TwinAnswerRenderer = (evidence, check, reply, mod
         {
           answer: check.text,
           citations: reply.citations ?? [],
-          gaps: reply.gaps ?? [],
-          conflicts: reply.conflicts ?? [],
+          // Only the gaps and conflicts the check passed (card TW17's review, finding 1).
+          gaps: check.gaps,
+          conflicts: check.conflicts,
         },
         { model },
       )

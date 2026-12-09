@@ -169,7 +169,8 @@ describe("TW17 review, finding 1: gaps and conflicts through answerTwin", () => 
     expect(r.outcome).toBe("answered");
     expect(r.answer?.gaps).toEqual([]);
     expect(r.check?.dropped).toEqual({ gaps: 1, conflicts: 0 });
-    expect(JSON.stringify(allEvents(db))).not.toContain("salary");
+    // The private item itself names the salary review; the gap's words never reach the log.
+    expect(JSON.stringify(allEvents(db))).not.toContain("is in March");
   });
 
   test("a renderer that releases a gap the check dropped is refused before anything is written", async () => {

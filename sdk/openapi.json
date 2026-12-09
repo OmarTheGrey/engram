@@ -5428,7 +5428,7 @@
     "/api/v1/twin/answer/evidence": {
       "post": {
         "operationId": "twinAnswerEvidence",
-        "summary": "The evidence of a colleague's ask of the actor's own twin, for the actor's responder to compose prose from (card TW17; ADR 0063, decision 7): the items that ask returned, as the asker was shown them, each kept only while it still stands for the asker (unchanged, active, not withheld, its grant still held), and, with the question, card TW15's prompt. Answered only from the actor's own person context for an ask of its twin by another actor; any other read id is answered alike with nothing shown. Read from the log: no read is made under anyone's id and no event is appended. The question is never recorded.",
+        "summary": "The evidence of a colleague's ask of the actor's own twin, for the actor's responder to compose prose from (card TW17; ADR 0063, decision 7), or with no read_id the asks of the actor's twin no answer was given to yet: the items that ask returned, as the asker was shown them, each kept only while it still stands for the asker (unchanged, active, not withheld, its grant still held), and, with the question, card TW15's prompt. Answered only from the actor's own person context for an ask of its twin by another actor; any other read id is answered alike with nothing shown. Read from the log: no read is made under anyone's id and no event is appended. The question is never recorded.",
         "security": [
           {},
           {
@@ -13783,6 +13783,54 @@
           },
           "reason": {
             "type": "string"
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "item_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "note": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "item_ids",
+                "note"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "dropped": {
+            "type": "object",
+            "properties": {
+              "gaps": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "conflicts": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "gaps",
+              "conflicts"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -13793,7 +13841,10 @@
           "uncited",
           "inference",
           "warnings",
-          "reason"
+          "reason",
+          "gaps",
+          "conflicts",
+          "dropped"
         ],
         "additionalProperties": false,
         "description": "Core's citation check of the submitted prose (card TW17): whether it is an answer or the refusal, the text with each recovered citation written exactly and each uncited one removed, and why."
@@ -13831,6 +13882,43 @@
         ],
         "additionalProperties": false,
         "description": "The evidence of one ask of the caller's twin (card TW17), for the person's responder to compose from: the items the asker's read returned, as the asker was shown them, each kept only while it still stands for the asker. Read from the log; appends no event."
+      },
+      "UnansweredAsk": {
+        "type": "object",
+        "properties": {
+          "read_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+          },
+          "asker": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          },
+          "item_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "evidence",
+              "refused"
+            ]
+          }
+        },
+        "required": [
+          "read_id",
+          "asker",
+          "at",
+          "item_count",
+          "outcome"
+        ],
+        "additionalProperties": false,
+        "description": "One ask of the person's twin by another actor that no answer was given to yet (card TW17's review): its read id, asker, time and how many items it returned. Never its question."
       },
       "TwinAnswered": {
         "type": "object",
@@ -13926,8 +14014,8 @@
             "$ref": "#/components/schemas/Actor"
           },
           "read_id": {
-            "type": "string",
-            "description": "The read id of a colleague's ask of the actor's twin (card TW13's read_id). Anything else (another's ask, the actor's own, a plain read, an id the log never held) is answered alike, with nothing shown."
+            "description": "The read id of a colleague's ask of the actor's twin (card TW13's read_id). Anything else (another's ask, the actor's own, a plain read, an id the log never held) is answered alike, with nothing shown. Absent: the asks of the actor's twin no answer was given to yet, in `asks`.",
+            "type": "string"
           },
           "question": {
             "description": "The colleague's question, as the colleague sent it to the twin: with it, the answer also carries card TW15's prompt (the contract, the evidence block and the question). Never recorded.",
@@ -13937,8 +14025,7 @@
           }
         },
         "required": [
-          "actor",
-          "read_id"
+          "actor"
         ],
         "additionalProperties": false
       },
@@ -13990,6 +14077,20 @@
             ],
             "description": "Card TW15's answer prompt for a model composing the prose: `system`, the answer contract; `user`, the evidence block and the question. Null without a question, or when nothing is shown."
           },
+          "asks": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/UnansweredAsk"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With no read_id: each ask of the actor's twin by another actor with no answer yet, the newest first (card TW17's review); null when a read_id was given."
+          },
           "policy": {
             "type": "string",
             "description": "The policy the workspace decides with: <id> v<version>."
@@ -14001,6 +14102,7 @@
           "evidence",
           "dropped",
           "prompt",
+          "asks",
           "policy"
         ],
         "additionalProperties": false,
@@ -14028,6 +14130,15 @@
           "check": {
             "description": "Decide and render only: nothing is recorded, no event is appended, nothing is given.",
             "type": "boolean"
+          },
+          "question": {
+            "description": "The colleague's question as they sent it: a gap phrased in its words is kept. Never recorded.",
+            "type": "string",
+            "maxLength": 2000
+          },
+          "supersedes": {
+            "description": "The record id of the latest answer to this ask, which this one supersedes: one answer per ask otherwise, a second refused (engram/twin/answer/answered).",
+            "type": "string"
           }
         },
         "required": [
@@ -14373,6 +14484,18 @@
                 "type": [
                   "string",
                   "null"
+                ]
+              },
+              "replaces": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                  },
+                  {
+                    "type": "null"
+                  }
                 ]
               }
             },

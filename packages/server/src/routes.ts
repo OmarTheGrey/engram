@@ -60,6 +60,7 @@ import {
   type TwinAnswerRenderer,
   twinAskEvidence,
   twinEvidence,
+  twinUnansweredAsks,
   verifyChain,
   visibleEvents,
   withholdLookup,
@@ -93,8 +94,9 @@ export const renderTwinAnswer: TwinAnswerRenderer = (evidence, check, reply, mod
         {
           answer: check.text,
           citations: reply.citations ?? [],
-          gaps: reply.gaps ?? [],
-          conflicts: reply.conflicts ?? [],
+          // Only the gaps and conflicts the check passed (card TW17's review, finding 1).
+          gaps: check.gaps,
+          conflicts: check.conflicts,
         },
         { model },
       )
@@ -1274,18 +1276,33 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/twin/answer/evidence",
     summary:
-      "The evidence of a colleague's ask of the actor's own twin, for the actor's responder to compose prose from (card TW17; ADR 0063, decision 7): the items that ask returned, as the asker was shown them, each kept only while it still stands for the asker (unchanged, active, not withheld, its grant still held), and, with the question, card TW15's prompt. Answered only from the actor's own person context for an ask of its twin by another actor; any other read id is answered alike with nothing shown. Read from the log: no read is made under anyone's id and no event is appended. The question is never recorded.",
+      "The evidence of a colleague's ask of the actor's own twin, for the actor's responder to compose prose from (card TW17; ADR 0063, decision 7), or with no read_id the asks of the actor's twin no answer was given to yet: the items that ask returned, as the asker was shown them, each kept only while it still stands for the asker (unchanged, active, not withheld, its grant still held), and, with the question, card TW15's prompt. Answered only from the actor's own person context for an ask of its twin by another actor; any other read id is answered alike with nothing shown. Read from the log: no read is made under anyone's id and no event is appended. The question is never recorded.",
     request: C.TwinAnswerEvidenceRequest,
     response: C.TwinAnswerEvidenceResponse,
     errors: [400],
     handler: async ({ workspace, body, now }) => {
-      const asked = twinAskEvidence(workspace.deps, body.actor, body.read_id, now());
+      const at = now();
+      // No read id: the asks of the actor's twin no answer was given to yet (card TW17's review).
+      if (body.read_id === undefined) {
+        const asks = twinUnansweredAsks(workspace.deps, body.actor, at);
+        return {
+          answered: true,
+          reason: `${asks.length} ask${asks.length === 1 ? "" : "s"} of ${body.actor.id}'s twin with no answer yet, the newest first; give one's read_id for its evidence`,
+          evidence: null,
+          dropped: 0,
+          prompt: null,
+          asks,
+          policy: policyLabel(workspace),
+        };
+      }
+      const asked = twinAskEvidence(workspace.deps, body.actor, body.read_id, at);
       return {
         ...asked,
         prompt:
           asked.evidence === null || body.question === undefined
             ? null
             : twinAnswerPrompt(asked.evidence, body.question),
+        asks: null,
         policy: policyLabel(workspace),
       };
     },
@@ -1309,6 +1326,8 @@ export const ROUTES: readonly Route[] = [
           reply: body.reply,
           model: body.model,
           ...(body.check === undefined ? {} : { check: body.check }),
+          ...(body.question === undefined ? {} : { question: body.question }),
+          ...(body.supersedes === undefined ? {} : { supersedes: body.supersedes }),
         },
         now(),
         renderTwinAnswer,

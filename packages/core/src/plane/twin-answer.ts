@@ -51,18 +51,24 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import type { Db } from "../db/db.ts";
-import { eventById, eventsByItem } from "../events.ts";
+import { allEvents, eventById, eventsByItem } from "../events.ts";
 import { itemById } from "../items.ts";
 import type { PlaneDeps, ReadResult } from "../plane.ts";
 import { grantMatches } from "../policy/evaluate.ts";
 import { type Explanation, Id, JsonValue, type MemoryEvent, type MemoryItem } from "../schema.ts";
 import { compareTimestamps } from "../time.ts";
-import { type CitationCheck, checkCitations } from "../twin/citations.ts";
+import { type CitationCheck, checkReply } from "../twin/citations.ts";
 import { disclosedItem, type EventView } from "../visible.ts";
 import { itemOrigins } from "./origins.ts";
 import { accessTime } from "./read.ts";
 import { readAskedOf } from "./read-reason.ts";
-import { arrangeEvidence, type TwinEvidence, TwinEvidence as TwinEvidenceShape } from "./twin.ts";
+import {
+  arrangeEvidence,
+  QUESTION_MAX,
+  type TwinEvidence,
+  TwinEvidence as TwinEvidenceShape,
+  twinAsksOf,
+} from "./twin.ts";
 import { withholdLookup } from "./withheld.ts";
 import { type PlannedRefusal, type PlannedWrite, plannedWrite } from "./write.ts";
 
@@ -72,6 +78,11 @@ export const TWIN_ANSWER_REF = "engram-twin-answer";
 export const TWIN_ANSWER_ASK_MARK = "#ask=";
 /** The rule of an answer to an ask that is not the caller's twin's to answer (or no ask at all). */
 export const TWIN_ANSWER_UNKNOWN_ID = "engram/twin/answer/unknown";
+/**
+ * The rule of a second answer to an ask already answered that does not name
+ * the latest answer it supersedes (card TW17's review, finding 9).
+ */
+export const TWIN_ANSWER_ANSWERED_ID = "engram/twin/answer/answered";
 /** The rule of an answer card TW18's hold kept for the person (not yet used: nothing is held). */
 export const TWIN_ANSWER_HELD_ID = "engram/twin/answer/held";
 /** The words an answer record's event reason carries, which only answerTwin writes. */
@@ -174,6 +185,9 @@ export const CitationCheckShape = z
     inference: z.array(z.string()),
     warnings: z.array(z.string()),
     reason: z.string(),
+    gaps: z.array(z.string()),
+    conflicts: z.array(z.strictObject({ item_ids: z.array(z.string()), note: z.string() })),
+    dropped: z.strictObject({ gaps: z.int().nonnegative(), conflicts: z.int().nonnegative() }),
   })
   .meta({
     description:
@@ -208,6 +222,8 @@ export const TwinAnswerRecord = z
     model: z.string().nullable(),
     text: z.string(),
     stamp: z.record(z.string(), JsonValue),
+    /** The earlier answer to the same ask this one supersedes (card TW17's review, finding 9); absent or null for the first. */
+    replaces: Id.nullable().optional(),
   })
   .meta({ description: "One twin answer as recorded in the person's own scope (card TW17)." });
 export type TwinAnswerRecord = z.infer<typeof TwinAnswerRecord>;
@@ -261,6 +277,13 @@ export interface TwinAnswerRequest {
   model: string;
   /** Decide and render only: nothing is written and no event is appended. */
   check?: boolean;
+  /**
+   * The colleague's question, as they sent it: a gap phrased in its words is
+   * kept (checkReply). Never recorded.
+   */
+  question?: string;
+  /** The record id of the latest answer to this ask, which this one supersedes (one answer per ask otherwise). */
+  supersedes?: string;
 }
 
 /**
@@ -410,8 +433,10 @@ function recordItem(
   asker: string,
   model: string | null,
   at: string,
+  replaces: string | null,
 ): MemoryItem {
   const record: TwinAnswerRecord = {
+    replaces,
     format: TWIN_ANSWER_FORMAT,
     path: answer.path === "answer" ? "answer" : "refusal",
     asker,
@@ -469,7 +494,23 @@ function checkRequest(request: TwinAnswerRequest): void {
     request.model.length > TWIN_MODEL_MAX
   )
     throw bad(`name the model that wrote the prose, at most ${TWIN_MODEL_MAX} characters`);
+  if (
+    request.question !== undefined &&
+    (typeof request.question !== "string" || request.question.length > QUESTION_MAX)
+  )
+    throw bad(`the question is text of at most ${QUESTION_MAX} characters`);
+  if (request.supersedes !== undefined && !Id.safeParse(request.supersedes).success)
+    throw bad(
+      `invalid supersedes ${JSON.stringify(request.supersedes)}; expected an answer's record id`,
+    );
 }
+
+/** A line as agreed() compares it: letters and digits only, lower case. */
+const bare = (s: string) =>
+  s
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "");
 
 /** The rendered answer agrees with the check, and cites only what the check found: else a bug in the renderer. */
 function agreed(check: CitationCheck, answer: RenderedTwinAnswer): RenderedTwinAnswer {
@@ -484,7 +525,41 @@ function agreed(check: CitationCheck, answer: RenderedTwinAnswer): RenderedTwinA
     throw new Error(
       "answerTwin: the renderer cites an item the check did not find in the evidence",
     );
+  // Every gap and conflict it gives is one the check passed (the review's finding 1): the
+  // renderer may shorten or drop a line, never add one.
+  const passedGaps = check.gaps.map(bare);
+  for (const gap of answer.gaps)
+    if (!passedGaps.some((g) => g.startsWith(bare(gap))))
+      throw new Error("answerTwin: the renderer gives a gap the citation check did not pass");
+  for (const c of answer.conflicts) {
+    const ok = check.conflicts.some(
+      (k) =>
+        c.item_ids.every((id) => k.item_ids.includes(id)) && bare(k.note).startsWith(bare(c.note)),
+    );
+    if (!ok)
+      throw new Error("answerTwin: the renderer gives a conflict the citation check did not pass");
+  }
   return answer;
+}
+
+/** The answers already given to the ask `readId` of `person`'s twin, in log order. */
+const answersTo = (db: Db, person: string, readId: string) =>
+  twinAnswersOf(allEvents(db), person).filter((a) => a.record.read_id === readId);
+
+/** Why a further answer to an ask is refused (one per ask unless it supersedes the latest), or null. */
+function answeredProblem(
+  db: Db,
+  person: string,
+  readId: string,
+  supersedes: string | undefined,
+): string | null {
+  const latest = answersTo(db, person, readId).at(-1);
+  if (latest === undefined)
+    return supersedes === undefined
+      ? null
+      : `ask ${readId} has no answer yet, so ${supersedes} supersedes nothing; answer it without supersedes`;
+  if (supersedes === latest.item_id) return null;
+  return `ask ${readId} was answered already, recorded as ${latest.item_id} at ${latest.at}; one answer per ask (card TW17's review): to answer it again, supersede that record by naming it in supersedes, and the new record names what it replaces`;
 }
 
 /**
@@ -511,16 +586,33 @@ export async function answerTwin(
   const readId = request.read_id;
   const reply = request.reply;
   const model = request.model.trim();
-  const decide = () => {
+  const question = request.question;
+  type Decided =
+    | { kind: "unknown" }
+    | { kind: "answered"; reason: string }
+    | {
+        kind: "ok";
+        ask: MemoryEvent;
+        evidence: TwinEvidence;
+        check: CitationCheck;
+        answer: RenderedTwinAnswer;
+      };
+  const decide = (): Decided => {
     const ask = askOf(db, actor, readId);
-    if (ask === undefined) return undefined;
+    if (ask === undefined) return { kind: "unknown" };
+    const problem = answeredProblem(db, actor.id, readId, request.supersedes);
+    if (problem !== null) return { kind: "answered", reason: problem };
     const { evidence } = evidenceOfAsk(deps, actor.id, ask, at);
-    const check = checkCitations(evidence, reply.answer, reply.citations);
+    const check = checkReply(evidence, reply, question === undefined ? {} : { question });
     const answer = agreed(check, render(evidence, check, reply, model));
-    return { ask, evidence, check, answer };
+    return { kind: "ok", ask, evidence, check, answer };
   };
-  const none = (outcome: "denied", message: string, event: MemoryEvent | null): TwinAnswered => ({
-    outcome,
+  const none = (
+    message: string,
+    event: MemoryEvent | null,
+    policy_id: string | null = event?.policy_id ?? null,
+  ): TwinAnswered => ({
+    outcome: "denied",
     released: false,
     message,
     answer: null,
@@ -528,12 +620,15 @@ export async function answerTwin(
     item_id: null,
     event_id: event?.id ?? null,
     decision: event?.decision ?? null,
-    policy_id: event?.policy_id ?? null,
+    policy_id,
   });
 
   if (request.check === true) {
     const decided = decide();
-    if (decided === undefined) return none("denied", unknownAskReason(readId, actor.id), null);
+    // The same rule names the outcome with and without a check (the review's finding 7).
+    if (decided.kind === "unknown")
+      return none(unknownAskReason(readId, actor.id), null, TWIN_ANSWER_UNKNOWN_ID);
+    if (decided.kind === "answered") return none(decided.reason, null, TWIN_ANSWER_ANSWERED_ID);
     return {
       outcome: "checked",
       released: false,
@@ -550,15 +645,22 @@ export async function answerTwin(
   // The writer is the person's own context, its source model whoever submits: a model wrote the words.
   const writer: Actor = { ...actor, source: "model" };
   const id = deps.newId();
-  let decided: ReturnType<typeof decide>;
+  let decided: Decided = { kind: "unknown" };
   const written = await plannedWrite(deps, writer, at, (): PlannedWrite | PlannedRefusal => {
     decided = decide();
-    if (decided === undefined)
+    if (decided.kind === "unknown")
       return {
         item_id: id,
         scope_to: null,
         reason: unknownAskReason(readId, actor.id),
         policy_id: TWIN_ANSWER_UNKNOWN_ID,
+      };
+    if (decided.kind === "answered")
+      return {
+        item_id: id,
+        scope_to: actor.id,
+        reason: decided.reason,
+        policy_id: TWIN_ANSWER_ANSWERED_ID,
       };
     const hold = twinAnswerHold(db, actor.id, decided.evidence, decided.answer, at);
     if (hold !== null)
@@ -567,16 +669,26 @@ export async function answerTwin(
     const generated = answer.path === "answer";
     return {
       actor: writer,
-      item: recordItem(id, actor.id, readId, answer, ask.actor, generated ? model : null, at),
+      item: recordItem(
+        id,
+        actor.id,
+        readId,
+        answer,
+        ask.actor,
+        generated ? model : null,
+        at,
+        request.supersedes ?? null,
+      ),
       recordAs: (judged, note) => [
         judged,
-        `${note}; ${answerNote(actor.id, ask.actor, readId, answer)}`,
+        `${note}; ${answerNote(actor.id, ask.actor, readId, answer)}${request.supersedes === undefined ? "" : `; it supersedes the answer ${request.supersedes}`}`,
       ],
     };
   });
   const event = written.event;
-  const settled = decided as ReturnType<typeof decide>;
-  if (settled === undefined) return none("denied", unknownAskReason(readId, actor.id), event);
+  const settled = decided as Decided;
+  if (settled.kind === "unknown") return none(unknownAskReason(readId, actor.id), event);
+  if (settled.kind === "answered") return none(settled.reason, event);
   const stored = written.item;
   const base = {
     check: settled.check,
@@ -598,7 +710,7 @@ export async function answerTwin(
       ...base,
       outcome: "held",
       released: false,
-      message: `held, not given: the gate held the answer's record ${stored.id} as a candidate (${event.policy_id}); it is given only once recorded active`,
+      message: `held, not given: the gate held the answer's record ${stored.id} as a candidate (${event.policy_id}); it is not given while held`,
       answer: null,
     };
   const refused = settled.answer.path === "refusal";
@@ -611,6 +723,51 @@ export async function answerTwin(
       : `answered: ${settled.check.reason}; recorded as ${stored.id} and may be given to ${settled.ask.actor}, its label first`,
     answer: settled.answer,
   };
+}
+
+/** One ask of the person's twin no answer was given to yet (twinUnansweredAsks). */
+export const UnansweredAsk = z
+  .strictObject({
+    read_id: Id,
+    asker: z.string(),
+    at: z.string(),
+    /** How many items the ask returned (none for a refused ask). */
+    item_count: z.int().nonnegative(),
+    outcome: z.enum(["evidence", "refused"]),
+  })
+  .meta({
+    description:
+      "One ask of the person's twin by another actor that no answer was given to yet (card TW17's review): its read id, asker, time and how many items it returned. Never its question.",
+  });
+export type UnansweredAsk = z.infer<typeof UnansweredAsk>;
+
+/**
+ * Every ask of `actor`'s twin by another actor with no answer given yet, the
+ * newest first (card TW17's review, the responder's list): read from the
+ * log, appending nothing. Answered only from the actor's own person context;
+ * anyone else gets an empty list.
+ */
+export function twinUnansweredAsks(
+  deps: Pick<PlaneDeps, "db">,
+  actor: Actor,
+  at: string,
+): UnansweredAsk[] {
+  checkCall(actor, at, "twinUnansweredAsks");
+  if (!ownPersonContext(actor)) return [];
+  const events = allEvents(deps.db);
+  const answered = new Set(twinAnswersOf(events, actor.id).map((a) => a.record.read_id));
+  return twinAsksOf(events, actor.id)
+    .filter(
+      (a) => a.asker !== actor.id && a.asker !== `import:${actor.id}` && !answered.has(a.read_id),
+    )
+    .map((a) => ({
+      read_id: a.read_id,
+      asker: a.asker,
+      at: a.at,
+      item_count: a.item_ids.length,
+      outcome: a.item_ids.length > 0 ? ("evidence" as const) : ("refused" as const),
+    }))
+    .reverse();
 }
 
 /** One twin answer as its record's event shows it (twinAnswerIn). */

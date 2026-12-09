@@ -101,6 +101,7 @@ export type TwinAnswer = Schemas["TwinAnswer"];
 export type TwinReply = Schemas["TwinReply"];
 export type CitationCheck = Schemas["CitationCheck"];
 export type TwinAskEvidence = Schemas["TwinAskEvidence"];
+export type UnansweredAsk = Schemas["UnansweredAsk"];
 export type TwinAnswered = Schemas["TwinAnswered"];
 export type TwinAnswerEvidenceRequest = Schemas["TwinAnswerEvidenceRequest"];
 export type TwinAnswerEvidenceResponse = Schemas["TwinAnswerEvidenceResponse"];

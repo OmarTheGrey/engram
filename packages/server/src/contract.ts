@@ -97,6 +97,7 @@ import {
   TwinProfile,
   TwinReplyShape,
   TwinStampShape,
+  UnansweredAsk,
   UnfacetedEntry,
   WhoCanReadAnswer,
   WITHHOLD_LEVELS,
@@ -778,12 +779,13 @@ export {
   TwinAskEvidence,
   TwinReplyShape as TwinReply,
   TwinStampShape as TwinStamp,
+  UnansweredAsk,
 };
 export const TwinAnswerEvidenceRequest = z.strictObject({
   actor: Actor,
-  read_id: z.string().meta({
+  read_id: z.string().optional().meta({
     description:
-      "The read id of a colleague's ask of the actor's twin (card TW13's read_id). Anything else (another's ask, the actor's own, a plain read, an id the log never held) is answered alike, with nothing shown.",
+      "The read id of a colleague's ask of the actor's twin (card TW13's read_id). Anything else (another's ask, the actor's own, a plain read, an id the log never held) is answered alike, with nothing shown. Absent: the asks of the actor's twin no answer was given to yet, in `asks`.",
   }),
   question: z.string().min(1).max(QUESTION_MAX).optional().meta({
     description:
@@ -796,6 +798,10 @@ export const TwinAnswerEvidenceResponse = z
     prompt: z.strictObject({ system: z.string(), user: z.string() }).nullable().meta({
       description:
         "Card TW15's answer prompt for a model composing the prose: `system`, the answer contract; `user`, the evidence block and the question. Null without a question, or when nothing is shown.",
+    }),
+    asks: z.array(UnansweredAsk).nullable().meta({
+      description:
+        "With no read_id: each ask of the actor's twin by another actor with no answer yet, the newest first (card TW17's review); null when a read_id was given.",
     }),
     policy: z
       .string()
@@ -816,6 +822,14 @@ export const TwinAnswerRequest = z.strictObject({
   check: z.boolean().optional().meta({
     description:
       "Decide and render only: nothing is recorded, no event is appended, nothing is given.",
+  }),
+  question: z.string().max(QUESTION_MAX).optional().meta({
+    description:
+      "The colleague's question as they sent it: a gap phrased in its words is kept. Never recorded.",
+  }),
+  supersedes: z.string().optional().meta({
+    description:
+      "The record id of the latest answer to this ask, which this one supersedes: one answer per ask otherwise, a second refused (engram/twin/answer/answered).",
   }),
 });
 export const TwinAnswerResponse = z
@@ -1851,6 +1865,7 @@ export const COMPONENTS = {
   TwinReply: TwinReplyShape,
   CitationCheck: CitationCheckShape,
   TwinAskEvidence,
+  UnansweredAsk,
   TwinAnswered,
   TwinAnswerEvidenceRequest,
   TwinAnswerEvidenceResponse,
