@@ -20,6 +20,7 @@ import {
   type ReplayEvidence,
   replayDigest,
 } from "../../../src/distill/validate.ts";
+import { currentItems, itemsInScope } from "../../../src/events.ts";
 import { itemById } from "../../../src/items.ts";
 import { promotionPermitted } from "../../../src/oracle.ts";
 import { type Actor, createPlane, InvalidCallError } from "../../../src/plane.ts";
@@ -276,7 +277,7 @@ describe("acceptance (card TW42): person content held out at admission", () => {
       replay: replay(4, 2),
       sessions: SESSIONS,
     });
-    return { result, db, added: plane.events().length - before, permitted };
+    return { result, db, plane, added: plane.events().length - before, permitted };
   }
 
   test("above the threshold: one deny event naming the threshold and the count, the candidate unchanged", async () => {
@@ -286,7 +287,7 @@ describe("acceptance (card TW42): person content held out at admission", () => {
     expect(added).toBe(1);
     expect(result.event).toMatchObject({ op: "promote", policy_id: PERSON_CONTENT_ID });
     expect(result.event.reason).toBe(
-      `not admitted: the procedure holds 1 of the 1 other item of person:omar it was compared with at or above the threshold 0.5 (procedures.person_content: the share of an item's word trigrams, in the strict content form, that the procedure also holds); it stays a candidate, unchanged; replay ${replayDigest(replay(4, 2))}`,
+      `not admitted: the procedure holds 1 of the 1 other item of person:omar it was compared with at or above the threshold 0.5 (procedures.person_content: the share of an item's word trigrams, read with case, width, look-alike letters, accents, invisible characters and punctuation folded, that the procedure also holds); it stays a candidate, unchanged; replay ${replayDigest(replay(4, 2))}`,
     );
     expect(result.event.reason).not.toContain("Dana");
     expect(itemById(db, id(1))).toMatchObject({
@@ -304,5 +305,37 @@ describe("acceptance (card TW42): person content held out at admission", () => {
     expect(below.result.events).toEqual(absent.result.events);
     expect(absent.result.event.policy_id).toBe("test/promotion/procedural");
     expect(itemById(absent.db, id(1))).toMatchObject({ status: "active", version: 2 });
+  });
+
+  test("a laundered copy (upper case, zero-width spaces, look-alike letters) is held as the plain one is", async () => {
+    const laundered = NOTE.toUpperCase().replaceAll(" ", " \u200b").replaceAll("O", "\u041e");
+    const { result, permitted } = await admit(on(0.5), laundered);
+    expect(result.event.policy_id).toBe(PERSON_CONTENT_ID);
+    expect(permitted).toBe(false);
+  });
+
+  // The admission reads the person scope's items by its scope (card TW42's
+  // review fix pass): the same items the whole projection holds there, an
+  // item promoted out of the scope gone and one promoted into it present.
+  test("itemsInScope gives each scope's items as the whole projection does", async () => {
+    const { plane, db } = await admit(on(0.5), NOTE);
+    const moved = {
+      ...item(3),
+      scope: "person:omar",
+      content: "A fact for the team.",
+    } as MemoryItem;
+    expect((await plane.write(omar, moved, AT)).event.decision).toBe("allow");
+    const sam: Actor = { ...omar, id: "person:sam" };
+    const p = await plane.promote(sam, id(3), "team:platform", AT, { review: true });
+    expect(p.event.decision, p.event.reason).toBe("allow");
+    // A widening writes the item into the target and retires the source's version.
+    expect(itemById(db, id(3))?.status).toBe("retired");
+    for (const scope of SCOPES)
+      expect(itemsInScope(db, scope), scope).toEqual(
+        currentItems(db).filter((i) => i.scope === scope),
+      );
+    expect(itemsInScope(db, "team:platform").map((i) => i.content)).toEqual([
+      "A fact for the team.",
+    ]);
   });
 });

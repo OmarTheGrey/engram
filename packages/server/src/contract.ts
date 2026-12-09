@@ -613,10 +613,20 @@ export const ProcedureCheck = z
     tasks: z.array(TaskScore),
     outcomes: z.array(ReplayOutcome),
     decision: CheckResponse,
+    admission: z
+      .strictObject({
+        admitted: z.boolean(),
+        held_for: z.string().nullable(),
+        line: z.string(),
+      })
+      .meta({
+        description:
+          "Whether an admission on this replay would be made now, beside the counts (card TW42's review fix pass): admitted is the gate's allow; held_for names the rule that refuses an admission the record alone meets (procedures.person_content's engram/promote/person-content among them), null otherwise; line says both.",
+      }),
   })
   .meta({
     description:
-      "What a presented replay says of one item now (card E9.6): the counts the plane derives from it and the promotion gate's decision for the actor; nothing stored, no event.",
+      "What a presented replay says of one item now (card E9.6): the counts the plane derives from it, the promotion gate's decision for the actor, and whether admission would follow; nothing stored, no event.",
   });
 
 export const AdmitProcedureRequest = z.strictObject({

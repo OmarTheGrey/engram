@@ -24,6 +24,42 @@ The plane decides by policy, and the same call under the same policy gets the sa
 - Denied: an episodic candidate's acceptance (it needs corroboration), a procedure's (it needs its replay validation), and a guard-held item's while it carries a live grant (it needs a second reviewer).
 - Denied until accepted: a grant on a candidate in your own person scope (`engram/grant/candidate`). A grant lets another person read the item: ask the user first, and only when the user asks for both, check its content, accept it, then grant it.
 - Denied: accepting your own candidate while it carries a live grant (`engram/promote/owner-grants`). Remove its grants, accept it, then grant again, each when the user asks for it.
+- Denied when the policy sets `procedures.person_content`: admitting a procedure that holds one of its person scope's own items (`engram/promote/person-content`), even when its replay passes. It stays a candidate, unchanged. Never reword, split or paraphrase it to get under the threshold. Tell the user the reason; whether to edit the procedure to remove what it carries is the user's decision, and an edited procedure is replayed again before it is presented. `memory_procedure_check` says so first: its `admission` names the rule that holds it (the example below).
 - Denied: reviewing your own write, or one whose owner you act as, in a shared scope where the review rules ask for someone else (ADR 0026).
 - Denied: a write past a budget or ceiling, or of a class or source the policy does not admit there.
 - Denied when the policy turns `protect_trusted` on: a model-sourced write that would change or evict a more trusted active item. Without it, sources are not ranked at write, and recall ranks by relevance, confidence and recency.
+
+## A procedure that holds your own content
+
+Under `procedures.person_content`, the check reports the hold before you present anything for admission: `admission.held_for` names `engram/promote/person-content` though the replay passes. The admission is then the plane's deny, final for this session.
+
+<!-- engram-call policy: {"procedures": {"person_content": {"threshold": 0.5}}} -->
+<!-- engram-call facts: [{"facet": "preferences", "key": "deploys", "value": "deploy the billing service only after the Tuesday standup"}] -->
+<!-- engram-call procedure: {"body": "# Deploy billing\n\nUse when shipping billing.\n\n## Steps\n\n1. Deploy the billing service only after the Tuesday standup.\n2. Watch the error rate.\n", "tools": []} -->
+
+```engram-call
+tool: memory_procedure_check
+args: {"item_id": "$procedure", "replay": "$replay"}
+expect: plan
+save: token=confirm
+```
+
+```engram-call
+tool: memory_procedure_check
+args: {"item_id": "$procedure", "replay": "$replay", "confirm": "$token"}
+expect: ok
+save: held=admission.held_for
+```
+
+```engram-call
+tool: memory_procedure_admit
+args: {"item_id": "$procedure", "to": "person:dana", "replay": "$replay"}
+expect: plan
+save: admit=confirm
+```
+
+```engram-call
+tool: memory_procedure_admit
+args: {"item_id": "$procedure", "to": "person:dana", "replay": "$replay", "confirm": "$admit"}
+expect: deny
+```

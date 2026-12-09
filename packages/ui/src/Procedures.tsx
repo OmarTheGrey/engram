@@ -15,6 +15,7 @@
 // labels are @engram/view's; nothing here decides.
 
 import {
+  admissionText,
   checkText,
   driftText,
   findingText,
@@ -523,6 +524,13 @@ function Admission({
             The promotion gate would now:{" "}
             <span className={`decision ${check.decision.decision}`}>{check.decision.decision}</span>{" "}
             <code>{check.decision.policy_id}</code>: {check.decision.reason}
+          </p>
+          <p
+            data-testid="replay-admission"
+            data-admitted={String(check.admission.admitted)}
+            data-held-for={check.admission.held_for ?? ""}
+          >
+            {admissionText(check)}.
           </p>
         </div>
       )}

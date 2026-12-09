@@ -275,6 +275,27 @@ export function currentItems(db: Db): MemoryItem[] {
     .map((r) => parseItem(db, r.body));
 }
 
+/**
+ * The projected items whose scope is `scope` now, ordered by id (card TW42's
+ * review fix pass): read through the events' scope indexes, so only the
+ * items an event ever wrote into, or moved out of, `scope` are parsed, not
+ * the whole projection. Every event that projects an item into a scope names
+ * that scope in scope_to (a write, an adoption, a promotion's target), so no
+ * item of `scope` is missed; those that have since left it are filtered out.
+ */
+export function itemsInScope(db: Db, scope: string): MemoryItem[] {
+  return db
+    .prepare(
+      `SELECT body FROM items WHERE id IN (
+         SELECT item_id FROM events WHERE scope_to = ? AND item_id IS NOT NULL
+         UNION SELECT item_id FROM events WHERE scope_from = ? AND item_id IS NOT NULL
+       ) ORDER BY id`,
+    )
+    .all(scope, scope)
+    .map((r) => parseItem(db, r.body))
+    .filter((i) => i.scope === scope);
+}
+
 /** Recomputes the item projection from the event log alone, from the events as stored. */
 export function rebuild(db: Db): void {
   db.transaction(() => {

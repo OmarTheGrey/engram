@@ -36,6 +36,7 @@ import {
   loadPreset,
   type MemoryEvent,
   type MemoryItem,
+  PERSON_CONTENT_ID,
   type PresetName,
   type TwinEvidence,
   type TwinProfile,
@@ -341,6 +342,15 @@ function gateResult(data: { event: MemoryEvent } & Record<string, unknown>): Too
   const structured = withheld(data) as Record<string, unknown>;
   return decided(data.event, () => ({ text: doneLine(data.event), structured }), structured);
 }
+
+/**
+ * The next line of a procedure admission refused for holding person content
+ * (card TW42, ADR 0046's amendment): the deny is final for this session and
+ * never reworded around; the edit that removes what the procedure carries is
+ * the user's, and a new replay of the edited version is presented after it.
+ */
+export const PERSON_CONTENT_NEXT =
+  "the procedure holds content of its person scope, so it stays a candidate, unchanged; this is final for this session: never reword, split or paraphrase it to get under the threshold, and do not retry it; tell the user the reason and the rule. Whether to edit the procedure to remove what it carries is the user's decision; an edited procedure is a new version, replayed again before its replay is presented.";
 
 /** The rules of a confirmation refused because the act is not the person's own (card TW8). */
 const CONFIRM_PERSON_RULES: ReadonlySet<string> = new Set([
@@ -1901,7 +1911,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     name: "memory_procedure_check",
     title: "Memory procedure check",
     description:
-      "What a replay you ran says of one procedural item: k of n, per-task means and the promotion gate's decision; nothing stored. The plane cannot verify a replay's rewards; presenting one takes a confirm token whose plan names the item and the replay's counts and hash.",
+      "What a replay you ran says of one procedural item: k of n, per-task means, the gate's decision and admission (held_for names a hold); nothing stored. The plane cannot verify a replay's rewards; presenting one takes a confirm token whose plan names the item and the replay's counts and hash.",
     parameters: Type.Object({
       item_id: Type.String(),
       replay: Replay,
@@ -1987,7 +1997,19 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
         }),
       );
       if (answer.data === undefined) return failed(this as AgentTool, answer);
-      return gateResult(answer.data as { event: MemoryEvent });
+      const admitted = answer.data as { event: MemoryEvent };
+      // Card TW42's review fix pass: a person-content hold is final for the
+      // agent as any deny is (no rewording to get under the threshold), and
+      // ADR 0046's amendment leaves the edit that removes what it carries to
+      // the user, followed by a new replay of the edited procedure.
+      if (admitted.event.decision === "deny" && admitted.event.policy_id === PERSON_CONTENT_ID)
+        return errorResult(
+          "deny",
+          refusal(admitted.event),
+          { line: PERSON_CONTENT_NEXT },
+          withheld(admitted) as Record<string, unknown>,
+        );
+      return gateResult(admitted);
     },
   }),
   tool({

@@ -21,6 +21,11 @@
 // person stated themselves, at a terminal, before the loop: each written in
 // the workspace as dana's own (source user) in her person scope, since no
 // tool of the session can state a fact as the person. A line
+// `<!-- engram-call procedure: {...} -->` (card TW42's review fix pass) names
+// a procedural candidate's content ({body, tools}), written in dana's person
+// scope as her agent's distilled candidate (source model) before the loop,
+// since no tool of the session writes one: its id is saved as "$procedure"
+// and a replay of it passing every held-out task as "$replay". A line
 // `<!-- engram-call cli: [...] -->` (card TW22's review fix pass) marks a
 // loop of the CLI's tools (memory_ingest and the rest of card E8.20's),
 // which packages/cli/test/mcp-cli-tools.test.ts runs on the CLI's served
@@ -66,6 +71,8 @@ export interface SkillLoop {
   facts: Record<string, unknown>[];
   /** A loop of the CLI's tools: repository files copied into the project (card TW22). */
   cli?: string[];
+  /** A procedural candidate's content written before the loop (card TW42). */
+  procedure?: Record<string, unknown>;
   calls: SkillCall[];
 }
 
@@ -91,6 +98,7 @@ export function parseCalls(file: string, text: string): SkillLoop[] {
   let policy: Record<string, unknown> = {};
   let facts: Record<string, unknown>[] = [];
   let cli: string[] | undefined;
+  let procedure: Record<string, unknown> | undefined;
   let block: { start: number; body: string[] } | undefined;
   lines.forEach((line, i) => {
     if (block === undefined && line.startsWith("## ")) {
@@ -98,6 +106,7 @@ export function parseCalls(file: string, text: string): SkillLoop[] {
       policy = {};
       facts = [];
       cli = undefined;
+      procedure = undefined;
     }
     const over = /^<!-- engram-call policy: (.*) -->$/.exec(line.trim());
     if (block === undefined && over !== null) policy = JSON.parse(over[1] as string);
@@ -105,6 +114,8 @@ export function parseCalls(file: string, text: string): SkillLoop[] {
     if (block === undefined && stated !== null) facts = JSON.parse(stated[1] as string);
     const files = /^<!-- engram-call cli: (.*) -->$/.exec(line.trim());
     if (block === undefined && files !== null) cli = JSON.parse(files[1] as string);
+    const distilled = /^<!-- engram-call procedure: (.*) -->$/.exec(line.trim());
+    if (block === undefined && distilled !== null) procedure = JSON.parse(distilled[1] as string);
     if (block === undefined && line.trim() === "```engram-call") {
       block = { start: i + 1, body: [] };
       return;
@@ -129,6 +140,7 @@ export function parseCalls(file: string, text: string): SkillLoop[] {
           policy,
           facts,
           ...(cli === undefined ? {} : { cli }),
+          ...(procedure === undefined ? {} : { procedure }),
           calls: [],
         };
         loops.push(current);

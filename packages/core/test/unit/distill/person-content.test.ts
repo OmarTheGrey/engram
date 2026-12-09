@@ -7,11 +7,14 @@
 // count, never the content. Absent, nothing changes.
 import { describe, expect, test } from "vitest";
 import {
+  comparedWith,
   containment,
+  fold,
+  leafWords,
+  overlapWords,
   PERSON_CONTENT_ID,
   personContentProblem,
   SHINGLE,
-  strictTokens,
 } from "../../../src/distill/person-content.ts";
 import { evaluatePromotion, PROMOTE_NO_EVIDENCE_ID } from "../../../src/policy/promotion.ts";
 import type { MemoryItem, Policy } from "../../../src/schema.ts";
@@ -44,16 +47,37 @@ const note = (n: number, content: MemoryItem["content"], over: Partial<MemoryIte
   ({ ...item(n), scope: "person:omar", content, ...over }) as MemoryItem;
 
 describe("the overlap measure", () => {
-  test("tokens are the strict form's whitespace-split words, string leaves of structured content included", () => {
-    expect(strictTokens("  Look  the\norder up. ")).toEqual(["Look", "the", "order", "up."]);
-    expect(strictTokens({ facet: "tone", key: "greeting", value: "Hi  there all" })).toEqual([
-      "tone",
-      "greeting",
-      "Hi",
-      "there",
-      "all",
+  test("words are each leaf's folded words, string leaves of structured content in key order", () => {
+    expect(overlapWords("  Look  the\norder up. ")).toEqual(["look", "the", "order", "up"]);
+    expect(leafWords({ facet: "tone", key: "greeting", value: "Hi  there all" })).toEqual([
+      ["tone"],
+      ["greeting"],
+      ["hi", "there", "all"],
     ]);
     expect(SHINGLE).toBe(3);
+  });
+
+  test("folding: width, look-alike letters, case, accents and invisible characters (card TW42's review fix pass)", () => {
+    expect(fold("Ｄａｎａ")).toBe("dana");
+    // Cyrillic а, е, о, р and с, and Greek ο and ρ, read as the Latin letters they imitate.
+    expect(fold("D\u0430n\u0430 R\u0435y\u0435s \u0440\u043e\u0441k \u03bf\u03c1")).toBe(
+      "dana reyes pock op",
+    );
+    expect(fold("RÉFUNDS")).toBe("refunds");
+    expect(fold("re\u200bfu\u00adnds\u2060")).toBe("refunds");
+    // Punctuation and symbols read as a break (split) or as nothing (joined).
+    expect(overlapWords("Dana-Reyes, re-funds $500", "split")).toEqual([
+      "dana",
+      "reyes",
+      "re",
+      "funds",
+      "500",
+    ]);
+    expect(overlapWords("Dana-Reyes, re-funds $500", "joined")).toEqual([
+      "danareyes",
+      "refunds",
+      "500",
+    ]);
   });
 
   test("an item wholly inside the body is contained at 1, one sharing nothing at 0", () => {
@@ -66,8 +90,57 @@ describe("the overlap measure", () => {
     expect(containment("Look the order up today please", skill().content)).toBe(0.5);
   });
 
-  test("case is kept, as the strict form keeps it", () => {
-    expect(containment(NOTE.toUpperCase(), skill().content)).toBe(0);
+  // The reviewer's laundering table (card TW42's review): each way of carrying
+  // the note into the body that the strict form let through is held now.
+  const launder = (to: string) =>
+    containment(NOTE, skill(`Look the order up first. ${to} and then change it.`).content);
+  const words = NOTE.split(" ");
+  test.each([
+    ["verbatim", NOTE],
+    ["lower-cased", NOTE.toLowerCase()],
+    ["upper-cased", NOTE.toUpperCase()],
+    ["commas between the words", words.join(", ")],
+    ["hyphens between the words", words.join("-")],
+    [
+      "hyphens inside the words",
+      words.map((w) => (w.length > 3 ? `${w.slice(0, 2)}-${w.slice(2)}` : w)).join(" "),
+    ],
+    [
+      "a zero-width space inside each word",
+      words.map((w) => `${w.slice(0, 1)}\u200b${w.slice(1)}`).join(" "),
+    ],
+    [
+      "Cyrillic look-alikes",
+      NOTE.replaceAll("a", "\u0430").replaceAll("e", "\u0435").replaceAll("o", "\u043e"),
+    ],
+    [
+      "fullwidth letters",
+      NOTE.replace(/[!-~]/g, (c) => String.fromCodePoint((c.codePointAt(0) ?? 0) + 0xfee0)),
+    ],
+    ["accents added", NOTE.replaceAll("a", "\u00e1").replaceAll("e", "\u00e9")],
+  ])("laundered by %s, the note is held whole", (_how, text) => {
+    expect(launder(text)).toBe(1);
+  });
+
+  test("what folding does not reach: a reordering, a paraphrase, a half", () => {
+    expect(launder(words.slice(6).concat(words.slice(0, 6)).join(" "))).toBeCloseTo(8 / 10, 5);
+    expect(launder([...words].reverse().join(" "))).toBe(0);
+    expect(
+      launder("Refunds above five hundred need my boss's sign off at the end of the week"),
+    ).toBe(0);
+    expect(launder(words.slice(0, 7).join(" "))).toBeCloseTo(5 / 10, 5);
+  });
+
+  test("a twin fact's labels do not dilute its value: trigrams are taken within a leaf", () => {
+    const fact = { facet: "preferences", key: "refunds", value: words.slice(2, 8).join(" ") };
+    expect(containment(fact, skill().content)).toBe(1);
+    // A fact whose value is shorter than a trigram is shingled across its leaves.
+    expect(
+      containment(
+        { facet: "people", key: "manager", value: "Dana Reyes" },
+        skill(`ask the manager Dana Reyes first`).content,
+      ),
+    ).toBe(0.5);
   });
 
   test("an item shorter than a trigram is not compared", () => {
@@ -81,7 +154,7 @@ describe("personContentProblem", () => {
     const p = personContentProblem(on(0.8), skill(), items);
     expect(p?.policy_id).toBe(PERSON_CONTENT_ID);
     expect(p?.reason).toBe(
-      "not admitted: the procedure holds 1 of the 2 other items of person:omar it was compared with at or above the threshold 0.8 (procedures.person_content: the share of an item's word trigrams, in the strict content form, that the procedure also holds); it stays a candidate, unchanged",
+      "not admitted: the procedure holds 1 of the 2 other items of person:omar it was compared with at or above the threshold 0.8 (procedures.person_content: the share of an item's word trigrams, read with case, width, look-alike letters, accents, invisible characters and punctuation folded, that the procedure also holds); it stays a candidate, unchanged",
     );
     for (const word of ["Dana", "refunds", "replies"]) expect(p?.reason).not.toContain(word);
   });
@@ -116,6 +189,29 @@ describe("personContentProblem", () => {
     expect(
       personContentProblem(on(0.5), skill(), [note(5, NOTE, { status: "candidate" })])?.reason,
     ).toContain("holds 1 of the 1 other item of person:omar");
+  });
+
+  // Card TW42's review: a colleague's question (card TW16) is an external
+  // candidate in the person scope, the colleague its provenance actor; the
+  // person never said it, so it does not block their procedure.
+  test("external content someone else put in the person scope is not compared; the person's own is", () => {
+    const asked = (actor: string) =>
+      note(6, NOTE, {
+        status: "candidate",
+        class: "episodic",
+        provenance: { ...item(6).provenance, kind: "external", ref: "engram-ask", actor },
+      });
+    expect(comparedWith(skill(), asked("person:sam"))).toBe(false);
+    expect(personContentProblem(on(0.5), skill(), [asked("person:sam")])).toBeNull();
+    expect(comparedWith(skill(), asked("person:omar"))).toBe(true);
+    expect(personContentProblem(on(0.5), skill(), [asked("person:omar")])?.policy_id).toBe(
+      PERSON_CONTENT_ID,
+    );
+    // A model's note in the person scope (the person's own agent) is compared.
+    const model = note(7, NOTE, {
+      provenance: { ...item(7).provenance, kind: "model", actor: "person:omar" },
+    });
+    expect(comparedWith(skill(), model)).toBe(true);
   });
 });
 

@@ -191,6 +191,79 @@ describe("critical 2: admission on a presented replay", () => {
   });
 });
 
+// Card TW42's review fix pass: under procedures.person_content, the MCP's
+// admission meets the same refusal the plane gives everywhere, its next line
+// says the edit is the person's and never a rewording, and the check reports
+// that admission would be refused before anything is presented for it.
+describe("card TW42: person content held out of an admission over the MCP", () => {
+  const HELD = (() => {
+    const medium = loadPreset("medium");
+    return {
+      ...medium,
+      procedures: { ...(medium.procedures ?? {}), person_content: { threshold: 0.5 } },
+    } as unknown as Policy;
+  })();
+  /** Dana's own note, which the procedure's body holds word for word. */
+  const NOTE = "Deploy the service. Use when shipping.";
+
+  async function seeded() {
+    const ws = await agentWorkspace(HELD);
+    const note = { ...userItem(201, "person:dana", NOTE) } as MemoryItem;
+    const w = await ws.workspace.plane.write({ ...DANA_X, source: "user" }, note, NOW);
+    expect(w.event.decision).toBe("allow");
+    return { ws, ...(await procedural(ws)) };
+  }
+
+  it("memory_procedure_admit under delegation, confirmed, is the deny engram/promote/person-content; the item stays a candidate", async () => {
+    const { ws, itemId, replay } = await seeded();
+    const { act } = await agentClient(ws);
+    const r = await act("memory_procedure_admit", { item_id: itemId, to: "person:dana", replay });
+    expect(r.plan).toContain(`admit procedural item ${itemId} version 1 in person:dana`);
+    expect(r.isError).toBe(true);
+    expect(r.structured.outcome).toBe("deny");
+    expect(r.text).toMatch(/\(engram\/promote\/person-content\)/);
+    expect(r.text).toContain("at or above the threshold 0.5");
+    expect(r.text).not.toContain("shipping");
+    // The next line: the edit is the person's, never a rewording to get under the threshold.
+    const next = r.text.split("\n").at(-1) ?? "";
+    expect(next).toMatch(/^next: /);
+    expect(next).toContain("never reword");
+    expect(next).toContain("the user");
+    expect(itemById(ws.db, itemId)).toMatchObject({ status: "candidate", version: 1 });
+    const last = ws.workspace.plane.events().at(-1);
+    expect(last).toMatchObject({ op: "promote", policy_id: "engram/promote/person-content" });
+    expect(delegatedRow(ws, last?.id)).toMatchObject({ method: "delegated" });
+  });
+
+  it("memory_procedure_check reports k of n and that admission would be refused for person content", async () => {
+    const { ws, itemId, replay } = await seeded();
+    const { act } = await agentClient(ws);
+    const before = ws.workspace.plane.events().length;
+    const r = await act("memory_procedure_check", { item_id: itemId, replay });
+    expect(r.isError).toBe(false);
+    expect(r.structured).toMatchObject({
+      record: { k: 5, n: 5 },
+      decision: { decision: "deny", policy_id: "engram/promote/person-content" },
+      admission: { admitted: false, held_for: "engram/promote/person-content" },
+    });
+    expect(String((r.structured.admission as { line: string }).line)).toContain(
+      "5 of 5 held-out tasks pass (admission needs 4 of 5), but the gate refuses admission under engram/promote/person-content: not admitted: the procedure holds 1 of the 4 other items of person:dana",
+    );
+    expect(ws.workspace.plane.events()).toHaveLength(before);
+  });
+
+  it("with the option absent the check says admission would be allowed", async () => {
+    const ws = await agentWorkspace();
+    const { itemId, replay } = await procedural(ws);
+    const { act } = await agentClient(ws);
+    const r = await act("memory_procedure_check", { item_id: itemId, replay });
+    expect(r.structured).toMatchObject({
+      decision: { decision: "allow" },
+      admission: { admitted: true, held_for: null },
+    });
+  });
+});
+
 describe("important 4: every widening, grant, close and admission takes a token, and nothing happens before it", () => {
   it("answers a plan first and appends no event, for each such call", async () => {
     const ws = await agentWorkspace();

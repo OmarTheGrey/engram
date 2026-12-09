@@ -234,7 +234,7 @@ The procedure queue: procedural items in scopes you may read, with admission and
 
 ### `memory_procedure_check`
 
-What a replay you ran says of one procedural item: k of n, per-task means and the promotion gate's decision; nothing stored. The plane cannot verify a replay's rewards; presenting one takes a confirm token whose plan names the item and the replay's counts and hash.
+What a replay you ran says of one procedural item: k of n, per-task means, the gate's decision and admission (held_for names a hold); nothing stored. The plane cannot verify a replay's rewards; presenting one takes a confirm token whose plan names the item and the replay's counts and hash.
 
 - Arguments: `item_id`: string; `replay`: object (item_id, content_hash, induced_from, threshold, outcomes); `review` (optional): boolean; `release` (optional): string; `confirm` (optional): string.
 - Read-only, idempotent; confirm. Acts as: you, source user under delegated authority (model otherwise).

@@ -25,6 +25,7 @@ export * from "./discover.ts";
 export * from "./distill/drift.ts";
 export * from "./distill/episode.ts";
 export * from "./distill/induce.ts";
+export * from "./distill/person-content.ts";
 export * from "./distill/scrub.ts";
 export * from "./distill/skill.ts";
 export * from "./distill/validate.ts";

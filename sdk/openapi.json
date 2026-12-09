@@ -11072,6 +11072,30 @@
           },
           "decision": {
             "$ref": "#/components/schemas/CheckResponse"
+          },
+          "admission": {
+            "type": "object",
+            "properties": {
+              "admitted": {
+                "type": "boolean"
+              },
+              "held_for": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "line": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "admitted",
+              "held_for",
+              "line"
+            ],
+            "additionalProperties": false,
+            "description": "Whether an admission on this replay would be made now, beside the counts (card TW42's review fix pass): admitted is the gate's allow; held_for names the rule that refuses an admission the record alone meets (procedures.person_content's engram/promote/person-content among them), null otherwise; line says both."
           }
         },
         "required": [
@@ -11082,10 +11106,11 @@
           "record",
           "tasks",
           "outcomes",
-          "decision"
+          "decision",
+          "admission"
         ],
         "additionalProperties": false,
-        "description": "What a presented replay says of one item now (card E9.6): the counts the plane derives from it and the promotion gate's decision for the actor; nothing stored, no event."
+        "description": "What a presented replay says of one item now (card E9.6): the counts the plane derives from it, the promotion gate's decision for the actor, and whether admission would follow; nothing stored, no event."
       },
       "AdmitProcedureRequest": {
         "type": "object",

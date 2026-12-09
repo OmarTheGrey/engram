@@ -164,6 +164,24 @@ export function checkText(check: ProcedureCheck): string {
   return `${r.k} of ${r.n} held-out tasks pass (${r.baseline} of ${r.n} without it); ${rule}`;
 }
 
+/**
+ * Whether an admission on the checked replay would be made now (card TW42's
+ * review fix pass): the gate's verdict beside the counts, so a replay that
+ * passes but is refused (a person-content or scan hold) is never read as
+ * admissible. Core's own sentence (ProcedureCheck.admission.line) follows.
+ */
+export function admissionText(check: ProcedureCheck): string {
+  const a = check.admission;
+  const head = a.admitted
+    ? "Admission would follow"
+    : a.held_for !== null
+      ? `The replay passes, but admission is held under ${a.held_for}`
+      : check.decision.decision === "ask"
+        ? "Admission would open an approval request"
+        : "Admission would be refused";
+  return `${head}: ${a.line}`;
+}
+
 /** What the screens say of a replay's evidence, so no one reads the counts as the plane's own measurement. */
 export const REPLAY_TRUST_NOTE =
   "The outcomes are the presenter's evidence, as the runner recorded them. The plane checks the replay's form, that it names this item and its content, that it runs no task the procedure was induced from and exactly replay_n held-out tasks, and it counts k of n itself; it cannot verify the rewards, nor tell whether the held-out tasks are the config's seeded draw (ADR 0046, decisions 2 and 8).";
