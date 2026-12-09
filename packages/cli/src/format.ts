@@ -35,6 +35,7 @@ import {
   consentWords,
   TOPIC_MATCH_NOTE,
 } from "@engram/view";
+import { stripControls } from "./tui/words.ts";
 
 const n4 = (x: number) => x.toFixed(4);
 
@@ -196,6 +197,17 @@ export function scopeText(e: Pick<MemoryEvent, "scope_from" | "scope_to">): stri
 }
 
 /**
+ * Text from the log as one printed line (fix pass of PR #298): no escape
+ * sequence or control character (stripControls), no format character (bidi
+ * overrides, zero-width) and no line or paragraph separator, newlines as
+ * spaces, so a row edited in the database cannot drive the terminal.
+ */
+const printable = (text: string): string =>
+  stripControls(text)
+    .replace(/[\p{Cf}\p{Zl}\p{Zp}]/gu, "")
+    .replace(/\s*\n\s*/g, " ");
+
+/**
  * The timeline (card E8.15a, `engram events`): a heading, then per event its
  * seq, time, op, decision, actor, scope and item, and under it the reason
  * with the rule that decided.
@@ -216,7 +228,9 @@ export function eventsLines(
       `    ${e.reason} (${e.policy_id})`,
     );
     if (bySeq !== undefined)
-      lines.push(`    whose act: ${attestationLine(bySeq.get(e.seq), e.actor === actor.id)}`);
+      lines.push(
+        `    whose act: ${printable(attestationLine(bySeq.get(e.seq), e.actor === actor.id))}`,
+      );
   }
   return lines;
 }

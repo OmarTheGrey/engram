@@ -942,7 +942,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     name: "memory_events",
     title: "Memory events",
     description:
-      "The audit timeline you may see: each event's op, decision, rule, reason and ids, oldest first, item content withheld. Page with after (next_after) and limit (default 50); item_id filters; attested adds whose act each was (method, delegated, source).",
+      "The audit timeline you may see, oldest first: each event's op, decision, rule, reason, ids, no content. Page: after (next_after), limit (default 50); item_id filters; attested adds whose act each was (method, delegated, source, act: a token's agent).",
     parameters: Type.Object({
       after: Type.Optional(Type.Integer({ minimum: 0 })),
       limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 500 })),

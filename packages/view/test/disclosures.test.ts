@@ -51,10 +51,55 @@ const entry = (over: Partial<DisclosureEntry>): DisclosureEntry =>
       delegated: false,
       source: null,
       source_basis: null,
+      act: null,
     },
     items: [told(1)],
     ...over,
   }) as DisclosureEntry;
+
+describe("fix pass of PR #298: the agent a reader's token names (card TW34)", () => {
+  const verified = (act: string | null) => ({
+    status: "attested" as const,
+    surface: "http",
+    method: "jwt",
+    delegated: false,
+    source: null,
+    source_basis: null,
+    act,
+  });
+  it("names the acting agent for the reader in the headline and the badge", () => {
+    const e = entry({ verified: verified('{"sub":"agent:claude-code/sam"}') });
+    expect(entryHeadline(e)).toBe("agent:claude-code/sam, for person:sam, read 1 of your items");
+    expect(entryHeadline({ ...e, kind: "ask", outcome: "refused", items: [] })).toBe(
+      "agent:claude-code/sam, for person:sam, asked your twin and was refused",
+    );
+    expect(disclosureBadge(e).label).toBe("token");
+    expect(disclosureBadge(e).title).toContain(
+      "the token names agent:claude-code/sam as the acting agent",
+    );
+    expect(
+      disclosureLines({
+        answered: true,
+        reason: "r",
+        owner: "person:dana",
+        at: "2026-11-20T09:00:00Z",
+        entries: [e],
+      } as DisclosureRecord).join("\n"),
+    ).toContain("agent:claude-code/sam, for person:sam");
+  });
+  it("names no agent without a claim, unattested, or for a row edited to hold a control character", () => {
+    expect(entryHeadline(entry({ verified: verified(null) }))).toBe(
+      "person:sam read 1 of your items",
+    );
+    const tampered = entry({ verified: verified('{"sub":"agent:sam\\u001b]0;pwned\\u0007"}') });
+    expect(entryHeadline(tampered)).toBe("person:sam read 1 of your items");
+    expect(disclosureBadge(tampered).title).not.toMatch(/[\p{Cc}\u202e]/u);
+    expect(disclosureBadge(tampered).title).toContain("an act claim that cannot be shown");
+    const bidi = entry({ verified: verified('{"sub":"agent:sam\u202eevil"}') });
+    expect(entryHeadline(bidi)).toBe("person:sam read 1 of your items");
+    expect(disclosureBadge(bidi).title).not.toContain("\u202e");
+  });
+});
 
 describe("the owner's record, in words", () => {
   it("words how a reader was verified as the timeline does, and never names a credential", () => {
@@ -67,6 +112,7 @@ describe("the owner's record, in words", () => {
         delegated: false,
         source: null,
         source_basis: null,
+        act: null,
       },
     });
     expect(disclosureBadge(keyed).label).toBe("API key");
@@ -79,6 +125,7 @@ describe("the owner's record, in words", () => {
         delegated: true,
         source: "model",
         source_basis: "delegated_content",
+        act: null,
       },
     });
     expect(disclosureBadge(agent).label).toBe("delegated");
@@ -90,6 +137,7 @@ describe("the owner's record, in words", () => {
         delegated: false,
         source: null,
         source_basis: null,
+        act: null,
       },
     });
     expect(disclosureBadge(self).label).toBe("self-asserted");

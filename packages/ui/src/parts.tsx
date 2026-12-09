@@ -2,7 +2,7 @@
 // E8.11): a labelled pair, and an event's detail with a link to the page of
 // the item it names; since card TW4, whose act the event was.
 
-import { attestationBadge, attestationFields, itemHref } from "@engram/view";
+import { actLegend, attestationBadge, attestationFields, itemHref } from "@engram/view";
 import type { ReactNode } from "react";
 import type { EventAttestation, MemoryEvent } from "./api/index.ts";
 import { eventDetail } from "./detail.ts";
@@ -88,6 +88,11 @@ export function WhoseAct({
             </Pair>
           ))}
       </dl>
+      {actLegend(attestation) !== null && (
+        <p className="muted" data-testid="whose-act-legend">
+          {actLegend(attestation)}
+        </p>
+      )}
     </section>
   );
 }

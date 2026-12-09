@@ -4,7 +4,9 @@
 // the inspector's calls, which fetch exactly one attestation per event its
 // timeline shows.
 import {
+  ACT_LEGEND,
   actChain,
+  actLegend,
   attestationBadge,
   attestationChips,
   attestationFields,
@@ -55,6 +57,32 @@ describe("card TW34: a token's act claim", () => {
       'an act claim {"client_id":"x"}',
     );
     expect(attestationFields(at({ method: "jwt" })).map(([k]) => k)).not.toContain("acting agent");
+  });
+
+  // Fix pass of PR #298: the inspector's legend under the acting agent row.
+  it("gives the acting agent row a legend, and none without the row", () => {
+    expect(actLegend(at({ method: "jwt", act }))).toBe(ACT_LEGEND);
+    expect(ACT_LEGEND).toContain("Engram checked the token, not the agent");
+    expect(actLegend(at({ method: "jwt" }))).toBeNull();
+    expect(actLegend(undefined)).toBeNull();
+  });
+
+  it("never draws a name from a row edited to hold a control or bidi character", () => {
+    for (const tampered of [
+      '{"sub":"agent:sam\\u001b[31m"}',
+      '{"sub":"agent:sam\u202eevil"}',
+      '{"sub":"agent:sam","act":{"sub":"agent:x\u200b"}}',
+      '{"iss":"https://x\u2028y","sub":"agent:sam"}',
+    ]) {
+      expect(actChain(tampered), tampered).toBeNull();
+      const text = attestationBadge(at({ method: "jwt", act: tampered }))?.title ?? "";
+      expect(text).toContain("an act claim that cannot be shown");
+      expect(text).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u);
+    }
+    // Deeper than the server ever records (eight levels): no chain.
+    let deep = '{"sub":"agent:0"}';
+    for (let i = 1; i <= 8; i++) deep = `{"act":${deep},"sub":"agent:${i}"}`;
+    expect(actChain(deep)).toBeNull();
   });
 });
 

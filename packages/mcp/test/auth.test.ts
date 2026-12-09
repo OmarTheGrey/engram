@@ -109,7 +109,7 @@ const headers = {
 // tests' (packages/server/test/auth-helpers.ts): jose is a dependency of
 // @engram/server, not of this package.
 describe("card TW34: the act claim on the MCP transport", () => {
-  it("a token's act is recorded beside the session's events, the actor unchanged; a key's rows hold none", async () => {
+  it("a token's act is recorded beside the session's events and read back by memory_events, the actor unchanged; a key's rows hold none", async () => {
     const dir = await mkdtemp(join(tmpdir(), "engram-mcp-act-"));
     dirs.push(dir);
     const iss = await issuer(dir);
@@ -137,7 +137,7 @@ describe("card TW34: the act claim on the MCP transport", () => {
     const server = await serveHttp(
       (actor?: Actor) => {
         if (actor === undefined) throw new Error("no credential's actor");
-        return createMcpServer({ client, actor, now: () => NOW, newId });
+        return createMcpServer({ client, actor, now: () => NOW, newId, tools: "agent" });
       },
       { port: 0, auth: { credentials }, clock: () => NOW },
     );
@@ -165,6 +165,22 @@ describe("card TW34: the act claim on the MCP transport", () => {
         act: '{"sub":"agent:claude-code/sam"}',
       }),
     ]);
+    // Fix pass of PR #298: the session reads the act back over its own tool,
+    // as the model-sourced content actor, never the token's issuer or subject.
+    const events = await mcp.callTool({ name: "memory_events", arguments: { attested: true } });
+    expect(events.isError, textOf(events)).toBeUndefined();
+    const listed = (events.structuredContent ?? JSON.parse(textOf(events))) as {
+      events: { seq: number; attestation: Record<string, unknown> | null }[];
+    };
+    const mine = listed.events.find((e) => e.seq === event?.seq)?.attestation;
+    expect(mine).toMatchObject({
+      status: "attested",
+      method: "jwt",
+      surface: "mcp_http",
+      act: '{"sub":"agent:claude-code/sam"}',
+      issuer: null,
+      subject: null,
+    });
     await mcp.close();
 
     const keyed = await served();

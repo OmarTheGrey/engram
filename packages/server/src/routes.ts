@@ -758,7 +758,7 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/events/attestations",
     summary:
-      "Whose act each event was (card TW4, ADR 0066): for each event /events shows the actor, by seq, how its actor was verified (event_attestations): the method and surface, the source where the event states it, the issuer and subject of the actor's own credential only (never to a self-asserted actor), `unattested` for an event no served surface recorded and `withheld` for an adoption made on another's read. Nothing for an event the actor may not see. Appends no event.",
+      "Whose act each event was (card TW4, ADR 0066): for each event /events shows the actor, by seq, how its actor was verified (event_attestations): the method and surface, the source where the event states it, the issuer and subject of the actor's own credential only (never to a self-asserted actor), a token's act claim naming the acting agent (card TW34; never to a self-asserted actor), `unattested` for an event no served surface recorded and `withheld` for an adoption made on another's read. Nothing for an event the actor may not see. Appends no event.",
     request: C.EventAttestationsRequest,
     response: C.EventAttestationsResponse,
     errors: [400],
@@ -769,6 +769,9 @@ export const ROUTES: readonly Route[] = [
         // No credential identifier to a self-asserted actor, nor to an agent's
         // key marked for delegation (review of card TW4, finding 3).
         credentials: selfAsserted !== true && credentialDelegate !== true,
+        // A token's act claim to anyone not self-asserted (card TW34, as the
+        // fix pass of PR #298 gated it apart), so an MCP session sees it too.
+        acts: selfAsserted !== true,
       }),
     }),
   }),
@@ -1183,9 +1186,11 @@ export const ROUTES: readonly Route[] = [
     request: C.TwinDisclosuresRequest,
     response: C.DisclosureRecord,
     errors: [400],
-    handler: async ({ workspace, body, now }) =>
+    handler: async ({ workspace, body, now, selfAsserted }) =>
       disclosures(workspace.deps, body.actor, now(), {
         ...(body.item_id === undefined ? {} : { item_id: body.item_id }),
+        // The agent a reader's token names (card TW34), never to a self-asserted owner.
+        acts: selfAsserted !== true,
       }),
   }),
   route<z.infer<typeof C.AskPersonRequest>>({

@@ -447,9 +447,25 @@ function sourceText(a: EventAttestation): string | null {
 }
 
 /**
+ * Whether a name read back from an `act` claim may be drawn: a non-empty
+ * string with no control, format (bidi overrides, zero-width), line or
+ * paragraph separator character. The server records only such names
+ * (packages/server/src/auth.ts identifier); the view checks again, since a
+ * row in the log is only as trusted as whoever could write the database
+ * (fix pass of PR #298).
+ */
+const drawable = (v: unknown): v is string =>
+  typeof v === "string" && v !== "" && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(v);
+
+/** The most levels of an `act` claim read back; the server records at most this many (ACT_MAX_DEPTH). */
+const ACT_LEVELS = 8;
+
+/**
  * The agents a token's `act` claim names, the acting one first and then each
  * one it acted through (RFC 8693 section 4.1: a nested `act` is an earlier
- * actor), by their `sub`; null when the claim is absent or names none.
+ * actor), by their `sub`; null when the claim is absent or names none, and
+ * when any level's `sub` or `iss` is not a name that may be drawn or the
+ * chain is longer than the server records (a row edited in the log).
  */
 export function actChain(act: string | null): string[] | null {
   if (act === null) return null;
@@ -460,12 +476,28 @@ export function actChain(act: string | null): string[] | null {
     return null;
   }
   const chain: string[] = [];
+  let levels = 0;
   while (typeof claim === "object" && claim !== null && !Array.isArray(claim)) {
+    if (++levels > ACT_LEVELS) return null;
     const level = claim as Record<string, unknown>;
-    if (typeof level.sub === "string" && level.sub !== "") chain.push(level.sub);
+    for (const key of ["sub", "iss"] as const)
+      if (level[key] !== undefined && !drawable(level[key])) return null;
+    if (typeof level.sub === "string") chain.push(level.sub);
     claim = level.act;
   }
   return chain.length === 0 ? null : chain;
+}
+
+/**
+ * The legend of the "acting agent" row (fix pass of PR #298): what the row
+ * is and what it is not, in the words the inspector shows under it.
+ */
+export const ACT_LEGEND =
+  "Acting agent: the agent the person's sign-in token names as acting for them (the token's act claim, RFC 8693), the acting one first, then any it acted through. It is the token issuer's claim: Engram checked the token, not the agent, and the agent decides nothing.";
+
+/** The legend for an attestation's fields: ACT_LEGEND when they hold an acting agent row, else null. */
+export function actLegend(a: Pick<EventAttestation, "act"> | undefined): string | null {
+  return a === undefined || actText(a) === null ? null : ACT_LEGEND;
 }
 
 /** A token's `act` claim in words, as its issuer's claim; null without one. */
@@ -473,9 +505,11 @@ export function actText(a: Pick<EventAttestation, "act">): string | null {
   if (a.act === null || a.act === undefined) return null;
   const chain = actChain(a.act);
   const named =
-    chain === null
-      ? `an act claim ${a.act}`
-      : `${chain[0]} as the acting agent${chain.length > 1 ? `, through ${chain.slice(1).join(", then ")}` : ""}`;
+    chain !== null
+      ? `${chain[0]} as the acting agent${chain.length > 1 ? `, through ${chain.slice(1).join(", then ")}` : ""}`
+      : drawable(a.act) && !a.act.includes("\\u")
+        ? `an act claim ${a.act}`
+        : "an act claim that cannot be shown";
   return `the token names ${named} (its issuer's claim; Engram checked the token, not the agent)`;
 }
 

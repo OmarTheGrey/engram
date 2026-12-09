@@ -179,7 +179,7 @@ describe("attestationsShownTo", () => {
     expect(waived).toMatchObject({ own: true, issuer: null, subject: null, method: "jwt" });
   });
 
-  test("card TW34: shows a token's act, the issuer's claim, to every verified viewer shown the row, and null without one", async () => {
+  test("card TW34: shows a token's act, the issuer's claim, to every viewer not self-asserted shown the row, and null without one", async () => {
     const { db, deps, plane } = setup();
     const written = (await plane.write(omar, item(1), AT)).event;
     const act = '{"act":{"sub":"agent:orchestrator"},"sub":"agent:claude-code/omar"}';
@@ -200,18 +200,32 @@ describe("attestationsShownTo", () => {
       expect(shown.find((a) => a.seq === plain.seq)?.act).toBeNull();
       expect(shown.find((a) => a.seq === unattested.seq)?.act).toBeNull();
     }
-    // Review of card TW34, S1: never to a self-asserted viewer (the waiver) or
-    // a model-sourced one (an agent under the person's id), as with the
-    // credential's issuer and subject: an issuer may put a client id in it.
+    // Review of card TW34, S1, as the fix pass of PR #298 narrowed it: never
+    // to a self-asserted viewer (the waiver), where anyone may claim any id.
+    // The `acts` flag follows `credentials` unless the surface sets it.
     const waived = shownTo(db, deps.policy, omar, { credentials: false });
     expect(waived.find((a) => a.seq === written.seq)).toMatchObject({
       status: "attested",
       act: null,
     });
+    expect(
+      shownTo(db, deps.policy, omar, { acts: false }).find((a) => a.seq === written.seq)?.act,
+    ).toBeNull();
+    // An agent under the person's id (a model-sourced viewer, the MCP server's
+    // content actor) and a delegate key (credentials false, acts true) see
+    // whose agent acted, though never the credential's issuer or subject.
     const asModel = shownTo(db, deps.policy, { ...omar, source: "model" as const });
     expect(asModel.find((a) => a.seq === written.seq)).toMatchObject({
       status: "attested",
-      act: null,
+      issuer: null,
+      subject: null,
+      act,
+    });
+    const delegate = shownTo(db, deps.policy, omar, { credentials: false, acts: true });
+    expect(delegate.find((a) => a.seq === written.seq)).toMatchObject({
+      issuer: null,
+      subject: null,
+      act,
     });
   });
 

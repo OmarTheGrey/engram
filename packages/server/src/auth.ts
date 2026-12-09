@@ -103,9 +103,17 @@ export const ACT_MAX_DEPTH = 8;
 const plainObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** A claim value recorded: a non-empty string with no control character (C0, DEL or C1). */
+/**
+ * A claim value recorded: a non-empty string with no control character (C0,
+ * DEL or C1), no format character (\p{Cf}: bidi overrides and isolates,
+ * zero-width characters, the soft hyphen, the byte order mark) and no line
+ * or paragraph separator, so a recorded name cannot move the terminal's
+ * cursor, reorder what is drawn around it, or read as another name. A
+ * homoglyph of another script is still a name (fix pass of PR #298;
+ * packages/view/src/view.ts actChain checks the same on what it reads back).
+ */
 const identifier = (v: unknown): v is string =>
-  typeof v === "string" && v !== "" && !/\p{Cc}/u.test(v);
+  typeof v === "string" && v !== "" && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(v);
 
 /**
  * One level of an `act` claim as recorded: its identity claims only, `iss`

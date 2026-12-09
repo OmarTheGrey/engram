@@ -29,8 +29,8 @@ import {
   EVE,
   ISSUER,
   issuer,
-  keyFile,
   KID,
+  keyFile,
   NOW_S,
   tempDir,
 } from "./auth-helpers.ts";
@@ -354,8 +354,11 @@ describe("card TW34: a token's act claim is recorded and never decides", () => {
     return { ...rest, item: item === null ? null : { ...item, id: "-" } };
   };
 
-  // Review of card TW34, S2: the route's own choice of who is shown `act`.
-  it("over the route, a verified colleague sees the act, and a delegate key and a model key do not", async () => {
+  // Review of card TW34, S2, as the fix pass of PR #298 changed it: the act
+  // is gated apart from the issuer and subject, so an agent's key (a delegate
+  // key, a model key: an MCP session's actors) sees it, and only a viewer
+  // the surface marks self-asserted does not.
+  it("over the route, a colleague, a delegate key and a model key see the act, and a self-asserted viewer does not", async () => {
     const dir = await tempDir();
     const iss = await issuer(dir);
     const keys = keyFile(dir);
@@ -376,11 +379,19 @@ describe("card TW34: a token's act claim is recorded and never decides", () => {
     const { workspace } = attestedWorkspace();
     const auth: AppAuth = { mode: "credentials", credentials: creds, resource: BASE };
     const app = createApp(workspace, { port: PORT, now: () => NOW, auth });
+    const waived = createApp(workspace, {
+      port: PORT,
+      now: () => NOW,
+      auth: { mode: "insecure-loopback" },
+    });
     const post = (path: string, token: string, body: unknown) =>
-      app.fetch(
+      (token === "" ? waived : app).fetch(
         new Request(`${BASE}${path}`, {
           method: "POST",
-          headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+          headers: {
+            "content-type": "application/json",
+            ...(token === "" ? {} : { authorization: `Bearer ${token}` }),
+          },
           body: JSON.stringify(body),
         }),
       );
@@ -391,7 +402,10 @@ describe("card TW34: a token's act claim is recorded and never decides", () => {
       item: itemFor(1, { scope: "team:platform" }),
     });
     expect(w.status).toBe(200);
-    const actsSeen = async (key: string, actor: { id: string; level: string; memberships: string[] }) => {
+    const actsSeen = async (
+      key: string,
+      actor: { id: string; level: string; memberships: string[] },
+    ) => {
       const r = await post("/api/v1/events/attestations", key, { actor });
       expect(r.status).toBe(200);
       const { attestations: rows } = (await r.json()) as {
@@ -405,9 +419,12 @@ describe("card TW34: a token's act claim is recorded and never decides", () => {
     const act = '{"sub":"agent:claude-code/sam"}';
     expect(new Set(await actsSeen(kai, asKai))).toEqual(new Set([act]));
     expect(new Set(await actsSeen(token, asDanaTeam))).toEqual(new Set([act]));
-    expect(new Set(await actsSeen(kaiDelegate, asKai))).toEqual(new Set([null]));
+    expect(new Set(await actsSeen(kaiDelegate, asKai))).toEqual(new Set([act]));
     const asAgent = { id: AGENT.id, level: AGENT.level, memberships: AGENT.memberships };
-    expect(new Set(await actsSeen(keys.agent, asAgent))).toEqual(new Set([null]));
+    expect(new Set(await actsSeen(keys.agent, asAgent))).toEqual(new Set([act]));
+    // Under the waiver anyone may claim any id: no act, whoever is claimed.
+    expect(new Set(await actsSeen("", asKai))).toEqual(new Set([null]));
+    expect(new Set(await actsSeen("", asDanaTeam))).toEqual(new Set([null]));
   });
 
   it("the same request with and without an act acts alike, and only the row differs", async () => {
@@ -535,6 +552,26 @@ describe("card TW34: a token's act claim is recorded and never decides", () => {
       { sub: "agent:a", iss: ["x"] },
     ])
       expect(actClaim(bad), JSON.stringify(bad)).toBeUndefined();
+  });
+
+  // Fix pass of PR #298: a name that reads as another is no identifier.
+  it("actClaim refuses format characters (bidi overrides, zero-width) and line or paragraph separators", () => {
+    for (const ch of [
+      "\u202e", // right-to-left override
+      "\u2066", // left-to-right isolate
+      "\u200b", // zero-width space
+      "\u200d", // zero-width joiner
+      "\ufeff", // byte order mark
+      "\u00ad", // soft hyphen
+      "\u2028", // line separator
+      "\u2029", // paragraph separator
+    ]) {
+      expect(actClaim({ sub: `agent:sam${ch}evil` }), JSON.stringify(ch)).toBeUndefined();
+      expect(actClaim({ sub: "agent:a", iss: `https://x${ch}.example` })).toBeUndefined();
+      expect(actClaim({ sub: "agent:a", act: { sub: `agent:b${ch}` } })).toBeUndefined();
+    }
+    // Letters of any script and ordinary spaces still pass.
+    expect(actClaim({ sub: "agent:سام bot" })).toBe('{"sub":"agent:سام bot"}');
   });
 
   it("a read and GET /viewer answer alike with and without an act", async () => {
