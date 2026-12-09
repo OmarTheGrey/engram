@@ -196,7 +196,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Refuse a request with a reason (card E8.8 over Plane.refuse): a held candidate refused in its own scope is retired under engram/approval/refused, a widening is one deny; 200 with the decision, one event either way. A twin's answer held for the actor's review (card TW18) is declined by its owner alone, as user or by an agent under delegated authority (then with a notice, engram/hold/delegated): its asker is given the one refusal, never the reason. An empty reason is 400 with no event. */
+        /** Refuse a request with a reason (card E8.8 over Plane.refuse): a held candidate refused in its own scope is retired under engram/approval/refused, a widening is one deny; 200 with the decision, one event either way. A twin's answer held for the actor's review (card TW18) is declined by its owner alone, as user or by an agent under delegated authority (then with a notice, card TW62's notice list): its asker is given the one refusal, never the reason. An empty reason is 400 with no event. */
         post: operations["refuse"];
         delete?: never;
         options?: never;
@@ -927,7 +927,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Mark a facet, an asker or every answer of the actor's twin review-first (card TW18): from then on an answer it covers is recorded as a held candidate in the actor's approval queue, and its asker is given nothing until the actor releases, edits or declines it. One gate event naming no scope (engram/hold/mark) and one row of the side table review_marks. Only a person, from their own person context and acting as user, marks; an agent under their delegated authority may, leaving a notice (engram/hold/delegated); the content actor is refused (engram/hold/source). Refused without an approval route for the person's scope naming owner (engram/approval/off, engram/approval/route). A mark already set is answered unchanged. */
+        /** Mark a facet, an asker or every answer of the actor's twin review-first (card TW18): from then on an answer it covers is recorded as a held candidate in the actor's approval queue, and its asker is given nothing until the actor releases, edits or declines it. One gate event naming no scope (engram/hold/mark) and one row of the side table review_marks. Only a person, from their own person context and acting as user, marks; an agent under their delegated authority may, on core's plan from POST /acts/plan (engram/delegated/plan, engram/delegated/stale), its event ending with core's clause and a notice on card TW62's list (ADR 0071); the content actor is refused (engram/hold/source). Refused without an approval route for the person's scope naming owner (engram/approval/off, engram/approval/route). A mark already set is answered unchanged. */
         post: operations["twinHoldMark"];
         delete?: never;
         options?: never;
@@ -944,7 +944,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Clear one of the actor's review-first marks (card TW18): one gate event naming no scope (engram/hold/unmark), the row deleted; answers already held stay held. A mark the actor does not hold is refused as one the log never held (engram/hold/unknown). An agent under the person's delegated authority may clear one, leaving a notice (engram/hold/delegated). */
+        /** Clear one of the actor's review-first marks (card TW18): one gate event naming no scope (engram/hold/unmark), the row deleted; answers already held stay held. A mark the actor does not hold is refused as one the log never held (engram/hold/unknown). An agent under the person's delegated authority may clear one, on core's plan from POST /acts/plan (engram/delegated/plan, engram/delegated/stale), its event ending with core's clause and a notice on card TW62's list (ADR 0071). */
         post: operations["twinHoldUnmark"];
         delete?: never;
         options?: never;
@@ -978,7 +978,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Release a held answer (card TW18, ADR 0053 as amended): its prose checked again against the ask's evidence as it stands (engram/hold/evidence when a cited item changed, was retired or withheld, or its grant ended), labelled as reviewed (or, released by an agent under delegated authority, as released by the agent and not reviewed: review_by agent in the stamp) and stamped with the release's own event, and written through the write gate as the record's next version, retired: a close that is not a promotion. Its asker then receives a copy of the text (/twin/delivered), never the item. Only its owner decides, as user; anyone else is refused as for an unknown id (engram/hold/unknown). An agent under the owner's delegated authority may release, recorded no higher than model and leaving a notice (engram/hold/delegated). Pinned to reviewed_version when given (engram/approval/stale). */
+        /** Release a held answer (card TW18, ADR 0053 as amended): its prose checked again against the ask's evidence as it stands (engram/hold/evidence when a cited item changed, was retired or withheld, or its grant ended), labelled as reviewed (or, released by an agent under delegated authority, as released by the agent and not reviewed: review_by agent in the stamp) and stamped with the release's own event, and written through the write gate as the record's next version, retired: a close that is not a promotion. Its asker then receives a copy of the text (/twin/delivered), never the item. Only its owner decides, as user; anyone else is refused as for an unknown id (engram/hold/unknown). An agent under the owner's delegated authority may release, recorded no higher than model and on core's plan from POST /acts/plan (engram/delegated/plan, engram/delegated/stale), its event ending with core's clause and a notice on card TW62's list (ADR 0071). Pinned to reviewed_version when given (engram/approval/stale). */
         post: operations["twinHeldRelease"];
         delete?: never;
         options?: never;

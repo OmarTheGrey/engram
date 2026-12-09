@@ -2489,7 +2489,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
   // delegated authority the agent may make every one (the lead's rule of
   // 2026-12-09), each irreversible act behind core's plan and a confirm
   // token, pinned to the version the plan showed, attested as delegated,
-  // and leaving the person a notice (engram/hold/delegated). The asker's
+  // and leaving the person a notice (card TW62's notice list, ADR 0071). The asker's
   // deliveries are the content actor's own read.
   tool({
     name: "twin_hold",

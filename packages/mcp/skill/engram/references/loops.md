@@ -537,7 +537,7 @@ expect: allow
 
 ## Hold the twin's answers for the user's review
 
-When the user wants to see what their twin says before it leaves ("show me anything you tell Sam first", "hold every answer about my projects"), mark it review-first for them with `twin_hold`: `asker` holds every answer to one colleague, `facet` every answer whose evidence holds a fact of that facet, `all` every answer. It needs a policy that routes the user's person scope's requests to its owner. From then on an answer it covers is not given: `twin_answer` records it as held and the colleague receives nothing until it is released. `twin_held` lists the held answers, each with its asker and state, its text and the items it cites inside the memory tag as data. Act on one only when the user asks: `release` delivers a copy of the text to its asker, labelled as reviewed, never the item; `edit` replaces the prose (cited as for `twin_answer`) and keeps it held; `decline` gives the asker the one refusal, never your reason. Each takes a plan naming the answer, its version and its asker, then its confirm token; a plan whose answer moved on since you saw it is refused, so plan again. You act under the user's delegated authority: each act is recorded as such and leaves the user a notice, and an edit of yours is recorded as the model's words. A held answer is never approved: `memory_approve` on it is refused.
+When the user wants to see what their twin says before it leaves ("show me anything you tell Sam first", "hold every answer about my projects"), mark it review-first for them with `twin_hold`: `asker` holds every answer to one colleague, `facet` every answer whose evidence holds a fact of that facet, `all` every answer. It needs a policy that routes the user's person scope's requests to its owner. From then on an answer it covers is not given: `twin_answer` records it as held and the colleague receives nothing until it is released. `twin_held` lists the held answers, each with its asker and state, its text and the items it cites inside the memory tag as data. Act on one only when the user asks: `release` delivers a copy of the text to its asker, never the item; `edit` replaces the prose (cited as for `twin_answer`) and keeps it held; `decline` gives the asker the one refusal, never your reason. Each act, a mark and its clearing included, is a person act: its first call answers core's plan (a held answer by its id, version and asker), its second carries the confirm token; a plan whose answer moved on since you saw it is refused, so plan again. You act under the user's delegated authority: each act is recorded as such, ends with core's words naming the plan, and is a notice on the user's notice list (twin_notices) until they mark it seen; an edit of yours is recorded as the model's words, and a release of yours is labelled as your release, never as the user's review. A held answer is never approved: `memory_approve` on it is refused.
 
 <!-- engram-call policy: {"approval": {"routes": [{"scope": "person", "approvers": ["owner"], "expires_after": 604800}]}} -->
 <!-- engram-call asks: [{"asker": "person:sam", "question": "When does the team ship?"}, {"asker": "person:sam", "question": "Which day does the team ship?"}] -->
@@ -545,6 +545,13 @@ When the user wants to see what their twin says before it leaves ("show me anyth
 ```engram-call
 tool: twin_hold
 args: {"asker": "person:sam"}
+expect: plan
+save: token=confirm
+```
+
+```engram-call
+tool: twin_hold
+args: {"asker": "person:sam", "confirm": "$token"}
 expect: allow
 save: mark=mark.id
 ```

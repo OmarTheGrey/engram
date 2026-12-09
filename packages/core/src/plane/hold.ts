@@ -60,7 +60,7 @@
 // owner's delegated authority may make every act (the lead's rule of
 // 2026-12-09); the surface states the delegation (never a request body), the
 // MCP tool shows the plan and binds it with a confirm token, the event is
-// attested `delegated`, and one notice event (`engram/hold/delegated`)
+// attested `delegated`, and one notice on card TW62's list (ADR 0071)
 // stands for the person until card TW62's notice list marks it seen. A
 // version pin (`reviewedVersion`) refuses an act on a version that moved on
 // (`engram/approval/stale`).
