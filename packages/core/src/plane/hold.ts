@@ -66,7 +66,6 @@
 // (`engram/approval/stale`).
 import { createHash } from "node:crypto";
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
-import { strictContentHash } from "../content-hash.ts";
 import { allEvents, appendEvent } from "../events.ts";
 import { itemById } from "../items.ts";
 import type { PlaneDeps } from "../plane.ts";
