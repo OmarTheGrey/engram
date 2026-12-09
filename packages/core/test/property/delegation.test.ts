@@ -2995,6 +2995,7 @@ const CONTENT_CALLS: Record<string, (s: Seeded) => { path: string; body: object 
   // nothing, and an answer to it, recorded as model content whatever the key
   // (cited prose and the refusal alike); Dana's own read is no ask.
   twinAnswerEvidence: (s) => [
+    { path: "/twin/answer/evidence", body: {} },
     { path: "/twin/answer/evidence", body: { read_id: s.askId, question: "seeded words" } },
     { path: "/twin/answer/evidence", body: { read_id: s.readId } },
   ],

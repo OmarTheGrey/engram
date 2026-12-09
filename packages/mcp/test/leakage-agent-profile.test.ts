@@ -343,11 +343,14 @@ const PROBES: Record<string, (ctx: { actor: Actor; danaReadId: string; own: Own 
   // Card TW17: the responder's evidence and an answer citing every canary id,
   // under dana's plain read, a missing read and every id as a read id: none
   // is an ask of the actor's twin, so each is refused alike.
-  twin_answer_evidence: ({ danaReadId }) =>
-    [danaReadId, MISSING_READ, ...ids].map((id) => ({
+  twin_answer_evidence: ({ danaReadId }) => [
+    // Card TW17's review: with no read id, the asks waiting for the session's own twin.
+    { args: {} },
+    ...[danaReadId, MISSING_READ, ...ids].map((id) => ({
       args: { read_id: id, question: "the canary" },
       asks: [id],
     })),
+  ],
   twin_answer: ({ danaReadId }) =>
     [danaReadId, MISSING_READ, ...ids].map((id) => ({
       args: {

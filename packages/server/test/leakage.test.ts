@@ -475,6 +475,8 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
   // the answer cites every canary id and the asked id. A probe of the
   // released path is the owner's record test below.
   twinAnswerEvidence: ({ actor, danaReadId }) => [
+    // Card TW17's review: with no read id, the asks waiting for the actor's own twin.
+    { body: { actor } },
     { body: { actor, read_id: danaReadId, question: "canary" }, asks: [danaReadId] },
     { body: { actor, read_id: MISSING_READ }, asks: [MISSING_READ] },
     ...byId((id) => ({ body: { actor, read_id: id, question: "canary" }, asks: [id] })),
