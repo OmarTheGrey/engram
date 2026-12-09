@@ -16717,6 +16717,19 @@
             "description": "Hold every answer.",
             "type": "boolean",
             "const": true
+          },
+          "plan": {
+            "description": "Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "asked": {
+            "description": "elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).",
+            "type": "string",
+            "enum": [
+              "elicitation"
+            ]
           }
         },
         "required": [
@@ -16733,6 +16746,19 @@
           "mark_id": {
             "type": "string",
             "description": "The mark's id, from /twin/hold/marks."
+          },
+          "plan": {
+            "description": "Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "asked": {
+            "description": "elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).",
+            "type": "string",
+            "enum": [
+              "elicitation"
+            ]
           }
         },
         "required": [
@@ -17025,6 +17051,19 @@
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991
+          },
+          "plan": {
+            "description": "Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "asked": {
+            "description": "elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).",
+            "type": "string",
+            "enum": [
+              "elicitation"
+            ]
           }
         },
         "required": [
@@ -17056,6 +17095,19 @@
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991
+          },
+          "plan": {
+            "description": "Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "asked": {
+            "description": "elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).",
+            "type": "string",
+            "enum": [
+              "elicitation"
+            ]
           }
         },
         "required": [
@@ -20807,7 +20859,12 @@
           "withhold-resume",
           "ask-answer",
           "ask-decline",
-          "notice-seen"
+          "notice-seen",
+          "hold-mark",
+          "hold-unmark",
+          "hold-release",
+          "hold-edit",
+          "hold-decline"
         ],
         "description": "A person act (card TW62), as its plan's first words name it."
       },
@@ -20906,6 +20963,22 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "answer": {
+            "description": "hold-edit: the new prose as it will be submitted (card TW18).",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000
+          },
+          "asker": {
+            "description": "hold-mark: the asker whose answers the mark holds (card TW18).",
+            "type": "string",
+            "maxLength": 200
+          },
+          "all": {
+            "description": "hold-mark: every answer (card TW18); facet names a facet.",
+            "type": "boolean",
+            "const": true
           }
         },
         "required": [

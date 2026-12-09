@@ -970,10 +970,14 @@ export const HoldMarkRequest = z.strictObject({
   }),
   asker: z.string().max(200).optional().meta({ description: "Hold every answer to this asker." }),
   all: z.literal(true).optional().meta({ description: "Hold every answer." }),
+  plan: planField,
+  asked: askedField,
 });
 export const HoldUnmarkRequest = z.strictObject({
   actor: Actor,
   mark_id: z.string().meta({ description: "The mark's id, from /twin/hold/marks." }),
+  plan: planField,
+  asked: askedField,
 });
 export const HoldMarkResponse = z
   .strictObject({
@@ -1032,6 +1036,8 @@ export const HeldReleaseRequest = z.strictObject({
   actor: Actor,
   item_id: z.string(),
   reviewed_version: reviewedVersion,
+  plan: planField,
+  asked: askedField,
 });
 export const HeldEditRequest = z.strictObject({
   actor: Actor,
@@ -1042,6 +1048,8 @@ export const HeldEditRequest = z.strictObject({
       "The model that wrote the new prose, when one did; the held answer's own otherwise.",
   }),
   reviewed_version: reviewedVersion,
+  plan: planField,
+  asked: askedField,
 });
 export const HoldActResponse = z
   .strictObject({
@@ -1259,6 +1267,15 @@ export const ActPlanRequest = z.strictObject({
     .meta({ description: "withhold-set: the level; private when absent." }),
   until: Timestamp.optional().meta({
     description: "withhold-set, withhold-pause: the end as it will be asked.",
+  }),
+  answer: z.string().min(1).max(8000).optional().meta({
+    description: "hold-edit: the new prose as it will be submitted (card TW18).",
+  }),
+  asker: z.string().max(200).optional().meta({
+    description: "hold-mark: the asker whose answers the mark holds (card TW18).",
+  }),
+  all: z.literal(true).optional().meta({
+    description: "hold-mark: every answer (card TW18); facet names a facet.",
   }),
 });
 export const ActPlanResponse = z

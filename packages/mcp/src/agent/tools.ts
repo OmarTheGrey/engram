@@ -35,7 +35,6 @@ import {
   GRANT_CANDIDATE_ID,
   type HeldAnswer,
   HOLD_EVIDENCE_ID,
-  HOLD_NOTICE_ID,
   HOLD_PROMOTE_ID,
   HOLD_UNCITED_ID,
   HOLD_UNKNOWN_ID,
@@ -1635,8 +1634,17 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       if (r === undefined)
         return `refuse a request on item ${itemId} ${why}: no pending request you can see names it, so the plane will answer`;
       // Card TW18: declining a held answer of the person's twin.
-      if (r.hold !== undefined)
-        return `decline held answer ${itemId} v${r.version} to ${r.hold.asker} ${why}: ${r.hold.asker} is given the one refusal, never the reason, and the held answer is retired for good${ctx.delegated ? "; you act under your person's delegated authority, so they are left a notice" : ""}`;
+      if (r.hold !== undefined) {
+        const words = `decline held answer ${itemId} v${r.version} to ${r.hold.asker} ${why}: ${r.hold.asker} is given the one refusal, never the reason, and the held answer is retired for good`;
+        // Card TW18 folded into card TW62: an agent declines for its person on core's plan.
+        const planned = await personPlan(ctx, { act: "hold-decline", id: itemId });
+        return planned === undefined
+          ? words
+          : {
+              text: `${words}; you act under your person's delegated authority, so the event is attested as delegated and they are left a notice`,
+              bound: planned.bound,
+            };
+      }
       return r.target === r.scope
         ? `refuse the request to admit item ${itemId} version ${r.version} in ${r.scope} ${why}: the held memory is retired for good`
         : `refuse the request to widen item ${itemId} version ${r.version} from ${r.scope} into ${r.target} ${why}: the widening is denied and the item stays in ${r.scope}`;
@@ -1666,8 +1674,8 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       const structured = withheld(data) as Record<string, unknown>;
       // A refusal is recorded under its own rule, a retire allowed or a widening denied alike.
       if (data.event.policy_id === APPROVAL_REFUSED_ID) {
-        // Card TW18: a held answer declined under delegated authority leaves the person a notice.
-        const notice = data.events?.find((e) => e.policy_id === HOLD_NOTICE_ID)?.id ?? null;
+        // A person act under delegated authority is a notice on card TW62's list, named by its event.
+        const notice = ctx.delegated && typeof ctx.confirmed === "string" ? data.event.id : null;
         return {
           text: [doneLine(data.event), ...noticeLines(notice)].join("\n"),
           structured,
@@ -2500,11 +2508,25 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     acts: actsOf("twinHoldMark"),
     example: { asker: "person:sam" },
     async confirm(args, ctx): Promise<ConfirmPlan | undefined> {
-      if (args.clear === undefined) return undefined;
+      // Card TW18 folded into card TW62: a mark an agent sets for its person is a person act on core's plan.
+      if (args.clear === undefined) {
+        const named = [args.facet, args.asker, args.all].filter((v) => v !== undefined);
+        if (named.length !== 1) return undefined;
+        return personPlan(ctx, {
+          act: "hold-mark",
+          ...(args.facet === undefined ? {} : { facet: String(args.facet) }),
+          ...(args.asker === undefined ? {} : { asker: String(args.asker) }),
+          ...(args.all === true ? { all: true } : {}),
+        });
+      }
       const id = String(args.clear);
       const got = await holdMarks(ctx);
       const mark = got.data?.marks.find((m) => m.id === id);
-      const bound: MarkBound = { plan: mark?.plan ?? null };
+      const planned =
+        mark === undefined ? undefined : await personPlan(ctx, { act: "hold-unmark", id });
+      const bound: MarkBound | string = (planned?.bound as string | undefined) ?? {
+        plan: mark?.plan ?? null,
+      };
       return {
         text:
           mark === undefined
@@ -2534,10 +2556,24 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
           );
         return { text: marksText(list), structured: { ...list } };
       }
+      const asked =
+        typeof ctx.confirmed === "string"
+          ? await askFirst(
+              ctx,
+              args.clear !== undefined
+                ? `clear your review-first mark ${String(args.clear)}`
+                : "hold some of your twin's answers for your review before they leave",
+            )
+          : {};
+      if (asked === null) return declinedAct("the mark");
       const answer = await ctx.asAuthority(() =>
         args.clear !== undefined
           ? post(ctx.authorityClient)("/api/v1/twin/hold/unmark", {
-              body: { actor: ctx.authority, mark_id: String(args.clear) },
+              body: {
+                actor: ctx.authority,
+                mark_id: String(args.clear),
+                ...delegatedFields(ctx, asked),
+              },
             })
           : post(ctx.authorityClient)("/api/v1/twin/hold/mark", {
               body: {
@@ -2545,6 +2581,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
                 ...(args.facet === undefined ? {} : { facet: args.facet }),
                 ...(args.asker === undefined ? {} : { asker: String(args.asker) }),
                 ...(args.all === true ? { all: true } : {}),
+                ...delegatedFields(ctx, asked),
               },
             }),
       );
@@ -2612,8 +2649,19 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       const id = String(args.item_id);
       const got = await heldList(ctx);
       const h = got.data?.held.find((x) => x.item_id === id);
+      const text = heldPlanText(act, id, h, args, ctx.delegated);
+      // Card TW18 folded into card TW62: under delegation the token binds core's plan.
+      const planned =
+        h === undefined
+          ? undefined
+          : await personPlan(ctx, {
+              act: `hold-${act}`,
+              id,
+              ...(act === "edit" ? { answer: String(args.answer) } : {}),
+            });
+      if (planned !== undefined) return { text, bound: planned.bound };
       const bound: HeldBound = { version: h?.version ?? null, state: h?.state ?? null };
-      return { text: heldPlanText(act, id, h, args, ctx.delegated), bound };
+      return { text, bound };
     },
     async run(args, ctx) {
       const problem = heldArgsProblem(args);
@@ -2647,18 +2695,26 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
         };
       }
       const id = String(args.item_id);
-      const bound = ctx.confirmed as HeldBound | undefined;
+      // A core plan names the version itself; an older token's bound pins it.
+      const planned = typeof ctx.confirmed === "string";
+      const bound = planned ? undefined : (ctx.confirmed as HeldBound | undefined);
       const pin =
         bound?.version === null || bound === undefined ? {} : { reviewed_version: bound.version };
+      const asked = planned
+        ? await askFirst(ctx, `${String(args.act)} the held answer ${id} of your twin`)
+        : {};
+      if (asked === null) return declinedAct(`the ${String(args.act)}`);
+      const fields = { ...pin, ...delegatedFields(ctx, asked) };
       if (args.act === "decline") {
         const answer = await ctx.asAuthority(() =>
           post(ctx.authorityClient)("/api/v1/approvals/refuse", {
-            body: { actor: ctx.authority, item_id: id, reason: String(args.reason), ...pin },
+            body: { actor: ctx.authority, item_id: id, reason: String(args.reason), ...fields },
           }),
         );
         if (answer.data === undefined) return failed(this as AgentTool, answer);
         const data = answer.data as { event: MemoryEvent; events: MemoryEvent[] };
-        const notice = data.events.find((e) => e.policy_id === HOLD_NOTICE_ID)?.id ?? null;
+        // A person act under delegated authority is a notice on card TW62's list, named by its event.
+        const notice = planned && data.event.decision === "allow" ? data.event.id : null;
         const structured = {
           decision: data.event.decision,
           act: "decline",
@@ -2689,7 +2745,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       const answer = await ctx.asAuthority(() =>
         args.act === "release"
           ? post(ctx.authorityClient)("/api/v1/twin/held/release", {
-              body: { actor: ctx.authority, item_id: id, ...pin },
+              body: { actor: ctx.authority, item_id: id, ...fields },
             })
           : post(ctx.authorityClient)("/api/v1/twin/held/edit", {
               body: {
@@ -2702,7 +2758,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
                   ...(conflicts === undefined ? {} : { conflicts }),
                 },
                 ...(args.model === undefined ? {} : { model: String(args.model) }),
-                ...pin,
+                ...fields,
               },
             }),
       );
@@ -4207,7 +4263,11 @@ function approvalsShown(
   const holds = data.requests.filter((r) => r.hold !== undefined);
   const requests = data.requests.map((r) =>
     r.ask !== undefined
-      ? { ...r, may_decide: delegated && r.may_decide, ask: { ...r.ask, question: null, words: "in the memory tag" } }
+      ? {
+          ...r,
+          may_decide: delegated && r.may_decide,
+          ask: { ...r.ask, question: null, words: "in the memory tag" },
+        }
       : r.hold !== undefined
         ? { ...r, hold: { ...r.hold, text: null, words: "in the memory tag" } }
         : r,

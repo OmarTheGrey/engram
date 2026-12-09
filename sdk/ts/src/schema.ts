@@ -3258,11 +3258,25 @@ export interface components {
              * @constant
              */
             all?: true;
+            /** @description Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act. */
+            plan?: string;
+            /**
+             * @description elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).
+             * @enum {string}
+             */
+            asked?: "elicitation";
         };
         HoldUnmarkRequest: {
             actor: components["schemas"]["Actor"];
             /** @description The mark's id, from /twin/hold/marks. */
             mark_id: string;
+            /** @description Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act. */
+            plan?: string;
+            /**
+             * @description elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).
+             * @enum {string}
+             */
+            asked?: "elicitation";
         };
         /** @description A review-first mark set or cleared (card TW18): the decision, the mark, its one gate event naming no scope (for a mark already set, the event that set it), and the notice an agent's act left the person. */
         HoldMarkResponse: {
@@ -3322,6 +3336,13 @@ export interface components {
             item_id: string;
             /** @description The item version the approver reviewed: a decision on any other version is refused (engram/approval/stale), so it never lands on content changed since it was reviewed. */
             reviewed_version?: number;
+            /** @description Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act. */
+            plan?: string;
+            /**
+             * @description elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).
+             * @enum {string}
+             */
+            asked?: "elicitation";
         };
         HeldEditRequest: {
             actor: components["schemas"]["Actor"];
@@ -3331,6 +3352,13 @@ export interface components {
             model?: string;
             /** @description The item version the approver reviewed: a decision on any other version is refused (engram/approval/stale), so it never lands on content changed since it was reviewed. */
             reviewed_version?: number;
+            /** @description Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act. */
+            plan?: string;
+            /**
+             * @description elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).
+             * @enum {string}
+             */
+            asked?: "elicitation";
         };
         /** @description A held answer released or edited (card TW18): the one event, the text as its asker receives it (a release) or as it now waits (an edit), core's citation check, and the notice an agent's act left the person. */
         HoldActResponse: {
@@ -4144,7 +4172,7 @@ export interface components {
          * @description A person act (card TW62), as its plan's first words name it.
          * @enum {string}
          */
-        PersonActName: "import" | "key" | "confirm" | "consent-declare" | "consent-withdraw" | "consent-seen" | "withhold-set" | "withhold-pause" | "withhold-release" | "withhold-resume" | "ask-answer" | "ask-decline" | "notice-seen";
+        PersonActName: "import" | "key" | "confirm" | "consent-declare" | "consent-withdraw" | "consent-seen" | "withhold-set" | "withhold-pause" | "withhold-release" | "withhold-resume" | "ask-answer" | "ask-decline" | "notice-seen" | "hold-mark" | "hold-unmark" | "hold-release" | "hold-edit" | "hold-decline";
         ActPlanRequest: {
             actor: components["schemas"]["Actor"];
             act: components["schemas"]["PersonActName"];
@@ -4182,6 +4210,15 @@ export interface components {
              * @description withhold-set, withhold-pause: the end as it will be asked.
              */
             until?: string;
+            /** @description hold-edit: the new prose as it will be submitted (card TW18). */
+            answer?: string;
+            /** @description hold-mark: the asker whose answers the mark holds (card TW18). */
+            asker?: string;
+            /**
+             * @description hold-mark: every answer (card TW18); facet names a facet.
+             * @constant
+             */
+            all?: true;
         };
         /** @description The plan of a person act as the plane words it now, or null for anything not the actor's own (alike for another person's and for none, card TW62). Appends no event. */
         ActPlanResponse: {

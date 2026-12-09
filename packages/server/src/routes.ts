@@ -1563,16 +1563,21 @@ export const ROUTES: readonly Route[] = [
     request: C.HoldMarkRequest,
     response: C.HoldMarkResponse,
     errors: [400, 503],
-    handler: async ({ workspace, body, now, delegated }) => {
+    handler: async ({ workspace, body, now, delegated, inProcess, viaKey }) => {
       const { actor, facet, asker, all } = body;
       const target = {
         ...(facet === undefined ? {} : { facet }),
         ...(asker === undefined ? {} : { asker }),
         ...(all === undefined ? {} : { all }),
       } as ReviewTarget;
-      const marked = await markReviewFirst(workspace.deps, actor, target, now(), {
-        delegated: delegated === true,
-      });
+      // Card TW62: an agent marks for its person on a plan (ADR 0071).
+      const marked = await markReviewFirst(
+        workspace.deps,
+        actor,
+        target,
+        now(),
+        delegationOf({ delegated, inProcess, viaKey }, body),
+      );
       return { ...marked, policy: policyLabel(workspace) };
     },
   }),
@@ -1586,10 +1591,14 @@ export const ROUTES: readonly Route[] = [
     request: C.HoldUnmarkRequest,
     response: C.HoldMarkResponse,
     errors: [400, 503],
-    handler: async ({ workspace, body, now, delegated }) => ({
-      ...(await clearReviewFirst(workspace.deps, body.actor, body.mark_id, now(), {
-        delegated: delegated === true,
-      })),
+    handler: async ({ workspace, body, now, delegated, inProcess, viaKey }) => ({
+      ...(await clearReviewFirst(
+        workspace.deps,
+        body.actor,
+        body.mark_id,
+        now(),
+        delegationOf({ delegated, inProcess, viaKey }, body),
+      )),
       policy: policyLabel(workspace),
     }),
   }),
@@ -1619,7 +1628,7 @@ export const ROUTES: readonly Route[] = [
     request: C.HeldReleaseRequest,
     response: C.HoldActResponse,
     errors: [400, 503],
-    handler: async ({ workspace, body, now, delegated }) => ({
+    handler: async ({ workspace, body, now, delegated, inProcess, viaKey }) => ({
       ...(await releaseHeldAnswer(
         workspace.deps,
         body.actor,
@@ -1630,7 +1639,7 @@ export const ROUTES: readonly Route[] = [
           ...(body.reviewed_version === undefined
             ? {}
             : { reviewedVersion: body.reviewed_version }),
-          delegated: delegated === true,
+          ...delegationOf({ delegated, inProcess, viaKey }, body),
         },
       )),
       policy: policyLabel(workspace),
@@ -1646,7 +1655,7 @@ export const ROUTES: readonly Route[] = [
     request: C.HeldEditRequest,
     response: C.HoldActResponse,
     errors: [400, 503],
-    handler: async ({ workspace, body, now, delegated }) => ({
+    handler: async ({ workspace, body, now, delegated, inProcess, viaKey }) => ({
       ...(await editHeldAnswer(
         workspace.deps,
         body.actor,
@@ -1658,7 +1667,7 @@ export const ROUTES: readonly Route[] = [
           ...(body.reviewed_version === undefined
             ? {}
             : { reviewedVersion: body.reviewed_version }),
-          delegated: delegated === true,
+          ...delegationOf({ delegated, inProcess, viaKey }, body),
         },
       )),
       policy: policyLabel(workspace),

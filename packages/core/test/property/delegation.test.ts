@@ -5285,14 +5285,7 @@ type HoldOp =
     };
 
 const arbHoldWho = fc.constantFrom<HoldWho>("delegate", "delegate", "delegate", "dana", "model");
-const arbHoldPlan = fc.constantFrom<HoldPlanVariant>(
-  "right",
-  "right",
-  "right",
-  "none",
-  "stale",
-  "stale",
-);
+const arbHoldPlan = fc.constantFrom<HoldPlanVariant>("right", "right", "none", "stale", "stale");
 const arbHoldOp: fc.Arbitrary<HoldOp> = fc.oneof(
   {
     weight: 2,
@@ -5314,16 +5307,26 @@ const arbHoldOp: fc.Arbitrary<HoldOp> = fc.oneof(
   },
   { weight: 3, arbitrary: fc.record({ op: fc.constant("answer" as const) }) },
   {
+    // An edit moves its answer to a later version, leaving a real older plan behind.
     weight: 4,
     arbitrary: fc.record({
-      op: fc.constantFrom<"release" | "edit" | "decline">("edit", "edit", "release", "decline"),
+      op: fc.constant("edit" as const),
       who: arbHoldWho,
       pick: fc.nat(7),
-      plan: arbHoldPlan,
+      plan: fc.constantFrom<HoldPlanVariant>("right", "right", "right", "none"),
+    }),
+  },
+  {
+    weight: 4,
+    arbitrary: fc.record({
+      op: fc.constantFrom<"release" | "decline">("release", "decline"),
+      who: arbHoldWho,
+      pick: fc.nat(7),
+      plan: fc.constantFrom<HoldPlanVariant>("right", "none", "stale", "stale", "stale"),
     }),
   },
 );
-const arbHoldCase = fc.array(arbHoldOp, { minLength: 3, maxLength: 12 });
+const arbHoldCase = fc.array(arbHoldOp, { minLength: 4, maxLength: 14 });
 
 interface HoldSeen {
   agentHoldActs: number;
@@ -5445,20 +5448,26 @@ async function runHoldCase(backend: Backend, ops: readonly HoldOp[], seen: HoldS
     const history = new Map<string, string[]>();
     const agentPlans = new Set<string>();
     let asks = 0;
-    const heldIds = async () =>
+    const heldOf = async () =>
       (
-        (
-          (await call("/twin/held", keys.dana, { actor: holdBody(HOLD_DANA) })) as {
-            held: { item_id: string; state: string }[];
-          }
-        ).held ?? []
-      ).map((h) => h.item_id);
+        (await call("/twin/held", keys.dana, { actor: holdBody(HOLD_DANA) })) as {
+          held: { item_id: string; state: string }[];
+        }
+      ).held ?? [];
+    const heldIds = async () => (await heldOf()).map((h) => h.item_id);
     const markIds = async () =>
       (
         (await call("/twin/hold/marks", keys.dana, { actor: holdBody(HOLD_DANA) })) as {
           marks: { id: string }[];
         }
       ).marks.map((m) => m.id);
+    // Dana marks Sam's answers review-first herself first, so an answer is
+    // held until the ops clear the mark (an agent's mark and clearing are ops).
+    const first = (await call("/twin/hold/mark", keys.dana, {
+      actor: holdBody(HOLD_DANA),
+      asker: HOLD_SAM.id,
+    })) as { decision?: string };
+    expect(first.decision).toBe("allow");
     for (const [i, o] of ops.entries()) {
       const where = `step ${i} ${JSON.stringify(o)}`;
       const before = allEvents(deps.db).length;
@@ -5502,8 +5511,17 @@ async function runHoldCase(backend: Backend, ops: readonly HoldOp[], seen: HoldS
           route = "/twin/hold/unmark";
           body = { actor: holdBody(HOLD_DANA), mark_id: id };
         } else {
-          const ids = await heldIds();
-          if (ids.length === 0) continue;
+          const listed = await heldOf();
+          const all = listed.map((h) => h.item_id);
+          if (all.length === 0) continue;
+          // A stale act aims at a pending answer that moved on, so only its plan refuses it.
+          const moved = listed
+            .filter(
+              (h) =>
+                h.state === "pending" && (history.get(`${o.op} ${h.item_id}`)?.length ?? 0) > 1,
+            )
+            .map((h) => h.item_id);
+          const ids = o.who === "delegate" && o.plan === "stale" && moved.length > 0 ? moved : all;
           const id = ids[o.pick % ids.length] as string;
           const prose = holdProse(100 + i);
           request = {
@@ -5525,7 +5543,10 @@ async function runHoldCase(backend: Backend, ops: readonly HoldOp[], seen: HoldS
           };
         }
         const now = await planNow(request);
-        const subject = String(request.id ?? JSON.stringify(request));
+        const subject =
+          o.op === "release" || o.op === "edit" || o.op === "decline"
+            ? `${o.op} ${String(request.id)}`
+            : String(request.id ?? JSON.stringify(request));
         const past = history.get(subject) ?? [];
         if (now !== null && past.at(-1) !== now) history.set(subject, [...past, now]);
         variant = o.plan;
@@ -5533,7 +5554,9 @@ async function runHoldCase(backend: Backend, ops: readonly HoldOp[], seen: HoldS
           if (variant === "none") sent = undefined;
           else if (variant === "stale") {
             const older = (history.get(subject) ?? []).filter((p) => p !== now);
-            if (older.length === 0 || o.op === "mark") {
+            // A mark's plan names no version, and an edit's names its prose:
+            // only a release's or a decline's older plan is a moved subject's.
+            if (older.length === 0 || o.op === "mark" || o.op === "edit") {
               seen.staleNone += 1;
               variant = "right";
               sent = now ?? undefined;
@@ -5590,6 +5613,15 @@ async function runHoldCase(backend: Backend, ops: readonly HoldOp[], seen: HoldS
           if (allowed.length > 0) seen.agentHoldActs += 1;
         }
       }
+      // Each held answer's plans as they stand after the step, so a later
+      // version leaves a real older plan on record for a stale act to name.
+      for (const id of await heldIds())
+        for (const act of ["release", "decline"] as const) {
+          const plan = await planNow({ act: `hold-${act}`, id });
+          const key = `${act} ${id}`;
+          const past = history.get(key) ?? [];
+          if (plan !== null && past.at(-1) !== plan) history.set(key, [...past, plan]);
+        }
       // One notice per distinct plan of an allowed agent act, each named as a hold act.
       const notices = listNotices(deps, HOLD_DANA, HOLD_AT).notices;
       expect(
@@ -5641,12 +5673,18 @@ forEachBackend((backend) => {
         const floor = Math.max(1, Math.floor(runs / 20));
         for (const k of [
           "agentHoldActs",
-          "staleRefusals",
           "planRefusals",
           "sourceRefusals",
           "personHoldActs",
         ] as const)
           expect(seen[k], `${k}: ${JSON.stringify(seen)}`).toBeGreaterThanOrEqual(floor);
+        // A stale act needs a pending answer that moved on first, and its plan is
+        // asked last, so another rule may refuse it before (a request an act of the
+        // same run closed): one in fifty runs reaches engram/delegated/stale
+        // through a real older plan, at least once on every backend.
+        expect(seen.staleRefusals, `staleRefusals: ${JSON.stringify(seen)}`).toBeGreaterThanOrEqual(
+          Math.max(1, Math.floor(runs / 50)),
+        );
       },
       SLOW,
     );
