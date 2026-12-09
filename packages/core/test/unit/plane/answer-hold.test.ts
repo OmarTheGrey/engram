@@ -735,7 +735,7 @@ describe("TW18: under the person's delegated authority, as card TW62's person ac
     const editPlan = planOf(w, {
       act: "hold-edit",
       id: samId,
-      answer: prose(EXPERTISE, "the rewrite is in Rust").answer,
+      reply: prose(EXPERTISE, "the rewrite is in Rust"),
     });
     const edited = await editHeldAnswer(
       w.deps,
@@ -850,8 +850,10 @@ describe("TW18's fold review: an edit's plan names its whole reply; the plan is 
     const plain = planOf(w, { act: "hold-edit", id, reply: reply() });
     const gapped = planOf(w, { act: "hold-edit", id, reply: reply(["the payments rewrite"]) });
     expect(plain).not.toBe(gapped);
-    // The answer alone names the plain reply's plan, as before.
-    expect(planOf(w, { act: "hold-edit", id, answer: reply().answer })).toBe(plain);
+    // The answer alone stands for a reply with no lists.
+    expect(planOf(w, { act: "hold-edit", id, answer: reply().answer })).toBe(
+      planOf(w, { act: "hold-edit", id, reply: { answer: reply().answer } }),
+    );
     const stale = await editHeldAnswer(
       w.deps,
       DANA,

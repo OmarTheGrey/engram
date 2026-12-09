@@ -125,6 +125,22 @@ export interface Delegation {
 /** The longest plan a reason carries, in characters. */
 export const PLAN_MAX = 600;
 
+/** A held answer's edit as its plan names it (card TW18): the prose and what it lists. */
+export interface HeldEditReply {
+  answer: string;
+  citations?: readonly string[];
+  gaps?: readonly string[];
+  conflicts?: readonly { item_ids: readonly string[]; note: string }[];
+}
+
+/** The edit as one record, absent lists empty, so the same reply is named the same way however it is sent. */
+const editRecord = (r: HeldEditReply) => ({
+  answer: r.answer,
+  citations: [...(r.citations ?? [])],
+  gaps: [...(r.gaps ?? [])],
+  conflicts: (r.conflicts ?? []).map((c) => ({ item_ids: [...c.item_ids], note: c.note })),
+});
+
 /** The plans core words for each act's subject as it stands; the MCP tool shows the same words. */
 export const plans = {
   consentWithdraw: (o: { id: string; scope: string; declared_seq: number }) =>
@@ -176,8 +192,10 @@ export const plans = {
     `clear review-first mark ${m.id} of ${m.person}, set at seq ${m.set_seq}`,
   holdRelease: (h: { id: string; version: number }, asker: string) =>
     `release held answer ${h.id} v${h.version} to ${asker}`,
-  holdEdit: (h: { id: string; version: number }, asker: string, answer: string) =>
-    `edit held answer ${h.id} v${h.version} to ${asker} as ${strictContentHash(answer)}`,
+  // The whole reply is named (the fold review): its gaps and conflicts are
+  // rendered into the delivered text, so the plan covers every word sent.
+  holdEdit: (h: { id: string; version: number }, asker: string, reply: HeldEditReply) =>
+    `edit held answer ${h.id} v${h.version} to ${asker} as ${strictContentHash(editRecord(reply))}`,
   holdDecline: (h: { id: string; version: number }, asker: string) =>
     `decline held answer ${h.id} v${h.version} to ${asker}`,
 } as const;

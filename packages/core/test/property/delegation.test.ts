@@ -5339,6 +5339,7 @@ interface HoldSeen {
   staleSent: number;
   staleRefusals: number;
   staleNone: number;
+  staleMoves: number;
   planRefusals: number;
   sourceRefusals: number;
   personHoldActs: number;
@@ -5476,7 +5477,7 @@ async function runHoldCase(backend: Backend, ops: readonly HoldOp[], seen: HoldS
     expect(first.decision).toBe("allow");
     for (const [i, o] of ops.entries()) {
       const where = `step ${i} ${JSON.stringify(o)}`;
-      const before = allEvents(deps.db).length;
+      let before = allEvents(deps.db).length;
       let sent: string | undefined;
       let variant: HoldPlanVariant = "right";
       if (o.op === "answer") {
@@ -5527,13 +5528,41 @@ async function runHoldCase(backend: Backend, ops: readonly HoldOp[], seen: HoldS
                 h.state === "pending" && (history.get(`${o.op} ${h.item_id}`)?.length ?? 0) > 1,
             )
             .map((h) => h.item_id);
-          const ids = o.who === "delegate" && o.plan === "stale" && moved.length > 0 ? moved : all;
+          const pending = listed.filter((h) => h.state === "pending").map((h) => h.item_id);
+          const staleAct =
+            o.who === "delegate" &&
+            o.plan === "stale" &&
+            (o.op === "release" || o.op === "decline");
+          // The fold review: a stale act with no answer that moved on yet moves
+          // one first, by Dana's own edit, so it names a real older plan.
+          if (staleAct && moved.length === 0 && pending.length > 0) {
+            const target = pending[o.pick % pending.length] as string;
+            const key = `${o.op} ${target}`;
+            const old = await planNow({ act: `hold-${o.op}`, id: target });
+            const past = history.get(key) ?? [];
+            if (old !== null && past.at(-1) !== old) history.set(key, [...past, old]);
+            const moveProse = holdProse(500 + i);
+            const r = (await call("/twin/held/edit", keys.dana, {
+              actor: holdBody(HOLD_DANA),
+              item_id: target,
+              reply: moveProse,
+              model: "scripted/scripted-3",
+            })) as { outcome?: string };
+            if (r.outcome === "edited") {
+              seen.staleMoves += 1;
+              moved.push(target);
+            }
+            // Dana's own move is no act of this step's actor: judge from here on.
+            before = allEvents(deps.db).length;
+          }
+          const ids = staleAct && moved.length > 0 ? moved : all;
           const id = ids[o.pick % ids.length] as string;
           const prose = holdProse(100 + i);
           request = {
             act: `hold-${o.op}`,
             id,
-            ...(o.op === "edit" ? { answer: prose.answer } : {}),
+            // The fold review: an edit's plan names its whole reply.
+            ...(o.op === "edit" ? { reply: prose } : {}),
           };
           route =
             o.op === "release"
@@ -5655,6 +5684,7 @@ forEachBackend((backend) => {
           staleSent: 0,
           staleRefusals: 0,
           staleNone: 0,
+          staleMoves: 0,
           planRefusals: 0,
           sourceRefusals: 0,
           personHoldActs: 0,
@@ -5684,12 +5714,13 @@ forEachBackend((backend) => {
           "personHoldActs",
         ] as const)
           expect(seen[k], `${k}: ${JSON.stringify(seen)}`).toBeGreaterThanOrEqual(floor);
-        // A stale act needs a pending answer that moved on first, and its plan is
-        // asked last, so another rule may refuse it before (a request an act of the
-        // same run closed): one in fifty runs reaches engram/delegated/stale
-        // through a real older plan, at least once on every backend.
+        // A stale release or decline aims at a pending answer that moved on,
+        // moving one first by Dana's own edit when none has (the fold review):
+        // the default run reaches engram/delegated/stale through a real older
+        // plan about once in two runs on each backend (142 in 300 on SQLite,
+        // 31 in 60 on Postgres), so the floor is one in five runs.
         expect(seen.staleRefusals, `staleRefusals: ${JSON.stringify(seen)}`).toBeGreaterThanOrEqual(
-          Math.max(1, Math.floor(runs / 50)),
+          Math.max(1, Math.floor(runs / 5)),
         );
       },
       SLOW,

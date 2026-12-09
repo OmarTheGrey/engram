@@ -73,6 +73,7 @@ import {
   clause,
   type Delegation,
   delegationProblem,
+  type HeldEditReply,
   planRefusal,
   plans,
 } from "../policy/person-acts.ts";
@@ -124,7 +125,7 @@ import {
   type TwinReplyInput,
   TwinReplyShape,
 } from "./twin-answer.ts";
-import { type PlannedRefusal, type PlannedWrite, plannedWrite } from "./write.ts";
+import { checkWrite, type PlannedRefusal, type PlannedWrite, plannedWrite } from "./write.ts";
 
 export {
   HELD_EDIT_WORDS,
@@ -194,8 +195,8 @@ export interface HoldActOptions extends Delegation {
 export const holdPlans = {
   release: (h: { item_id: string; version: number; asker: string }) =>
     plans.holdRelease({ id: h.item_id, version: h.version }, h.asker),
-  edit: (h: { item_id: string; version: number; asker: string }, answer: string) =>
-    plans.holdEdit({ id: h.item_id, version: h.version }, h.asker, answer),
+  edit: (h: { item_id: string; version: number; asker: string }, reply: HeldEditReply) =>
+    plans.holdEdit({ id: h.item_id, version: h.version }, h.asker, reply),
   decline: (h: { item_id: string; version: number; asker: string }) =>
     plans.holdDecline({ id: h.item_id, version: h.version }, h.asker),
   clear: (m: { id: string; person: string; set_seq: number }) => plans.holdUnmark(m),
@@ -460,8 +461,10 @@ export interface HoldPlanRequest {
   act: "hold-mark" | "hold-unmark" | "hold-release" | "hold-edit" | "hold-decline";
   /** The mark (hold-unmark) or the held answer (release, edit, decline). */
   id?: string;
-  /** hold-edit: the new prose as it will be submitted. */
+  /** hold-edit: the new prose as it will be submitted, a reply with no lists. */
   answer?: string;
+  /** hold-edit: the whole reply as it will be submitted (the fold review). */
+  reply?: HeldEditReply;
   /** hold-mark: the facet, the asker, or every answer. */
   facet?: string;
   asker?: string;
@@ -522,9 +525,15 @@ export function holdPlanOf(
       plan: plans.holdDecline(item, record.asker),
       reason: `the plan of the decline of held answer ${item.id} as it stands`,
     };
-  if (typeof request.answer !== "string" || request.answer === "") return null;
+  const edited =
+    request.reply ??
+    (typeof request.answer === "string" && request.answer !== ""
+      ? { answer: request.answer }
+      : undefined);
+  if (edited === undefined || typeof edited.answer !== "string" || edited.answer === "")
+    return null;
   return {
-    plan: plans.holdEdit(item, record.asker, request.answer),
+    plan: plans.holdEdit(item, record.asker, edited),
     reason: `the plan of an edit of held answer ${item.id} as it stands`,
   };
 }
@@ -742,6 +751,24 @@ const sameIds = (a: readonly string[], b: readonly string[]) =>
 
 const hashOf = (text: string) => `sha256:${createHash("sha256").update(text).digest("hex")}`;
 
+/**
+ * Why a delegated release or edit's plan does not hold, asked after every
+ * other rule, the write gate's included (the fold review): when the gate
+ * would refuse the write anyway, the plan is not asked, so the write's own
+ * refusal is recorded under the gate's rule; null when the plan holds.
+ */
+function planAfterGate(
+  deps: PlaneDeps,
+  writer: Actor,
+  item: MemoryItem,
+  at: string,
+  options: Delegation,
+  expected: () => string,
+): { policy_id: string; reason: string } | null {
+  if (checkWrite(deps, writer, item, at, true).decision !== "allow") return null;
+  return planRefusal(writer.id, options.plan, expected());
+}
+
 function checkItemId(what: string, itemId: string, options: HoldActOptions) {
   if (!Id.safeParse(itemId).success)
     throw new InvalidCallError(
@@ -804,11 +831,6 @@ export async function releaseHeldAnswer(
         return refuse(
           `the evidence of the held answer ${item.id} no longer stands as it did when it was held (a cited item of ${actor.id}'s changed, was retired or withheld, or its grant to ${record.asker} ended): ${check.reason}; nothing is delivered: edit it, which checks it against the evidence as it stands, or decline it (card TW18)`,
         );
-      // Card TW62: an agent releases for its person on the plan it was confirmed on, asked last.
-      if (delegated) {
-        const planned = planRefusal(actor.id, options.plan, plans.holdRelease(item, record.asker));
-        if (planned !== null) return { item_id: item.id, scope_to: item.scope, ...planned };
-      }
       const reply: TwinReplyInput = {
         answer: record.reply.answer,
         gaps: record.reply.gaps,
@@ -832,16 +854,25 @@ export async function releaseHeldAnswer(
         ...actor,
         source: leastTrusted([item.provenance.kind, delegated ? "model" : "user"]),
       };
+      const next = {
+        ...item,
+        version: item.version + 1,
+        status: "retired",
+        content: { twin_answer: released },
+        provenance: { ...item.provenance, hash: hashOf(shown.text) },
+        store_ref: null,
+      } as MemoryItem;
+      // Card TW62: an agent releases for its person on the plan it was confirmed
+      // on, asked last: after the hold's rules and after the write gate.
+      if (delegated) {
+        const planned = planAfterGate(deps, writer, next, at, options, () =>
+          plans.holdRelease(item, record.asker),
+        );
+        if (planned !== null) return { item_id: item.id, scope_to: item.scope, ...planned };
+      }
       return {
         actor: writer,
-        item: {
-          ...item,
-          version: item.version + 1,
-          status: "retired",
-          content: { twin_answer: released },
-          provenance: { ...item.provenance, hash: hashOf(shown.text) },
-          store_ref: null,
-        } as MemoryItem,
+        item: next,
         recordAs: (judged, note) => [
           judged,
           `${note}; ${HELD_RELEASE_WORDS}: ${actor.id} released the held answer ${item.id} at version ${item.version} to ${record.asker}; a copy of its text, labelled ${delegated ? `as released by ${actor.id}'s agent and not reviewed by ${actor.id}` : "as reviewed"}, is delivered to ${record.asker} alone, never the item and never a grant; the version is retired, so it is never read, promoted or granted${clauseOf(actor, options)}`,
@@ -931,15 +962,6 @@ export async function editHeldAnswer(
           reason: `the edited prose of the held answer ${item.id} is the one refusal under the citation check: ${check.reason}; nothing changes: cite the evidence, or decline it (card TW18)`,
           policy_id: HOLD_UNCITED_ID,
         };
-      // Card TW62: an agent edits for its person on the plan it was confirmed on, asked last.
-      if (delegated) {
-        const planned = planRefusal(
-          actor.id,
-          options.plan,
-          plans.holdEdit(item, record.asker, reply.data.answer),
-        );
-        if (planned !== null) return { item_id: item.id, scope_to: item.scope, ...planned };
-      }
       const model = edit.model?.trim() ?? record.model ?? "unknown";
       const answer = agreed(check, render(evidence, check, reply.data, model));
       shown = answer;
@@ -952,16 +974,26 @@ export async function editHeldAnswer(
         stamp: answer.stamp as TwinAnswerRecord["stamp"],
         reply: heldReplyOf(check),
       };
+      const writer: Actor = { ...actor, source: delegated ? "model" : "user" };
+      const nextItem = {
+        ...item,
+        version: item.version + 1,
+        status: "candidate",
+        content: { twin_answer: next },
+        provenance: { ...item.provenance, hash: hashOf(answer.text) },
+        store_ref: null,
+      } as MemoryItem;
+      // Card TW62: an agent edits for its person on the plan it was confirmed
+      // on, which names the whole reply, asked last: after the write gate.
+      if (delegated) {
+        const planned = planAfterGate(deps, writer, nextItem, at, options, () =>
+          plans.holdEdit(item, record.asker, reply.data),
+        );
+        if (planned !== null) return { item_id: item.id, scope_to: item.scope, ...planned };
+      }
       return {
-        actor: { ...actor, source: delegated ? "model" : "user" },
-        item: {
-          ...item,
-          version: item.version + 1,
-          status: "candidate",
-          content: { twin_answer: next },
-          provenance: { ...item.provenance, hash: hashOf(answer.text) },
-          store_ref: null,
-        } as MemoryItem,
+        actor: writer,
+        item: nextItem,
         recordAs: (judged, note) => [
           judged,
           `${note}; ${HELD_EDIT_WORDS}: ${actor.id} edited the held answer ${item.id} to ${record.asker} from version ${item.version} to ${item.version + 1}, its prose checked again against the ask's evidence; it stays held for ${actor.id}'s release, edit or decline${clauseOf(actor, options)}`,

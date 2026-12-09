@@ -1269,7 +1269,12 @@ export const ActPlanRequest = z.strictObject({
     description: "withhold-set, withhold-pause: the end as it will be asked.",
   }),
   answer: z.string().min(1).max(8000).optional().meta({
-    description: "hold-edit: the new prose as it will be submitted (card TW18).",
+    description:
+      "hold-edit: the new prose as it will be submitted, a reply with no lists (card TW18).",
+  }),
+  reply: TwinReplyShape.optional().meta({
+    description:
+      "hold-edit: the whole reply as it will be submitted, its citations, gaps and conflicts named in the plan too (card TW18's fold review).",
   }),
   asker: z.string().max(200).optional().meta({
     description: "hold-mark: the asker whose answers the mark holds (card TW18).",

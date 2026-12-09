@@ -2052,8 +2052,15 @@ export const ROUTES: readonly Route[] = [
     request: C.ActPlanRequest,
     response: C.ActPlanResponse,
     errors: [400],
-    handler: ({ workspace, body, now }) => {
+    handler: async ({ workspace, body, now, delegated }) => {
       const { actor, ...request } = body;
+      // Card TW18's fold review: the content actor (a model key, or in process a
+      // model-sourced actor) is refused every person act, so it is given no plan.
+      if (actor.source === "model" && delegated !== true)
+        return {
+          plan: null,
+          reason: `${actor.id} acts as the model here, whose person acts are refused, so there is no plan to confirm`,
+        };
       return workspace.plane.planPersonAct(actor, request, now());
     },
   }),

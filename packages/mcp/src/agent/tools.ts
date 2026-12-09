@@ -2657,7 +2657,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
           : await personPlan(ctx, {
               act: `hold-${act}`,
               id,
-              ...(act === "edit" ? { answer: String(args.answer) } : {}),
+              ...(act === "edit" ? { reply: editReplyOf(args) } : {}),
             });
       if (planned !== undefined) return { text, bound: planned.bound };
       const bound: HeldBound = { version: h?.version ?? null, state: h?.state ?? null };
@@ -4654,6 +4654,25 @@ const noticeLines = (notice: string | null) =>
 
 type HeldAct = "release" | "edit" | "decline";
 
+/** An edit's whole reply from twin_held's arguments, as its plan names it (card TW18's fold review). */
+function editReplyOf(args: Record<string, unknown>) {
+  const strings = (v: unknown) => (Array.isArray(v) ? v.map(String) : undefined);
+  const citations = strings(args.citations);
+  const gaps = strings(args.gaps);
+  const conflicts = Array.isArray(args.conflicts)
+    ? (args.conflicts as { item_ids: unknown; note: unknown }[]).map((c) => ({
+        item_ids: strings(c.item_ids) ?? [],
+        note: String(c.note),
+      }))
+    : undefined;
+  return {
+    answer: String(args.answer),
+    ...(citations === undefined ? {} : { citations }),
+    ...(gaps === undefined ? {} : { gaps }),
+    ...(conflicts === undefined ? {} : { conflicts }),
+  };
+}
+
 /** POST /twin/held as the generated client gives it. */
 interface HeldList {
   answered: boolean;
@@ -4776,7 +4795,7 @@ function heldPlanText(
     act === "release"
       ? `${h.plans.release}: ${h.asker} receives a copy of the text below, labelled ${delegated ? "as released by your person's agent under their delegated authority, which your person has not reviewed" : "as reviewed by your person"}, never the item; the version is retired, so nothing else reads it`
       : act === "edit"
-        ? `${holdPlans.edit(h, String(args.answer))}: your prose is checked against the ask's evidence as it stands and replaces the text below${delegated ? ", recorded as the model's words" : ""}; it stays held until released`
+        ? `${holdPlans.edit(h, editReplyOf(args))}: your prose is checked against the ask's evidence as it stands and replaces the text below${delegated ? ", recorded as the model's words" : ""}; it stays held until released`
         : `${h.plans.decline} with the reason ${JSON.stringify(args.reason)}: ${h.asker} is given the one refusal, never the reason, and the held answer is retired for good`;
   const state =
     h.state === "pending" && !h.due

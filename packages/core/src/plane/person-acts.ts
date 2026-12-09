@@ -41,6 +41,7 @@ import {
   type Delegation,
   delegationProblem,
   endWords,
+  type HeldEditReply,
   IMPORT_PERSON_ID,
   KEY_MINTED_ID,
   KEY_OWNER_ID,
@@ -99,6 +100,8 @@ export interface PlanRequest {
   until?: string;
   /** hold-edit: the new prose as it will be submitted (card TW18). */
   answer?: string;
+  /** hold-edit: the whole reply as it will be submitted; `answer` alone stands for a reply with no lists. */
+  reply?: HeldEditReply;
   /** hold-mark: the asker a mark names, or every answer (card TW18); `facet` names a facet. */
   asker?: string;
   all?: boolean;

@@ -4210,8 +4210,10 @@ export interface components {
              * @description withhold-set, withhold-pause: the end as it will be asked.
              */
             until?: string;
-            /** @description hold-edit: the new prose as it will be submitted (card TW18). */
+            /** @description hold-edit: the new prose as it will be submitted, a reply with no lists (card TW18). */
             answer?: string;
+            /** @description hold-edit: the whole reply as it will be submitted, its citations, gaps and conflicts named in the plan too (card TW18's fold review). */
+            reply?: components["schemas"]["TwinReply"];
             /** @description hold-mark: the asker whose answers the mark holds (card TW18). */
             asker?: string;
             /**

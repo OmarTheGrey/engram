@@ -413,7 +413,7 @@ describe("hold for the owner over HTTP (card TW18)", () => {
     const editPlan = await w.planOf(keys.delegate, {
       act: "hold-edit",
       id: itemId,
-      answer: editProse.answer,
+      reply: editProse,
     });
     const edited = C.HoldActResponse.parse(
       (

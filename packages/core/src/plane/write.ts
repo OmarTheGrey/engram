@@ -989,8 +989,10 @@ export function checkWrite(
   actor: Actor,
   input: MemoryItem,
   at: string,
+  /** Card TW18: judge it as the hold's own edit or release of a held answer. */
+  holdAct = false,
 ): WriteCheckResult {
-  const decided = decideWrite(deps, actor, input, at);
+  const decided = decideWrite(deps, actor, input, at, false, () => [], undefined, holdAct);
   if (decided.kind === "schema")
     return { decision: "deny", reason: decided.reason, policy_id: SCHEMA_ID };
   if (decided.kind === "refused")
