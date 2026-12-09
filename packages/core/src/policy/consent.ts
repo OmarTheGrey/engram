@@ -599,5 +599,15 @@ export function evaluateSeen(
     };
   const plan = delegatedPlan(row.scope, delegation, plans.consentSeen(row));
   if (plan !== null) return plan;
+  // Card TW62's second review, finding C: an agent's mark leaves the
+  // declaration listed until the person's own (ADR XXXX decision 6), so a
+  // second agent mark, or one after the person's, adds nothing and is refused.
+  if (delegation.delegated === true && row.seen_at !== null && row.seen_at !== undefined)
+    return {
+      decision: "deny",
+      policy_id: CONSENT_SEEN_ID,
+      reason: `declared opt-out ${row.id} of ${row.scope} was already marked seen at ${row.seen_at}; an agent marks it seen once, and only ${row.scope}'s own mark ends its notice`,
+      scope: row.scope,
+    };
   return { decision: "allow", policy_id: CONSENT_SEEN_ID, reason: null, scope: row.scope };
 }
