@@ -9,9 +9,9 @@ import { EventsScreen, PolicyScreen } from "./events.ts";
 import { GrantsScreen } from "./grants.ts";
 import { InterviewScreen } from "./interview.ts";
 import { ItemScreen } from "./item.ts";
-import { ProfileScreen } from "./profile.ts";
 import { ExplainScreen, ReadScreen } from "./read.ts";
 import { ReviewScreen } from "./review.ts";
+import { TwinAskScreen } from "./twin-ask.ts";
 import { SupersedeScreen, WhoScreen } from "./who.ts";
 import { WhyNotScreen } from "./why-not.ts";
 import { WithholdScreen } from "./withhold.ts";
@@ -33,14 +33,15 @@ const SCREENS: Readonly<Record<string, Make>> = {
   "explain --absent": (s, c, v, p) => new WhyNotScreen(s, c, v, p),
   // Card E8.8: the approval queue; approve and reject also have their generated forms.
   "review list": (s, c, v, p) => new ReviewScreen(s, c, v, p),
-  // Card TW6: the twin profile, read only.
-  "twin profile": (s, c, v, p) => new ProfileScreen(s, c, v, p),
+  // Card TW6's twin profile is card TW10's profile screen now, in ./surfaces.ts.
   // Card TW9: the twin interview, one question at a time.
   "twin interview": (s, c, v, p) => new InterviewScreen(s, c, v, p),
   // Card TW40: what is not recorded; declare and withdraw also have their generated forms.
   "consent list": (s, c, v, p) => new ConsentScreen(s, c, v, p),
   // Card TW11: what is held back; withhold, release, pause and resume also have their generated forms.
   "withhold list": (s, c, v, p) => new WithholdScreen(s, c, v, p),
+  // Card TW43: ask a twin, the colleague's side; ask-person and asks keep their generated forms.
+  "twin ask": (s, c, v, p) => new TwinAskScreen(s, c, v, p),
 };
 
 /** The commands with a screen of their own here. */

@@ -174,6 +174,43 @@ export function attestedSource(
   return none;
 }
 
+/**
+ * How another actor's act was verified, as someone other than that actor is
+ * shown it (card TW14, the owner's record of a read): the status, surface,
+ * method and source, never the requester's credential (no issuer, subject or
+ * key id, ADR 0066 decision 3). A row whose requester is not the event's own
+ * actor is withheld (decision 4), and an event no surface recorded is
+ * unattested (decision 5).
+ */
+export interface Verification {
+  status: AttestationStatus;
+  surface: string | null;
+  method: string | null;
+  delegated: boolean;
+  source: Kind | null;
+  source_basis: SourceBasis | null;
+}
+
+/** The Verification of `event` from its row in `rows` (readAttestations), by seq and event id. */
+export function verificationOf(
+  event: MemoryEvent,
+  rows: ReadonlyMap<number, AttestationRecord>,
+): Verification {
+  const found = rows.get(event.seq);
+  const row = found !== undefined && found.event_id === event.id ? found : undefined;
+  const blank = { surface: null, method: null, delegated: false };
+  if (row === undefined) return { status: "unattested", ...blank, ...attestedSource(event, row) };
+  if (row.actor !== event.actor)
+    return { status: "withheld", ...blank, source: null, source_basis: null };
+  return {
+    status: "attested",
+    surface: row.surface,
+    method: row.method,
+    delegated: row.method === "delegated",
+    ...attestedSource(event, row),
+  };
+}
+
 const none = (shown: MemoryEvent, status: AttestationStatus): EventAttestation => ({
   seq: shown.seq,
   event_id: shown.id,

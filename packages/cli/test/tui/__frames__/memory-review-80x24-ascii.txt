@@ -12,7 +12,7 @@
    you may approve or reject it
 
    Reason         [                                          ]  why you refus...
-   [ Approve ]   [ Reject ]   a and x act on the selected request
+   [ Approve ]   [ Reject ]   [ Answer ]   a and x act on the selected reques...
    ~ Advanced: id, the test clock and this command's workspace flags
 
 

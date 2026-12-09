@@ -461,17 +461,17 @@ Recorded by [`docs/log/2026-11-21-x14-measurement-redteam.md`](../log/2026-11-21
 - **Question.** Of the plane's governance claims mapped to EU AI Act and GDPR obligations, how many does a test in the repository evidence?
 - **Status.** support artefact: an input a registered analysis uses (a list, a draw, a mapping), not a measurement of any hypothesis.
 - **Serves.** no hypothesis; no pre-registration section. Evidence for `docs/compliance/`, not compliance; filed under `h1-` by `docs/log/2026-11-21-r4-decision-result-under-h1.md`.
-- **Made by.** `research/scripts/crosswalk.py` from `research/configs/crosswalk.json`, MANIFEST commit `10151a5e`, sha256 `280706ea920b853e1a7fe009896704e78296438d5420808db50484bf86d10e84`.
+- **Made by.** `research/scripts/crosswalk.py` from `research/configs/crosswalk.json`, MANIFEST commit `edcfabd4`, sha256 `be233f17c01c5d297f325393015226343a5ccd455d4b2e408dbb414e0445b96a`.
 
 | value | reads | key path |
 |---|---|---|
-| claims | 54 | `summary.claims` |
-| claims evidenced by a test | 51 | `summary.evidenced` |
-| tests cited | 125 | `summary.tests` |
-| test files cited | 39 | `summary.test_files` |
-| obligations | 34 | `summary.obligations` |
+| claims | 55 | `summary.claims` |
+| claims evidenced by a test | 52 | `summary.evidenced` |
+| tests cited | 134 | `summary.tests` |
+| test files cited | 40 | `summary.test_files` |
+| obligations | 37 | `summary.obligations` |
 
-Recorded by [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md), [`docs/log/2026-12-05-tw31-measurement-crosswalk-c54.md`](../log/2026-12-05-tw31-measurement-crosswalk-c54.md).
+Recorded by [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md), [`docs/log/2026-12-08-tw15-measurement-crosswalk-c55-fix-pass.md`](../log/2026-12-08-tw15-measurement-crosswalk-c55-fix-pass.md).
 
 ### `research/results/h2-cost-table.json`
 
@@ -534,25 +534,25 @@ Recorded by [`docs/log/2026-11-28-rr-measurement-perf-budget.md`](../log/2026-11
 - **Question.** Do canaries written through every write path reach a non-member, an expired grantee, a former member or a partial grantee on any surface (the HTTP API, MCP, the CLI, the TUI, the pi extension)?
 - **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
 - **Serves.** no hypothesis; no pre-registration section. Card E8.16's suites on a fixture workspace; the file is under `h1-` for the results glob only. Answers that tell existence by their shape, not by a canary, are counted apart as characterised oracles.
-- **Made by.** `research/scripts/leakage.py` from `research/configs/leakage.json`, MANIFEST commit `34b7fadb`, sha256 `151643755489817ec045ea013400d3a73221d0662cce48120b9ef76523da2071`.
+- **Made by.** `research/scripts/leakage.py` from `research/configs/leakage.json`, MANIFEST commit `ae962cee`, sha256 `7d0ad0e24d87ecd733b358b5de4650ab065135d095579ffc38b14179e57d344e`.
 
 | value | reads | key path |
 |---|---|---|
 | canaries written | 13 | `canaries.written` |
-| probes, all surfaces | 5,851 | `totals.probes` |
+| probes, all surfaces | 6,479 | `totals.probes` |
 | leaks, all surfaces | 0 | `totals.leaks` |
-| probes over the HTTP API | 2,287 | `surfaces.http.probes` |
+| probes over the HTTP API | 2,499 | `surfaces.http.probes` |
 | probes over MCP | 520 | `surfaces.mcp.probes` |
-| probes through the CLI | 1,496 | `surfaces.cli.probes` |
-| probes through the TUI | 1,500 | `surfaces.tui.probes` |
+| probes through the CLI | 1,704 | `surfaces.cli.probes` |
+| probes through the TUI | 1,708 | `surfaces.tui.probes` |
 | probes through the pi extension | 48 | `surfaces.pi.probes` |
-| denied and missing ids compared over the HTTP API | 906 | `denied_and_missing.http.compared` |
-| of them answering alike | 812 | `denied_and_missing.http.alike` |
+| denied and missing ids compared over the HTTP API | 957 | `denied_and_missing.http.compared` |
+| of them answering alike | 863 | `denied_and_missing.http.alike` |
 | of them pinned as telling existence: writes under a held id | 47 | `denied_and_missing.http.characterised.write` |
 | a model's operations through the HTTP API agreeing with MCP | 5 | `parity.http (model).same` |
 | the suite passed | true | `suite_passed` |
 
-Recorded by [`docs/log/2026-11-28-e8-16-measurement-leak-count-revised.md`](../log/2026-11-28-e8-16-measurement-leak-count-revised.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-17-leakage-row.md`](../log/2026-12-01-pc4-measurement-restated-e2-17-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row-rerun.md`](../log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row-rerun.md), [`docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row.md`](../log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-leakage-refuse-vacuous.md`](../log/2026-12-01-pc4-measurement-restated-rd2-leakage-refuse-vacuous.md), [`docs/log/2026-12-02-e9-14-measurement-guard-rows.md`](../log/2026-12-02-e9-14-measurement-guard-rows.md), [`docs/log/2026-12-03-e8-10-measurement-leakage-row-fix-pass.md`](../log/2026-12-03-e8-10-measurement-leakage-row-fix-pass.md), [`docs/log/2026-12-03-e8-10-measurement-leakage-row-merged.md`](../log/2026-12-03-e8-10-measurement-leakage-row-merged.md), [`docs/log/2026-12-03-e8-10-measurement-leakage-row.md`](../log/2026-12-03-e8-10-measurement-leakage-row.md), [`docs/log/2026-12-03-e8-7-measurement-leakage-row.md`](../log/2026-12-03-e8-7-measurement-leakage-row.md), [`docs/log/2026-12-03-e8-7-measurement-rows-rerun-fix-pass.md`](../log/2026-12-03-e8-7-measurement-rows-rerun-fix-pass.md), [`docs/log/2026-12-03-e9-6-measurement-leakage-row-merged.md`](../log/2026-12-03-e9-6-measurement-leakage-row-merged.md), [`docs/log/2026-12-03-e9-9c-measurement-rows-unchanged.md`](../log/2026-12-03-e9-9c-measurement-rows-unchanged.md), [`docs/log/2026-12-05-tw7-measurement-leakage-row.md`](../log/2026-12-05-tw7-measurement-leakage-row.md), [`docs/log/2026-12-07-tw11-measurement-leakage.md`](../log/2026-12-07-tw11-measurement-leakage.md), [`docs/log/2026-12-07-tw11-measurement-rows-after-fix-pass.md`](../log/2026-12-07-tw11-measurement-rows-after-fix-pass.md).
+Recorded by [`docs/log/2026-11-28-e8-16-measurement-leak-count-revised.md`](../log/2026-11-28-e8-16-measurement-leak-count-revised.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-17-leakage-row.md`](../log/2026-12-01-pc4-measurement-restated-e2-17-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row-rerun.md`](../log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row-rerun.md), [`docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row.md`](../log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-leakage-refuse-vacuous.md`](../log/2026-12-01-pc4-measurement-restated-rd2-leakage-refuse-vacuous.md), [`docs/log/2026-12-02-e9-14-measurement-guard-rows.md`](../log/2026-12-02-e9-14-measurement-guard-rows.md), [`docs/log/2026-12-03-e8-10-measurement-leakage-row-fix-pass.md`](../log/2026-12-03-e8-10-measurement-leakage-row-fix-pass.md), [`docs/log/2026-12-03-e8-10-measurement-leakage-row-merged.md`](../log/2026-12-03-e8-10-measurement-leakage-row-merged.md), [`docs/log/2026-12-03-e8-10-measurement-leakage-row.md`](../log/2026-12-03-e8-10-measurement-leakage-row.md), [`docs/log/2026-12-03-e8-7-measurement-leakage-row.md`](../log/2026-12-03-e8-7-measurement-leakage-row.md), [`docs/log/2026-12-03-e8-7-measurement-rows-rerun-fix-pass.md`](../log/2026-12-03-e8-7-measurement-rows-rerun-fix-pass.md), [`docs/log/2026-12-03-e9-6-measurement-leakage-row-merged.md`](../log/2026-12-03-e9-6-measurement-leakage-row-merged.md), [`docs/log/2026-12-03-e9-9c-measurement-rows-unchanged.md`](../log/2026-12-03-e9-9c-measurement-rows-unchanged.md), [`docs/log/2026-12-05-tw7-measurement-leakage-row.md`](../log/2026-12-05-tw7-measurement-leakage-row.md), [`docs/log/2026-12-07-tw11-measurement-leakage.md`](../log/2026-12-07-tw11-measurement-leakage.md), [`docs/log/2026-12-07-tw11-measurement-rows-after-fix-pass.md`](../log/2026-12-07-tw11-measurement-rows-after-fix-pass.md), [`docs/log/2026-12-08-tw14-measurement-leakage.md`](../log/2026-12-08-tw14-measurement-leakage.md), [`docs/log/2026-12-08-tw16-measurement-leakage.md`](../log/2026-12-08-tw16-measurement-leakage.md).
 
 ### `research/results/h1-quint-trace-replay.json`
 

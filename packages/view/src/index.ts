@@ -5,10 +5,13 @@
 // package that depends on it gains no React, xyflow, dagre or tanstack.
 export * from "./consent.ts";
 export * from "./diff.ts";
+export * from "./disclosures.ts";
 export * from "./findings.ts";
 export * from "./interview.ts";
 export * from "./knowledge.ts";
 export * from "./procedures.ts";
 export * from "./profile.ts";
 export * from "./provenance.ts";
+export * from "./twin.ts";
+export * from "./twin-ask.ts";
 export * from "./view.ts";

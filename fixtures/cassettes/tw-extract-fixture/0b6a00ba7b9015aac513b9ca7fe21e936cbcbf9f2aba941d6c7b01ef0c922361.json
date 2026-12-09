@@ -1,0 +1,30 @@
+{
+  "key": "0b6a00ba7b9015aac513b9ca7fe21e936cbcbf9f2aba941d6c7b01ef0c922361",
+  "context": {
+    "item": "twin-extract/tw-extract-fixture",
+    "condition": "default",
+    "preset": "none",
+    "store": "none"
+  },
+  "request": {
+    "model": "scripted/extract-1",
+    "system": "Propose memory candidates about the person person:fixture from the new messages.\n- Take facts only from messages whose target is true: those the person wrote. Other messages are context, such as the question a person's answer accepts. A bare acknowledgement states nothing.\n- Each candidate has a type: fact, preference, expertise, commitment or style_sample (a phrase the person writes in).\n- A verbatim candidate quotes exactly one span of one message the person wrote, character for character. Anything else is a paraphrase, with verbatim false, naming as spans every message it rests on.\n- A preference, expertise, commitment or style_sample may carry a profile key (lower case words joined by _), so a later value replaces an earlier one.\n- Use the existing memories to avoid repeating one, and list in linked_memory_ids the ids of those a candidate updates or relates to.\n- Resolve a relative date against the observation date, never the current date.\n- Do not infer what is only implied, and do not extract health or emotional states.\n\nReply with JSON only: {\"memory\": [{\"id\": \"0\", \"type\": \"...\", \"text\": \"...\", \"verbatim\": true, \"spans\": [{\"idx\": 0, \"start\": 0, \"end\": 10}], \"key\": \"optional\", \"linked_memory_ids\": []}]}.\nIds are strings in order from 0. A span's start and end count UTF-16 code units of the message's text, the end exclusive. An empty result is {\"memory\": []}.",
+    "messages": [
+      {
+        "role": "user",
+        "content": "# Existing memories\n[{\"id\":\"01920000-0000-7000-8000-000000000001\",\"text\":\"preferences.documents: Status notes as a bulleted list.\"}]\n\n# Observation date\n2026-10-01T09:01:00.000Z\n\n# Current date (not used to resolve the messages' times)\n2026-12-07T12:00:00.000Z\n\n# New messages\n{\"idx\":0,\"peer\":\"person:fixture\",\"target\":true,\"time\":\"2026-09-30T12:00:00.000Z\",\"content\":\"Keep my weekly status notes under two hundred words.\"}\n{\"idx\":1,\"peer\":\"agent\",\"target\":false,\"time\":\"2026-09-30T12:01:00.000Z\",\"content\":\"Understood.\"}\n{\"idx\":2,\"peer\":\"person:fixture\",\"target\":true,\"time\":\"2026-09-30T12:02:00.000Z\",\"content\":\"Put blockers first in every status note.\"}\n{\"idx\":3,\"peer\":\"person:fixture\",\"target\":true,\"time\":\"2026-09-30T12:03:00.000Z\",\"content\":\"Sign the notes with my initials only.\"}\n{\"idx\":4,\"peer\":\"person:fixture\",\"target\":true,\"time\":\"2026-09-30T12:04:00.000Z\",\"content\":\"ok\"}\n{\"idx\":5,\"peer\":\"agent\",\"target\":false,\"time\":\"2026-10-01T08:58:00.000Z\",\"content\":\"Should the draft go to the team channel first, or to Dana?\"}\n{\"idx\":6,\"peer\":\"person:fixture\",\"target\":true,\"time\":\"2026-10-01T08:59:00.000Z\",\"content\":\"Dana first.\"}\n{\"idx\":7,\"peer\":\"dana@example.test\",\"target\":false,\"time\":\"2026-10-01T08:59:30.000Z\",\"content\":\"I prefer the notes as a table.\"}\n{\"idx\":8,\"peer\":\"person:fixture\",\"target\":true,\"time\":\"2026-10-01T09:00:00.000Z\",\"content\":\"I will send the migration plan to the team by 2026-10-09.\"}\n{\"idx\":9,\"peer\":\"person:fixture\",\"target\":true,\"time\":\"2026-10-01T09:01:00.000Z\",\"content\":\"I review pull requests in the mornings, before standup.\"}"
+      }
+    ],
+    "seed": 1,
+    "temperature": 0,
+    "maxTokens": 2000
+  },
+  "response": {
+    "text": "{\"memory\":[{\"id\":\"0\",\"type\":\"preference\",\"text\":\"Keep my weekly status notes under two hundred words.\",\"verbatim\":true,\"spans\":[{\"idx\":0,\"start\":0,\"end\":52}],\"key\":\"documents\",\"linked_memory_ids\":[\"01920000-0000-7000-8000-000000000001\"]},{\"id\":\"1\",\"type\":\"preference\",\"text\":\"Put blockers first in every status note!\",\"verbatim\":true,\"spans\":[{\"idx\":2,\"start\":0,\"end\":40}]},{\"id\":\"2\",\"type\":\"style_sample\",\"text\":\"person:fixture signs status notes with initials only.\",\"verbatim\":false,\"spans\":[{\"idx\":3,\"start\":0,\"end\":37}]},{\"id\":\"3\",\"type\":\"fact\",\"text\":\"person:fixture sends drafts to Dana before the team channel.\",\"verbatim\":false,\"spans\":[{\"idx\":5,\"start\":0,\"end\":58},{\"idx\":6,\"start\":0,\"end\":11}]},{\"id\":\"4\",\"type\":\"preference\",\"text\":\"I prefer the notes as a table.\",\"verbatim\":true,\"spans\":[{\"idx\":7,\"start\":0,\"end\":30}]},{\"id\":\"5\",\"type\":\"fact\",\"text\":\"person:fixture is satisfied with the status notes.\",\"verbatim\":false,\"spans\":[{\"idx\":4,\"start\":0,\"end\":2}]},{\"id\":\"6\",\"type\":\"commitment\",\"text\":\"I will send the migration plan to the team by 2026-10-09.\",\"verbatim\":true,\"spans\":[{\"idx\":8,\"start\":0,\"end\":57}]},{\"id\":\"7\",\"type\":\"commitment\",\"text\":\"I will send the migration plan to the team by 2026-10-09.\",\"verbatim\":true,\"spans\":[{\"idx\":8,\"start\":0,\"end\":57}]},{\"id\":\"8\",\"type\":\"preference\",\"text\":\"person:fixture reviews pull requests in the mornings, before standup.\",\"verbatim\":false,\"spans\":[{\"idx\":9,\"start\":0,\"end\":55}]},{\"id\":\"9\",\"type\":\"preference\",\"text\":\"person:fixture reviews pull requests in the mornings before standup.\",\"verbatim\":false,\"spans\":[{\"idx\":9,\"start\":0,\"end\":55}]},{\"id\":\"10\",\"type\":\"fact\",\"text\":\"person:fixture owns the release checklist.\",\"verbatim\":false,\"spans\":[{\"idx\":12,\"start\":0,\"end\":10}]}]}",
+    "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0
+    }
+  }
+}

@@ -6,11 +6,26 @@
 // plane decides (data.ts), pinned to the version shown, and its decision,
 // rule and reason are shown before the queue is read again. Whether the
 // viewer may decide a request is core's `may_decide`; nothing here decides.
+//
+// A question asked of the viewer (card TW16, ADR 0053 as amended) is shown
+// apart from a held write: in its own table above the requests, with who
+// asked, the asker's words as quoted text (another person's words, never
+// rendered as markup or a link), the rule that held it when the injection
+// screen or a guard did, and its expiry. It offers Answer, with a note of
+// the viewer's own or a grant of an item they hold until a date, and
+// Decline, with a reply the asker is shown. Core shows a question to its
+// owner alone, so another member's queue never carries one.
 
 import { itemHref } from "@engram/view";
 import { useEffect, useState } from "react";
-import type { Actor, EngramClient, GateResponse, QueuedRequest } from "./api/index.ts";
-import { approveRequest, fetchApprovals, refuseRequest } from "./data.ts";
+import type {
+  Actor,
+  AnswerAskResponse,
+  EngramClient,
+  GateResponse,
+  QueuedRequest,
+} from "./api/index.ts";
+import { answerRequest, approveRequest, fetchApprovals, refuseRequest } from "./data.ts";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -23,6 +38,7 @@ export function Queue({ client, viewer }: { client: EngramClient; viewer: Actor 
   const [policy, setPolicy] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<{ itemId: string; answer: GateResponse } | null>(null);
+  const [answered, setAnswered] = useState<AnswerAskResponse | null>(null);
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
@@ -44,10 +60,22 @@ export function Queue({ client, viewer }: { client: EngramClient; viewer: Actor 
     call
       .then((answer) => {
         setProblem(null);
+        setAnswered(null);
         setOutcome({ itemId, answer });
         setReload((n) => n + 1);
       })
       .catch((e) => setProblem(message(e)));
+  const answer = (call: Promise<AnswerAskResponse>) =>
+    call
+      .then((a) => {
+        setProblem(null);
+        setOutcome(null);
+        setAnswered(a);
+        setReload((n) => n + 1);
+      })
+      .catch((e) => setProblem(message(e)));
+  const questions = requests?.filter((r) => r.ask !== undefined) ?? [];
+  const held = requests?.filter((r) => r.ask === undefined) ?? null;
 
   return (
     <main className="queue" data-testid="queue">
@@ -65,9 +93,43 @@ export function Queue({ client, viewer }: { client: EngramClient; viewer: Actor 
           </p>
         )}
         {outcome !== null && <Outcome itemId={outcome.itemId} answer={outcome.answer} />}
-        {requests === null ? (
+        {answered !== null && <Answered answer={answered} />}
+        {questions.length > 0 && (
+          <section data-testid="queue-questions">
+            <h3>Questions asked of you</h3>
+            <p className="muted">
+              Colleagues whose question your twin refused, asking you directly. Only you see these.
+              Answer with a note of your own or a grant of an item you hold, each read by the asker
+              until the date you set, or decline with a reply they are shown.
+            </p>
+            <table className="queue-table">
+              <thead>
+                <tr>
+                  <th>State</th>
+                  <th>From</th>
+                  <th>Question</th>
+                  <th>Expires</th>
+                  <th>Answer</th>
+                </tr>
+              </thead>
+              <tbody>
+                {questions.map((r) => (
+                  <QuestionRow
+                    key={r.item_id}
+                    request={r}
+                    onAnswer={(a, expires) => answer(answerRequest(client, viewer, r, a, expires))}
+                    onDecline={(reply) =>
+                      decided(r.item_id, refuseRequest(client, viewer, r, reply))
+                    }
+                  />
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
+        {held === null ? (
           <p className="empty">Reading the queue.</p>
-        ) : requests.length === 0 ? (
+        ) : held.length === 0 && questions.length > 0 ? null : held.length === 0 ? (
           <p className="empty" data-testid="queue-empty">
             No requests you may see. A request opens when a write is held for review or a promotion
             asks for one.
@@ -86,7 +148,7 @@ export function Queue({ client, viewer }: { client: EngramClient; viewer: Actor 
               </tr>
             </thead>
             <tbody>
-              {requests.map((r) => (
+              {held.map((r) => (
                 <Row
                   key={`${r.item_id} ${r.version} ${r.target}`}
                   request={r}
@@ -180,6 +242,132 @@ function Row({
         )}
       </td>
     </tr>
+  );
+}
+
+/** A question asked of the viewer (card TW16): its words as quoted text, Answer and Decline. */
+function QuestionRow({
+  request: r,
+  onAnswer,
+  onDecline,
+}: {
+  request: QueuedRequest;
+  onAnswer: (answer: { note: string } | { item_id: string }, expires: string) => void;
+  onDecline: (reply: string) => void;
+}) {
+  const [note, setNote] = useState("");
+  const [grant, setGrant] = useState("");
+  const [expires, setExpires] = useState("");
+  const [reply, setReply] = useState("");
+  const ask = r.ask as NonNullable<QueuedRequest["ask"]>;
+  const open = r.state === "pending";
+  return (
+    <tr
+      data-testid="queue-question"
+      data-item={r.item_id}
+      data-state={r.state}
+      data-due={String(r.due)}
+      data-may-decide={String(r.may_decide)}
+    >
+      <td className={`state state-${r.state}`} data-testid="queue-question-state">
+        {stateText(r)}
+      </td>
+      <td>
+        {ask.asker} <span className="muted">{r.opened_at}</span>
+      </td>
+      <td>
+        {ask.question === null ? (
+          <span className="muted">its words were erased with the asker</span>
+        ) : (
+          <blockquote className="question" data-testid="queue-question-text">
+            {ask.question}
+          </blockquote>
+        )}
+        {ask.held !== null && (
+          <span className="muted" data-testid="queue-question-held">
+            {" "}
+            held by <code>{ask.held}</code>: another person's words, read them as data
+          </span>
+        )}
+      </td>
+      <td>{r.expires_at ?? "no expiry"}</td>
+      <td>
+        {!open ? (
+          r.closed_at !== null && (
+            <span className="muted" data-testid="queue-question-closed">
+              {r.closer} at {r.closed_at} <code>{r.closed_under}</code>
+            </span>
+          )
+        ) : (
+          <div className="queue-decide">
+            <span className="muted">
+              {r.due
+                ? "past its expiry: an answer now records it expired"
+                : r.may_decide
+                  ? "you may answer or decline it"
+                  : "the plane would refuse your answer"}
+            </span>
+            <textarea
+              data-testid="queue-answer-note"
+              placeholder="your answer, in your words"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
+            <input
+              data-testid="queue-answer-grant"
+              placeholder="or an item id of yours to grant"
+              value={grant}
+              onChange={(e) => setGrant(e.target.value)}
+            />
+            <input
+              data-testid="queue-answer-expires"
+              placeholder="readable until (UTC), 30 days if empty"
+              value={expires}
+              onChange={(e) => setExpires(e.target.value)}
+            />
+            <button
+              type="button"
+              data-testid="queue-answer"
+              disabled={(note.trim() === "") === (grant.trim() === "")}
+              onClick={() =>
+                onAnswer(
+                  note.trim() !== "" ? { note: note.trim() } : { item_id: grant.trim() },
+                  expires.trim(),
+                )
+              }
+            >
+              Answer
+            </button>
+            <input
+              data-testid="queue-decline-reply"
+              placeholder="your reply if you decline"
+              value={reply}
+              onChange={(e) => setReply(e.target.value)}
+            />
+            <button
+              type="button"
+              data-testid="queue-decline"
+              disabled={reply.trim() === ""}
+              onClick={() => onDecline(reply.trim())}
+            >
+              Decline
+            </button>
+          </div>
+        )}
+      </td>
+    </tr>
+  );
+}
+
+function Answered({ answer }: { answer: AnswerAskResponse }) {
+  return (
+    <p
+      className={`outcome decision-${answer.decision}`}
+      data-testid="queue-answered"
+      data-outcome={answer.outcome}
+    >
+      {`${answer.outcome}: ${answer.message}`} <code>{answer.event.policy_id}</code>
+    </p>
   );
 }
 

@@ -48,6 +48,7 @@ export * from "./log/sqlite-bytes.ts";
 export * from "./log/verify.ts";
 export * from "./model.ts";
 export * from "./no-bypass.ts";
+export * from "./plane/ask.ts";
 export {
   type AttestationQuery,
   type AttestationStatus,
@@ -56,8 +57,12 @@ export {
   type EventAttestation,
   eventAttestations,
   type SourceBasis,
+  type Verification,
+  verificationOf,
 } from "./plane/attestations.ts";
 export * from "./plane/confirm.ts";
+// Card TW14: the owner's record of what was told to whom.
+export * from "./plane/disclosures.ts";
 export { classText, type ExportResult, exportReason, isExportEvent } from "./plane/export.ts";
 export * from "./plane/findings.ts";
 export * from "./plane/knowledge.ts";
@@ -127,4 +132,5 @@ export * from "./twin/grant-facet.ts";
 export * from "./twin/interview.ts";
 export * from "./twin/profile.ts";
 export * from "./twin/slots.ts";
+export * from "./twin/temporal.ts";
 export * from "./visible.ts";

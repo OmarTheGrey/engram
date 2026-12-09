@@ -43,6 +43,16 @@ import {
   approvals as queuedRequests,
   refuse,
 } from "./plane/approvals.ts";
+import {
+  type AskActOptions,
+  type AskAnswer,
+  type AskAnswered,
+  type AskOpened,
+  type AskStatus,
+  answerAsk,
+  askPerson,
+  asksOf,
+} from "./plane/ask.ts";
 import { recordBypass } from "./plane/bypass.ts";
 import { type Confirmed, type ConfirmOptions, checkConfirm, confirm } from "./plane/confirm.ts";
 import {
@@ -112,6 +122,35 @@ export {
   type QueuedRequest,
   type RequestState,
 } from "./plane/approvals.ts";
+export {
+  ANSWER_REF,
+  ANSWERS_MARK,
+  ASK_ANSWER_SECONDS,
+  ASK_ANSWERED_ID,
+  ASK_DELEGATED_ID,
+  ASK_LIMIT_ID,
+  ASK_NOTE_MAX,
+  ASK_OPEN_ID,
+  ASK_OPEN_LIMIT,
+  ASK_PROMOTE_ID,
+  ASK_QUESTION_MAX,
+  ASK_REF,
+  ASK_SOURCE_ID,
+  ASK_UNKNOWN_ID,
+  ASK_WRITE_ID,
+  type AskActOptions,
+  type AskAnswer,
+  type AskAnswered,
+  type AskOpened,
+  type AskOutcome,
+  type AskStatus,
+  answerIn,
+  askOpening,
+  askRefusal,
+  isAsk,
+  openAsks,
+  replyIn,
+} from "./plane/ask.ts";
 export {
   type BeforeRead,
   type BeforeReadReport,
@@ -728,8 +767,43 @@ export interface Plane {
     itemId: string,
     reason: string,
     at: string,
-    options?: { reviewedVersion?: number; target?: string },
+    options?: { reviewedVersion?: number; target?: string; delegated?: boolean },
   ): Promise<GateResult>;
+  /**
+   * Asks a person directly (card TW16, ADR 0053 as card TW16 amends it): the
+   * question waits in the person's approval queue as a candidate of kind
+   * `external` in their scope, kept in the log alone, shown to the person
+   * alone and never read, promoted or granted. Its own gate (plane/ask.ts):
+   * an approval route for the person's scope naming `owner`, at most
+   * ASK_OPEN_LIMIT open questions per asker and person, and the content
+   * guards and the injection screen as for any write; nothing about the
+   * person's items is read, so a person the log never held is asked alike.
+   * One event either way. A question over ASK_QUESTION_MAX characters, one
+   * with no words, or one to oneself is refused with InvalidCallError.
+   */
+  askPerson(asker: Actor, person: string, question: string, at: string): Promise<AskOpened>;
+  /**
+   * The person answers a question asked of them (card TW16): with a note,
+   * written as their own and granted to the asker until `expires`, or with
+   * a time-boxed grant of an item they hold (changeGrants); then the
+   * question closes as answered (`engram/ask/answered`). Only the owner,
+   * acting as user and not under delegated authority (`options.delegated`,
+   * set by the surface), answers; anyone else is refused as for an unknown
+   * id. A decline is `refuse`.
+   */
+  answerAsk(
+    actor: Actor,
+    askId: string,
+    answer: AskAnswer,
+    at: string,
+    options?: AskActOptions,
+  ): Promise<AskAnswered>;
+  /**
+   * The actor's own questions to others (card TW16), each with its words,
+   * whom it asked, its state, and the answer or the person's reply. Appends
+   * no event.
+   */
+  asks(actor: Actor, at: string): Promise<AskStatus[]>;
   /**
    * Records each request on an item of `scope` past its route's
    * `expires_after` at `at` as expired, one `promote` deny event each under
@@ -973,6 +1047,10 @@ export function createPlane(deps: PlaneDeps): Plane {
     refuse: async (actor, itemId, reason, at, options) =>
       refuse(deps, actor, itemId, reason, at, options),
     expireRequests: async (actor, scope, at) => expireRequests(deps, actor, scope, at),
+    askPerson: async (asker, person, question, at) => askPerson(deps, asker, person, question, at),
+    answerAsk: (actor, askId, answer, at, options) =>
+      answerAsk(deps, actor, askId, answer, at, options),
+    asks: (actor, at) => asksOf(deps, actor, at),
     revalidate: async (actor, itemId, at, options) => revalidate(deps, actor, itemId, at, options),
     simulate: (workload, policy) => simulate(deps, workload, policy),
     distill: async () => {

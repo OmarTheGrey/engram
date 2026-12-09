@@ -19,6 +19,7 @@ import type {
   ReadResponse,
   WhoCanReadAnswer,
 } from "@engram/sdk";
+import { parseTwinRoute } from "./twin.ts";
 
 export const LEVELS = ["person", "role", "team", "org"] as const;
 export type Level = Actor["level"];
@@ -738,13 +739,19 @@ export const score = (n: number) => n.toFixed(3);
 // The inspector's pages (card E8.11): the workspace, and an item's page at
 // `#/item/<id>`, so the browser's back button and a pasted link work.
 
-export type Route = { page: "workspace" } | { page: "item"; itemId: string };
+export type Route =
+  | { page: "workspace" }
+  | { page: "item"; itemId: string }
+  // Card TW10: the twin profile screen, the viewer's own (person null) or a person's.
+  | { page: "twin"; person: string | null };
 
 /** The location hash of an item's page. */
 export const itemHref = (itemId: string) => `#/item/${encodeURIComponent(itemId)}`;
 
-/** The page a location hash names: an item's page, else the workspace. */
+/** The page a location hash names: an item's page, a twin profile (card TW10), else the workspace. */
 export function parseRoute(hash: string): Route {
+  const twin = parseTwinRoute(hash);
+  if (twin !== undefined) return { page: "twin", person: twin.person };
   const match = /^#\/item\/([^/]+)$/.exec(hash);
   if (match === null) return { page: "workspace" };
   try {

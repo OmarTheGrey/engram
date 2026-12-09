@@ -1874,6 +1874,76 @@ command: > quit
 
 The output after "write it?" is `engram write`'s own text, unchanged, because line mode runs the command through `run(argv, io)` with the same `Io`. A screen reader therefore reads exactly what the CLI prints. The menu is the registry's, so commands of cards in flight join it when they merge.
 
+### 8.32 Twin profile (card TW10)
+
+`engram twin profile`, reached by `T` on the Read and Who can read screens and from the palette, is the terminal's half of card TW10's profile screen; the inspector's half is `#/twin` (`packages/ui/src/TwinProfile.tsx`). Both draw `@engram/view`'s `twinScreen`. Enter reads the profile as the actor. The answer is the person's twin by facet, each line on two rows: its standing (confirmed, adopted, guessed, external, or a note) and its words, then where the words came from (`your own words`, `the twin's guess: an agent wrote it, not you`) and who can read it (`only you`, `you, person:sam (grant until 2026-12-31)`, `only you: held back (engram/withhold/set)`). Above the lines, the counts and who besides the person reads part of the twin (`read by person:sam: 2 lines; 1 held back`).
+
+Who can read each line and what the person holds back are asked of the plane after each read, as `engram who-can-read <id>` and `engram withhold list`, which append nothing; they run as the router's looks (`peek`), so they are neither asked about nor in the session's summary.
+
+On the person's own twin, tab to the lines, select one with up and down, and act on it. Each act is its plain command, asked first in words that name the line, decided by the plane, and the profile is read again after it with the same command (the confirmation says so, so a read with a store folder does not ask again). The last act's decision, rule and reason stay below the lines, and the command row shows the act's command and exit code until the next key.
+
+| key | act | command | route |
+|---|---|---|---|
+| `e` | correct the selected fact | a value field opens below the lines; enter runs `engram write --content <value> --facet <f> --key <k>` | `POST /twin/facts` (card TW7's keyed write) |
+| `x` | retire the selected line | `engram read --item <id>`, then `engram write --file <file>` | `POST /read/{itemId}`, then `POST /items` |
+| `m` | confirm the selected guess as your own | `engram twin confirm <id>` | `POST /twin/confirm` (card TW8) |
+| `w` | withhold the selected line | `engram withhold set --item <id>` | `POST /withhold` (card TW11) |
+| `u` | release its withhold | `engram withhold release <withhold id>` | `POST /withhold/release` (card TW11) |
+
+A retire asks once for both of its commands. The screen reads the item by its id; if that is not the version the screen showed, it refuses ("changed since you read it") and writes nothing, since the write gate refuses only a version below the stored one. Otherwise it writes the next version, retired, to a JSON file in a folder of its own under the OS temp folder (`engram-tui-retire-*`), made only after yes, runs the write that names it, and removes the folder, so the item's content never outlives the write. A profile read as of another time (the validity field) offers no act: an act is made now. Every word the plane gave is drawn through `oneLine`, which removes terminal sequences, since a grantee's name is any string core accepts. A line offers only the acts that apply to it: a guess offers `m`, a note offers no `e`, a withheld line offers `u` instead of `w`, and a line outside the person scope offers no `w`. That is an affordance, not a rule: the plane decides every act and the screen draws its answer. Someone else's twin shows only what was granted to the viewer, and offers no act.
+
+Twin profile (120x36, an earlier frame after a correction and a withhold; `make tui-screens` writes the current one, with a guess left and a grantee, as `docs/design/screens/twin.png`):
+
+```text
+ Your twin  11 lines: 3 confirmed, 0 guessed, 8 notes; 0 waiting for you
+   read by members of team:core: 2 lines; 1 held back
+   read 01960000-0000-7000-8000-000000005013; 505 of 8000 characters, nothing omitted
+
+ expertise
+   ✓ confirmed  domains: release engineering
+       your own words · only you
+ people
+ > ✓ confirmed  works_with: Lee, on the release train  ▲ withheld
+       your own words · only you: held back (engram/withhold/set)
+ preferences
+   ✓ confirmed  meetings: afternoons
+       your own words · only you
+
+ selected 01960000-0000-7000-8000-000000000902: user, since 2026-10-01, fixture.inspector/read/person
+   e correct   x retire   u release   (each asks first; the plane decides)
+ ✓ withhold: allow  01960000-0000-7000-8000-000000000902  engram/withhold/set  exit 0
+$ engram withhold set --item 0196000...ana --member team:core --root mem   exit 0  (the profile was read again after it)
+```
+
+### 8.33 Ask a twin (card TW43)
+
+`engram twin ask <person> <question> [--at]`, reached by the Ask button of the twin profile screens (8.32), the palette and a typed command, is the terminal's half of the colleague's side of a twin; the inspector's half is `#/ask` (`packages/ui/src/TwinAsk.tsx`). Both draw `@engram/view`'s `twinAskView` over the route's answer, with card TW15's label, stamp and trust words built by `@engram/tag`'s own functions from that answer (`packages/cli/src/twin-label.ts`), since the route does not carry them before card TW17. Enter or ctrl+s runs the plain command.
+
+The answer is drawn in one order whatever it holds: the label, bold, first; the head (`person:sam's twin, asked as person:dana: 2 items of evidence`); prose under its own label only when a responder's answer for this read reaches the screen (card TW17's seam, `twinProseOf`); the disclosure line; each cited item on five rows (its words, its trust in TW15's words, its kind, class, scope, version and validity, the membership or grant that admitted it with its rule, its id); or the one refusal and a line naming Ask the person; and the stamp. The refusal is the same frame whether nothing was shared, nothing matches or there is no such person, but for the name (`packages/cli/test/tui/screens.test.ts` holds `twin-ask-refused` and `twin-ask-unknown` to that). Ask the person opens `engram twin ask-person` with the person and the question filled in, asked about before it runs (card TW16); Your questions opens `engram twin asks`. Every string from the log is drawn through `oneLine`, which removes terminal sequences and, since card TW43, the bidirectional controls (`clean` in `layout.ts`).
+
+Ask a twin (120x36; `make tui-screens` writes it as `docs/design/screens/twin-ask.png`, kept byte for byte as `twin-ask.ansi`):
+
+```text
+ An AI twin of sam gathered this from what sam shared with you. sam has not reviewed it.
+ person:sam's twin, asked as person:dana: 2 items of evidence
+   Evidence from person:sam's twin, read as person:dana: only items person:sam shared with person:dana, ...
+
+   1. Sam owns the deploy checklist.
+      stated, sam's own words
+      user, semantic, in team:core, v1, valid from 2026-10-21T00:00:00.000Z, no end
+      by membership of team:core, rule fixture.inspector/read/person
+      01940000-0000-7000-8000-000000000006
+
+   2. Sam keeps the deploy rota in the team wiki.
+      stated, sam's own words
+      user, semantic, in person:sam, v1, valid from 2026-10-01T00:00:00Z, no end
+      by person:sam's grant to person:dana until 2026-12-31T00:00:00Z, rule fixture.inspector/read/grants
+      01960000-0000-7000-8000-000000009301
+
+ stamp engram.twin.stamp/1: evidence, read 01960000-0000-7000-8000-000000005002, cites 2 items, no model, not reviewed
+ by person:sam
+```
+
 ## 9. Interaction
 
 ### 9.1 Keys
