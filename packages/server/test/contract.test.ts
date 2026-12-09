@@ -702,7 +702,14 @@ describe("the routes, through the generated client, on the fake store", () => {
     const uncited = C.TwinAnswerResponse.parse(
       (
         await client.POST("/api/v1/twin/answer", {
-          body: { actor: agent, read_id: readId, reply: { answer: "No idea." }, model: "m/x" },
+          // One answer per ask (card TW17's review): this one supersedes the first.
+          body: {
+            actor: agent,
+            read_id: readId,
+            reply: { answer: "No idea." },
+            model: "m/x",
+            supersedes: answered.item_id as string,
+          },
         })
       ).data,
     );
