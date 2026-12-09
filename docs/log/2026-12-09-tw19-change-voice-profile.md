@@ -22,6 +22,6 @@ supersedes: none
 
 **Why.** ADR 0063 decisions 2, 3, 9 and 13; the lead's words of 2026-12-09.
 
-**Result.** Pilot-run code edited: core `index.ts`, `plane.ts`, `db/migrate.ts`, `side-tables.ts`, `dogfood.ts`, `twin/slots.ts`; `pi-extension/src/extension.ts` (the default tool list unchanged); server `routes.ts`, `contract.ts`. Registered bytes: on the branch rebased onto a3f3780d (and its leakage row onto 61f7d30b) each of the 14 `RUNNER_FIXTURES` replays (the Makefile's list on e329d096) made 0 new calls; `make bench BENCH=gatemem` predictions 9f24b09c, equal to card TW16's branch; only `h1-leakage` and both residue rows moved.
+**Result.** Pilot-run code edited: core `index.ts`, `plane.ts`, `db/migrate.ts`, `side-tables.ts`, `dogfood.ts`, `twin/slots.ts`; `pi-extension/src/extension.ts` (the default tool list unchanged); server `routes.ts`, `contract.ts`. Registered bytes: on the branch over e329d096, after the review fix pass, each of the 14 `RUNNER_FIXTURES` replays (the Makefile's list) made 0 new calls; `make bench BENCH=gatemem` predictions 9f24b09c, equal to card TW16's branch; only `h1-leakage` and both residue rows moved.
 
 **Consequence.** Card TW62 lets a delegated agent confirm a learned voice; card TW57 compares its adapter drafts beside these.
