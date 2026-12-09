@@ -44,6 +44,9 @@
 //   read                                   yes          every key (/read)
 //   ask a twin (card TW13), a read          no           every key (/twin/ask, the route table)
 //   the owner's record (card TW14), a view  no           every key (/twin/disclosures, the route table)
+//   an ask's evidence (card TW17), a view   no           every key (/twin/answer/evidence, the route table)
+//   a twin's answer (card TW17), recorded   no           every key (/twin/answer, the route table)
+//   as model content in Dana's scope
 //   offboarding (the person's own)         yes          no (the erase route reaches the same core function)
 //   declare an opt-out (card TW40)         yes          every key (/consent/declare)
 //   withdraw one, mark one seen            yes          every key (/consent/withdraw, /consent/seen)
@@ -194,6 +197,7 @@ import { dogfoodReport } from "../../src/dogfood.ts";
 import { allEvents } from "../../src/events.ts";
 import { ASK_ANSWERED_ID, replyIn } from "../../src/plane/ask-mark.ts";
 import { confirmationIn } from "../../src/plane/confirm-link.ts";
+import { twinEvidence } from "../../src/plane/twin.ts";
 import {
   createPlane,
   InvalidCallError,
@@ -2927,6 +2931,8 @@ interface Seeded {
   /** Card TW11: a withhold Dana set, and a pause her agent set for her. */
   withhold: string;
   agentPause: string;
+  /** Card TW17: Sam's ask of Dana's twin, which her responder answers. */
+  askId: string;
 }
 const CONTENT_CALLS: Record<string, (s: Seeded) => { path: string; body: object }[]> = {
   write: () => [
@@ -2985,6 +2991,28 @@ const CONTENT_CALLS: Record<string, (s: Seeded) => { path: string; body: object 
     { path: "/twin/ask-person", body: { person: SAM.id, question: "when does the freeze start?" } },
   ],
   twinAsks: () => [{ path: "/twin/asks", body: {} }],
+  // Card TW17: the evidence of Sam's ask of Dana's twin, which appends
+  // nothing, and an answer to it, recorded as model content whatever the key
+  // (cited prose and the refusal alike); Dana's own read is no ask.
+  twinAnswerEvidence: (s) => [
+    { path: "/twin/answer/evidence", body: {} },
+    { path: "/twin/answer/evidence", body: { read_id: s.askId, question: "seeded words" } },
+    { path: "/twin/answer/evidence", body: { read_id: s.readId } },
+  ],
+  twinAnswer: (s) => [
+    {
+      path: "/twin/answer",
+      body: {
+        read_id: s.askId,
+        reply: { answer: `Dana's twin: seeded words [${s.shared}].` },
+        model: "probe/model",
+      },
+    },
+    {
+      path: "/twin/answer",
+      body: { read_id: s.readId, reply: { answer: "No ask." }, model: "probe/model" },
+    },
+  ],
   twinInterview: () => [{ path: "/twin/interview", body: {} }],
   twinInterviewAnswer: () => [
     { path: "/twin/interview/answer", body: { question: "role", answer: "a call's own answer" } },
@@ -3089,6 +3117,7 @@ async function seededWorkspace() {
   );
   const withheld = await plane.withhold(DANA, { item_id: itemId(5) }, T0);
   const paused = await plane.pause(authorityOf("full"), T0, { delegated: true, forSeconds: 3_600 });
+  const asked = await twinEvidence(plane, SAM, PERSON, "seeded words", T0);
   const seeded: Seeded = {
     person: itemId(1),
     personNext: itemId(2),
@@ -3100,6 +3129,7 @@ async function seededWorkspace() {
     agentOptOut: byAgent.opt_out?.id as string,
     withhold: withheld.withhold?.id as string,
     agentPause: paused.withhold?.id as string,
+    askId: asked.evidence.read_id,
   };
   const app = createApp(workspaceOf(deps), {
     port: PORT,
@@ -3244,6 +3274,7 @@ describe("every content route, called with a delegate key (card TW38, ROUTE_ACTS
         agentOptOut: "",
         withhold: "",
         agentPause: "",
+        askId: "",
       });
       for (const index of (made ?? []).keys()) {
         const byDelegate = await recorded(delegate, route, index);

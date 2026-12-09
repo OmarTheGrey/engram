@@ -11,6 +11,7 @@ import { InterviewScreen } from "./interview.ts";
 import { ItemScreen } from "./item.ts";
 import { ExplainScreen, ReadScreen } from "./read.ts";
 import { ReviewScreen } from "./review.ts";
+import { TwinAnswerScreen } from "./twin-answer.ts";
 import { TwinAskScreen } from "./twin-ask.ts";
 import { SupersedeScreen, WhoScreen } from "./who.ts";
 import { WhyNotScreen } from "./why-not.ts";
@@ -42,6 +43,8 @@ const SCREENS: Readonly<Record<string, Make>> = {
   "withhold list": (s, c, v, p) => new WithholdScreen(s, c, v, p),
   // Card TW43: ask a twin, the colleague's side; ask-person and asks keep their generated forms.
   "twin ask": (s, c, v, p) => new TwinAskScreen(s, c, v, p),
+  // Card TW17's review: answer an ask as your twin, with a picker of the asks waiting.
+  "twin answer": (s, c, v, p) => new TwinAnswerScreen(s, c, v, p),
 };
 
 /** The commands with a screen of their own here. */

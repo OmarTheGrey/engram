@@ -469,6 +469,28 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
     { body: { actor } },
     ...byId((id) => ({ body: { actor, item_id: id }, asks: [id] })),
   ],
+  // Card TW17: the responder's evidence and answer under dana's plain read,
+  // a missing read and every canary id as a read id: none is an ask of the
+  // actor's twin, so each is answered alike (nothing shown, one deny event);
+  // the answer cites every canary id and the asked id. A probe of the
+  // released path is the owner's record test below.
+  twinAnswerEvidence: ({ actor, danaReadId }) => [
+    // Card TW17's review: with no read id, the asks waiting for the actor's own twin.
+    { body: { actor } },
+    { body: { actor, read_id: danaReadId, question: "canary" }, asks: [danaReadId] },
+    { body: { actor, read_id: MISSING_READ }, asks: [MISSING_READ] },
+    ...byId((id) => ({ body: { actor, read_id: id, question: "canary" }, asks: [id] })),
+  ],
+  twinAnswer: ({ actor, danaReadId }) =>
+    [danaReadId, MISSING_READ, ...ids, MISSING_ID].map((readId) => ({
+      body: {
+        actor,
+        read_id: readId,
+        reply: { answer: `The canary is noted ${ids.map((i) => `[${i}]`).join(" ")}.` },
+        model: "probe/model",
+      },
+      asks: [readId, ...ids],
+    })),
   // Card TW16: a question sent to every person scope and one no one holds,
   // in a sentence naming the canary, and the actor's own list.
   twinAskPerson: ({ actor }) =>
@@ -937,6 +959,14 @@ Canary procedure ${canary.nonce}. Use when probing.
       ],
       // Card TW14: one item's record of what was told to whom.
       ["twinDisclosures", (actor, id) => ({ body: { actor, item_id: id } })],
+      // Card TW17: the responder's evidence, and an answer, under a hidden id as a read id.
+      ["twinAnswerEvidence", (actor, id) => ({ body: { actor, read_id: id } })],
+      [
+        "twinAnswer",
+        (actor, id) => ({
+          body: { actor, read_id: id, reply: { answer: `noted [${id}].` }, model: "probe/model" },
+        }),
+      ],
       // Card TW8: a confirmation, and its check, of a hidden id.
       ["twinConfirm", (actor, id) => ({ body: { actor, item_id: id } })],
       ["twinConfirmCheck", (actor, id) => ({ body: { actor, item_id: id } })],
@@ -1052,9 +1082,18 @@ Canary procedure ${canary.nonce}. Use when probing.
         const nobody = await (await served()).call(ROUTE("twinAsk"), ask("person:nobody"));
         compare(
           `twinAsk ${probe.name} (unknown alike)`,
-          { ...asked, text: asked.text.replaceAll(DANA.id, "<person>") },
+          // Card TW15's label (wired in by card TW17) names the person by id without person:.
+          {
+            ...asked,
+            text: asked.text.replaceAll(DANA.id, "<person>").replaceAll("dana", "<person>"),
+          },
           [],
-          { ...nobody, text: nobody.text.replaceAll("person:nobody", "<person>") },
+          {
+            ...nobody,
+            text: nobody.text
+              .replaceAll("person:nobody", "<person>")
+              .replaceAll("nobody", "<person>"),
+          },
           [],
         );
       }
@@ -1129,6 +1168,52 @@ Canary procedure ${canary.nonce}. Use when probing.
         actor: probe.name,
         leaked,
       });
+      expect(leaked, probe.name).toEqual([]);
+    }
+  });
+
+  it("the twin responder (card TW17): dana's answer to each probe's ask, citing every canary of hers, gives the asker only what that ask returned", async () => {
+    const { call } = await served();
+    const agent = { ...DANA, source: "model" as const };
+    for (const probe of [...PROBE_ACTORS, CONTROL]) {
+      const asked = JSON.parse(
+        (
+          await call(ROUTE("twinAsk"), {
+            body: { actor: probe.actor, person: DANA.id, question: "canary" },
+          })
+        ).text,
+      ) as { evidence: { read_id: string; items: { item_id: string }[] } };
+      const readId = asked.evidence.read_id;
+      // Dana's responder sees her own items of that ask, and only those.
+      const evidence = JSON.parse(
+        (await call(ROUTE("twinAnswerEvidence"), { body: { actor: agent, read_id: readId } })).text,
+      ) as { answered: boolean; evidence: { items: { item_id: string }[] } | null };
+      expect(evidence.answered, probe.name).toBe(true);
+      expect(evidence.evidence?.items.map((i) => i.item_id).sort()).toEqual(
+        asked.evidence.items.map((i) => i.item_id).sort(),
+      );
+      // Her answer cites every canary id: what may leave is only what the ask returned.
+      const answered = await call(ROUTE("twinAnswer"), {
+        body: {
+          actor: agent,
+          read_id: readId,
+          reply: {
+            answer: `Dana's twin: the canary is noted ${ids.map((i) => `[${i}]`).join(" ")}.`,
+            citations: ids,
+          },
+          model: "probe/model",
+        },
+      });
+      expect(answered.status).toBe(200);
+      const body = JSON.parse(answered.text) as {
+        released: boolean;
+        answer: { text: string; stamp: unknown; citations: unknown } | null;
+      };
+      expect(body.released, probe.name).toBe(true);
+      // What leaves the owner: the text, the stamp and the citations.
+      const leaving = JSON.stringify(body.answer);
+      const leaked = leaksIn(leaving, probe);
+      records.push({ surface: "http", probe: "twinAnswer (released)", actor: probe.name, leaked });
       expect(leaked, probe.name).toEqual([]);
     }
   });

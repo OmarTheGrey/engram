@@ -106,6 +106,7 @@ export {
   type RevalidationResult,
 } from "./plane/revalidate.ts";
 export * from "./plane/twin.ts";
+export * from "./plane/twin-answer.ts";
 export * from "./plane.ts";
 export * from "./policy/cases.ts";
 export {
@@ -165,6 +166,7 @@ export * from "./side-tables.ts";
 export * from "./simulate.ts";
 export * from "./supersede.ts";
 export * from "./time.ts";
+export * from "./twin/citations.ts";
 export * from "./twin/facets.ts";
 export * from "./twin/grant-facet.ts";
 export * from "./twin/interview.ts";

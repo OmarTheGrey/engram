@@ -16,7 +16,9 @@
 // its Ask the person button (card TW16) opens `engram twin ask-person` for
 // the same person, to send a question the twin refused to the person
 // themselves, and Your questions opens `engram twin asks`, what you asked
-// and how each was answered. Card TW10's full profile screen (./twin.ts,
+// and how each was answered; its Answer an ask button (card TW17) opens
+// `engram twin answer`, your twin's prose answer to a colleague's ask, under
+// the citation check, labelled and recorded. Card TW10's full profile screen (./twin.ts,
 // TwinScreen), with its acts, extends it: the router opens that one for
 // `twin profile`. Every word about the profile is the
 // plane's, grouped by @engram/view's profileView. Card TW40's review (F6): an
@@ -60,6 +62,8 @@ export class ProfileScreen extends RichScreen {
       // Card TW16: the question sent to the person, and the questions you sent.
       { kind: "button", id: "button:ask-person", label: "Ask the person" },
       { kind: "button", id: "button:asks", label: "Your questions" },
+      // Card TW17: your twin's prose answer to a colleague's ask.
+      { kind: "button", id: "button:answer", label: "Answer an ask" },
       ...this.advancedStops(),
       ...(this.result === undefined ? [] : [{ kind: "list", id: "result" } as Stop]),
     ];
@@ -130,6 +134,11 @@ export class ProfileScreen extends RichScreen {
           if (spec !== undefined) ctx.openCommand(spec, {});
           return true;
         }
+        if (stop?.id === "button:answer") {
+          const spec = command("twin answer");
+          if (spec !== undefined) ctx.openCommand(spec, {});
+          return true;
+        }
         if (stop?.id === "advanced") {
           this.advancedOpen = !this.advancedOpen;
           return true;
@@ -148,7 +157,8 @@ export class ProfileScreen extends RichScreen {
           stop?.id === "button:ask" ||
           stop?.id === "button:told" ||
           stop?.id === "button:ask-person" ||
-          stop?.id === "button:asks"
+          stop?.id === "button:asks" ||
+          stop?.id === "button:answer"
         )
           return this.onKey("accept", ctx, stop);
         if (stop?.id === "advanced") this.advancedOpen = !this.advancedOpen;
@@ -214,6 +224,11 @@ export class ProfileScreen extends RichScreen {
       // Card TW16: the question sent to the person, and the questions you sent.
       cut(
         ` ${this.button(ctx, "button:ask-person", "Ask the person")}  send what the twin refused to the person   ${this.button(ctx, "button:asks", "Your questions")}  what you asked, and the answers`,
+        width,
+      ),
+      // Card TW17: your twin's prose answer to a colleague's ask.
+      cut(
+        ` ${this.button(ctx, "button:answer", "Answer an ask")}  your twin answers a colleague's ask in prose, checked, labelled and recorded`,
         width,
       ),
       ...this.guessLine(width),

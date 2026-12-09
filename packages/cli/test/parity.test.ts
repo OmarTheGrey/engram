@@ -703,6 +703,25 @@ const PROBES: Record<string, (a: Actor) => string[][]> = {
     ["twin", "disclosures"],
     ...ids.map((id) => ["twin", "disclosures", "--item", id]),
   ],
+  // Card TW17: the responder's evidence and an answer under every canary id
+  // and the never-held id as a read id: none is an ask of the actor's twin,
+  // so each is refused alike, the answer citing every id.
+  "twin answer": () => [
+    // Card TW17's review: with no read id, the asks waiting for the actor's own twin.
+    ["twin", "answer"],
+    ...ids.flatMap((id) => [
+      ["twin", "answer", id, "the", "canary"],
+      [
+        "twin",
+        "answer",
+        id,
+        "--reply",
+        `noted ${ids.map((i) => `[${i}]`).join(" ")}.`,
+        "--model",
+        "probe/model",
+      ],
+    ]),
+  ],
   // Card TW16: a question sent to every person scope and one no one holds,
   // and the actor's own questions.
   "twin ask-person": () =>

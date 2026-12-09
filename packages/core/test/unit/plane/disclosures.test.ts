@@ -469,7 +469,7 @@ describe("the owner's record (card TW14)", () => {
     expect(readShownToOwner(DANA.id, write, [], () => DANA.id)).toBeNull();
   });
 
-  test("card TW17's answers join the record at twinAnswerEntries, which gives none until TW17 records one", async () => {
+  test("card TW17's answers join the record at twinAnswerEntries, which gives none while no answer is recorded (plane/twin-answer.test.ts records them)", async () => {
     const { db, plane } = await workspace();
     await twinEvidence(plane, SAM, DANA.id, "deploy", READ);
     expect(twinAnswerEntries(allEvents(db), DANA.id)).toEqual([]);

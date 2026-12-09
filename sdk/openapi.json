@@ -5425,6 +5425,224 @@
         }
       }
     },
+    "/api/v1/twin/answer/evidence": {
+      "post": {
+        "operationId": "twinAnswerEvidence",
+        "summary": "The evidence of a colleague's ask of the actor's own twin, for the actor's responder to compose prose from (card TW17; ADR 0063, decision 7), or with no read_id the asks of the actor's twin no answer was given to yet: the items that ask returned, as the asker was shown them, each kept only while it still stands for the asker (unchanged, active, not withheld, its grant still held), and, with the question, card TW15's prompt. Answered only from the actor's own person context for an ask of its twin by another actor; any other read id is answered alike with nothing shown. Read from the log: no read is made under anyone's id and no event is appended. The question is never recorded.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwinAnswerEvidenceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwinAnswerEvidenceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/twin/answer": {
+      "post": {
+        "operationId": "twinAnswer",
+        "summary": "A twin's answer to a colleague's ask, in prose a model composed from the ask's evidence (card TW17; ADR 0063, decisions 7 to 9): core's citation check (every cited id in the evidence, a loose citation recovered only on a single match, an uncited sentence marked as inference, an answer citing nothing the one refusal), card TW15's AI label and stamp, then one write through the gate recording the answer given as model content of the actor's own scope (the asker, the read id, the cited ids, the text; never the question), which carries no grant. Only an answer recorded active is given (`released`). An ask the actor may not answer is one deny event (engram/twin/answer/unknown), the same for every case. With `check`, nothing is written.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwinAnswerRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwinAnswerResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "the workspace has no store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/twin/disclosures": {
       "post": {
         "operationId": "twinDisclosures",
@@ -13238,6 +13456,10 @@
           "evidence": {
             "$ref": "#/components/schemas/TwinEvidence"
           },
+          "answer": {
+            "description": "The evidence answer as its reader is shown it (card TW15; ADR 0063, decision 9; wired into the route by card TW17): the AI label first (`label`), the disclosure line and the evidence block (`text`, plain text: a surface rendering HTML escapes it), each item cited with its trust label, and the stamp (`stamp`: the read id, the cited ids, no model). The refusal, labelled and stamped, when nothing is returned.",
+            "$ref": "#/components/schemas/TwinAnswer"
+          },
           "event": {
             "description": "The read event, as its reader is shown it (card RD2): it names exactly the evidence and counts nothing else.",
             "$ref": "#/components/schemas/MemoryEvent"
@@ -13259,12 +13481,790 @@
         },
         "required": [
           "evidence",
+          "answer",
           "event",
           "sync",
           "policy"
         ],
         "additionalProperties": false,
         "description": "The twin's evidence or its one refusal, the read that made it, and, with a store, what the workspace did before the read as its owner (as for /read)."
+      },
+      "TwinStamp": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string",
+            "const": "engram.twin.stamp/1"
+          },
+          "path": {
+            "type": "string",
+            "enum": [
+              "evidence",
+              "answer",
+              "refusal",
+              "draft"
+            ]
+          },
+          "ai_system": {
+            "type": "boolean",
+            "const": true
+          },
+          "generated": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "on_behalf_of": {
+            "type": "string"
+          },
+          "audience": {
+            "type": "string"
+          },
+          "read_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cited_item_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "owner_reviewed": {
+            "type": "boolean"
+          },
+          "review_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "labelled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "format",
+          "path",
+          "ai_system",
+          "generated",
+          "model",
+          "on_behalf_of",
+          "audience",
+          "read_id",
+          "cited_item_ids",
+          "owner_reviewed",
+          "review_ref",
+          "labelled"
+        ],
+        "additionalProperties": false,
+        "description": "The machine-readable record every twin answer carries (card TW15; ADR 0063, decision 9): that an AI system produced it, whether and by which model its words were generated, for whom and to whom, the read it rests on, the items it cites, and whether the person reviewed it."
+      },
+      "TwinAnswer": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "enum": [
+              "evidence",
+              "answer",
+              "refusal",
+              "draft"
+            ]
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "body": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "citations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "item_id": {
+                  "type": "string"
+                },
+                "trust": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "stated",
+                        "observed",
+                        "guessed",
+                        "unconfirmed",
+                        "external"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "item_id",
+                "trust"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "item_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "note": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "item_ids",
+                "note"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "stamp": {
+            "$ref": "#/components/schemas/TwinStamp"
+          }
+        },
+        "required": [
+          "path",
+          "label",
+          "body",
+          "text",
+          "citations",
+          "gaps",
+          "conflicts",
+          "stamp"
+        ],
+        "additionalProperties": false,
+        "description": "A twin's answer as its reader is shown it (card TW15): the AI label first, the body, the cited items with their trust labels, the gaps and conflicts, and the stamp."
+      },
+      "TwinReply": {
+        "type": "object",
+        "properties": {
+          "answer": {
+            "type": "string",
+            "maxLength": 8000
+          },
+          "citations": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          "gaps": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 1000
+            }
+          },
+          "conflicts": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "item_ids": {
+                  "maxItems": 20,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                },
+                "note": {
+                  "type": "string",
+                  "maxLength": 1000
+                }
+              },
+              "required": [
+                "item_ids",
+                "note"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "answer"
+        ],
+        "additionalProperties": false,
+        "description": "A twin's prose as a model composed it under card TW15's answer contract: the answer with its citations inline, and optionally the citations list (which decides nothing), the gaps and the conflicts."
+      },
+      "CitationCheck": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "answer",
+              "refusal"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "cited_item_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "recovered": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "written": {
+                  "type": "string"
+                },
+                "item_id": {
+                  "type": "string"
+                },
+                "how": {
+                  "type": "string",
+                  "enum": [
+                    "case",
+                    "partial",
+                    "title"
+                  ]
+                }
+              },
+              "required": [
+                "written",
+                "item_id",
+                "how"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "uncited": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "written": {
+                  "type": "string"
+                },
+                "why": {
+                  "type": "string",
+                  "enum": [
+                    "unknown",
+                    "ambiguous"
+                  ]
+                }
+              },
+              "required": [
+                "written",
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "inference": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string"
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "item_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "note": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "item_ids",
+                "note"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "dropped": {
+            "type": "object",
+            "properties": {
+              "gaps": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "conflicts": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "gaps",
+              "conflicts"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "outcome",
+          "text",
+          "cited_item_ids",
+          "recovered",
+          "uncited",
+          "inference",
+          "warnings",
+          "reason",
+          "gaps",
+          "conflicts",
+          "dropped"
+        ],
+        "additionalProperties": false,
+        "description": "Core's citation check of the submitted prose (card TW17): whether it is an answer or the refusal, the text with each recovered citation written exactly and each uncited one removed, and why."
+      },
+      "TwinAskEvidence": {
+        "type": "object",
+        "properties": {
+          "answered": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TwinEvidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dropped": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "answered",
+          "reason",
+          "evidence",
+          "dropped"
+        ],
+        "additionalProperties": false,
+        "description": "The evidence of one ask of the caller's twin (card TW17), for the person's responder to compose from: the items the asker's read returned, as the asker was shown them, each kept only while it still stands for the asker. Read from the log; appends no event."
+      },
+      "UnansweredAsk": {
+        "type": "object",
+        "properties": {
+          "read_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+          },
+          "asker": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          },
+          "item_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "evidence",
+              "refused"
+            ]
+          }
+        },
+        "required": [
+          "read_id",
+          "asker",
+          "at",
+          "item_count",
+          "outcome"
+        ],
+        "additionalProperties": false,
+        "description": "One ask of the person's twin by another actor that no answer was given to yet (card TW17's review): its read id, asker, time and how many items it returned. Never its question."
+      },
+      "TwinAnswered": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "answered",
+              "refused",
+              "held",
+              "denied",
+              "checked"
+            ]
+          },
+          "released": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TwinAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CitationCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "item_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "event_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "allow",
+                  "deny",
+                  "ask"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "policy_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "outcome",
+          "released",
+          "message",
+          "answer",
+          "check",
+          "item_id",
+          "event_id",
+          "decision",
+          "policy_id"
+        ],
+        "additionalProperties": false,
+        "description": "A twin answer decided and recorded (card TW17): the outcome, whether it may be given, the labelled and stamped answer, core's citation check, and the record's item and event."
+      },
+      "TwinAnswerEvidenceRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "read_id": {
+            "description": "The read id of a colleague's ask of the actor's twin (card TW13's read_id). Anything else (another's ask, the actor's own, a plain read, an id the log never held) is answered alike, with nothing shown. Absent: the asks of the actor's twin no answer was given to yet, in `asks`.",
+            "type": "string"
+          },
+          "question": {
+            "description": "The colleague's question, as the colleague sent it to the twin: with it, the answer also carries card TW15's prompt (the contract, the evidence block and the question). Never recorded.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "additionalProperties": false
+      },
+      "TwinAnswerEvidenceResponse": {
+        "type": "object",
+        "properties": {
+          "answered": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TwinEvidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dropped": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "prompt": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "system": {
+                    "type": "string"
+                  },
+                  "user": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "system",
+                  "user"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Card TW15's answer prompt for a model composing the prose: `system`, the answer contract; `user`, the evidence block and the question. Null without a question, or when nothing is shown."
+          },
+          "asks": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/UnansweredAsk"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With no read_id: each ask of the actor's twin by another actor with no answer yet, the newest first (card TW17's review); null when a read_id was given."
+          },
+          "policy": {
+            "type": "string",
+            "description": "The policy the workspace decides with: <id> v<version>."
+          }
+        },
+        "required": [
+          "answered",
+          "reason",
+          "evidence",
+          "dropped",
+          "prompt",
+          "asks",
+          "policy"
+        ],
+        "additionalProperties": false,
+        "description": "The evidence of one ask of the actor's twin (card TW17), for its responder: the items the asker's read returned, as the asker was shown them, each kept only while it still stands for the asker, and the prompt to compose from. Appends no event."
+      },
+      "TwinAnswerRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "read_id": {
+            "type": "string",
+            "description": "The read id of the ask answered."
+          },
+          "reply": {
+            "$ref": "#/components/schemas/TwinReply"
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The model that wrote the prose, provider/model-id, as the submitting surface knows it: named in the stamp of a cited answer."
+          },
+          "check": {
+            "description": "Decide and render only: nothing is recorded, no event is appended, nothing is given.",
+            "type": "boolean"
+          },
+          "question": {
+            "description": "The colleague's question as they sent it: a gap phrased in its words is kept. Never recorded.",
+            "type": "string",
+            "maxLength": 2000
+          },
+          "supersedes": {
+            "description": "The record id of the latest answer to this ask, which this one supersedes: one answer per ask otherwise, a second refused (engram/twin/answer/answered).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "read_id",
+          "reply",
+          "model"
+        ],
+        "additionalProperties": false
+      },
+      "TwinAnswerResponse": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "answered",
+              "refused",
+              "held",
+              "denied",
+              "checked"
+            ]
+          },
+          "released": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TwinAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CitationCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "item_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "event_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "allow",
+                  "deny",
+                  "ask"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "policy_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "policy": {
+            "type": "string",
+            "description": "The policy the record was decided under: <id> v<version>."
+          }
+        },
+        "required": [
+          "outcome",
+          "released",
+          "message",
+          "answer",
+          "check",
+          "item_id",
+          "event_id",
+          "decision",
+          "policy_id",
+          "policy"
+        ],
+        "additionalProperties": false,
+        "description": "A twin's answer to one ask (card TW17): core's citation check on the prose, the answer labelled and stamped (card TW15), and its record as model content in the actor's own scope. Only an answer recorded active is given (`released`)."
       },
       "DisclosureVerification": {
         "type": "object",
@@ -13480,6 +14480,58 @@
             "items": {
               "$ref": "#/components/schemas/DisclosedItem"
             }
+          },
+          "answer": {
+            "type": "object",
+            "properties": {
+              "item_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+              },
+              "path": {
+                "type": "string",
+                "enum": [
+                  "answer",
+                  "refusal"
+                ]
+              },
+              "text": {
+                "type": "string"
+              },
+              "cited_item_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "model": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "replaces": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "item_id",
+              "path",
+              "text",
+              "cited_item_ids",
+              "model"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [

@@ -348,6 +348,9 @@ importers:
       '@engram/core':
         specifier: workspace:*
         version: link:../core
+      '@engram/tag':
+        specifier: workspace:*
+        version: link:../tag
       '@hono/node-server':
         specifier: 2.1.5
         version: 2.1.5(hono@4.13.13)

@@ -35,6 +35,18 @@ describe("packageConfig", () => {
     });
   });
 
+  it("turns the twin responder on with ENGRAM_TWIN_ANSWER, and leaves it absent otherwise (card TW17)", () => {
+    for (const on of ["on", "1", "true", "YES"])
+      expect(packageConfig({ ENGRAM_TWIN_ANSWER: on }, cwd, "shady").twinAnswer).toBe(true);
+    for (const off of ["off", "0", "", "false"])
+      expect(packageConfig({ ENGRAM_TWIN_ANSWER: off }, cwd, "shady")).not.toHaveProperty(
+        "twinAnswer",
+      );
+    expect(() => packageConfig({ ENGRAM_TWIN_ANSWER: "maybe" }, cwd, "shady")).toThrow(
+      /ENGRAM_TWIN_ANSWER/,
+    );
+  });
+
   it("keeps an absolute ENGRAM_ROOT as given", () => {
     const root = resolve("elsewhere", "memory");
     expect(packageConfig({ ENGRAM_ROOT: root }, cwd, "shady").root).toBe(root);

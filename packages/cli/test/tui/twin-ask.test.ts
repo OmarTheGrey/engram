@@ -220,7 +220,12 @@ describe("Ask a twin, the colleague's side (card TW43)", () => {
 
   // Card TW43's fix pass, finding 4: when the view refuses an answer (its
   // label is not its own), the screen says why, as the inspector does.
-  it("says why it shows no answer when the label is not this answer's (fix pass, 4)", async () => {
+  // Since card TW17 the route carries its own labelled answer, which the
+  // screen prefers, so a faulty built label is never reached: the route's is
+  // shown. A carried label bound to another answer is refused by
+  // @engram/view's twinAnswerOf (packages/view/test/twin-ask.test.ts, and
+  // the command's packages/cli/test/twin-ask.test.ts).
+  it("shows the route's own label over a faulty built one (fix pass, 4, after card TW17)", async () => {
     const dir = await tempDir();
     (await seed(dir)).close();
     const h = await start(dir);
@@ -236,9 +241,9 @@ describe("Ask a twin, the colleague's side (card TW43)", () => {
     await h.press("\x13");
     await yesIfAsked(h);
     const text = await h.text();
-    expect(text).toContain("not shown: the label is not this answer's");
-    expect(text).toContain("on behalf of person:lee");
-    expect(text).not.toContain("Sam keeps the deploy rota");
+    expect(text).toContain("An AI twin of sam gathered this");
+    expect(text).not.toContain("not shown: the label is not this answer's");
+    expect(text).not.toContain("person:lee");
     await h.quit();
   }, 60_000);
 

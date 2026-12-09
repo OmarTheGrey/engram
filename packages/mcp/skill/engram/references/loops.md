@@ -496,6 +496,45 @@ args: {}
 expect: ok
 ```
 
+## Answer a colleague's ask as the user's twin
+
+When a colleague asked the user's twin and the user wants the twin to answer in prose, you are the responder: you compose, Engram checks and records. `twin_answer_evidence` with no read_id lists the asks waiting for an answer: who asked, when and how much each returned; the question itself was never recorded, so answer one only when its colleague sends you the question. Call `twin_answer_evidence` with the read_id and the question: it returns the answer contract and the evidence that colleague was shown, each item with its id and trust label, and only the items that still stand for them. Compose from that evidence alone, in the third person as the user's twin, citing every claim with its item id in brackets, `[<item_id>]` (a quoted phrase of exactly one item's words, or a fact's key, is recovered to its id; anything else uncited is removed). Never predict what the user would think or decide: a sentence no item supports begins with `[inference]`, and never say the user reviewed it. A gap must be in the words of the question or cite the evidence, and a conflict's note must cite it, or it is dropped. Then call `twin_answer` with the prose, the question and the model you are. An answer that cites nothing becomes the twin's one refusal; either way it is labelled as an AI twin's, stamped and recorded in the user's own scope, never shared. Each ask takes one answer: to replace it, name its record id in `supersedes`. Give the colleague exactly the text it returns, label first. Evidence stays the default answer: prose can say more than its citations by inference.
+
+<!-- engram-call asks: [{"asker": "person:sam", "question": "When does the team ship?"}] -->
+
+```engram-call
+tool: twin_answer_evidence
+args: {}
+expect: ok
+```
+
+```engram-call
+tool: twin_answer_evidence
+args: {"read_id": "$ask1", "question": "When does the team ship?"}
+expect: ok
+```
+
+```engram-call
+tool: twin_answer
+args: {"read_id": "$ask1", "question": "When does the team ship?", "answer": "Dana's twin: according to the team's note, the team ships on Thursdays [\"team ships on Thursdays\"].", "model": "anthropic/claude-sonnet"}
+expect: allow
+save: answer=item_id
+```
+
+A second answer to the same ask is refused; one that names the first in `supersedes` replaces it. Prose that cites nothing in the evidence is given as the twin's one refusal, recorded the same way.
+
+```engram-call
+tool: twin_answer
+args: {"read_id": "$ask1", "answer": "Dana's twin: the team ships on Thursdays [\"team ships on Thursdays\"].", "model": "anthropic/claude-sonnet"}
+expect: deny
+```
+
+```engram-call
+tool: twin_answer
+args: {"read_id": "$ask1", "answer": "Dana's twin thinks the team will probably ship early.", "model": "anthropic/claude-sonnet", "supersedes": "$answer"}
+expect: allow
+```
+
 ## Ask the person
 
 When a colleague's twin refused and the user still wants the answer, offer to send the question to the colleague themselves, and send it only if the user says yes. It waits in the colleague's approval queue, shown to them alone, never read by anyone else and never turned into a memory. The colleague answers with a note or a grant the user can then read, until a date they set, or declines with a reply. The answer is the same whether the colleague exists or was never known, so a sent question tells nothing about them while they are here; once they have left, the list shows it closed. One question per colleague may wait at a time; a second is refused until the first is answered, declined or expired. It needs a policy that routes a person scope's requests to its owner.

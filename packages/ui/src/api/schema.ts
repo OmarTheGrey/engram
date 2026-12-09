@@ -867,6 +867,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/twin/answer/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The evidence of a colleague's ask of the actor's own twin, for the actor's responder to compose prose from (card TW17; ADR 0063, decision 7), or with no read_id the asks of the actor's twin no answer was given to yet: the items that ask returned, as the asker was shown them, each kept only while it still stands for the asker (unchanged, active, not withheld, its grant still held), and, with the question, card TW15's prompt. Answered only from the actor's own person context for an ask of its twin by another actor; any other read id is answered alike with nothing shown. Read from the log: no read is made under anyone's id and no event is appended. The question is never recorded. */
+        post: operations["twinAnswerEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/twin/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A twin's answer to a colleague's ask, in prose a model composed from the ask's evidence (card TW17; ADR 0063, decisions 7 to 9): core's citation check (every cited id in the evidence, a loose citation recovered only on a single match, an uncited sentence marked as inference, an answer citing nothing the one refusal), card TW15's AI label and stamp, then one write through the gate recording the answer given as model content of the actor's own scope (the asker, the read id, the cited ids, the text; never the question), which carries no grant. Only an answer recorded active is given (`released`). An ask the actor may not answer is one deny event (engram/twin/answer/unknown), the same for every case. With `check`, nothing is written. */
+        post: operations["twinAnswer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/twin/disclosures": {
         parameters: {
             query?: never;
@@ -2592,10 +2626,170 @@ export interface components {
         /** @description The twin's evidence or its one refusal, the read that made it, and, with a store, what the workspace did before the read as its owner (as for /read). */
         TwinAskResponse: {
             evidence: components["schemas"]["TwinEvidence"];
+            /** @description The evidence answer as its reader is shown it (card TW15; ADR 0063, decision 9; wired into the route by card TW17): the AI label first (`label`), the disclosure line and the evidence block (`text`, plain text: a surface rendering HTML escapes it), each item cited with its trust label, and the stamp (`stamp`: the read id, the cited ids, no model). The refusal, labelled and stamped, when nothing is returned. */
+            answer: components["schemas"]["TwinAnswer"];
             /** @description The read event, as its reader is shown it (card RD2): it names exactly the evidence and counts nothing else. */
             event: components["schemas"]["MemoryEvent"];
             sync: components["schemas"]["StoreSync"] | null;
             /** @description The policy the read was decided under: <id> v<version>. */
+            policy: string;
+        };
+        /** @description The machine-readable record every twin answer carries (card TW15; ADR 0063, decision 9): that an AI system produced it, whether and by which model its words were generated, for whom and to whom, the read it rests on, the items it cites, and whether the person reviewed it. */
+        TwinStamp: {
+            /** @constant */
+            format: "engram.twin.stamp/1";
+            /** @enum {string} */
+            path: "evidence" | "answer" | "refusal" | "draft";
+            /** @constant */
+            ai_system: true;
+            generated: boolean;
+            model: string | null;
+            on_behalf_of: string;
+            audience: string;
+            read_id: string | null;
+            cited_item_ids: string[];
+            owner_reviewed: boolean;
+            review_ref: string | null;
+            labelled: boolean;
+        };
+        /** @description A twin's answer as its reader is shown it (card TW15): the AI label first, the body, the cited items with their trust labels, the gaps and conflicts, and the stamp. */
+        TwinAnswer: {
+            /** @enum {string} */
+            path: "evidence" | "answer" | "refusal" | "draft";
+            label: string | null;
+            body: string;
+            text: string;
+            citations: {
+                item_id: string;
+                trust: ("stated" | "observed" | "guessed" | "unconfirmed" | "external") | null;
+            }[];
+            gaps: string[];
+            conflicts: {
+                item_ids: string[];
+                note: string;
+            }[];
+            stamp: components["schemas"]["TwinStamp"];
+        };
+        /** @description A twin's prose as a model composed it under card TW15's answer contract: the answer with its citations inline, and optionally the citations list (which decides nothing), the gaps and the conflicts. */
+        TwinReply: {
+            answer: string;
+            citations?: string[];
+            gaps?: string[];
+            conflicts?: {
+                item_ids: string[];
+                note: string;
+            }[];
+        };
+        /** @description Core's citation check of the submitted prose (card TW17): whether it is an answer or the refusal, the text with each recovered citation written exactly and each uncited one removed, and why. */
+        CitationCheck: {
+            /** @enum {string} */
+            outcome: "answer" | "refusal";
+            text: string;
+            cited_item_ids: string[];
+            recovered: {
+                written: string;
+                item_id: string;
+                /** @enum {string} */
+                how: "case" | "partial" | "title";
+            }[];
+            uncited: {
+                written: string;
+                /** @enum {string} */
+                why: "unknown" | "ambiguous";
+            }[];
+            inference: string[];
+            warnings: string[];
+            reason: string;
+            gaps: string[];
+            conflicts: {
+                item_ids: string[];
+                note: string;
+            }[];
+            dropped: {
+                gaps: number;
+                conflicts: number;
+            };
+        };
+        /** @description The evidence of one ask of the caller's twin (card TW17), for the person's responder to compose from: the items the asker's read returned, as the asker was shown them, each kept only while it still stands for the asker. Read from the log; appends no event. */
+        TwinAskEvidence: {
+            answered: boolean;
+            reason: string;
+            evidence: components["schemas"]["TwinEvidence"] | null;
+            dropped: number;
+        };
+        /** @description One ask of the person's twin by another actor that no answer was given to yet (card TW17's review): its read id, asker, time and how many items it returned. Never its question. */
+        UnansweredAsk: {
+            /** Format: uuid */
+            read_id: string;
+            asker: string;
+            at: string;
+            item_count: number;
+            /** @enum {string} */
+            outcome: "evidence" | "refused";
+        };
+        /** @description A twin answer decided and recorded (card TW17): the outcome, whether it may be given, the labelled and stamped answer, core's citation check, and the record's item and event. */
+        TwinAnswered: {
+            /** @enum {string} */
+            outcome: "answered" | "refused" | "held" | "denied" | "checked";
+            released: boolean;
+            message: string;
+            answer: components["schemas"]["TwinAnswer"] | null;
+            check: components["schemas"]["CitationCheck"] | null;
+            item_id: string | null;
+            event_id: string | null;
+            decision: ("allow" | "deny" | "ask") | null;
+            policy_id: string | null;
+        };
+        TwinAnswerEvidenceRequest: {
+            actor: components["schemas"]["Actor"];
+            /** @description The read id of a colleague's ask of the actor's twin (card TW13's read_id). Anything else (another's ask, the actor's own, a plain read, an id the log never held) is answered alike, with nothing shown. Absent: the asks of the actor's twin no answer was given to yet, in `asks`. */
+            read_id?: string;
+            /** @description The colleague's question, as the colleague sent it to the twin: with it, the answer also carries card TW15's prompt (the contract, the evidence block and the question). Never recorded. */
+            question?: string;
+        };
+        /** @description The evidence of one ask of the actor's twin (card TW17), for its responder: the items the asker's read returned, as the asker was shown them, each kept only while it still stands for the asker, and the prompt to compose from. Appends no event. */
+        TwinAnswerEvidenceResponse: {
+            answered: boolean;
+            reason: string;
+            evidence: components["schemas"]["TwinEvidence"] | null;
+            dropped: number;
+            /** @description Card TW15's answer prompt for a model composing the prose: `system`, the answer contract; `user`, the evidence block and the question. Null without a question, or when nothing is shown. */
+            prompt: {
+                system: string;
+                user: string;
+            } | null;
+            /** @description With no read_id: each ask of the actor's twin by another actor with no answer yet, the newest first (card TW17's review); null when a read_id was given. */
+            asks: components["schemas"]["UnansweredAsk"][] | null;
+            /** @description The policy the workspace decides with: <id> v<version>. */
+            policy: string;
+        };
+        TwinAnswerRequest: {
+            actor: components["schemas"]["Actor"];
+            /** @description The read id of the ask answered. */
+            read_id: string;
+            reply: components["schemas"]["TwinReply"];
+            /** @description The model that wrote the prose, provider/model-id, as the submitting surface knows it: named in the stamp of a cited answer. */
+            model: string;
+            /** @description Decide and render only: nothing is recorded, no event is appended, nothing is given. */
+            check?: boolean;
+            /** @description The colleague's question as they sent it: a gap phrased in its words is kept. Never recorded. */
+            question?: string;
+            /** @description The record id of the latest answer to this ask, which this one supersedes: one answer per ask otherwise, a second refused (engram/twin/answer/answered). */
+            supersedes?: string;
+        };
+        /** @description A twin's answer to one ask (card TW17): core's citation check on the prose, the answer labelled and stamped (card TW15), and its record as model content in the actor's own scope. Only an answer recorded active is given (`released`). */
+        TwinAnswerResponse: {
+            /** @enum {string} */
+            outcome: "answered" | "refused" | "held" | "denied" | "checked";
+            released: boolean;
+            message: string;
+            answer: components["schemas"]["TwinAnswer"] | null;
+            check: components["schemas"]["CitationCheck"] | null;
+            item_id: string | null;
+            event_id: string | null;
+            decision: ("allow" | "deny" | "ask") | null;
+            policy_id: string | null;
+            /** @description The policy the record was decided under: <id> v<version>. */
             policy: string;
         };
         /** @description How a reader was verified (card TW4's projection), never by which credential: no requester, issuer, subject or key id. A token's act claim names the acting agent, not a credential. */
@@ -2646,6 +2840,16 @@ export interface components {
             outcome: "returned" | "evidence" | "refused";
             verified: components["schemas"]["DisclosureVerification"];
             items: components["schemas"]["DisclosedItem"][];
+            answer?: {
+                /** Format: uuid */
+                item_id: string;
+                /** @enum {string} */
+                path: "answer" | "refusal";
+                text: string;
+                cited_item_ids: string[];
+                model: string | null;
+                replaces?: string | null;
+            };
         };
         /** @description The owner's record of what was told to whom (card TW14, ADR 0063 decision 10): each read by another actor that returned the owner's items through a grant, and each ask of the owner's twin. Shown to the owner alone. Appends no event. */
         DisclosureRecord: {
@@ -8463,6 +8667,189 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinAnswerEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwinAnswerEvidenceRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwinAnswerEvidenceResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinAnswer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwinAnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwinAnswerResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

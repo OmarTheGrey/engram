@@ -19,6 +19,7 @@ import {
   accessTime,
   admitProcedure,
   answerInterview,
+  answerTwin,
   auditStatement,
   BUNDLE_FORMAT,
   BUNDLE_VERSION,
@@ -56,13 +57,22 @@ import {
   subjectAccessOf,
   subjectRefusal,
   syncBeforeRead,
+  type TwinAnswerRenderer,
+  twinAskEvidence,
   twinEvidence,
+  twinUnansweredAsks,
   verifyChain,
   visibleEvents,
   withholdLookup,
   writeClosures,
   writeFact,
 } from "@engram/core";
+import {
+  twinAnswerPrompt,
+  twinEvidenceAnswer,
+  twinProseAnswer,
+  twinRefusalAnswer,
+} from "@engram/tag";
 import type { z } from "zod";
 import * as C from "./contract.ts";
 import { eraseWorkspace, shownReport } from "./erase.ts";
@@ -70,6 +80,27 @@ import { signatureCheck } from "./signature.ts";
 import { storeOwner, type Workspace } from "./workspace.ts";
 
 export type Method = "get" | "post";
+
+/**
+ * Card TW15's rendering of an answer core's citation check decided (card
+ * TW17): the cited prose labelled and stamped over the check's text, else the
+ * one refusal. The pi extension injects the same two calls
+ * (packages/pi-extension/src/twin-answer.ts), so both paths render alike.
+ */
+export const renderTwinAnswer: TwinAnswerRenderer = (evidence, check, reply, model) =>
+  check.outcome === "answer"
+    ? twinProseAnswer(
+        evidence,
+        {
+          answer: check.text,
+          citations: reply.citations ?? [],
+          // Only the gaps and conflicts the check passed (card TW17's review, finding 1).
+          gaps: check.gaps,
+          conflicts: check.conflicts,
+        },
+        { model },
+      )
+    : twinRefusalAnswer(evidence);
 
 export interface RouteContext<Req> {
   workspace: Workspace;
@@ -1230,7 +1261,78 @@ export const ROUTES: readonly Route[] = [
           ...(body.at === undefined ? {} : { valid_at: body.at }),
         },
       );
-      return { ...asked, sync, policy: policyLabel(workspace) };
+      // Card TW15's label and stamp on the evidence path (card TW17 wires them in).
+      return {
+        ...asked,
+        answer: twinEvidenceAnswer(asked.evidence),
+        sync,
+        policy: policyLabel(workspace),
+      };
+    },
+  }),
+  route<z.infer<typeof C.TwinAnswerEvidenceRequest>>({
+    id: "twinAnswerEvidence",
+    acts: "content",
+    method: "post",
+    path: "/twin/answer/evidence",
+    summary:
+      "The evidence of a colleague's ask of the actor's own twin, for the actor's responder to compose prose from (card TW17; ADR 0063, decision 7), or with no read_id the asks of the actor's twin no answer was given to yet: the items that ask returned, as the asker was shown them, each kept only while it still stands for the asker (unchanged, active, not withheld, its grant still held), and, with the question, card TW15's prompt. Answered only from the actor's own person context for an ask of its twin by another actor; any other read id is answered alike with nothing shown. Read from the log: no read is made under anyone's id and no event is appended. The question is never recorded.",
+    request: C.TwinAnswerEvidenceRequest,
+    response: C.TwinAnswerEvidenceResponse,
+    errors: [400],
+    handler: async ({ workspace, body, now }) => {
+      const at = now();
+      // No read id: the asks of the actor's twin no answer was given to yet (card TW17's review).
+      if (body.read_id === undefined) {
+        const asks = twinUnansweredAsks(workspace.deps, body.actor, at);
+        return {
+          answered: true,
+          reason: `${asks.length} ask${asks.length === 1 ? "" : "s"} of ${body.actor.id}'s twin with no answer yet, the newest first; give one's read_id for its evidence`,
+          evidence: null,
+          dropped: 0,
+          prompt: null,
+          asks,
+          policy: policyLabel(workspace),
+        };
+      }
+      const asked = twinAskEvidence(workspace.deps, body.actor, body.read_id, at);
+      return {
+        ...asked,
+        prompt:
+          asked.evidence === null || body.question === undefined
+            ? null
+            : twinAnswerPrompt(asked.evidence, body.question),
+        asks: null,
+        policy: policyLabel(workspace),
+      };
+    },
+  }),
+  route<z.infer<typeof C.TwinAnswerRequest>>({
+    id: "twinAnswer",
+    acts: "content",
+    method: "post",
+    path: "/twin/answer",
+    summary:
+      "A twin's answer to a colleague's ask, in prose a model composed from the ask's evidence (card TW17; ADR 0063, decisions 7 to 9): core's citation check (every cited id in the evidence, a loose citation recovered only on a single match, an uncited sentence marked as inference, an answer citing nothing the one refusal), card TW15's AI label and stamp, then one write through the gate recording the answer given as model content of the actor's own scope (the asker, the read id, the cited ids, the text; never the question), which carries no grant. Only an answer recorded active is given (`released`). An ask the actor may not answer is one deny event (engram/twin/answer/unknown), the same for every case. With `check`, nothing is written.",
+    request: C.TwinAnswerRequest,
+    response: C.TwinAnswerResponse,
+    errors: [400, 503],
+    handler: async ({ workspace, body, now }) => {
+      const answered = await answerTwin(
+        workspace.deps,
+        body.actor,
+        {
+          read_id: body.read_id,
+          reply: body.reply,
+          model: body.model,
+          ...(body.check === undefined ? {} : { check: body.check }),
+          ...(body.question === undefined ? {} : { question: body.question }),
+          ...(body.supersedes === undefined ? {} : { supersedes: body.supersedes }),
+        },
+        now(),
+        renderTwinAnswer,
+      );
+      return { ...answered, policy: policyLabel(workspace) };
     },
   }),
   route<z.infer<typeof C.TwinDisclosuresRequest>>({
