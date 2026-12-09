@@ -25,6 +25,7 @@ import {
   BUNDLE_VERSION,
   BUNDLE_VERSION_CONSENT,
   batchQueue,
+  checkLabelName,
   checkProcedure,
   currentItems,
   disclosures,
@@ -47,6 +48,7 @@ import {
   readerCounts,
   readInterview,
   readTwinProfile,
+  readVoice,
   rejectBatch,
   resolveConflict,
   resolveFinding,
@@ -61,14 +63,20 @@ import {
   twinAskEvidence,
   twinEvidence,
   twinUnansweredAsks,
+  type VoiceRead,
   verifyChain,
   visibleEvents,
+  voiceDraftPrompt,
+  voiceStyleMark,
   withholdLookup,
   writeClosures,
   writeFact,
+  writeVoice,
 } from "@engram/core";
 import {
+  TwinAnswerError,
   twinAnswerPrompt,
+  twinDraftAnswer,
   twinEvidenceAnswer,
   twinProseAnswer,
   twinRefusalAnswer,
@@ -236,6 +244,84 @@ const bundleOf = (
   rows: exported.rows,
   ...(exported.consent.length === 0 ? {} : { consent: exported.consent }),
 });
+
+/**
+ * A draft labelled for the actor (card TW19 and its review): the name
+ * checked, the voice read, the label hidden only when the plane allows the
+ * act (Plane.hideVoiceLabel), and the stylometry's mark in the stamp.
+ */
+async function labelVoiceDraft(
+  workspace: Workspace,
+  body: z.infer<typeof C.TwinVoiceLabelRequest>,
+  at: string,
+  delegated: boolean,
+) {
+  const name = body.name === undefined ? undefined : checkLabelName(body.name);
+  await syncStore(workspace, body.actor, at);
+  const read = await readVoice(workspace.plane, body.actor, at);
+  if (!read.answered)
+    return {
+      answered: false,
+      reason: `${body.actor.id} labels drafts only in its own voice, from its own person context`,
+      answer: null,
+      voice_item_id: null,
+      standing: null,
+      hide: null,
+      policy: policyLabel(workspace),
+    };
+  const hide =
+    body.hide_label === true
+      ? await workspace.plane.hideVoiceLabel(body.actor, at, {
+          audience: body.audience,
+          delegated,
+        })
+      : null;
+  const voice = read.voice;
+  let answer: ReturnType<typeof twinDraftAnswer>;
+  try {
+    answer = twinDraftAnswer({
+      person: body.actor.id,
+      audience: body.audience,
+      body: body.draft,
+      read_id: read.read_id,
+      cited_item_ids: voice === null ? [] : [voice.item_id],
+      model: body.model,
+      ...(name === undefined ? {} : { name }),
+      ...(hide?.decision === "allow" ? { ownerHidesLabel: true } : {}),
+    });
+  } catch (e) {
+    if (e instanceof TwinAnswerError) throw new InvalidCallError(e.message);
+    throw e;
+  }
+  const style = voiceStyleMark(voice?.voice ?? null, answer.body);
+  return {
+    answered: true,
+    reason: `${
+      voice === null
+        ? "labelled; no voice to measure the draft against, so its style is unmeasured"
+        : `labelled; measured against ${voice.standing === "confirmed" ? "the confirmed voice" : "the learned voice, a guess not yet confirmed"} ${voice.item_id}${style.below_bound ? ": its style is below the voice's bound, marked in the stamp" : ""}`
+    }${hide === null ? "" : hide.decision === "allow" ? "; the label hidden on a draft to you alone" : `; the label stays: ${hide.event?.reason ?? "refused"}`}`,
+    answer: {
+      ...answer,
+      path: "draft" as const,
+      stamp: { ...answer.stamp, path: "draft" as const, style },
+    },
+    voice_item_id: voice?.item_id ?? null,
+    standing: voice?.standing ?? null,
+    hide,
+    policy: policyLabel(workspace),
+  };
+}
+
+/** A voice read as a surface is shown it (card TW19): each entry's lines in place of the item. */
+const voiceShown = (r: VoiceRead) => {
+  const entry = (e: NonNullable<VoiceRead["voice"]>) => {
+    const { item, ...rest } = e;
+    const content = item.content as { value?: unknown };
+    return { ...rest, lines: Array.isArray(content.value) ? (content.value as string[]) : [] };
+  };
+  return { ...r, voice: r.voice === null ? null : entry(r.voice), all: r.all.map(entry) };
+};
 
 /** The projected item of an id, through core, for servedImport's held kind. */
 const heldItem = (w: Workspace) => (id: string) => itemById(w.deps.db, id);
@@ -1519,6 +1605,165 @@ export const ROUTES: readonly Route[] = [
         delegated: delegated === true,
         ...(body.id === undefined ? {} : { id: body.id }),
       }),
+  }),
+  // Card TW19 (ADR 0070): the voice profile. Its read, write, prompt and
+  // label are content acts (a delegate key's call is the model's, so its
+  // write is a learner's proposal); the lock and its seen mark are
+  // governance acts over the person's own voice, made by the person or by
+  // an agent under their delegated authority, attested so and a notice to
+  // the person until seen. Confirming a learned voice is card TW8's
+  // /twin/confirm, unchanged here.
+  route<z.infer<typeof C.TwinVoiceRequest>>({
+    id: "twinVoice",
+    acts: "content",
+    method: "post",
+    path: "/twin/voice",
+    summary:
+      "The actor's own voice profile (card TW19): one narrowed read of the actor's person scope by the actor, each voice item (a tone fact under the key voice) checked again by core, the one a draft uses (the open confirmed voice, else the newest guess), and the lock with any agent's change not yet seen. Never another person's: an actor not in its own person context is answered false and nothing is read (ADR 0063 decision 13).",
+    request: C.TwinVoiceRequest,
+    response: C.TwinVoiceResponse,
+    errors: [400],
+    handler: async ({ workspace, body, now }) => {
+      const at = now();
+      await syncStore(workspace, body.actor, at);
+      return {
+        ...voiceShown(await readVoice(workspace.plane, body.actor, at)),
+        policy: policyLabel(workspace),
+      };
+    },
+  }),
+  route<z.infer<typeof C.TwinVoiceWriteRequest>>({
+    id: "twinVoiceWrite",
+    acts: "content",
+    method: "post",
+    path: "/twin/voice/write",
+    summary:
+      "Write a voice profile through the voice path (card TW19): core checks it (OpenExecutive's limits; no action, link, handle, amount or tool name in a habit; each exemplar a verbatim span of the sample it cites; contact details masked), measures its style on the samples' own words, and writes it as the actor's tone fact under the key voice through the keyed write. The person's own user-sourced write replaces their voice; anyone else's is a learner's proposal, held as a candidate for the person to confirm, and refused while the voice is locked. A profile that fails its check is one deny event naming fields and rules, never their text. With a store, the same sweep and adoption as /read run first.",
+    request: C.TwinVoiceWriteRequest,
+    response: C.TwinVoiceWriteResponse,
+    errors: [400, 503],
+    handler: async ({ workspace, body, now }) => {
+      const at = now();
+      const { actor, ...request } = body;
+      await syncStore(workspace, actor, at);
+      const { fact: _fact, ...written } = await writeVoice(workspace.deps, actor, request, at);
+      return { ...written, policy: policyLabel(workspace) };
+    },
+  }),
+  route<z.infer<typeof C.TwinVoiceLockRequest>>({
+    id: "twinVoiceLock",
+    // A governance act over the person's own voice: under delegation made as
+    // the authority actor and attested so, a notice to the person until seen.
+    acts: "authority",
+    method: "post",
+    path: "/twin/voice/lock",
+    summary:
+      "Lock or unlock the actor's own voice (card TW19): while locked a learner's proposal is refused and the person's own write still replaces the voice. The person's act, or an agent's under their delegated authority (a key marked for delegation, the MCP authority client), marked as the agent's and a notice until seen; refused to a model-sourced act and to an actor not in its own person context. One gate event naming no item and no scope; none when the state already holds.",
+    request: C.TwinVoiceLockRequest,
+    response: C.TwinVoiceLockResponse,
+    errors: [400],
+    handler: async ({ workspace, body, now, delegated }) => ({
+      ...(await workspace.plane.lockVoice(body.actor, now(), {
+        locked: body.locked,
+        delegated: delegated === true,
+        ...(body.asked === undefined ? {} : { asked: body.asked }),
+      })),
+      policy: policyLabel(workspace),
+    }),
+  }),
+  route<z.infer<typeof C.TwinVoiceSeenRequest>>({
+    id: "twinVoiceSeen",
+    acts: "authority",
+    method: "post",
+    path: "/twin/voice/seen",
+    summary:
+      "Mark seen an agent's lock or unlock of the actor's voice (card TW19): the person's act, or an agent's under their delegated authority, attested so. One gate event; none when nothing waits.",
+    request: C.TwinVoiceSeenRequest,
+    response: C.TwinVoiceLockResponse,
+    errors: [400],
+    handler: async ({ workspace, body, now, delegated }) => ({
+      ...(await workspace.plane.seeVoiceNotice(body.actor, now(), {
+        delegated: delegated === true,
+      })),
+      policy: policyLabel(workspace),
+    }),
+  }),
+  route<z.infer<typeof C.TwinVoicePromptRequest>>({
+    id: "twinVoicePrompt",
+    acts: "content",
+    method: "post",
+    path: "/twin/voice/prompt",
+    summary:
+      "The drafting prompt in the actor's own voice (card TW19): the voice read as /twin/voice reads it and checked again by core, then the drafting instructions (no tools; only the thread, the intent and the voice) and the three escaped blocks. The plane calls no model: the caller's model drafts, and /twin/voice/label labels what it wrote. Answered false with no voice, or to an actor not in its own person context.",
+    request: C.TwinVoicePromptRequest,
+    response: C.TwinVoicePromptResponse,
+    errors: [400],
+    handler: async ({ workspace, body, now }) => {
+      const at = now();
+      await syncStore(workspace, body.actor, at);
+      const read = await readVoice(workspace.plane, body.actor, at);
+      const none = (reason: string) => ({
+        answered: false,
+        reason,
+        read_id: read.read_id,
+        voice_item_id: null,
+        standing: null,
+        system: null,
+        user: null,
+        policy: policyLabel(workspace),
+      });
+      if (!read.answered)
+        return none(`${body.actor.id} drafts only in its own voice, from its own person context`);
+      if (read.voice === null)
+        return none(
+          `${body.actor.id} has no voice that passes its check: learn one from the person's own samples (/twin/voice/write) first`,
+        );
+      const prompt = voiceDraftPrompt({
+        person: body.actor.id,
+        voice: read.voice.item,
+        thread: body.thread ?? "",
+        intent: body.intent,
+        ...(body.audience === undefined ? {} : { audience: body.audience }),
+      });
+      return {
+        answered: true,
+        reason: `the drafting prompt in ${body.actor.id}'s ${read.voice.standing === "confirmed" ? "confirmed voice" : "learned voice, a guess not yet confirmed"}, ${read.voice.item_id}`,
+        read_id: read.read_id,
+        voice_item_id: read.voice.item_id,
+        standing: read.voice.standing,
+        system: prompt.system,
+        user: prompt.user,
+        policy: policyLabel(workspace),
+      };
+    },
+  }),
+  route<z.infer<typeof C.TwinVoiceLabelRequest>>({
+    id: "twinVoiceLabel",
+    acts: "content",
+    method: "post",
+    path: "/twin/voice/label",
+    summary:
+      "Label a draft written on the actor's behalf (cards TW15 and TW19): the draft labelled with the AI label naming the person, first, and stamped (generated, its model, on whose behalf, to whom, the voice it cites), with the stylometry's mark and its gaps against the person's voice in the stamp, never a block. The voice is read as /twin/voice reads it. hide_label hides the label only on a draft addressed to the person alone and only as the person's own act, one gate event; a model-sourced act (a model key, or a delegate key, whose act here is the model's) is refused it and the label stays; an agent under the person's authority asks /twin/voice/label-hidden. A name claiming a human wrote it is refused (400). Answered false to an actor not in its own person context.",
+    request: C.TwinVoiceLabelRequest,
+    response: C.TwinVoiceLabelResponse,
+    errors: [400],
+    handler: ({ workspace, body, now }) => labelVoiceDraft(workspace, body, now(), false),
+  }),
+  route<z.infer<typeof C.TwinVoiceLabelRequest>>({
+    id: "twinVoiceLabelHidden",
+    // Card TW19's review, finding 5: hiding the label is accountable. An agent
+    // under the person's delegated authority hides it only here, made as the
+    // authority actor, attested as delegated, a notice until seen.
+    acts: "authority",
+    method: "post",
+    path: "/twin/voice/label-hidden",
+    summary:
+      "/twin/voice/label on the authority side (card TW19's review): an agent under the person's delegated authority (a key marked for delegation, the MCP authority client) may hide the AI label on a draft addressed to the person alone, one gate event attested as delegated and a notice to the person until seen; refused to a model-sourced act and on a draft to anyone else.",
+    request: C.TwinVoiceLabelRequest,
+    response: C.TwinVoiceLabelResponse,
+    errors: [400],
+    handler: ({ workspace, body, now, delegated }) =>
+      labelVoiceDraft(workspace, body, now(), delegated === true),
   }),
   route<z.infer<typeof C.BypassRequest>>({
     id: "bypass",

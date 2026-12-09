@@ -10,8 +10,8 @@
 // (DeletionReport.erased.side_table_rows).
 //
 // Card TW40 created the register and the sweep, with its own table as the
-// first entry; the plan's cards TW11 (withhold and pause), TW18 and TW28
-// register theirs here, and card TW29 checks the list against every
+// first entry; the plan's cards TW11 (withhold and pause), TW19 (the voice
+// lock), TW18 and TW28 register theirs here, and card TW29 checks the list against every
 // migration. Card TW8 keeps no table: a confirmation's link is read from the
 // statement's own event (plane/confirm.ts), which the offboarding redacts
 // with the person's items (ADR 0067). Tables that are not person-keyed stay out:
@@ -22,6 +22,7 @@
 // tables (the log's own, no person's).
 import type { Db } from "./db/db.ts";
 import { CONSENT_TABLE, sweepDeclared } from "./plane/consent.ts";
+import { sweepVoiceLocks, VOICE_LOCK_TABLE } from "./plane/voice-lock-table.ts";
 import { sweepWithholds, WITHHOLD_TABLE } from "./plane/withhold-table.ts";
 
 /** One registered table and how its rows naming a person are deleted. */
@@ -51,6 +52,13 @@ export const PERSON_TABLES: readonly PersonKeyedTable[] = [
     holds:
       "what a person keeps back from every reader but themself: an item, a facet or the whole scope (a pause), its level and its end",
     sweep: sweepWithholds,
+  },
+  {
+    table: VOICE_LOCK_TABLE,
+    card: "TW19",
+    holds:
+      "whether a person's voice profile is locked, whether an agent made the last change and whether the person saw it",
+    sweep: sweepVoiceLocks,
   },
 ];
 

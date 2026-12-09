@@ -105,6 +105,7 @@ import { overlaps, windowContains, windowOf } from "../lint/intervals.ts";
 import { proposeSupersession, type SupersessionProposal } from "../lint/supersession.ts";
 import { viewAt } from "../plane/findings.ts";
 import { classOf, itemOrigins } from "../plane/origins.ts";
+import { measuredStyle, voiceLocked } from "../plane/voice-lock-table.ts";
 import {
   heldUntrusted,
   type PlannedRefusal,
@@ -131,6 +132,15 @@ import { closedVersion } from "../supersede.ts";
 import { compareTimestamps } from "../time.ts";
 import { disclosedWrite } from "../visible.ts";
 import { checkProfileFact, Facet, type ProfileFact, ProfileFactRecord } from "./facets.ts";
+import {
+  parseVoiceLines,
+  problemsText,
+  VOICE_FACET,
+  VOICE_INVALID_ID,
+  VOICE_KEY,
+  VOICE_LOCKED_ID,
+  VOICE_PATH_MARK,
+} from "./voice.ts";
 
 /** How many facts a slot holds open at once: one, or a list. */
 export const Cardinality = z.enum(["single", "list"]);
@@ -576,6 +586,60 @@ export interface SlotConfirm {
   note: string;
 }
 
+/**
+ * How the voice path (card TW19, plane/voice.ts writeVoice) hands a keyed
+ * write of the voice slot what only it checked: that each exemplar is a
+ * span of the sample it cites. Any other keyed write of the slot (twin_fact,
+ * memory_write with a facet, a confirmation) is checked by the voice's
+ * stored check alone, so a learner's exemplar there is refused as uncited.
+ */
+export interface VoiceWriteContext {
+  spansChecked: boolean;
+}
+
+/**
+ * The voice slot's own rules (card TW19, ADR 0070 decision 3), decided in the
+ * new fact's queue slot: the value passes the voice's stored check
+ * (parseVoiceLines), the slot is the person's own person scope, a learner's
+ * exemplars came through the voice path, and a learner's proposal is
+ * refused while the person's voice is locked. Null when it may go on.
+ */
+function voiceRefusal(
+  db: Db,
+  id: string,
+  slot: Slot,
+  fact: ProfileFact,
+  learner: boolean,
+  voice: VoiceWriteContext | undefined,
+): PlannedRefusal | null {
+  const refuse = (policy_id: string, why: string): PlannedRefusal => ({
+    item_id: id,
+    scope_to: slot.scope,
+    reason: `a voice (card TW19) for ${slot.person} is refused and nothing is written: ${why}`,
+    policy_id,
+  });
+  if (slot.scope !== slot.person)
+    return refuse(
+      VOICE_INVALID_ID,
+      `a voice lives in its owner's own person scope, ${slot.person}`,
+    );
+  const checked = parseVoiceLines(fact.value);
+  if (!checked.ok) return refuse(VOICE_INVALID_ID, problemsText(checked.problems));
+  // Card TW19's review, finding 2: a learner's voice comes through the voice
+  // path or not at all, whatever it holds.
+  if (learner && voice?.spansChecked !== true)
+    return refuse(
+      VOICE_INVALID_ID,
+      "a learner's voice comes through the voice path (POST /twin/voice/write, twin_voice_learn), which matches each exemplar to the sample it cites and measures the style itself",
+    );
+  if (learner && voiceLocked(db, slot.person))
+    return refuse(
+      VOICE_LOCKED_ID,
+      `${slot.person} locked their voice, so no learner's proposal replaces it; ${slot.person}'s own write still does, and an unlock lets the learner propose again`,
+    );
+  return null;
+}
+
 /** The person a keyed write's actor writes for: itself, or whom its import actor imports for; null for anyone else. */
 export function slotPerson(actorId: string): string | null {
   if (actorId.startsWith("person:")) return actorId;
@@ -686,10 +750,27 @@ export async function writeFact(
   request: FactWrite,
   at: string,
   confirming?: SlotConfirm,
+  voice?: VoiceWriteContext,
 ): Promise<FactWritten> {
   checkCall(actor, at, "writeFact");
-  const { req, fact, scope, person } = checkRequest(actor, request);
+  const checkedRequest = checkRequest(actor, request);
+  const { req, scope, person } = checkedRequest;
+  let fact = checkedRequest.fact;
   const { db, policy } = deps;
+  // Card TW19: the voice slot is the voice path, checked here whoever writes it.
+  const voiceSlot = fact.facet === VOICE_FACET && fact.key === VOICE_KEY;
+  // Card TW19's review, finding 2: a style the plane did not measure is
+  // dropped (the person's own keyed write; a learner's is refused above).
+  let styleNote = "";
+  if (voiceSlot && voice?.spansChecked !== true && Array.isArray(fact.value)) {
+    const isStyle = (l: string) => l.startsWith("style: ") || l.startsWith("style.bound: ");
+    const style = fact.value.filter(isStyle);
+    if (style.length > 0 && !measuredStyle(db, person, style)) {
+      fact = { ...fact, value: fact.value.filter((l) => !isStyle(l)) };
+      styleNote =
+        "; its style lines were dropped: a voice's style is measured by the plane on samples, through the voice path";
+    }
+  }
   const start = req.valid_from ?? at;
   const end = req.valid_to ?? null;
   if (end !== null && compareTimestamps(end, start) <= 0)
@@ -742,6 +823,8 @@ export async function writeFact(
     // Card TW8: a confirmation's own rules, decided in this queue slot.
     const refused = confirming?.refuse() ?? null;
     if (refused !== null) return refused;
+    const voiceRefused = voiceSlot ? voiceRefusal(db, id, slot, fact, !supersedes, voice) : null;
+    if (voiceRefused !== null) return voiceRefused;
     const access = viewAt(db, policy, at).at;
     const held = itemById(db, id);
     if (held !== undefined && readableAt(policy, actor, held, access))
@@ -756,6 +839,12 @@ export async function writeFact(
     // log's lock when the new fact commits.
     const recheck = (): { stale: string; policy_id: string } | null =>
       confirming?.recheck() ??
+      (voiceSlot && !supersedes && voiceLocked(db, person)
+        ? {
+            stale: `${person} locked their voice after the plan, so no learner's proposal replaces it (card TW19)`,
+            policy_id: VOICE_LOCKED_ID,
+          }
+        : null) ??
       (slotKey(ofSlot(viewAt(db, policy, at).at)) === slotKey(facts)
         ? null
         : {
@@ -813,11 +902,23 @@ export async function writeFact(
     planned = plan;
     const recordAs: RecordAs = (judged, note) => [
       judged,
-      `${note}; ${plan.note}${confirming === undefined ? "" : `; ${confirming.note}`}`,
+      `${note}; ${plan.note}${confirming === undefined ? "" : `; ${confirming.note}`}${voiceSlot && voice?.spansChecked === true ? `; ${VOICE_PATH_MARK}` : ""}${styleNote}`,
     ];
     if (!supersedes) {
       if (proposal.action === "append") {
         plan.note = `a keyed write (card TW7) in the ${slotWords(slot)}: append: ${proposal.reason}`;
+        // Card TW19: a learner's voice is a guess the person confirms or
+        // replaces, never one that stands in their voice slot unasked.
+        if (voiceSlot) {
+          plan.status = "candidate";
+          plan.note += `; a learner's voice (card TW19), held as a candidate until ${person} confirms it or writes their own`;
+          return {
+            actor,
+            item: { ...base, status: "candidate" } as MemoryItem,
+            recordAs,
+            recheck,
+          };
+        }
         return { actor, item: base, recordAs, recheck };
       }
       // Named in its lineage, as card L6's path names a predecessor: what it

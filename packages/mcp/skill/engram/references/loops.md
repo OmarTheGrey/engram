@@ -696,6 +696,72 @@ args: {"resume": true}
 expect: deny
 ```
 
+## When the user asks you to write in their voice
+
+When the user gives you samples of their own work mail and asks you to learn how they write, compose one profile from them (the prompt engram_twin_voice says how) and submit it with every sample, each with an id its exemplars cite. Core checks it: limits, no action, link, handle, amount or tool name in a habit, each exemplar a verbatim span of its sample; contact details are masked. What you submit is your guess, a candidate, until the user confirms it or writes their own.
+
+```engram-call
+tool: twin_voice_learn
+args: {"voice": {"greetings": {"team": "Hi {first},"}, "sign_off": "Thanks,\nDana", "length": "short", "habits": ["Keeps emails short, two or three sentences at most."], "avoid": ["Never uses exclamation marks in work email."], "exemplars": [{"text": "I'll have the numbers to you by Thursday.", "sample": "s1"}]}, "samples": [{"id": "s1", "text": "Hi Sam,\n\nThanks for the draft. I'll have the numbers to you by Thursday.\n\nThanks,\nDana"}, {"id": "s2", "text": "Hi Priya,\n\nShort one: the review moved to Monday. Shout if that clashes.\n\nThanks,\nDana"}, {"id": "s3", "text": "Hi Leo,\n\nAgreed. Let's keep the scope as it is and look again in January.\n\nThanks,\nDana"}, {"id": "s4", "text": "Hi all,\n\nQuick note on the rota: I'm out on Friday, so Sam has the queue.\n\nThanks,\nDana"}, {"id": "s5", "text": "Hi Mo,\n\nGood catch. I've fixed the table and left the rest alone.\n\nThanks,\nDana"}]}
+expect: hold
+```
+
+```engram-call
+tool: twin_voice
+args: {}
+expect: ok
+```
+
+To draft, take the prompt, write from it alone without calling a tool, then label what you wrote before the user sees it: the label says an AI twin drafted it, and the stamp names your model and the voice. The user reviews and sends it.
+
+```engram-call
+tool: twin_voice_draft
+args: {"intent": "say the numbers come on Thursday", "thread": "Hi Dana, can you send the Q4 numbers? Sam", "audience": "team"}
+expect: ok
+```
+
+```engram-call
+tool: twin_voice_label
+args: {"draft": "Hi Sam,\n\nThe Q4 numbers will be with you on Thursday.\n\nThanks,\nDana", "audience": "person:sam", "model": "provider/model"}
+expect: ok
+```
+
+When the user asks you to lock their voice, so that no learner replaces it, lock it for them: read the plan, then confirm it with its token. It is recorded as your act under their authority and shown to them as a notice until it is marked seen; their own write still replaces the voice.
+
+```engram-call
+tool: twin_voice_lock
+args: {"locked": true}
+expect: plan
+save: token=confirm
+```
+
+```engram-call
+tool: twin_voice_lock
+args: {"locked": true, "confirm": "$token"}
+expect: allow
+```
+
+```engram-call
+tool: twin_voice_seen
+args: {}
+expect: plan
+save: seen=confirm
+```
+
+```engram-call
+tool: twin_voice_seen
+args: {"confirm": "$seen"}
+expect: allow
+```
+
+A learned voice becomes the user's own only by confirmation, through twin_confirm's rules: until the policy lets an agent confirm, your call is refused; tell the user and leave it to them.
+
+```engram-call
+tool: twin_voice_confirm
+args: {}
+expect: deny
+```
+
 ## Arguments the schema refuses
 
 ```engram-call

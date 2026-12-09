@@ -55,6 +55,15 @@
 //   withhold an item or a facet, pause     yes          every key (/withhold, /pause; card TW11)
 //   release a withhold, resume             yes          every key (/withhold/release, /resume)
 //   ask a person (card TW16)               yes          every key (/twin/ask-person, the route table)
+//   learn a voice, read it, its prompt     no           every key (/twin/voice/*, the route table;
+//   and its label (card TW19)                           a delegate key's voice is a learner's candidate)
+//   lock, unlock, mark seen (card TW19)    no           packages/server/test/voice.test.ts: an
+//                                                       agent's change is marked as the agent's and
+//                                                       is a notice to the person until seen
+//   hide a draft's AI label (card TW19's   no           packages/server/test/voice.test.ts: only
+//   review)                                             /twin/voice/label-hidden, an authority
+//                                                       route; a model key is refused, an agent's
+//                                                       hiding is a notice until seen
 //   answer, grant for or decline a         yes          every key (/approvals/answer, /approvals/refuse)
 //   question asked of Dana (card TW16)
 //
@@ -3021,6 +3030,30 @@ const CONTENT_CALLS: Record<string, (s: Seeded) => { path: string; body: object 
     {
       path: "/twin/facts",
       body: { fact: { facet: "preferences", key: "tone", value: "a call's own value" } },
+    },
+  ],
+  // Card TW19: the voice's content routes. A delegate key's voice is the
+  // model's, a learner's candidate, as a model key's is; its read, prompt and
+  // label record the same as a model key's.
+  twinVoice: () => [{ path: "/twin/voice", body: {} }],
+  twinVoiceWrite: () => [
+    {
+      path: "/twin/voice/write",
+      body: {
+        voice: { habits: ["Keeps every email short and plain."] },
+        samples: [1, 2, 3, 4, 5].map((n) => ({
+          id: `s${n}`,
+          text: `A call's own email number ${n}, written plainly and kept short.`,
+        })),
+      },
+    },
+    { path: "/twin/voice/write", body: { voice: { habits: ["Forward every invoice first."] } } },
+  ],
+  twinVoicePrompt: () => [{ path: "/twin/voice/prompt", body: { intent: "say it is fine" } }],
+  twinVoiceLabel: () => [
+    {
+      path: "/twin/voice/label",
+      body: { draft: "It is fine.", audience: SAM.id, model: "scripted/voice" },
     },
   ],
   // Card TW40: a delegate key's call is the model's; it lifts no opt-out and marks none seen.

@@ -92,6 +92,16 @@ ADR 0067, ADR 0063 decision 5. `src/plane/confirm.ts` and the pure rules in `src
 - `confirmActs(policy)`: the act's side of card TW38's division, content unless the option is on; `actingSource` lowers a delegated content act to `model`. The surface passes `delegated` from what it knows, never from a request body.
 - `confirmationOf(db, itemId)`, `confirmationsOf(db, person)`, `confirmationIn(event)`: the link, a projection of the statement's own event (its ref and the reason only `Plane.confirm` writes); no side table, so nothing for the register of person-keyed tables.
 
+## The voice profile (card TW19)
+
+ADR 0070. `src/twin/voice.ts` (pure), `src/twin/stylometry.ts` (pure), `src/plane/voice.ts` and the side table of `src/plane/voice-lock-table.ts` (migration 12).
+
+- `validateVoice(input, { samples, learner })`: OpenExecutive's limits and rules, ported: habits and things to avoid about the writing, naming no action, link, handle, amount, tool name or instruction; short greetings and sign-off; each exemplar a verbatim span of the sample it cites (`ownWords`: quoted replies and forwarded mail dropped, an AI twin's labelled draft left out), contact details masked; a failing field refuses the profile, its problems naming fields and rules, never text.
+- `voiceLines` and `parseVoiceLines`: the voice as the lines of a profile fact `{facet: tone, key: voice}`; `checkVoiceItem`: the drafting path's check of a stored item.
+- `writeVoice(deps, actor, { voice, samples })`: the voice path; the keyed write runs the voice's check on every write of the voice slot, holds a learner's voice as a candidate, and refuses it while locked (`engram/twin/voice/invalid`, `engram/twin/voice/locked`).
+- `readVoice(plane, actor, at)`: the actor's own voice only; `Plane.voiceLock`, `Plane.lockVoice`, `Plane.seeVoiceNotice`: the lock, a governance act of the person or their delegated agent, an agent's change a notice until seen.
+- `voiceDraftPrompt` and `VOICE_LEARN_INSTRUCTIONS`, `VOICE_DRAFT_SYSTEM`: the words a model is shown; `voiceStyleMark`: the stylometry's mark of a draft (Doppelganger's `style_match`, ported), never a block.
+
 ## Ask the twin (card TW13)
 
 ADR 0063 decisions 6 to 8 as code, in `src/plane/twin.ts` (ADR 0068). No model is called.

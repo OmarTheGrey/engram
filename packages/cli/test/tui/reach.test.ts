@@ -446,6 +446,17 @@ const PATHS: Readonly<
       await pressOn(h, "button:asks");
     },
   },
+  // Card TW19: the profile screen's Voice button.
+  "twin voice": {
+    from: "the profile screen's Voice button (reached by T on the read screen)",
+    drive: async (h) => {
+      await h.press("r", SAVE);
+      if (h.overlay() === "confirm") await h.press("y");
+      await h.text();
+      await h.press("T");
+      await pressOn(h, "button:voice");
+    },
+  },
   // Card TW16: the approval queue's Answer, with the answer typed.
   "review answer": {
     from: "the approval queue, Answer with the answer typed",

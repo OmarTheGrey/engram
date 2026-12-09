@@ -17,6 +17,7 @@
   "devDependencies": {
     "@cedar-policy/cedar-wasm": "4.14.0",
     "@engram/adapters": "workspace:*",
+    "@engram/tag": "workspace:*",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
     "embedded-postgres": "17.10.0-beta.17",

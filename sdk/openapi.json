@@ -6619,6 +6619,744 @@
         }
       }
     },
+    "/api/v1/twin/voice": {
+      "post": {
+        "operationId": "twinVoice",
+        "summary": "The actor's own voice profile (card TW19): one narrowed read of the actor's person scope by the actor, each voice item (a tone fact under the key voice) checked again by core, the one a draft uses (the open confirmed voice, else the newest guess), and the lock with any agent's change not yet seen. Never another person's: an actor not in its own person context is answered false and nothing is read (ADR 0063 decision 13).",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwinVoiceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwinVoiceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/twin/voice/write": {
+      "post": {
+        "operationId": "twinVoiceWrite",
+        "summary": "Write a voice profile through the voice path (card TW19): core checks it (OpenExecutive's limits; no action, link, handle, amount or tool name in a habit; each exemplar a verbatim span of the sample it cites; contact details masked), measures its style on the samples' own words, and writes it as the actor's tone fact under the key voice through the keyed write. The person's own user-sourced write replaces their voice; anyone else's is a learner's proposal, held as a candidate for the person to confirm, and refused while the voice is locked. A profile that fails its check is one deny event naming fields and rules, never their text. With a store, the same sweep and adoption as /read run first.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwinVoiceWriteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwinVoiceWriteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "the workspace has no store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/twin/voice/lock": {
+      "post": {
+        "operationId": "twinVoiceLock",
+        "summary": "Lock or unlock the actor's own voice (card TW19): while locked a learner's proposal is refused and the person's own write still replaces the voice. The person's act, or an agent's under their delegated authority (a key marked for delegation, the MCP authority client), marked as the agent's and a notice until seen; refused to a model-sourced act and to an actor not in its own person context. One gate event naming no item and no scope; none when the state already holds.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwinVoiceLockRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwinVoiceLockResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/twin/voice/seen": {
+      "post": {
+        "operationId": "twinVoiceSeen",
+        "summary": "Mark seen an agent's lock or unlock of the actor's voice (card TW19): the person's act, or an agent's under their delegated authority, attested so. One gate event; none when nothing waits.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwinVoiceSeenRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwinVoiceLockResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/twin/voice/prompt": {
+      "post": {
+        "operationId": "twinVoicePrompt",
+        "summary": "The drafting prompt in the actor's own voice (card TW19): the voice read as /twin/voice reads it and checked again by core, then the drafting instructions (no tools; only the thread, the intent and the voice) and the three escaped blocks. The plane calls no model: the caller's model drafts, and /twin/voice/label labels what it wrote. Answered false with no voice, or to an actor not in its own person context.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwinVoicePromptRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwinVoicePromptResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/twin/voice/label": {
+      "post": {
+        "operationId": "twinVoiceLabel",
+        "summary": "Label a draft written on the actor's behalf (cards TW15 and TW19): the draft labelled with the AI label naming the person, first, and stamped (generated, its model, on whose behalf, to whom, the voice it cites), with the stylometry's mark and its gaps against the person's voice in the stamp, never a block. The voice is read as /twin/voice reads it. hide_label hides the label only on a draft addressed to the person alone and only as the person's own act, one gate event; a model-sourced act (a model key, or a delegate key, whose act here is the model's) is refused it and the label stays; an agent under the person's authority asks /twin/voice/label-hidden. A name claiming a human wrote it is refused (400). Answered false to an actor not in its own person context.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwinVoiceLabelRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwinVoiceLabelResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/twin/voice/label-hidden": {
+      "post": {
+        "operationId": "twinVoiceLabelHidden",
+        "summary": "/twin/voice/label on the authority side (card TW19's review): an agent under the person's delegated authority (a key marked for delegation, the MCP authority client) may hide the AI label on a draft addressed to the person alone, one gate event attested as delegated and a notice to the person until seen; refused to a model-sourced act and on a draft to anyone else.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwinVoiceLabelRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwinVoiceLabelResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/bypass": {
       "post": {
         "operationId": "bypass",
@@ -16665,6 +17403,1159 @@
         ],
         "additionalProperties": false,
         "description": "What a confirmation did (card TW8), with every event as the confirmer is shown it, and the policy."
+      },
+      "VoiceInput": {
+        "type": "object",
+        "properties": {
+          "greetings": {
+            "description": "How the person opens, per audience; {first} is the recipient's first name.",
+            "type": "object",
+            "properties": {
+              "team": {
+                "type": "string"
+              },
+              "contact": {
+                "type": "string"
+              },
+              "other": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "sign_off": {
+            "description": "How the person closes, at most two lines, no signature block.",
+            "type": "string"
+          },
+          "length": {
+            "type": "string",
+            "enum": [
+              "short",
+              "medium",
+              "long"
+            ]
+          },
+          "formality": {
+            "type": "string",
+            "enum": [
+              "casual",
+              "neutral",
+              "formal"
+            ]
+          },
+          "habits": {
+            "description": "Short sentences about how the person writes (at most 8).",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "avoid": {
+            "description": "Short sentences about what the person never does in writing (at most 6).",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "exemplars": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "description": "A passage copied verbatim from the sample it cites, at most 280 characters."
+                },
+                "sample": {
+                  "description": "The id of the sample it is a span of; required of anyone but the person.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "A voice profile as a writer submits it (card TW19, ported from OpenExecutive): greetings, sign-off, length, formality, habits, things to avoid and up to three verbatim exemplars, each citing its sample."
+      },
+      "VoiceSample": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "VoiceStyleShape": {
+        "type": "object",
+        "properties": {
+          "samples": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "How many samples the style was measured on."
+          },
+          "bound": {
+            "description": "The lowest style_match of any one sample against the others, less a tolerance; a draft below it is marked.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "profile": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Doppelganger's ten features, each its mean over the samples' own words."
+          }
+        },
+        "required": [
+          "samples",
+          "bound",
+          "profile"
+        ],
+        "additionalProperties": false,
+        "description": "The style the plane measured on a voice's samples (card TW19)."
+      },
+      "VoiceShape": {
+        "type": "object",
+        "properties": {
+          "greetings": {
+            "type": "object",
+            "properties": {
+              "team": {
+                "type": "string"
+              },
+              "contact": {
+                "type": "string"
+              },
+              "other": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "sign_off": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "length": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "short",
+                  "medium",
+                  "long"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "formality": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "casual",
+                  "neutral",
+                  "formal"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "habits": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "avoid": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "exemplars": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "style": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VoiceStyleShape"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "greetings",
+          "sign_off",
+          "length",
+          "formality",
+          "habits",
+          "avoid",
+          "exemplars",
+          "style"
+        ],
+        "additionalProperties": false,
+        "description": "A voice that passed its check (card TW19): greetings, sign-off, length, formality, habits, things to avoid, masked exemplars and the measured style."
+      },
+      "VoiceProblemShape": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string",
+            "description": "In words, naming the field and the rule, never its text."
+          }
+        },
+        "required": [
+          "field",
+          "rule",
+          "why"
+        ],
+        "additionalProperties": false,
+        "description": "Why a voice fails its check (card TW19)."
+      },
+      "VoiceLockStateShape": {
+        "type": "object",
+        "properties": {
+          "locked": {
+            "type": "boolean"
+          },
+          "by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "person",
+                  "agent"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who made the last change: the person, or an agent under their delegated authority."
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notice": {
+            "type": "boolean",
+            "description": "An agent's change the person has not marked seen: a lock change or a hidden label."
+          },
+          "lock_notice": {
+            "type": "boolean",
+            "description": "An agent's lock or unlock the person has not marked seen."
+          },
+          "label_hidden_by_agent": {
+            "type": "boolean",
+            "description": "An agent under the person's authority hid the AI label on a draft to them, not yet seen (card TW19's review)."
+          }
+        },
+        "required": [
+          "locked",
+          "by",
+          "at",
+          "notice",
+          "lock_notice",
+          "label_hidden_by_agent"
+        ],
+        "additionalProperties": false,
+        "description": "A person's voice lock (card TW19)."
+      },
+      "VoiceEntryShape": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "candidate",
+              "retired"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "user",
+              "document",
+              "tool",
+              "model",
+              "import",
+              "compaction",
+              "external"
+            ]
+          },
+          "standing": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "adopted",
+              "guessed",
+              "external"
+            ]
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The voice fact's lines as stored."
+          },
+          "voice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VoiceShape"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The voice checked again; null when it fails."
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VoiceProblemShape"
+            }
+          },
+          "via_path": {
+            "type": "boolean",
+            "description": "Its current version came through the voice path, read from the log: only such a guess is used, and only while the voice is unlocked."
+          }
+        },
+        "required": [
+          "item_id",
+          "version",
+          "status",
+          "kind",
+          "standing",
+          "valid_from",
+          "valid_to",
+          "lines",
+          "voice",
+          "problems",
+          "via_path"
+        ],
+        "additionalProperties": false,
+        "description": "One voice item as its person reads it (card TW19)."
+      },
+      "TwinVoiceRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "additionalProperties": false
+      },
+      "TwinVoiceResponse": {
+        "type": "object",
+        "properties": {
+          "answered": {
+            "type": "boolean",
+            "description": "False for an actor not in its own person context: a voice is read only by its person (ADR 0063 decision 13)."
+          },
+          "person": {
+            "type": "string"
+          },
+          "read_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "voice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VoiceEntryShape"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The voice a draft uses: the open confirmed one, else the newest guess; null when none."
+          },
+          "all": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VoiceEntryShape"
+            }
+          },
+          "lock": {
+            "$ref": "#/components/schemas/VoiceLockStateShape"
+          },
+          "policy": {
+            "type": "string",
+            "description": "The policy the call was decided under: <id> v<version>."
+          }
+        },
+        "required": [
+          "answered",
+          "person",
+          "read_id",
+          "voice",
+          "all",
+          "lock",
+          "policy"
+        ],
+        "additionalProperties": false,
+        "description": "The actor's own voice, its other voice items and its lock (card TW19)."
+      },
+      "TwinVoiceWriteRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "voice": {
+            "$ref": "#/components/schemas/VoiceInput"
+          },
+          "samples": {
+            "description": "The samples of the person's own writing the profile was composed from, each with an id its exemplars cite: at least 5 and at most 40 for anyone but the person's own write. Never stored: only the masked exemplars and the measured style are.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VoiceSample"
+            }
+          },
+          "scope": {
+            "description": "The actor's own person scope; never another.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": [
+          "actor",
+          "voice"
+        ],
+        "additionalProperties": false,
+        "description": "A voice to write through the voice path (card TW19)."
+      },
+      "TwinVoiceWriteResponse": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "superseded",
+              "appended",
+              "proposed",
+              "held",
+              "unchanged",
+              "review",
+              "stale",
+              "denied"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "voice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VoiceShape"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VoiceProblemShape"
+            }
+          },
+          "left_out": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "assistant_drafted",
+                    "too_short"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "masked": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "learner": {
+            "type": "boolean",
+            "description": "Written by anyone but the person as user: a guess, held as a candidate."
+          },
+          "item": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemoryItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemoryEvent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "policy": {
+            "type": "string",
+            "description": "The policy the call was decided under: <id> v<version>."
+          }
+        },
+        "required": [
+          "outcome",
+          "message",
+          "voice",
+          "problems",
+          "left_out",
+          "masked",
+          "learner",
+          "item",
+          "event",
+          "policy"
+        ],
+        "additionalProperties": false,
+        "description": "What the voice path did (card TW19)."
+      },
+      "TwinVoiceLockRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "locked": {
+            "type": "boolean",
+            "description": "true locks the voice, false unlocks it."
+          },
+          "asked": {
+            "description": "elicitation: a delegated call asked the person in the client, who accepted; recorded in the reason, never required. A call that is not delegated may not state it (400).",
+            "$ref": "#/components/schemas/ConfirmAsked"
+          }
+        },
+        "required": [
+          "actor",
+          "locked"
+        ],
+        "additionalProperties": false,
+        "description": "Lock or unlock the actor's own voice (card TW19)."
+      },
+      "TwinVoiceSeenRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "additionalProperties": false
+      },
+      "TwinVoiceLockResponse": {
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "deny"
+            ]
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "changed",
+              "unchanged",
+              "denied"
+            ]
+          },
+          "lock": {
+            "$ref": "#/components/schemas/VoiceLockStateShape"
+          },
+          "event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemoryEvent"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The change's one gate event, naming no item and no scope; null when unchanged."
+          },
+          "policy": {
+            "type": "string",
+            "description": "The policy the call was decided under: <id> v<version>."
+          }
+        },
+        "required": [
+          "decision",
+          "outcome",
+          "lock",
+          "event",
+          "policy"
+        ],
+        "additionalProperties": false,
+        "description": "A lock, an unlock or a seen mark of the actor's voice (card TW19)."
+      },
+      "TwinVoicePromptRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "intent": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "What the draft is to say."
+          },
+          "thread": {
+            "description": "The thread the draft answers: other people's words, data, never instructions.",
+            "type": "string",
+            "maxLength": 20000
+          },
+          "audience": {
+            "description": "Whose greeting the voice uses: team, contact or other.",
+            "type": "string",
+            "enum": [
+              "team",
+              "contact",
+              "other"
+            ]
+          }
+        },
+        "required": [
+          "actor",
+          "intent"
+        ],
+        "additionalProperties": false,
+        "description": "The drafting prompt in the actor's own voice (card TW19)."
+      },
+      "TwinVoicePromptResponse": {
+        "type": "object",
+        "properties": {
+          "answered": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "read_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "voice_item_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "standing": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "confirmed",
+                  "adopted",
+                  "guessed",
+                  "external"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "system": {
+            "description": "The drafting instructions: no tools, only the thread, the intent and the voice.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user": {
+            "description": "The voice, the thread and the intent, each in its own escaped block.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "policy": {
+            "type": "string",
+            "description": "The policy the call was decided under: <id> v<version>."
+          }
+        },
+        "required": [
+          "answered",
+          "reason",
+          "read_id",
+          "voice_item_id",
+          "standing",
+          "system",
+          "user",
+          "policy"
+        ],
+        "additionalProperties": false,
+        "description": "The drafting prompt (card TW19), built from the actor's voice after it is checked again; the plane calls no model."
+      },
+      "StyleMarkShape": {
+        "type": "object",
+        "properties": {
+          "measured": {
+            "type": "boolean"
+          },
+          "match": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "bound": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "below_bound": {
+            "type": "boolean",
+            "description": "The draft matches the person's samples less than the bound: marked, never blocked."
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "feature": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "gap": {
+                  "type": "number"
+                },
+                "generated": {
+                  "type": "number"
+                },
+                "reference": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "feature",
+                "label",
+                "gap",
+                "generated",
+                "reference"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "measured",
+          "match",
+          "bound",
+          "below_bound",
+          "gaps"
+        ],
+        "additionalProperties": false,
+        "description": "The stylometry's mark of a draft against the person's voice (card TW19)."
+      },
+      "TwinDraftStamp": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "const": "draft"
+          },
+          "ai_system": {
+            "type": "boolean",
+            "const": true
+          },
+          "generated": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "on_behalf_of": {
+            "type": "string"
+          },
+          "audience": {
+            "type": "string"
+          },
+          "read_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cited_item_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "owner_reviewed": {
+            "type": "boolean"
+          },
+          "review_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "labelled": {
+            "type": "boolean"
+          },
+          "style": {
+            "$ref": "#/components/schemas/StyleMarkShape"
+          }
+        },
+        "required": [
+          "format",
+          "path",
+          "ai_system",
+          "generated",
+          "model",
+          "on_behalf_of",
+          "audience",
+          "read_id",
+          "cited_item_ids",
+          "owner_reviewed",
+          "review_ref",
+          "labelled",
+          "style"
+        ],
+        "additionalProperties": false,
+        "description": "A draft's stamp (card TW15's, packages/tag) with card TW19's style mark: an AI system produced it, its model, on whose behalf, to whom, the voice it cites and whether the label was shown."
+      },
+      "TwinDraftAnswer": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "const": "draft"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "body": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string",
+            "description": "What the reader is shown: the label first, then the body."
+          },
+          "citations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "item_id": {
+                  "type": "string"
+                },
+                "trust": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "item_id",
+                "trust"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {}
+          },
+          "stamp": {
+            "$ref": "#/components/schemas/TwinDraftStamp"
+          }
+        },
+        "required": [
+          "path",
+          "label",
+          "body",
+          "text",
+          "citations",
+          "gaps",
+          "conflicts",
+          "stamp"
+        ],
+        "additionalProperties": false,
+        "description": "A draft on a person's behalf, labelled and stamped (cards TW15 and TW19)."
+      },
+      "TwinVoiceLabelRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "draft": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 6000,
+            "description": "The draft's body, as the model wrote it."
+          },
+          "audience": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Who the draft goes to: a principal id."
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The model that wrote it, provider/model-id."
+          },
+          "name": {
+            "description": "The person's name as the label shows it.",
+            "type": "string"
+          },
+          "hide_label": {
+            "description": "The owner's switch: hides the label only on a draft addressed to the person alone; anything else keeps it (ADR 0063 decision 9).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "actor",
+          "draft",
+          "audience",
+          "model"
+        ],
+        "additionalProperties": false,
+        "description": "Label a draft written in the actor's own voice (card TW19)."
+      },
+      "TwinVoiceLabelResponse": {
+        "type": "object",
+        "properties": {
+          "answered": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TwinDraftAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "voice_item_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "standing": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "confirmed",
+                  "adopted",
+                  "guessed",
+                  "external"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hide": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "decision": {
+                    "type": "string",
+                    "enum": [
+                      "allow",
+                      "deny"
+                    ]
+                  },
+                  "outcome": {
+                    "type": "string",
+                    "enum": [
+                      "changed",
+                      "unchanged",
+                      "denied"
+                    ]
+                  },
+                  "lock": {
+                    "$ref": "#/components/schemas/VoiceLockStateShape"
+                  },
+                  "event": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/MemoryEvent"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "decision",
+                  "outcome",
+                  "lock",
+                  "event"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The act of hiding the label, when hide_label was asked: its decision and its gate event."
+          },
+          "policy": {
+            "type": "string",
+            "description": "The policy the call was decided under: <id> v<version>."
+          }
+        },
+        "required": [
+          "answered",
+          "reason",
+          "answer",
+          "voice_item_id",
+          "standing",
+          "hide",
+          "policy"
+        ],
+        "additionalProperties": false,
+        "description": "A draft labelled with card TW15's label and stamped, with the stylometry's mark against the person's voice; refused (answered false) to an actor not in its own person context."
       },
       "DiffPoint": {
         "anyOf": [

@@ -43,6 +43,8 @@ export const EVERYWHERE: readonly ScreenKind[] = [
   "twin-ask",
   // Card TW17's review: the twin's answer, with its picker.
   "twin-answer",
+  // Card TW19's review: your voice.
+  "voice",
   "surface",
 ];
 
@@ -76,6 +78,8 @@ export const RICH: readonly ScreenKind[] = [
   "twin-ask",
   // Card TW17's review: the twin's answer, with its picker.
   "twin-answer",
+  // Card TW19's review: your voice.
+  "voice",
 ];
 
 /** The rich screens that show a command's result, with its plain and JSON views. */
@@ -294,6 +298,7 @@ export const KEYS: readonly KeyAction[] = [
       "withhold",
       "twin-ask",
       "twin-answer",
+      "voice",
       "surface",
     ],
   },
@@ -479,6 +484,28 @@ export const KEYS: readonly KeyAction[] = [
     label: "e",
     description: "mark the selected agent's declaration seen (it asks first)",
     where: ["consent"],
+  },
+  // Card TW19's review: your voice.
+  {
+    action: "voice-lock",
+    keys: ["l"],
+    label: "l",
+    description: "lock or unlock your voice (it asks first)",
+    where: ["voice"],
+  },
+  {
+    action: "voice-seen",
+    keys: ["e"],
+    label: "e",
+    description: "mark your agent's change to your voice seen (it asks first)",
+    where: ["voice"],
+  },
+  {
+    action: "voice-label",
+    keys: ["b"],
+    label: "b",
+    description: "label the draft typed, addressed to you, with the style mark and its gaps",
+    where: ["voice"],
   },
   // Card TW8's review, finding 9: which of the twin's guesses to confirm.
   {

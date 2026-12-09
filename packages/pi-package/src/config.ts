@@ -22,6 +22,8 @@ export interface PackageConfig {
    * unless set, so the session's tools are what they were.
    */
   twinAnswer?: true;
+  /** Card TW19: the extension's voice tools (ENGRAM_VOICE=on); absent otherwise. */
+  voice?: true;
 }
 
 /** ENGRAM_TWIN_ANSWER's words: on or off, and their usual spellings. */
@@ -36,10 +38,11 @@ export function ownerFromLogin(login: string): string {
 
 /**
  * Reads ENGRAM_ROOT, ENGRAM_STORE, ENGRAM_POLICY, ENGRAM_OWNER, ENGRAM_AS,
- * ENGRAM_MEMBER (comma separated scopes) and ENGRAM_TWIN_ANSWER (on or off,
- * card TW17). Throws on a member that is not a scope, or a switch that is
- * neither on nor off, so a bad setting fails the extension load instead of a
- * later call.
+ * ENGRAM_MEMBER (comma separated scopes), ENGRAM_TWIN_ANSWER (on or off,
+ * card TW17) and ENGRAM_VOICE (on turns the voice tools on, card TW19).
+ * Throws on a member that is not a scope, or a switch that is neither on
+ * nor off, so a bad setting fails the extension load instead of a later
+ * call.
  */
 export function packageConfig(
   env: Readonly<Record<string, string | undefined>>,
@@ -70,6 +73,7 @@ export function packageConfig(
     owner,
     actor: { id, level, memberships },
     ...(SWITCH_ON.has(twin) ? { twinAnswer: true as const } : {}),
+    ...(env.ENGRAM_VOICE === "on" ? { voice: true as const } : {}),
   };
 }
 

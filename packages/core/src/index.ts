@@ -172,5 +172,7 @@ export * from "./twin/grant-facet.ts";
 export * from "./twin/interview.ts";
 export * from "./twin/profile.ts";
 export * from "./twin/slots.ts";
+export * from "./twin/stylometry.ts";
 export * from "./twin/temporal.ts";
+export * from "./twin/voice.ts";
 export * from "./visible.ts";

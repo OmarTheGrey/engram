@@ -1810,7 +1810,8 @@
       "explanation_rows": 0,
       "side_table_rows": {
         "consent_opt_outs": 0,
-        "withholds": 0
+        "withholds": 0,
+        "voice_locks": 0
       }
     },
     "not_reached": [

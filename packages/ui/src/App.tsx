@@ -134,6 +134,7 @@ import { Queue } from "./Queue.tsx";
 import { ScopeDiffScreen } from "./ScopeDiff.tsx";
 import { TwinAsk } from "./TwinAsk.tsx";
 import { TwinProfile } from "./TwinProfile.tsx";
+import { VoicePanel } from "./Voice.tsx";
 
 const ItemPage = lazy(() => import("./ItemPage.tsx"));
 
@@ -564,6 +565,10 @@ function Lanes({
                             client={client}
                             viewer={viewer}
                           />
+                        )}
+                        {/* Card TW19: the viewer's own lane offers their voice profile. */}
+                        {lane.scope === viewer.id && (
+                          <VoicePanel key={`voice ${viewer.id}`} client={client} viewer={viewer} />
                         )}
                       </>
                     ) : null

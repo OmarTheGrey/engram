@@ -3548,7 +3548,10 @@ async function withholdCase(
  * TW11);
  * `askPerson` writes only the asker's own question and reads nothing of the
  * person's, `asks` lists only the caller's own questions, and `answerAsk`
- * refuses an outsider as for an unknown id naming no scope (card TW16).
+ * refuses an outsider as for an unknown id naming no scope (card TW16);
+ * `voiceLock`, `lockVoice`, `seeVoiceNotice` and `hideVoiceLabel` answer
+ * only for the outsider's own voice, and `voicePaths` names only the
+ * caller's own items that came through the voice path (card TW19).
  */
 async function planeSurfaceLeaksNothing() {
   const SECRET = "the vault code is 4711";
@@ -3577,8 +3580,10 @@ async function planeSurfaceLeaksNothing() {
     "explain",
     "explainAbsent",
     "export",
+    "hideVoiceLabel",
     "lint",
     "listScopes",
+    "lockVoice",
     "pause",
     "promote",
     "read",
@@ -3590,7 +3595,10 @@ async function planeSurfaceLeaksNothing() {
     "retain",
     "revalidate",
     "seeConsent",
+    "seeVoiceNotice",
     "simulate",
+    "voiceLock",
+    "voicePaths",
     "whoCanRead",
     "whoCanReadItem",
     "withdrawConsent",
@@ -3842,6 +3850,21 @@ async function planeSurfaceLeaksNothing() {
   }
   expect((await plane.resume(owner, at)).decision).toBe("allow");
   expect((await plane.release(owner, rowId, at)).decision).toBe("allow");
+  // The voice lock (card TW19): the owner locks; the outsider's lock, unlock,
+  // seen mark and state are of its own voice only, and none names the
+  // owner's scope or returns an item.
+  expect((await plane.lockVoice(owner, at, { locked: true })).decision).toBe("allow");
+  for (const [label, answer] of [
+    ["voiceLock", await plane.voiceLock(outsider, at)],
+    ["lockVoice", await plane.lockVoice(outsider, at, { locked: false })],
+    ["seeVoiceNotice", await plane.seeVoiceNotice(outsider, at)],
+    ["hideVoiceLabel", await plane.hideVoiceLabel(outsider, at, { audience: outsider.id })],
+    ["voicePaths", await plane.voicePaths(outsider, [secret.id, unknown])],
+  ] as const) {
+    leaks(label, answer);
+    expect(JSON.stringify(answer), label).not.toContain("person:s");
+  }
+  expect((await plane.voiceLock(owner, at)).locked).toBe(true);
   // The approval queue (card E2.19): the outsider's view lists nothing of
   // the secret's scope; a refusal of the secret answers as for an unknown id,
   // naming no scope, and returns no item; a sweep of its scope names nothing of it.

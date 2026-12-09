@@ -5,6 +5,8 @@
  [ Interview ]  build it from your answers   [ Ask ]  question this twin, as you
  [ Confirm a guess ]  state a guess as your own   [ Who was told ]  your record of who was told what
  [ Ask the person ]  send what the twin refused to the person   [ Your questions ]  what you asked, and the answers
+ [ Answer an ask ]  your twin answers a colleague's ask in prose, checked, labelled and recorded
+ [ Voice ]  how you write: drafts in your voice, labelled, and its lock
    ▸ Advanced: id, the test clock and this command's workspace flags
 
  [1mYour twin[0m  10 lines: 2 confirmed, 0 guessed, 8 notes; 0 waiting for you
@@ -26,9 +28,7 @@
        your own words · only you
    · note       semantic: The release freeze starts on Friday.
        your own words · members of team:core, members of team:core, members of team:core, members of team:core
-   · note       semantic: Dana may move to the platform team.
-       your own words · only you
-   ▾ 7 more rows: down
+   ▾ 9 more rows: down
 
  selected 01960000-0000-7000-8000-000000005001: user, since 2026-10-29, fixture.inspector/read/person
    e correct   x retire   w withhold   (each asks first; the plane decides)

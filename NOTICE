@@ -478,3 +478,50 @@ ingest/adapters/signal.py from Doppelganger
 
 Modified here, card TW47: see the header of identifiers.ts.
 Modified here, card TW22: see the header of each file.
+
+------------------------------------------------------------------------
+Open Executive, the voice profile
+
+packages/core/src/twin/voice.ts (card TW19) copies the deny patterns, the
+writing-topic pattern and the limits of
+packages/core/openexecutive/delegation/voice.py and
+packages/core/openexecutive/attunement/style.py from Open Executive
+(https://github.com/ForeactLabs/OpenExecutive, commit
+ac731e3ac9df4c7e6efcaf58ad890d746c9a49b5), whose NOTICE reads:
+
+  Open Executive
+  Copyright 2025 Open Executive Contributors
+
+  This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Modified here: see the header of voice.ts.
+
+------------------------------------------------------------------------
+Doppelganger, the stylometry
+
+packages/core/src/twin/stylometry.ts (card TW19) copies the features, their
+scales, the emoji ranges and the laughter pattern of ingest/stylometry.py
+from Doppelganger (https://github.com/NotYuSheng/Doppelganger, commit
+681ab52c4338216b3c943ea8eeb857772411c2ad), under the MIT License:
+
+  MIT License
+
+  Copyright (c) 2025 Ong Yu Sheng
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.

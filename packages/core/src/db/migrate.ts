@@ -452,6 +452,44 @@ export const MIGRATIONS: readonly Migration[] = [
     name: "event attestations: a token's act claim (card TW34)",
     up: "ALTER TABLE event_attestations ADD COLUMN act TEXT;",
   },
+  {
+    // Card TW19 (ADR 0070): whether a person's voice profile is locked, so a
+    // learner's proposal is refused. One row per person whose voice was ever
+    // locked or unlocked: the state, whether the last change was an agent's
+    // under the person's delegated authority, and whether the person has
+    // seen it (a notice until then), and whether an agent hid the AI label on
+    // a draft to the person, not yet seen (card TW19's review). Each change is one `gate` event; the
+    // person's offboarding deletes the row (side-tables.ts). A side table, as
+    // migrations 6 to 10 are: no event body, item or explanation changes and
+    // schema_version stays (AGENTS.md rule 5). Not a projection: rebuild()
+    // leaves it alone. Id 12: card TW34 took 11.
+    id: 12,
+    name: "voice profile locks (card TW19)",
+    up: {
+      sqlite: `
+      CREATE TABLE voice_locks (
+        person TEXT PRIMARY KEY,
+        locked INTEGER NOT NULL,
+        agent INTEGER NOT NULL DEFAULT 0,
+        seen INTEGER NOT NULL DEFAULT 1,
+        label_notice INTEGER NOT NULL DEFAULT 0,
+        set_at TEXT NOT NULL,
+        set_seq INTEGER NOT NULL
+      );
+    `,
+      postgres: `
+      CREATE TABLE voice_locks (
+        person TEXT COLLATE "C" PRIMARY KEY,
+        locked INTEGER NOT NULL,
+        agent INTEGER NOT NULL DEFAULT 0,
+        seen INTEGER NOT NULL DEFAULT 1,
+        label_notice INTEGER NOT NULL DEFAULT 0,
+        set_at TEXT NOT NULL,
+        set_seq BIGINT NOT NULL
+      );
+    `,
+    },
+  },
 ];
 
 /**

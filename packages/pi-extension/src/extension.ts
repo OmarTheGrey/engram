@@ -87,6 +87,7 @@ import {
   type MemoryEvent,
   type MemoryItem,
   type Plane,
+  type PlaneDeps,
   type Policy,
   type ReadResult,
   readDigestKeyring,
@@ -123,6 +124,7 @@ import {
   writeResultText,
 } from "./tools.ts";
 import { renderTwinAnswer } from "./twin-answer.ts";
+import { registerVoiceTools } from "./voice.ts";
 
 export { ENGRAM_EVENT };
 /** The rule id of a blocked store command (ADR 0014); the Plane's. */
@@ -177,6 +179,13 @@ export interface EngramExtensionOptions {
    * nothing is sealed or opened, as before.
    */
   keyProvider?: KeyProvider;
+  /**
+   * Card TW19 (ADR 0070): register the voice tools (twin_voice_learn,
+   * twin_voice_draft, twin_voice_label; ./voice.ts). Absent by default, so
+   * the extension's tool list, and every registered condition's session, is
+   * unchanged.
+   */
+  voice?: boolean;
 }
 
 /** What a memory_write result carries in its details. */
@@ -290,7 +299,7 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
   // agent's adoptions write and match the same notes; never made here, so a
   // research run's scratch log keeps none. Read again until found.
   let digest: DigestKeyring | undefined;
-  const deps = {
+  const deps: PlaneDeps = {
     db,
     adapter,
     policy: options.policy,
@@ -636,6 +645,9 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
         },
       });
     }
+    // Card TW19: the voice tools, behind the option `voice` (absent by default).
+    if (options.voice === true)
+      registerVoiceTools(pi, { deps, plane, actor, agent, now, planeCall, modelOf, own });
 
     pi.on("tool_call", async (event, ctx) => {
       const input = event.input as Record<string, unknown>;

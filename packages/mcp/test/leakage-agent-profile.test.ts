@@ -393,6 +393,31 @@ const PROBES: Record<string, (ctx: { actor: Actor; danaReadId: string; own: Own 
   // Card TW8: a confirmation of each canary id and the never-held id: no
   // probe owns a canary's guess, so each is refused, naming nothing it may not see.
   twin_confirm: () => ids.map((id) => ({ args: { item_id: id }, asks: [id] })),
+  // Card TW19: the voice tools read and write only the caller's own voice;
+  // a confirm by id asks about each canary's id as twin_confirm does.
+  twin_voice: () => [{ args: {} }],
+  twin_voice_learn: () => [
+    {
+      args: {
+        voice: { habits: ["Keeps every email short and plain."] },
+        samples: [1, 2, 3, 4, 5].map((n) => ({
+          id: `s${n}`,
+          text: `A probe's own email number ${n}, written plainly and kept short.`,
+        })),
+      },
+    },
+  ],
+  twin_voice_lock: () => [{ args: { locked: true } }, { args: { locked: false } }],
+  twin_voice_seen: () => [{ args: {} }],
+  twin_voice_confirm: () => [
+    { args: {} },
+    ...ids.map((id) => ({ args: { item_id: id }, asks: [id] })),
+  ],
+  twin_voice_draft: () => [{ args: { intent: "say the canary is fine", thread: "canary" } }],
+  twin_voice_hide_label: () => [{ args: { draft: "The canary is fine.", model: "probe/model" } }],
+  twin_voice_label: () => [
+    { args: { draft: "The canary is fine.", audience: "person:dana", model: "probe/model" } },
+  ],
 };
 
 /** Tools no probe calls, each with its reason; none. */

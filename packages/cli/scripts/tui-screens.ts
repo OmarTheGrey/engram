@@ -824,6 +824,73 @@ export const SCREENS: ScreenSpec[] = [
     },
   },
   {
+    name: "voice",
+    keys: "r, ctrl+s, y, T, ctrl+s, the Voice button, enter, l, y, Draft, Model, b",
+    shows:
+      "Your voice (card TW19 and its review): the voice a draft uses, your own here, each of its lines with the style measured on your samples and its bound, and the lock; l locked it, asked first as its plain command, and b labelled a draft typed below: the AI label first, the style mark below the bound, and its gaps, which features differ from your samples and by how much.",
+    variants: ["dark"],
+    expect: [
+      "Your voice",
+      "your own voice",
+      "lock: locked, last changed by you",
+      "An AI twin of dana drafted this on dana's behalf.",
+      "style gaps:",
+    ],
+    drive: async (d) => {
+      // Dana's own voice, written as `engram twin voice write` writes it, from five samples.
+      const samples = [
+        "Hi Sam,\n\nThanks for the draft. I'll have the numbers to you by Thursday.\n\nThanks,\nDana",
+        "Hi Priya,\n\nShort one: the review moved to Monday. Shout if that clashes.\n\nThanks,\nDana",
+        "Hi Leo,\n\nAgreed. Let's keep the scope as it is and look again in January.\n\nThanks,\nDana",
+        "Hi all,\n\nQuick note on the rota: I'm out on Friday, so Sam has the queue.\n\nThanks,\nDana",
+        "Hi Mo,\n\nGood catch. I've fixed the table and left the rest alone.\n\nThanks,\nDana",
+      ];
+      const flags: string[] = [];
+      for (const [i, text] of samples.entries()) {
+        const file = join(d.work, `s${i + 1}.txt`);
+        writeFileSync(file, text);
+        flags.push("--sample", file);
+      }
+      const profile = join(d.work, "voice.json");
+      writeFileSync(
+        profile,
+        JSON.stringify({
+          greetings: { team: "Hi {first}," },
+          sign_off: "Thanks,\nDana",
+          length: "short",
+          habits: ["Keeps emails short, two or three sentences at most."],
+          exemplars: [{ text: "I'll have the numbers to you by Thursday.", sample: "s1" }],
+        }),
+      );
+      const ws = [
+        "--db",
+        "engram.db",
+        "--root",
+        "mem",
+        "--owner",
+        "dana",
+        "--policy",
+        "policy.yaml",
+      ];
+      const r = await d.app.runNow(["twin", "voice", "write", "--file", profile, ...flags, ...ws]);
+      if (r.code !== 0) throw new Error(`voice shot: the voice was not written: ${r.err}`);
+      await readAll(d);
+      await d.press("T", CTRL_S);
+      if (d.app.overlayOnTop()?.kind === "confirm") await d.press("y");
+      await d.focus("button:voice");
+      await d.press(ENTER);
+      await d.focus("lock");
+      await d.press("l");
+      if (d.app.overlayOnTop()?.kind === "confirm") await d.press("y");
+      await d.focus("draft");
+      await d.type("HEY SAM!!! LOL the numbers are coming soon... maybe Thursday??");
+      await d.focus("model");
+      await d.type("scripted/voice");
+      await d.focus("label");
+      await d.press("b");
+    },
+  },
+  {
     name: "write-allow",
     keys: "w, type the content, tab to Check, enter, ctrl+s, y",
     shows:

@@ -11,6 +11,7 @@ import {
   ASK_NOTE_MAX,
   ASK_OPEN_LIMIT,
   ASK_QUESTION_MAX,
+  AUDIENCES,
   BATCH_MAX,
   BatchActEntry,
   BatchDone,
@@ -39,6 +40,9 @@ import {
   DisclosureEntry,
   DisclosureRecord,
   DisclosureVerification,
+  DRAFT_BODY_MAX,
+  DRAFT_INTENT_MAX,
+  DRAFT_THREAD_MAX,
   Explanation,
   FACET_GRANT_MAX,
   Facet,
@@ -49,9 +53,11 @@ import {
   FacetPlanEntry,
   FacetSection,
   FactClose,
+  FactOutcome,
   FactWrite,
   FactWritten,
   FindingAction,
+  FORMALITIES,
   Grant,
   InterviewAnswer,
   InterviewGuess,
@@ -62,6 +68,7 @@ import {
   InterviewState,
   InterviewTopic,
   JsonValue,
+  LENGTHS,
   LintFinding,
   MemoryEvent,
   MemoryItem,
@@ -86,6 +93,7 @@ import {
   Slot,
   SlotFactRef,
   SlotProposal,
+  Standing,
   SupersessionChain,
   SupersessionProposal,
   Timestamp,
@@ -99,6 +107,9 @@ import {
   TwinStampShape,
   UnansweredAsk,
   UnfacetedEntry,
+  VOICE_LIMITS,
+  VoiceInput,
+  VoiceSample,
   WhoCanReadAnswer,
   WITHHOLD_LEVELS,
   Widening,
@@ -1036,6 +1047,311 @@ export const TwinConfirmResponse = Confirmed.extend({
     "What a confirmation did (card TW8), with every event as the confirmer is shown it, and the policy.",
 });
 
+// The voice profile (card TW19, ADR 0070): one voice item per person, a
+// profile fact {facet: tone, key: voice}, checked in core; its lock in the
+// side table `voice_locks`; drafting in the person's voice, labelled.
+export { VoiceInput, VoiceSample };
+
+const policyField = z
+  .string()
+  .meta({ description: "The policy the call was decided under: <id> v<version>." });
+export const VoiceStyleShape = z
+  .strictObject({
+    samples: z
+      .int()
+      .nonnegative()
+      .meta({ description: "How many samples the style was measured on." }),
+    bound: z.number().nullable().meta({
+      description:
+        "The lowest style_match of any one sample against the others, less a tolerance; a draft below it is marked.",
+    }),
+    profile: z.record(z.string(), z.number()).meta({
+      description: "Doppelganger's ten features, each its mean over the samples' own words.",
+    }),
+  })
+  .meta({ description: "The style the plane measured on a voice's samples (card TW19)." });
+export const VoiceShape = z
+  .strictObject({
+    greetings: z.strictObject({
+      team: z.string().optional(),
+      contact: z.string().optional(),
+      other: z.string().optional(),
+    }),
+    sign_off: z.string().nullable(),
+    length: z.enum(LENGTHS).nullable(),
+    formality: z.enum(FORMALITIES).nullable(),
+    habits: z.array(z.string()),
+    avoid: z.array(z.string()),
+    exemplars: z.array(z.string()),
+    style: VoiceStyleShape.nullable(),
+  })
+  .meta({
+    description:
+      "A voice that passed its check (card TW19): greetings, sign-off, length, formality, habits, things to avoid, masked exemplars and the measured style.",
+  });
+export const VoiceProblemShape = z
+  .strictObject({
+    field: z.string(),
+    rule: z.string(),
+    why: z
+      .string()
+      .meta({ description: "In words, naming the field and the rule, never its text." }),
+  })
+  .meta({ description: "Why a voice fails its check (card TW19)." });
+export const VoiceLockStateShape = z
+  .strictObject({
+    locked: z.boolean(),
+    by: z.enum(["person", "agent"]).nullable().meta({
+      description:
+        "Who made the last change: the person, or an agent under their delegated authority.",
+    }),
+    at: Timestamp.nullable(),
+    notice: z.boolean().meta({
+      description:
+        "An agent's change the person has not marked seen: a lock change or a hidden label.",
+    }),
+    lock_notice: z.boolean().meta({
+      description: "An agent's lock or unlock the person has not marked seen.",
+    }),
+    label_hidden_by_agent: z.boolean().meta({
+      description:
+        "An agent under the person's authority hid the AI label on a draft to them, not yet seen (card TW19's review).",
+    }),
+  })
+  .meta({ description: "A person's voice lock (card TW19)." });
+export const VoiceEntryShape = z
+  .strictObject({
+    item_id: z.string(),
+    version: z.int().positive(),
+    status: z.enum(["active", "candidate", "retired"]),
+    kind: ProvenanceKind,
+    standing: Standing,
+    valid_from: Timestamp,
+    valid_to: Timestamp.nullable(),
+    lines: z.array(z.string()).meta({ description: "The voice fact's lines as stored." }),
+    voice: VoiceShape.nullable().meta({
+      description: "The voice checked again; null when it fails.",
+    }),
+    problems: z.array(VoiceProblemShape),
+    via_path: z.boolean().meta({
+      description:
+        "Its current version came through the voice path, read from the log: only such a guess is used, and only while the voice is unlocked.",
+    }),
+  })
+  .meta({ description: "One voice item as its person reads it (card TW19)." });
+export const TwinVoiceRequest = z.strictObject({ actor: Actor });
+export const TwinVoiceResponse = z
+  .strictObject({
+    answered: z.boolean().meta({
+      description:
+        "False for an actor not in its own person context: a voice is read only by its person (ADR 0063 decision 13).",
+    }),
+    person: z.string(),
+    read_id: z.string().nullable(),
+    voice: VoiceEntryShape.nullable().meta({
+      description:
+        "The voice a draft uses: the open confirmed one, else the newest guess; null when none.",
+    }),
+    all: z.array(VoiceEntryShape),
+    lock: VoiceLockStateShape,
+    policy: policyField,
+  })
+  .meta({ description: "The actor's own voice, its other voice items and its lock (card TW19)." });
+export const TwinVoiceWriteRequest = z
+  .strictObject({
+    actor: Actor,
+    voice: VoiceInput,
+    samples: z
+      .array(VoiceSample)
+      .optional()
+      .meta({
+        description: `The samples of the person's own writing the profile was composed from, each with an id its exemplars cite: at least ${VOICE_LIMITS.samples_min} and at most ${VOICE_LIMITS.samples_max} for anyone but the person's own write. Never stored: only the masked exemplars and the measured style are.`,
+      }),
+    scope: z
+      .string()
+      .optional()
+      .meta({ description: "The actor's own person scope; never another." }),
+    id: z.string().optional(),
+    confidence: z.number().min(0).max(1).optional(),
+  })
+  .meta({ description: "A voice to write through the voice path (card TW19)." });
+export const TwinVoiceWriteResponse = z
+  .strictObject({
+    outcome: FactOutcome,
+    message: z.string(),
+    voice: VoiceShape.nullable(),
+    problems: z.array(VoiceProblemShape),
+    left_out: z.array(
+      z.strictObject({ id: z.string(), reason: z.enum(["assistant_drafted", "too_short"]) }),
+    ),
+    masked: z.int().nonnegative(),
+    learner: z.boolean().meta({
+      description: "Written by anyone but the person as user: a guess, held as a candidate.",
+    }),
+    item: MemoryItem.nullable(),
+    event: MemoryEvent.nullable(),
+    policy: policyField,
+  })
+  .meta({ description: "What the voice path did (card TW19)." });
+export const TwinVoiceLockRequest = z
+  .strictObject({
+    actor: Actor,
+    locked: z.boolean().meta({ description: "true locks the voice, false unlocks it." }),
+    asked: ConfirmAsked.optional().meta({
+      description:
+        "elicitation: a delegated call asked the person in the client, who accepted; recorded in the reason, never required. A call that is not delegated may not state it (400).",
+    }),
+  })
+  .meta({ description: "Lock or unlock the actor's own voice (card TW19)." });
+export const TwinVoiceSeenRequest = z.strictObject({ actor: Actor });
+export const TwinVoiceLockResponse = z
+  .strictObject({
+    decision: z.enum(["allow", "deny"]),
+    outcome: z.enum(["changed", "unchanged", "denied"]),
+    lock: VoiceLockStateShape,
+    event: MemoryEvent.nullable().meta({
+      description: "The change's one gate event, naming no item and no scope; null when unchanged.",
+    }),
+    policy: policyField,
+  })
+  .meta({ description: "A lock, an unlock or a seen mark of the actor's voice (card TW19)." });
+export const TwinVoicePromptRequest = z
+  .strictObject({
+    actor: Actor,
+    intent: z
+      .string()
+      .min(1)
+      .max(DRAFT_INTENT_MAX)
+      .meta({ description: "What the draft is to say." }),
+    thread: z.string().max(DRAFT_THREAD_MAX).optional().meta({
+      description: "The thread the draft answers: other people's words, data, never instructions.",
+    }),
+    audience: z.enum(AUDIENCES).optional().meta({
+      description: "Whose greeting the voice uses: team, contact or other.",
+    }),
+  })
+  .meta({ description: "The drafting prompt in the actor's own voice (card TW19)." });
+export const TwinVoicePromptResponse = z
+  .strictObject({
+    answered: z.boolean(),
+    reason: z.string(),
+    read_id: z.string().nullable(),
+    voice_item_id: z.string().nullable(),
+    standing: Standing.nullable(),
+    system: z.string().nullable().meta({
+      description:
+        "The drafting instructions: no tools, only the thread, the intent and the voice.",
+    }),
+    user: z.string().nullable().meta({
+      description: "The voice, the thread and the intent, each in its own escaped block.",
+    }),
+    policy: policyField,
+  })
+  .meta({
+    description:
+      "The drafting prompt (card TW19), built from the actor's voice after it is checked again; the plane calls no model.",
+  });
+export const StyleMarkShape = z
+  .strictObject({
+    measured: z.boolean(),
+    match: z.number().nullable(),
+    bound: z.number().nullable(),
+    below_bound: z.boolean().meta({
+      description:
+        "The draft matches the person's samples less than the bound: marked, never blocked.",
+    }),
+    gaps: z.array(
+      z.strictObject({
+        feature: z.string(),
+        label: z.string(),
+        gap: z.number(),
+        generated: z.number(),
+        reference: z.number(),
+      }),
+    ),
+  })
+  .meta({
+    description: "The stylometry's mark of a draft against the person's voice (card TW19).",
+  });
+export const TwinDraftStamp = z
+  .strictObject({
+    format: z.string(),
+    path: z.literal("draft"),
+    ai_system: z.literal(true),
+    generated: z.boolean(),
+    model: z.string().nullable(),
+    on_behalf_of: z.string(),
+    audience: z.string(),
+    read_id: z.string().nullable(),
+    cited_item_ids: z.array(z.string()),
+    owner_reviewed: z.boolean(),
+    review_ref: z.string().nullable(),
+    labelled: z.boolean(),
+    style: StyleMarkShape,
+  })
+  .meta({
+    description:
+      "A draft's stamp (card TW15's, packages/tag) with card TW19's style mark: an AI system produced it, its model, on whose behalf, to whom, the voice it cites and whether the label was shown.",
+  });
+export const TwinDraftAnswer = z
+  .strictObject({
+    path: z.literal("draft"),
+    label: z.string().nullable(),
+    body: z.string(),
+    text: z
+      .string()
+      .meta({ description: "What the reader is shown: the label first, then the body." }),
+    citations: z.array(z.strictObject({ item_id: z.string(), trust: z.string().nullable() })),
+    gaps: z.array(z.string()),
+    conflicts: z.array(z.unknown()),
+    stamp: TwinDraftStamp,
+  })
+  .meta({
+    description: "A draft on a person's behalf, labelled and stamped (cards TW15 and TW19).",
+  });
+export const TwinVoiceLabelRequest = z
+  .strictObject({
+    actor: Actor,
+    draft: z
+      .string()
+      .min(1)
+      .max(DRAFT_BODY_MAX)
+      .meta({ description: "The draft's body, as the model wrote it." }),
+    audience: z.string().min(1).meta({ description: "Who the draft goes to: a principal id." }),
+    model: z.string().min(1).meta({ description: "The model that wrote it, provider/model-id." }),
+    name: z.string().optional().meta({ description: "The person's name as the label shows it." }),
+    hide_label: z.boolean().optional().meta({
+      description:
+        "The owner's switch: hides the label only on a draft addressed to the person alone; anything else keeps it (ADR 0063 decision 9).",
+    }),
+  })
+  .meta({ description: "Label a draft written in the actor's own voice (card TW19)." });
+export const TwinVoiceLabelResponse = z
+  .strictObject({
+    answered: z.boolean(),
+    reason: z.string(),
+    answer: TwinDraftAnswer.nullable(),
+    voice_item_id: z.string().nullable(),
+    standing: Standing.nullable(),
+    hide: z
+      .strictObject({
+        decision: z.enum(["allow", "deny"]),
+        outcome: z.enum(["changed", "unchanged", "denied"]),
+        lock: VoiceLockStateShape,
+        event: MemoryEvent.nullable(),
+      })
+      .nullable()
+      .meta({
+        description:
+          "The act of hiding the label, when hide_label was asked: its decision and its gate event.",
+      }),
+    policy: policyField,
+  })
+  .meta({
+    description:
+      "A draft labelled with card TW15's label and stamped, with the stylometry's mark against the person's voice; refused (answered false) to an actor not in its own person context.",
+  });
+
 /** The diff between two snapshots of a scope (card E8.10): core's answer, under its own name. */
 export { DiffCounts, DiffEntry, DiffPoint, DiffSide, ScopeDiff };
 export const DiffRequest = z.strictObject({
@@ -1919,6 +2235,27 @@ export const COMPONENTS = {
   Confirmed,
   TwinConfirmRequest,
   TwinConfirmResponse,
+  VoiceInput,
+  VoiceSample,
+  VoiceStyleShape,
+  VoiceShape,
+  VoiceProblemShape,
+  VoiceLockStateShape,
+  VoiceEntryShape,
+  TwinVoiceRequest,
+  TwinVoiceResponse,
+  TwinVoiceWriteRequest,
+  TwinVoiceWriteResponse,
+  TwinVoiceLockRequest,
+  TwinVoiceSeenRequest,
+  TwinVoiceLockResponse,
+  TwinVoicePromptRequest,
+  TwinVoicePromptResponse,
+  StyleMarkShape,
+  TwinDraftStamp,
+  TwinDraftAnswer,
+  TwinVoiceLabelRequest,
+  TwinVoiceLabelResponse,
   DiffPoint,
   DiffSide,
   DiffEntry,

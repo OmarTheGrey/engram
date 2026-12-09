@@ -16,3 +16,4 @@ export * from "./provenance.ts";
 export * from "./twin.ts";
 export * from "./twin-ask.ts";
 export * from "./view.ts";
+export * from "./voice.ts";

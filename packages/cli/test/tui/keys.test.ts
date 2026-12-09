@@ -224,6 +224,8 @@ describe("the frame's keys", () => {
         "twin confirm",
         // The twin's prose answer: the profile screen's Answer an ask button (card TW17).
         "twin answer",
+        // The voice profile: the profile screen's Voice button (card TW19).
+        "twin voice",
         // What is not recorded, on the policy screen, and its two acts (card TW40).
         "consent list",
         "consent declare",

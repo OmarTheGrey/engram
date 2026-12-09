@@ -12,10 +12,10 @@
 |   |   Check a write               engram check                           |   |
 |   |   Ask a twin                  engram twin ask <person> <question>    |   |
 |   |   Write a memory              engram write                           |t, |
-| 2 |   Resume your twin            engram resume                          |   |
+| 2 |   Your voice                  engram twin voice [act]                |   |
+|   |   Resume your twin            engram resume                          |   |
 |   |   Grants on an item           engram grants <itemId>                 |   |
 |   |   Your questions              engram twin asks                       |   |
-|   |   Read one item               engram read --item <id>                |   |
 |   |                                                                      |   |
 |   | enter open   tab fill   esc close                                    |   |
 +---+----------------------------------------------------------------------+---+

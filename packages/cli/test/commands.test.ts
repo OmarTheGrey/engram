@@ -38,6 +38,7 @@ commands:
   scopes            the scopes the actor can see, by membership or through a grant
   twin profile      what a person's twin holds, by facet, as the actor may see it
   twin confirm <itemId>  state your twin's guess as your own, which you can then share; the guess is retired
+  twin voice [act]  your voice profile: how you write work mail, so a draft written for you reads like you
   twin ask <person> <question>  put a question to a person's memory, read as the actor: the items it may give, or one refusal
   twin disclosures  your record of every read of your items through your grants, and every ask put to your memory
   twin answer [<read-id> [<question>]]  answer a colleague's ask of your twin in prose: its evidence, then your prose checked, labelled and recorded
@@ -483,6 +484,25 @@ erase options (card E9.14; on this machine only; never --server):
   log and the receipt's file are checked first: nothing is erased over a log that does
   not verify or to a receipt file refused as above; a rename that fails after the erasure
   names the temporary file holding the signed receipt
+
+twin voice options (card TW19):
+  show                        (the default) your voice: the one a draft uses, confirmed or
+                              a guess your agent learned, each line, and whether it is locked
+  write --file <profile.json> [--sample <file>]...  your own voice, replacing the one you
+                              have: limits, no action, link, handle, amount or tool name in
+                              a habit; an exemplar citing a sample must be a verbatim span
+                              of it; contact details are masked; with samples, its style is
+                              measured on your own words (quoted replies left out)
+  lock | unlock               no learner's proposal replaces a locked voice; your own write
+                              still does
+  seen                        mark seen your agent's lock or unlock, a notice until then
+  prompt --intent <text> [--thread <file>] [--audience team|contact|other]  the drafting
+                              prompt in your voice: no tools, only the thread, the intent
+                              and the voice; no model is called
+  label --draft <file> --to <id> --model <m> [--hide-label]  the draft with the AI label
+                              first and its stamp, with the style mark against your samples
+  a voice your agent learned is its guess: engram twin confirm <id> makes it yours
+  with the store and actor options above; exit 1 on deny or when nothing is answered
 
 serve options:
   --keys <file>               accept the API keys in this key file (engram key)

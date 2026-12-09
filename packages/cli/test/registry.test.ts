@@ -133,6 +133,8 @@ const ADDED = [
   "withhold release",
   "pause",
   "resume",
+  // Card TW19.
+  "twin voice",
 ];
 
 describe("HELP from the registry", () => {
@@ -325,6 +327,8 @@ describe("the registry's entries", () => {
       ["twin interview", { list: true }, {}, "audit"],
       ["twin interview", { list: true }, ROOT, "state"],
       ["twin interview", { "dry-run": true }, ROOT, "none"],
+      // Card TW19: lock, unlock, seen and write change state; the strictest answer for every act.
+      ["twin voice", {}, {}, "state"],
       ["serve", {}, {}, "process"],
       ["mcp", {}, {}, "process"],
       ["mcp", { http: "7314" }, {}, "process"],

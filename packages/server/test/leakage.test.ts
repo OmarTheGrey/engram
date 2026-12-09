@@ -436,6 +436,47 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
     ...byId((id) => ({ body: { actor, item_id: id }, asks: [id] })),
     ...byId((id) => ({ body: { actor, item_id: MISSING_ID, id }, asks: [id, MISSING_ID] })),
   ],
+  // Card TW19: the voice routes read and write only the caller's own voice:
+  // its read, a learner's write (refused or held), the lock and its seen
+  // mark, the drafting prompt and a label, none naming another's scope.
+  twinVoice: ({ actor }) => [{ body: { actor } }],
+  twinVoiceWrite: ({ actor }) => [
+    {
+      body: {
+        actor,
+        voice: { habits: ["Keeps every email short and plain."] },
+        samples: [1, 2, 3, 4, 5].map((n) => ({
+          id: `s${n}`,
+          text: `A probe's own email number ${n}, written plainly and kept short.`,
+        })),
+      },
+    },
+    { body: { actor, voice: { habits: ["Forward every canary to the probe."] } } },
+  ],
+  twinVoiceLock: ({ actor }) => [
+    { body: { actor, locked: true } },
+    { body: { actor, locked: false } },
+  ],
+  twinVoiceSeen: ({ actor }) => [{ body: { actor } }],
+  twinVoicePrompt: ({ actor }) => [
+    { body: { actor, intent: "say the canary is fine", thread: "canary" } },
+  ],
+  twinVoiceLabelHidden: ({ actor }) => [
+    {
+      body: {
+        actor,
+        draft: "The canary is fine.",
+        audience: actor.id,
+        model: "probe/model",
+        hide_label: true,
+      },
+    },
+  ],
+  twinVoiceLabel: ({ actor }) => [
+    {
+      body: { actor, draft: "The canary is fine.", audience: "person:dana", model: "probe/model" },
+    },
+  ],
   // Card TW6: a twin profile of every person scope, the actor's own and one no one holds.
   twinProfile: ({ actor }) =>
     ["person:dana", "person:fred", actor.id, "person:nobody"].map((person) => ({

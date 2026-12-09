@@ -132,7 +132,8 @@ const EXPECTED: Record<string, { main: number; branch: number }> = {
   "owner's acceptance": { main: 23, branch: 22 },
   read: { main: 8, branch: 8 },
   // Card TW11: one more, the DELETE of the person's rows of withholds (side-tables.ts).
-  offboarding: { main: 35, branch: 37 },
+  // Card TW19: one more, the DELETE of the person's row of voice_locks.
+  offboarding: { main: 35, branch: 38 },
 };
 
 async function countOf(scenario: Scenario): Promise<QueryCounts> {
@@ -150,8 +151,8 @@ describe("statements with no declaration (card TW40's review, F2)", () => {
       expect(c.statements).toBe(EXPECTED[name]?.branch);
     });
 
-  test("only the offboarding asks more than main, by one DELETE per person-keyed table (cards TW40 and TW11); the acceptance asks one less", () => {
-    const more: Record<string, number> = { offboarding: 2, "owner's acceptance": -1 };
+  test("only the offboarding asks more than main, by one DELETE per person-keyed table (cards TW40, TW11 and TW19); the acceptance asks one less", () => {
+    const more: Record<string, number> = { offboarding: 3, "owner's acceptance": -1 };
     for (const [name, { main, branch }] of Object.entries(EXPECTED))
       expect(branch - main, name).toBe(more[name] ?? 0);
   });
