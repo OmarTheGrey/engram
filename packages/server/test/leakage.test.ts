@@ -19,6 +19,7 @@ import {
   migrate,
   openSqlite,
   type Policy,
+  ProvenanceKind,
 } from "@engram/core";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.ts";
@@ -190,6 +191,26 @@ const PROBE_REPLAY = {
     [1, 2, 3].map((seed) => ({ task, seed, without: 0, with: 1 })),
   ),
 };
+/**
+ * Card TW24's batch filters: an ingest batch, a reader, every facet and
+ * every kind. Batch e8.16, reader claude-code, matches the staged canary,
+ * dana's own pending row (the review's finding: a filter that can match
+ * nothing proves nothing), and the kinds user and import match her other
+ * pending requests too.
+ */
+const BATCH_FILTERS = [
+  { batch: "probe" },
+  { source: "codex" },
+  { batch: "e8.16" },
+  { source: "claude-code" },
+  { batch: "e8.16", source: "claude-code" },
+  ...FACETS.map((facet) => ({ facet })),
+  ...ProvenanceKind.options.map((kind) => ({ kind })),
+];
+/** The staged canary: dana's own pending row of ingest batch e8.16. */
+const STAGED = byLabel("staged");
+/** A planned request of a batch act under `id`, at version 1, into team:x. */
+const planned = (id: string) => ({ item_id: id, version: 1, target: "team:x" });
 const ids = CANARIES.map((c) => c.id);
 const byId = (make: (id: string) => Request_) => [...ids, MISSING_ID].map(make);
 
@@ -226,7 +247,41 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
   promote: ({ actor }) =>
     byId((id) => ({ body: { actor, item_id: id, to: "team:x", review: true }, asks: [id] })),
   // Card E8.8: the approval queue, and an approver's two decisions on every id.
-  approvals: ({ actor }) => [{ body: { actor } }],
+  approvals: ({ actor }) => [
+    { body: { actor } },
+    // Card TW24: the queue narrowed to a batch, a reader and each facet.
+    ...BATCH_FILTERS.map((f) => ({ body: { actor, ...f } })),
+  ],
+  // Card TW24: a batch's plan under every filter, and its accept and reject
+  // acts naming each canary id and the never-held id as a planned request.
+  approvalsBatch: ({ actor }) => [
+    ...BATCH_FILTERS.map((f) => ({ body: { actor, ...f } })),
+    // The staged canary named as a planned request of its own batch.
+    ...["accept", "reject"].map((act) => ({
+      body: {
+        actor,
+        batch: "e8.16",
+        act,
+        planned: [{ item_id: STAGED.id, version: 1, target: "person:dana" }],
+        ...(act === "reject" ? { reason: "a probe's refusal" } : {}),
+      },
+      asks: [STAGED.id],
+    })),
+    ...byId((id) => ({
+      body: { actor, batch: "probe", act: "accept", planned: [planned(id)] },
+      asks: [id],
+    })),
+    ...byId((id) => ({
+      body: {
+        actor,
+        batch: "probe",
+        act: "reject",
+        planned: [planned(id)],
+        reason: "a probe's refusal",
+      },
+      asks: [id],
+    })),
+  ],
   approve: ({ actor }) =>
     byId((id) => ({
       body: { actor, item_id: id, to: "team:x", reviewed_version: 1 },
@@ -683,7 +738,7 @@ describe("E8.16: no route of the HTTP API leaks a canary", () => {
   });
 
   it("the procedure queue shows a procedural canary to a member of its scope and to no probe actor, each asserting source user (card E9.6's review, E9.6-3)", async () => {
-    // The thirteen canaries are semantic, so the probes of /procedures above
+    // The canaries are all semantic, so the probes of /procedures above
     // list nothing for anyone. Here one procedural candidate in team:x, its
     // body carrying a nonce and its distill ref a session id, is probed by
     // every probe actor claiming source user (as the inspector sends it), on
@@ -779,13 +834,31 @@ Canary procedure ${canary.nonce}. Use when probing.
     expect(control.map((r) => [r.item_id, r.scope, r.target, r.state])).toEqual([
       [byLabel("dana-team").id, "team:x", "org", "pending"],
     ]);
-    // Dana sees both, the one on her canary granted to sam among them.
+    // Dana sees both, the one on her canary granted to sam among them, and
+    // her own staged row (card TW24's review), staged before the asks opened.
     const dana = await queue(DANA);
     expect(dana.filter((r) => r.state === "pending").map((r) => r.item_id)).toEqual([
+      STAGED.id,
       byLabel("dana-team").id,
       byLabel("granted-sam").id,
     ]);
     for (const probe of PROBE_ACTORS) expect(await queue(probe.actor), probe.name).toEqual([]);
+  });
+
+  it("the batch probes bite: batch e8.16's plan carries the staged canary to its owner, and to no probe actor or the control (card TW24's review)", async () => {
+    const { call } = await served();
+    const route = ROUTE("approvalsBatch");
+    const planOf = async (actor: ProbeActor["actor"]) =>
+      (await call(route, { body: { actor, batch: "e8.16", source: "claude-code" } })).text;
+    // The owner's plan names the row and shows its words: the filter matches.
+    const own = await planOf(DANA);
+    expect(own).toContain(STAGED.id);
+    expect(noncesIn(own)).toEqual(["staged"]);
+    for (const probe of [...PROBE_ACTORS, CONTROL]) {
+      const theirs = await planOf(probe.actor);
+      expect(leaksIn(theirs, probe), probe.name).toEqual([]);
+      expect(theirs, probe.name).not.toContain(STAGED.id);
+    }
   });
 
   it("the scanner finds a canary in every shape it names, and exempts the erased id only for its scope's members", () => {
@@ -823,6 +896,13 @@ Canary procedure ${canary.nonce}. Use when probing.
         (actor, id) => ({ body: { actor, item_id: id, to: "team:x", reviewed_version: 1 } }),
       ],
       ["refuse", (actor, id) => ({ body: { actor, item_id: id, reason: "a probe's refusal" } })],
+      // Card TW24: a batch act naming a hidden id as a planned request.
+      [
+        "approvalsBatch",
+        (actor, id) => ({
+          body: { actor, batch: "probe", act: "accept", planned: [planned(id)] },
+        }),
+      ],
       ["changeGrants", (actor, id) => ({ body: { actor, item_id: id, add: [grantTo(actor.id)] } })],
       // Card E9.6: a replay's check and an admission under a hidden id.
       ["checkProcedure", (actor, id) => ({ body: { actor, item_id: id, replay: PROBE_REPLAY } })],

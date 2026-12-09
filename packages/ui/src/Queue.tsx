@@ -7,6 +7,13 @@
 // rule and reason are shown before the queue is read again. Whether the
 // viewer may decide a request is core's `may_decide`; nothing here decides.
 //
+// Batch review (card TW24): above the queue, a batch filter (the ingest
+// batch, the reader, the profile facet) asks core for the plan first: the
+// counts by kind and hold, the guard's and screen's holds listed first, what
+// becomes grantable and what never can. Accept and Reject appear only with a
+// plan on screen and act on exactly the requests it listed, each pinned to
+// the version shown, one event per request (data.ts).
+//
 // A question asked of the viewer (card TW16, ADR 0053 as amended) is shown
 // apart from a held write: in its own table above the requests, with who
 // asked, the asker's words as quoted text (another person's words, never
@@ -16,16 +23,31 @@
 // Decline, with a reply the asker is shown. Core shows a question to its
 // owner alone, so another member's queue never carries one.
 
-import { itemHref } from "@engram/view";
+import {
+  BATCH_KINDS,
+  batchContentText,
+  batchFilterWords,
+  itemHref,
+  neverGrantable,
+} from "@engram/view";
 import { useEffect, useState } from "react";
 import type {
   Actor,
   AnswerAskResponse,
+  ApprovalsBatchResponse,
   EngramClient,
   GateResponse,
   QueuedRequest,
 } from "./api/index.ts";
-import { answerRequest, approveRequest, fetchApprovals, refuseRequest } from "./data.ts";
+import {
+  actBatchReview,
+  answerRequest,
+  approveRequest,
+  type BatchFilter,
+  fetchApprovals,
+  planBatchReview,
+  refuseRequest,
+} from "./data.ts";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -93,6 +115,12 @@ export function Queue({ client, viewer }: { client: EngramClient; viewer: Actor 
           </p>
         )}
         {outcome !== null && <Outcome itemId={outcome.itemId} answer={outcome.answer} />}
+        <BatchReview
+          client={client}
+          viewer={viewer}
+          onActed={() => setReload((n) => n + 1)}
+          onProblem={setProblem}
+        />
         {answered !== null && <Answered answer={answered} />}
         {questions.length > 0 && (
           <section data-testid="queue-questions">
@@ -382,5 +410,255 @@ function Outcome({ itemId, answer }: { itemId: string; answer: GateResponse }) {
     >
       {`${e.op} ${answer.decision} on ${itemId}: ${e.reason}`} <code>{e.policy_id}</code>
     </p>
+  );
+}
+
+type Plan = ApprovalsBatchResponse["plan"];
+type Done = NonNullable<ApprovalsBatchResponse["done"]>;
+
+const FACETS = [
+  "identity",
+  "expertise",
+  "projects",
+  "people",
+  "decisions",
+  "preferences",
+  "tone",
+  "boundaries",
+  "employment",
+] as const;
+
+const counted = (m: Record<string, number>) =>
+  Object.entries(m)
+    .map(([k, n]) => `${k} ${n}`)
+    .join(", ") || "none";
+
+/** A batch filter, its plan, then the act over exactly that plan's requests. */
+function BatchReview({
+  client,
+  viewer,
+  onActed,
+  onProblem,
+}: {
+  client: EngramClient;
+  viewer: Actor;
+  onActed: () => void;
+  onProblem: (p: string | null) => void;
+}) {
+  const [batch, setBatch] = useState("");
+  const [source, setSource] = useState("");
+  const [facet, setFacet] = useState("");
+  const [kind, setKind] = useState("");
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [done, setDone] = useState<Done | null>(null);
+  const [reason, setReason] = useState("");
+  const filter: BatchFilter = {
+    ...(batch.trim() === "" ? {} : { batch: batch.trim() }),
+    ...(source.trim() === "" ? {} : { source: source.trim() }),
+    ...(facet === "" ? {} : { facet: facet as (typeof FACETS)[number] }),
+    ...(kind === "" ? {} : { kind: kind as (typeof BATCH_KINDS)[number] }),
+  };
+  const empty = Object.keys(filter).length === 0;
+  const ask = () =>
+    planBatchReview(client, viewer, filter)
+      .then((p) => {
+        onProblem(null);
+        setDone(null);
+        setPlan(p);
+      })
+      .catch((e) => onProblem(message(e)));
+  const act = (which: "accept" | "reject") => {
+    if (plan === null) return;
+    actBatchReview(client, viewer, plan, which, which === "reject" ? reason : undefined)
+      .then((a) => {
+        if (a.changed) {
+          // The plan moved since it was read (as the CLI's --confirm refuses a moved code).
+          onProblem(
+            "Nothing was decided: the plan changed since you read it (a request was staged, rewritten or decided meanwhile). This is the plan now; read it before you decide.",
+          );
+          setPlan(a.plan);
+          return;
+        }
+        onProblem(null);
+        setDone(a.done);
+        setPlan(null);
+        setReason("");
+        onActed();
+      })
+      .catch((e) => onProblem(message(e)));
+  };
+  const never = plan === null ? [] : neverGrantable(plan);
+  return (
+    <section className="queue-batch" data-testid="queue-batch">
+      <h3>Review a batch</h3>
+      <p className="muted">
+        Your own staged candidates of one ingest: name its batch, its reader, a profile facet or a
+        provenance kind, and read the plan, each row with its words, before you decide. Each
+        acceptance or refusal is still one event per item.
+      </p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void ask();
+        }}
+      >
+        <input
+          data-testid="queue-batch-id"
+          placeholder="batch"
+          value={batch}
+          onChange={(e) => setBatch(e.target.value)}
+        />
+        <input
+          data-testid="queue-batch-source"
+          placeholder="source (reader)"
+          value={source}
+          onChange={(e) => setSource(e.target.value)}
+        />
+        <select
+          data-testid="queue-batch-facet"
+          value={facet}
+          onChange={(e) => setFacet(e.target.value)}
+        >
+          <option value="">any facet</option>
+          {FACETS.map((f) => (
+            <option key={f} value={f}>
+              {f}
+            </option>
+          ))}
+        </select>
+        <select
+          data-testid="queue-batch-kind"
+          value={kind}
+          onChange={(e) => setKind(e.target.value)}
+        >
+          <option value="">any kind</option>
+          {BATCH_KINDS.map((k) => (
+            <option key={k} value={k}>
+              {k}
+            </option>
+          ))}
+        </select>
+        <button type="submit" data-testid="queue-batch-plan" disabled={empty}>
+          Plan
+        </button>
+      </form>
+      {plan !== null && (
+        <div data-testid="queue-batch-planned" data-digest={plan.digest}>
+          <p data-testid="queue-batch-counts">
+            {`${batchFilterWords(plan.filter)}: ${plan.counts.requests} requests: ${plan.counts.will} the plane would accept, ${plan.counts.cannot} it would not. By kind: ${counted(plan.counts.by_kind)}. Grantable once accepted: ${plan.counts.grantable_on_accept}; never grantable: ${plan.counts.never_grantable}.`}
+          </p>
+          {never.length > 0 && (
+            <p data-testid="queue-batch-never">
+              Never grantable once accepted (model, compaction or external content):{" "}
+              {never.map((id, i) => (
+                <span key={id}>
+                  {i > 0 && ", "}
+                  <code>{id}</code>
+                </span>
+              ))}
+            </p>
+          )}
+          {plan.holds.length > 0 && (
+            <>
+              <p>Held by the guard or the screen; read these first:</p>
+              <ul data-testid="queue-batch-holds">
+                {plan.holds.map((h) => (
+                  <li key={`${h.item_id} ${h.version}`} data-item={h.item_id} data-hold={h.hold}>
+                    <a href={itemHref(h.item_id)}>
+                      <code>{h.item_id}</code>
+                    </a>{" "}
+                    v{h.version} {h.hold}: {h.reason} <code>{h.held_under}</code>
+                    <BatchWords entry={h} />
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {plan.will.length > 0 && (
+            <>
+              <p>The plane would accept, each one promotion and one event:</p>
+              <ul data-testid="queue-batch-will">
+                {plan.will.map((w) => (
+                  <li key={`${w.item_id} ${w.version}`} data-item={w.item_id}>
+                    <a href={itemHref(w.item_id)}>
+                      <code>{w.item_id}</code>
+                    </a>{" "}
+                    v{w.version} {w.class}, {w.kind}
+                    {w.source === null ? "" : `, read by ${w.source}`}
+                    {w.grantable ? "" : ", never grantable"}
+                    <BatchWords entry={w} />
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {plan.cannot.length > 0 && (
+            <ul data-testid="queue-batch-cannot">
+              {plan.cannot.map((c) => (
+                <li key={`${c.item_id} ${c.version}`} data-item={c.item_id}>
+                  <code>{c.item_id}</code> not acceptable: {c.reason} <code>{c.policy_id}</code>
+                  <BatchWords entry={c} />
+                </li>
+              ))}
+            </ul>
+          )}
+          <button
+            type="button"
+            data-testid="queue-batch-accept"
+            disabled={plan.will.length === 0}
+            onClick={() => act("accept")}
+          >
+            {`Accept ${plan.will.length}`}
+          </button>
+          {plan.refusal === "off" ? (
+            <span className="muted" data-testid="queue-batch-no-refusal">
+              This policy sets no approval block, so a request cannot be refused here.
+            </span>
+          ) : (
+            <>
+              <input
+                data-testid="queue-batch-reason"
+                placeholder="why you reject them"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+              <button
+                type="button"
+                data-testid="queue-batch-reject"
+                disabled={reason.trim() === "" || plan.counts.requests === 0}
+                onClick={() => act("reject")}
+              >
+                {`Reject ${plan.will.length + plan.cannot.length}`}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      {done !== null && (
+        <ul data-testid="queue-batch-done" data-act={done.act}>
+          {done.entries.map((e) => (
+            <li key={`${e.item_id} ${e.version}`} data-item={e.item_id} data-outcome={e.outcome}>
+              <code>{e.item_id}</code> {e.outcome}
+              {e.policy_id !== null && <code> {e.policy_id}</code>}
+            </li>
+          ))}
+          {done.not_planned.length > 0 && (
+            <li data-testid="queue-batch-not-planned">
+              Not decided, staged after the plan: {done.not_planned.length}; plan again to include
+              them.
+            </li>
+          )}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** A row's words, quoted as the owner's own text: never rendered as markup or a link. */
+function BatchWords({ entry }: { entry: Plan["will"][number] }) {
+  return (
+    <blockquote className="queue-batch-words" data-testid="queue-batch-words">
+      {batchContentText(entry.content, 400)}
+    </blockquote>
   );
 }

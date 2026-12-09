@@ -41,6 +41,7 @@ const AGENT = [
   "memory_export",
   "memory_approvals",
   "memory_approve",
+  "memory_approve_batch",
   "memory_reject",
   "memory_promote",
   "memory_grants",
@@ -84,8 +85,12 @@ const AGENT = [
 const FULL = new Set(AGENT);
 const N = (outcome: Outcome) => nextLine(outcome, {}, FULL, true);
 
-/** The most characters the agent profile's descriptions take together, the twin toolset apart (ADR 0060). */
-const DESCRIPTION_BUDGET = 6_500;
+/**
+ * The most characters the agent profile's descriptions take together, the
+ * twin toolset apart (ADR 0060). Raised from 6,500 to 6,800 by card TW24,
+ * whose batch tool did not fit (ADR 0060's amendment of 2026-12-08).
+ */
+const DESCRIPTION_BUDGET = 6_800;
 /**
  * The twin toolset's own budget (card TW6, ADR 0060's amendment of
  * 2026-12-05): every twin tool of the plan's cards, TW6's twin_profile first.
@@ -137,6 +142,7 @@ describe("the agent profile's listing", () => {
     expect(destructive).toEqual([
       "memory_supersede",
       "memory_approve",
+      "memory_approve_batch",
       "memory_reject",
       "memory_promote",
       "memory_grants",
@@ -214,6 +220,7 @@ describe("the agent profile's listing", () => {
       ...core,
       "memory_approvals",
       "memory_approve",
+      "memory_approve_batch",
       "memory_reject",
       "memory_promote",
       "memory_grants",

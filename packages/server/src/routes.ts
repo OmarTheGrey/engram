@@ -14,6 +14,7 @@ import {
   type Actor,
   type ActRole,
   type AskAnswer,
+  acceptBatch,
   acceptedClosures,
   accessTime,
   admitProcedure,
@@ -22,6 +23,7 @@ import {
   BUNDLE_FORMAT,
   BUNDLE_VERSION,
   BUNDLE_VERSION_CONSENT,
+  batchQueue,
   checkProcedure,
   currentItems,
   disclosures,
@@ -35,6 +37,7 @@ import {
   listFindings,
   listSources,
   type MemoryItem,
+  planBatch,
   planFacetGrant,
   planSupersession,
   policyDiff,
@@ -43,6 +46,7 @@ import {
   readerCounts,
   readInterview,
   readTwinProfile,
+  rejectBatch,
   resolveConflict,
   resolveFinding,
   runCaseSuite,
@@ -380,14 +384,67 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/approvals",
     summary:
-      "The approval queue at the server's clock as the actor may see it (card E8.8 over Plane.approvals, ADR 0053): every request on an item whose scope the read matrix lets the actor read as a member, in the order they opened, with its route, expiry and state, and whether the actor may decide it now. Decides nothing; appends no event.",
+      "The approval queue at the server's clock as the actor may see it (card E8.8 over Plane.approvals, ADR 0053): every request on an item whose scope the read matrix lets the actor read as a member, in the order they opened, with its route, expiry and state, and whether the actor may decide it now. With batch, source, facet or kind (card TW24), only the pending requests on the actor's own items of that ingest batch, reader, profile facet or provenance kind, never a question asked of the actor. Decides nothing; appends no event.",
     request: C.ApprovalsRequest,
     response: C.ApprovalsResponse,
     errors: [400],
-    handler: async ({ workspace, body, now }) => ({
-      requests: await workspace.plane.approvals(body.actor, now()),
-      policy: policyLabel(workspace),
-    }),
+    handler: async ({ workspace, body, now }) => {
+      const { actor, ...filter } = body;
+      const at = now();
+      return {
+        requests:
+          Object.keys(filter).length === 0
+            ? await workspace.plane.approvals(actor, at)
+            : await batchQueue(workspace.deps, actor, at, filter),
+        policy: policyLabel(workspace),
+      };
+    },
+  }),
+  route<z.infer<typeof C.ApprovalsBatchRequest>>({
+    id: "approvalsBatch",
+    // A governance act (ADR 0060, decision 4): each acceptance or refusal is
+    // an approval, made as the authority actor and attested so.
+    acts: "authority",
+    method: "post",
+    path: "/approvals/batch",
+    summary:
+      "Review an ingest batch (card TW24, ADR 0053): without act, the plan alone, which appends no event: the actor's own pending requests of the batch, source, facet or kind, each with its content, the guard's and screen's holds first, which the owner's acceptance would admit and which it would not with each rule, the counts by kind and hold, what becomes grantable, and a digest. With act and planned (at most 500; a larger plan is sent in parts), the act: one Plane.promote as a reviewer (accept) or one Plane.refuse with the reason (reject) per planned request, in order, each pinned to the version the plan showed (engram/approval/stale when the item moved on, engram/approval/closed when the request closed after the plan), each its own event; a refusal does not stop the rest, and nothing opened after the plan is decided. Under delegated authority the act ends with one notice event to the person (engram/approval/batch-delegated).",
+    request: C.ApprovalsBatchRequest,
+    response: C.ApprovalsBatchResponse,
+    errors: [400, 503],
+    handler: async ({ workspace, body, now, delegated }) => {
+      const at = now();
+      const { actor, act, planned, reason, ...filter } = body;
+      const how = { delegated: delegated === true };
+      if ((act === undefined) !== (planned === undefined))
+        throw new InvalidCallError(
+          "approvals/batch: act and planned are given together, or neither",
+        );
+      if (reason !== undefined && act !== "reject")
+        throw new InvalidCallError("approvals/batch: a reason is given with act reject only");
+      const plan = planBatch(workspace.deps, actor, filter, at);
+      const done =
+        act === undefined || planned === undefined
+          ? null
+          : act === "accept"
+            ? await acceptBatch(
+                workspace.plane,
+                workspace.deps,
+                actor,
+                { ...filter, planned },
+                at,
+                how,
+              )
+            : await rejectBatch(
+                workspace.plane,
+                workspace.deps,
+                actor,
+                { ...filter, planned, reason: reason ?? "" },
+                at,
+                how,
+              );
+      return { plan, done, policy: policyLabel(workspace) };
+    },
   }),
   route<z.infer<typeof C.ApproveRequest>>({
     id: "approve",

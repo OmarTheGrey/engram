@@ -170,6 +170,18 @@ review options (card E8.8; the approval queue of ADR 0053):
   reject <itemId> --note <text> [--to <scope>] [--reviewed-version <n>]
                               refuse it: a held candidate is retired, a widening denied; the
                               event records your note as its reason
+  list --batch <id> | --source <reader> | --facet <facet> | --kind <kind>
+                              only the pending requests on your own items of that ingest batch,
+                              reader, twin facet or provenance kind, after the batch's plan: counts
+                              by kind, the guard's and screen's holds first, what becomes
+                              grantable and what never can, each row's content (card TW24)
+  approve | reject (the same filter) [--note <text>]
+                              the batch's plan alone, and its code; nothing is written
+  ... --confirm <code>        act on the plan of this code: one promotion (approve) or one
+                              refusal (reject) per request, each its own event, each pinned to
+                              the version the plan showed, sent in parts of at most 500; a
+                              request closed since the plan is refused (engram/approval/closed);
+                              refused whole when the code moved
   with the store and actor options above, as a user-sourced actor; --reviewed-version
   pins the version you reviewed. exit 1 on deny, or a refusal not recorded. engram mcp
   --review lists memory_approvals, memory_approve and memory_reject, made as source model;

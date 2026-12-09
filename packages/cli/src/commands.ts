@@ -21,6 +21,9 @@ import {
   type AbsenceExplanation,
   type Actor,
   APPROVAL_REFUSED_ID,
+  type BatchDone,
+  type BatchFilter,
+  type BatchPlan,
   type BundleRow,
   type CaseReport,
   CaseSuiteError,
@@ -51,6 +54,7 @@ import {
   type PolicyDiff,
   PRESETS,
   PROFILE_BUDGET_MAX,
+  ProvenanceKind,
   parseCaseSuite,
   type QueuedRequest,
   Scope,
@@ -65,10 +69,19 @@ import {
   type WriteCheckResult,
 } from "@engram/core";
 import type { DisclosureRecord, EventAttestation } from "@engram/sdk";
-import { consentNotice, contentText, disclosureLines, profileLines } from "@engram/view";
+import {
+  actInSlices,
+  batchTargets,
+  consentNotice,
+  contentText,
+  disclosureLines,
+  profileLines,
+} from "@engram/view";
 import { CallError, type Connection, connect, result, serverOf } from "./connect.ts";
 import {
   absenceLines,
+  batchDoneLines,
+  batchPlanLines,
   type ConsentChangeAnswer,
   type ConsentListAnswer,
   caseReportLines,
@@ -827,7 +840,49 @@ export const PROMOTE = plane({
 
 /** The subcommands of `engram review` (card E8.8). */
 const REVIEW_USAGE =
-  "give a subcommand: engram review list | approve <item-id> --to <scope> | reject <item-id> --note <text> | answer <item-id> --note <text>";
+  "give a subcommand: engram review list | approve <item-id> --to <scope> | reject <item-id> --note <text> | answer <item-id> --note <text> | approve | reject --batch <id> [--confirm <code>]";
+
+/** The batch filter the flags name (card TW24), or undefined when they name none. */
+function batchFilterOf(values: {
+  batch?: string;
+  source?: string;
+  facet?: string;
+  kind?: string;
+}): BatchFilter | undefined {
+  const { batch, source, facet, kind } = values;
+  if (batch === undefined && source === undefined && facet === undefined && kind === undefined)
+    return undefined;
+  for (const [flag, v] of [
+    ["batch", batch],
+    ["source", source],
+  ] as const)
+    if (v !== undefined && !/^[A-Za-z0-9._-]+$/.test(v))
+      throw new UsageError(
+        `--${flag} ${v}: a plain segment of letters, digits, '.', '_' or '-', as engram ingest stage prints it`,
+      );
+  if (facet !== undefined && !(FACETS as readonly string[]).includes(facet))
+    throw new UsageError(`--facet ${facet}: not a facet (${FACETS.join(", ")})`);
+  if (kind !== undefined && !ProvenanceKind.safeParse(kind).success)
+    throw new UsageError(
+      `--kind ${kind}: not a provenance kind (${ProvenanceKind.options.join(", ")})`,
+    );
+  return {
+    ...(batch === undefined ? {} : { batch }),
+    ...(source === undefined ? {} : { source }),
+    ...(facet === undefined ? {} : { facet: facet as BatchFilter["facet"] }),
+    ...(kind === undefined ? {} : { kind: kind as BatchFilter["kind"] }),
+  };
+}
+
+/** What a batch review (card TW24) answered: the plan, the queue it narrows, and the act. */
+interface BatchAnswer {
+  kind: "batch";
+  plan: BatchPlan;
+  requests: QueuedRequest[] | null;
+  done: BatchDone | null;
+  /** --confirm named a code the plan no longer has, or a plan with nothing to act on. */
+  changed: boolean;
+}
 
 /** A positive whole number for --reviewed-version, else a usage error. */
 function reviewedVersionOf(value: string | undefined): number | undefined {
@@ -859,6 +914,57 @@ export const REVIEW = plane({
       throw new UsageError("answer comes first: engram review answer <item-id> --note <text>");
     if (sub !== "list" && sub !== "approve" && sub !== "reject") throw new UsageError(REVIEW_USAGE);
     const version = reviewedVersionOf(values["reviewed-version"]);
+    const filter = batchFilterOf(values);
+    if (filter === undefined && values.confirm !== undefined)
+      throw new UsageError(
+        "--confirm confirms a batch plan: give it with --batch, --source, --facet or --kind",
+      );
+    if (values.confirm !== undefined && !PLAN_CODE.test(values.confirm))
+      throw new UsageError(
+        `--confirm ${values.confirm}: not a plan code (sixteen hex characters, as the plan printed it)`,
+      );
+    if (filter !== undefined) {
+      if (rest.length > 0)
+        throw new UsageError(
+          `give an item id or --batch, --source, --facet or --kind, not both: engram review ${sub} <item-id> | engram review ${sub} --batch <id>`,
+        );
+      for (const flag of ["to", "reviewed-version"] as const)
+        if (values[flag] !== undefined)
+          throw new UsageError(
+            `--${flag} is a single request's: a batch takes each request's target and version from its plan`,
+          );
+      if (sub === "list" && (values.note !== undefined || values.confirm !== undefined))
+        throw new UsageError(
+          "--note and --confirm are approve's and reject's: engram review list lists",
+        );
+      if (sub === "approve" && values.note !== undefined)
+        throw new UsageError("--note is reject's: an approval records no note of its own");
+      if (sub === "reject" && (values.note === undefined || values.note.trim() === ""))
+        throw new UsageError(
+          "give the refusal's reason with --note <text>; every event records it",
+        );
+      const clock = callClock(values, io);
+      const actor = buildActor(values, values.owner, "user");
+      return {
+        io: clock.io,
+        flags: values,
+        session:
+          sub === "approve" || sub === "reject"
+            ? values.confirm === undefined
+              ? { requireStore: false, mustExist: true, readOnlyStore: true }
+              : { requireStore: true }
+            : { requireStore: false, mustExist: true, readOnlyStore: true },
+        actor: () => actor,
+        json: values.json === true,
+        sub,
+        itemId: "",
+        to: undefined,
+        refusal: values.note ?? "",
+        version: undefined,
+        filter,
+        confirm: values.confirm,
+      };
+    }
     if (sub === "list") {
       if (rest.length > 0) throw new UsageError("engram review list takes no item id");
       for (const flag of ["to", "note", "reviewed-version"] as const)
@@ -898,11 +1004,21 @@ export const REVIEW = plane({
       // The approver's words: the event records them as the refusal's reason.
       refusal: values.note ?? "",
       version,
+      filter: undefined as BatchFilter | undefined,
+      confirm: undefined as string | undefined,
     };
   },
   request: (p, actor) => {
     const base = { actor: must(actor) };
     const pin = p.version === undefined ? {} : { reviewed_version: p.version };
+    if (p.filter !== undefined)
+      return {
+        route: "batch" as const,
+        body: { ...base, ...p.filter },
+        sub: p.sub,
+        confirm: p.confirm,
+        note: p.refusal,
+      };
     if (p.sub === "list") return { route: "list" as const, body: base };
     if (p.sub === "approve")
       return {
@@ -920,7 +1036,42 @@ export const REVIEW = plane({
       },
     };
   },
-  call: async (conn, request) => {
+  call: async (conn, request): Promise<ReviewAnswer> => {
+    if (request.route === "batch") {
+      const { body, sub, confirm, note } = request;
+      const planned = result(
+        await conn.client.POST("/api/v1/approvals/batch", { body }),
+      ) as unknown as { plan: BatchPlan };
+      const plan = planned.plan;
+      if (sub === "list") {
+        const list = result(await conn.client.POST("/api/v1/approvals", { body })) as {
+          requests: QueuedRequest[];
+        };
+        return { kind: "batch", plan, requests: list.requests, done: null, changed: false };
+      }
+      if (confirm === undefined)
+        return { kind: "batch", plan, requests: null, done: null, changed: false };
+      // The act runs only on the plan the person read: its code must stand.
+      const targets = batchTargets(plan, sub === "approve" ? "accept" : "reject");
+      if (plan.digest !== confirm || targets.length === 0)
+        return { kind: "batch", plan, requests: null, done: null, changed: true };
+      // One POST per part of at most 500 (the review's finding F1), under the one plan.
+      const acted = await actInSlices(
+        targets,
+        async (part) =>
+          result(
+            await conn.client.POST("/api/v1/approvals/batch", {
+              body: {
+                ...body,
+                act: sub === "approve" ? "accept" : "reject",
+                planned: part,
+                ...(sub === "reject" ? { reason: note } : {}),
+              },
+            }),
+          ) as unknown as { plan: BatchPlan; done: BatchDone },
+      );
+      return { kind: "batch", plan: acted.plan, requests: null, done: acted.done, changed: false };
+    }
     if (request.route === "list")
       return {
         kind: "list" as const,
@@ -942,6 +1093,7 @@ export const REVIEW = plane({
     return { kind: "gate" as const, gate };
   },
   print(p, actor, answer, conn) {
+    if (answer.kind === "batch") return batchPrint(p, actor, answer, conn);
     if (answer.kind === "list") {
       const { list } = answer;
       if (p.json) return { code: 0, out: json(list) };
@@ -965,6 +1117,72 @@ export const REVIEW = plane({
     return { code, out: text([...lines, logHint(conn)]) };
   },
 });
+
+type ReviewAnswer =
+  | BatchAnswer
+  | { kind: "list"; list: { requests: QueuedRequest[]; policy: string } }
+  | {
+      kind: "gate";
+      gate: {
+        decision: MemoryEvent["decision"];
+        event: MemoryEvent;
+        events: MemoryEvent[];
+        item: MemoryItem | null;
+      };
+    };
+
+/** A batch review's output (card TW24): the plan first, then the queue it narrows or the act. */
+function batchPrint(
+  p: { sub: string; json: boolean; confirm?: string | undefined },
+  actor: Actor | undefined,
+  answer: BatchAnswer,
+  conn: Connection,
+): { code: number; out: string } {
+  const failed =
+    answer.changed ||
+    (answer.done !== null && (answer.done.counts.refused > 0 || answer.done.stopped !== null));
+  const code = failed ? 1 : 0;
+  if (p.json)
+    return {
+      code,
+      out: json({
+        plan: answer.plan,
+        ...(answer.requests === null ? {} : { requests: answer.requests }),
+        done: answer.done,
+        changed: answer.changed,
+      }),
+    };
+  if (answer.done !== null)
+    return { code, out: text([...batchDoneLines(answer.done), logHint(conn)]) };
+  const lines = batchPlanLines(answer.plan);
+  if (answer.requests !== null)
+    return {
+      code,
+      out: text([...lines, ...reviewLines(answer.requests, must(actor)), logHint(conn)]),
+    };
+  const act = p.sub === "approve" ? "accepted" : "rejected";
+  const actionable =
+    p.sub === "approve"
+      ? answer.plan.will.length
+      : answer.plan.will.length + answer.plan.cannot.length;
+  if (answer.changed)
+    return {
+      code,
+      out: text([
+        actionable === 0
+          ? `nothing was ${act}: the plan has nothing to ${p.sub === "approve" ? "accept" : "reject"}; this is the plan now:`
+          : `nothing was ${act}: the plan changed since code ${p.confirm} was printed (a request was opened, rewritten or decided meanwhile); this is the plan now:`,
+        ...lines,
+      ]),
+    };
+  return {
+    code,
+    out: text([
+      ...lines,
+      `nothing was written; to act on this plan, run the same command with --confirm ${answer.plan.digest}`,
+    ]),
+  };
+}
 
 /** What POST /approvals/answer answers (card TW16). */
 interface AskAnswered {

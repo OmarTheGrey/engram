@@ -555,6 +555,14 @@ export const KEYS: readonly KeyAction[] = [
     description: "the approval queue",
     where: ["promote"],
   },
+  // Card TW24's review: a batch's plan, then its confirm step, from the result it printed.
+  {
+    action: "act-plan",
+    keys: ["shift+a"],
+    label: "A",
+    description: "act on the batch plan shown, with its code (it asks first)",
+    where: ["result"],
+  },
   {
     action: "undo",
     keys: ["u"],

@@ -19,7 +19,9 @@
 // /twin/ask-person), and the viewer's own questions are POST /twin/asks.
 
 import {
+  actInSlices,
   attestationsBySeq,
+  batchTargets,
   buildLanes,
   contentText,
   type ExplainView,
@@ -30,6 +32,8 @@ import {
 import type {
   Actor,
   AnswerAskResponse,
+  ApprovalsBatchRequest,
+  ApprovalsBatchResponse,
   ApprovalsResponse,
   AskPersonResponse,
   AsksResponse,
@@ -423,6 +427,74 @@ export async function refuseRequest(
   });
   if (data === undefined) fail(response, error);
   return data;
+}
+
+// Batch review of an ingest (card TW24): a batch's plan (POST
+// /approvals/batch without act), then the act over exactly the requests the
+// plan showed, each pinned to the version shown. The plane decides each one;
+// the inspector computes nothing but which of the plan's lists it sends. The
+// review's fix pass: the act plans again first and acts only while the plan
+// still has the digest the viewer read (as the CLI's --confirm does), and
+// sends a long plan in parts of at most 500 (finding F1).
+
+/** A batch filter: the ingest batch, the reader, the profile facet and the provenance kind, at least one. */
+export type BatchFilter = Pick<ApprovalsBatchRequest, "batch" | "source" | "facet" | "kind">;
+
+/** A batch's plan: the viewer's own pending requests it matches, holds first, with counts. Appends no event. */
+export async function planBatchReview(
+  client: EngramClient,
+  viewer: Actor,
+  filter: BatchFilter,
+): Promise<ApprovalsBatchResponse["plan"]> {
+  const { data, error, response } = await client.POST("/api/v1/approvals/batch", {
+    body: { actor: { ...viewer, source: "user" }, ...filter },
+  });
+  if (data === undefined) fail(response, error);
+  return data.plan;
+}
+
+/** What a batch act answered: what it did, or the plan as it stands now when it moved since it was read. */
+export type BatchActed =
+  | {
+      changed: false;
+      plan: ApprovalsBatchResponse["plan"];
+      done: NonNullable<ApprovalsBatchResponse["done"]>;
+    }
+  | { changed: true; plan: ApprovalsBatchResponse["plan"] };
+
+/**
+ * Accepts or rejects the requests a plan showed: accept sends the plan's
+ * will list, reject every request it listed, each at the version shown; one
+ * event per request, and nothing opened after the plan is decided. It plans
+ * again first: a plan whose digest moved since the viewer read it decides
+ * nothing, and the new plan is returned to be read.
+ */
+export async function actBatchReview(
+  client: EngramClient,
+  viewer: Actor,
+  plan: ApprovalsBatchResponse["plan"],
+  act: "accept" | "reject",
+  reason?: string,
+): Promise<BatchActed> {
+  const now = await planBatchReview(client, viewer, plan.filter);
+  if (now.digest !== plan.digest) return { changed: true, plan: now };
+  const targets = batchTargets(plan, act);
+  if (targets.length === 0) throw new Error("approvals/batch: the plan has nothing to act on");
+  const acted = await actInSlices(targets, async (part) => {
+    const { data, error, response } = await client.POST("/api/v1/approvals/batch", {
+      body: {
+        actor: { ...viewer, source: "user" },
+        ...plan.filter,
+        act,
+        planned: part,
+        ...(act === "reject" ? { reason } : {}),
+      },
+    });
+    if (data === undefined) fail(response, error);
+    if (data.done === null) throw new Error("approvals/batch: the act returned no outcome");
+    return { plan: data.plan, done: data.done };
+  });
+  return { changed: false, plan: acted.plan, done: acted.done };
 }
 
 /**

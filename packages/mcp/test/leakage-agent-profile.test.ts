@@ -236,7 +236,19 @@ const PROBES: Record<string, (ctx: { actor: Actor; danaReadId: string; own: Own 
   ],
   memory_diff: () => SCOPES.map((scope) => ({ args: { scope, from: -1 } })),
   memory_export: () => [{ args: {} }],
-  memory_approvals: () => [{ args: {} }],
+  // Card TW24: the queue narrowed to a batch, a reader or a facet, and the
+  // batch act's plan (each probe's first call; no confirm is ever sent).
+  memory_approvals: () => [
+    { args: {} },
+    { args: { batch: "b1" } },
+    { args: { reader: "codex" } },
+    { args: { facet: "identity" } },
+  ],
+  memory_approve_batch: () => [
+    { args: { act: "accept", batch: "b1" } },
+    { args: { act: "accept", reader: "codex" } },
+    { args: { act: "reject", facet: "identity", reason: "a probe's refusal" } },
+  ],
   memory_approve: naming((id) => ({ item_id: id, to: "team:x", reviewed_version: 1 })),
   memory_reject: naming((id) => ({ item_id: id, reason: "a probe's refusal" })),
   memory_promote: naming((id) => ({ item_id: id, to: "team:x" })),

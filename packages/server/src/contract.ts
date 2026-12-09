@@ -11,6 +11,12 @@ import {
   ASK_NOTE_MAX,
   ASK_OPEN_LIMIT,
   ASK_QUESTION_MAX,
+  BATCH_MAX,
+  BatchActEntry,
+  BatchDone,
+  BatchFilter,
+  BatchPlan,
+  BatchPlanEntry,
   BUNDLE_FORMAT,
   BUNDLE_VERSION,
   BUNDLE_VERSION_CONSENT,
@@ -60,6 +66,7 @@ import {
   MemoryItem,
   OptOut,
   PlannedItem,
+  PlannedRequest,
   Policy,
   PolicyChange,
   PolicyDiff,
@@ -231,7 +238,14 @@ const reviewedVersion = z.int().positive().optional().meta({
     "The item version the approver reviewed: a decision on any other version is refused (engram/approval/stale), so it never lands on content changed since it was reviewed.",
 });
 
-export const ApprovalsRequest = z.strictObject({ actor: Actor });
+export const ApprovalsRequest = z.strictObject({
+  actor: Actor,
+  // Card TW24: an ingest batch is a filter on the queue. Absent, the queue is as before.
+  batch: BatchFilter.shape.batch,
+  source: BatchFilter.shape.source,
+  facet: BatchFilter.shape.facet,
+  kind: BatchFilter.shape.kind,
+});
 
 export const QueuedRequest = z
   .strictObject({
@@ -406,6 +420,43 @@ export const RefuseRequest = z.strictObject({
   }),
   reviewed_version: reviewedVersion,
 });
+
+// Batch review of an ingest (card TW24 over core's approvals.ts): the plan of
+// a batch, and its accept or reject act, one promote or refusal per request.
+export { BatchActEntry, BatchDone, BatchFilter, BatchPlan, BatchPlanEntry, PlannedRequest };
+export const ApprovalsBatchRequest = BatchFilter.extend({
+  actor: Actor,
+  act: z.enum(["accept", "reject"]).optional().meta({
+    description:
+      "The act on the planned requests: accept (the owner's acceptance, or a reviewer's approval, each pinned to the version the plan showed) or reject (a refusal with the reason). Absent, the call is the plan alone, which appends no event.",
+  }),
+  planned: z.array(z.strictObject(PlannedRequest.shape)).min(1).max(BATCH_MAX).optional().meta({
+    description:
+      "The requests of a plan to act on, each with the version and target the plan showed (its will list for accept). Given with act, and only with it.",
+  }),
+  reason: z.string().optional().meta({
+    description: "The approver's own reason for a reject, recorded in every refusal's event.",
+  }),
+}).meta({
+  description:
+    "A batch of the approval queue (card TW24): the batch, source, facet and kind (at least one; only the actor's own items match), and with act and planned, the act over exactly those requests.",
+});
+export const ApprovalsBatchResponse = z
+  .strictObject({
+    plan: BatchPlan.meta({
+      description: "The plan at the call's time; with an act, as it stood before the act.",
+    }),
+    done: BatchDone.nullable().meta({
+      description: "What the act did, request by request; null for a plan alone.",
+    }),
+    policy: z
+      .string()
+      .meta({ description: "The policy the batch was decided under: <id> v<version>." }),
+  })
+  .meta({
+    description:
+      "A batch's plan and, with an act, what it did (card TW24): one promote or refusal per planned request, each its own event.",
+  });
 
 // The procedure queue (card E9.6 over core's plane/procedures.ts): the
 // procedural items an actor may read as a member, each with what the log
@@ -1658,6 +1709,8 @@ export const COMPONENTS = {
   ApprovalsResponse,
   ApproveRequest,
   RefuseRequest,
+  ApprovalsBatchRequest,
+  ApprovalsBatchResponse,
   AskPersonRequest,
   AskPersonResponse,
   AsksRequest,
