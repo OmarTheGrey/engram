@@ -20,6 +20,7 @@ import {
   disclosureLanes,
   entryHeadline,
   grantNowText,
+  inferenceParts,
   itemHref,
   toldText,
 } from "@engram/view";
@@ -101,6 +102,7 @@ function ReaderLane({ lane }: { lane: DisclosureLane }) {
           lane.asks > 0
             ? `${plural(lane.asks, "ask")} of your twin${lane.refused > 0 ? `, ${lane.refused} refused` : ""}`
             : null,
+          lane.answers > 0 ? `${plural(lane.answers, "answer")} your twin gave` : null,
         ]
           .filter((x) => x !== null)
           .join(" · ")}
@@ -128,8 +130,39 @@ function ReaderLane({ lane }: { lane: DisclosureLane }) {
   );
 }
 
-/** Every read and ask in time order, the latest first. */
-function ToldTimeline({ entries }: { entries: readonly Entry[] }) {
+/**
+ * What a twin's answer said (card TW17): its text as plain text, label first.
+ * A React text node, so the prose is escaped and never markup (the backlog's
+ * row "Rendered twin prose is not HTML-escaped").
+ */
+function SaidText({ entry }: { entry: Entry }) {
+  if (entry.answer === undefined) return null;
+  return (
+    <figure className="told-said" data-testid="told-said" data-path={entry.answer.path}>
+      <figcaption className="muted">
+        {entry.answer.path === "answer"
+          ? `prose by ${entry.answer.model ?? "a model"}, recorded as ${entry.answer.item_id}`
+          : `the one refusal, recorded as ${entry.answer.item_id}`}
+      </figcaption>
+      <pre>
+        {inferenceParts(entry.answer.text).map((p, i) =>
+          p.inference ? (
+            // A sentence no evidence item supports, highlighted (card TW17's review).
+            // biome-ignore lint/suspicious/noArrayIndexKey: the runs of one fixed text, in order
+            <mark key={i} className="told-inference" title="no item of the evidence supports this">
+              {p.text}
+            </mark>
+          ) : (
+            p.text
+          ),
+        )}
+      </pre>
+    </figure>
+  );
+}
+
+/** Every read, ask and answer in time order, the latest first (exported for its test). */
+export function ToldTimeline({ entries }: { entries: readonly Entry[] }) {
   const latest = [...entries].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
   return (
     <table className="told-table" data-testid="told-timeline">
@@ -144,13 +177,21 @@ function ToldTimeline({ entries }: { entries: readonly Entry[] }) {
       </thead>
       <tbody>
         {latest.map((e) => (
-          <tr key={e.read_id} data-testid="told-row" data-kind={e.kind} data-outcome={e.outcome}>
+          <tr
+            key={`${e.kind}:${e.read_id}:${e.answer?.item_id ?? ""}`}
+            data-testid="told-row"
+            data-kind={e.kind}
+            data-outcome={e.outcome}
+          >
             <td>{when(e.at)}</td>
             <td>{e.reader}</td>
             <td>
               <Verified entry={e} />
             </td>
-            <td>{entryHeadline(e)}</td>
+            <td>
+              {entryHeadline(e)}
+              <SaidText entry={e} />
+            </td>
             <td>
               {e.items.length === 0 ? (
                 <span className="muted">nothing</span>
@@ -227,7 +268,7 @@ export function Disclosures({ client, viewer }: { client: EngramClient; viewer: 
       )}
       {record !== null && record.entries.length > 0 && (
         <section>
-          <h3>Every read and ask</h3>
+          <h3>Every read, ask and answer</h3>
           <ToldTimeline entries={record.entries} />
         </section>
       )}
@@ -274,7 +315,11 @@ export function ToldPanel({
           ) : (
             <ul>
               {record.entries.map((e) => (
-                <li key={e.read_id} data-testid="told-panel-row" data-reader={e.reader}>
+                <li
+                  key={`${e.kind}:${e.read_id}:${e.answer?.item_id ?? ""}`}
+                  data-testid="told-panel-row"
+                  data-reader={e.reader}
+                >
                   {when(e.at)}: {entryHeadline(e)} <Verified entry={e} />
                   {e.items.map((i) => (
                     <div key={i.item_id} className="muted">

@@ -111,6 +111,8 @@ const ADDED = [
   "twin ask",
   // Card TW14.
   "twin disclosures",
+  // Card TW17.
+  "twin answer",
   // Card TW16.
   "twin ask-person",
   "twin asks",
@@ -314,6 +316,10 @@ describe("the registry's entries", () => {
       ["twin confirm", { check: true }, ROOT, "none"],
       // Card TW14: the owner's record is a view of the log: nothing appended, the store not read.
       ["twin disclosures", ROOT, SERVER, "none"],
+      // Card TW17: the evidence and a check write nothing; an answer is recorded.
+      ["twin answer", ROOT, SERVER, "none"],
+      ["twin answer", { reply: "x", check: true }, {}, "none"],
+      ["twin answer", { reply: "x" }, {}, "state"],
       // Card TW9: an answer writes; the list reads; a dry run opens nothing.
       ["twin interview", {}, {}, "state"],
       ["twin interview", { list: true }, {}, "audit"],

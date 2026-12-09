@@ -9,7 +9,7 @@ import { type AttestationBadge, actChain, attestationBadge } from "./view.ts";
 
 /** What the record holds and what it never holds, in the words every surface shows. */
 export const DISCLOSURE_NOTE =
-  "Each read by someone else that returned your items through a grant you gave, and each ask of your twin, with who, how they were verified, when, what they were told and under which grant. Reads by members of a scope you share are not shown, and no reader's question is ever recorded.";
+  "Each read by someone else that returned your items through a grant you gave, each ask of your twin, and each answer your twin gave, with who, how they were verified, when, what they were told and under which grant. Reads by members of a scope you share are not shown, and no reader's question is ever recorded.";
 
 /**
  * What an empty record says: what it does not hold, never that nobody read
@@ -91,7 +91,10 @@ export function entryHeadline(entry: DisclosureEntry): string {
     return entry.outcome === "refused"
       ? `${who} asked your twin and was refused`
       : `${who} asked your twin and was given ${items}`;
-  if (entry.kind === "answer") return `your twin answered ${entry.reader}, citing ${items}`;
+  if (entry.kind === "answer")
+    return entry.outcome === "refused"
+      ? `your twin answered ${entry.reader} with its one refusal`
+      : `your twin answered ${entry.reader} in prose, citing ${items}`;
   return `${who} read ${items}`;
 }
 
@@ -105,6 +108,8 @@ export interface DisclosureLane {
   reads: number;
   asks: number;
   refused: number;
+  /** Card TW17: how many answers your twin gave this reader. */
+  answers: number;
   first: string;
   last: string;
   /** The badge words of every way the reader was verified, once each. */
@@ -135,6 +140,7 @@ export function disclosureLanes(record: Pick<DisclosureRecord, "entries">): Disc
       reads: entries.filter((e) => e.kind === "read").length,
       asks: asks.length,
       refused: asks.filter((e) => e.outcome === "refused").length,
+      answers: entries.filter((e) => e.kind === "answer").length,
       first: latest.at(-1)?.at ?? "",
       last: latest[0]?.at ?? "",
       verified: [...new Set(entries.map((e) => disclosureBadge(e).label))],
@@ -151,11 +157,60 @@ export function disclosureLanes(record: Pick<DisclosureRecord, "entries">): Disc
   );
 }
 
+/** The mark core's citation check begins an uncited sentence with (card TW15's INFERENCE_MARK). */
+export const INFERENCE_WORDS = "[inference]";
+
+/** One run of a twin's answer: its words, and whether it is a sentence no evidence item supports. */
+export interface SaidPart {
+  text: string;
+  inference: boolean;
+}
+
+/**
+ * A twin's answer as runs to draw (card TW17's review): each line's
+ * sentences, a sentence that begins with the inference mark flagged so a
+ * surface can highlight it, the newlines kept as runs of their own.
+ */
+export function inferenceParts(text: string): SaidPart[] {
+  const out: SaidPart[] = [];
+  text.split("\n").forEach((line, i) => {
+    if (i > 0) out.push({ text: "\n", inference: false });
+    const sentences = line.split(/(?<=[.!?])\s+/);
+    sentences.forEach((s, j) => {
+      const part = j < sentences.length - 1 ? `${s} ` : s;
+      if (part === "") return;
+      out.push({ text: part, inference: s.startsWith(INFERENCE_WORDS) });
+    });
+  });
+  return out;
+}
+
+/**
+ * What a twin's answer said (card TW17), its lines indented under its entry:
+ * plain text, its AI label first, each control character dropped. A surface
+ * that renders it as HTML escapes it (React's text nodes do), as card TW15's
+ * rendering is plain text, not markup.
+ */
+export function answerLines(entry: DisclosureEntry, indent = "    "): string[] {
+  if (entry.answer === undefined) return [];
+  const head = `${indent}said (${entry.answer.path === "answer" ? `prose by ${entry.answer.model ?? "a model"}` : "the one refusal"}; record ${entry.answer.item_id}):`;
+  const body = entry.answer.text
+    .replace(/[\p{Cc}\u2028\u2029]/gu, (c) => (c === "\n" ? "\n" : " "))
+    .split("\n")
+    .map((l) => `${indent}  ${l}`.trimEnd());
+  // Card TW17's review: the evidence beside the answer is its entry's items; an inference is named.
+  const legend = entry.answer.text.includes(INFERENCE_WORDS)
+    ? [`${indent}  (${INFERENCE_WORDS} marks a sentence no item of the evidence supports)`]
+    : [];
+  return [head, ...body, ...legend];
+}
+
 /** The record as the CLI prints it: its line, the note, then each entry with its items. */
 export function disclosureLines(record: DisclosureRecord): string[] {
   if (!record.answered) return [record.reason];
   const entries = record.entries.flatMap((e) => [
     `  ${e.at}  ${entryHeadline(e)} (${disclosureBadge(e).label}; ${e.kind} ${e.read_id})`,
+    ...answerLines(e),
     ...e.items.map(
       (i) =>
         `    ${i.item_id} v${i.version} ${i.scope} ${i.class}, ${admittedText(i)}${i.grant_now === null ? "" : `, ${grantNowText(i)}`}: ${toldText(i.content)}`,

@@ -33,7 +33,11 @@
 // viewer does not own, one no one read, and one the log never held.
 //
 // The answers card TW17's responder records join at twinAnswerEntries, the
-// extension point below; until TW17 records one it gives none.
+// extension point below: each answer the owner's twin gave (plane/
+// twin-answer.ts, twinAnswerIn, read from the record's own event) is one
+// entry of kind `answer` at its place in the log, naming the ask it answered,
+// its asker (verified as the ask was), the cited items as that ask's entry
+// shows them, and what the twin said, which is the owner's own record.
 import { z } from "zod";
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import type { Db } from "../db/db.ts";
@@ -56,6 +60,7 @@ import { compareTimestamps } from "../time.ts";
 import { type EventView, ownsItem, type ReadShownToOwner, readShownToOwner } from "../visible.ts";
 import { verificationOf } from "./attestations.ts";
 import { accessTime } from "./read.ts";
+import { type TwinAnswerLink, twinAnswerIn } from "./twin-answer.ts";
 
 /** How the reader was verified, as the owner is shown it (attestations.ts Verification). */
 export const DisclosureVerification = z
@@ -121,21 +126,45 @@ export const DisclosureEntry = z
   .strictObject({
     /**
      * read: a read through the owner's grants; ask: an ask of the owner's
-     * twin (card TW13); answer: a twin's recorded answer (card TW17, not
-     * yet recorded by anything).
+     * twin (card TW13); answer: a twin's recorded answer to an ask (card
+     * TW17).
      */
     kind: z.enum(["read", "ask", "answer"]),
-    /** The read event's id. */
+    /** The read event's id; for an answer, the read id of the ask it answered. */
     read_id: Id,
-    /** Who read or asked: the read event's actor. */
+    /** Who read or asked: the read event's actor; for an answer, the asker it answered. */
     reader: z.string(),
-    /** When: the read event's time. */
+    /** When: the read event's time; for an answer, its record's time. */
     at: Timestamp,
-    /** returned (a read), evidence or refused (an ask), as the log records it. */
+    /**
+     * returned (a read), evidence or refused (an ask), as the log records
+     * it; for an answer, evidence when it was prose citing the evidence and
+     * refused when it was the one refusal.
+     */
     outcome: z.enum(["returned", "evidence", "refused"]),
+    /** How the reader was verified; for an answer, as its ask was. */
     verified: DisclosureVerification,
-    /** The owner's items it returned, by id; none for a refused ask, or when every one is since gone. */
+    /**
+     * The owner's items it returned, by id; none for a refused ask, or when
+     * every one is since gone. For an answer, the items it cited, as its
+     * ask's entry shows them.
+     */
     items: z.array(DisclosedItem),
+    /** For an answer only (card TW17): what the twin said, from its record. */
+    answer: z
+      .strictObject({
+        /** The record's item: model content in the owner's own scope, never shared. */
+        item_id: Id,
+        path: z.enum(["answer", "refusal"]),
+        /** The text the asker was given, its AI label first. */
+        text: z.string(),
+        cited_item_ids: z.array(z.string()),
+        /** The model that wrote the prose; null for the refusal, which no model wrote. */
+        model: z.string().nullable(),
+        /** The earlier answer to the same ask this one supersedes; null for the first (card TW17's review). */
+        replaces: Id.nullable().optional(),
+      })
+      .optional(),
   })
   .meta({
     description:
@@ -169,18 +198,58 @@ export interface DisclosureQuery {
   acts?: boolean;
 }
 
+/** The answer entry of `link`, joined to the entry of the ask it answered, when that is listed. */
+function answerEntry(link: TwinAnswerLink, ask: DisclosureEntry | undefined): DisclosureEntry {
+  const cited = new Set(link.record.cited_item_ids);
+  return {
+    kind: "answer",
+    read_id: link.record.read_id,
+    reader: link.record.asker,
+    at: link.at,
+    outcome: link.record.path === "answer" ? "evidence" : "refused",
+    verified: ask?.verified ?? {
+      status: "unattested",
+      surface: null,
+      method: null,
+      delegated: false,
+      source: null,
+      source_basis: null,
+      act: null,
+    },
+    items: (ask?.items ?? []).filter((i) => cited.has(i.item_id)),
+    answer: {
+      item_id: link.item_id,
+      path: link.record.path,
+      text: link.record.text,
+      cited_item_ids: [...link.record.cited_item_ids],
+      model: link.record.model,
+      replaces: link.record.replaces ?? null,
+    },
+  };
+}
+
 /**
  * The extension point for card TW17's answer records (ADR 0063 decision 10,
  * "every twin answer"): the entries, of kind `answer`, of every answer a twin
- * of `owner` gave, from what TW17 records (the asker, the read id it cites,
- * the cited ids), never the answer's prose beyond what the owner may read.
- * Card TW17 fills it; until then nothing records an answer, so it gives none.
+ * of `owner` gave in `events` (the log, in order), each read from its record's
+ * own event (twinAnswerIn): the asker, the read id of the ask it answered,
+ * the cited items as `asks` (the record's ask entries, by read id) shows
+ * them, and what the twin said. Pure. With `current` (each item as the
+ * projection holds it now), a record no longer held by `owner` (erased at
+ * offboarding) gives no entry.
  */
 export function twinAnswerEntries(
-  _events: readonly MemoryEvent[],
-  _owner: string,
+  events: readonly MemoryEvent[],
+  owner: string,
+  asks: ReadonlyMap<string, DisclosureEntry> = new Map(),
+  current?: (itemId: string) => MemoryItem | undefined,
 ): DisclosureEntry[] {
-  return [];
+  return events.flatMap((e) => {
+    const link = twinAnswerIn(e);
+    if (link === undefined || link.person !== owner) return [];
+    if (current !== undefined && current(link.item_id)?.owner !== owner) return [];
+    return [answerEntry(link, asks.get(link.record.read_id))];
+  });
 }
 
 /** Whether `viewer` reads from its own person context: the person, or its agent under the same id. */
@@ -289,6 +358,8 @@ export function disclosuresShownTo(
   // Each item as it stood before each read: the projection rule over the log.
   const then = new Map<string, MemoryItem>();
   const entries: DisclosureEntry[] = [];
+  // Each ask's entry by read id, for the answers that join it (card TW17).
+  const asks = new Map<string, DisclosureEntry>();
   for (const event of events) {
     if (event.op === "read") {
       // The owner when read, while the viewer still owns it now (see the module comment).
@@ -300,10 +371,16 @@ export function disclosuresShownTo(
         return was.owner;
       };
       const shown = readShownToOwner(owner, event, explanations.get(event.id) ?? [], ownerOf);
-      if (shown !== null)
-        entries.push(entryOf(shown, event, then, view, rows, query.acts !== false));
+      if (shown !== null) {
+        const entry = entryOf(shown, event, then, view, rows, query.acts !== false);
+        entries.push(entry);
+        if (entry.kind === "ask") asks.set(entry.read_id, entry);
+      }
       continue;
     }
+    // A twin's answer (card TW17), at its place in the log, while its record is held.
+    const answered = twinAnswerEntries([event], owner, asks, view.current);
+    entries.push(...answered);
     if (event.item_id === null) continue;
     if (erases(event)) {
       then.delete(event.item_id);
@@ -312,7 +389,6 @@ export function disclosuresShownTo(
     const after = applyEvent(then.get(event.item_id), event);
     if (after !== undefined) then.set(event.item_id, after);
   }
-  entries.push(...twinAnswerEntries(events, owner));
   const one = query.item_id;
   const listed =
     one === undefined
@@ -334,10 +410,14 @@ export function disclosuresShownTo(
 function recordReason(owner: string, entries: readonly DisclosureEntry[], one?: string): string {
   const reads = entries.filter((e) => e.kind === "read");
   const asks = entries.filter((e) => e.kind === "ask");
+  const answers = entries.filter((e) => e.kind === "answer");
   const refused = asks.filter((e) => e.outcome === "refused").length;
   const readers = new Set(entries.map((e) => e.reader)).size;
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-  return `${owner}'s record of what was told to whom${one === undefined ? "" : ` about item ${one}`}: ${plural(reads.length, "read")} through your grants and ${plural(asks.length, "ask")} of your twin (${refused} refused), by ${plural(readers, "reader")}`;
+  // The answers' clause only when there is one, so a record without answers reads as before.
+  const answered =
+    answers.length === 0 ? "" : `, and ${plural(answers.length, "answer")} your twin gave`;
+  return `${owner}'s record of what was told to whom${one === undefined ? "" : ` about item ${one}`}: ${plural(reads.length, "read")} through your grants and ${plural(asks.length, "ask")} of your twin (${refused} refused)${answered}, by ${plural(readers, "reader")}`;
 }
 
 /** Every stored explanation row, by read id, in rank order. */

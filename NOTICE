@@ -404,7 +404,7 @@ extraction config names the prompt "honcho-agpl".
 Modified here: see the header of packages/twin-agpl/src/index.ts.
 
 ------------------------------------------------------------------------
-GBrain, the answer contract
+GBrain, the answer contract and citation recovery
 
 packages/tag/src/twin.ts (card TW15) ports the answer contract of
 src/core/think/prompt.ts (THINK_SYSTEM_PROMPT_BASE) from GBrain
@@ -412,6 +412,11 @@ src/core/think/prompt.ts (THINK_SYSTEM_PROMPT_BASE) from GBrain
 c880fe22b1d0d6b47925e1b9695d1d14b746bd6f): a citation per claim, a
 conflicts section, a structured gaps list and trust labels on what the
 model reads, rewritten in our own words; no text of the prompt is copied.
+packages/core/src/twin/citations.ts (card TW17) ports the citation
+recovery of src/core/think/cite-render.ts at the same commit: inline
+markers read when the structured citations and the prose disagree, matched
+after normalising case, and a warning for each id the two do not share,
+rewritten in our own words; no code is copied.
 Its notice, under the MIT License:
 
   Copyright (c) 2026 Garry Tan

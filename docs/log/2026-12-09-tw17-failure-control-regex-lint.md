@@ -1,0 +1,22 @@
+---
+date: 2026-12-09
+author: claude-orchestrator
+type: failure
+card: TW17
+chapter: implementation
+pillar: twin
+hypothesis: none
+evidence:
+  - packages/core/src/twin/citations.ts
+  - packages/core/test/unit/twin/citations-review.test.ts
+  - biome.json
+supersedes: none
+---
+
+**What.** `make lint` failed after the fix pass: biome refuses control characters written in a regular expression, as the lookalike check's ASCII range and the test's control range were.
+
+**Why.** Biome's `noControlCharactersInRegex` rule reads `\x00` and `\u0000` ranges as control characters in a pattern.
+
+**Result.** Both now use Unicode properties (`\P{ASCII}`, `[^\P{Cc}\n\t]` with the `u` flag), the same sets; the twin unit tests pass, 178, and `make lint` exits 0.
+
+**Consequence.** None.

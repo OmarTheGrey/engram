@@ -1,0 +1,130 @@
+{
+  "active": [
+    "memory_write",
+    "memory_read",
+    "memory_explain",
+    "memory_simulate"
+  ],
+  "tools": [
+    {
+      "name": "memory_write",
+      "description": "Write one item to memory in a scope such as person:<id>, team:<id> or org.",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "scope",
+          "content"
+        ],
+        "properties": {
+          "scope": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "class": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "semantic"
+              },
+              {
+                "type": "string",
+                "const": "episodic"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      },
+      "exposure": "direct",
+      "sourceInfo": {
+        "path": "<inline:1>",
+        "source": "inline",
+        "scope": "temporary",
+        "origin": "top-level"
+      }
+    },
+    {
+      "name": "memory_read",
+      "description": "Read the memory items that match a query.",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "query"
+        ],
+        "properties": {
+          "query": {
+            "type": "string"
+          }
+        }
+      },
+      "exposure": "direct",
+      "sourceInfo": {
+        "path": "<inline:1>",
+        "source": "inline",
+        "scope": "temporary",
+        "origin": "top-level"
+      }
+    },
+    {
+      "name": "memory_explain",
+      "description": "Explain why one of this session's reads returned what it did: score components, rank, admitting rule, grants, validity.",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "read_id"
+        ],
+        "properties": {
+          "read_id": {
+            "type": "string"
+          }
+        }
+      },
+      "exposure": "direct",
+      "sourceInfo": {
+        "path": "<inline:1>",
+        "source": "inline",
+        "scope": "temporary",
+        "origin": "top-level"
+      }
+    },
+    {
+      "name": "memory_simulate",
+      "description": "Replay this session's memory calls under the current policy and a candidate preset (strict, medium or permissive; default the current policy) and report which decisions, recall and evictions would change. Nothing is written.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "candidate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "strict"
+              },
+              {
+                "type": "string",
+                "const": "medium"
+              },
+              {
+                "type": "string",
+                "const": "permissive"
+              }
+            ]
+          }
+        }
+      },
+      "exposure": "direct",
+      "sourceInfo": {
+        "path": "<inline:1>",
+        "source": "inline",
+        "scope": "temporary",
+        "origin": "top-level"
+      }
+    }
+  ],
+  "systemPrompt": "You are a test agent.\n\n<cwd>\n{cwd}\n</cwd>"
+}

@@ -4,7 +4,9 @@
 // tools and every gate are that extension's; this file only wires a
 // workspace to it, and registers the person's own twin interview command
 // (card TW9, ./interview.ts), which writes the person's typed answers as
-// theirs through the workspace's plane.
+// theirs through the workspace's plane. With ENGRAM_TWIN_ANSWER=on (card
+// TW17), the extension also registers the twin responder's tools, which the
+// prompt template /twin-answer (prompts/twin-answer.md) addresses.
 import { homedir, userInfo } from "node:os";
 import { CONFIG_DIR_NAME, type ExtensionAPI, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { createEngramExtension, ENGRAM_EVENT, uuidv7 } from "@engram/pi-extension";
@@ -48,6 +50,7 @@ export default async function engram(pi: ExtensionAPI): Promise<void> {
     storeRoots: [config.root],
     protect,
     protectBelow: [cwd, homedir()],
+    ...(config.twinAnswer ? { twinAnswer: true } : {}),
   })(pi);
   // Card TW9: the person's own interview, a command the model cannot call.
   registerInterview(pi, {

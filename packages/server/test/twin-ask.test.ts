@@ -132,6 +132,8 @@ describe("POST /twin/ask (card TW13)", () => {
     const neutral = (body: unknown, who: string) =>
       JSON.stringify(body)
         .replaceAll(who, "<person>")
+        // Card TW15's label (wired in by card TW17) names the person by id without person:.
+        .replaceAll(who.replace(/^person:/, ""), "<person>")
         .replace(/"seq":\d+/g, '"seq":0')
         .replace(/01990000-0000-7000-8000-0000009\d{5}/g, "<event>");
     const a = await post({ actor: KIM, person: DANA.id, question: "deploy" });

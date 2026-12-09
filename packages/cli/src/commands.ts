@@ -57,14 +57,18 @@ import {
   ProvenanceKind,
   parseCaseSuite,
   type QueuedRequest,
+  type RenderedTwinAnswer,
   Scope,
   type SimReport,
   type SubjectAccessReport,
   subjectAccessOf,
   subjectRefusal,
   Timestamp,
+  type TwinAnswered,
+  type TwinAskEvidence,
   type TwinEvidence,
   type TwinProfile,
+  type UnansweredAsk,
   type WhoCanReadAnswer,
   type WriteCheckResult,
 } from "@engram/core";
@@ -2432,6 +2436,8 @@ export const TWIN_PROFILE = plane({
 interface TwinAskAnswer {
   evidence: TwinEvidence;
   event: MemoryEvent;
+  /** Card TW15's label and stamp on the evidence path (card TW17). */
+  answer: RenderedTwinAnswer;
   sync: StoreSync | null;
   policy: string;
 }
@@ -2591,6 +2597,157 @@ export const TWIN_DISCLOSURES = plane({
   },
 });
 
+/** What POST /twin/answer/evidence answers (card TW17). */
+interface TwinAnswerEvidenceAnswer extends TwinAskEvidence {
+  prompt: { system: string; user: string } | null;
+  asks: UnansweredAsk[] | null;
+  policy: string;
+}
+
+/** A twin answers from its person's own context: a bare id is refused before the log opens. */
+function answerActor(values: { as?: string | undefined }) {
+  if (typeof values.as === "string" && !values.as.includes(":"))
+    throw new UsageError(
+      `--as ${values.as} is not a principal id: a twin answers from its person's own context, so give person:${values.as}`,
+    );
+}
+
+/**
+ * `engram twin answer <read-id> [<question>]` (card TW17): one call to POST
+ * /twin/answer/evidence as the actor, the evidence a colleague's ask of the
+ * actor's twin was given, each item still standing for them, and with the
+ * question card TW15's answer contract and evidence block to compose under.
+ * Appends nothing. Exit 1 when the read id is no ask of the actor's twin.
+ */
+export const TWIN_ANSWER_EVIDENCE = plane({
+  options: OPTIONS["twin answer"],
+  allowPositionals: true,
+  prepare(values, positionals, io) {
+    const [readId, ...words] = positionals;
+    if (values.model !== undefined || values.check === true || values.supersedes !== undefined)
+      throw new UsageError(
+        "--model, --check and --supersedes go with --reply: engram twin answer <read-id> --reply <prose> --model <id>",
+      );
+    answerActor(values);
+    const question = words.join(" ").trim();
+    return {
+      io,
+      flags: values,
+      session: { requireStore: false, readOnlyStore: true },
+      actor: () => buildActor(values, values.owner),
+      json: values.json === true,
+      readId,
+      question: question === "" ? undefined : question,
+    };
+  },
+  request: (p, actor) => ({
+    actor: must(actor),
+    ...(p.readId === undefined ? {} : { read_id: p.readId }),
+    ...(p.question === undefined ? {} : { question: p.question }),
+  }),
+  call: async (conn, body) =>
+    result(
+      await conn.client.POST("/api/v1/twin/answer/evidence", { body }),
+    ) as unknown as TwinAnswerEvidenceAnswer,
+  print(p, _actor, r, conn) {
+    const code = r.answered ? 0 : 1;
+    if (p.json) return { code, out: json({ ...r, log: logLabel(conn) }) };
+    // No read id: the asks waiting for an answer (card TW17's review), never a question.
+    if (r.asks !== null && r.asks !== undefined)
+      return {
+        code,
+        out: text([
+          r.reason,
+          ...r.asks.map(
+            (a) =>
+              `  ${a.read_id}  ${a.asker} at ${a.at}, ${a.outcome === "refused" ? "refused" : `${a.item_count} item${a.item_count === 1 ? "" : "s"} returned`}`,
+          ),
+          "  the questions were never recorded: answer one when its colleague sends you the question,",
+          "  engram twin answer <read-id> <question>",
+        ]),
+      };
+    if (!r.answered || r.evidence === null) return { code, out: text([r.reason]) };
+    const lines = [
+      r.reason,
+      ...evidenceLines(r.evidence, `the ask ${p.readId}, as its asker was shown it`, r.policy),
+      ...(r.prompt === null
+        ? ["", "  give the colleague's question to see the answer contract to compose under"]
+        : ["", "The answer contract:", r.prompt.system, "", r.prompt.user]),
+      "",
+      `  then: engram twin answer ${p.readId} --reply "<prose citing [<item_id>]>" --model <provider/model-id>`,
+    ];
+    return { code, out: text(lines) };
+  },
+});
+
+/**
+ * `engram twin answer <read-id> --reply <prose> --model <id> [--check]` (card
+ * TW17): one call to POST /twin/answer as the actor: core's citation check,
+ * card TW15's label and stamp, and the record of the answer given as model
+ * content of the actor's own scope. Prints the text to give, its label first.
+ * Exit 0 when given (prose or the refusal) or checked, 1 otherwise.
+ */
+export const TWIN_ANSWER = plane({
+  options: OPTIONS["twin answer"],
+  allowPositionals: true,
+  prepare(values, positionals, io) {
+    const [readId, ...words] = positionals;
+    if (readId === undefined)
+      throw new UsageError(
+        "give the ask's read id and the prose: engram twin answer <read-id> [<question>] --reply <prose> --model <id>",
+      );
+    const question = words.join(" ").trim();
+    if (typeof values.reply !== "string" || values.reply.trim() === "")
+      throw new UsageError("--reply takes the answer's prose");
+    if (typeof values.model !== "string" || values.model.trim() === "")
+      throw new UsageError("--model names the model that wrote the prose, provider/model-id");
+    answerActor(values);
+    return {
+      io,
+      flags: values,
+      // The record is one write through the gate, to the workspace's store (as engram write).
+      session: { requireStore: values.check !== true },
+      actor: () => buildActor(values, values.owner),
+      json: values.json === true,
+      readId,
+      reply: values.reply,
+      model: values.model,
+      check: values.check === true,
+      question: question === "" ? undefined : question,
+      supersedes: typeof values.supersedes === "string" ? values.supersedes : undefined,
+    };
+  },
+  request: (p, actor) => ({
+    actor: must(actor),
+    read_id: p.readId,
+    reply: { answer: p.reply },
+    model: p.model,
+    ...(p.check ? { check: true } : {}),
+    ...(p.question === undefined ? {} : { question: p.question }),
+    ...(p.supersedes === undefined ? {} : { supersedes: p.supersedes }),
+  }),
+  call: async (conn, body) =>
+    result(await conn.client.POST("/api/v1/twin/answer", { body })) as unknown as TwinAnswered & {
+      policy: string;
+    },
+  print(p, _actor, r, conn) {
+    const code = r.released || r.outcome === "checked" ? 0 : 1;
+    if (p.json) return { code, out: json({ ...r, log: logLabel(conn) }) };
+    const check = r.check;
+    const lines = [
+      `${r.outcome}: ${r.message}`,
+      ...(check === null
+        ? []
+        : [
+            `  cited ${check.cited_item_ids.length === 0 ? "nothing" : check.cited_item_ids.join(", ")}${check.recovered.length === 0 ? "" : `; recovered ${check.recovered.map((x) => `${x.written} as ${x.item_id} (${x.how})`).join(", ")}`}${check.uncited.length === 0 ? "" : `; removed ${check.uncited.map((x) => `${x.written} (${x.why})`).join(", ")}`}`,
+          ]),
+      ...(r.answer === null ? [] : ["", r.answer.text]),
+      ...(r.event_id === null ? [] : ["", logHint(conn, r.event_id)]),
+    ];
+    return { code, out: text(lines) };
+  },
+});
+
 /** What POST /twin/ask-person answers (card TW16). */
 interface AskPersonAnswer {
   decision: "allow" | "deny";
@@ -2714,10 +2871,16 @@ export async function twinCommand(args: string[], io: Io): Promise<number> {
   if (sub === "ask") return runPlane(TWIN_ASK, rest, io);
   // Card TW14: the actor's own record of what was told to whom.
   if (sub === "disclosures") return runPlane(TWIN_DISCLOSURES, rest, io);
+  // Card TW17: the twin responder, an ask's evidence and an answer submitted.
+  if (sub === "answer") {
+    if (rest.some((a) => a === "--reply" || a.startsWith("--reply=")))
+      return runPlane(TWIN_ANSWER, rest, io);
+    return runPlane(TWIN_ANSWER_EVIDENCE, rest, io);
+  }
   // Card TW9: the interview, typed by the person.
   if (sub === "interview") return (await import("./twin.ts")).twinInterviewCommand(rest, io);
   throw new UsageError(
-    `engram twin takes profile, confirm, ask, ask-person, asks, disclosures or interview, not ${JSON.stringify(sub ?? "")}`,
+    `engram twin takes profile, confirm, ask, answer, ask-person, asks, disclosures or interview, not ${JSON.stringify(sub ?? "")}`,
   );
 }
 

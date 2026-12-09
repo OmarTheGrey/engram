@@ -26,7 +26,8 @@
 // words, shape and read event whether the person shared nothing with the
 // asker, holds nothing that matches, or does not exist: the refusal says it
 // does not say which. No model is called; prose is the asker's own agent's,
-// or card TW17's responder's.
+// or card TW17's responder's, which composes from the evidence of an ask
+// already made (plane/twin-answer.ts, twinAskEvidence) and reads nothing.
 import { z } from "zod";
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import type { ItemOrigin, Plane, ReadResult, ReadWithin } from "../plane.ts";
@@ -293,7 +294,11 @@ export async function twinEvidence(
  * item another owner holds is never one (the read was narrowed to the
  * person's), and is dropped here too should a caller pass a wider read.
  */
-export function arrangeEvidence(read: ReadResult, asker: Actor, person: string): TwinEvidence {
+export function arrangeEvidence(
+  read: Pick<ReadResult, "items" | "explanations" | "origins" | "event">,
+  asker: Actor,
+  person: string,
+): TwinEvidence {
   const explained = new Map<string, Explanation>(read.explanations.map((e) => [e.item_id, e]));
   const items = read.items
     .filter((item) => item.owner === person && explained.has(item.id))

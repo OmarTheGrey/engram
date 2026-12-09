@@ -50,5 +50,13 @@ export {
   MEMORY_SIMULATE,
   MEMORY_WRITE,
   notImplementedText,
+  TWIN_ANSWER,
+  TWIN_ANSWER_EVIDENCE,
   writeResultText,
 } from "./tools.ts";
+export {
+  renderTwinAnswer,
+  TWIN_ANSWER_PROMPT,
+  twinAnswerPromptText,
+  twinAnswerTemplate,
+} from "./twin-answer.ts";

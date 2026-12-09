@@ -7,8 +7,11 @@
 // item's record answers alike for an item that is not Dana's and one never
 // held; and viewing the record appends nothing.
 import { disclosureLanes } from "@engram/view";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../src/api/index.ts";
+import { ToldTimeline } from "../src/Disclosures.tsx";
 import { fetchDisclosures } from "../src/data.ts";
 import { twinWorkspace } from "./workspace.ts";
 
@@ -59,5 +62,50 @@ describe("who was told what, through the inspector's call", () => {
       );
       expect(hidden, name).toBe(none);
     }
+  });
+});
+
+// Card TW17: a twin's answer in the inspector. Sam asks Dana's twin, Dana's
+// agent answers in prose carrying markup, and her record lists the answer
+// after the ask; the row renders its text as text, escaped, never as markup
+// (the backlog's row "Rendered twin prose is not HTML-escaped").
+describe("a twin's answer in the record (card TW17)", () => {
+  it("lists the answer after its ask, and renders its prose escaped", async () => {
+    const { client, viewer, workload } = await twinWorkspace();
+    const sam = workload.actors.sam as Actor;
+    const asked = await client.POST("/api/v1/twin/ask", {
+      body: { actor: sam, person: "person:dana", question: "How does Dana like standups?" },
+    });
+    const readId = asked.data?.evidence.read_id as string;
+    expect(asked.data?.answer.label).toBe(
+      "An AI twin of dana gathered this from what dana shared with you. dana has not reviewed it.",
+    );
+    const answered = await client.POST("/api/v1/twin/answer", {
+      body: {
+        actor: { ...viewer, source: "model" },
+        read_id: readId,
+        reply: {
+          answer: `Dana's twin: <script>alert(1)</script> Dana prefers written standups [${GRANTED}]. So she skips calls.`,
+        },
+        model: "scripted/scripted-1",
+      },
+    });
+    expect(answered.data?.outcome).toBe("answered");
+    const record = await fetchDisclosures(client, viewer);
+    expect(record.entries.map((e) => [e.kind, e.reader])).toEqual([
+      ["read", "person:sam"],
+      ["ask", "person:sam"],
+      ["answer", "person:sam"],
+    ]);
+    const lanes = disclosureLanes(record);
+    expect(lanes[0]?.answers).toBe(1);
+    const html = renderToStaticMarkup(createElement(ToldTimeline, { entries: record.entries }));
+    expect(html).toContain('data-testid="told-said"');
+    expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+    expect(html).not.toContain("<script>");
+    expect(html).toContain("An AI twin of dana wrote this from what dana shared with you.");
+    // Card TW17's review: an inference is highlighted; the evidence (the cited item) sits beside it.
+    expect(html).toContain('class="told-inference"');
+    expect(html).toContain("Dana prefers written standups.");
   });
 });

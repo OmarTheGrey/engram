@@ -24,14 +24,14 @@
 |   [x] Export a bun|   Reject a request            engram review reject <itemId>                  |                   |
 |   [i] Import a bun|   Answer a question           engram review answer <itemId>                  |                   |
 |   [I] Scan session|   What is held back           engram withhold                                |                   |
-|   [G] Stage your o|   What is not recorded        engram consent                                 |                   |
-| 5 Surfaces        |   Who was told what           engram twin disclosures                        |                   |
-|   [h] Serve the AP|   Read and explain            engram read [query]                            |                   |
-|   [m] MCP server  |   Withhold an item or a facet engram withhold set                            |                   |
-|   [b] Claude Code |   Release what is held back   engram withhold release <id>                   |                   |
-|   [a] Keys        |   Export a bundle             engram export                                  |                   |
-| 6 Machine         |   Erase a person              engram erase                                   |                   |
-|   [d] Doctor      |   MCP server                  engram mcp                                     |                   |
+|   [G] Stage your o|   Answer as your twin         engram twin answer [<read-id> [<question>]]    |                   |
+| 5 Surfaces        |   What is not recorded        engram consent                                 |                   |
+|   [h] Serve the AP|   Who was told what           engram twin disclosures                        |                   |
+|   [m] MCP server  |   Read and explain            engram read [query]                            |                   |
+|   [b] Claude Code |   Withhold an item or a facet engram withhold set                            |                   |
+|   [a] Keys        |   Release what is held back   engram withhold release <id>                   |                   |
+| 6 Machine         |   Export a bundle             engram export                                  |                   |
+|   [d] Doctor      |   Erase a person              engram erase                                   |                   |
 |   [D] Harness memo|                                                                              |                   |
 +-------------------| enter open   tab fill   esc close                                            |-------------------+
  - doctor not run th+------------------------------------------------------------------------------+

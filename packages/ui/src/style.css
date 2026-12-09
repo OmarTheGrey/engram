@@ -863,6 +863,20 @@ nav {
   border-top: none;
   padding: 0 0 4px;
 }
+/* Card TW17: what a twin's answer said, plain text, its label first. */
+.told-said {
+  margin: 6px 0 0;
+}
+.told-said .told-inference {
+  background: var(--warn-bg, rgba(255, 196, 0, 0.25));
+  color: inherit;
+}
+.told-said pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 2px 0 0;
+  font: inherit;
+}
 @media (max-width: 640px) {
   .told-table thead {
     display: none;

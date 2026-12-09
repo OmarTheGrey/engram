@@ -165,6 +165,8 @@ describe("withhold and pause over HTTP (card TW11)", () => {
       JSON.parse(
         JSON.stringify(b)
           .replaceAll(person, "<person>")
+          // Card TW15's label (wired in by card TW17) names the person by id without person:.
+          .replaceAll(person.replace(/^person:/, ""), "<person>")
           .replace(/"(id|seq|read_id)":("[^"]*"|\d+)/g, '"$1":0'),
       );
     expect(withheld.evidence.outcome).toBe("refused");
@@ -200,6 +202,8 @@ describe("withhold and pause over HTTP (card TW11)", () => {
       JSON.parse(
         JSON.stringify(b)
           .replaceAll(person, "<person>")
+          // Card TW15's label (wired in by card TW17) names the person by id without person:.
+          .replaceAll(person.replace(/^person:/, ""), "<person>")
           .replace(/"(id|seq|read_id)":("[^"]*"|\d+)/g, '"$1":0'),
       );
     const asked = await ask("person:dana");
