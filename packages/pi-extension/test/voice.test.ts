@@ -99,7 +99,7 @@ describe("the voice tools in a pi session (card TW19)", () => {
     const written = allEvents(log.db).find((e) => e.id === r.details.event_id);
     expect(written).toMatchObject({ op: "write", decision: "allow", scope_to: "person:omar" });
     expect(written?.item?.provenance.kind).toBe("model");
-    expect((written?.item?.content as { key: string }).key).toBe(VOICE_KEY);
+    expect((written?.item?.content as { key: string } | undefined)?.key).toBe(VOICE_KEY);
     const mirrored = sessionEvents(run.sessionManager) as { id: string }[];
     expect(mirrored.map((e) => e.id)).toContain(r.details.event_id);
   });

@@ -12,22 +12,22 @@
 │   [E] Explain a re│   Check a write               engram check                                   │                   │
 │   [n] Who can read│   Ask a twin                  engram twin ask <person> <question>            │                   │
 │   [u] Scopes you c│   Write a memory              engram write                                   │                   │
-│ 2 Policy          │   Resume your twin            engram resume                                  │                   │
-│   [t] Retention sw│   Grants on an item           engram grants <itemId>                         │                   │
-│   [l] Lint a scope│   Your questions              engram twin asks                               │                   │
-│   [s] Simulate a p│   Read one item               engram read --item <id>                        │                   │
-│   [y] Policy in fo│   Who can read                engram who-can-read                            │                   │
-│ 3 Audit           │   Grant a facet               engram grants --facet <facet>                  │                   │
-│   [e] Events      │   Confirm a guess             engram twin confirm <itemId>                   │                   │
-│   [f] Verify the l│   Twin interview              engram twin interview                          │                   │
-│ 4 Data            │   Retention sweep             engram retain                                  │                   │
-│   [x] Export a bun│   Reject a request            engram review reject <itemId>                  │                   │
-│   [i] Import a bun│   Answer a question           engram review answer <itemId>                  │                   │
-│   [I] Scan session│   What is held back           engram withhold                                │                   │
-│   [G] Stage your o│   What is not recorded        engram consent                                 │                   │
-│ 5 Surfaces        │   Who was told what           engram twin disclosures                        │                   │
-│   [h] Serve the AP│   Read and explain            engram read [query]                            │                   │
-│   [m] MCP server  │   Withhold an item or a facet engram withhold set                            │                   │
+│ 2 Policy          │   Your voice                  engram twin voice [act]                        │                   │
+│   [t] Retention sw│   Resume your twin            engram resume                                  │                   │
+│   [l] Lint a scope│   Grants on an item           engram grants <itemId>                         │                   │
+│   [s] Simulate a p│   Your questions              engram twin asks                               │                   │
+│   [y] Policy in fo│   Read one item               engram read --item <id>                        │                   │
+│ 3 Audit           │   Who can read                engram who-can-read                            │                   │
+│   [e] Events      │   Grant a facet               engram grants --facet <facet>                  │                   │
+│   [f] Verify the l│   Confirm a guess             engram twin confirm <itemId>                   │                   │
+│ 4 Data            │   Twin interview              engram twin interview                          │                   │
+│   [x] Export a bun│   Retention sweep             engram retain                                  │                   │
+│   [i] Import a bun│   Reject a request            engram review reject <itemId>                  │                   │
+│   [I] Scan session│   Answer a question           engram review answer <itemId>                  │                   │
+│   [G] Stage your o│   What is held back           engram withhold                                │                   │
+│ 5 Surfaces        │   What is not recorded        engram consent                                 │                   │
+│   [h] Serve the AP│   Who was told what           engram twin disclosures                        │                   │
+│   [m] MCP server  │   Read and explain            engram read [query]                            │                   │
 │   [b] Claude Code │                                                                              │                   │
 │   ▾ 4 more below: │ enter open   tab fill   esc close                                            │                   │
 └───────────────────└──────────────────────────────────────────────────────────────────────────────┘───────────────────┘

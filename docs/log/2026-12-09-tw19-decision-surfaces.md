@@ -18,6 +18,6 @@ supersedes: none
 
 **Why.** Card TW11 used an entry per act; seven palette rows for one screen's worth of acts would crowd the palette. Home at 120x40 is full (card TW13's comment), so the profile screen carries the button.
 
-**Result.** The palette frames and the README's recording moved by one row; `make tui-screens` was not rerun for the profile's new row (failure entry `screens-not-retaken`).
+**Result.** The palette frames and the README's recording moved by one row; `make tui-screens` retook the profile, twin, palette and line screens (the doctor screen's random key and worktree path left as they were).
 
 **Consequence.** A richer TUI screen of its own is backlog work.
