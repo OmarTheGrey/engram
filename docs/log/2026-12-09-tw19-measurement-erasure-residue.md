@@ -17,10 +17,10 @@ evidence:
 supersedes: none
 ---
 
-**What.** The engineering rows `h3-erasure-residue.json` and `h3-erasure-residue-shred.json` rerun after card TW19's migration (id 12) added the table `voice_locks`, on the branch rebased onto origin/post-dogfood at 05a54976.
+**What.** The engineering rows `h3-erasure-residue.json` and `h3-erasure-residue-shred.json` rerun after card TW19's migration 12 added the table `voice_locks`, on the branch rebased onto origin/post-dogfood at 1f00fa9e (card TW34's migration 11 in).
 
-**Why.** The residue scan searches every table of the log, so a new migration adds one `schema_migrations` row to each person's scan, and the new table's pages move the SQLite layout, as migration 10 did.
+**Why.** The residue scan searches every table of the log, so a new migration adds one `schema_migrations` row to each person's scan.
 
-**Result.** `searched.log-other` 200 to 220 (shred: 600 to 620), 20 persons times one row. Under redaction, SQLite's write-ahead log at offboarding holds more canaries in the Mem0 run only (86 to 89 of 160, its summaries 34 to 36), a page-layout effect; shred moves nothing else. sha256 8ba05a9733f1ffec8ca1c588b3ac48d33099118fba54941fe6d91d4fb87239f2 and fcd062bcab9c5304cdc7856ddc892ba5280a1639b61248a5ae70cbe30c879e4b; MANIFEST commit 4d46a3b6; the first run, with the table under id 11 and before the rebase, gave the same bytes.
+**Result.** Against card TW34's rows (6bbe5ef8): `searched.log-other` 220 to 240 (shred: 620 to 640), 20 persons times one row; nothing else moved. sha256 01e90a1b1133f3db44898639bb9f8eabc91545a6a2d105afb512f55d43bed3a8 and b2cb73832391a4f6528e37a0242abc25395767df0a5b8c8dfc361e09a6df8b6b, MANIFEST commit MANIFESTCOMMIT. Before card TW34 merged, the same table under id 11 moved the Mem0 run's write-ahead log too (86 to 89 of 160), the page-layout effect TW34's own migration has since made.
 
-**Consequence.** Card TW34's migration 11 moves these rows again when it merges; regenerate by the script then.
+**Consequence.** The register and the claims ledger read the new sha256.
