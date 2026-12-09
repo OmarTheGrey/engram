@@ -1688,12 +1688,14 @@ describe("the routes, through the generated client, on the fake store", () => {
       viewer: dana,
       credential: false,
       delegate: false,
+      minted: false,
     });
     const none = await testWorkspace().client.GET("/api/v1/viewer");
     expect(C.ViewerResponse.parse(none.data)).toEqual({
       viewer: null,
       credential: false,
       delegate: false,
+      minted: false,
     });
   });
 
