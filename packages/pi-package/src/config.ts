@@ -16,7 +16,17 @@ export interface PackageConfig {
   owner: string;
   /** Who the session acts as; the extension adds `source: "model"`. */
   actor: Actor;
+  /**
+   * Card TW17: the twin responder's tools (ENGRAM_TWIN_ANSWER=on), for a
+   * session that answers colleagues' asks of its person's twin; absent
+   * unless set, so the session's tools are what they were.
+   */
+  twinAnswer?: true;
 }
+
+/** ENGRAM_TWIN_ANSWER's words: on or off, and their usual spellings. */
+const SWITCH_ON = new Set(["1", "on", "true", "yes"]);
+const SWITCH_OFF = new Set(["", "0", "off", "false", "no"]);
 
 /** A principal-safe owner id from a login name: characters a scope refuses become "-". */
 export function ownerFromLogin(login: string): string {
@@ -25,9 +35,11 @@ export function ownerFromLogin(login: string): string {
 }
 
 /**
- * Reads ENGRAM_ROOT, ENGRAM_STORE, ENGRAM_POLICY, ENGRAM_OWNER, ENGRAM_AS and
- * ENGRAM_MEMBER (comma separated scopes). Throws on a member that is not a
- * scope, so a bad setting fails the extension load instead of a later write.
+ * Reads ENGRAM_ROOT, ENGRAM_STORE, ENGRAM_POLICY, ENGRAM_OWNER, ENGRAM_AS,
+ * ENGRAM_MEMBER (comma separated scopes) and ENGRAM_TWIN_ANSWER (on or off,
+ * card TW17). Throws on a member that is not a scope, or a switch that is
+ * neither on nor off, so a bad setting fails the extension load instead of a
+ * later call.
  */
 export function packageConfig(
   env: Readonly<Record<string, string | undefined>>,
@@ -44,6 +56,9 @@ export function packageConfig(
   for (const m of members)
     if (!Scope.safeParse(m).success) throw new Error(`ENGRAM_MEMBER: ${m} is not a scope`);
   const memberships = members.length > 0 ? members : ownScope ? [ownScope] : [];
+  const twin = (env.ENGRAM_TWIN_ANSWER ?? "").trim().toLowerCase();
+  if (!SWITCH_ON.has(twin) && !SWITCH_OFF.has(twin))
+    throw new Error(`ENGRAM_TWIN_ANSWER: ${twin} is neither on nor off`);
   // An actor reads at its own scope's level, as the CLI's buildActor does.
   const level = (
     ownScope ? (ownScope === "org" ? "org" : ownScope.split(":")[0]) : "person"
@@ -54,6 +69,7 @@ export function packageConfig(
     ...(env.ENGRAM_POLICY ? { policy: env.ENGRAM_POLICY } : {}),
     owner,
     actor: { id, level, memberships },
+    ...(SWITCH_ON.has(twin) ? { twinAnswer: true as const } : {}),
   };
 }
 

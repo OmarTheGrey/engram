@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { STORE_COMMANDS } from "@engram/core";
+import { TWIN_ANSWER_PROMPT } from "@engram/pi-extension/twin-answer";
 import { describe, expect, it } from "vitest";
 
 const packageRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -36,6 +37,31 @@ describe("the /engram prompt template", () => {
   it("has a branch for each of the four subcommands", () => {
     for (const command of ["explain", "lint", "simulate", "policy"])
       expect(branch(command)).toBeTruthy();
+  });
+});
+
+describe("the /twin-answer prompt template (card TW17)", () => {
+  const ours = readFileSync(join(packageRoot, "prompts", "twin-answer.md"), "utf8");
+
+  it("is the extension's template byte for byte, so pi, the MCP prompt and a runner script say one thing", () => {
+    expect(ours).toBe(readFileSync(TWIN_ANSWER_PROMPT, "utf8"));
+  });
+
+  it("asks for the read id and the question, names both tools, and keeps ADR 0063 decision 7", () => {
+    expect(ours).toMatch(/^---\ndescription: .*\nargument-hint: "<read-id> <question>"\n---\n/);
+    expect(ours).toContain("$1");
+    expect(ours).toContain(["$", "{@:2}"].join(""));
+    for (const words of [
+      "twin_answer_evidence",
+      "twin_answer",
+      "disclosed third person",
+      "cite every claim",
+      "Do not predict",
+      "Answer only because the colleague addressed the twin",
+    ])
+      expect(ours).toContain(words);
+    for (const command of STORE_COMMANDS)
+      expect(ours).not.toMatch(new RegExp(`\`${command}\\s+[a-z-]`));
   });
 });
 
