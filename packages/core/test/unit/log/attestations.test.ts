@@ -277,7 +277,8 @@ forEachBackend((backend) => {
       expect(verifyChain(db).first_break).toBeNull();
       expect(readAttestations(db).get(a.seq)).not.toHaveProperty("act");
       // The migration then adds the column, and the row chained before it still verifies.
-      expect(migrate(raw)).toEqual([11]);
+      // Up to migration 11 only: card TW19's migration 12 is another table.
+      expect(migrate(raw, MIGRATIONS.filter((m) => m.id <= 11))).toEqual([11]);
       db.next = ACTING;
       appendEvent(db, event());
       db.next = undefined;
