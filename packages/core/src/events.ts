@@ -3,11 +3,11 @@
 // transaction; rebuild() recomputes it from the log alone, and the replay test
 // requires the two to agree; both go through applyEvent, the one projection
 // rule. Nothing here reads the clock: callers supply ids and timestamps.
-import { AsyncLocalStorage } from "node:async_hooks";
 import { parseEvent, parseItem, storedEvent } from "./crypto/sealed.ts";
 import type { Db, Row } from "./db/db.ts";
 import { linkEvent } from "./log/chain.ts";
 import { clauseIn } from "./policy/person-acts.ts";
+import { reasonContext, withTail } from "./reason-context.ts";
 import { type MemoryEvent, MemoryEvent as MemoryEventSchema, type MemoryItem } from "./schema.ts";
 
 export type EventInput = Omit<MemoryEvent, "seq">;
@@ -196,25 +196,42 @@ function checkConsistency(input: EventInput): void {
  * sealed; the event returned is the plaintext one.
  */
 /**
- * Card TW62's review, finding 1: the words every allowed event appended
- * inside `withReasonTail` ends with, unless it already ends with a person
- * act's own clause. A served surface runs a request made with a key an agent
- * made for its person inside it, so each act of that key names the plan the
- * key was made on and is a notice to the person, as a delegate's acts are.
+ * Card TW62's review, finding 1: a served surface runs a request made with a
+ * key an agent made for its person inside `withReasonTail`, so every allowed
+ * event it appends that carries no clause core worded for its own act ends
+ * with `tail`, the clause naming the plan the key was made on: each act of
+ * that key is named and is a notice to the person, as a delegate's acts are.
  */
-const tails = new AsyncLocalStorage<string>();
-
-/** Runs `fn` so every allowed event it appends ends with `tail` (see `tails`). */
 export function withReasonTail<T>(tail: string, fn: () => T): T {
-  return tails.run(tail, fn);
+  return withTail(tail, fn);
 }
 
-/** The input with the active tail appended, where one applies. */
+/** A caller's text shaped like card TW62's clause, made to read as no clause. */
+const SHAPED = /an agent's act for (\S+) under its delegated authority, on the plan/g;
+const neutralised = (text: string) =>
+  text.replace(
+    SHAPED,
+    "an agent's act, as a caller wrote it, for $1 under its delegated authority, on the plan",
+  );
+
+/**
+ * The input as appended (card TW62's second review, finding B): in a
+ * reason context, a reason's ending is a clause only when core worded it in
+ * this context (reason-context.ts); every other text shaped like one is
+ * neutralised, and, inside a minted key's request, an allowed event with no
+ * clause of core's ends with the key's. Outside any context the input is
+ * appended as given.
+ */
 function tailed(input: EventInput): EventInput {
-  const tail = tails.getStore();
-  if (tail === undefined || input.decision !== "allow" || clauseIn(input.reason) !== null)
-    return input;
-  return { ...input, reason: `${input.reason}${tail}` };
+  const ctx = reasonContext();
+  if (ctx === undefined) return input;
+  const c = clauseIn(input.reason);
+  const own = c !== null && ctx.own.has(input.reason.slice(c.at));
+  const body = own && c !== null ? input.reason.slice(0, c.at) : input.reason;
+  const ending = own && c !== null ? input.reason.slice(c.at) : "";
+  const tail = !own && ctx.tail !== undefined && input.decision === "allow" ? ctx.tail : "";
+  const reason = `${neutralised(body)}${ending}${tail}`;
+  return reason === input.reason ? input : { ...input, reason };
 }
 
 export function appendEvent(db: Db, given: EventInput): MemoryEvent {

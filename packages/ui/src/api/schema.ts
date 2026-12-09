@@ -2828,6 +2828,8 @@ export interface components {
             consent_notices?: number;
             /** @description To the person reading their own profile alone, and only when there is one: how many acts their agent made for them under delegated authority, and agent declarations, they have not seen themselves (card TW62), as /notices lists them, those their agent marked seen included. */
             notices?: number;
+            /** @description To the person reading their own profile alone, and only when there is one: how many of `notices` their agent marked seen (card TW62's second review), which stay until the person's own mark. */
+            notices_seen_by_agent?: number;
         };
         /** @description One item of a twin's evidence: what the asker's own read returned of the person's items, with the rule or grant that admitted it. */
         TwinEvidenceItem: {
@@ -4802,6 +4804,8 @@ export interface components {
             credential: boolean;
             /** @description True when the credential is an API key marked for an agent's delegated governance acts (`engram key create --delegate`, card E8.18): every event made with it is attested under method `delegated`. `engram mcp --server` takes ENGRAM_AUTHORITY_TOKEN only when this is true. */
             delegate: boolean;
+            /** @description True when the credential is an API key an agent made for its person on a plan (card TW62: `engram key create --minted-plan`): every act made with it is attested under method `delegated` and named with that plan. `engram mcp --server` refuses it as ENGRAM_AUTHORITY_TOKEN, which takes a key marked for delegation. */
+            minted: boolean;
         };
         HealthResponse: {
             /** @constant */

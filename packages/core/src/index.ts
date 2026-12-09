@@ -161,6 +161,7 @@ export {
 } from "./policy/secrets.ts";
 export * from "./policy/withhold.ts";
 export * from "./portable.ts";
+export { inReasonContext } from "./reason-context.ts";
 export * from "./receipt.ts";
 export * from "./replay.ts";
 export * from "./residue.ts";

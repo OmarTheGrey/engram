@@ -32,6 +32,7 @@
 // A person's own act (not delegated) names no plan, carries no clause and
 // raises no notice: it is byte for byte what it was.
 import { strictContentHash } from "../content-hash.ts";
+import { markOwnClause } from "../reason-context.ts";
 
 /** An agent's person act with no plan named (card TW62). */
 export const DELEGATED_PLAN_ID = "engram/delegated/plan";
@@ -198,8 +199,12 @@ const CLAIMED_WORDS =
  * ends with it only where the plane appended it; no reason the plane writes
  * ends with words a caller chose.
  */
-export const clause = (person: string, plan: string, asked?: Asked): string =>
-  `; an agent's act for ${person} under its delegated authority, on the plan ${JSON.stringify(plan)}${asked === "elicitation" ? ASKED_WORDS : asked === "claimed" ? CLAIMED_WORDS : ""} (card TW62)`;
+export function clause(person: string, plan: string, asked?: Asked): string {
+  const words = `; an agent's act for ${person} under its delegated authority, on the plan ${JSON.stringify(plan)}${asked === "elicitation" ? ASKED_WORDS : asked === "claimed" ? CLAIMED_WORDS : ""} (card TW62)`;
+  // Card TW62's second review, finding B: core's own words, marked as such.
+  markOwnClause(words);
+  return words;
+}
 
 /** The clause with no leading separator, for a reason that is the clause alone. */
 export const clauseWords = (person: string, plan: string, asked?: Asked): string =>

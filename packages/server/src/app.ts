@@ -36,6 +36,7 @@
 import {
   clause,
   InvalidCallError,
+  inReasonContext,
   type KeyLookup,
   NotImplementedYet,
   UnknownFindingError,
@@ -355,13 +356,19 @@ function register(
           : {}),
         ...(principal === undefined
           ? {}
-          : { credentialActor: principal.actor, credentialDelegate: principal.delegated === true }),
+          : {
+              credentialActor: principal.actor,
+              credentialDelegate: principal.delegated === true,
+              credentialMinted: principal.minted !== undefined,
+            }),
       });
     // Card TW62's review, finding 1: every allowed event a minted key's
     // request appends ends with the clause naming the plan the key was made on.
+    // Every request runs in a reason context (card TW62's second review,
+    // finding B), so a route that calls core outside the plane is covered too.
     const run =
       principal?.minted === undefined
-        ? call
+        ? () => inReasonContext(call)
         : () =>
             withReasonTail(clause(personOf(principal.actor.id), principal.minted as string), call);
     try {

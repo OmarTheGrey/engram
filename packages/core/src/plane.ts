@@ -16,6 +16,7 @@
 // confirmation of a guess (card TW8, plane/confirm.ts) through
 // policy/confirm.ts and the write gate. Methods whose cards have
 // not landed reject with NotImplementedYet, naming the card that implements them.
+
 import type { Actor } from "./actor.ts";
 import type { Adapter } from "./adapter.ts";
 import type { DigestKeyring } from "./crypto/digest-key.ts";
@@ -27,6 +28,7 @@ import type { DistillMethod, Session } from "./distill.ts";
 import { allEvents } from "./events.ts";
 import type { ModelLintSetup } from "./lint/model.ts";
 import type { NliLintSetup } from "./lint/nli.ts";
+import { inReasonContext } from "./reason-context.ts";
 
 export {
   ADOPT_ERASED_ID,
@@ -1160,7 +1162,7 @@ export function createPlane(deps: PlaneDeps): Plane {
   // Card E9.13: under erasure.mode shred the handle seals a person scope's
   // content on write (crypto/sealed.ts); without a provider, shred refuses.
   prepareSealing(deps);
-  return {
+  return inContexts({
     write: (actor, item, at) => gatedWrite(deps, actor, item, at),
     checkWrite: async (actor, item, at) => checkWrite(deps, actor, item, at),
     read: (actor, query) => filteredRead(deps, actor, query),
@@ -1224,5 +1226,21 @@ export function createPlane(deps: PlaneDeps): Plane {
     whoCanReadItem: (actor, itemId, at) => whoCanReadItem(deps, actor, itemId, at),
     whoCanRead: (actor, scope, at) => whoCanRead(deps, actor, scope, at),
     events: () => allEvents(deps.db),
-  };
+  });
+}
+
+/**
+ * Each of the plane's calls in a reason context of its own (card TW62's
+ * second review, finding B; reason-context.ts), or in the caller's when it
+ * runs in one, so the clauses a call words are known as core's.
+ */
+function inContexts(plane: Plane): Plane {
+  const out: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(plane))
+    out[name] =
+      typeof value === "function"
+        ? (...args: unknown[]) =>
+            inReasonContext(() => (value as (...a: unknown[]) => unknown)(...args))
+        : value;
+  return out as unknown as Plane;
 }

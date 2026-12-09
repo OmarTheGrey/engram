@@ -302,7 +302,7 @@ export class ProfileScreen extends RichScreen {
         ...para(
           t.status(
             "warn",
-            `Your agent made ${acts === 1 ? "an act" : `${acts} acts`} for you under your delegated authority that you have not seen (engram notices).`,
+            `Your agent made ${acts === 1 ? "an act" : `${acts} acts`} for you under your delegated authority that you have not seen${(a.notices_seen_by_agent ?? 0) > 0 ? ` (${a.notices_seen_by_agent} seen by your agent)` : ""} (engram notices).`,
           ),
           width,
         ),

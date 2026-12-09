@@ -131,6 +131,8 @@ export interface RouteContext<Req> {
   credentialActor?: Actor;
   /** Whether that credential is a key marked for delegated acts (card E8.18). */
   credentialDelegate?: boolean;
+  /** The credential is a key an agent made for its person on a plan (card TW62's second review, finding E). */
+  credentialMinted?: boolean;
   /**
    * The request's actor is self-asserted: a served app under
    * --insecure-loopback (ADR 0042's waiver). False on a server with
@@ -1395,13 +1397,17 @@ export const ROUTES: readonly Route[] = [
       const notices = own
         ? (await workspace.plane.consent(body.actor, body.person, at)).notices
         : 0;
-      const acts = own ? (await workspace.plane.notices(body.actor, at)).notices.length : 0;
+      const listed = own ? (await workspace.plane.notices(body.actor, at)).notices : [];
+      const acts = listed.length;
+      // Card TW62's second review, finding E: those the person's agent marked seen.
+      const seenByAgent = listed.filter((n) => n.seen_by_agent !== null).length;
       return {
         ...read,
         sync,
         policy: policyLabel(workspace),
         ...(notices > 0 ? { consent_notices: notices } : {}),
         ...(acts > 0 ? { notices: acts } : {}),
+        ...(seenByAgent > 0 ? { notices_seen_by_agent: seenByAgent } : {}),
       };
     },
   }),
@@ -1970,10 +1976,11 @@ export const ROUTES: readonly Route[] = [
       "The viewer the inspector acts as: on a server with credentials the actor the request's credential names, with `credential` true (card E8.8; `engram mcp --server` checks its source), else the one `engram serve --as` named, or null.",
     response: C.ViewerResponse,
     errors: [],
-    handler: async ({ workspace, credentialActor, credentialDelegate }) => ({
+    handler: async ({ workspace, credentialActor, credentialDelegate, credentialMinted }) => ({
       viewer: credentialActor ?? workspace.viewer,
       credential: credentialActor !== undefined,
       delegate: credentialDelegate === true,
+      minted: credentialMinted === true,
     }),
   }),
   route({

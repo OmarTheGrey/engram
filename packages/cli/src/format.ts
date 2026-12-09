@@ -711,7 +711,10 @@ export function noticesLines(a: NoticesAnswer): string[] {
 }
 
 /** The twin profile's line for the person's unseen notices (card TW62), or null for none. */
-export const profileNoticeLine = (notices: number | undefined): string | null =>
+export const profileNoticeLine = (
+  notices: number | undefined,
+  seenByAgent?: number,
+): string | null =>
   notices === undefined || notices === 0
     ? null
-    : `notice: ${plural(notices, "act")} your agent made for you under your delegated authority, not yet seen by you (engram notices)`;
+    : `notice: ${plural(notices, "act")} your agent made for you under your delegated authority, not yet seen by you${(seenByAgent ?? 0) > 0 ? ` (${seenByAgent} seen by your agent)` : ""} (engram notices)`;

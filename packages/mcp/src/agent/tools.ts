@@ -3366,10 +3366,41 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       if (answer.data === undefined) return failed(this as AgentTool, answer);
       const a = answer.data as { answered: boolean; reason: string } & Record<string, unknown>;
       if (!a.answered) return errorResult("unknown", `twin_notices: ${a.reason}`, {}, a);
-      return answered(a);
+      return { text: noticesText(a as unknown as NoticesShown), structured: a };
     },
   }),
 ];
+
+/** What POST /notices answers, as twin_notices shows it. */
+interface NoticesShown {
+  reason: string;
+  notices: {
+    id: string;
+    act: string;
+    plan: string | null;
+    at: string;
+    events: number;
+    seen_by_agent: { at: string } | null;
+  }[];
+}
+
+/**
+ * The notices in words (card TW62's second review, finding E): each one's
+ * id, act, time, plan and events, and, for one the agent marked seen, that it
+ * was seen by your agent and not yet by the person.
+ */
+function noticesText(a: NoticesShown): string {
+  return [
+    a.reason,
+    ...a.notices.map(
+      (n) =>
+        `${n.id} ${n.act} at ${n.at}; ${n.plan === null ? "no plan" : `on the plan ${JSON.stringify(n.plan)}`}; ${n.events} event${n.events === 1 ? "" : "s"}${n.seen_by_agent === null ? "" : `; seen by your agent at ${n.seen_by_agent.at}, not yet by them`}`,
+    ),
+    ...(a.notices.length === 0
+      ? []
+      : ["Tell them; marking one seen yourself leaves it listed until they do."]),
+  ].join("\n");
+}
 
 /** A label request's body from a tool's arguments. */
 const labelBody = (args: Record<string, unknown>, actor: unknown) => ({
@@ -3984,6 +4015,8 @@ interface ProfileAnswer {
   filtered: number;
   /** To the person alone: how many acts of an agent for them they have not seen (card TW62). */
   notices?: number;
+  /** Of those, how many the agent marked seen (card TW62's second review). */
+  notices_seen_by_agent?: number;
 }
 
 const STANDINGS = ["confirmed", "adopted", "guessed", "external"] as const;
@@ -4033,7 +4066,9 @@ function profileText(a: ProfileAnswer): string {
     ...(p.waiting === null ? [] : [`${p.waiting.length} waiting for you`]),
     ...((a.notices ?? 0) === 0
       ? []
-      : [`${a.notices} act${a.notices === 1 ? "" : "s"} for them not yet seen (twin_notices)`]),
+      : [
+          `${a.notices} act${a.notices === 1 ? "" : "s"} for them not yet seen${(a.notices_seen_by_agent ?? 0) > 0 ? ` (${a.notices_seen_by_agent} seen by your agent)` : ""} (twin_notices)`,
+        ]),
     `${p.budget.used} of ${p.budget.limit} characters`,
     ...(p.budget.omitted === 0 ? [] : [`${p.budget.omitted} omitted`]),
   ].join(", ");

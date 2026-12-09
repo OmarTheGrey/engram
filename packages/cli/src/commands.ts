@@ -2465,6 +2465,8 @@ interface TwinProfileAnswer {
   policy: string;
   /** Card TW40's review, F6: the person's own unseen agent opt-outs of every write. */
   consent_notices?: number;
+  /** Card TW62's second review: how many of those the person's agent marked seen. */
+  notices_seen_by_agent?: number;
   /** Card TW62: the person's own unseen notices of their agent's acts, as engram notices lists them. */
   notices?: number;
 }
@@ -2515,7 +2517,7 @@ export const TWIN_PROFILE = plane({
     // Card TW40's review, F6: an agent's unseen opt-out of every write first.
     const notice = consentNotice({ notices: r.consent_notices ?? 0 });
     // Card TW62: the acts the person's agent made for them, not yet seen.
-    const acts = profileNoticeLine(r.notices);
+    const acts = profileNoticeLine(r.notices, r.notices_seen_by_agent);
     const lines = [
       ...(notice === null ? [] : [`notice: ${notice} (engram consent)`]),
       ...(acts === null ? [] : [acts]),
