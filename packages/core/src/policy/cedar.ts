@@ -292,9 +292,16 @@ function firstRows(policy: Policy): Policy["read"]["matrix"] {
 }
 
 function refuseUntranslatable(policy: Policy): void {
+  // Every content guard option but `off` is refused. The identifier packs of
+  // card TW47 are refused beside a `pii` guard that is on (a check digit over
+  // a matched span is a computation Cedar's request attributes cannot carry),
+  // and not otherwise: the packs are pii rows, so under `pii` off or absent
+  // they decide nothing, and the export is the evaluator's gate as it is
+  // (card TW47's review).
+  const piiOn = (policy.content_guards?.pii ?? "off") !== "off";
   const on = [
     ...Object.entries(policy.content_guards ?? {})
-      .filter(([, v]) => v !== "off")
+      .filter(([k, v]) => v !== "off" && (k !== "identifier_packs" || piiOn))
       .map(([k]) => `content_guards.${k}`),
     ...Object.entries(policy.trust ?? {})
       .filter(([, v]) => v !== "off")

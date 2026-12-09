@@ -12,6 +12,7 @@ import {
   CONTRACTS,
   ContentGuards,
   GuardMode,
+  IdentifierPack,
   InjectionScreen,
   SCHEMA_VERSION,
   SHARED,
@@ -48,14 +49,18 @@ test("the content_guards and trust options and their values are exactly the regi
   expect(GuardMode.options).toEqual(["off", "review", "block"]);
   expect(InjectionScreen.options).toEqual(["off", "default", "hardened"]);
   expect(TrustSwitch.options).toEqual(["off", "on"]);
+  const guards = ContentGuards.shape;
   expect(Object.keys(ContentGuards.shape)).toEqual([
     "secrets",
     "pii",
     "injection_screen",
     "max_content_bytes",
+    "identifier_packs",
   ]);
+  // Card TW47: the identifier packs, an optional list.
+  expect(IdentifierPack.options).toEqual(["br", "ca", "cn", "in", "sg"]);
+  expect(guards.identifier_packs.unwrap().element).toBe(IdentifierPack);
   expect(Object.keys(Trust.shape)).toEqual(["unattested_floor", "protect_trusted"]);
-  const guards = ContentGuards.shape;
   expect(guards.secrets.unwrap()).toBe(GuardMode);
   expect(guards.pii.unwrap()).toBe(GuardMode);
   expect(guards.injection_screen.unwrap()).toBe(InjectionScreen);

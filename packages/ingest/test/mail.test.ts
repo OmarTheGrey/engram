@@ -158,6 +158,34 @@ describe("card TW22: third parties' identifiers become stable pseudonyms", () =>
   });
 });
 
+// Card TW47's review: the redactor reads every identifier pack, so a third
+// party's Aadhaar or CPF in the person's own text becomes a pseudonym, in
+// ASCII, fullwidth or Arabic-Indic digits alike (the redactor's NFKC fold),
+// and the same digits with a wrong check digit are left as written.
+describe("card TW47: the identifier packs reach the redactor", () => {
+  it("pseudonymises an Aadhaar and a CPF whose check digits validate, in any digit script", () => {
+    const t = newPseudonyms();
+    expect(redact("Priya's Aadhaar is 2345 6789 0124.", DANA, t).text).toBe(
+      "Priya's Aadhaar is [in-aadhaar-1].",
+    );
+    // The same number in fullwidth digits, and in Arabic-Indic digits: one pseudonym.
+    expect(redact("again ２３４５ ６７８９ ０１２４", DANA, t).text).toBe("again [in-aadhaar-1]");
+    expect(redact("and ٢٣٤٥ ٦٧٨٩ ٠١٢٤ too", DANA, t).text).toBe("and [in-aadhaar-1] too");
+    expect(redact("Ana's CPF: ５２９.９８２.２４７-２５", DANA, t).text).toBe(
+      "Ana's CPF: [br-cpf-1]",
+    );
+    expect(thirdPartyIdentifiers("CPF 529.982.247-25", DANA)).toBe(1);
+  });
+
+  it("leaves the same digits with a wrong check digit as written", () => {
+    const t = newPseudonyms();
+    expect(redact("ref 2345 6789 0123 and 529.982.247-26", DANA, t).text).toBe(
+      "ref 2345 6789 0123 and 529.982.247-26",
+    );
+    expect(thirdPartyIdentifiers("ref 2345 6789 0123 and 529.982.247-26", DANA)).toBe(0);
+  });
+});
+
 describe("card TW22: a calendar's events, attendees counted", () => {
   it("reads events the person organised as hers, with their window, the attendees as a count", async () => {
     const read = await readSources([join(MAIL, "calendar.ics")], ".");

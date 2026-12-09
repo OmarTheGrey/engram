@@ -29,7 +29,8 @@
 //                              the pass rate no lower
 //   grants.expiry_cap          on where the ceiling has it on
 //   content_guards             each guard no weaker (off, review, block; off, default, hardened);
-//                              max_content_bytes no larger, never absent
+//                              max_content_bytes no larger, never absent; identifier_packs
+//                              (TW47) every pack of the ceiling kept
 //   trust                      both options on where the ceiling has them on; protect_trusted not
 //                              turned on beside an evicting budget; unattested_floor not turned on
 //                              where the candidate admits external and the ceiling refuses another
@@ -178,6 +179,10 @@ export function keyedPolicy(p: Policy): Record<string, Json> {
   };
   for (const key of ["content_guards", "trust", "procedures", "erasure", "grants"] as const)
     if (p[key] !== undefined) tree[key] = p[key];
+  // Card TW47: the identifier packs are a set of words, like every other list.
+  const packs = p.content_guards?.identifier_packs;
+  if (packs !== undefined)
+    tree.content_guards = { ...p.content_guards, identifier_packs: sortedSet(packs) };
   if (p.consent !== undefined) tree.consent = { opt_outs: sortedSet(p.consent.opt_outs) };
   if (p.approval !== undefined)
     tree.approval = {
@@ -499,6 +504,18 @@ export function ceilingWidenings(candidate: Policy, ceiling: Policy): Widening[]
       kg?.injection_screen,
       cg?.injection_screen,
       `the candidate's injection screen is weaker than the ceiling's ${kg?.injection_screen}`,
+    );
+  // Card TW47: a pack of the ceiling the candidate drops holds fewer
+  // identifiers; counted whatever the candidate's pii mode, since a pii
+  // turned off is its own widening and turning it on again restores the pack.
+  const cPacks = new Set(cg?.identifier_packs ?? []);
+  const droppedPacks = (kg?.identifier_packs ?? []).filter((p) => !cPacks.has(p));
+  if (droppedPacks.length > 0)
+    widen(
+      "content_guards.identifier_packs",
+      kg?.identifier_packs,
+      cg?.identifier_packs,
+      `the candidate drops the identifier pack${droppedPacks.length === 1 ? "" : "s"} ${[...new Set(droppedPacks)].sort().join(", ")} the ceiling holds`,
     );
   const kMax = kg?.max_content_bytes;
   const cMax = cg?.max_content_bytes;
