@@ -81,6 +81,12 @@ export const PERSON_ACTS = [
   "ask-answer",
   "ask-decline",
   "notice-seen",
+  // Card TW18 (ADR 0071's section of 2026-12-09): the owner's hold of a twin's answer.
+  "hold-mark",
+  "hold-unmark",
+  "hold-release",
+  "hold-edit",
+  "hold-decline",
 ] as const;
 export type PersonAct = (typeof PERSON_ACTS)[number];
 
@@ -118,6 +124,22 @@ export interface Delegation {
 
 /** The longest plan a reason carries, in characters. */
 export const PLAN_MAX = 600;
+
+/** A held answer's edit as its plan names it (card TW18): the prose and what it lists. */
+export interface HeldEditReply {
+  answer: string;
+  citations?: readonly string[];
+  gaps?: readonly string[];
+  conflicts?: readonly { item_ids: readonly string[]; note: string }[];
+}
+
+/** The edit as one record, absent lists empty, so the same reply is named the same way however it is sent. */
+const editRecord = (r: HeldEditReply) => ({
+  answer: r.answer,
+  citations: [...(r.citations ?? [])],
+  gaps: [...(r.gaps ?? [])],
+  conflicts: (r.conflicts ?? []).map((c) => ({ item_ids: [...c.item_ids], note: c.note })),
+});
 
 /** The plans core words for each act's subject as it stands; the MCP tool shows the same words. */
 export const plans = {
@@ -162,6 +184,20 @@ export const plans = {
     `withhold ${what} of ${person} at level ${level}, ${end}, beyond an agent's bound`,
   pause: (person: string, end: string) =>
     `pause the twin of ${person}, ${end}, beyond an agent's bound`,
+  // Card TW18: a review-first mark (`what` in the hold's own words), its
+  // clearing, and a held answer at its version, released, edited (the
+  // new prose by its hash) or declined.
+  holdMark: (person: string, what: string) => `hold for review ${what} of ${person}`,
+  holdUnmark: (m: { id: string; person: string; set_seq: number }) =>
+    `clear review-first mark ${m.id} of ${m.person}, set at seq ${m.set_seq}`,
+  holdRelease: (h: { id: string; version: number }, asker: string) =>
+    `release held answer ${h.id} v${h.version} to ${asker}`,
+  // The whole reply is named (the fold review): its gaps and conflicts are
+  // rendered into the delivered text, so the plan covers every word sent.
+  holdEdit: (h: { id: string; version: number }, asker: string, reply: HeldEditReply) =>
+    `edit held answer ${h.id} v${h.version} to ${asker} as ${strictContentHash(editRecord(reply))}`,
+  holdDecline: (h: { id: string; version: number }, asker: string) =>
+    `decline held answer ${h.id} v${h.version} to ${asker}`,
 } as const;
 
 /** How a declaration's, a withhold's or a pause's end is worded in its plan: as requested. */
@@ -186,6 +222,11 @@ export function actOfPlan(plan: string): PersonAct | undefined {
   if (plan.startsWith("import ")) return "import";
   if (plan.startsWith("make a key ")) return "key";
   if (plan.startsWith("mark notice ")) return "notice-seen";
+  if (plan.startsWith("hold for review ")) return "hold-mark";
+  if (plan.startsWith("clear review-first mark ")) return "hold-unmark";
+  if (plan.startsWith("release held answer ")) return "hold-release";
+  if (plan.startsWith("edit held answer ")) return "hold-edit";
+  if (plan.startsWith("decline held answer ")) return "hold-decline";
   return undefined;
 }
 

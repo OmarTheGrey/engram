@@ -1218,7 +1218,7 @@
     "/api/v1/approvals/refuse": {
       "post": {
         "operationId": "refuse",
-        "summary": "Refuse a request with a reason (card E8.8 over Plane.refuse): a held candidate refused in its own scope is retired under engram/approval/refused, a widening is one deny; 200 with the decision, one event either way. An empty reason is 400 with no event.",
+        "summary": "Refuse a request with a reason (card E8.8 over Plane.refuse): a held candidate refused in its own scope is retired under engram/approval/refused, a widening is one deny; 200 with the decision, one event either way. A twin's answer held for the actor's review (card TW18) is declined by its owner alone, as user or by an agent under delegated authority (then with a notice, card TW62's notice list): its asker is given the one refusal, never the reason. An empty reason is 400 with no event.",
         "security": [
           {},
           {
@@ -5632,6 +5632,774 @@
           },
           "503": {
             "description": "the workspace has no store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/twin/hold/marks": {
+      "post": {
+        "operationId": "twinHoldMarks",
+        "summary": "The actor's own review-first marks (card TW18, ADR 0053 as amended): each facet, asker or every-answer mark under which an answer of the actor's twin waits for the actor's review before it leaves, who set it and when, and core's plan for clearing it. Answered only from the actor's own person context. Appends no event.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HoldMarksRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoldMarksResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/twin/hold/mark": {
+      "post": {
+        "operationId": "twinHoldMark",
+        "summary": "Mark a facet, an asker or every answer of the actor's twin review-first (card TW18): from then on an answer it covers is recorded as a held candidate in the actor's approval queue, and its asker is given nothing until the actor releases, edits or declines it. One gate event naming no scope (engram/hold/mark) and one row of the side table review_marks. Only a person, from their own person context and acting as user, marks; an agent under their delegated authority may, on core's plan from POST /acts/plan (engram/delegated/plan, engram/delegated/stale), its event ending with core's clause and a notice on card TW62's list (ADR 0071); the content actor is refused (engram/hold/source). Refused without an approval route for the person's scope naming owner (engram/approval/off, engram/approval/route). A mark already set is answered unchanged.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HoldMarkRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoldMarkResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "the workspace has no store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/twin/hold/unmark": {
+      "post": {
+        "operationId": "twinHoldUnmark",
+        "summary": "Clear one of the actor's review-first marks (card TW18): one gate event naming no scope (engram/hold/unmark), the row deleted; answers already held stay held. A mark the actor does not hold is refused as one the log never held (engram/hold/unknown). An agent under the person's delegated authority may clear one, on core's plan from POST /acts/plan (engram/delegated/plan, engram/delegated/stale), its event ending with core's clause and a notice on card TW62's list (ADR 0071).",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HoldUnmarkRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoldMarkResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "the workspace has no store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/twin/held": {
+      "post": {
+        "operationId": "twinHeld",
+        "summary": "The actor's twin's answers held for the actor's review (card TW18): each with its asker, its text as it waits (or as it was delivered), the items it cites as they stand, the marks that held it, its state, expiry and core's plans, at its latest request. Shown to the actor alone, from their own person context. Appends no event.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeldAnswersRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldAnswersResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/twin/held/release": {
+      "post": {
+        "operationId": "twinHeldRelease",
+        "summary": "Release a held answer (card TW18, ADR 0053 as amended): its prose checked again against the ask's evidence as it stands (engram/hold/evidence when a cited item changed, was retired or withheld, or its grant ended), labelled as reviewed (or, released by an agent under delegated authority, as released by the agent and not reviewed: review_by agent in the stamp) and stamped with the release's own event, and written through the write gate as the record's next version, retired: a close that is not a promotion. Its asker then receives a copy of the text (/twin/delivered), never the item. Only its owner decides, as user; anyone else is refused as for an unknown id (engram/hold/unknown). An agent under the owner's delegated authority may release, recorded no higher than model and on core's plan from POST /acts/plan (engram/delegated/plan, engram/delegated/stale), its event ending with core's clause and a notice on card TW62's list (ADR 0071). Pinned to reviewed_version when given (engram/approval/stale).",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeldReleaseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoldActResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "the workspace has no store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/twin/held/edit": {
+      "post": {
+        "operationId": "twinHeldEdit",
+        "summary": "Edit a held answer (card TW18): the new prose checked by the citation check against the ask's evidence as it stands (engram/hold/uncited when it cites nothing, and nothing changes), labelled, and written through the write gate as the record's next version, still held: the owner's own words, recorded as user, or an agent's under delegated authority, recorded as model with a notice. Then release it. Pinned to reviewed_version when given (engram/approval/stale).",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeldEditRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoldActResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "the workspace has no store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/twin/delivered": {
+      "post": {
+        "operationId": "twinDelivered",
+        "summary": "The answers held for review that the actor asked for (card TW18), oldest first: a copy of each released answer's text, labelled as reviewed by the person, or as released by the person's agent under delegated authority and not reviewed, and the one refusal for each declined or expired, alike, timed at the hold and naming no event; never the item, its id, the person's reason or marks. A pending one is not listed. Refused with 403 unverified_actor under --insecure-loopback, where the asker is self-asserted. Appends no event.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwinDeliveriesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwinDeliveriesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor); or, on this route, a delivery list read by a self-asserted actor under --insecure-loopback (unverified_actor, card TW18)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
             "content": {
               "application/json": {
                 "schema": {
@@ -10255,9 +11023,11 @@
               "approved",
               "denied",
               "expired",
-              "answered"
+              "answered",
+              "released",
+              "edited"
             ],
-            "description": "answered: a question asked of the actor (card TW16) its owner answered with a note or a grant; the other states as any request's."
+            "description": "answered: a question asked of the actor (card TW16) its owner answered with a note or a grant; released: a twin's answer held for its owner's review (card TW18) that its owner released, its text delivered to its asker; edited: a held answer its owner edited, whose new version opens the next request; the other states as any request's."
           },
           "due": {
             "type": "boolean",
@@ -10323,6 +11093,59 @@
               "asker",
               "question",
               "held"
+            ],
+            "additionalProperties": false
+          },
+          "hold": {
+            "description": "Present only on a twin's answer held for the actor's review (card TW18, ADR 0053 as amended): released (/twin/held/release), edited (/twin/held/edit) or declined (/approvals/refuse), never approved.",
+            "type": "object",
+            "properties": {
+              "asker": {
+                "type": "string"
+              },
+              "read_id": {
+                "type": "string",
+                "description": "The asker's ask the held answer answers."
+              },
+              "cited_item_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "text": {
+                "description": "The answer's text as it waits, shown to its owner alone; null once an offboarding erased it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "held_by": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/HeldMarkShape"
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The review-first marks that held it; null when the write gate held it."
+              },
+              "held_under": {
+                "type": "string",
+                "description": "The rule its request was opened under."
+              }
+            },
+            "required": [
+              "asker",
+              "read_id",
+              "cited_item_ids",
+              "text",
+              "held_by",
+              "held_under"
             ],
             "additionalProperties": false
           }
@@ -14944,6 +15767,10 @@
           },
           "labelled": {
             "type": "boolean"
+          },
+          "review_by": {
+            "type": "string",
+            "const": "agent"
           }
         },
         "required": [
@@ -15511,7 +16338,21 @@
                 "type": "null"
               }
             ],
-            "description": "With no read_id: each ask of the actor's twin by another actor with no answer yet, the newest first (card TW17's review); null when a read_id was given."
+            "description": "With no read_id: each ask of the actor's twin by another actor with no answer yet, the newest first (card TW17's review), never one whose answer waits for the actor's review or which the actor declined (card TW18); null when a read_id was given."
+          },
+          "awaiting_review": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AskAwaitingReview"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With no read_id: each ask whose answer a review-first mark holds for the actor's review (card TW18), the newest first, to release, edit or decline at /twin/held; null when a read_id was given."
           },
           "policy": {
             "type": "string",
@@ -15525,6 +16366,7 @@
           "dropped",
           "prompt",
           "asks",
+          "awaiting_review",
           "policy"
         ],
         "additionalProperties": false,
@@ -15662,6 +16504,782 @@
         ],
         "additionalProperties": false,
         "description": "A twin's answer to one ask (card TW17): core's citation check on the prose, the answer labelled and stamped (card TW15), and its record as model content in the actor's own scope. Only an answer recorded active is given (`released`)."
+      },
+      "AskAwaitingReview": {
+        "type": "object",
+        "properties": {
+          "read_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+          },
+          "asker": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          },
+          "item_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "held_at": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "read_id",
+          "asker",
+          "at",
+          "item_id",
+          "version",
+          "held_at",
+          "expires_at"
+        ],
+        "additionalProperties": false,
+        "description": "One ask of the person's twin whose answer waits for the person's review before it leaves (card TW18): its read id, asker and time, and the held answer to release, edit or decline. Never its question."
+      },
+      "HeldMarkShape": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "facet",
+              "asker",
+              "all"
+            ]
+          },
+          "facet": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "asker": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "target",
+          "facet",
+          "asker"
+        ],
+        "additionalProperties": false,
+        "description": "A review-first mark that held a twin's answer (card TW18)."
+      },
+      "ReviewMarkShape": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "person": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "facet",
+              "asker",
+              "all"
+            ]
+          },
+          "facet": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "asker": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "set_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "set_seq": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "agent": {
+            "type": "boolean",
+            "description": "An agent set it under the person's delegated authority."
+          },
+          "plan": {
+            "type": "string",
+            "description": "Core's words for clearing it, which a confirm step binds."
+          }
+        },
+        "required": [
+          "id",
+          "person",
+          "target",
+          "facet",
+          "asker",
+          "set_at",
+          "set_seq",
+          "agent",
+          "plan"
+        ],
+        "additionalProperties": false,
+        "description": "A review-first mark on the person's twin's answers (card TW18)."
+      },
+      "HoldMarksRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "additionalProperties": false
+      },
+      "HoldMarksResponse": {
+        "type": "object",
+        "properties": {
+          "answered": {
+            "type": "boolean"
+          },
+          "person": {
+            "type": "string"
+          },
+          "marks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewMarkShape"
+            }
+          },
+          "policy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "answered",
+          "person",
+          "marks",
+          "policy"
+        ],
+        "additionalProperties": false,
+        "description": "The actor's own review-first marks (card TW18); anyone not in their own person context is shown none."
+      },
+      "HoldMarkRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "facet": {
+            "description": "Hold every answer whose ask's evidence holds a fact of this facet.",
+            "type": "string",
+            "enum": [
+              "identity",
+              "expertise",
+              "projects",
+              "people",
+              "decisions",
+              "preferences",
+              "tone",
+              "boundaries",
+              "employment"
+            ]
+          },
+          "asker": {
+            "description": "Hold every answer to this asker.",
+            "type": "string",
+            "maxLength": 200
+          },
+          "all": {
+            "description": "Hold every answer.",
+            "type": "boolean",
+            "const": true
+          },
+          "plan": {
+            "description": "Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "asked": {
+            "description": "elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).",
+            "type": "string",
+            "enum": [
+              "elicitation"
+            ]
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "additionalProperties": false
+      },
+      "HoldUnmarkRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "mark_id": {
+            "type": "string",
+            "description": "The mark's id, from /twin/hold/marks."
+          },
+          "plan": {
+            "description": "Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "asked": {
+            "description": "elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).",
+            "type": "string",
+            "enum": [
+              "elicitation"
+            ]
+          }
+        },
+        "required": [
+          "actor",
+          "mark_id"
+        ],
+        "additionalProperties": false
+      },
+      "HoldMarkResponse": {
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "deny"
+            ]
+          },
+          "mark": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewMarkShape"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "event": {
+            "$ref": "#/components/schemas/MemoryEvent"
+          },
+          "unchanged": {
+            "type": "boolean"
+          },
+          "notice": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "policy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision",
+          "mark",
+          "event",
+          "unchanged",
+          "notice",
+          "message",
+          "policy"
+        ],
+        "additionalProperties": false,
+        "description": "A review-first mark set or cleared (card TW18): the decision, the mark, its one gate event naming no scope (for a mark already set, the event that set it), and the notice an agent's act left the person."
+      },
+      "HeldAnswerShape": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "read_id": {
+            "type": "string"
+          },
+          "asker": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "user",
+              "document",
+              "tool",
+              "model",
+              "import",
+              "compaction",
+              "external"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "released",
+              "denied",
+              "expired"
+            ]
+          },
+          "due": {
+            "type": "boolean"
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cited_item_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "citations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "item_id": {
+                  "type": "string"
+                },
+                "content": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "$ref": "#/components/schemas/JsonValue"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "item_id",
+                "content"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "marks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeldMarkShape"
+            }
+          },
+          "held_under": {
+            "type": "string"
+          },
+          "opened_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closed_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "may_decide": {
+            "type": "boolean"
+          },
+          "plans": {
+            "type": "object",
+            "properties": {
+              "release": {
+                "type": "string"
+              },
+              "decline": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "release",
+              "decline"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "item_id",
+          "version",
+          "read_id",
+          "asker",
+          "kind",
+          "state",
+          "due",
+          "text",
+          "cited_item_ids",
+          "citations",
+          "marks",
+          "held_under",
+          "opened_at",
+          "expires_at",
+          "closed_at",
+          "closed_by",
+          "may_decide",
+          "plans"
+        ],
+        "additionalProperties": false,
+        "description": "One twin's answer held for its owner's review (card TW18): its asker, its text, the items it cites as they stand, the marks that held it, its state and core's plans."
+      },
+      "HeldAnswersRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "additionalProperties": false
+      },
+      "HeldAnswersResponse": {
+        "type": "object",
+        "properties": {
+          "answered": {
+            "type": "boolean"
+          },
+          "person": {
+            "type": "string"
+          },
+          "held": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeldAnswerShape"
+            }
+          },
+          "policy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "answered",
+          "person",
+          "held",
+          "policy"
+        ],
+        "additionalProperties": false,
+        "description": "The actor's twin's held answers (card TW18), shown to the actor alone."
+      },
+      "HeldReleaseRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "item_id": {
+            "type": "string"
+          },
+          "reviewed_version": {
+            "description": "The item version the approver reviewed: a decision on any other version is refused (engram/approval/stale), so it never lands on content changed since it was reviewed.",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "plan": {
+            "description": "Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "asked": {
+            "description": "elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).",
+            "type": "string",
+            "enum": [
+              "elicitation"
+            ]
+          }
+        },
+        "required": [
+          "actor",
+          "item_id"
+        ],
+        "additionalProperties": false
+      },
+      "HeldEditRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "item_id": {
+            "type": "string"
+          },
+          "reply": {
+            "$ref": "#/components/schemas/TwinReply"
+          },
+          "model": {
+            "description": "The model that wrote the new prose, when one did; the held answer's own otherwise.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "reviewed_version": {
+            "description": "The item version the approver reviewed: a decision on any other version is refused (engram/approval/stale), so it never lands on content changed since it was reviewed.",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "plan": {
+            "description": "Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "asked": {
+            "description": "elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).",
+            "type": "string",
+            "enum": [
+              "elicitation"
+            ]
+          }
+        },
+        "required": [
+          "actor",
+          "item_id",
+          "reply"
+        ],
+        "additionalProperties": false
+      },
+      "HoldActResponse": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "released",
+              "edited",
+              "denied"
+            ]
+          },
+          "event": {
+            "$ref": "#/components/schemas/MemoryEvent"
+          },
+          "delivered": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TwinAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TwinAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CitationCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notice": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "policy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome",
+          "event",
+          "delivered",
+          "answer",
+          "check",
+          "notice",
+          "message",
+          "policy"
+        ],
+        "additionalProperties": false,
+        "description": "A held answer released or edited (card TW18): the one event, the text as its asker receives it (a release) or as it now waits (an edit), core's citation check, and the notice an agent's act left the person."
+      },
+      "TwinDeliveryShape": {
+        "type": "object",
+        "properties": {
+          "person": {
+            "type": "string"
+          },
+          "read_id": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "released",
+              "refused"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stamp": {
+            "anyOf": [
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "delivery_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "person",
+          "read_id",
+          "state",
+          "at",
+          "text",
+          "stamp",
+          "delivery_id"
+        ],
+        "additionalProperties": false,
+        "description": "An answer the actor was given after its person's review (card TW18): a copy of the text, or the one refusal; never the item."
+      },
+      "TwinDeliveriesRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "additionalProperties": false
+      },
+      "TwinDeliveriesResponse": {
+        "type": "object",
+        "properties": {
+          "deliveries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TwinDeliveryShape"
+            }
+          },
+          "policy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "deliveries",
+          "policy"
+        ],
+        "additionalProperties": false,
+        "description": "The answers held for review the actor asked for (card TW18), released or refused, oldest first; a pending one is not listed."
       },
       "DisclosureVerification": {
         "type": "object",
@@ -18985,6 +20603,10 @@
           "labelled": {
             "type": "boolean"
           },
+          "review_by": {
+            "type": "string",
+            "const": "agent"
+          },
           "style": {
             "$ref": "#/components/schemas/StyleMarkShape"
           }
@@ -19237,7 +20859,12 @@
           "withhold-resume",
           "ask-answer",
           "ask-decline",
-          "notice-seen"
+          "notice-seen",
+          "hold-mark",
+          "hold-unmark",
+          "hold-release",
+          "hold-edit",
+          "hold-decline"
         ],
         "description": "A person act (card TW62), as its plan's first words name it."
       },
@@ -19336,6 +20963,26 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "answer": {
+            "description": "hold-edit: the new prose as it will be submitted, a reply with no lists (card TW18).",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000
+          },
+          "reply": {
+            "description": "hold-edit: the whole reply as it will be submitted, its citations, gaps and conflicts named in the plan too (card TW18's fold review).",
+            "$ref": "#/components/schemas/TwinReply"
+          },
+          "asker": {
+            "description": "hold-mark: the asker whose answers the mark holds (card TW18).",
+            "type": "string",
+            "maxLength": 200
+          },
+          "all": {
+            "description": "hold-mark: every answer (card TW18); facet names a facet.",
+            "type": "boolean",
+            "const": true
           }
         },
         "required": [

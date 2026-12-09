@@ -87,6 +87,7 @@ export * from "./plane/confirm.ts";
 export * from "./plane/disclosures.ts";
 export { classText, type ExportResult, exportReason, isExportEvent } from "./plane/export.ts";
 export * from "./plane/findings.ts";
+export * from "./plane/hold.ts";
 export * from "./plane/knowledge.ts";
 export * from "./plane/notices.ts";
 export * from "./plane/person-acts.ts";

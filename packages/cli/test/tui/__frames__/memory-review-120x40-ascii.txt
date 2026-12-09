@@ -12,9 +12,9 @@
    you may approve or reject it
 
    Reason         [                                          ]  why you refuse; the event records it
-   [ Approve ]   [ Reject ]   [ Answer ]   a and x act on the selected request; Answer a question with the reason's text
+   [ Approve ]   [ Reject ]   [ Answer ]   [ Release ]   [ Edit ]   a and x act on the selected request
+   Answer a question, or Edit a held answer, with the reason's text; Release lets a held answer leave
    ~ Advanced: id, the test clock and this command's workspace flags
-
 
 
 

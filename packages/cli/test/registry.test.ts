@@ -138,6 +138,15 @@ const ADDED = [
   // Card TW62.
   "notices list",
   "notices seen",
+  // Card TW18.
+  "twin hold list",
+  "twin hold mark",
+  "twin hold unmark",
+  "twin held list",
+  "twin held release",
+  "twin held edit",
+  "twin held decline",
+  "twin delivered",
 ];
 
 describe("HELP from the registry", () => {
@@ -335,6 +344,16 @@ describe("the registry's entries", () => {
       ["twin interview", { "dry-run": true }, ROOT, "none"],
       // Card TW19: lock, unlock, seen and write change state; the strictest answer for every act.
       ["twin voice", {}, {}, "state"],
+      // Card TW18: the lists read; a mark, its clearing and an edit change state; a release
+      // and a decline close a held answer for good.
+      ["twin hold list", ROOT, SERVER, "none"],
+      ["twin hold mark", {}, {}, "state"],
+      ["twin hold unmark", {}, {}, "state"],
+      ["twin held list", ROOT, SERVER, "none"],
+      ["twin held release", {}, {}, "retire"],
+      ["twin held edit", {}, {}, "state"],
+      ["twin held decline", {}, {}, "retire"],
+      ["twin delivered", ROOT, SERVER, "none"],
       ["serve", {}, {}, "process"],
       ["mcp", {}, {}, "process"],
       ["mcp", { http: "7314" }, {}, "process"],

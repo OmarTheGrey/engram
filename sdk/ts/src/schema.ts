@@ -196,7 +196,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Refuse a request with a reason (card E8.8 over Plane.refuse): a held candidate refused in its own scope is retired under engram/approval/refused, a widening is one deny; 200 with the decision, one event either way. An empty reason is 400 with no event. */
+        /** Refuse a request with a reason (card E8.8 over Plane.refuse): a held candidate refused in its own scope is retired under engram/approval/refused, a widening is one deny; 200 with the decision, one event either way. A twin's answer held for the actor's review (card TW18) is declined by its owner alone, as user or by an agent under delegated authority (then with a notice, card TW62's notice list): its asker is given the one refusal, never the reason. An empty reason is 400 with no event. */
         post: operations["refuse"];
         delete?: never;
         options?: never;
@@ -895,6 +895,125 @@ export interface paths {
         put?: never;
         /** A twin's answer to a colleague's ask, in prose a model composed from the ask's evidence (card TW17; ADR 0063, decisions 7 to 9): core's citation check (every cited id in the evidence, a loose citation recovered only on a single match, an uncited sentence marked as inference, an answer citing nothing the one refusal), card TW15's AI label and stamp, then one write through the gate recording the answer given as model content of the actor's own scope (the asker, the read id, the cited ids, the text; never the question), which carries no grant. Only an answer recorded active is given (`released`). An ask the actor may not answer is one deny event (engram/twin/answer/unknown), the same for every case. With `check`, nothing is written. */
         post: operations["twinAnswer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/twin/hold/marks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The actor's own review-first marks (card TW18, ADR 0053 as amended): each facet, asker or every-answer mark under which an answer of the actor's twin waits for the actor's review before it leaves, who set it and when, and core's plan for clearing it. Answered only from the actor's own person context. Appends no event. */
+        post: operations["twinHoldMarks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/twin/hold/mark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark a facet, an asker or every answer of the actor's twin review-first (card TW18): from then on an answer it covers is recorded as a held candidate in the actor's approval queue, and its asker is given nothing until the actor releases, edits or declines it. One gate event naming no scope (engram/hold/mark) and one row of the side table review_marks. Only a person, from their own person context and acting as user, marks; an agent under their delegated authority may, on core's plan from POST /acts/plan (engram/delegated/plan, engram/delegated/stale), its event ending with core's clause and a notice on card TW62's list (ADR 0071); the content actor is refused (engram/hold/source). Refused without an approval route for the person's scope naming owner (engram/approval/off, engram/approval/route). A mark already set is answered unchanged. */
+        post: operations["twinHoldMark"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/twin/hold/unmark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clear one of the actor's review-first marks (card TW18): one gate event naming no scope (engram/hold/unmark), the row deleted; answers already held stay held. A mark the actor does not hold is refused as one the log never held (engram/hold/unknown). An agent under the person's delegated authority may clear one, on core's plan from POST /acts/plan (engram/delegated/plan, engram/delegated/stale), its event ending with core's clause and a notice on card TW62's list (ADR 0071). */
+        post: operations["twinHoldUnmark"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/twin/held": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The actor's twin's answers held for the actor's review (card TW18): each with its asker, its text as it waits (or as it was delivered), the items it cites as they stand, the marks that held it, its state, expiry and core's plans, at its latest request. Shown to the actor alone, from their own person context. Appends no event. */
+        post: operations["twinHeld"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/twin/held/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Release a held answer (card TW18, ADR 0053 as amended): its prose checked again against the ask's evidence as it stands (engram/hold/evidence when a cited item changed, was retired or withheld, or its grant ended), labelled as reviewed (or, released by an agent under delegated authority, as released by the agent and not reviewed: review_by agent in the stamp) and stamped with the release's own event, and written through the write gate as the record's next version, retired: a close that is not a promotion. Its asker then receives a copy of the text (/twin/delivered), never the item. Only its owner decides, as user; anyone else is refused as for an unknown id (engram/hold/unknown). An agent under the owner's delegated authority may release, recorded no higher than model and on core's plan from POST /acts/plan (engram/delegated/plan, engram/delegated/stale), its event ending with core's clause and a notice on card TW62's list (ADR 0071). Pinned to reviewed_version when given (engram/approval/stale). */
+        post: operations["twinHeldRelease"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/twin/held/edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Edit a held answer (card TW18): the new prose checked by the citation check against the ask's evidence as it stands (engram/hold/uncited when it cites nothing, and nothing changes), labelled, and written through the write gate as the record's next version, still held: the owner's own words, recorded as user, or an agent's under delegated authority, recorded as model with a notice. Then release it. Pinned to reviewed_version when given (engram/approval/stale). */
+        post: operations["twinHeldEdit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/twin/delivered": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The answers held for review that the actor asked for (card TW18), oldest first: a copy of each released answer's text, labelled as reviewed by the person, or as released by the person's agent under delegated authority and not reviewed, and the one refusal for each declined or expired, alike, timed at the hold and naming no event; never the item, its id, the person's reason or marks. A pending one is not listed. Refused with 403 unverified_actor under --insecure-loopback, where the asker is self-asserted. Appends no event. */
+        post: operations["twinDelivered"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1764,10 +1883,10 @@ export interface components {
             /** @description A drift restore's request on a retired procedure (card D4), approved by presenting the replay again (Plane.revalidate), not by approve. */
             restore: boolean;
             /**
-             * @description answered: a question asked of the actor (card TW16) its owner answered with a note or a grant; the other states as any request's.
+             * @description answered: a question asked of the actor (card TW16) its owner answered with a note or a grant; released: a twin's answer held for its owner's review (card TW18) that its owner released, its text delivered to its asker; edited: a held answer its owner edited, whose new version opens the next request; the other states as any request's.
              * @enum {string}
              */
-            state: "pending" | "approved" | "denied" | "expired" | "answered";
+            state: "pending" | "approved" | "denied" | "expired" | "answered" | "released" | "edited";
             /** @description Pending and past expires_at at the server's clock: the next approval attempt records it expired. */
             due: boolean;
             closed_by: string | null;
@@ -1783,6 +1902,19 @@ export interface components {
                 question: string | null;
                 /** @description The rule that held the question when the injection screen or a content guard did; else null. */
                 held: string | null;
+            };
+            /** @description Present only on a twin's answer held for the actor's review (card TW18, ADR 0053 as amended): released (/twin/held/release), edited (/twin/held/edit) or declined (/approvals/refuse), never approved. */
+            hold?: {
+                asker: string;
+                /** @description The asker's ask the held answer answers. */
+                read_id: string;
+                cited_item_ids: string[];
+                /** @description The answer's text as it waits, shown to its owner alone; null once an offboarding erased it. */
+                text: string | null;
+                /** @description The review-first marks that held it; null when the write gate held it. */
+                held_by: components["schemas"]["HeldMarkShape"][] | null;
+                /** @description The rule its request was opened under. */
+                held_under: string;
             };
         };
         ApprovalsResponse: {
@@ -2922,6 +3054,8 @@ export interface components {
             owner_reviewed: boolean;
             review_ref: string | null;
             labelled: boolean;
+            /** @constant */
+            review_by?: "agent";
         };
         /** @description A twin's answer as its reader is shown it (card TW15): the AI label first, the body, the cited items with their trust labels, the gaps and conflicts, and the stamp. */
         TwinAnswer: {
@@ -3029,8 +3163,10 @@ export interface components {
                 system: string;
                 user: string;
             } | null;
-            /** @description With no read_id: each ask of the actor's twin by another actor with no answer yet, the newest first (card TW17's review); null when a read_id was given. */
+            /** @description With no read_id: each ask of the actor's twin by another actor with no answer yet, the newest first (card TW17's review), never one whose answer waits for the actor's review or which the actor declined (card TW18); null when a read_id was given. */
             asks: components["schemas"]["UnansweredAsk"][] | null;
+            /** @description With no read_id: each ask whose answer a review-first mark holds for the actor's review (card TW18), the newest first, to release, edit or decline at /twin/held; null when a read_id was given. */
+            awaiting_review: components["schemas"]["AskAwaitingReview"][] | null;
             /** @description The policy the workspace decides with: <id> v<version>. */
             policy: string;
         };
@@ -3061,6 +3197,201 @@ export interface components {
             decision: ("allow" | "deny" | "ask") | null;
             policy_id: string | null;
             /** @description The policy the record was decided under: <id> v<version>. */
+            policy: string;
+        };
+        /** @description One ask of the person's twin whose answer waits for the person's review before it leaves (card TW18): its read id, asker and time, and the held answer to release, edit or decline. Never its question. */
+        AskAwaitingReview: {
+            /** Format: uuid */
+            read_id: string;
+            asker: string;
+            at: string;
+            item_id: string;
+            version: number;
+            held_at: string;
+            expires_at: string | null;
+        };
+        /** @description A review-first mark that held a twin's answer (card TW18). */
+        HeldMarkShape: {
+            id: string;
+            /** @enum {string} */
+            target: "facet" | "asker" | "all";
+            facet: string | null;
+            asker: string | null;
+        };
+        /** @description A review-first mark on the person's twin's answers (card TW18). */
+        ReviewMarkShape: {
+            id: string;
+            person: string;
+            /** @enum {string} */
+            target: "facet" | "asker" | "all";
+            facet: string | null;
+            asker: string | null;
+            /** Format: date-time */
+            set_at: string;
+            set_seq: number;
+            /** @description An agent set it under the person's delegated authority. */
+            agent: boolean;
+            /** @description Core's words for clearing it, which a confirm step binds. */
+            plan: string;
+        };
+        HoldMarksRequest: {
+            actor: components["schemas"]["Actor"];
+        };
+        /** @description The actor's own review-first marks (card TW18); anyone not in their own person context is shown none. */
+        HoldMarksResponse: {
+            answered: boolean;
+            person: string;
+            marks: components["schemas"]["ReviewMarkShape"][];
+            policy: string;
+        };
+        HoldMarkRequest: {
+            actor: components["schemas"]["Actor"];
+            /**
+             * @description Hold every answer whose ask's evidence holds a fact of this facet.
+             * @enum {string}
+             */
+            facet?: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+            /** @description Hold every answer to this asker. */
+            asker?: string;
+            /**
+             * @description Hold every answer.
+             * @constant
+             */
+            all?: true;
+            /** @description Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act. */
+            plan?: string;
+            /**
+             * @description elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).
+             * @enum {string}
+             */
+            asked?: "elicitation";
+        };
+        HoldUnmarkRequest: {
+            actor: components["schemas"]["Actor"];
+            /** @description The mark's id, from /twin/hold/marks. */
+            mark_id: string;
+            /** @description Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act. */
+            plan?: string;
+            /**
+             * @description elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).
+             * @enum {string}
+             */
+            asked?: "elicitation";
+        };
+        /** @description A review-first mark set or cleared (card TW18): the decision, the mark, its one gate event naming no scope (for a mark already set, the event that set it), and the notice an agent's act left the person. */
+        HoldMarkResponse: {
+            /** @enum {string} */
+            decision: "allow" | "deny";
+            mark: components["schemas"]["ReviewMarkShape"] | null;
+            event: components["schemas"]["MemoryEvent"];
+            unchanged: boolean;
+            notice: string | null;
+            message: string;
+            policy: string;
+        };
+        /** @description One twin's answer held for its owner's review (card TW18): its asker, its text, the items it cites as they stand, the marks that held it, its state and core's plans. */
+        HeldAnswerShape: {
+            item_id: string;
+            version: number;
+            read_id: string;
+            asker: string;
+            /** @enum {string} */
+            kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+            /** @enum {string} */
+            state: "pending" | "released" | "denied" | "expired";
+            due: boolean;
+            text: string | null;
+            cited_item_ids: string[];
+            citations: {
+                item_id: string;
+                content: (string | {
+                    [key: string]: components["schemas"]["JsonValue"];
+                }) | null;
+            }[];
+            marks: components["schemas"]["HeldMarkShape"][];
+            held_under: string;
+            /** Format: date-time */
+            opened_at: string;
+            expires_at: string | null;
+            closed_at: string | null;
+            closed_by: string | null;
+            may_decide: boolean;
+            plans: {
+                release: string;
+                decline: string;
+            };
+        };
+        HeldAnswersRequest: {
+            actor: components["schemas"]["Actor"];
+        };
+        /** @description The actor's twin's held answers (card TW18), shown to the actor alone. */
+        HeldAnswersResponse: {
+            answered: boolean;
+            person: string;
+            held: components["schemas"]["HeldAnswerShape"][];
+            policy: string;
+        };
+        HeldReleaseRequest: {
+            actor: components["schemas"]["Actor"];
+            item_id: string;
+            /** @description The item version the approver reviewed: a decision on any other version is refused (engram/approval/stale), so it never lands on content changed since it was reviewed. */
+            reviewed_version?: number;
+            /** @description Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act. */
+            plan?: string;
+            /**
+             * @description elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).
+             * @enum {string}
+             */
+            asked?: "elicitation";
+        };
+        HeldEditRequest: {
+            actor: components["schemas"]["Actor"];
+            item_id: string;
+            reply: components["schemas"]["TwinReply"];
+            /** @description The model that wrote the new prose, when one did; the held answer's own otherwise. */
+            model?: string;
+            /** @description The item version the approver reviewed: a decision on any other version is refused (engram/approval/stale), so it never lands on content changed since it was reviewed. */
+            reviewed_version?: number;
+            /** @description Under delegation, the plan the act was confirmed on (POST /acts/plan); required then, refused under engram/delegated/plan when absent and engram/delegated/stale when it no longer names the act's subject as it stands. Ignored on the person's own act. */
+            plan?: string;
+            /**
+             * @description elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. In process it is recorded as the person's acceptance; over HTTP as the surface's claim (card TW62's review, finding 4). It raises nothing, and a call that is not delegated may not state it (400).
+             * @enum {string}
+             */
+            asked?: "elicitation";
+        };
+        /** @description A held answer released or edited (card TW18): the one event, the text as its asker receives it (a release) or as it now waits (an edit), core's citation check, and the notice an agent's act left the person. */
+        HoldActResponse: {
+            /** @enum {string} */
+            outcome: "released" | "edited" | "denied";
+            event: components["schemas"]["MemoryEvent"];
+            delivered: components["schemas"]["TwinAnswer"] | null;
+            answer: components["schemas"]["TwinAnswer"] | null;
+            check: components["schemas"]["CitationCheck"] | null;
+            notice: string | null;
+            message: string;
+            policy: string;
+        };
+        /** @description An answer the actor was given after its person's review (card TW18): a copy of the text, or the one refusal; never the item. */
+        TwinDeliveryShape: {
+            person: string;
+            read_id: string;
+            /** @enum {string} */
+            state: "released" | "refused";
+            /** Format: date-time */
+            at: string;
+            text: string | null;
+            stamp: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+            delivery_id: string | null;
+        };
+        TwinDeliveriesRequest: {
+            actor: components["schemas"]["Actor"];
+        };
+        /** @description The answers held for review the actor asked for (card TW18), released or refused, oldest first; a pending one is not listed. */
+        TwinDeliveriesResponse: {
+            deliveries: components["schemas"]["TwinDeliveryShape"][];
             policy: string;
         };
         /** @description How a reader was verified (card TW4's projection), never by which credential: no requester, issuer, subject or key id. A token's act claim names the acting agent, not a credential. */
@@ -3784,6 +4115,8 @@ export interface components {
             owner_reviewed: boolean;
             review_ref: string | null;
             labelled: boolean;
+            /** @constant */
+            review_by?: "agent";
             style: components["schemas"]["StyleMarkShape"];
         };
         /** @description A draft on a person's behalf, labelled and stamped (cards TW15 and TW19). */
@@ -3839,7 +4172,7 @@ export interface components {
          * @description A person act (card TW62), as its plan's first words name it.
          * @enum {string}
          */
-        PersonActName: "import" | "key" | "confirm" | "consent-declare" | "consent-withdraw" | "consent-seen" | "withhold-set" | "withhold-pause" | "withhold-release" | "withhold-resume" | "ask-answer" | "ask-decline" | "notice-seen";
+        PersonActName: "import" | "key" | "confirm" | "consent-declare" | "consent-withdraw" | "consent-seen" | "withhold-set" | "withhold-pause" | "withhold-release" | "withhold-resume" | "ask-answer" | "ask-decline" | "notice-seen" | "hold-mark" | "hold-unmark" | "hold-release" | "hold-edit" | "hold-decline";
         ActPlanRequest: {
             actor: components["schemas"]["Actor"];
             act: components["schemas"]["PersonActName"];
@@ -3877,6 +4210,17 @@ export interface components {
              * @description withhold-set, withhold-pause: the end as it will be asked.
              */
             until?: string;
+            /** @description hold-edit: the new prose as it will be submitted, a reply with no lists (card TW18). */
+            answer?: string;
+            /** @description hold-edit: the whole reply as it will be submitted, its citations, gaps and conflicts named in the plan too (card TW18's fold review). */
+            reply?: components["schemas"]["TwinReply"];
+            /** @description hold-mark: the asker whose answers the mark holds (card TW18). */
+            asker?: string;
+            /**
+             * @description hold-mark: every answer (card TW18); facet names a facet.
+             * @constant
+             */
+            all?: true;
         };
         /** @description The plan of a person act as the plane words it now, or null for anything not the actor's own (alike for another person's and for none, card TW62). Appends no event. */
         ActPlanResponse: {
@@ -9531,6 +9875,651 @@ export interface operations {
             };
             /** @description the workspace has no store */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinHoldMarks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HoldMarksRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoldMarksResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinHoldMark: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HoldMarkRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoldMarkResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinHoldUnmark: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HoldUnmarkRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoldMarkResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinHeld: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HeldAnswersRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldAnswersResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinHeldRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HeldReleaseRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoldActResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinHeldEdit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HeldEditRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoldActResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinDelivered: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwinDeliveriesRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwinDeliveriesResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor); or, on this route, a delivery list read by a self-asserted actor under --insecure-loopback (unverified_actor, card TW18) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -131,6 +131,7 @@ forEachBackend((backend) => {
         INSERT INTO consent_opt_outs (id, scope, declared_by, declared_at, declared_seq) VALUES ('c0', 'person:omar', 'person:omar', '2026-12-03T09:00:00Z', 1);
         INSERT INTO withholds (id, person, target, level, set_by, set_at, set_seq) VALUES ('w0', 'person:omar', 'pause', 'private', 'person:omar', '2026-12-03T09:00:00Z', 1);
         INSERT INTO voice_locks (person, locked, agent, seen, set_at, set_seq) VALUES ('person:omar', 1, 0, 1, '2026-12-03T09:00:00Z', 1);
+        INSERT INTO review_marks (id, person, target, set_by, set_at, set_seq) VALUES ('m0', 'person:omar', 'all', 'person:omar', '2026-12-03T09:00:00Z', 1);
       `);
       expect(
         Object.entries(counts(used)).filter(([t, n]) => t !== "schema_migrations" && n === 0),

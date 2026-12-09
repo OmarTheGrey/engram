@@ -58,6 +58,8 @@ export interface TwinStampShape {
   cited_item_ids: string[];
   owner_reviewed: boolean;
   labelled: boolean;
+  /** An agent released it under the person's delegated authority (card TW18's fix pass). */
+  review_by?: "agent";
 }
 
 /** Card TW15's labelled answer, as its builders return it (@engram/tag's TwinAnswer): the parts shown. */
@@ -268,7 +270,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 /** The stamp in one line: its format, path, read, what it cites, the model and the review. */
 function stampLine(s: TwinStampShape): string {
-  return `stamp ${s.format}: ${s.path}, read ${s.read_id ?? "none"}, cites ${plural(s.cited_item_ids.length, "item")}, ${s.generated ? `written by ${s.model ?? "a model"}` : "no model"}, ${s.owner_reviewed ? "reviewed" : "not reviewed"} by ${s.on_behalf_of}`;
+  return `stamp ${s.format}: ${s.path}, read ${s.read_id ?? "none"}, cites ${plural(s.cited_item_ids.length, "item")}, ${s.generated ? `written by ${s.model ?? "a model"}` : "no model"}, ${s.review_by === "agent" ? `released by ${s.on_behalf_of}'s agent under delegated authority, not reviewed` : s.owner_reviewed ? "reviewed" : "not reviewed"} by ${s.on_behalf_of}`;
 }
 
 /**

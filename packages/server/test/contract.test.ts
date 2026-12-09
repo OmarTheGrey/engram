@@ -2122,6 +2122,106 @@ describe("the routes, through the generated client, on the fake store", () => {
     expect(both.response.status).toBe(400);
   });
 
+  it("twinHoldMark, twinHoldMarks, twinHeld, twinHeldEdit, twinHeldRelease, twinDelivered and twinHoldUnmark: an answer held for its owner, edited, released and delivered as text (card TW18)", async () => {
+    const medium = loadPreset("medium");
+    const policy = {
+      ...medium,
+      approval: {
+        routes: [{ scope: "person" as const, approvers: ["owner"], expires_after: 86_400 }],
+      },
+    };
+    const { client } = testWorkspace({ policy });
+    const owner = { ...dana, source: "user" as const };
+    const asker = { ...eve, source: "user" as const };
+    const shared = itemFor(46, {
+      content: "the deploy freeze starts on 20 December",
+      grants: [{ to: eve.id, class: "semantic", mode: "read", expires: "2027-03-01T00:00:00Z" }],
+    });
+    await client.POST("/api/v1/items", { body: { actor: owner, item: shared } });
+
+    const marked = await client.POST("/api/v1/twin/hold/mark", {
+      body: { actor: owner, all: true },
+    });
+    hit.add("twinHoldMark");
+    expect(marked.response.status).toBe(200);
+    const mark = C.HoldMarkResponse.parse(marked.data);
+    expect(mark.decision, mark.message).toBe("allow");
+    const marks = await client.POST("/api/v1/twin/hold/marks", { body: { actor: owner } });
+    hit.add("twinHoldMarks");
+    expect(C.HoldMarksResponse.parse(marks.data).marks.map((m) => m.target)).toEqual(["all"]);
+
+    const asked = C.TwinAskResponse.parse(
+      (
+        await client.POST("/api/v1/twin/ask", {
+          body: { actor: asker, person: "person:dana", question: "When is the deploy freeze?" },
+        })
+      ).data,
+    );
+    const answered = C.TwinAnswerResponse.parse(
+      (
+        await client.POST("/api/v1/twin/answer", {
+          body: {
+            actor: { ...dana, source: "model" as const },
+            read_id: asked.evidence.read_id,
+            reply: { answer: `Dana's twin: the freeze starts on 20 December [${shared.id}].` },
+            model: "scripted/scripted-1",
+          },
+        })
+      ).data,
+    );
+    expect(answered.outcome).toBe("held");
+    const itemId = answered.item_id as string;
+
+    const held = await client.POST("/api/v1/twin/held", { body: { actor: owner } });
+    hit.add("twinHeld");
+    expect(held.response.status).toBe(200);
+    expect(C.HeldAnswersResponse.parse(held.data).held).toMatchObject([
+      { item_id: itemId, asker: eve.id, state: "pending", may_decide: true },
+    ]);
+    const edited = await client.POST("/api/v1/twin/held/edit", {
+      body: {
+        actor: owner,
+        item_id: itemId,
+        reply: { answer: `Dana's twin: the freeze begins on 20 December [${shared.id}].` },
+        reviewed_version: 1,
+      },
+    });
+    hit.add("twinHeldEdit");
+    expect(edited.response.status).toBe(200);
+    const edit = C.HoldActResponse.parse(edited.data);
+    expect(edit.outcome, edit.message).toBe("edited");
+    // The owner's own words are hers.
+    expect(edit.event.item?.provenance.kind).toBe("user");
+    const released = await client.POST("/api/v1/twin/held/release", {
+      body: { actor: owner, item_id: itemId, reviewed_version: 2 },
+    });
+    hit.add("twinHeldRelease");
+    expect(released.response.status).toBe(200);
+    const release = C.HoldActResponse.parse(released.data);
+    expect(release.outcome, release.message).toBe("released");
+
+    const delivered = await client.POST("/api/v1/twin/delivered", { body: { actor: asker } });
+    hit.add("twinDelivered");
+    expect(delivered.response.status).toBe(200);
+    const deliveries = C.TwinDeliveriesResponse.parse(delivered.data).deliveries;
+    expect(deliveries.map((d) => [d.state, d.text])).toEqual([
+      ["released", release.delivered?.text],
+    ]);
+    expect(JSON.stringify(deliveries)).not.toContain(itemId);
+
+    const unmarked = await client.POST("/api/v1/twin/hold/unmark", {
+      body: { actor: owner, mark_id: mark.mark?.id as string },
+    });
+    hit.add("twinHoldUnmark");
+    expect(unmarked.response.status).toBe(200);
+    expect(C.HoldMarkResponse.parse(unmarked.data).decision).toBe("allow");
+    // A mark naming two targets is 400 with no event.
+    const both = await client.POST("/api/v1/twin/hold/mark", {
+      body: { actor: owner, all: true, facet: "expertise" },
+    });
+    expect(both.response.status).toBe(400);
+  });
+
   it("every route of the table was hit above", () => {
     expect([...hit].sort()).toEqual(ROUTES.map((r) => r.id).sort());
   });

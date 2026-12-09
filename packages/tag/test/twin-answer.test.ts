@@ -501,6 +501,42 @@ describe("the twin answer contract (card TW15)", () => {
     );
     expect(a.stamp).toMatchObject({ owner_reviewed: true, review_ref: READ(40), labelled: true });
   });
+
+  test("card TW18's fix pass: an agent's release says the agent released it and the person has not reviewed it", () => {
+    const a = twinProseAnswer(EVIDENCE, cited(`Fridays [${ID(2)}].`), {
+      model: MODEL,
+      name: "Dana",
+      reviewed: { ref: READ(41), by: "agent" },
+    });
+    expect(a.label).toBe(
+      "An AI twin of Dana wrote this from what Dana shared with you. Dana's agent released it under Dana's delegated authority; Dana has not reviewed it.",
+    );
+    expect(a.stamp).toMatchObject({
+      owner_reviewed: false,
+      review_ref: READ(41),
+      review_by: "agent",
+      labelled: true,
+    });
+    // A person's own review names no agent; an unreviewed answer carries no review_by.
+    const own = twinProseAnswer(EVIDENCE, cited(`Fridays [${ID(2)}].`), {
+      model: MODEL,
+      reviewed: { ref: READ(40) },
+    });
+    expect(own.stamp).not.toHaveProperty("review_by");
+    expect(() =>
+      twinStamp({
+        path: "answer",
+        on_behalf_of: "person:dana",
+        audience: "person:sam",
+        read_id: READ(1),
+        cited_item_ids: [],
+        model: MODEL,
+        generated: true,
+        labelled: true,
+        review_ref: READ(41),
+      }),
+    ).toThrow(/review/);
+  });
 });
 
 describe("GBrain's answer contract in the twin definition (card TW15, ADR 0065)", () => {

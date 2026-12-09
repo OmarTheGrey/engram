@@ -360,6 +360,36 @@ const PROBES: Record<string, (ctx: { actor: Actor; danaReadId: string; own: Own 
       },
       asks: [id, ...ids],
     })),
+  // Card TW18: the actor's own marks, a mark of each kind (refused under
+  // medium, which routes no request to its owner), a clear of every id;
+  // the actor's held answers, and a release, an edit citing every canary id
+  // and a decline of every id, none of them a held answer of the actor's;
+  // and the actor's own deliveries.
+  twin_hold: () => [
+    { args: {} },
+    { args: { all: true } },
+    { args: { asker: "person:probe-asker" } },
+    { args: { facet: "expertise" } },
+    ...ids.map((id) => ({ args: { clear: id }, asks: [id] })),
+  ],
+  twin_held: () => [
+    { args: {} },
+    ...ids.flatMap((id) => [
+      { args: { item_id: id }, asks: [id] },
+      { args: { item_id: id, act: "release" }, asks: [id] },
+      {
+        args: {
+          item_id: id,
+          act: "edit",
+          answer: `The canary is noted ${ids.map((i) => `[${i}]`).join(" ")}.`,
+          model: "probe/model",
+        },
+        asks: [id, ...ids],
+      },
+      { args: { item_id: id, act: "decline", reason: "a probe's decline" }, asks: [id] },
+    ]),
+  ],
+  twin_delivered: () => [{ args: {} }],
   // Card TW16: a question sent to every person scope and one no one holds, and the actor's own list.
   twin_ask_person: () => [
     ...[...SCOPES.filter((s) => s.startsWith("person:")), "person:nobody"].map((person) => ({
@@ -550,6 +580,11 @@ describe("E8.18: no agent-profile tool leaks a canary", () => {
       ],
       ["memory_procedure_check", (id) => ({ item_id: id, replay: replayOf(id) })],
       ["memory_procedure_admit", (id) => ({ item_id: id, to: "team:x", replay: replayOf(id) })],
+      // Card TW18: a held answer's acts and a mark's clear.
+      ["twin_held", (id) => ({ item_id: id })],
+      ["twin_held", (id) => ({ item_id: id, act: "release" })],
+      ["twin_held", (id) => ({ item_id: id, act: "decline", reason: "a probe's decline" })],
+      ["twin_hold", (id) => ({ clear: id })],
     ];
     for (const probe of PROBE_ACTORS) {
       const hidden = CANARIES.filter((c) => !probe.allowed.includes(c.label));

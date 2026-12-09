@@ -1,0 +1,1584 @@
+{
+  "w1": {
+    "item": {
+      "id": "01990000-0000-7000-8000-000000000001",
+      "scope": "person:dana",
+      "owner": "person:dana",
+      "provenance": {
+        "kind": "user",
+        "ref": "t",
+        "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "actor": "person:dana"
+      },
+      "confidence": 0.9,
+      "valid_from": "2026-11-01T00:00:00Z",
+      "valid_to": null,
+      "ttl": null,
+      "grants": [
+        {
+          "to": "person:sam",
+          "class": "semantic",
+          "mode": "read",
+          "expires": "2027-03-01T00:00:00Z"
+        }
+      ],
+      "version": 1,
+      "lineage": [],
+      "status": "active",
+      "store_ref": {
+        "adapter": "fake",
+        "key": "01990000-0000-7000-8000-000000000001"
+      },
+      "schema_version": 1,
+      "class": "semantic",
+      "content": {
+        "facet": "expertise",
+        "key": "languages",
+        "value": "Rust and TypeScript for the payments rewrite"
+      }
+    },
+    "event": {
+      "id": "01990000-0000-7000-8000-000000900001",
+      "seq": 0,
+      "ts": "2026-11-16T00:00:00Z",
+      "op": "write",
+      "item_id": "01990000-0000-7000-8000-000000000001",
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": "person:dana",
+      "decision": "allow",
+      "reason": "semantic item from source user passes the person write rule; provenance set by the plane: source user, actor person:dana",
+      "policy_id": "profile.twin+holds/write/person",
+      "item": {
+        "id": "01990000-0000-7000-8000-000000000001",
+        "scope": "person:dana",
+        "owner": "person:dana",
+        "provenance": {
+          "kind": "user",
+          "ref": "t",
+          "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "actor": "person:dana"
+        },
+        "confidence": 0.9,
+        "valid_from": "2026-11-01T00:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [
+          {
+            "to": "person:sam",
+            "class": "semantic",
+            "mode": "read",
+            "expires": "2027-03-01T00:00:00Z"
+          }
+        ],
+        "version": 1,
+        "lineage": [],
+        "status": "active",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01990000-0000-7000-8000-000000000001"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": {
+          "facet": "expertise",
+          "key": "languages",
+          "value": "Rust and TypeScript for the payments rewrite"
+        }
+      },
+      "schema_version": 1
+    },
+    "retention": []
+  },
+  "w2": {
+    "item": {
+      "id": "01990000-0000-7000-8000-000000000002",
+      "scope": "person:dana",
+      "owner": "person:dana",
+      "provenance": {
+        "kind": "user",
+        "ref": "t",
+        "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "actor": "person:dana"
+      },
+      "confidence": 0.9,
+      "valid_from": "2026-11-01T00:00:00Z",
+      "valid_to": null,
+      "ttl": null,
+      "grants": [
+        {
+          "to": "person:sam",
+          "class": "semantic",
+          "mode": "read",
+          "expires": "2027-03-01T00:00:00Z"
+        },
+        {
+          "to": "person:kim",
+          "class": "semantic",
+          "mode": "read",
+          "expires": "2027-03-01T00:00:00Z"
+        }
+      ],
+      "version": 1,
+      "lineage": [],
+      "status": "active",
+      "store_ref": {
+        "adapter": "fake",
+        "key": "01990000-0000-7000-8000-000000000002"
+      },
+      "schema_version": 1,
+      "class": "semantic",
+      "content": {
+        "facet": "projects",
+        "key": "current",
+        "value": "the payments rewrite ships in January"
+      }
+    },
+    "event": {
+      "id": "01990000-0000-7000-8000-000000900002",
+      "seq": 1,
+      "ts": "2026-11-16T00:00:00Z",
+      "op": "write",
+      "item_id": "01990000-0000-7000-8000-000000000002",
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": "person:dana",
+      "decision": "allow",
+      "reason": "semantic item from source user passes the person write rule; provenance set by the plane: source user, actor person:dana",
+      "policy_id": "profile.twin+holds/write/person",
+      "item": {
+        "id": "01990000-0000-7000-8000-000000000002",
+        "scope": "person:dana",
+        "owner": "person:dana",
+        "provenance": {
+          "kind": "user",
+          "ref": "t",
+          "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "actor": "person:dana"
+        },
+        "confidence": 0.9,
+        "valid_from": "2026-11-01T00:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [
+          {
+            "to": "person:sam",
+            "class": "semantic",
+            "mode": "read",
+            "expires": "2027-03-01T00:00:00Z"
+          },
+          {
+            "to": "person:kim",
+            "class": "semantic",
+            "mode": "read",
+            "expires": "2027-03-01T00:00:00Z"
+          }
+        ],
+        "version": 1,
+        "lineage": [],
+        "status": "active",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01990000-0000-7000-8000-000000000002"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": {
+          "facet": "projects",
+          "key": "current",
+          "value": "the payments rewrite ships in January"
+        }
+      },
+      "schema_version": 1
+    },
+    "retention": []
+  },
+  "w3": {
+    "item": {
+      "id": "01990000-0000-7000-8000-000000000003",
+      "scope": "person:dana",
+      "owner": "person:dana",
+      "provenance": {
+        "kind": "user",
+        "ref": "t",
+        "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "actor": "person:dana"
+      },
+      "confidence": 0.9,
+      "valid_from": "2026-11-01T00:00:00Z",
+      "valid_to": null,
+      "ttl": null,
+      "grants": [],
+      "version": 1,
+      "lineage": [],
+      "status": "candidate",
+      "store_ref": {
+        "adapter": "fake",
+        "key": "01990000-0000-7000-8000-000000000003"
+      },
+      "schema_version": 1,
+      "class": "semantic",
+      "content": {
+        "facet": "preferences",
+        "key": "meetings",
+        "value": "no meetings on Fridays"
+      }
+    },
+    "event": {
+      "id": "01990000-0000-7000-8000-000000900003",
+      "seq": 2,
+      "ts": "2026-11-16T00:00:00Z",
+      "op": "write",
+      "item_id": "01990000-0000-7000-8000-000000000003",
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": "person:dana",
+      "decision": "allow",
+      "reason": "semantic item from source user passes the person write rule; provenance set by the plane: source user, actor person:dana",
+      "policy_id": "profile.twin+holds/write/person",
+      "item": {
+        "id": "01990000-0000-7000-8000-000000000003",
+        "scope": "person:dana",
+        "owner": "person:dana",
+        "provenance": {
+          "kind": "user",
+          "ref": "t",
+          "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "actor": "person:dana"
+        },
+        "confidence": 0.9,
+        "valid_from": "2026-11-01T00:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01990000-0000-7000-8000-000000000003"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": {
+          "facet": "preferences",
+          "key": "meetings",
+          "value": "no meetings on Fridays"
+        }
+      },
+      "schema_version": 1
+    },
+    "retention": []
+  },
+  "samAsk": {
+    "outcome": "evidence",
+    "person": "person:dana",
+    "asker": "person:sam",
+    "read_id": "01990000-0000-7000-8000-000000900004",
+    "at": "2026-12-09T09:00:00Z",
+    "valid_at": "2026-12-09T09:00:00Z",
+    "disclosure": "Evidence from person:dana's twin, read as person:sam: only items person:dana shared with person:sam, or that person:sam may read as a member of their scope, each with the rule that admitted it. No model was called, and person:dana has not reviewed this answer: it is person:dana's record, not person:dana's reply.",
+    "refusal": null,
+    "items": [
+      {
+        "item_id": "01990000-0000-7000-8000-000000000001",
+        "version": 1,
+        "scope": "person:dana",
+        "class": "semantic",
+        "kind": "user",
+        "standing": "confirmed",
+        "fact": {
+          "facet": "expertise",
+          "key": "languages"
+        },
+        "content": {
+          "facet": "expertise",
+          "key": "languages",
+          "value": "Rust and TypeScript for the payments rewrite"
+        },
+        "confidence": 0.9,
+        "valid_from": "2026-11-01T00:00:00Z",
+        "valid_to": null,
+        "rank": 1,
+        "score": {
+          "total": 2.3387568555758684,
+          "components": {
+            "relevance": 1,
+            "confidence": 0.9,
+            "recency": 0.43875685557586835
+          }
+        },
+        "admitted_by": "grant",
+        "policy_id": "profile.twin+holds/read/grants",
+        "grants_used": [
+          "grants[0]:person:sam"
+        ],
+        "grant": {
+          "to": "person:sam",
+          "class": "semantic",
+          "mode": "read",
+          "expires": "2027-03-01T00:00:00Z"
+        }
+      },
+      {
+        "item_id": "01990000-0000-7000-8000-000000000002",
+        "version": 1,
+        "scope": "person:dana",
+        "class": "semantic",
+        "kind": "user",
+        "standing": "confirmed",
+        "fact": {
+          "facet": "projects",
+          "key": "current"
+        },
+        "content": {
+          "facet": "projects",
+          "key": "current",
+          "value": "the payments rewrite ships in January"
+        },
+        "confidence": 0.9,
+        "valid_from": "2026-11-01T00:00:00Z",
+        "valid_to": null,
+        "rank": 2,
+        "score": {
+          "total": 2.3387568555758684,
+          "components": {
+            "relevance": 1,
+            "confidence": 0.9,
+            "recency": 0.43875685557586835
+          }
+        },
+        "admitted_by": "grant",
+        "policy_id": "profile.twin+holds/read/grants",
+        "grants_used": [
+          "grants[0]:person:sam"
+        ],
+        "grant": {
+          "to": "person:sam",
+          "class": "semantic",
+          "mode": "read",
+          "expires": "2027-03-01T00:00:00Z"
+        }
+      }
+    ]
+  },
+  "kimAsk": {
+    "outcome": "evidence",
+    "person": "person:dana",
+    "asker": "person:kim",
+    "read_id": "01990000-0000-7000-8000-000000900005",
+    "at": "2026-12-09T09:00:00Z",
+    "valid_at": "2026-12-09T09:00:00Z",
+    "disclosure": "Evidence from person:dana's twin, read as person:kim: only items person:dana shared with person:kim, or that person:kim may read as a member of their scope, each with the rule that admitted it. No model was called, and person:dana has not reviewed this answer: it is person:dana's record, not person:dana's reply.",
+    "refusal": null,
+    "items": [
+      {
+        "item_id": "01990000-0000-7000-8000-000000000002",
+        "version": 1,
+        "scope": "person:dana",
+        "class": "semantic",
+        "kind": "user",
+        "standing": "confirmed",
+        "fact": {
+          "facet": "projects",
+          "key": "current"
+        },
+        "content": {
+          "facet": "projects",
+          "key": "current",
+          "value": "the payments rewrite ships in January"
+        },
+        "confidence": 0.9,
+        "valid_from": "2026-11-01T00:00:00Z",
+        "valid_to": null,
+        "rank": 1,
+        "score": {
+          "total": 2.3387568555758684,
+          "components": {
+            "relevance": 1,
+            "confidence": 0.9,
+            "recency": 0.43875685557586835
+          }
+        },
+        "admitted_by": "grant",
+        "policy_id": "profile.twin+holds/read/grants",
+        "grants_used": [
+          "grants[0]:person:kim"
+        ],
+        "grant": {
+          "to": "person:kim",
+          "class": "semantic",
+          "mode": "read",
+          "expires": "2027-03-01T00:00:00Z"
+        }
+      }
+    ]
+  },
+  "a1": {
+    "check": {
+      "outcome": "answer",
+      "text": "Dana's twin: according to Dana, the payments rewrite uses Rust [01990000-0000-7000-8000-000000000001].",
+      "cited_item_ids": [
+        "01990000-0000-7000-8000-000000000001"
+      ],
+      "recovered": [],
+      "uncited": [],
+      "inference": [],
+      "warnings": [],
+      "reason": "the answer cites 1 item of the evidence; 0 sentences no cited item supports are marked as inference",
+      "gaps": [],
+      "conflicts": [],
+      "dropped": {
+        "gaps": 0,
+        "conflicts": 0
+      }
+    },
+    "item_id": "01990000-0000-7000-8000-000000900006",
+    "event_id": "01990000-0000-7000-8000-000000900007",
+    "decision": "allow",
+    "policy_id": "profile.twin+holds/write/person",
+    "outcome": "answered",
+    "released": true,
+    "message": "answered: the answer cites 1 item of the evidence; 0 sentences no cited item supports are marked as inference; recorded as 01990000-0000-7000-8000-000000900006 and may be given to person:sam, its label first",
+    "answer": {
+      "path": "answer",
+      "label": "An AI twin of dana wrote this. dana has not reviewed it.",
+      "body": "Dana's twin: according to Dana, the payments rewrite uses Rust [01990000-0000-7000-8000-000000000001].",
+      "text": "An AI twin of dana wrote this. dana has not reviewed it.\n\nDana's twin: according to Dana, the payments rewrite uses Rust [01990000-0000-7000-8000-000000000001].",
+      "citations": [
+        {
+          "item_id": "01990000-0000-7000-8000-000000000001",
+          "trust": "stated"
+        }
+      ],
+      "gaps": [],
+      "conflicts": [],
+      "stamp": {
+        "format": "engram.twin.stamp/1",
+        "path": "answer",
+        "ai_system": true,
+        "generated": true,
+        "model": "scripted/scripted-1",
+        "on_behalf_of": "person:dana",
+        "audience": "person:sam",
+        "read_id": "01990000-0000-7000-8000-000000900004",
+        "cited_item_ids": [
+          "01990000-0000-7000-8000-000000000001"
+        ],
+        "owner_reviewed": false,
+        "review_ref": null,
+        "labelled": true
+      }
+    }
+  },
+  "a2": {
+    "check": {
+      "outcome": "refusal",
+      "text": "[inference] Dana is busy.",
+      "cited_item_ids": [],
+      "recovered": [],
+      "uncited": [],
+      "inference": [
+        "Dana is busy."
+      ],
+      "warnings": [],
+      "reason": "the answer cites nothing in the evidence outside an inference mark, so it is the one refusal",
+      "gaps": [],
+      "conflicts": [],
+      "dropped": {
+        "gaps": 0,
+        "conflicts": 0
+      }
+    },
+    "item_id": "01990000-0000-7000-8000-000000900008",
+    "event_id": "01990000-0000-7000-8000-000000900009",
+    "decision": "allow",
+    "policy_id": "profile.twin+holds/write/person",
+    "outcome": "refused",
+    "released": true,
+    "message": "refused: the answer cites nothing in the evidence outside an inference mark, so it is the one refusal; the one refusal is recorded as 01990000-0000-7000-8000-000000900008 and may be given to person:kim",
+    "answer": {
+      "path": "refusal",
+      "label": "An AI system sent this reply about dana. dana has not reviewed it.",
+      "body": "dana's twin has nothing it may tell",
+      "text": "An AI system sent this reply about dana. dana has not reviewed it.\n\ndana's twin has nothing it may tell",
+      "citations": [],
+      "gaps": [],
+      "conflicts": [],
+      "stamp": {
+        "format": "engram.twin.stamp/1",
+        "path": "refusal",
+        "ai_system": true,
+        "generated": false,
+        "model": null,
+        "on_behalf_of": "person:dana",
+        "audience": "person:kim",
+        "read_id": "01990000-0000-7000-8000-000000900005",
+        "cited_item_ids": [],
+        "owner_reviewed": false,
+        "review_ref": null,
+        "labelled": true
+      }
+    }
+  },
+  "a3": {
+    "outcome": "denied",
+    "released": false,
+    "message": "ask 01990000-0000-7000-8000-000000900004 was answered already, recorded as 01990000-0000-7000-8000-000000900006 at 2026-12-09T09:05:00Z; one answer per ask (card TW17's review): to answer it again, supersede that record by naming it in supersedes, and the new record names what it replaces",
+    "answer": null,
+    "check": null,
+    "item_id": null,
+    "event_id": "01990000-0000-7000-8000-000000900011",
+    "decision": "deny",
+    "policy_id": "engram/twin/answer/answered"
+  },
+  "a4": {
+    "check": {
+      "outcome": "answer",
+      "text": "Dana's twin: according to Dana, the payments rewrite uses Rust [01990000-0000-7000-8000-000000000002].",
+      "cited_item_ids": [
+        "01990000-0000-7000-8000-000000000002"
+      ],
+      "recovered": [],
+      "uncited": [],
+      "inference": [],
+      "warnings": [],
+      "reason": "the answer cites 1 item of the evidence; 0 sentences no cited item supports are marked as inference",
+      "gaps": [],
+      "conflicts": [],
+      "dropped": {
+        "gaps": 0,
+        "conflicts": 0
+      }
+    },
+    "item_id": "01990000-0000-7000-8000-000000900012",
+    "event_id": "01990000-0000-7000-8000-000000900013",
+    "decision": "allow",
+    "policy_id": "profile.twin+holds/write/person",
+    "outcome": "answered",
+    "released": true,
+    "message": "answered: the answer cites 1 item of the evidence; 0 sentences no cited item supports are marked as inference; recorded as 01990000-0000-7000-8000-000000900012 and may be given to person:sam, its label first",
+    "answer": {
+      "path": "answer",
+      "label": "An AI twin of dana wrote this. dana has not reviewed it.",
+      "body": "Dana's twin: according to Dana, the payments rewrite uses Rust [01990000-0000-7000-8000-000000000002].",
+      "text": "An AI twin of dana wrote this. dana has not reviewed it.\n\nDana's twin: according to Dana, the payments rewrite uses Rust [01990000-0000-7000-8000-000000000002].",
+      "citations": [
+        {
+          "item_id": "01990000-0000-7000-8000-000000000002",
+          "trust": "stated"
+        }
+      ],
+      "gaps": [],
+      "conflicts": [],
+      "stamp": {
+        "format": "engram.twin.stamp/1",
+        "path": "answer",
+        "ai_system": true,
+        "generated": true,
+        "model": "scripted/scripted-1",
+        "on_behalf_of": "person:dana",
+        "audience": "person:sam",
+        "read_id": "01990000-0000-7000-8000-000000900004",
+        "cited_item_ids": [
+          "01990000-0000-7000-8000-000000000002"
+        ],
+        "owner_reviewed": false,
+        "review_ref": null,
+        "labelled": true
+      }
+    }
+  },
+  "ask": {
+    "decision": "allow",
+    "ask_id": "01990000-0000-7000-8000-000000900014",
+    "expires_at": "2026-12-16T09:05:00Z",
+    "event": {
+      "id": "01990000-0000-7000-8000-000000900015",
+      "seq": 9,
+      "ts": "2026-12-09T09:05:00Z",
+      "op": "write",
+      "item_id": "01990000-0000-7000-8000-000000900014",
+      "actor": "person:kim",
+      "scope_from": null,
+      "scope_to": "person:dana",
+      "decision": "allow",
+      "reason": "person:kim asks person:dana directly (card TW16): the question waits in person:dana's approval queue as a candidate of kind external, shown to person:dana alone and never read, promoted or granted; person:dana may answer it with a note or a grant to person:kim, or decline it; unanswered, it expires at 2026-12-16T09:05:00Z",
+      "policy_id": "engram/ask/open",
+      "item": {
+        "id": "01990000-0000-7000-8000-000000900014",
+        "scope": "person:dana",
+        "owner": "person:dana",
+        "provenance": {
+          "kind": "external",
+          "ref": "engram-ask",
+          "hash": "sha256:20ac70007085031181582c0e2799b55c3d8089df2abb3537074c4d1bc5f44f1d",
+          "actor": "person:kim"
+        },
+        "confidence": 1,
+        "valid_from": "2026-12-09T09:05:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": null,
+        "schema_version": 1,
+        "class": "episodic",
+        "content": "When does the rewrite ship?"
+      },
+      "schema_version": 1
+    },
+    "message": "sent: person:dana sees the question in their approval queue until 2026-12-16T09:05:00Z, and may answer it with a note or a grant to you, or decline it; your questions list its state"
+  },
+  "promote": {
+    "decision": "deny",
+    "item": null,
+    "event": {
+      "id": "01990000-0000-7000-8000-000000900016",
+      "seq": 10,
+      "ts": "2026-12-09T10:00:00Z",
+      "op": "promote",
+      "item_id": "01990000-0000-7000-8000-000000900006",
+      "actor": "person:dana",
+      "scope_from": "person:dana",
+      "scope_to": "person:dana",
+      "decision": "deny",
+      "reason": "person:dana owns item 01990000-0000-7000-8000-000000900006 and cannot approve its own item",
+      "policy_id": "engram/promote/reviewer",
+      "schema_version": 1
+    },
+    "events": [
+      {
+        "id": "01990000-0000-7000-8000-000000900016",
+        "seq": 10,
+        "ts": "2026-12-09T10:00:00Z",
+        "op": "promote",
+        "item_id": "01990000-0000-7000-8000-000000900006",
+        "actor": "person:dana",
+        "scope_from": "person:dana",
+        "scope_to": "person:dana",
+        "decision": "deny",
+        "reason": "person:dana owns item 01990000-0000-7000-8000-000000900006 and cannot approve its own item",
+        "policy_id": "engram/promote/reviewer",
+        "schema_version": 1
+      }
+    ]
+  },
+  "grant": {
+    "decision": "deny",
+    "item": null,
+    "event": {
+      "id": "01990000-0000-7000-8000-000000900017",
+      "seq": 11,
+      "ts": "2026-12-09T10:00:00Z",
+      "op": "update",
+      "item_id": "01990000-0000-7000-8000-000000900006",
+      "actor": "person:dana",
+      "scope_from": "person:dana",
+      "scope_to": "person:dana",
+      "decision": "deny",
+      "reason": "add[0]: model content carries no grants (ADR 0004); it stays with its owner",
+      "policy_id": "engram/write/grant",
+      "schema_version": 1
+    }
+  },
+  "queue": [
+    {
+      "item_id": "01990000-0000-7000-8000-000000000003",
+      "version": 1,
+      "scope": "person:dana",
+      "target": "person:dana",
+      "opened_by": "01990000-0000-7000-8000-000000900003",
+      "opened_at": "2026-11-16T00:00:00Z",
+      "requester": "person:dana",
+      "route": "person",
+      "approvers": [
+        "owner"
+      ],
+      "expires_at": "2026-11-23T00:00:00Z",
+      "restore": false,
+      "state": "pending",
+      "due": true,
+      "closed_by": null,
+      "closed_at": null,
+      "closed_under": null,
+      "closer": null
+    },
+    {
+      "item_id": "01990000-0000-7000-8000-000000900014",
+      "version": 1,
+      "scope": "person:dana",
+      "target": "person:dana",
+      "opened_by": "01990000-0000-7000-8000-000000900015",
+      "opened_at": "2026-12-09T09:05:00Z",
+      "requester": "person:kim",
+      "route": "person",
+      "approvers": [
+        "owner"
+      ],
+      "expires_at": "2026-12-16T09:05:00Z",
+      "restore": false,
+      "state": "pending",
+      "due": false,
+      "closed_by": null,
+      "closed_at": null,
+      "closed_under": null,
+      "closer": null,
+      "ask": {
+        "asker": "person:kim"
+      }
+    }
+  ],
+  "approvalsDana": [
+    {
+      "item_id": "01990000-0000-7000-8000-000000000003",
+      "version": 1,
+      "scope": "person:dana",
+      "target": "person:dana",
+      "opened_by": "01990000-0000-7000-8000-000000900003",
+      "opened_at": "2026-11-16T00:00:00Z",
+      "requester": "person:dana",
+      "route": "person",
+      "approvers": [
+        "owner"
+      ],
+      "expires_at": "2026-11-23T00:00:00Z",
+      "restore": false,
+      "state": "pending",
+      "due": true,
+      "closed_by": null,
+      "closed_at": null,
+      "closed_under": null,
+      "closer": null,
+      "may_decide": false
+    },
+    {
+      "item_id": "01990000-0000-7000-8000-000000900014",
+      "version": 1,
+      "scope": "person:dana",
+      "target": "person:dana",
+      "opened_by": "01990000-0000-7000-8000-000000900015",
+      "opened_at": "2026-12-09T09:05:00Z",
+      "requester": "person:kim",
+      "route": "person",
+      "approvers": [
+        "owner"
+      ],
+      "expires_at": "2026-12-16T09:05:00Z",
+      "restore": false,
+      "state": "pending",
+      "due": false,
+      "closed_by": null,
+      "closed_at": null,
+      "closed_under": null,
+      "closer": null,
+      "ask": {
+        "asker": "person:kim",
+        "question": "When does the rewrite ship?",
+        "held": null
+      },
+      "may_decide": true
+    }
+  ],
+  "approvalsSam": [],
+  "answers": [
+    {
+      "item_id": "01990000-0000-7000-8000-000000900006",
+      "person": "person:dana",
+      "seq": 5,
+      "at": "2026-12-09T09:05:00Z",
+      "record": {
+        "format": "engram.twin.answer/1",
+        "path": "answer",
+        "asker": "person:sam",
+        "read_id": "01990000-0000-7000-8000-000000900004",
+        "cited_item_ids": [
+          "01990000-0000-7000-8000-000000000001"
+        ],
+        "model": "scripted/scripted-1",
+        "text": "An AI twin of dana wrote this. dana has not reviewed it.\n\nDana's twin: according to Dana, the payments rewrite uses Rust [01990000-0000-7000-8000-000000000001].",
+        "stamp": {
+          "format": "engram.twin.stamp/1",
+          "path": "answer",
+          "ai_system": true,
+          "generated": true,
+          "model": "scripted/scripted-1",
+          "on_behalf_of": "person:dana",
+          "audience": "person:sam",
+          "read_id": "01990000-0000-7000-8000-000000900004",
+          "cited_item_ids": [
+            "01990000-0000-7000-8000-000000000001"
+          ],
+          "owner_reviewed": false,
+          "review_ref": null,
+          "labelled": true
+        },
+        "replaces": null
+      }
+    },
+    {
+      "item_id": "01990000-0000-7000-8000-000000900008",
+      "person": "person:dana",
+      "seq": 6,
+      "at": "2026-12-09T09:05:00Z",
+      "record": {
+        "format": "engram.twin.answer/1",
+        "path": "refusal",
+        "asker": "person:kim",
+        "read_id": "01990000-0000-7000-8000-000000900005",
+        "cited_item_ids": [],
+        "model": null,
+        "text": "An AI system sent this reply about dana. dana has not reviewed it.\n\ndana's twin has nothing it may tell",
+        "stamp": {
+          "format": "engram.twin.stamp/1",
+          "path": "refusal",
+          "ai_system": true,
+          "generated": false,
+          "model": null,
+          "on_behalf_of": "person:dana",
+          "audience": "person:kim",
+          "read_id": "01990000-0000-7000-8000-000000900005",
+          "cited_item_ids": [],
+          "owner_reviewed": false,
+          "review_ref": null,
+          "labelled": true
+        },
+        "replaces": null
+      }
+    },
+    {
+      "item_id": "01990000-0000-7000-8000-000000900012",
+      "person": "person:dana",
+      "seq": 8,
+      "at": "2026-12-09T10:00:00Z",
+      "record": {
+        "format": "engram.twin.answer/1",
+        "path": "answer",
+        "asker": "person:sam",
+        "read_id": "01990000-0000-7000-8000-000000900004",
+        "cited_item_ids": [
+          "01990000-0000-7000-8000-000000000002"
+        ],
+        "model": "scripted/scripted-1",
+        "text": "An AI twin of dana wrote this. dana has not reviewed it.\n\nDana's twin: according to Dana, the payments rewrite uses Rust [01990000-0000-7000-8000-000000000002].",
+        "stamp": {
+          "format": "engram.twin.stamp/1",
+          "path": "answer",
+          "ai_system": true,
+          "generated": true,
+          "model": "scripted/scripted-1",
+          "on_behalf_of": "person:dana",
+          "audience": "person:sam",
+          "read_id": "01990000-0000-7000-8000-000000900004",
+          "cited_item_ids": [
+            "01990000-0000-7000-8000-000000000002"
+          ],
+          "owner_reviewed": false,
+          "review_ref": null,
+          "labelled": true
+        },
+        "replaces": "01990000-0000-7000-8000-000000900006"
+      }
+    }
+  ],
+  "record": {
+    "answered": true,
+    "reason": "person:dana's record of what was told to whom: 0 reads through your grants and 2 asks of your twin (0 refused), and 3 answers your twin gave, by 2 readers",
+    "owner": "person:dana",
+    "at": "2026-12-09T10:00:00Z",
+    "entries": [
+      {
+        "kind": "ask",
+        "read_id": "01990000-0000-7000-8000-000000900004",
+        "reader": "person:sam",
+        "at": "2026-12-09T09:00:00Z",
+        "outcome": "evidence",
+        "verified": {
+          "status": "unattested",
+          "surface": null,
+          "method": null,
+          "delegated": false,
+          "act": null,
+          "source": null,
+          "source_basis": null
+        },
+        "items": [
+          {
+            "item_id": "01990000-0000-7000-8000-000000000001",
+            "version": 1,
+            "scope": "person:dana",
+            "class": "semantic",
+            "content": {
+              "facet": "expertise",
+              "key": "languages",
+              "value": "Rust and TypeScript for the payments rewrite"
+            },
+            "admitted_by": "grant",
+            "policy_id": "profile.twin+holds/read/grants",
+            "grant": {
+              "to": "person:sam",
+              "class": "semantic",
+              "mode": "read",
+              "expires": "2027-03-01T00:00:00Z"
+            },
+            "grant_now": "held"
+          },
+          {
+            "item_id": "01990000-0000-7000-8000-000000000002",
+            "version": 1,
+            "scope": "person:dana",
+            "class": "semantic",
+            "content": {
+              "facet": "projects",
+              "key": "current",
+              "value": "the payments rewrite ships in January"
+            },
+            "admitted_by": "grant",
+            "policy_id": "profile.twin+holds/read/grants",
+            "grant": {
+              "to": "person:sam",
+              "class": "semantic",
+              "mode": "read",
+              "expires": "2027-03-01T00:00:00Z"
+            },
+            "grant_now": "held"
+          }
+        ]
+      },
+      {
+        "kind": "ask",
+        "read_id": "01990000-0000-7000-8000-000000900005",
+        "reader": "person:kim",
+        "at": "2026-12-09T09:00:00Z",
+        "outcome": "evidence",
+        "verified": {
+          "status": "unattested",
+          "surface": null,
+          "method": null,
+          "delegated": false,
+          "act": null,
+          "source": null,
+          "source_basis": null
+        },
+        "items": [
+          {
+            "item_id": "01990000-0000-7000-8000-000000000002",
+            "version": 1,
+            "scope": "person:dana",
+            "class": "semantic",
+            "content": {
+              "facet": "projects",
+              "key": "current",
+              "value": "the payments rewrite ships in January"
+            },
+            "admitted_by": "grant",
+            "policy_id": "profile.twin+holds/read/grants",
+            "grant": {
+              "to": "person:kim",
+              "class": "semantic",
+              "mode": "read",
+              "expires": "2027-03-01T00:00:00Z"
+            },
+            "grant_now": "held"
+          }
+        ]
+      },
+      {
+        "kind": "answer",
+        "read_id": "01990000-0000-7000-8000-000000900004",
+        "reader": "person:sam",
+        "at": "2026-12-09T09:05:00Z",
+        "outcome": "evidence",
+        "verified": {
+          "status": "unattested",
+          "surface": null,
+          "method": null,
+          "delegated": false,
+          "act": null,
+          "source": null,
+          "source_basis": null
+        },
+        "items": [
+          {
+            "item_id": "01990000-0000-7000-8000-000000000001",
+            "version": 1,
+            "scope": "person:dana",
+            "class": "semantic",
+            "content": {
+              "facet": "expertise",
+              "key": "languages",
+              "value": "Rust and TypeScript for the payments rewrite"
+            },
+            "admitted_by": "grant",
+            "policy_id": "profile.twin+holds/read/grants",
+            "grant": {
+              "to": "person:sam",
+              "class": "semantic",
+              "mode": "read",
+              "expires": "2027-03-01T00:00:00Z"
+            },
+            "grant_now": "held"
+          }
+        ],
+        "answer": {
+          "item_id": "01990000-0000-7000-8000-000000900006",
+          "path": "answer",
+          "text": "An AI twin of dana wrote this. dana has not reviewed it.\n\nDana's twin: according to Dana, the payments rewrite uses Rust [01990000-0000-7000-8000-000000000001].",
+          "cited_item_ids": [
+            "01990000-0000-7000-8000-000000000001"
+          ],
+          "model": "scripted/scripted-1",
+          "replaces": null
+        }
+      },
+      {
+        "kind": "answer",
+        "read_id": "01990000-0000-7000-8000-000000900005",
+        "reader": "person:kim",
+        "at": "2026-12-09T09:05:00Z",
+        "outcome": "refused",
+        "verified": {
+          "status": "unattested",
+          "surface": null,
+          "method": null,
+          "delegated": false,
+          "act": null,
+          "source": null,
+          "source_basis": null
+        },
+        "items": [],
+        "answer": {
+          "item_id": "01990000-0000-7000-8000-000000900008",
+          "path": "refusal",
+          "text": "An AI system sent this reply about dana. dana has not reviewed it.\n\ndana's twin has nothing it may tell",
+          "cited_item_ids": [],
+          "model": null,
+          "replaces": null
+        }
+      },
+      {
+        "kind": "answer",
+        "read_id": "01990000-0000-7000-8000-000000900004",
+        "reader": "person:sam",
+        "at": "2026-12-09T10:00:00Z",
+        "outcome": "evidence",
+        "verified": {
+          "status": "unattested",
+          "surface": null,
+          "method": null,
+          "delegated": false,
+          "act": null,
+          "source": null,
+          "source_basis": null
+        },
+        "items": [
+          {
+            "item_id": "01990000-0000-7000-8000-000000000002",
+            "version": 1,
+            "scope": "person:dana",
+            "class": "semantic",
+            "content": {
+              "facet": "projects",
+              "key": "current",
+              "value": "the payments rewrite ships in January"
+            },
+            "admitted_by": "grant",
+            "policy_id": "profile.twin+holds/read/grants",
+            "grant": {
+              "to": "person:sam",
+              "class": "semantic",
+              "mode": "read",
+              "expires": "2027-03-01T00:00:00Z"
+            },
+            "grant_now": "held"
+          }
+        ],
+        "answer": {
+          "item_id": "01990000-0000-7000-8000-000000900012",
+          "path": "answer",
+          "text": "An AI twin of dana wrote this. dana has not reviewed it.\n\nDana's twin: according to Dana, the payments rewrite uses Rust [01990000-0000-7000-8000-000000000002].",
+          "cited_item_ids": [
+            "01990000-0000-7000-8000-000000000002"
+          ],
+          "model": "scripted/scripted-1",
+          "replaces": "01990000-0000-7000-8000-000000900006"
+        }
+      }
+    ]
+  },
+  "events": [
+    {
+      "id": "01990000-0000-7000-8000-000000900001",
+      "seq": 0,
+      "ts": "2026-11-16T00:00:00Z",
+      "op": "write",
+      "item_id": "01990000-0000-7000-8000-000000000001",
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": "person:dana",
+      "decision": "allow",
+      "reason": "semantic item from source user passes the person write rule; provenance set by the plane: source user, actor person:dana",
+      "policy_id": "profile.twin+holds/write/person",
+      "item": {
+        "id": "01990000-0000-7000-8000-000000000001",
+        "scope": "person:dana",
+        "owner": "person:dana",
+        "provenance": {
+          "kind": "user",
+          "ref": "t",
+          "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "actor": "person:dana"
+        },
+        "confidence": 0.9,
+        "valid_from": "2026-11-01T00:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [
+          {
+            "to": "person:sam",
+            "class": "semantic",
+            "mode": "read",
+            "expires": "2027-03-01T00:00:00Z"
+          }
+        ],
+        "version": 1,
+        "lineage": [],
+        "status": "active",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01990000-0000-7000-8000-000000000001"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": {
+          "facet": "expertise",
+          "key": "languages",
+          "value": "Rust and TypeScript for the payments rewrite"
+        }
+      },
+      "schema_version": 1
+    },
+    {
+      "id": "01990000-0000-7000-8000-000000900002",
+      "seq": 1,
+      "ts": "2026-11-16T00:00:00Z",
+      "op": "write",
+      "item_id": "01990000-0000-7000-8000-000000000002",
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": "person:dana",
+      "decision": "allow",
+      "reason": "semantic item from source user passes the person write rule; provenance set by the plane: source user, actor person:dana",
+      "policy_id": "profile.twin+holds/write/person",
+      "item": {
+        "id": "01990000-0000-7000-8000-000000000002",
+        "scope": "person:dana",
+        "owner": "person:dana",
+        "provenance": {
+          "kind": "user",
+          "ref": "t",
+          "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "actor": "person:dana"
+        },
+        "confidence": 0.9,
+        "valid_from": "2026-11-01T00:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [
+          {
+            "to": "person:sam",
+            "class": "semantic",
+            "mode": "read",
+            "expires": "2027-03-01T00:00:00Z"
+          },
+          {
+            "to": "person:kim",
+            "class": "semantic",
+            "mode": "read",
+            "expires": "2027-03-01T00:00:00Z"
+          }
+        ],
+        "version": 1,
+        "lineage": [],
+        "status": "active",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01990000-0000-7000-8000-000000000002"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": {
+          "facet": "projects",
+          "key": "current",
+          "value": "the payments rewrite ships in January"
+        }
+      },
+      "schema_version": 1
+    },
+    {
+      "id": "01990000-0000-7000-8000-000000900003",
+      "seq": 2,
+      "ts": "2026-11-16T00:00:00Z",
+      "op": "write",
+      "item_id": "01990000-0000-7000-8000-000000000003",
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": "person:dana",
+      "decision": "allow",
+      "reason": "semantic item from source user passes the person write rule; provenance set by the plane: source user, actor person:dana",
+      "policy_id": "profile.twin+holds/write/person",
+      "item": {
+        "id": "01990000-0000-7000-8000-000000000003",
+        "scope": "person:dana",
+        "owner": "person:dana",
+        "provenance": {
+          "kind": "user",
+          "ref": "t",
+          "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "actor": "person:dana"
+        },
+        "confidence": 0.9,
+        "valid_from": "2026-11-01T00:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01990000-0000-7000-8000-000000000003"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": {
+          "facet": "preferences",
+          "key": "meetings",
+          "value": "no meetings on Fridays"
+        }
+      },
+      "schema_version": 1
+    },
+    {
+      "id": "01990000-0000-7000-8000-000000900004",
+      "seq": 3,
+      "ts": "2026-12-09T09:00:00Z",
+      "op": "read",
+      "item_id": null,
+      "actor": "person:sam",
+      "scope_from": null,
+      "scope_to": null,
+      "decision": "allow",
+      "reason": "returned 2 of 2 candidates; 0 filtered (0 outside the validity window, 0 not active, 0 past their ttl, 0 by a grant's class or expiry); 1 projected item outside the reader's reach were not candidates; narrowed by owner and admitted; asked of person:dana",
+      "policy_id": "profile.twin+holds/read/person",
+      "item_ids": [
+        "01990000-0000-7000-8000-000000000001",
+        "01990000-0000-7000-8000-000000000002"
+      ],
+      "schema_version": 1
+    },
+    {
+      "id": "01990000-0000-7000-8000-000000900005",
+      "seq": 4,
+      "ts": "2026-12-09T09:00:00Z",
+      "op": "read",
+      "item_id": null,
+      "actor": "person:kim",
+      "scope_from": null,
+      "scope_to": null,
+      "decision": "allow",
+      "reason": "returned 1 of 1 candidates; 0 filtered (0 outside the validity window, 0 not active, 0 past their ttl, 0 by a grant's class or expiry); 2 projected items outside the reader's reach were not candidates; narrowed by owner and admitted; asked of person:dana",
+      "policy_id": "profile.twin+holds/read/person",
+      "item_ids": [
+        "01990000-0000-7000-8000-000000000002"
+      ],
+      "schema_version": 1
+    },
+    {
+      "id": "01990000-0000-7000-8000-000000900007",
+      "seq": 5,
+      "ts": "2026-12-09T09:05:00Z",
+      "op": "write",
+      "item_id": "01990000-0000-7000-8000-000000900006",
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": "person:dana",
+      "decision": "allow",
+      "reason": "episodic item from source model passes the person write rule; provenance set by the plane: source model, actor person:dana; a twin's answer (card TW17): person:dana's twin answered person:sam's ask 01990000-0000-7000-8000-000000900004 in prose citing 1 item of its evidence; recorded as model content in person:dana's own scope, never shared, and never the question",
+      "policy_id": "profile.twin+holds/write/person",
+      "item": {
+        "id": "01990000-0000-7000-8000-000000900006",
+        "scope": "person:dana",
+        "owner": "person:dana",
+        "provenance": {
+          "kind": "model",
+          "ref": "engram-twin-answer#ask=01990000-0000-7000-8000-000000900004",
+          "hash": "sha256:633bb3ae43fd0afb2966386c200934ce44543dc17cf8f55dd3328f074b6074ea",
+          "actor": "person:dana",
+          "model": "scripted/scripted-1"
+        },
+        "confidence": 0.5,
+        "valid_from": "2026-12-09T09:05:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "active",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01990000-0000-7000-8000-000000900006"
+        },
+        "schema_version": 1,
+        "class": "episodic",
+        "content": {
+          "twin_answer": {
+            "replaces": null,
+            "format": "engram.twin.answer/1",
+            "path": "answer",
+            "asker": "person:sam",
+            "read_id": "01990000-0000-7000-8000-000000900004",
+            "cited_item_ids": [
+              "01990000-0000-7000-8000-000000000001"
+            ],
+            "model": "scripted/scripted-1",
+            "text": "An AI twin of dana wrote this. dana has not reviewed it.\n\nDana's twin: according to Dana, the payments rewrite uses Rust [01990000-0000-7000-8000-000000000001].",
+            "stamp": {
+              "format": "engram.twin.stamp/1",
+              "path": "answer",
+              "ai_system": true,
+              "generated": true,
+              "model": "scripted/scripted-1",
+              "on_behalf_of": "person:dana",
+              "audience": "person:sam",
+              "read_id": "01990000-0000-7000-8000-000000900004",
+              "cited_item_ids": [
+                "01990000-0000-7000-8000-000000000001"
+              ],
+              "owner_reviewed": false,
+              "review_ref": null,
+              "labelled": true
+            }
+          }
+        }
+      },
+      "schema_version": 1
+    },
+    {
+      "id": "01990000-0000-7000-8000-000000900009",
+      "seq": 6,
+      "ts": "2026-12-09T09:05:00Z",
+      "op": "write",
+      "item_id": "01990000-0000-7000-8000-000000900008",
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": "person:dana",
+      "decision": "allow",
+      "reason": "episodic item from source model passes the person write rule; provenance set by the plane: source model, actor person:dana; a twin's answer (card TW17): person:dana's twin answered person:kim's ask 01990000-0000-7000-8000-000000900005 with the one refusal; recorded as model content in person:dana's own scope, never shared, and never the question",
+      "policy_id": "profile.twin+holds/write/person",
+      "item": {
+        "id": "01990000-0000-7000-8000-000000900008",
+        "scope": "person:dana",
+        "owner": "person:dana",
+        "provenance": {
+          "kind": "model",
+          "ref": "engram-twin-answer#ask=01990000-0000-7000-8000-000000900005",
+          "hash": "sha256:f8b4ea49b1b3dac3e75397571016a1c4cd8db185cbaa3c5a0652cf99efc66a1b",
+          "actor": "person:dana"
+        },
+        "confidence": 0.5,
+        "valid_from": "2026-12-09T09:05:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "active",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01990000-0000-7000-8000-000000900008"
+        },
+        "schema_version": 1,
+        "class": "episodic",
+        "content": {
+          "twin_answer": {
+            "replaces": null,
+            "format": "engram.twin.answer/1",
+            "path": "refusal",
+            "asker": "person:kim",
+            "read_id": "01990000-0000-7000-8000-000000900005",
+            "cited_item_ids": [],
+            "model": null,
+            "text": "An AI system sent this reply about dana. dana has not reviewed it.\n\ndana's twin has nothing it may tell",
+            "stamp": {
+              "format": "engram.twin.stamp/1",
+              "path": "refusal",
+              "ai_system": true,
+              "generated": false,
+              "model": null,
+              "on_behalf_of": "person:dana",
+              "audience": "person:kim",
+              "read_id": "01990000-0000-7000-8000-000000900005",
+              "cited_item_ids": [],
+              "owner_reviewed": false,
+              "review_ref": null,
+              "labelled": true
+            }
+          }
+        }
+      },
+      "schema_version": 1
+    },
+    {
+      "id": "01990000-0000-7000-8000-000000900011",
+      "seq": 7,
+      "ts": "2026-12-09T09:05:00Z",
+      "op": "write",
+      "item_id": "01990000-0000-7000-8000-000000900010",
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": "person:dana",
+      "decision": "deny",
+      "reason": "ask 01990000-0000-7000-8000-000000900004 was answered already, recorded as 01990000-0000-7000-8000-000000900006 at 2026-12-09T09:05:00Z; one answer per ask (card TW17's review): to answer it again, supersede that record by naming it in supersedes, and the new record names what it replaces",
+      "policy_id": "engram/twin/answer/answered",
+      "schema_version": 1
+    },
+    {
+      "id": "01990000-0000-7000-8000-000000900013",
+      "seq": 8,
+      "ts": "2026-12-09T10:00:00Z",
+      "op": "write",
+      "item_id": "01990000-0000-7000-8000-000000900012",
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": "person:dana",
+      "decision": "allow",
+      "reason": "episodic item from source model passes the person write rule; provenance set by the plane: source model, actor person:dana; a twin's answer (card TW17): person:dana's twin answered person:sam's ask 01990000-0000-7000-8000-000000900004 in prose citing 1 item of its evidence; recorded as model content in person:dana's own scope, never shared, and never the question; it supersedes the answer 01990000-0000-7000-8000-000000900006",
+      "policy_id": "profile.twin+holds/write/person",
+      "item": {
+        "id": "01990000-0000-7000-8000-000000900012",
+        "scope": "person:dana",
+        "owner": "person:dana",
+        "provenance": {
+          "kind": "model",
+          "ref": "engram-twin-answer#ask=01990000-0000-7000-8000-000000900004",
+          "hash": "sha256:9e1b8fc2e7b902a5bdd125c8d7a3666128e8b13b5872f301dd4318b063aae273",
+          "actor": "person:dana",
+          "model": "scripted/scripted-1"
+        },
+        "confidence": 0.5,
+        "valid_from": "2026-12-09T10:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "active",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01990000-0000-7000-8000-000000900012"
+        },
+        "schema_version": 1,
+        "class": "episodic",
+        "content": {
+          "twin_answer": {
+            "replaces": "01990000-0000-7000-8000-000000900006",
+            "format": "engram.twin.answer/1",
+            "path": "answer",
+            "asker": "person:sam",
+            "read_id": "01990000-0000-7000-8000-000000900004",
+            "cited_item_ids": [
+              "01990000-0000-7000-8000-000000000002"
+            ],
+            "model": "scripted/scripted-1",
+            "text": "An AI twin of dana wrote this. dana has not reviewed it.\n\nDana's twin: according to Dana, the payments rewrite uses Rust [01990000-0000-7000-8000-000000000002].",
+            "stamp": {
+              "format": "engram.twin.stamp/1",
+              "path": "answer",
+              "ai_system": true,
+              "generated": true,
+              "model": "scripted/scripted-1",
+              "on_behalf_of": "person:dana",
+              "audience": "person:sam",
+              "read_id": "01990000-0000-7000-8000-000000900004",
+              "cited_item_ids": [
+                "01990000-0000-7000-8000-000000000002"
+              ],
+              "owner_reviewed": false,
+              "review_ref": null,
+              "labelled": true
+            }
+          }
+        }
+      },
+      "schema_version": 1
+    },
+    {
+      "id": "01990000-0000-7000-8000-000000900015",
+      "seq": 9,
+      "ts": "2026-12-09T09:05:00Z",
+      "op": "write",
+      "item_id": "01990000-0000-7000-8000-000000900014",
+      "actor": "person:kim",
+      "scope_from": null,
+      "scope_to": "person:dana",
+      "decision": "allow",
+      "reason": "person:kim asks person:dana directly (card TW16): the question waits in person:dana's approval queue as a candidate of kind external, shown to person:dana alone and never read, promoted or granted; person:dana may answer it with a note or a grant to person:kim, or decline it; unanswered, it expires at 2026-12-16T09:05:00Z",
+      "policy_id": "engram/ask/open",
+      "item": {
+        "id": "01990000-0000-7000-8000-000000900014",
+        "scope": "person:dana",
+        "owner": "person:dana",
+        "provenance": {
+          "kind": "external",
+          "ref": "engram-ask",
+          "hash": "sha256:20ac70007085031181582c0e2799b55c3d8089df2abb3537074c4d1bc5f44f1d",
+          "actor": "person:kim"
+        },
+        "confidence": 1,
+        "valid_from": "2026-12-09T09:05:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": null,
+        "schema_version": 1,
+        "class": "episodic",
+        "content": "When does the rewrite ship?"
+      },
+      "schema_version": 1
+    },
+    {
+      "id": "01990000-0000-7000-8000-000000900016",
+      "seq": 10,
+      "ts": "2026-12-09T10:00:00Z",
+      "op": "promote",
+      "item_id": "01990000-0000-7000-8000-000000900006",
+      "actor": "person:dana",
+      "scope_from": "person:dana",
+      "scope_to": "person:dana",
+      "decision": "deny",
+      "reason": "person:dana owns item 01990000-0000-7000-8000-000000900006 and cannot approve its own item",
+      "policy_id": "engram/promote/reviewer",
+      "schema_version": 1
+    },
+    {
+      "id": "01990000-0000-7000-8000-000000900017",
+      "seq": 11,
+      "ts": "2026-12-09T10:00:00Z",
+      "op": "update",
+      "item_id": "01990000-0000-7000-8000-000000900006",
+      "actor": "person:dana",
+      "scope_from": "person:dana",
+      "scope_to": "person:dana",
+      "decision": "deny",
+      "reason": "add[0]: model content carries no grants (ADR 0004); it stays with its owner",
+      "policy_id": "engram/write/grant",
+      "schema_version": 1
+    }
+  ]
+}

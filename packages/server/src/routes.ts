@@ -27,13 +27,16 @@ import {
   batchQueue,
   checkLabelName,
   checkProcedure,
+  clearReviewFirst,
   currentItems,
   type Delegation,
   disclosures,
   type ExportResult,
+  editHeldAnswer,
   eventAttestations,
   eventById,
   grantFacet,
+  heldAnswers,
   InvalidCallError,
   itemById,
   type KeyLookup,
@@ -41,19 +44,23 @@ import {
   listFindings,
   listSources,
   type MemoryItem,
+  markReviewFirst,
   planBatch,
   planFacetGrant,
   planSupersession,
   policyDiff,
   procedureQueue,
   REPLAY_THRESHOLD,
+  type ReviewTarget,
   readerCounts,
   readInterview,
   readTwinProfile,
   readVoice,
   rejectBatch,
+  releaseHeldAnswer,
   resolveConflict,
   resolveFinding,
+  reviewMarks,
   runCaseSuite,
   scopeDiff,
   servedImport,
@@ -63,6 +70,8 @@ import {
   syncBeforeRead,
   type TwinAnswerRenderer,
   twinAskEvidence,
+  twinAsksAwaitingReview,
+  twinDeliveries,
   twinEvidence,
   twinUnansweredAsks,
   type VoiceRead,
@@ -98,7 +107,7 @@ export type Method = "get" | "post";
  * one refusal. The pi extension injects the same two calls
  * (packages/pi-extension/src/twin-answer.ts), so both paths render alike.
  */
-export const renderTwinAnswer: TwinAnswerRenderer = (evidence, check, reply, model) =>
+export const renderTwinAnswer: TwinAnswerRenderer = (evidence, check, reply, model, review) =>
   check.outcome === "answer"
     ? twinProseAnswer(
         evidence,
@@ -109,7 +118,13 @@ export const renderTwinAnswer: TwinAnswerRenderer = (evidence, check, reply, mod
           gaps: check.gaps,
           conflicts: check.conflicts,
         },
-        { model },
+        // Card TW18: a release names the person's review, and the label says so.
+        review === undefined
+          ? { model }
+          : {
+              model,
+              reviewed: { ref: review.ref, ...(review.by === undefined ? {} : { by: review.by }) },
+            },
       )
     : twinRefusalAnswer(evidence);
 
@@ -185,6 +200,13 @@ export const UNVERIFIED = {
     remedy: "ask in process",
     document:
       "an ask by a self-asserted actor under --insecure-loopback (unverified_actor, ADR 0063 decision 6)",
+  },
+  delivered: {
+    clause:
+      "lists the answers held for review that were delivered to the asker, which answers only the verified asker they were addressed to (card TW18)",
+    remedy: "read them in process",
+    document:
+      "a delivery list read by a self-asserted actor under --insecure-loopback (unverified_actor, card TW18)",
   },
   askPerson: {
     clause:
@@ -641,7 +663,7 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/approvals/refuse",
     summary:
-      "Refuse a request with a reason (card E8.8 over Plane.refuse): a held candidate refused in its own scope is retired under engram/approval/refused, a widening is one deny; 200 with the decision, one event either way. An empty reason is 400 with no event.",
+      "Refuse a request with a reason (card E8.8 over Plane.refuse): a held candidate refused in its own scope is retired under engram/approval/refused, a widening is one deny; 200 with the decision, one event either way. A twin's answer held for the actor's review (card TW18) is declined by its owner alone, as user or by an agent under delegated authority (then with a notice, card TW62's notice list): its asker is given the one refusal, never the reason. An empty reason is 400 with no event.",
     request: C.RefuseRequest,
     response: C.GateResponse,
     errors: [400, 503],
@@ -1461,13 +1483,16 @@ export const ROUTES: readonly Route[] = [
       // No read id: the asks of the actor's twin no answer was given to yet (card TW17's review).
       if (body.read_id === undefined) {
         const asks = twinUnansweredAsks(workspace.deps, body.actor, at);
+        // Card TW18's fix pass: an ask whose answer waits for review is shown apart.
+        const awaiting = twinAsksAwaitingReview(workspace.deps, body.actor, at);
         return {
           answered: true,
-          reason: `${asks.length} ask${asks.length === 1 ? "" : "s"} of ${body.actor.id}'s twin with no answer yet, the newest first; give one's read_id for its evidence`,
+          reason: `${asks.length} ask${asks.length === 1 ? "" : "s"} of ${body.actor.id}'s twin with no answer yet, the newest first; give one's read_id for its evidence${awaiting.length === 0 ? "" : `; ${awaiting.length} more awaiting ${body.actor.id}'s review (card TW18): release, edit or decline each from ${body.actor.id}'s held answers`}`,
           evidence: null,
           dropped: 0,
           prompt: null,
           asks,
+          awaiting_review: awaiting,
           policy: policyLabel(workspace),
         };
       }
@@ -1479,6 +1504,7 @@ export const ROUTES: readonly Route[] = [
             ? null
             : twinAnswerPrompt(asked.evidence, body.question),
         asks: null,
+        awaiting_review: null,
         policy: policyLabel(workspace),
       };
     },
@@ -1509,6 +1535,162 @@ export const ROUTES: readonly Route[] = [
         renderTwinAnswer,
       );
       return { ...answered, policy: policyLabel(workspace) };
+    },
+  }),
+  route<z.infer<typeof C.HoldMarksRequest>>({
+    id: "twinHoldMarks",
+    // The person's governance settings (card TW18): read as the authority actor.
+    acts: "authority",
+    method: "post",
+    path: "/twin/hold/marks",
+    summary:
+      "The actor's own review-first marks (card TW18, ADR 0053 as amended): each facet, asker or every-answer mark under which an answer of the actor's twin waits for the actor's review before it leaves, who set it and when, and core's plan for clearing it. Answered only from the actor's own person context. Appends no event.",
+    request: C.HoldMarksRequest,
+    response: C.HoldMarksResponse,
+    errors: [400],
+    handler: async ({ workspace, body, now }) => ({
+      ...reviewMarks(workspace.deps, body.actor, now()),
+      policy: policyLabel(workspace),
+    }),
+  }),
+  route<z.infer<typeof C.HoldMarkRequest>>({
+    id: "twinHoldMark",
+    acts: "authority",
+    method: "post",
+    path: "/twin/hold/mark",
+    summary:
+      "Mark a facet, an asker or every answer of the actor's twin review-first (card TW18): from then on an answer it covers is recorded as a held candidate in the actor's approval queue, and its asker is given nothing until the actor releases, edits or declines it. One gate event naming no scope (engram/hold/mark) and one row of the side table review_marks. Only a person, from their own person context and acting as user, marks; an agent under their delegated authority may, on core's plan from POST /acts/plan (engram/delegated/plan, engram/delegated/stale), its event ending with core's clause and a notice on card TW62's list (ADR 0071); the content actor is refused (engram/hold/source). Refused without an approval route for the person's scope naming owner (engram/approval/off, engram/approval/route). A mark already set is answered unchanged.",
+    request: C.HoldMarkRequest,
+    response: C.HoldMarkResponse,
+    errors: [400, 503],
+    handler: async ({ workspace, body, now, delegated, inProcess, viaKey }) => {
+      const { actor, facet, asker, all } = body;
+      const target = {
+        ...(facet === undefined ? {} : { facet }),
+        ...(asker === undefined ? {} : { asker }),
+        ...(all === undefined ? {} : { all }),
+      } as ReviewTarget;
+      // Card TW62: an agent marks for its person on a plan (ADR 0071).
+      const marked = await markReviewFirst(
+        workspace.deps,
+        actor,
+        target,
+        now(),
+        delegationOf({ delegated, inProcess, viaKey }, body),
+      );
+      return { ...marked, policy: policyLabel(workspace) };
+    },
+  }),
+  route<z.infer<typeof C.HoldUnmarkRequest>>({
+    id: "twinHoldUnmark",
+    acts: "authority",
+    method: "post",
+    path: "/twin/hold/unmark",
+    summary:
+      "Clear one of the actor's review-first marks (card TW18): one gate event naming no scope (engram/hold/unmark), the row deleted; answers already held stay held. A mark the actor does not hold is refused as one the log never held (engram/hold/unknown). An agent under the person's delegated authority may clear one, on core's plan from POST /acts/plan (engram/delegated/plan, engram/delegated/stale), its event ending with core's clause and a notice on card TW62's list (ADR 0071).",
+    request: C.HoldUnmarkRequest,
+    response: C.HoldMarkResponse,
+    errors: [400, 503],
+    handler: async ({ workspace, body, now, delegated, inProcess, viaKey }) => ({
+      ...(await clearReviewFirst(
+        workspace.deps,
+        body.actor,
+        body.mark_id,
+        now(),
+        delegationOf({ delegated, inProcess, viaKey }, body),
+      )),
+      policy: policyLabel(workspace),
+    }),
+  }),
+  route<z.infer<typeof C.HeldAnswersRequest>>({
+    id: "twinHeld",
+    // The owner's queue of held answers (card TW18), as the approval queue is read.
+    acts: "authority",
+    method: "post",
+    path: "/twin/held",
+    summary:
+      "The actor's twin's answers held for the actor's review (card TW18): each with its asker, its text as it waits (or as it was delivered), the items it cites as they stand, the marks that held it, its state, expiry and core's plans, at its latest request. Shown to the actor alone, from their own person context. Appends no event.",
+    request: C.HeldAnswersRequest,
+    response: C.HeldAnswersResponse,
+    errors: [400],
+    handler: async ({ workspace, body, now }) => ({
+      ...heldAnswers(workspace.deps, body.actor, now()),
+      policy: policyLabel(workspace),
+    }),
+  }),
+  route<z.infer<typeof C.HeldReleaseRequest>>({
+    id: "twinHeldRelease",
+    acts: "authority",
+    method: "post",
+    path: "/twin/held/release",
+    summary:
+      "Release a held answer (card TW18, ADR 0053 as amended): its prose checked again against the ask's evidence as it stands (engram/hold/evidence when a cited item changed, was retired or withheld, or its grant ended), labelled as reviewed (or, released by an agent under delegated authority, as released by the agent and not reviewed: review_by agent in the stamp) and stamped with the release's own event, and written through the write gate as the record's next version, retired: a close that is not a promotion. Its asker then receives a copy of the text (/twin/delivered), never the item. Only its owner decides, as user; anyone else is refused as for an unknown id (engram/hold/unknown). An agent under the owner's delegated authority may release, recorded no higher than model and on core's plan from POST /acts/plan (engram/delegated/plan, engram/delegated/stale), its event ending with core's clause and a notice on card TW62's list (ADR 0071). Pinned to reviewed_version when given (engram/approval/stale).",
+    request: C.HeldReleaseRequest,
+    response: C.HoldActResponse,
+    errors: [400, 503],
+    handler: async ({ workspace, body, now, delegated, inProcess, viaKey }) => ({
+      ...(await releaseHeldAnswer(
+        workspace.deps,
+        body.actor,
+        body.item_id,
+        now(),
+        renderTwinAnswer,
+        {
+          ...(body.reviewed_version === undefined
+            ? {}
+            : { reviewedVersion: body.reviewed_version }),
+          ...delegationOf({ delegated, inProcess, viaKey }, body),
+        },
+      )),
+      policy: policyLabel(workspace),
+    }),
+  }),
+  route<z.infer<typeof C.HeldEditRequest>>({
+    id: "twinHeldEdit",
+    acts: "authority",
+    method: "post",
+    path: "/twin/held/edit",
+    summary:
+      "Edit a held answer (card TW18): the new prose checked by the citation check against the ask's evidence as it stands (engram/hold/uncited when it cites nothing, and nothing changes), labelled, and written through the write gate as the record's next version, still held: the owner's own words, recorded as user, or an agent's under delegated authority, recorded as model with a notice. Then release it. Pinned to reviewed_version when given (engram/approval/stale).",
+    request: C.HeldEditRequest,
+    response: C.HoldActResponse,
+    errors: [400, 503],
+    handler: async ({ workspace, body, now, delegated, inProcess, viaKey }) => ({
+      ...(await editHeldAnswer(
+        workspace.deps,
+        body.actor,
+        body.item_id,
+        { reply: body.reply, ...(body.model === undefined ? {} : { model: body.model }) },
+        now(),
+        renderTwinAnswer,
+        {
+          ...(body.reviewed_version === undefined
+            ? {}
+            : { reviewedVersion: body.reviewed_version }),
+          ...delegationOf({ delegated, inProcess, viaKey }, body),
+        },
+      )),
+      policy: policyLabel(workspace),
+    }),
+  }),
+  route<z.infer<typeof C.TwinDeliveriesRequest>>({
+    id: "twinDelivered",
+    acts: "content",
+    method: "post",
+    path: "/twin/delivered",
+    summary:
+      "The answers held for review that the actor asked for (card TW18), oldest first: a copy of each released answer's text, labelled as reviewed by the person, or as released by the person's agent under delegated authority and not reviewed, and the one refusal for each declined or expired, alike, timed at the hold and naming no event; never the item, its id, the person's reason or marks. A pending one is not listed. Refused with 403 unverified_actor under --insecure-loopback, where the asker is self-asserted. Appends no event.",
+    request: C.TwinDeliveriesRequest,
+    response: C.TwinDeliveriesResponse,
+    errors: [400, 403],
+    unverified: "delivered",
+    handler: async ({ workspace, body, now, selfAsserted }) => {
+      if (selfAsserted === true)
+        throw new UnverifiedActorError("POST /twin/delivered", "delivered");
+      return {
+        deliveries: twinDeliveries(workspace.deps, body.actor, now()),
+        policy: policyLabel(workspace),
+      };
     },
   }),
   route<z.infer<typeof C.TwinDisclosuresRequest>>({
@@ -1870,8 +2052,15 @@ export const ROUTES: readonly Route[] = [
     request: C.ActPlanRequest,
     response: C.ActPlanResponse,
     errors: [400],
-    handler: ({ workspace, body, now }) => {
+    handler: async ({ workspace, body, now, delegated }) => {
       const { actor, ...request } = body;
+      // Card TW18's fold review: the content actor (a model key, or in process a
+      // model-sourced actor) is refused every person act, so it is given no plan.
+      if (actor.source === "model" && delegated !== true)
+        return {
+          plan: null,
+          reason: `${actor.id} acts as the model here, whose person acts are refused, so there is no plan to confirm`,
+        };
       return workspace.plane.planPersonAct(actor, request, now());
     },
   }),

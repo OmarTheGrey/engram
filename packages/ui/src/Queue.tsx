@@ -22,6 +22,12 @@
 // the viewer's own or a grant of an item they hold until a date, and
 // Decline, with a reply the asker is shown. Core shows a question to its
 // owner alone, so another member's queue never carries one.
+//
+// An answer of the viewer's twin held for the viewer's review (card TW18,
+// ADR 0053 as amended) is decided in its own section, Held answers
+// (HeldAnswers.tsx): released, edited or declined, never approved. Its
+// request still shows in the list below, marked held and pointing there,
+// with no Approve.
 
 import {
   BATCH_KINDS,
@@ -48,6 +54,7 @@ import {
   planBatchReview,
   refuseRequest,
 } from "./data.ts";
+import { HeldAnswers } from "./HeldAnswers.tsx";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -97,7 +104,7 @@ export function Queue({ client, viewer }: { client: EngramClient; viewer: Actor 
       })
       .catch((e) => setProblem(message(e)));
   const questions = requests?.filter((r) => r.ask !== undefined) ?? [];
-  const held = requests?.filter((r) => r.ask === undefined) ?? null;
+  const writes = requests?.filter((r) => r.ask === undefined) ?? null;
 
   return (
     <main className="queue" data-testid="queue">
@@ -155,9 +162,16 @@ export function Queue({ client, viewer }: { client: EngramClient; viewer: Actor 
             </table>
           </section>
         )}
-        {held === null ? (
+        <HeldAnswers
+          client={client}
+          viewer={viewer}
+          reload={reload}
+          onActed={() => setReload((n) => n + 1)}
+          onProblem={setProblem}
+        />
+        {writes === null ? (
           <p className="empty">Reading the queue.</p>
-        ) : held.length === 0 && questions.length > 0 ? null : held.length === 0 ? (
+        ) : writes.length === 0 && questions.length > 0 ? null : writes.length === 0 ? (
           <p className="empty" data-testid="queue-empty">
             No requests you may see. A request opens when a write is held for review or a promotion
             asks for one.
@@ -176,7 +190,7 @@ export function Queue({ client, viewer }: { client: EngramClient; viewer: Actor 
               </tr>
             </thead>
             <tbody>
-              {held.map((r) => (
+              {writes.map((r) => (
                 <Row
                   key={`${r.item_id} ${r.version} ${r.target}`}
                   request={r}
@@ -204,12 +218,13 @@ function Row({
   onReject: (reason: string) => void;
 }) {
   const [reason, setReason] = useState("");
-  const open = r.state === "pending" && !r.restore;
+  const open = r.state === "pending" && !r.restore && r.hold === undefined;
   return (
     <tr
       data-testid="queue-request"
       data-item={r.item_id}
       data-state={r.state}
+      data-hold={String(r.hold !== undefined)}
       data-due={String(r.due)}
       data-may-decide={String(r.may_decide)}
     >
@@ -233,7 +248,12 @@ function Row({
       </td>
       <td data-testid="queue-expires">{r.expires_at ?? "no expiry"}</td>
       <td>
-        {!open ? (
+        {r.hold !== undefined && r.state === "pending" ? (
+          <span className="muted" data-testid="queue-held-answer">
+            your twin's answer to {r.hold.asker}, held for your review: release, edit or decline it
+            under Held answers
+          </span>
+        ) : !open ? (
           r.closed_at !== null && (
             <span className="muted" data-testid="queue-closed">
               {r.closer} at {r.closed_at} <code>{r.closed_under}</code>

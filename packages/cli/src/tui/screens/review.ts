@@ -14,9 +14,16 @@
 // --note <text>` with the field's text, and Reject declines it, the same text
 // the reply its asker is shown. Approve is no way to answer one: the plane
 // refuses to promote a question.
+//
+// Card TW18: a twin's answer held for the actor's review shows as one, to its
+// asker, with its text's first line; Release runs `engram twin held release
+// <id> --reviewed-version <version>`, Edit runs `engram twin held edit <id>
+// --answer <text>` with the field's text, and Reject declines it (`engram
+// twin held decline <id> --note <text>`). Approve is no way to release one:
+// the plane refuses to promote a held answer.
 import type { QueuedRequest } from "@engram/sdk";
 import { parse } from "../../commands.ts";
-import { plural } from "../../format.ts";
+import { heldFirstLine, plural } from "../../format.ts";
 import { type CommandSpec, command, parseOptions, type Values } from "../../registry.ts";
 import { TextField } from "../fields.ts";
 import { Form } from "../forms.ts";
@@ -46,7 +53,13 @@ const STATE_KIND: Readonly<Record<QueuedRequest["state"], StatusKind>> = {
   expired: "warn",
   // Card TW16: a question its owner answered.
   answered: "allow",
+  // Card TW18: a held answer released to its asker, or edited and waiting again.
+  released: "allow",
+  edited: "warn",
 };
+
+/** The acts on the selected request: the queue's own, and card TW18's on a held answer. */
+type Which = "approve" | "reject" | "answer" | "release" | "edit";
 
 export class ReviewScreen extends RichScreen {
   readonly kind = "review" as const;
@@ -78,6 +91,9 @@ export class ReviewScreen extends RichScreen {
       { kind: "button", id: "reject", label: "Reject" },
       // Card TW16: answer a question asked of you with the field's text.
       { kind: "button", id: "answer", label: "Answer" },
+      // Card TW18: release a held answer, or put the field's text in its place.
+      { kind: "button", id: "release", label: "Release" },
+      { kind: "button", id: "edit", label: "Edit" },
       ...this.advancedStops(),
     ];
   }
@@ -107,7 +123,7 @@ export class ReviewScreen extends RichScreen {
    * target and version from the request, through the router's confirmation;
    * then the list again.
    */
-  private async decide(ctx: Ctx, which: "approve" | "reject" | "answer"): Promise<void> {
+  private async decide(ctx: Ctx, which: Which): Promise<void> {
     const r = this.chosen();
     if (r === undefined) {
       this.problem = "no request is selected: the queue you may see is empty";
@@ -120,6 +136,19 @@ export class ReviewScreen extends RichScreen {
       return;
     }
     const refusal = (this.extras.get("refusal")?.value ?? "").trim();
+    // Card TW18: Release and Edit decide a held answer; Reject declines one.
+    const held = r.hold !== undefined;
+    if ((which === "release" || which === "edit") && !held) {
+      this.problem =
+        "the selected request is no held answer: Release and Edit decide a twin's answer held for you";
+      return;
+    }
+    if (which === "edit" && refusal === "") {
+      this.problem =
+        "type your answer in the field first, each claim citing its item id as [<item_id>]";
+      this.focusOn("refusal");
+      return;
+    }
     if (which === "answer" && refusal === "") {
       this.problem =
         "type your answer in the field first: it is written as yours and granted to the asker";
@@ -131,15 +160,28 @@ export class ReviewScreen extends RichScreen {
       this.focusOn("refusal");
       return;
     }
-    const spec = command(`review ${which}`) as CommandSpec;
+    const version = ["--reviewed-version", String(r.version)];
+    const spec = command(
+      which === "release" || which === "edit"
+        ? `twin held ${which}`
+        : which === "reject" && held
+          ? "twin held decline"
+          : `review ${which}`,
+    ) as CommandSpec;
     // The command line a person would type, parsed as its handler parses it.
     const typed = parse(
       which === "answer"
         ? [r.item_id, "--note", refusal]
-        : [
-            ...[r.item_id, "--to", r.target, "--reviewed-version", String(r.version)],
-            ...(which === "reject" ? ["--note", refusal] : []),
-          ],
+        : which === "release"
+          ? [r.item_id, ...version]
+          : which === "edit"
+            ? [r.item_id, "--answer", refusal, ...version]
+            : which === "reject" && held
+              ? [r.item_id, "--note", refusal, ...version]
+              : [
+                  ...[r.item_id, "--to", r.target, ...version],
+                  ...(which === "reject" ? ["--note", refusal] : []),
+                ],
       parseOptions(spec),
       spec.allowPositionals,
     );
@@ -154,7 +196,7 @@ export class ReviewScreen extends RichScreen {
     const result = await ctx.act(spec, form.argv(ctx.ws), form.flagValues());
     if (result === undefined) return;
     this.decided = { spec, result };
-    if (which !== "approve") this.extras.get("refusal")?.set("");
+    if (which !== "approve" && which !== "release") this.extras.get("refusal")?.set("");
     await this.load(ctx, this.rerunLine(ctx));
   }
 
@@ -192,7 +234,13 @@ export class ReviewScreen extends RichScreen {
           this.advancedOpen = !this.advancedOpen;
           return true;
         }
-        if (stop?.id === "approve" || stop?.id === "reject" || stop?.id === "answer") {
+        if (
+          stop?.id === "approve" ||
+          stop?.id === "reject" ||
+          stop?.id === "answer" ||
+          stop?.id === "release" ||
+          stop?.id === "edit"
+        ) {
           await this.decide(ctx, stop.id);
           return true;
         }
@@ -210,8 +258,14 @@ export class ReviewScreen extends RichScreen {
   private row(ctx: Ctx, r: QueuedRequest, mark: boolean, width: number): string {
     const t = ctx.theme;
     const state = `${t.symbol(STATE_KIND[r.state])} ${fit(r.state, 9)}`;
-    // Card TW16: a question names its asker where a held write names its target.
-    const into = r.ask === undefined ? r.target : `? ${r.ask.asker}`;
+    // Card TW16: a question names its asker where a held write names its target;
+    // card TW18: a held answer names the asker it is held from.
+    const into =
+      r.ask !== undefined
+        ? `? ${r.ask.asker}`
+        : r.hold !== undefined
+          ? `! ${r.hold.asker}`
+          : r.target;
     const head = ` ${mark ? ">" : " "} ${state}${fit(r.item_id, 37)} v${fit(String(r.version), 3)}${fit(into, 16)}`;
     if (width < 120) return cut(head, width);
     const route = r.route === null ? "any reviewer" : r.approvers.join(", ");
@@ -246,9 +300,51 @@ export class ReviewScreen extends RichScreen {
     return out;
   }
 
+  /** A held answer's details (card TW18): to whom, its text's first line as data, and what you may do. */
+  private holdDetail(r: QueuedRequest, hold: NonNullable<QueuedRequest["hold"]>, width: number) {
+    const marks = hold.held_by ?? [];
+    const by =
+      marks.length === 0
+        ? "held for review by the write gate"
+        : `held by your mark${marks.length === 1 ? "" : "s"} on ${marks
+            .map((m) =>
+              m.target === "facet"
+                ? `facet ${m.facet}`
+                : m.target === "asker"
+                  ? m.asker
+                  : "every answer",
+            )
+            .join(", ")}`;
+    const out = [
+      cut(` held answer ${r.item_id} v${r.version} to ${hold.asker} at ${r.opened_at}`, width),
+      cut(
+        `   ${hold.text === null ? "(its text was erased)" : JSON.stringify(heldFirstLine(hold.text))}`,
+        width,
+      ),
+      cut(
+        `   ${by}; cites ${hold.cited_item_ids.length}; ${r.expires_at === null ? "no expiry" : `expires ${r.expires_at}`}`,
+        width,
+      ),
+    ];
+    if (r.state !== "pending")
+      out.push(cut(`   ${r.state} at ${r.closed_at ?? ""} by ${r.closer ?? ""}`, width));
+    else if (r.due) out.push(cut("   past its expiry: the next sweep records it expired", width));
+    else
+      out.push(
+        cut(
+          r.may_decide
+            ? "   Release lets it leave; type your words and Edit, or a reason and Reject to decline it"
+            : "   you may not decide it now",
+          width,
+        ),
+      );
+    return out;
+  }
+
   /** The selected request's details, each value as core gave it. */
   private detail(r: QueuedRequest, width: number): string[] {
     if (r.ask !== undefined) return this.askDetail(r, r.ask, width);
+    if (r.hold !== undefined) return this.holdDetail(r, r.hold, width);
     const route =
       r.route === null
         ? "no route: any reviewer ADR 0026 admits"
@@ -318,7 +414,7 @@ export class ReviewScreen extends RichScreen {
       );
       const chosen = this.chosen();
       const onList = this.current()?.id === "requests";
-      const tail = 11 + (this.decided === undefined ? 0 : 4);
+      const tail = 12 + (this.decided === undefined ? 0 : 4);
       const room = Math.max(1, Math.min(all.length, height - out.length - tail));
       this.start = windowOf(this.selected, all.length, room, this.start);
       all.slice(this.start, this.start + room).forEach((q, i) => {
@@ -332,7 +428,11 @@ export class ReviewScreen extends RichScreen {
       "",
       this.extraRow(ctx, "refusal", "Reason", width, "why you refuse; the event records it"),
       cut(
-        `   ${this.button(ctx, "approve", "Approve")}   ${this.button(ctx, "reject", "Reject")}   ${this.button(ctx, "answer", "Answer")}   a and x act on the selected request; Answer a question with the reason's text`,
+        `   ${this.button(ctx, "approve", "Approve")}   ${this.button(ctx, "reject", "Reject")}   ${this.button(ctx, "answer", "Answer")}   ${this.button(ctx, "release", "Release")}   ${this.button(ctx, "edit", "Edit")}   a and x act on the selected request`,
+        width,
+      ),
+      cut(
+        "   Answer a question, or Edit a held answer, with the reason's text; Release lets a held answer leave",
         width,
       ),
       ...this.advancedLines(ctx, width),

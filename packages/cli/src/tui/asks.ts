@@ -93,6 +93,12 @@ const ACTION_WORD: Readonly<Record<string, string>> = {
   // Card TW11.
   "withhold set": "Withhold",
   "withhold release": "Release",
+  // Card TW18.
+  "twin hold mark": "Mark",
+  "twin hold unmark": "Clear",
+  "twin held release": "Release",
+  "twin held edit": "Edit",
+  "twin held decline": "Decline",
   pause: "Pause",
   resume: "Resume",
   // Card TW62.
@@ -385,6 +391,28 @@ function ownConfirmation(
         ...base,
         lines: [
           `This refuses the request for item ${item} at ${version} into ${into}, with your reason: a held candidate is retired, a widening denied. It runs as ${actor}; the plane decides; a refusal cannot be undone.`,
+          ...(typeof flags.note === "string"
+            ? [`The reason the event records: "${flags.note}".`]
+            : []),
+        ],
+      };
+    }
+    // Card TW18: a held answer leaves, or is declined; neither is undone.
+    case "twin held release": {
+      const item = positionalsOf(spec, argv)[0] ?? "the held answer";
+      return {
+        ...base,
+        lines: [
+          `This releases held answer ${item} as ${actor}: its prose is checked again against the evidence as it stands, labelled as reviewed and recorded retired, and its asker is given a copy of the text, never the item. The plane decides; a release cannot be undone.`,
+        ],
+      };
+    }
+    case "twin held decline": {
+      const item = positionalsOf(spec, argv)[0] ?? "the held answer";
+      return {
+        ...base,
+        lines: [
+          `This declines held answer ${item} as ${actor}: it is retired, and its asker is given the one refusal, never your reason. The plane decides; a decline cannot be undone.`,
           ...(typeof flags.note === "string"
             ? [`The reason the event records: "${flags.note}".`]
             : []),

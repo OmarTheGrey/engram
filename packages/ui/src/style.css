@@ -761,6 +761,20 @@ nav {
   gap: 0.4rem;
   align-items: center;
 }
+/* Held answers (card TW18): the text as it waits, its lines kept, and its citations. */
+.held-text {
+  white-space: pre-wrap;
+  margin: 0 0 0.35rem;
+  padding-left: 0.6rem;
+  border-left: 3px solid var(--line);
+}
+.held-citations {
+  margin: 0.25rem 0;
+  padding-left: 1.2rem;
+}
+.held-marks {
+  margin-top: 0.75rem;
+}
 .key {
   border: 1px solid var(--line);
   background: var(--panel);

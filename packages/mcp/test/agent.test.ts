@@ -66,6 +66,10 @@ const AGENT = [
   // Card TW17, in the twin toolset: the responder for the client's own model.
   "twin_answer_evidence",
   "twin_answer",
+  // Card TW18, in the twin toolset: the hold for the owner before an answer leaves.
+  "twin_hold",
+  "twin_held",
+  "twin_delivered",
   // Card TW16, in the twin toolset.
   "twin_ask_person",
   "twin_interview",
@@ -118,9 +122,12 @@ const DESCRIPTION_BUDGET = 6_800;
  * eight voice tools (read, learn, lock, seen, confirm, draft, label, hide: every
  * act reachable over MCP, the same word) did not fit beside them (ADR 0060's
  * amendment of 2026-12-09, card TW19).
- * Card TW62 added `twin_notices` and cut the person acts' descriptions to fit.
+ * Card TW62 added `twin_notices` and cut the person acts' descriptions to fit,
+ * leaving 3,857. Raised to 4,300 by card TW18, whose three hold tools take
+ * 421 (4,278 in all; the lead's rule of 2026-12-09: every act of the person's
+ * doable over MCP; ADR 0060's amendment of card TW18).
  */
-const TWIN_DESCRIPTION_BUDGET = 3_900;
+const TWIN_DESCRIPTION_BUDGET = 4_300;
 
 const nextOf = (text: string) => text.split("\n").filter((l) => l.startsWith("next: "));
 
@@ -171,6 +178,8 @@ describe("the agent profile's listing", () => {
       "memory_resolve_finding",
       "memory_resolve_conflict",
       "memory_procedure_admit",
+      // Card TW18: a release, an edit or a decline of a held answer.
+      "twin_held",
       // Card TW12: a facet grant is many grant changes.
       "twin_grant_facet",
     ]);

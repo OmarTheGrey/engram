@@ -144,6 +144,71 @@ async function queued(): Promise<Harness> {
 }
 
 /**
+ * Card TW18: the approval queue with one answer of dana's twin held for her
+ * review: a policy whose approval block routes person scopes to their owner,
+ * a note granted to sam, sam's asks marked review-first, sam's ask, and her
+ * twin's answer to it, held.
+ */
+async function heldQueue(): Promise<Harness> {
+  const dir = await tempDir();
+  const medium = loadPreset("medium");
+  writeFileSync(
+    join(dir, "routed.json"),
+    JSON.stringify({
+      ...medium,
+      id: "fixture.holds",
+      approval: { routes: [{ scope: "person", approvers: ["owner"], expires_after: 604800 }] },
+    }),
+  );
+  writeFileSync(
+    join(dir, "grant.json"),
+    JSON.stringify({
+      grants: [
+        { to: "person:sam", class: "semantic", mode: "read", expires: "2027-12-31T00:00:00Z" },
+      ],
+    }),
+  );
+  mkdirSync(join(dir, "mem"), { recursive: true });
+  const db = ["--db", join(dir, "engram.db"), "--policy", join(dir, "routed.json")];
+  const dana = [...db, "--root", join(dir, "mem"), "--owner", "dana"];
+  const as = (who: string) => ["--as", who, "--member", who];
+  const w = await cli([
+    ...["write", "--id", testId(9101), "--content", "The runbook is in the wiki."],
+    ...[...dana, "--file", join(dir, "grant.json")],
+  ]);
+  expect(w.code, w.err).toBe(0);
+  const mark = await cli([
+    ...["twin", "hold", "mark", "--asker", "person:sam"],
+    ...[...dana, ...as("person:dana")],
+  ]);
+  expect(mark.code, mark.err).toBe(0);
+  const ask = await cli([
+    ...["twin", "ask", "dana", "Where", "is", "the", "runbook?"],
+    ...[...db, ...as("person:sam"), "--json"],
+  ]);
+  expect(ask.code, ask.err).toBe(0);
+  const readId = JSON.parse(ask.out).evidence.read_id as string;
+  await cli([
+    ...["twin", "answer", readId, "--reply", `The wiki [${testId(9101)}].`, "--model", "m/x"],
+    ...dana,
+    ...as("person:dana"),
+  ]);
+  return usable({
+    cwd: dir,
+    given: {
+      owner: "dana",
+      db: "engram.db",
+      root: "mem",
+      policy: "routed.json",
+      member: ["person:dana"],
+    },
+  });
+}
+
+/** The commands reached from the queue with a held answer in it (card TW18). */
+const ON_HELD_QUEUE = new Set(["twin held release", "twin held edit", "twin held decline"]);
+
+/**
  * How each command Home leaves out is reached from a screen: the screen it
  * starts on and the keys or buttons that reach it. `check` says the command
  * was reached (opened as a screen, or run through the router's confirmation).
@@ -488,6 +553,57 @@ const PATHS: Readonly<
       await pressOn(h, "answer");
     },
   },
+  // Card TW18: the profile screen's row of buttons, each opening its command's form.
+  ...Object.fromEntries(
+    (
+      [
+        ["twin held list", "button:held", "Held answers"],
+        ["twin delivered", "button:delivered", "Released to you"],
+        ["twin hold list", "button:hold", "Review-first"],
+        ["twin hold mark", "button:hold-mark", "Mark"],
+        ["twin hold unmark", "button:hold-unmark", "Clear a mark"],
+      ] as const
+    ).map(([name, button, label]) => [
+      name,
+      {
+        from: `the profile screen's ${label} button (reached by T on the read screen)`,
+        drive: async (h: Harness) => {
+          await h.press("r", SAVE);
+          if (h.overlay() === "confirm") await h.press("y");
+          await h.text();
+          await h.press("T");
+          await pressOn(h, button);
+        },
+      },
+    ]),
+  ),
+  // Card TW18: the approval queue with a held answer: Release, Edit with the words typed,
+  // and Reject, which declines a held answer.
+  "twin held release": {
+    from: "the approval queue on a held answer, Release",
+    drive: async (h) => {
+      await h.press("Q");
+      await pressOn(h, "release");
+    },
+  },
+  "twin held edit": {
+    from: "the approval queue on a held answer, Edit with the words typed",
+    drive: async (h) => {
+      await h.press("Q");
+      await h.focusField("refusal");
+      await h.type("In my words: the wiki.");
+      await pressOn(h, "edit");
+    },
+  },
+  "twin held decline": {
+    from: "the approval queue on a held answer, Reject with the reason typed",
+    drive: async (h) => {
+      await h.press("Q");
+      await h.focusField("refusal");
+      await h.type("not for sam yet");
+      await pressOn(h, "reject");
+    },
+  },
   "log checkpoint": {
     from: "the log verify screen, Checkpoint the log",
     drive: async (h) => {
@@ -627,7 +743,11 @@ describe("card TUI-W: every command is reachable without typing its name", () =>
     it.skipIf(PENDING.has(name) && command(name) === undefined)(
       `reaches ${name} from ${path.from}`,
       async () => {
-        const h = name.startsWith("review ") ? await queued() : await usable();
+        const h = name.startsWith("review ")
+          ? await queued()
+          : ON_HELD_QUEUE.has(name)
+            ? await heldQueue()
+            : await usable();
         const seen = watch(h, name);
         await path.drive(h, seen);
         expect(reached(h, seen, name), JSON.stringify({ seen, top: topSpec(h) })).toBe(true);

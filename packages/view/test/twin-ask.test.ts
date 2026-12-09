@@ -302,6 +302,18 @@ describe("a twin's answer laid out for the colleague who asked", () => {
     expect(twinAnswerOf(response(e, { answer: carried }), TW15).label).toBe("carried");
   });
 
+  it("card TW18's fix pass: an agent's release reads as released by the agent, never as the person's review", () => {
+    const e = evidence("person:dana", [item(1)]);
+    const answer = twinEvidenceAnswer(e as never);
+    const released = {
+      ...answer,
+      stamp: { ...answer.stamp, owner_reviewed: false, review_ref: READ, review_by: "agent" },
+    };
+    expect(twinAskView(response(e, { answer: released }), TW15, "q").stamp).toContain(
+      "released by person:dana's agent under delegated authority, not reviewed by person:dana",
+    );
+  });
+
   it("shows no prose bound to another person, asker, path or evidence", () => {
     const e = evidence("person:dana", [item(1)]);
     const stamp = {

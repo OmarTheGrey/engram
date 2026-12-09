@@ -50,6 +50,12 @@ import type {
   GateResponse,
   Grant,
   GrantResponse,
+  HeldAnswerShape,
+  HeldAnswersResponse,
+  HoldActResponse,
+  HoldMarkRequest,
+  HoldMarkResponse,
+  HoldMarksResponse,
   MemoryEvent,
   MemoryItem,
   ProcedureCheck,
@@ -828,6 +834,144 @@ export async function labelVoiceDraft(
 ): Promise<TwinVoiceLabelResponse> {
   const { data, error, response } = await client.POST("/api/v1/twin/voice/label", {
     body: { actor: viewer, draft, audience, model },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+// Held answers (card TW18, ADR 0053 as amended): the viewer's twin's answers
+// held for the viewer's review (POST /twin/held), each released (POST
+// /twin/held/release), edited (POST /twin/held/edit) or declined (POST
+// /approvals/refuse, Plane.refuse), every act pinned to the version shown;
+// and the viewer's review-first marks (POST /twin/hold/marks), set (POST
+// /twin/hold/mark) and cleared (POST /twin/hold/unmark). The inspector is a
+// person at a screen, so the viewer acts with source `user`; the plane
+// decides each act, and a refusal is a response, not an error.
+
+/** The viewer's twin's held answers, shown to the viewer alone (none outside their own person context). */
+export async function fetchHeldAnswers(
+  client: EngramClient,
+  viewer: Actor,
+): Promise<HeldAnswersResponse> {
+  const { data, error, response } = await client.POST("/api/v1/twin/held", {
+    body: { actor: { ...viewer, source: "user" } },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+/** Releases one held answer to its asker, of the version shown. */
+export async function releaseHeld(
+  client: EngramClient,
+  viewer: Actor,
+  held: Pick<HeldAnswerShape, "item_id" | "version">,
+): Promise<HoldActResponse> {
+  const { data, error, response } = await client.POST("/api/v1/twin/held/release", {
+    body: {
+      actor: { ...viewer, source: "user" },
+      item_id: held.item_id,
+      reviewed_version: held.version,
+    },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+/** Replaces a held answer's prose with the viewer's own words, of the version shown; it stays held. */
+export async function editHeld(
+  client: EngramClient,
+  viewer: Actor,
+  held: Pick<HeldAnswerShape, "item_id" | "version">,
+  answer: string,
+): Promise<HoldActResponse> {
+  const { data, error, response } = await client.POST("/api/v1/twin/held/edit", {
+    body: {
+      actor: { ...viewer, source: "user" },
+      item_id: held.item_id,
+      reply: { answer },
+      reviewed_version: held.version,
+    },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+/**
+ * Declines a held answer with the viewer's reason, of the version shown: the
+ * request into the person's own scope refused (Plane.refuse). Its asker is
+ * given the one refusal, never the reason.
+ */
+export async function declineHeld(
+  client: EngramClient,
+  viewer: Actor,
+  person: string,
+  held: Pick<HeldAnswerShape, "item_id" | "version">,
+  reason: string,
+): Promise<GateResponse> {
+  return refuseRequest(
+    client,
+    viewer,
+    { item_id: held.item_id, target: person, version: held.version },
+    reason,
+  );
+}
+
+/**
+ * A held answer's prose without its label: the label is one line above a
+ * blank line, ending in whether the person reviewed it (packages/tag's
+ * twinLabel), and an edit is the prose alone, which the plane labels again.
+ */
+export function heldBody(text: string | null): string {
+  if (text === null) return "";
+  const gap = text.indexOf("\n\n");
+  if (gap === -1) return text;
+  const first = text.slice(0, gap);
+  const label =
+    first.startsWith("An AI ") &&
+    !first.includes("\n") &&
+    (first.endsWith(" has not reviewed it.") || first.endsWith(" reviewed it before it was sent."));
+  return label ? text.slice(gap + 2) : text;
+}
+
+/** The viewer's own review-first marks. */
+export async function fetchHoldMarks(
+  client: EngramClient,
+  viewer: Actor,
+): Promise<HoldMarksResponse> {
+  const { data, error, response } = await client.POST("/api/v1/twin/hold/marks", {
+    body: { actor: { ...viewer, source: "user" } },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+/** What a review-first mark covers: one facet, one asker, or every answer. */
+export type HoldTarget =
+  | { facet: NonNullable<HoldMarkRequest["facet"]> }
+  | { asker: string }
+  | { all: true };
+
+/** Marks a facet, an asker or every answer of the viewer's twin review-first. */
+export async function markHold(
+  client: EngramClient,
+  viewer: Actor,
+  target: HoldTarget,
+): Promise<HoldMarkResponse> {
+  const { data, error, response } = await client.POST("/api/v1/twin/hold/mark", {
+    body: { actor: { ...viewer, source: "user" }, ...target },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+/** Clears one of the viewer's review-first marks; answers it already held stay held. */
+export async function unmarkHold(
+  client: EngramClient,
+  viewer: Actor,
+  markId: string,
+): Promise<HoldMarkResponse> {
+  const { data, error, response } = await client.POST("/api/v1/twin/hold/unmark", {
+    body: { actor: { ...viewer, source: "user" }, mark_id: markId },
   });
   if (data === undefined) fail(response, error);
   return data;

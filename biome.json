@@ -18,6 +18,7 @@
       "!packages/core/test/unit/plane/withhold.golden.json",
       "!packages/core/test/unit/plane/ask-owner.golden.json",
       "!packages/core/test/unit/plane/approvals-batch.golden.json",
+      "!packages/core/test/unit/plane/answer-hold.golden.json",
       "!packages/pi-extension/test/__snapshots__/twin-answer-off.tools.json"
     ]
   },

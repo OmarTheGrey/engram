@@ -242,6 +242,15 @@ describe("the frame's keys", () => {
         // The acts of your agent, on the profile screen's Notices buttons (card TW62).
         "notices list",
         "notices seen",
+        // The hold for the owner (card TW18): the profile screen's buttons, and the queue's acts.
+        "twin hold list",
+        "twin hold mark",
+        "twin hold unmark",
+        "twin held list",
+        "twin held release",
+        "twin held edit",
+        "twin held decline",
+        "twin delivered",
       ]).toContain(s.name);
     await wide.quit();
   });

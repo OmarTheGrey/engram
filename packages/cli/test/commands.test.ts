@@ -46,6 +46,9 @@ commands:
   twin ask-person <person> <question>  when a twin refused: send the question to the person, who answers, grants or declines
   twin asks         the questions you asked people directly: each one's state, and its answer or reply
   twin interview    the work interview: your typed answers become your twin's profile
+  twin hold         your review-first marks: hold your twin's answers for you before they leave
+  twin held         your twin's answers held for you: release, edit or decline each
+  twin delivered    the answers a person released to you after their review, or the one refusal
   serve             serve the HTTP API to authenticated callers, or on loopback with --insecure-loopback
   mcp               the MCP server for any agent harness, as one fixed principal
   mcp install <harness>  put Engram into an agent harness: the MCP entry, the skill, the rules, idempotently
@@ -185,6 +188,9 @@ review options (card E8.8; the approval queue of ADR 0053):
                               the version the plan showed, sent in parts of at most 500; a
                               request closed since the plan is refused (engram/approval/closed);
                               refused whole when the code moved
+  a twin's answer held for your review (card TW18) is listed as a held answer, with its
+  asker and its text's first line: engram twin held release, edit or decline decides it,
+  and reject declines it too
   with the store and actor options above, as a user-sourced actor; --reviewed-version
   pins the version you reviewed. exit 1 on deny, or a refusal not recorded. engram mcp
   --review lists memory_approvals, memory_approve and memory_reject, made as source model;
@@ -383,8 +389,56 @@ twin interview options (card TW9):
                               it replaces (exit 1 and nothing written otherwise)
   --dry-run                   show the questions only: no log opened, nothing written
 
+twin hold options (card TW18; ADR 0053 as amended):
+  list                        your review-first marks: each facet, asker or every-answer mark
+                              under which an answer of your twin waits for you before it
+                              leaves, who set it and when; nothing is appended
+  mark (--facet <facet> | --asker <id> | --all)
+                              from now hold every answer whose ask's evidence holds a fact of
+                              the facet, every answer to the asker, or every answer: each waits
+                              in your approval queue until you release, edit or decline it
+                              (engram twin held); needs a policy whose approval block routes
+                              person scopes to their owner; one gate event
+  unmark <markId>             clear a mark: an answer it covered is given as before, and one
+                              it held stays held; one gate event
+  engram twin hold --facet <facet> is mark; only you, from your own person context and as
+  user, or an agent under your delegated authority (leaving you a notice), mark or clear;
+  with the store and actor options above; exit 1 on deny
+
+twin held options (card TW18; ADR 0053 as amended):
+  list                        your twin's answers held for your review: each with its asker,
+                              its text as it waits (or as it was delivered), the items it
+                              cites as they stand, the marks that held it and its state;
+                              nothing is appended
+  release <itemId> [--reviewed-version <n>]
+                              let it leave: its prose checked again against the ask's
+                              evidence as it stands, labelled as reviewed (by an agent under
+                              your delegated authority: as its release, not reviewed) and
+                              recorded retired; its asker is given a copy of the text
+                              (engram twin delivered), never the item
+  edit <itemId> --answer <text> [--model <id>] [--reviewed-version <n>]
+                              your prose in its place, each claim citing its item id as
+                              [<item_id>]: checked by the citation check and still held;
+                              then release it
+  decline <itemId> --note <text> [--reviewed-version <n>]
+                              decline it, as engram review reject does: the event records
+                              your note; its asker is given the one refusal, never the note
+  only you decide, as user, or an agent under your delegated authority (leaving you a
+  notice); engram review list shows each held answer too; --reviewed-version pins the
+  version you reviewed; with the store and actor options above; exit 1 on deny
+
+twin delivered options (card TW18):
+  with the actor options above: the answers you asked a person's twin for that were held
+  for the person's review, oldest first: a copy of each released answer's text, labelled
+  as reviewed (or as released by their agent, not reviewed), and the one refusal for each
+  the person declined or let expire, the two alike, timed when it was held and naming no
+  event; never the item, its id, the person's reason or marks; a pending one is not
+  listed; nothing is appended; refused (403) by a server under --insecure-loopback
+
 twin answer options (card TW17, ADR 0063 decision 7):
-  <read-id>                   a colleague's ask of your twin; none lists the asks waiting
+  <read-id>                   a colleague's ask of your twin; none lists the asks waiting,
+                              and apart those whose answer awaits your review (engram twin
+                              held decides them)
   <question>                  the colleague's question as they sent it; never recorded
   --reply <prose>             the answer composed from the evidence, each claim citing its
                               item id as [<item_id>]; a loose citation (another case, a

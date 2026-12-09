@@ -12,14 +12,14 @@
    expired at 2026-10-25T13:05:00.000Z by person:lee, fixture/approval/expired
 
    Reason         [                                          ]  why you refuse; the event records it
-   [ Approve ]   [ Reject ]   [ Answer ]   a and x act on the selected request; Answer a question with the reason's text
+   [ Approve ]   [ Reject ]   [ Answer ]   [ Release ]   [ Edit ]   a and x act on the selected request
+   Answer a question, or Edit a held answer, with the reason's text; Release lets a held answer leave
    ▸ Advanced: id, the test clock and this command's workspace flags
 
  ✓ allow   exit 0  the refusal is recorded
  retire 01940000-0000-7000-8000-000000000509 at 2026-10-25T12:00:00.000Z by person:dana
  allow: refused by person:dana: not ours
  policy fixture/approval/refused
-
 
 
 
