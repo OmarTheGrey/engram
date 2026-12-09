@@ -26,11 +26,11 @@
 // granted (an `import` row), which must be zero.
 import {
   authorship,
-  dedupKey,
   type ImportSource,
   ingestKind,
   ingestRef,
   type OwnerIdentity,
+  parseIngestRef,
   screenStaged,
 } from "@engram/core";
 import {
@@ -41,7 +41,13 @@ import {
   type SourceMeta,
   type SourceName,
 } from "./reader.ts";
-import { newPseudonyms, redact, thirdPartyIdentifiers } from "./redact.ts";
+import {
+  newPseudonyms,
+  type Pseudonyms,
+  redact,
+  stagedKey,
+  thirdPartyIdentifiers,
+} from "./redact.ts";
 import type { Read, Refusal } from "./sources.ts";
 
 /** The shortest prompt staged by default, in characters: "yes" and "go on" say nothing to keep. */
@@ -177,9 +183,15 @@ export interface StageOptions {
    * `ingestKind`), named apart so a stage can count what it left out. The
    * person confirms they may (Engram cannot check another person's
    * consent), and the gate decides: every shipped policy refuses an
-   * `external` row in a person scope.
+   * `external` row in a person scope but medium-trust's.
    */
   includeReceived?: boolean;
+  /**
+   * The batch's pseudonym table (card TW22's review fix pass): the caller's,
+   * so a dry run can show the person what each pseudonym stands for; a new
+   * one when absent.
+   */
+  pseudonyms?: Pseudonyms;
 }
 
 export interface PlannedRecord {
@@ -231,7 +243,7 @@ export function stagePlan(read: Read, options: StageOptions): StagePlan {
     received: 0,
   };
   const thirdParty = { seen: 0, pseudonymised: 0, in_grantable: 0 };
-  const table = newPseudonyms();
+  const table = options.pseudonyms ?? newPseudonyms();
   const others = options.includeReceived === true ? ("external" as const) : options.others;
   const since = options.since === undefined ? undefined : Date.parse(options.since);
   if (since !== undefined && Number.isNaN(since))
@@ -244,7 +256,7 @@ export function stagePlan(read: Read, options: StageOptions): StagePlan {
       mtime: null,
       sha256: "",
     };
-    for (const raw of result.records) {
+    for (const raw of result.records.flatMap((r) => withAcceptance(r, options.identity))) {
       if (raw.text.trim() === "") continue;
       // Card TW22 folded into card TW23's rule: received words are core's
       // `external` kind, asked for by either option.
@@ -281,7 +293,9 @@ export function stagePlan(read: Read, options: StageOptions): StagePlan {
         skipped.outside++;
         continue;
       }
-      const key = dedupKey(record.text);
+      // Pseudonyms' numbers left out of the key (card TW22's review fix pass),
+      // so a paragraph a later batch numbers differently is not staged twice.
+      const key = stagedKey(record.text);
       // The cache holds only rows staged as the person's own, never another
       // party's words, so a received row is not checked against it: a second
       // stage with --include-received stages its external rows again.
@@ -316,11 +330,42 @@ export function stagePlan(read: Read, options: StageOptions): StagePlan {
       });
     }
   }
+  // A grantable row shows its words and its provenance reference, whose
+  // locator names its file and place (card TW22's review fix pass): both count.
   for (const r of rows)
     if (r.source.provenance.kind === "import")
-      thirdParty.in_grantable += thirdPartyIdentifiers(
-        r.source.content as string,
-        options.identity,
-      );
+      thirdParty.in_grantable +=
+        thirdPartyIdentifiers(r.source.content as string, options.identity) +
+        thirdPartyIdentifiers(
+          parseIngestRef(r.source.ref ?? "")?.locator ?? r.record.locator,
+          options.identity,
+        );
   return { rows, skipped, third_party: thirdParty };
+}
+
+/**
+ * A record, and (card TW22's review fix pass) when it is a calendar event
+ * another person organised that the person accepted (one of her ids among
+ * its `accepted_by`, by core's `authorship`), her acceptance as her own
+ * record beside it: the event's window and its count of attendees, and none
+ * of the organiser's words, which stay the organiser's. `accepted_by` is
+ * taken off both, so no attendee's address goes further.
+ */
+function withAcceptance(raw: IngestRecord, identity: OwnerIdentity): IngestRecord[] {
+  const { accepted_by, ...record } = raw;
+  if (accepted_by === undefined || record.kind !== "event" || record.ts === null) return [record];
+  if (authorship(record.author, identity) !== "other-person") return [record];
+  const hers = accepted_by.find(
+    (a) => authorship({ role: "person", id: a, typed: true }, identity) === "own",
+  );
+  if (hers === undefined) return [record];
+  const n = record.attendees ?? 0;
+  const acceptance: IngestRecord = {
+    ...record,
+    record_id: `${record.record_id}#accepted`,
+    author: { role: "person", id: hers, typed: true },
+    text: `Accepted a calendar event from ${record.ts} to ${record.valid_to ?? record.ts}, with ${n} ${n === 1 ? "attendee" : "attendees"}.`,
+    locator: `${record.locator}/accepted`,
+  };
+  return [acceptance, record];
 }

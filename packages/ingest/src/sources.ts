@@ -40,10 +40,12 @@ import {
 } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
+  MULTI_PARTY,
   type Reader,
   type ReaderName,
   type ReadResult,
   type SourceInput,
+  shortHash,
   UnknownFormatError,
 } from "./reader.ts";
 import { chatgptExport } from "./readers/chatgpt-export.ts";
@@ -52,8 +54,10 @@ import { claudeExport } from "./readers/claude-export.ts";
 import { codex } from "./readers/codex.ts";
 import { eml } from "./readers/eml.ts";
 import { ics } from "./readers/ics.ts";
+import { line } from "./readers/line.ts";
 import { mbox } from "./readers/mbox.ts";
 import { pi } from "./readers/pi.ts";
+import { signal } from "./readers/signal.ts";
 import { slack } from "./readers/slack.ts";
 import { telegram } from "./readers/telegram.ts";
 import { whatsapp } from "./readers/whatsapp.ts";
@@ -72,6 +76,8 @@ export const READERS: readonly Reader[] = [
   slack,
   telegram,
   whatsapp,
+  line,
+  signal,
 ];
 
 /** How deep a folder walk goes and how many entries it lists, per path named. */
@@ -94,6 +100,8 @@ const exportMember = (name: string) =>
   /(^|\/)\d{4}-\d{2}-\d{2}\.json$/.test(name) ||
   /(^|\/)(users|channels|groups|mpims|dms)\.json$/i.test(name) ||
   /(^|\/)result\.json$/i.test(name) ||
+  // Card TW22's review fix pass: a Signal export's frames.
+  /(^|\/)main\.jsonl$/i.test(name) ||
   /\.(mbox|eml|ics)$/i.test(name);
 
 /** The readers whose sources a harness keeps in folders of its own. */
@@ -195,9 +203,17 @@ function magic(file: string): Uint8Array {
   }
 }
 
-/** A record of a source as a stage keeps it: only a person's turn keeps its text; its locator names the file. */
+/**
+ * A record of a source as a stage keeps it: only a person's turn keeps its
+ * text; its locator names the file. A source that names more than one party
+ * (MULTI_PARTY) is named by its file name's short hash instead (card TW22's
+ * review fix pass), since its name may name a third party ("WhatsApp Chat
+ * with +20 100 999 8888.txt") and the locator is kept in a row's
+ * `provenance.ref`, which a grant would show.
+ */
 function kept(result: ReadResult, input: SourceInput): ReadResult & { path: string } {
-  const name = (input.path.split(/[\\/!]/).at(-1) ?? input.path).replace(/[\r\n]/g, "_");
+  const base = (input.path.split(/[\\/!]/).at(-1) ?? input.path).replace(/[\r\n]/g, "_");
+  const name = MULTI_PARTY.has(result.reader) ? shortHash(base) : base;
   return {
     ...result,
     path: input.path,

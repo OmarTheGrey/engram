@@ -11,7 +11,7 @@
 // tool run as a non-member of dana's scopes carries none of her canaries.
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { type Actor, allEvents, openSqlite } from "@engram/core";
 import {
   AGENT_TOOLS,
@@ -25,6 +25,7 @@ import { createEngramClient } from "@engram/sdk";
 import { attestations, listen, openWorkspace, ROUTE_ACTS, ROUTES } from "@engram/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { type AgentWorkspace, agentClient } from "../../mcp/test/agent-helpers.ts";
+import { at, classify, fill, skillLoops } from "../../mcp/test/skill-calls.ts";
 import { connect } from "../src/connect.ts";
 import { mcpExtraTools } from "../src/mcp-tools.ts";
 import type { Io } from "../src/run.ts";
@@ -307,6 +308,34 @@ describe("through the MCP client", () => {
     });
     expect(named.isError).toBe(true);
     expect(named.text).toMatch(/the ingest source cache/);
+  });
+
+  // Card TW22's review fix pass, the lead's MCP rule: the agent stages the
+  // person's mail through memory_ingest with `me`, her words as its own
+  // content (model), third parties made pseudonyms; with include_received it
+  // first gets a plan and a confirm token, and then the gate denies the
+  // external row as every shipped policy but medium-trust does.
+  it("memory_ingest stages the person's mail with me, and received words only after a confirm token, then denied", async () => {
+    const s = await served();
+    mkdirSync(join(s.project, "mail"));
+    for (const f of ["thread.mbox", "note.eml"])
+      cpSync(join(REPO, "fixtures/ingest/mail", f), join(s.project, "mail", f));
+    const mine = await s.call("memory_ingest", { paths: ["mail"], me: ["dana@example.org"] });
+    expect(mine.isError, mine.text).toBe(false);
+    expect(mine.text).toMatch(/3 staged as candidates by import:person:dana/);
+    expect((mine.structured.third_party as { in_grantable: number }).in_grantable).toBe(0);
+    const contents = JSON.stringify(mine.structured);
+    expect(contents).not.toContain("lee.park@example.com");
+    const args = { paths: ["mail"], me: ["dana@example.org"], include_received: true };
+    const plan = await s.call("memory_ingest", args);
+    expect(plan.structured.outcome).toBe("plan");
+    expect(String(plan.structured.plan)).toMatch(/their consent, which Engram cannot check/);
+    const done = await s.call("memory_ingest", { ...args, confirm: plan.structured.confirm });
+    expect(done.isError).toBe(true);
+    expect(done.structured.external_denied).toBe(1);
+    expect(done.text).toMatch(
+      /1 rows of others' words \(kind external\) denied by the gate: the policy preset\.medium admits no external row in a person scope/,
+    );
   });
 
   // The review fix pass of card TW23, finding 3: the tool takes a
@@ -739,4 +768,32 @@ describe("the leak probe", () => {
       "engram_verify_receipt",
     ]);
   });
+});
+
+// Card TW22's review fix pass: the skill's examples of the CLI's tools (a
+// loop marked `<!-- engram-call cli: [...] -->`) run here, on the CLI's
+// served MCP, with the named repository files copied into the project;
+// packages/mcp's skill-examples test runs every other loop.
+describe("the skill's examples of the CLI's tools", () => {
+  const loops = skillLoops().filter((l) => l.cli !== undefined);
+  it("has at least one", () => expect(loops.length).toBeGreaterThan(0));
+  for (const loop of loops)
+    it(`runs ${loop.file}, ${loop.name}`, async () => {
+      const s = await served();
+      for (const f of loop.cli ?? []) cpSync(join(REPO, f), join(s.project, basename(f)));
+      const saved: Record<string, unknown> = {};
+      for (const c of loop.calls) {
+        const args = JSON.parse(fill(c.args, saved)) as Record<string, unknown>;
+        const r = await s.call(c.tool, args);
+        const where = `${c.file}:${c.line} ${c.tool} ${JSON.stringify(args)}\n${r.text}`;
+        const readOnly =
+          CLI_TOOLS.find((t) => t.name === c.tool)?.annotations.readOnlyHint === true;
+        expect(classify(r, readOnly), where).toBe(c.expect);
+        for (const v of c.save) {
+          const value = at(r.structured, v.path);
+          expect(value, `${where}\nsave ${v.name}=${v.path}`).toBeDefined();
+          saved[v.name] = value;
+        }
+      }
+    });
 });

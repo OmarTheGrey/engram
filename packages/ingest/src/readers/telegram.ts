@@ -23,6 +23,7 @@ import {
   type SourceInput,
   SYSTEM,
   type SyncReader,
+  shortHash,
   UnknownFormatError,
 } from "../reader.ts";
 import { looksLikeJson, parseJson } from "./chatgpt-export.ts";
@@ -93,7 +94,9 @@ export const telegram: SyncReader = {
             ts: isoTime(Number(m.date_unixtime)),
             text: cleanText(text),
             sha256: input.sha256,
-            locator: `chat:${cid}/message:${mid}`,
+            // A chat's id may be a person's account id (card TW22's review
+            // fix pass): the reference carries its short hash.
+            locator: `chat:${shortHash(cid)}/message:${mid}`,
           });
         const text = textOf(m);
         if (m.type !== "message" || text === "") {

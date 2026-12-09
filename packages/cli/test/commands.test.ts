@@ -659,7 +659,7 @@ discover options (card E9.10; no plane call, no log opened):
   a harness read it; honours CODEX_HOME and autoMemoryDirectory in ~/.claude/settings.json
 
 ingest options (cards TW21 and TW22; Claude Code and Codex sessions, pi sessions, ChatGPT and Claude
-exports, mbox and EML mail, ICS calendars, Slack, Telegram and WhatsApp exports):
+exports, mbox and EML mail, ICS calendars, Slack, Telegram, WhatsApp, LINE and Signal exports):
   scan <path>...              count each source's records by kind and the person's own typed prompts;
                               no plane call, no log opened, nothing written
   stage <path>...             write the person's own typed prompts, and nothing else, as import
@@ -673,11 +673,17 @@ exports, mbox and EML mail, ICS calendars, Slack, Telegram and WhatsApp exports)
                               file and place; nothing staged
   --allow-outside             stage: also stage session files outside Claude Code's, Codex's and pi's
                               own folders (scan and stage flag them), after checking them
-  --me <id>                   an address, Slack member id or display name a mail, calendar or chat
-                              source names you by; repeatable; a third party's address or number in
-                              your text becomes a pseudonym such as [email-1] (names are not redacted)
+  --me <id>                   an address (any case), Slack member id, Telegram user id or display name
+                              (a WhatsApp name exactly, case and spacing included) a mail, calendar or
+                              chat source names you by; repeatable; a third party's address or number
+                              in your text becomes a pseudonym such as [email-1] (names are not
+                              redacted); a mail is yours by its From header, which anyone can set, so
+                              point it at your Sent folder; --dry-run prints the pseudonyms to stderr
   --include-received          stage: also stage what others wrote in those sources, as external,
-                              which no grant may name; you confirm you may record them
+                              which no grant may name, after you confirm on stdin that you may record
+                              them; every shipped policy but medium-trust denies an external row in a
+                              person scope, so there each is denied and stage exits 1
+  --yes                       stage --include-received: confirmed, not asked
   --format <reader>           read only that format (default each file's shape decides)
   --scope <person:id>         stage: the person scope the rows go to (default the actor's own)
   --since <iso>               stage: only records written at or after this time
@@ -691,8 +697,8 @@ exports, mbox and EML mail, ICS calendars, Slack, Telegram and WhatsApp exports)
   --reviews <file>            stage: review comments saved from gh api; the person's own as import
   --login <login>             stage --reviews: a login that is the person's; repeatable; required
   --include-others            stage --reviews: also colleagues' comments, as external
-  a path is a file, a folder (walked for .jsonl, .json, .zip, .mbox, .eml and .ics; name a WhatsApp
-  .txt export itself) or an export ZIP; each source is
+  a path is a file, a folder (walked for .jsonl, .json, .zip, .mbox, .eml and .ics; name a
+  WhatsApp or LINE .txt export itself) or an export ZIP; each source is
   printed with its path, size and modified time; a version or shape no reader knows is refused by
   name, never guessed; stage exits 1 if a row was denied, a source refused or one left outside
 

@@ -58,7 +58,7 @@ const notes = (title: string, readOnly: boolean): ToolAnnotations => ({
 const PATHS = {
   type: "array" as const,
   description:
-    "session files, folders or export ZIPs (Claude Code, Codex, pi, ChatGPT, Claude), mailboxes, messages, calendars, Slack, Telegram or WhatsApp exports",
+    "session files, folders or export ZIPs (Claude Code, Codex, pi, ChatGPT, Claude), mailboxes, messages, calendars, Slack, Telegram, WhatsApp, LINE or Signal exports",
   items: { type: "string" as const },
 };
 const FORMAT = {
@@ -108,7 +108,7 @@ export const INGEST_STAGE: CliTool = {
   example: { paths: ["sessions"] },
   command: "ingest stage",
   description:
-    "Stage the person's words from sessions, exports, mail, chats, git commits or reviews as candidates. What you stage is your own content (model), never grantable.",
+    "Stage the person's words from sessions, exports, mail, git or reviews as candidates. What you stage is your own content (model), never grantable.",
   inputSchema: schema({
     paths: PATHS,
     format: FORMAT,
@@ -158,6 +158,23 @@ export const INGEST_STAGE: CliTool = {
   }),
   annotations: notes("Stage own prompts", false),
   authority: false,
+  // Card TW22's review fix pass: staging what others wrote needs their
+  // consent, which Engram cannot check, so it takes a confirm token whose
+  // plan says so (the CLI asks on stdin); a dry run, or a stage of the
+  // person's own words only, needs none.
+  async plan(args, ctx) {
+    if (args.include_received !== true || args.dry_run === true) return undefined;
+    const paths = pathsArg(ctx, args, "paths", "content");
+    return {
+      tool: "memory_ingest",
+      steps: [
+        "stage what other people wrote in these mail, calendar and chat sources as external rows, which no grant may name",
+        "you confirm, for the person, that they may record those words: their consent, which Engram cannot check",
+        "the gate decides each row; every shipped policy but medium-trust denies an external row in a person scope",
+      ],
+      resolved: { paths, me: meArg(args).ids, include_received: true },
+    };
+  },
   async run(args, ctx) {
     const paths = pathsArg(ctx, args, "paths", "content");
     // Card TW23's sources, each path checked as `paths` is (the review fix pass, finding 3).
@@ -222,10 +239,14 @@ export const INGEST_STAGE: CliTool = {
         ? ""
         : `\nrows you stage are your own content (source ${own}), which cannot be granted to anyone; to share the person's own words, the person stages them themselves`;
     const bad = report.denied > 0 || report.refused.length > 0 || report.skipped.outside > 0;
+    const external =
+      report.external_denied > 0
+        ? `\n${report.external_denied} rows of others' words (kind external) denied by the gate: the policy ${policy.id} admits no external row in a person scope, as no shipped policy but medium-trust does`
+        : "";
     return {
       ok: !bad,
       ...(bad ? { outcome: report.denied > 0 ? ("deny" as const) : ("invalid" as const) } : {}),
-      text: `${this.name}: ${report.staged} ${report.dry_run ? "would be staged" : `staged as candidates by ${report.actor}`}, ${report.denied} denied, ${report.refused.length} sources refused, ${report.skipped.outside} prompts outside the harness folders${note}`,
+      text: `${this.name}: ${report.staged} ${report.dry_run ? "would be staged" : `staged as candidates by ${report.actor}`}, ${report.denied} denied, ${report.refused.length} sources refused, ${report.skipped.outside} prompts outside the harness folders${note}${external}`,
       structured: { ...report },
     };
   },

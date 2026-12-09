@@ -437,10 +437,13 @@ Its notice, under the MIT License:
 ------------------------------------------------------------------------
 Doppelganger, ported by card TW22, its notice kept as a courtesy
 
-packages/ingest/src/readers/telegram.ts and
-packages/ingest/src/readers/whatsapp.ts port the Telegram Desktop JSON and
-WhatsApp text chat-export parsers of ingest/adapters/telegram.py and
-ingest/adapters/whatsapp.py from Doppelganger
+packages/ingest/src/readers/telegram.ts,
+packages/ingest/src/readers/whatsapp.ts, packages/ingest/src/readers/line.ts
+and packages/ingest/src/readers/signal.ts port the Telegram Desktop JSON,
+WhatsApp text, LINE text and Signal chat-export parsers of
+ingest/adapters/telegram.py, ingest/adapters/whatsapp.py,
+ingest/adapters/line.py (with ingest/adapters/textexport.py) and
+ingest/adapters/signal.py from Doppelganger
 (https://github.com/NotYuSheng/Doppelganger, commit
 681ab52c4338216b3c943ea8eeb857772411c2ad), under the MIT License:
 

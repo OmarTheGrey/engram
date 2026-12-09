@@ -13,6 +13,7 @@ export { chatgptExport } from "./readers/chatgpt-export.ts";
 export { claudeCode, claudeUserText } from "./readers/claude-code.ts";
 export { claudeExport } from "./readers/claude-export.ts";
 export { codex, codexFragment, drivenByPerson } from "./readers/codex.ts";
+export { eml } from "./readers/eml.ts";
 export { MAX_REVIEWS_BYTES, readReviews } from "./readers/gh-reviews.ts";
 export {
   type GitRead,
@@ -23,10 +24,11 @@ export {
   readGit,
   repoEmail,
 } from "./readers/git.ts";
-export { eml } from "./readers/eml.ts";
 export { ics } from "./readers/ics.ts";
+export { line } from "./readers/line.ts";
 export { mbox, mboxMessages } from "./readers/mbox.ts";
 export { PI_SESSION_VERSION, pi } from "./readers/pi.ts";
+export { signal } from "./readers/signal.ts";
 export { slack, slackText } from "./readers/slack.ts";
 export { telegram } from "./readers/telegram.ts";
 export { whatsapp } from "./readers/whatsapp.ts";

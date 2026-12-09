@@ -7,6 +7,7 @@
 // and refuses (UnknownFormatError, naming what it saw) a version or a shape
 // it was not written against, rather than guess: every vendor format here
 // can change without notice (docs/research/twin/06-ingestion-and-interop.md).
+import { createHash } from "node:crypto";
 import type { RecordAuthor } from "@engram/core";
 
 /** The readers, by the name a record's `source` and a staged row's reference carry. */
@@ -23,6 +24,9 @@ export const READER_NAMES = [
   "slack",
   "telegram",
   "whatsapp",
+  // Card TW22's review fix pass: two more of Doppelganger's chat exports.
+  "line",
+  "signal",
 ] as const;
 export type ReaderName = (typeof READER_NAMES)[number];
 
@@ -95,7 +99,23 @@ export interface IngestRecord {
   valid_to?: string;
   /** A calendar event's attendees, as a count: no attendee's name or address is kept (card TW22). */
   attendees?: number;
+  /**
+   * A calendar event's attendees who accepted it, by address (card TW22's
+   * review fix pass): read by the stage plan only, to stage the person's own
+   * acceptance of another's event, and taken off the record before it is
+   * staged or cached, so no attendee's address is kept.
+   */
+  accepted_by?: readonly string[];
 }
+
+/**
+ * A short, stable stand-in for a name that may name a third party (a chat's
+ * file name, a chat's id; card TW22's review fix pass): the first twelve hex
+ * digits of its sha256, prefixed `h-`, so a provenance reference names the
+ * same source every time without naming who it is with.
+ */
+export const shortHash = (name: string): string =>
+  `h-${createHash("sha256").update(name, "utf8").digest("hex").slice(0, 12)}`;
 
 /**
  * One source as a reader reads it: a file on disk, streamed (`file`), or a
@@ -162,6 +182,8 @@ export const MULTI_PARTY: ReadonlySet<SourceName> = new Set([
   "slack",
   "telegram",
   "whatsapp",
+  "line",
+  "signal",
 ]);
 
 /** A source as scan and stage print it and the cache keeps it. */

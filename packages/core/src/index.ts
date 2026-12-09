@@ -117,10 +117,13 @@ export * from "./policy/grants.ts";
 export * from "./policy/load.ts";
 export * from "./policy/promotion.ts";
 export * from "./policy/retention.ts";
-// Card TW22: the content guards' scan and its types, unchanged, so
-// @engram/ingest's redactor reuses the guard table rather than copy it.
+// Card TW22: the content guards' scan, its table and its types, unchanged,
+// so @engram/ingest's redactor reuses the guard table rather than copy it
+// (its review fix pass: the table, so the redactor can run the email rule
+// without the git trailer's exemption).
 export {
   type Finding,
+  GUARD_RULES,
   type GuardName,
   type GuardRule,
   scan,

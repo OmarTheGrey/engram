@@ -9,7 +9,13 @@
 import { closeSync, openSync, readSync } from "node:fs";
 import { headOf, textOf } from "../jsonl.ts";
 import { mailRecord } from "../mail.ts";
-import type { IngestRecord, Reader, ReadResult, SourceInput } from "../reader.ts";
+import {
+  type IngestRecord,
+  type Reader,
+  type ReadResult,
+  type SourceInput,
+  UnknownFormatError,
+} from "../reader.ts";
 
 const SEPARATOR = /^From \S+/;
 const CHUNK = 1 << 20;
@@ -79,8 +85,16 @@ export const mbox: Reader = {
   async read(input: SourceInput): Promise<ReadResult> {
     const records: IngestRecord[] = [];
     let n = 0;
+    let skipped = 0;
     for (const message of mboxMessages(input))
-      records.push(await mailRecord(message, input, "mbox", `message:${++n}`));
-    return { reader: "mbox", version: "RFC 4155 mbox", records, skipped: 0 };
+      try {
+        records.push(await mailRecord(message, input, "mbox", `message:${++n}`));
+      } catch (e) {
+        // One message postal-mime will not read is skipped and counted, the
+        // rest of the mailbox read (card TW22's review fix pass).
+        if (!(e instanceof UnknownFormatError)) throw e;
+        skipped++;
+      }
+    return { reader: "mbox", version: "RFC 4155 mbox", records, skipped };
   },
 };
