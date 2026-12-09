@@ -2,7 +2,6 @@
  The queue as person:dana: 3 requests, 1 pending
 
    state      item                                 v   into
-   ◆ pending  01940000-0000-7000-8000-000000000007  v1  team:lantern
    ✓ approved 01940000-0000-7000-8000-000000000008  v1  team:lantern
  > ▲ expired  01940000-0000-7000-8000-000000000009  v1  team:lantern
 
@@ -12,7 +11,8 @@
    expired at 2026-10-25T13:05:00.000Z by person:lee, fixture/approval/expired
 
    Reason         [                                          ]  why you refus...
-   [ Approve ]   [ Reject ]   [ Answer ]   a and x act on the selected reques...
+   [ Approve ]   [ Reject ]   [ Answer ]   [ Release ]   [ Edit ]   a and x a...
+   Answer a question, or Edit a held answer, with the reason's text; Release ...
    ▸ Advanced: id, the test clock and this command's workspace flags
 
  ✓ allow   exit 0  the refusal is recorded
@@ -24,4 +24,4 @@ $ engram review list --owner dana --db engram.db   exit 0
  ? help  a approve  x reject  r list again  J json  tab next  ; commands  esc...
 --- styles
 r0 c0-79 inverse
-r6 c0-79 inverse
+r5 c0-79 inverse

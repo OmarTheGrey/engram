@@ -20,7 +20,9 @@
 // `engram twin answer`, your twin's prose answer to a colleague's ask, under
 // the citation check, labelled and recorded; its Voice button (card TW19)
 // opens `engram twin voice`, the person's voice profile, its lock and
-// drafting in their voice. Card TW10's full profile screen (./twin.ts,
+// drafting in their voice; card TW18's row opens `engram twin held`, `twin
+// delivered`, `twin hold` and its mark and clearing, each in its own form.
+// Card TW10's full profile screen (./twin.ts,
 // TwinScreen), with its acts, extends it: the router opens that one for
 // `twin profile`. Every word about the profile is the
 // plane's, grouped by @engram/view's profileView. Card TW40's review (F6): an
@@ -42,6 +44,26 @@ import type { Ctx } from "../screen.ts";
 import { answerOf, decisionHead, errorLines, oneLine, RichScreen, type Stop } from "./rich.ts";
 
 const ROUTE = /\/api\/v1\/twin\/profile$/;
+
+/**
+ * Card TW18's buttons, each opening its command's own form: the answers held
+ * for you, what a person released to you, your review-first marks, a mark,
+ * and its clearing. The approval queue releases, edits and declines them.
+ */
+const HOLD_BUTTONS = [
+  ["button:held", "Held answers"],
+  ["button:delivered", "Released to you"],
+  ["button:hold", "Review-first"],
+  ["button:hold-mark", "Mark"],
+  ["button:hold-unmark", "Clear a mark"],
+] as const;
+const HOLD_OPENS: Readonly<Record<string, string>> = {
+  "button:held": "twin held list",
+  "button:delivered": "twin delivered",
+  "button:hold": "twin hold list",
+  "button:hold-mark": "twin hold mark",
+  "button:hold-unmark": "twin hold unmark",
+};
 
 export class ProfileScreen extends RichScreen {
   readonly kind = "profile" as const;
@@ -74,6 +96,8 @@ export class ProfileScreen extends RichScreen {
       // Card TW62: the acts your agent made for you, and the mark that you saw one.
       { kind: "button", id: "button:notices", label: "Notices" },
       { kind: "button", id: "button:notice-seen", label: "Mark a notice seen" },
+      // Card TW18: your twin's answers held for you, your marks, and what was released to you.
+      ...HOLD_BUTTONS.map(([id, label]) => ({ kind: "button", id, label }) as Stop),
       ...this.advancedStops(),
       ...(this.result === undefined ? [] : [{ kind: "list", id: "result" } as Stop]),
     ];
@@ -159,6 +183,11 @@ export class ProfileScreen extends RichScreen {
           if (spec !== undefined) ctx.openCommand(spec, {});
           return true;
         }
+        if (stop !== undefined && HOLD_OPENS[stop.id] !== undefined) {
+          const spec = command(HOLD_OPENS[stop.id] as string);
+          if (spec !== undefined) ctx.openCommand(spec, {});
+          return true;
+        }
         if (stop?.id === "advanced") {
           this.advancedOpen = !this.advancedOpen;
           return true;
@@ -180,7 +209,8 @@ export class ProfileScreen extends RichScreen {
           stop?.id === "button:asks" ||
           stop?.id === "button:answer" ||
           stop?.id === "button:notices" ||
-          stop?.id === "button:notice-seen"
+          stop?.id === "button:notice-seen" ||
+          (stop !== undefined && HOLD_OPENS[stop.id] !== undefined)
         )
           return this.onKey("accept", ctx, stop);
         if (stop?.id === "advanced") this.advancedOpen = !this.advancedOpen;
@@ -261,6 +291,11 @@ export class ProfileScreen extends RichScreen {
       // Card TW62: the acts your agent made for you under your delegated authority.
       cut(
         ` ${this.button(ctx, "button:notices", "Notices")}  what your agent did for you   ${this.button(ctx, "button:notice-seen", "Mark a notice seen")}  you saw it`,
+        width,
+      ),
+      // Card TW18: hold your twin's answers for you before they leave.
+      cut(
+        ` ${HOLD_BUTTONS.map(([id, label]) => this.button(ctx, id, label)).join(" ")}  held for you first`,
         width,
       ),
       ...this.guessLine(width),

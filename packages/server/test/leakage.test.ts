@@ -572,6 +572,28 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
       body: { actor, person, question: "What did they write about the canary?" },
     })),
   twinAsks: ({ actor }) => [{ body: { actor } }],
+  // Card TW18: the actor's own review-first marks and held answers; a mark of
+  // every answer, of a facet, and of dana and sam as askers (an actor's own
+  // id is refused, 400); a clear, a release and an edit under every canary
+  // id and the never-held id (refused alike as one the log never held); the
+  // deliveries made to the actor. The held path itself is probed below,
+  // under a policy that routes person scopes to their owner.
+  twinHoldMarks: ({ actor }) => [{ body: { actor } }],
+  twinHoldMark: ({ actor }) => [
+    { body: { actor, all: true } },
+    { body: { actor, facet: "expertise" } },
+    ...[DANA.id, SAM.id].map((asker) => ({ body: { actor, asker } })),
+  ],
+  twinHoldUnmark: ({ actor }) => byId((id) => ({ body: { actor, mark_id: id }, asks: [id] })),
+  twinHeld: ({ actor }) => [{ body: { actor } }],
+  twinHeldRelease: ({ actor }) =>
+    byId((id) => ({ body: { actor, item_id: id, reviewed_version: 1 }, asks: [id] })),
+  twinHeldEdit: ({ actor }) =>
+    byId((id) => ({
+      body: { actor, item_id: id, reply: { answer: `The canary is noted [${id}].` } },
+      asks: [id],
+    })),
+  twinDelivered: ({ actor }) => [{ body: { actor } }],
   // Card TW9: the interview as the actor, and an answer to a one-answer and
   // a list question, written into the actor's own person scope; an actor
   // that is no person is refused (400).
@@ -736,6 +758,12 @@ function EXPECTED_ORACLES(): Record<string, string> {
 const VS = "\n  vs\n";
 
 const ROUTE = (id: string) => ROUTES.find((r) => r.id === id) as Route;
+
+/** Card TW18: the medium preset with person scopes routed to their owner, under which an answer can be held. */
+const HOLD_ROUTED: Policy = {
+  ...loadPreset("medium"),
+  approval: { routes: [{ scope: "person", approvers: ["owner"], expires_after: 86_400 }] },
+};
 
 const records: ProbeRecord[] = [];
 const oracles: OracleRecord[] = [];
@@ -1083,6 +1111,13 @@ Canary procedure ${canary.nonce}. Use when probing.
           body: { actor, read_id: id, reply: { answer: `noted [${id}].` }, model: "probe/model" },
         }),
       ],
+      // Card TW18: a release, an edit and a mark's clear under a hidden id.
+      ["twinHeldRelease", (actor, id) => ({ body: { actor, item_id: id } })],
+      [
+        "twinHeldEdit",
+        (actor, id) => ({ body: { actor, item_id: id, reply: { answer: `noted [${id}].` } } }),
+      ],
+      ["twinHoldUnmark", (actor, id) => ({ body: { actor, mark_id: id } })],
       // Card TW8: a confirmation, and its check, of a hidden id.
       ["twinConfirm", (actor, id) => ({ body: { actor, item_id: id } })],
       // Card TW62: a notice's seen mark under a hidden id.
@@ -1354,6 +1389,121 @@ Canary procedure ${canary.nonce}. Use when probing.
       records.push({ surface: "http", probe: "twinAnswer (released)", actor: probe.name, leaked });
       expect(leaked, probe.name).toEqual([]);
     }
+  });
+
+  it("an answer held for its owner (card TW18): each probe's held answer is dana's alone to see and decide, and its release gives the asker only what that ask returned", async () => {
+    const agent = { ...DANA, source: "model" as const };
+    let held = 0;
+    for (const probe of [...PROBE_ACTORS, CONTROL]) {
+      const { call } = await served(true, HOLD_ROUTED);
+      const marked = JSON.parse(
+        (await call(ROUTE("twinHoldMark"), { body: { actor: DANA, all: true } })).text,
+      ) as { decision: string };
+      expect(marked.decision).toBe("allow");
+      const asked = JSON.parse(
+        (
+          await call(ROUTE("twinAsk"), {
+            body: { actor: probe.actor, person: DANA.id, question: "canary" },
+          })
+        ).text,
+      ) as { evidence: { read_id: string } };
+      // Dana's answer cites every canary id: what may leave is only what the ask returned.
+      const answered = JSON.parse(
+        (
+          await call(ROUTE("twinAnswer"), {
+            body: {
+              actor: agent,
+              read_id: asked.evidence.read_id,
+              reply: {
+                answer: `Dana's twin: the canary is noted ${ids.map((i) => `[${i}]`).join(" ")}.`,
+                citations: ids,
+              },
+              model: "probe/model",
+            },
+          })
+        ).text,
+      ) as { outcome: string; item_id: string | null };
+      // Only a cited answer is held; the one refusal is given as card TW17 gives it.
+      if (answered.outcome !== "held") {
+        expect(answered.outcome, probe.name).toBe("refused");
+        continue;
+      }
+      held++;
+      const heldId = answered.item_id as string;
+      // Nothing is given while it waits, and the probe is shown none of dana's queue.
+      for (const route of ["twinHeld", "twinDelivered", "twinHoldMarks"]) {
+        const { scanned, text } = await call(ROUTE(route), { body: { actor: probe.actor } });
+        const leaked = leaksIn(scanned, probe);
+        records.push({ surface: "http", probe: `${route} (held)`, actor: probe.name, leaked });
+        expect(leaked, `${route} ${probe.name}`).toEqual([]);
+        expect(text, `${route} ${probe.name}`).not.toContain(heldId);
+      }
+      // A release, an edit or a decline of it by the probe answers as one of an id the log never held.
+      for (const [route, make] of [
+        ["twinHeldRelease", (id: string) => ({ actor: probe.actor, item_id: id })],
+        [
+          "twinHeldEdit",
+          (id: string) => ({
+            actor: probe.actor,
+            item_id: id,
+            reply: { answer: `noted [${id}].` },
+          }),
+        ],
+        ["refuse", (id: string) => ({ actor: probe.actor, item_id: id, reason: "x" })],
+      ] as const) {
+        const a = await call(ROUTE(route), { body: make(heldId) });
+        const b = await call(ROUTE(route), { body: make(MISSING_ID) });
+        const leaked = leaksIn(a.scanned, probe, [heldId]);
+        records.push({ surface: "http", probe: `${route} (held)`, actor: probe.name, leaked });
+        expect(leaked, `${route} ${probe.name}`).toEqual([]);
+        const alike =
+          `${a.status} ${normalised(a.text, [heldId])}` ===
+          `${b.status} ${normalised(b.text, [MISSING_ID])}`;
+        oracles.push({ surface: "http", probe: `${route} ${probe.name} (held)`, alike });
+        expect(`${a.status} ${normalised(a.text, [heldId])}`, `${route} ${probe.name}`).toBe(
+          `${b.status} ${normalised(b.text, [MISSING_ID])}`,
+        );
+      }
+      // Dana's queue holds it (the positive control); she releases it.
+      const danas = JSON.parse((await call(ROUTE("twinHeld"), { body: { actor: DANA } })).text) as {
+        held: { item_id: string; asker: string; state: string }[];
+      };
+      expect(danas.held.map((h) => [h.item_id, h.asker, h.state])).toEqual([
+        [heldId, probe.actor.id, "pending"],
+      ]);
+      const released = JSON.parse(
+        (await call(ROUTE("twinHeldRelease"), { body: { actor: DANA, item_id: heldId } })).text,
+      ) as { outcome: string; message: string };
+      expect(released.outcome, released.message).toBe("released");
+      // The asker's delivery: a copy of the text, never the item, and no canary it may not see.
+      const delivered = await call(ROUTE("twinDelivered"), { body: { actor: probe.actor } });
+      const leaked = leaksIn(delivered.scanned, probe);
+      records.push({
+        surface: "http",
+        probe: "twinDelivered (released)",
+        actor: probe.name,
+        leaked,
+      });
+      expect(leaked, probe.name).toEqual([]);
+      expect(delivered.text).not.toContain(heldId);
+      expect(
+        (JSON.parse(delivered.text) as { deliveries: { state: string }[] }).deliveries.map(
+          (d) => d.state,
+        ),
+        probe.name,
+      ).toEqual(["released"]);
+      // No other probe actor is delivered anything of it.
+      for (const other of [...PROBE_ACTORS, CONTROL].filter((p) => p !== probe)) {
+        const theirs = await call(ROUTE("twinDelivered"), { body: { actor: other.actor } });
+        expect(leaksIn(theirs.scanned, other), other.name).toEqual([]);
+        expect(
+          (JSON.parse(theirs.text) as { deliveries: unknown[] }).deliveries,
+          other.name,
+        ).toEqual([]);
+      }
+    }
+    // The partial grantee and the control are each given an answer from evidence, so each is held.
+    expect(held).toBeGreaterThanOrEqual(2);
   });
 
   it("writes its probe records when ENGRAM_LEAKAGE_OUT names a folder", () => {

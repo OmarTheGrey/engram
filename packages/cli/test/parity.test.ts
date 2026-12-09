@@ -777,6 +777,27 @@ const PROBES: Record<string, (a: Actor) => string[][]> = {
   // names no notice of the actor's.
   "notices list": () => [["notices", "list"]],
   "notices seen": () => ids.map((id) => ["notices", "seen", id]),
+  // Card TW18: the actor's own marks, a mark of each kind, and a clearing under
+  // every id; the actor's held answers, and a release, an edit citing every id
+  // and a decline under every id, none of them a held answer of the actor's, so
+  // each is refused alike; the answers released to the actor.
+  "twin hold list": () => [["twin", "hold", "list"]],
+  "twin hold mark": () => [
+    ["twin", "hold", "mark", "--facet", "expertise"],
+    ["twin", "hold", "mark", "--asker", "person:probe-asker"],
+    ["twin", "hold", "mark", "--all"],
+  ],
+  "twin hold unmark": () => ids.map((id) => ["twin", "hold", "unmark", id]),
+  "twin held list": () => [["twin", "held", "list"]],
+  "twin held release": () => ids.map((id) => ["twin", "held", "release", id]),
+  "twin held edit": () =>
+    ids.map((id) => [
+      ...["twin", "held", "edit", id, "--answer"],
+      `noted ${ids.map((i) => `[${i}]`).join(" ")}.`,
+    ]),
+  "twin held decline": () =>
+    ids.map((id) => ["twin", "held", "decline", id, "--note", "a probe's reason"]),
+  "twin delivered": () => [["twin", "delivered"]],
 };
 const seededReadId = () => seeded.danaReadId;
 

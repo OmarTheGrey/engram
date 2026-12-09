@@ -11,6 +11,7 @@ import {
   ASK_NOTE_MAX,
   ASK_OPEN_LIMIT,
   ASK_QUESTION_MAX,
+  AskAwaitingReview,
   AUDIENCES,
   BATCH_MAX,
   BatchActEntry,
@@ -283,6 +284,16 @@ export const ApprovalsRequest = z.strictObject({
   kind: BatchFilter.shape.kind,
 });
 
+/** A review-first mark as a held answer names it (card TW18). */
+export const HeldMarkShape = z
+  .strictObject({
+    id: z.string(),
+    target: z.enum(["facet", "asker", "all"]),
+    facet: z.string().nullable(),
+    asker: z.string().nullable(),
+  })
+  .meta({ description: "A review-first mark that held a twin's answer (card TW18)." });
+
 export const QueuedRequest = z
   .strictObject({
     item_id: z.string(),
@@ -307,10 +318,12 @@ export const QueuedRequest = z
       description:
         "A drift restore's request on a retired procedure (card D4), approved by presenting the replay again (Plane.revalidate), not by approve.",
     }),
-    state: z.enum(["pending", "approved", "denied", "expired", "answered"]).meta({
-      description:
-        "answered: a question asked of the actor (card TW16) its owner answered with a note or a grant; the other states as any request's.",
-    }),
+    state: z
+      .enum(["pending", "approved", "denied", "expired", "answered", "released", "edited"])
+      .meta({
+        description:
+          "answered: a question asked of the actor (card TW16) its owner answered with a note or a grant; released: a twin's answer held for its owner's review (card TW18) that its owner released, its text delivered to its asker; edited: a held answer its owner edited, whose new version opens the next request; the other states as any request's.",
+      }),
     due: z.boolean().meta({
       description:
         "Pending and past expires_at at the server's clock: the next approval attempt records it expired.",
@@ -339,6 +352,25 @@ export const QueuedRequest = z
       .meta({
         description:
           "Present only on a question asked of the actor (card TW16, ADR 0053 as amended): a request answered with a note or a grant (/approvals/answer) or declined (/approvals/refuse), never approved.",
+      }),
+    hold: z
+      .strictObject({
+        asker: z.string(),
+        read_id: z.string().meta({ description: "The asker's ask the held answer answers." }),
+        cited_item_ids: z.array(z.string()),
+        text: z.string().nullable().meta({
+          description:
+            "The answer's text as it waits, shown to its owner alone; null once an offboarding erased it.",
+        }),
+        held_by: z.array(HeldMarkShape).nullable().meta({
+          description: "The review-first marks that held it; null when the write gate held it.",
+        }),
+        held_under: z.string().meta({ description: "The rule its request was opened under." }),
+      })
+      .optional()
+      .meta({
+        description:
+          "Present only on a twin's answer held for the actor's review (card TW18, ADR 0053 as amended): released (/twin/held/release), edited (/twin/held/edit) or declined (/approvals/refuse), never approved.",
       }),
   })
   .meta({
@@ -852,7 +884,11 @@ export const TwinAnswerEvidenceResponse = z
     }),
     asks: z.array(UnansweredAsk).nullable().meta({
       description:
-        "With no read_id: each ask of the actor's twin by another actor with no answer yet, the newest first (card TW17's review); null when a read_id was given.",
+        "With no read_id: each ask of the actor's twin by another actor with no answer yet, the newest first (card TW17's review), never one whose answer waits for the actor's review or which the actor declined (card TW18); null when a read_id was given.",
+    }),
+    awaiting_review: z.array(AskAwaitingReview).nullable().meta({
+      description:
+        "With no read_id: each ask whose answer a review-first mark holds for the actor's review (card TW18), the newest first, to release, edit or decline at /twin/held; null when a read_id was given.",
     }),
     policy: z
       .string()
@@ -893,6 +929,155 @@ export const TwinAnswerResponse = z
   .meta({
     description:
       "A twin's answer to one ask (card TW17): core's citation check on the prose, the answer labelled and stamped (card TW15), and its record as model content in the actor's own scope. Only an answer recorded active is given (`released`).",
+  });
+
+// Card TW18: hold for the owner before an answer leaves (ADR 0053 as card
+// TW18 amends it). The person's review-first marks, the held answers with
+// their release and edit, and the asker's deliveries.
+export const ReviewMarkShape = z
+  .strictObject({
+    id: z.string(),
+    person: z.string(),
+    target: z.enum(["facet", "asker", "all"]),
+    facet: z.string().nullable(),
+    asker: z.string().nullable(),
+    set_at: Timestamp,
+    set_seq: z.int().nonnegative(),
+    agent: z
+      .boolean()
+      .meta({ description: "An agent set it under the person's delegated authority." }),
+    plan: z
+      .string()
+      .meta({ description: "Core's words for clearing it, which a confirm step binds." }),
+  })
+  .meta({ description: "A review-first mark on the person's twin's answers (card TW18)." });
+export const HoldMarksRequest = z.strictObject({ actor: Actor });
+export const HoldMarksResponse = z
+  .strictObject({
+    answered: z.boolean(),
+    person: z.string(),
+    marks: z.array(ReviewMarkShape),
+    policy: z.string(),
+  })
+  .meta({
+    description:
+      "The actor's own review-first marks (card TW18); anyone not in their own person context is shown none.",
+  });
+export const HoldMarkRequest = z.strictObject({
+  actor: Actor,
+  facet: Facet.optional().meta({
+    description: "Hold every answer whose ask's evidence holds a fact of this facet.",
+  }),
+  asker: z.string().max(200).optional().meta({ description: "Hold every answer to this asker." }),
+  all: z.literal(true).optional().meta({ description: "Hold every answer." }),
+});
+export const HoldUnmarkRequest = z.strictObject({
+  actor: Actor,
+  mark_id: z.string().meta({ description: "The mark's id, from /twin/hold/marks." }),
+});
+export const HoldMarkResponse = z
+  .strictObject({
+    decision: z.enum(["allow", "deny"]),
+    mark: ReviewMarkShape.nullable(),
+    event: MemoryEvent,
+    unchanged: z.boolean(),
+    notice: z.string().nullable(),
+    message: z.string(),
+    policy: z.string(),
+  })
+  .meta({
+    description:
+      "A review-first mark set or cleared (card TW18): the decision, the mark, its one gate event naming no scope (for a mark already set, the event that set it), and the notice an agent's act left the person.",
+  });
+export const HeldAnswerShape = z
+  .strictObject({
+    item_id: z.string(),
+    version: z.int().positive(),
+    read_id: z.string(),
+    asker: z.string(),
+    kind: ProvenanceKind,
+    state: z.enum(["pending", "released", "denied", "expired"]),
+    due: z.boolean(),
+    text: z.string().nullable(),
+    cited_item_ids: z.array(z.string()),
+    citations: z.array(
+      z.strictObject({
+        item_id: z.string(),
+        content: z.union([z.string(), z.record(z.string(), JsonValue)]).nullable(),
+      }),
+    ),
+    marks: z.array(HeldMarkShape),
+    held_under: z.string(),
+    opened_at: Timestamp,
+    expires_at: Timestamp.nullable(),
+    closed_at: Timestamp.nullable(),
+    closed_by: z.string().nullable(),
+    may_decide: z.boolean(),
+    plans: z.strictObject({ release: z.string(), decline: z.string() }),
+  })
+  .meta({
+    description:
+      "One twin's answer held for its owner's review (card TW18): its asker, its text, the items it cites as they stand, the marks that held it, its state and core's plans.",
+  });
+export const HeldAnswersRequest = z.strictObject({ actor: Actor });
+export const HeldAnswersResponse = z
+  .strictObject({
+    answered: z.boolean(),
+    person: z.string(),
+    held: z.array(HeldAnswerShape),
+    policy: z.string(),
+  })
+  .meta({ description: "The actor's twin's held answers (card TW18), shown to the actor alone." });
+export const HeldReleaseRequest = z.strictObject({
+  actor: Actor,
+  item_id: z.string(),
+  reviewed_version: reviewedVersion,
+});
+export const HeldEditRequest = z.strictObject({
+  actor: Actor,
+  item_id: z.string(),
+  reply: TwinReplyShape,
+  model: z.string().min(1).max(200).optional().meta({
+    description:
+      "The model that wrote the new prose, when one did; the held answer's own otherwise.",
+  }),
+  reviewed_version: reviewedVersion,
+});
+export const HoldActResponse = z
+  .strictObject({
+    outcome: z.enum(["released", "edited", "denied"]),
+    event: MemoryEvent,
+    delivered: TwinAnswerShape.nullable(),
+    answer: TwinAnswerShape.nullable(),
+    check: CitationCheckShape.nullable(),
+    notice: z.string().nullable(),
+    message: z.string(),
+    policy: z.string(),
+  })
+  .meta({
+    description:
+      "A held answer released or edited (card TW18): the one event, the text as its asker receives it (a release) or as it now waits (an edit), core's citation check, and the notice an agent's act left the person.",
+  });
+export const TwinDeliveryShape = z
+  .strictObject({
+    person: z.string(),
+    read_id: z.string(),
+    state: z.enum(["released", "refused"]),
+    at: Timestamp,
+    text: z.string().nullable(),
+    stamp: z.record(z.string(), JsonValue).nullable(),
+    delivery_id: z.string().nullable(),
+  })
+  .meta({
+    description:
+      "An answer the actor was given after its person's review (card TW18): a copy of the text, or the one refusal; never the item.",
+  });
+export const TwinDeliveriesRequest = z.strictObject({ actor: Actor });
+export const TwinDeliveriesResponse = z
+  .strictObject({ deliveries: z.array(TwinDeliveryShape), policy: z.string() })
+  .meta({
+    description:
+      "The answers held for review the actor asked for (card TW18), released or refused, oldest first; a pending one is not listed.",
   });
 
 /**
@@ -1426,6 +1611,7 @@ export const TwinDraftStamp = z
     owner_reviewed: z.boolean(),
     review_ref: z.string().nullable(),
     labelled: z.boolean(),
+    review_by: z.literal("agent").optional(),
     style: StyleMarkShape,
   })
   .meta({
@@ -2352,6 +2538,23 @@ export const COMPONENTS = {
   TwinAnswerEvidenceResponse,
   TwinAnswerRequest,
   TwinAnswerResponse,
+  AskAwaitingReview,
+  HeldMarkShape,
+  ReviewMarkShape,
+  HoldMarksRequest,
+  HoldMarksResponse,
+  HoldMarkRequest,
+  HoldUnmarkRequest,
+  HoldMarkResponse,
+  HeldAnswerShape,
+  HeldAnswersRequest,
+  HeldAnswersResponse,
+  HeldReleaseRequest,
+  HeldEditRequest,
+  HoldActResponse,
+  TwinDeliveryShape,
+  TwinDeliveriesRequest,
+  TwinDeliveriesResponse,
   DisclosureVerification,
   DisclosedItem,
   DisclosureEntry,

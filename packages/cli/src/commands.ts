@@ -21,6 +21,7 @@ import {
   type AbsenceExplanation,
   type Actor,
   APPROVAL_REFUSED_ID,
+  type AskAwaitingReview,
   type BatchDone,
   type BatchFilter,
   type BatchPlan,
@@ -35,6 +36,8 @@ import {
   type FacetGrantPlan,
   type FactWritten,
   type Grant,
+  type HeldAnswer,
+  type HoldActResult,
   Id,
   type Importer,
   type ImportRow,
@@ -44,6 +47,7 @@ import {
   importOrder,
   isPortable,
   type LintFinding,
+  type MarkResult,
   MemoryClass,
   type MemoryEvent,
   type MemoryItem,
@@ -58,6 +62,7 @@ import {
   parseCaseSuite,
   type QueuedRequest,
   type RenderedTwinAnswer,
+  type ReviewMark,
   Scope,
   type SimReport,
   type SubjectAccessReport,
@@ -66,6 +71,7 @@ import {
   Timestamp,
   type TwinAnswered,
   type TwinAskEvidence,
+  type TwinDelivery,
   type TwinEvidence,
   type TwinProfile,
   type UnansweredAsk,
@@ -92,6 +98,7 @@ import {
 import { CallError, type Connection, connect, result, serverOf } from "./connect.ts";
 import {
   absenceLines,
+  awaitingReviewLines,
   batchDoneLines,
   batchPlanLines,
   type ConsentChangeAnswer,
@@ -99,6 +106,7 @@ import {
   caseReportLines,
   consentLines,
   decisionLines,
+  deliveredLines,
   eventsLines,
   explanationLines,
   facetDoneLines,
@@ -108,12 +116,15 @@ import {
   type NoticesAnswer,
   noticeLine,
   noticesLines,
+  heldAnswerLines,
+  holdMarkLines,
   optOutWords,
   plural,
   policyDiffLines,
   policyLines,
   preview,
   profileNoticeLine,
+  printableLines,
   reviewLines,
   type SupersedeAnswer,
   scopesLines,
@@ -2702,6 +2713,8 @@ export const TWIN_DISCLOSURES = plane({
 interface TwinAnswerEvidenceAnswer extends TwinAskEvidence {
   prompt: { system: string; user: string } | null;
   asks: UnansweredAsk[] | null;
+  /** Card TW18's fix pass: the asks whose answer awaits the actor's review. */
+  awaiting_review?: AskAwaitingReview[] | null;
   policy: string;
 }
 
@@ -2753,7 +2766,9 @@ export const TWIN_ANSWER_EVIDENCE = plane({
   print(p, _actor, r, conn) {
     const code = r.answered ? 0 : 1;
     if (p.json) return { code, out: json({ ...r, log: logLabel(conn) }) };
-    // No read id: the asks waiting for an answer (card TW17's review), never a question.
+    // No read id: the asks waiting for an answer (card TW17's review), never a
+    // question; those whose answer awaits the actor's review apart (card
+    // TW18's fix pass), each with the commands that decide it.
     if (r.asks !== null && r.asks !== undefined)
       return {
         code,
@@ -2765,6 +2780,7 @@ export const TWIN_ANSWER_EVIDENCE = plane({
           ),
           "  the questions were never recorded: answer one when its colleague sends you the question,",
           "  engram twin answer <read-id> <question>",
+          ...awaitingReviewLines(r.awaiting_review ?? []),
         ]),
       };
     if (!r.answered || r.evidence === null) return { code, out: text([r.reason]) };
@@ -2959,7 +2975,372 @@ export const TWIN_ASKS = plane({
   },
 });
 
-/** `engram twin <subcommand>` (card TW6): profile, ask (card TW13), ask-person and asks (card TW16), disclosures (card TW14), and interview (card TW9); later twin cards add theirs. */
+/**
+ * A hold route's answer, its refusal of a call without core's internal
+ * function name, as withholdResult does for card TW11: `engram twin: invalid
+ * asker ...`, not `engram twin: markReviewFirst: invalid asker ...`.
+ */
+function holdResult<T>(answer: Parameters<typeof result<T>>[0]): T {
+  try {
+    return result(answer);
+  } catch (e) {
+    if (e instanceof CallError)
+      throw new CallError(e.status, e.message.replace(/^(Plane\.)?[a-zA-Z]+: /, ""));
+    throw e;
+  }
+}
+
+const TWIN_HOLD_USAGE =
+  "give a subcommand: engram twin hold [list] | mark (--facet <facet> | --asker <id> | --all) | unmark <mark-id>";
+
+/** What POST /twin/hold/marks answers (card TW18). */
+interface HoldMarksAnswer {
+  answered: boolean;
+  person: string;
+  marks: ReviewMark[];
+  policy: string;
+}
+
+/**
+ * `engram twin hold [list] | mark (--facet <facet> | --asker <id> | --all) |
+ * unmark <mark-id>` (card TW18, ADR 0053 as amended): the person's
+ * review-first marks through the generated client, as a user-sourced actor.
+ * list is one POST /twin/hold/marks and appends nothing; mark is POST
+ * /twin/hold/mark, from then on holding every answer of the actor's twin it
+ * covers for the actor's review; unmark is POST /twin/hold/unmark. `engram
+ * twin hold --facet <facet>` with no subcommand is mark. The plane decides
+ * each, one gate event. Exit 0 when listed or allowed (a mark already set
+ * included), 1 when not answered or denied.
+ */
+export const TWIN_HOLD = plane({
+  options: OPTIONS["twin hold"],
+  allowPositionals: true,
+  prepare(values, positionals, io) {
+    const [given, ...rest] = positionals;
+    const named = (["facet", "asker", "all"] as const).filter((k) => values[k] !== undefined);
+    const sub = given ?? (named.length > 0 ? "mark" : "list");
+    if (sub !== "list" && sub !== "mark" && sub !== "unmark") throw new UsageError(TWIN_HOLD_USAGE);
+    if (sub !== "mark")
+      for (const flag of named)
+        throw new UsageError(`--${flag} is mark's: engram twin hold ${sub} takes none`);
+    if (sub !== "unmark" && rest.length > 0)
+      throw new UsageError(`engram twin hold ${sub} takes no positional argument`);
+    if (sub === "unmark" && (rest.length !== 1 || !Id.safeParse(rest[0]).success))
+      throw new UsageError(
+        "give exactly one mark id, as engram twin hold list names it: engram twin hold unmark <mark-id>",
+      );
+    if (sub === "mark" && named.length !== 1)
+      throw new UsageError(
+        "give what to hold for you first: --facet <facet>, --asker <id> or --all, one of them",
+      );
+    if (values.facet !== undefined && !(FACETS as readonly string[]).includes(values.facet))
+      throw new UsageError(`--facet ${values.facet} is not a facet (${FACETS.join(", ")})`);
+    if (values.asker !== undefined && !values.asker.includes(":"))
+      throw new UsageError(
+        `--asker ${values.asker} is not a principal id: an asker is named as its asks name it, such as person:${values.asker}`,
+      );
+    const clock = callClock(values, io);
+    const actor = buildActor(values, values.owner, "user");
+    return {
+      io: clock.io,
+      flags: values,
+      session:
+        sub === "list"
+          ? { requireStore: false, readOnlyStore: true }
+          : ({ requireStore: false } as const),
+      actor: () => actor,
+      json: values.json === true,
+      sub,
+      id: rest[0] ?? "",
+      target: {
+        ...(values.facet === undefined ? {} : { facet: values.facet }),
+        ...(values.asker === undefined ? {} : { asker: values.asker }),
+        ...(values.all === true ? { all: true as const } : {}),
+      },
+    };
+  },
+  request: (p, actor) => {
+    const who = must(actor);
+    if (p.sub === "list") return { route: "list" as const, body: { actor: who } };
+    if (p.sub === "unmark")
+      return { route: "unmark" as const, body: { actor: who, mark_id: p.id } };
+    return { route: "mark" as const, body: { actor: who, ...p.target } };
+  },
+  call: async (conn, request) => {
+    if (request.route === "list")
+      return {
+        kind: "list" as const,
+        list: holdResult(
+          await conn.client.POST("/api/v1/twin/hold/marks", { body: request.body }),
+        ) as unknown as HoldMarksAnswer,
+      };
+    const answer =
+      request.route === "unmark"
+        ? holdResult(await conn.client.POST("/api/v1/twin/hold/unmark", { body: request.body }))
+        : holdResult(
+            await conn.client.POST("/api/v1/twin/hold/mark", { body: request.body as never }),
+          );
+    return {
+      kind: "change" as const,
+      change: answer as unknown as MarkResult & { policy: string },
+    };
+  },
+  print: (p, _actor, answer, conn) => {
+    if (answer.kind === "list")
+      return {
+        code: answer.list.answered ? 0 : 1,
+        out: p.json
+          ? json(answer.list)
+          : text([...holdMarkLines(answer.list), `policy ${answer.list.policy}`, logHint(conn)]),
+      };
+    const c = answer.change;
+    const code = c.decision === "allow" ? 0 : 1;
+    if (p.json) return { code, out: json(c) };
+    return {
+      code,
+      out: text([
+        ...(c.unchanged ? [`unchanged: ${c.message}`] : decisionLines(c.event, null)),
+        ...(c.mark === null
+          ? []
+          : [
+              `mark ${c.mark.id}: ${c.mark.target === "facet" ? `facet ${c.mark.facet}` : c.mark.target === "asker" ? `asker ${c.mark.asker}` : "every answer"}`,
+            ]),
+        ...(c.notice === null ? [] : [`notice ${c.notice} left for ${c.mark?.person ?? "you"}`]),
+        logHint(conn),
+      ]),
+    };
+  },
+});
+
+const TWIN_HELD_USAGE =
+  "give a subcommand: engram twin held [list] | release <item-id> | edit <item-id> --answer <text> | decline <item-id> --note <text>";
+
+/** The flags each twin held subcommand takes beyond the actor's (card TW18). */
+const HELD_FLAGS = {
+  list: [],
+  release: ["reviewed-version"],
+  edit: ["answer", "model", "reviewed-version"],
+  decline: ["note", "reviewed-version"],
+} as const;
+
+/** What POST /twin/held/release and /twin/held/edit answer (card TW18). */
+type HoldActAnswer = HoldActResult & { policy: string };
+
+/**
+ * `engram twin held [list] | release <item-id> | edit <item-id> --answer
+ * <text> [--model <id>] | decline <item-id> --note <text>` (card TW18, ADR
+ * 0053 as amended): the person's twin's answers held for their review,
+ * through the generated client as a user-sourced actor. list is one POST
+ * /twin/held and appends nothing; release is POST /twin/held/release, the
+ * text then given to its asker; edit is POST /twin/held/edit, the person's
+ * prose checked and still held; decline is POST /approvals/refuse into the
+ * person's own scope, the note its reason. Each pinned to
+ * --reviewed-version when given. The plane decides each. Exit 0 when listed,
+ * released, edited or the refusal recorded; 1 otherwise.
+ */
+export const TWIN_HELD = plane({
+  options: OPTIONS["twin held"],
+  allowPositionals: true,
+  prepare(values, positionals, io) {
+    const [given, ...rest] = positionals;
+    const sub = given ?? "list";
+    if (sub !== "list" && sub !== "release" && sub !== "edit" && sub !== "decline")
+      throw new UsageError(TWIN_HELD_USAGE);
+    const takes: readonly string[] = HELD_FLAGS[sub];
+    for (const flag of ["answer", "model", "note", "reviewed-version"] as const)
+      if (values[flag] !== undefined && !takes.includes(flag))
+        throw new UsageError(
+          `--${flag} is ${flag === "reviewed-version" ? "a decision's" : flag === "note" ? "decline's" : "edit's"}: engram twin held ${sub} takes ${takes.length === 0 ? "none" : takes.map((f) => `--${f}`).join(", ")}`,
+        );
+    if (sub === "list" && rest.length > 0)
+      throw new UsageError("engram twin held list takes no item id");
+    const itemId =
+      sub === "list"
+        ? ""
+        : oneItemId(rest, `give exactly one held answer's id: engram twin held ${sub} <item-id>`);
+    if (sub === "edit" && (values.answer === undefined || values.answer.trim() === ""))
+      throw new UsageError(
+        "give the answer in your words with --answer <text>, each claim citing its item id as [<item_id>]",
+      );
+    if (values.model !== undefined && values.model.trim() === "")
+      throw new UsageError("--model names the model that wrote the prose: give its id");
+    if (sub === "decline" && (values.note === undefined || values.note.trim() === ""))
+      throw new UsageError(
+        "give the decline's reason with --note <text>; the event records it, and the asker is never shown it",
+      );
+    const version = reviewedVersionOf(values["reviewed-version"]);
+    const clock = callClock(values, io);
+    const actor = buildActor(values, values.owner, "user");
+    return {
+      io: clock.io,
+      flags: values,
+      session:
+        sub === "list"
+          ? { requireStore: false, readOnlyStore: true }
+          : ({ requireStore: false } as const),
+      actor: () => actor,
+      json: values.json === true,
+      sub,
+      itemId,
+      answer: values.answer ?? "",
+      model: values.model,
+      note: values.note ?? "",
+      version,
+    };
+  },
+  request: (p, actor) => {
+    const who = must(actor);
+    const pin = p.version === undefined ? {} : { reviewed_version: p.version };
+    if (p.sub === "list") return { route: "list" as const, body: { actor: who } };
+    if (p.sub === "release")
+      return { route: "release" as const, body: { actor: who, item_id: p.itemId, ...pin } };
+    if (p.sub === "edit")
+      return {
+        route: "edit" as const,
+        body: {
+          actor: who,
+          item_id: p.itemId,
+          reply: { answer: p.answer },
+          ...(p.model === undefined ? {} : { model: p.model }),
+          ...pin,
+        },
+      };
+    // A held answer waits in its owner's own person scope: the decline is the refusal of that request.
+    return {
+      route: "decline" as const,
+      body: {
+        actor: who,
+        item_id: p.itemId,
+        reason: p.note,
+        ...(Scope.safeParse(who.id).success ? { to: who.id } : {}),
+        ...pin,
+      },
+    };
+  },
+  call: async (conn, request): Promise<HeldAnswerOut> => {
+    if (request.route === "list")
+      return {
+        kind: "list",
+        list: holdResult(
+          await conn.client.POST("/api/v1/twin/held", { body: request.body }),
+        ) as unknown as { answered: boolean; person: string; held: HeldAnswer[]; policy: string },
+      };
+    if (request.route === "decline")
+      return {
+        kind: "decline",
+        gate: holdResult(
+          await conn.client.POST("/api/v1/approvals/refuse", { body: request.body }),
+        ) as unknown as {
+          decision: MemoryEvent["decision"];
+          event: MemoryEvent;
+          events: MemoryEvent[];
+        },
+      };
+    const act =
+      request.route === "release"
+        ? holdResult(await conn.client.POST("/api/v1/twin/held/release", { body: request.body }))
+        : holdResult(await conn.client.POST("/api/v1/twin/held/edit", { body: request.body }));
+    return { kind: "act", act: act as unknown as HoldActAnswer };
+  },
+  print(p, _actor, answer, conn) {
+    if (answer.kind === "list") {
+      const { list } = answer;
+      const code = list.answered ? 0 : 1;
+      if (p.json) return { code, out: json(list) };
+      return {
+        code,
+        out: text([...heldAnswerLines(list), `policy ${list.policy}`, logHint(conn)]),
+      };
+    }
+    if (answer.kind === "decline") {
+      const { event, events } = answer.gate;
+      // A refusal is recorded under its own rule; a denied one is any other.
+      const code = event.policy_id === APPROVAL_REFUSED_ID ? 0 : 1;
+      if (p.json) return { code, out: json(answer.gate) };
+      const lines = decisionLines(event, null);
+      for (const e of events.slice(1)) lines.push(eventLine(e));
+      return { code, out: text([...lines, logHint(conn)]) };
+    }
+    const r = answer.act;
+    const code = r.outcome === "denied" ? 1 : 0;
+    if (p.json) return { code, out: json(r) };
+    const shown = r.delivered ?? r.answer;
+    const check = r.check;
+    // Core's message opens with what happened: released, edited, or not released and why.
+    const lines = [
+      r.message,
+      ...decisionLines(r.event, null),
+      ...(check === null || check.uncited.length === 0
+        ? []
+        : [`removed uncited ${check.uncited.map((x) => `${x.written} (${x.why})`).join(", ")}`]),
+      ...(r.notice === null ? [] : [`notice ${r.notice} left for the person`]),
+      ...(shown === null
+        ? []
+        : [
+            "",
+            r.outcome === "released"
+              ? "the text its asker is given:"
+              : "the answer as it now waits:",
+            ...printableLines(shown.text).map((l) => `  ${l}`),
+          ]),
+      "",
+      logHint(conn),
+    ];
+    return { code, out: text(lines) };
+  },
+});
+
+type HeldAnswerOut =
+  | {
+      kind: "list";
+      list: { answered: boolean; person: string; held: HeldAnswer[]; policy: string };
+    }
+  | {
+      kind: "decline";
+      gate: { decision: MemoryEvent["decision"]; event: MemoryEvent; events: MemoryEvent[] };
+    }
+  | { kind: "act"; act: HoldActAnswer };
+
+/**
+ * `engram twin delivered` (card TW18): the answers held for a person's
+ * review that the actor asked for, one POST /twin/delivered: a copy of each
+ * released answer's text, or the one refusal. Appends nothing; exit 0. A
+ * server under --insecure-loopback refuses it (403), the asker self-asserted.
+ */
+export const TWIN_DELIVERED = plane({
+  options: OPTIONS["twin delivered"],
+  allowPositionals: false,
+  prepare(values, _positionals, io) {
+    const clock = callClock(values, io);
+    const actor = buildActor(values, values.owner, "user");
+    return {
+      io: clock.io,
+      flags: values,
+      session: { requireStore: false, mustExist: true, readOnlyStore: true },
+      actor: () => actor,
+      json: values.json === true,
+    };
+  },
+  request: (_p, actor) => ({ actor: must(actor) }),
+  call: async (conn, body) =>
+    holdResult(await conn.client.POST("/api/v1/twin/delivered", { body })) as unknown as {
+      deliveries: TwinDelivery[];
+      policy: string;
+    },
+  print(p, actor, r, conn) {
+    if (p.json) return { code: 0, out: json(r) };
+    return {
+      code: 0,
+      out: text([
+        ...deliveredLines(must(actor).id, r.deliveries),
+        `policy ${r.policy}`,
+        logHint(conn),
+      ]),
+    };
+  },
+});
+
+/** `engram twin <subcommand>` (card TW6): profile, ask (card TW13), ask-person and asks (card TW16), disclosures (card TW14), interview (card TW9), and hold, held and delivered (card TW18); later twin cards add theirs. */
 export async function twinCommand(args: string[], io: Io): Promise<number> {
   const [sub, ...rest] = args;
   if (sub === "profile") return runPlane(TWIN_PROFILE, rest, io);
@@ -2982,8 +3363,12 @@ export async function twinCommand(args: string[], io: Io): Promise<number> {
   }
   // Card TW9: the interview, typed by the person.
   if (sub === "interview") return (await import("./twin.ts")).twinInterviewCommand(rest, io);
+  // Card TW18: the review-first marks, the held answers, and the asker's deliveries.
+  if (sub === "hold") return runPlane(TWIN_HOLD, rest, io);
+  if (sub === "held") return runPlane(TWIN_HELD, rest, io);
+  if (sub === "delivered") return runPlane(TWIN_DELIVERED, rest, io);
   throw new UsageError(
-    `engram twin takes profile, confirm, voice, ask, answer, ask-person, asks, disclosures or interview, not ${JSON.stringify(sub ?? "")}`,
+    `engram twin takes profile, confirm, voice, ask, answer, ask-person, asks, disclosures, interview, hold, held or delivered, not ${JSON.stringify(sub ?? "")}`,
   );
 }
 

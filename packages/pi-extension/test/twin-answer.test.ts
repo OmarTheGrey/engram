@@ -17,14 +17,20 @@ import {
   allEvents,
   createPlane,
   currentItems,
+  heldAnswers,
   type MemoryItem,
+  markReviewFirst,
+  type Policy,
   parsePolicy,
+  releaseHeldAnswer,
+  twinDeliveries,
   twinEvidence,
 } from "@engram/core";
 import type { ScriptStep } from "@engram/runner";
 import { describe, expect, it } from "vitest";
 import { createEngramExtension } from "../src/extension.ts";
 import {
+  renderTwinAnswer,
   TWIN_ANSWER,
   TWIN_ANSWER_EVIDENCE,
   TWIN_ANSWER_PROMPT,
@@ -104,11 +110,15 @@ async function asked() {
 }
 
 /** Dana's responder session: the extension with twinAnswer on, at ANSWERED. */
-function responder(log: Awaited<ReturnType<typeof asked>>, twinAnswer: boolean | undefined) {
+function responder(
+  log: Awaited<ReturnType<typeof asked>>,
+  twinAnswer: boolean | undefined,
+  policy: Policy = TWIN,
+) {
   return createEngramExtension({
     db: log.db,
     adapter: log.adapter,
-    policy: TWIN,
+    policy,
     actor: DANA,
     newId: log.newId,
     now: () => ANSWERED,
@@ -372,5 +382,109 @@ describe("TW17: the twin responder in a pi session", () => {
     ) as unknown as ExtensionAPI;
     responder(log, true)(piOn);
     expect(on).toEqual([...names, "twin_answer_evidence", "twin_answer"]);
+  });
+});
+
+// Card TW18: Dana marks every answer of her twin review-first, under a policy
+// that routes her scope's requests to her. The responder's answer is held for
+// her review: the tool says so, gives nothing (no text, no answer), and is no
+// error; her release, rendered by the same renderer, says she reviewed it.
+describe("TW18: an answer held for the person's review, in a pi session", () => {
+  const ROUTED: Policy = {
+    ...TWIN,
+    approval: { routes: [{ scope: "person", approvers: ["owner"], expires_after: 86_400 }] },
+  };
+
+  it("shows a held answer as held for the person's review, with nothing given", async () => {
+    const log = await asked();
+    const deps = { ...log, policy: ROUTED };
+    const marked = await markReviewFirst(deps, DANA_USER, { all: true }, ASKED);
+    expect(marked.decision, marked.message).toBe("allow");
+    const prose = reply(
+      `Dana's twin: according to Dana's note, the deploy freeze starts on 20 December [${FREEZE}].`,
+      [FREEZE],
+    );
+    const run = await startSession(responder(log, true, ROUTED), steps(log.readId, prose), TOOLS);
+    await run.session.prompt(twinAnswerPromptText(log.readId, QUESTION));
+    expect(run.scripted.remaining()).toBe(0);
+    const [answered] = toolResults(run.sessionManager, "ans");
+    const details = answered?.details as unknown as AnswerDetails & { released: boolean };
+    expect(details.outcome).toBe("held");
+    expect(details.released).toBe(false);
+    expect(details.answer).toBeNull();
+    expect(answered?.isError).toBe(false);
+    const shown = JSON.stringify(answered?.content);
+    expect(shown).toContain("held, not given");
+    expect(shown).toContain("approval queue");
+    expect(shown).toContain(`${SAM.id} is given nothing until ${DANA.id} releases`);
+    // Nothing of the answer is in the tool's result.
+    expect(shown).not.toContain("20 December");
+    run.session.dispose();
+
+    // It waits in Dana's queue as model content; Sam is given nothing yet.
+    const held = heldAnswers(deps, DANA_USER, LATER).held;
+    expect(held.map((h) => [h.item_id, h.asker, h.state, h.kind])).toEqual([
+      [details.item_id, SAM.id, "pending", "model"],
+    ]);
+    expect(twinDeliveries(deps, SAM, LATER)).toEqual([]);
+
+    // Her release, rendered as the served path renders it, says she reviewed it.
+    const released = await releaseHeldAnswer(
+      deps,
+      DANA_USER,
+      details.item_id as string,
+      LATER,
+      renderTwinAnswer,
+    );
+    expect(released.outcome, released.message).toBe("released");
+    expect(released.delivered?.label).toContain("reviewed");
+    expect(released.delivered?.label).not.toContain("has not reviewed");
+    expect(released.delivered?.stamp).toMatchObject({
+      owner_reviewed: true,
+      review_ref: released.event.id,
+    });
+    const given = twinDeliveries(deps, SAM, LATER);
+    expect(given.map((d) => [d.state, d.text])).toEqual([["released", released.delivered?.text]]);
+  });
+
+  // Card TW18's fix pass: an ask whose answer is held is no ask waiting for
+  // an answer; with no read id the tool lists it apart, awaiting review.
+  it("with no read id lists a held ask apart, awaiting the person's review, never as one to answer", async () => {
+    const log = await asked();
+    const deps = { ...log, policy: ROUTED };
+    expect((await markReviewFirst(deps, DANA_USER, { all: true }, ASKED)).decision).toBe("allow");
+    const prose = reply(`Dana's twin: the deploy freeze starts on 20 December [${FREEZE}].`, [
+      FREEZE,
+    ]);
+    const first = await startSession(responder(log, true, ROUTED), steps(log.readId, prose), TOOLS);
+    await first.session.prompt(twinAnswerPromptText(log.readId, QUESTION));
+    const [held] = toolResults(first.sessionManager, "ans");
+    const itemId = (held?.details as unknown as AnswerDetails | undefined)?.item_id as string;
+    expect(itemId).toEqual(expect.any(String));
+    first.session.dispose();
+
+    const list: ScriptStep[] = [
+      { toolCall: { id: "list", name: "twin_answer_evidence", arguments: {} } },
+      { text: "done" },
+    ];
+    const run = await startSession(responder(log, true, ROUTED), list, TOOLS);
+    await run.session.prompt("Which asks wait for my twin?");
+    const [listed] = toolResults(run.sessionManager, "list");
+    const details = listed?.details as unknown as {
+      asks: unknown[];
+      awaiting_review: { read_id: string; item_id: string }[];
+    };
+    expect(details.asks).toEqual([]);
+    expect(details.awaiting_review).toEqual([
+      expect.objectContaining({ read_id: log.readId, asker: SAM.id, item_id: itemId }),
+    ]);
+    const text = JSON.stringify(listed?.content);
+    expect(text).toContain("0 asks of person:dana's twin with no answer yet");
+    expect(text).toContain(`Awaiting ${DANA.id}'s review, 1, not to be answered again:`);
+    expect(text).toContain(`its answer is held as ${itemId} v1`);
+    expect(text).toContain("engram twin held");
+    expect(text).not.toContain("20 December");
+    expect(text).not.toContain("zanzibar");
+    run.session.dispose();
   });
 });

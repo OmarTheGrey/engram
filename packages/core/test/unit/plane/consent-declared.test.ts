@@ -225,6 +225,7 @@ describe("card TW40: a person declares an opt-out", () => {
       consent_opt_outs: 2,
       withholds: 0,
       voice_locks: 0,
+      review_marks: 0,
     });
     // Sam's row stays.
     expect(naming("person:sam")).toHaveLength(1);

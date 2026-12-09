@@ -96,6 +96,7 @@ import {
   syncBeforeRead,
   toolBypass,
   twinAskEvidence,
+  twinAsksAwaitingReview,
   twinUnansweredAsks,
   type Workload,
   type WorkloadStep,
@@ -559,7 +560,10 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
             // A projection of the ask the log holds: no read, no event (core decides who may see it).
             // No read id: the asks waiting for an answer (card TW17's review), ids and times only.
             if (params.read_id === undefined) {
+              // Core leaves out an ask whose answer awaits the person's review
+              // (card TW18's fix pass); those are listed apart, never to answer.
               const asks = twinUnansweredAsks(deps, agent, at);
+              const awaiting = twinAsksAwaitingReview(deps, agent, at);
               const text = [
                 `engram: ${asks.length} ask${asks.length === 1 ? "" : "s"} of ${actor.id}'s twin with no answer yet, the newest first`,
                 ...asks.map(
@@ -567,9 +571,19 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
                     `- read_id ${a.read_id}: ${a.asker} at ${a.at}, ${a.item_count} item${a.item_count === 1 ? "" : "s"} returned`,
                 ),
                 "The questions were never recorded: answer one only when its colleague sends you the question.",
+                ...(awaiting.length === 0
+                  ? []
+                  : [
+                      `Awaiting ${actor.id}'s review, ${awaiting.length}, not to be answered again:`,
+                      ...awaiting.map(
+                        (a) =>
+                          `- read_id ${a.read_id}: ${a.asker} at ${a.at}; its answer is held as ${a.item_id} v${a.version} since ${a.held_at}${a.expires_at === null ? "" : `, expires ${a.expires_at}`}`,
+                      ),
+                      `Each is given to its asker only once released: ${actor.id} releases, edits or declines it with engram twin held or in the inspector's queue.`,
+                    ]),
               ].join("\n");
               record.addText(toolCallId, TWIN_ANSWER_EVIDENCE.name, actor.id, text, false);
-              const details: Record<string, unknown> = { asks };
+              const details: Record<string, unknown> = { asks, awaiting_review: awaiting };
               return { content: [{ type: "text" as const, text }], details };
             }
             const asked = twinAskEvidence(deps, agent, params.read_id, at);
@@ -634,6 +648,13 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
               const shown = `engram: ${answered.message}\n\n${answer?.text ?? ""}`;
               record.addShown(toolCallId, TWIN_ANSWER.name, actor.id, placeholder, shown);
               return { content: [{ type: "text" as const, text: placeholder }], details };
+            }
+            if (answered.outcome === "held") {
+              // Card TW18: a review-first mark held it for the person's review.
+              // Nothing is given, and nothing failed: core's message says so.
+              const text = `engram: ${answered.message}`;
+              record.addText(toolCallId, TWIN_ANSWER.name, actor.id, text, false);
+              return { content: [{ type: "text" as const, text }], details };
             }
             const text = `engram: ${answered.message}`;
             record.addText(toolCallId, TWIN_ANSWER.name, actor.id, text, true);

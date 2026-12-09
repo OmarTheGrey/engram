@@ -490,6 +490,54 @@ export const MIGRATIONS: readonly Migration[] = [
     `,
     },
   },
+  {
+    // Card TW18, ADR 0053 as card TW18 amends it. A person's review-first
+    // marks: answers of their twin held for their review before they leave,
+    // when the ask's evidence holds a fact of a facet (`facet`), when one
+    // asker asked (`asker`), or always (`all`). Each set or clear is one
+    // gate event naming no scope; the row records who set it, when, at which
+    // seq, and whether an agent set it under delegated authority. A clear
+    // deletes the row; an offboarding deletes every row naming the person,
+    // as the person, the setter or the asker (side-tables.ts). The responder
+    // reads the rows only when it is about to record an answer (plane/
+    // twin-answer.ts twinAnswerHold), so a log that never held a mark runs no
+    // statement it did not run before but that one read. A side table, as
+    // migrations 6 to 10 are: no event body, item or explanation changes and
+    // schema_version stays (AGENTS.md rule 5). Not a projection: rebuild()
+    // leaves it alone.
+    id: 13,
+    name: "review-first marks a person set on their twin's answers (card TW18)",
+    up: {
+      sqlite: `
+      CREATE TABLE review_marks (
+        id TEXT PRIMARY KEY,
+        person TEXT NOT NULL,
+        target TEXT NOT NULL,
+        facet TEXT,
+        asker TEXT,
+        set_by TEXT NOT NULL,
+        set_at TEXT NOT NULL,
+        set_seq INTEGER NOT NULL,
+        agent INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX review_marks_person ON review_marks (person, set_seq);
+    `,
+      postgres: `
+      CREATE TABLE review_marks (
+        id TEXT COLLATE "C" PRIMARY KEY,
+        person TEXT COLLATE "C" NOT NULL,
+        target TEXT NOT NULL,
+        facet TEXT,
+        asker TEXT COLLATE "C",
+        set_by TEXT COLLATE "C" NOT NULL,
+        set_at TEXT NOT NULL,
+        set_seq BIGINT NOT NULL,
+        agent INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX review_marks_person ON review_marks (person, set_seq);
+    `,
+    },
+  },
 ];
 
 /**

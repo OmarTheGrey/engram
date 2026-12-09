@@ -73,6 +73,15 @@ export const TWIN_LABELS: Readonly<Record<TwinAnswerPath, string>> = {
 export const TWIN_NOT_REVIEWED = "{name} has not reviewed it.";
 /** The label's second sentence when the person reviewed it before it went (card TW18's release). */
 export const TWIN_REVIEWED = "{name} reviewed it before it was sent.";
+/**
+ * The label's second sentence when an agent released it under the person's
+ * delegated authority (card TW18's fix pass): the person has not reviewed it.
+ */
+export const TWIN_AGENT_RELEASED =
+  "{name}'s agent released it under {name}'s delegated authority; {name} has not reviewed it.";
+
+/** How a text was reviewed: by the person (true), released by their agent ("agent"), or not (false). */
+export type TwinReviewed = boolean | "agent";
 
 /** The longest name a label carries. */
 export const TWIN_NAME_MAX = 64;
@@ -95,9 +104,14 @@ export function twinName(person: string, name?: string): string {
   return neutraliseEntities(clean);
 }
 
-/** The label of a path, naming the person, saying whether the person reviewed the text. */
-export function twinLabel(path: TwinAnswerPath, name: string, reviewed = false): string {
-  const second = reviewed ? TWIN_REVIEWED : TWIN_NOT_REVIEWED;
+/** The label of a path, naming the person, saying whether the person reviewed the text, or their agent released it. */
+export function twinLabel(
+  path: TwinAnswerPath,
+  name: string,
+  reviewed: TwinReviewed = false,
+): string {
+  const second =
+    reviewed === "agent" ? TWIN_AGENT_RELEASED : reviewed ? TWIN_REVIEWED : TWIN_NOT_REVIEWED;
   return `${TWIN_LABELS[path]} ${second}`.replaceAll("{name}", name);
 }
 
@@ -293,6 +307,12 @@ export interface TwinStamp {
   owner_reviewed: boolean;
   /** The event of the person's review (card TW18's release); null when unreviewed. */
   review_ref: string | null;
+  /**
+   * Present only when an agent released it under the person's delegated
+   * authority (card TW18's fix pass): `owner_reviewed` is then false, and
+   * `review_ref` names the release.
+   */
+  review_by?: "agent";
   /** The label was shown: false only on an answer to the owner alone, by the owner's switch. */
   labelled: boolean;
 }
@@ -309,6 +329,8 @@ export interface TwinStampInput {
   labelled: boolean;
   owner_reviewed?: boolean;
   review_ref?: string | null;
+  /** An agent released it under the person's delegated authority (card TW18's fix pass). */
+  review_by?: "agent";
 }
 
 /**
@@ -331,8 +353,10 @@ export function twinStamp(input: TwinStampInput): TwinStamp {
   if (input.path === "evidence" && input.generated) fail("an evidence answer is never generated");
   const reviewed = input.owner_reviewed === true;
   const ref = input.review_ref ?? null;
-  if (reviewed !== (typeof ref === "string" && ref !== ""))
-    fail("a reviewed answer names its review event, and only a reviewed one");
+  const byAgent = input.review_by === "agent";
+  if (byAgent && reviewed) fail("an agent's release is no review by the person");
+  if (reviewed || byAgent ? !(typeof ref === "string" && ref !== "") : ref !== null)
+    fail("a reviewed answer, or an agent's release, names its event, and only such a one");
   if (new Set(input.cited_item_ids).size !== input.cited_item_ids.length)
     fail("each cited item id once");
   if (!input.labelled && input.audience !== input.on_behalf_of)
@@ -350,6 +374,7 @@ export function twinStamp(input: TwinStampInput): TwinStamp {
     owner_reviewed: reviewed,
     review_ref: ref,
     labelled: input.labelled,
+    ...(byAgent ? { review_by: "agent" as const } : {}),
   };
 }
 
@@ -390,7 +415,12 @@ export interface TwinLabelOptions {
 /** The person's review of an answer before it went (card TW18's release): its event. */
 export interface TwinReview {
   ref: string;
+  /** An agent released it under the person's delegated authority, so the person did not review it (card TW18's fix pass). */
+  by?: "agent";
 }
+
+const reviewedOf = (review: TwinReview | undefined): TwinReviewed =>
+  review === undefined ? false : review.by === "agent" ? "agent" : true;
 
 /**
  * The refusal TW13 gives, filled for this packet's person and asker. The
@@ -412,7 +442,7 @@ function labelled(
   audience: string,
   body: string,
   options: TwinLabelOptions,
-  reviewed: boolean,
+  reviewed: TwinReviewed,
 ): { label: string | null; text: string } {
   const label = twinLabel(path, twinName(person, options.name), reviewed);
   const hidden = options.ownerHidesLabel === true && audience === person;
@@ -627,7 +657,8 @@ export function twinProseAnswer(
   const rank = new Map(evidence.items.map((i, n) => [i.item_id, n]));
   const ids = new Set(rank.keys());
   const name = twinName(evidence.person, options.name);
-  const ownLabel = twinLabel("answer", name, options.reviewed !== undefined);
+  const how = reviewedOf(options.reviewed);
+  const ownLabel = twinLabel("answer", name, how);
   let answer = neutraliseEntities(plainText(reply.answer).replaceAll("\r\n", "\n")).trim();
   if (answer.startsWith(ownLabel)) answer = answer.slice(ownLabel.length).trim();
   const prose = markInference(keepCitations(answer, ids).text.trim(), ids);
@@ -680,7 +711,7 @@ export function twinProseAnswer(
     evidence.asker,
     body,
     { ...options, name },
-    options.reviewed !== undefined,
+    how,
   );
   return {
     path: "answer",
@@ -699,8 +730,9 @@ export function twinProseAnswer(
       model: options.model,
       generated: true,
       labelled: label !== null,
-      owner_reviewed: options.reviewed !== undefined,
+      owner_reviewed: how === true,
       review_ref: options.reviewed?.ref ?? null,
+      ...(how === "agent" ? { review_by: "agent" as const } : {}),
     }),
   };
 }
@@ -728,7 +760,7 @@ export function twinDraftAnswer(input: TwinDraftInput): TwinAnswer {
   if (typeof input.model !== "string" || input.model.trim() === "")
     throw new TwinAnswerError("twin draft: name the model that wrote it");
   const draft = neutraliseEntities(plainText(input.body).replaceAll("\r\n", "\n")).trim();
-  const reviewed = input.reviewed !== undefined;
+  const reviewed = reviewedOf(input.reviewed);
   const own = twinLabel("draft", twinName(input.person, input.name), reviewed);
   const body = draft.startsWith(own) ? draft.slice(own.length).trim() : draft;
   if (body === "") throw new TwinAnswerError("twin draft: an empty draft is not sent");
@@ -751,8 +783,9 @@ export function twinDraftAnswer(input: TwinDraftInput): TwinAnswer {
       model: input.model,
       generated: true,
       labelled: label !== null,
-      owner_reviewed: reviewed,
+      owner_reviewed: reviewed === true,
       review_ref: input.reviewed?.ref ?? null,
+      ...(reviewed === "agent" ? { review_by: "agent" as const } : {}),
     }),
   };
 }

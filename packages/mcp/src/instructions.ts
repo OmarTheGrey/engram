@@ -35,6 +35,9 @@ const GOVERNANCE = [
   "twin_grant_facet",
   // Card TW11: a withhold or a pause narrows who reads, for the person.
   "twin_withhold",
+  // Card TW18: the person's review-first marks and held answers.
+  "twin_hold",
+  "twin_held",
 ];
 
 /** The tools whose irreversible calls take a confirm token. */
@@ -56,6 +59,9 @@ const TOKENED = [
   "memory_consent_withdraw",
   "twin_withholds",
   "twin_notices",
+  // Card TW18: clearing a mark, and releasing, editing or declining a held answer.
+  "twin_hold",
+  "twin_held",
 ];
 
 const LINES: readonly Line[] = [

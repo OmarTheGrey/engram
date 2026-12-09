@@ -535,6 +535,106 @@ args: {"read_id": "$ask1", "answer": "Dana's twin thinks the team will probably 
 expect: allow
 ```
 
+## Hold the twin's answers for the user's review
+
+When the user wants to see what their twin says before it leaves ("show me anything you tell Sam first", "hold every answer about my projects"), mark it review-first for them with `twin_hold`: `asker` holds every answer to one colleague, `facet` every answer whose evidence holds a fact of that facet, `all` every answer. It needs a policy that routes the user's person scope's requests to its owner. From then on an answer it covers is not given: `twin_answer` records it as held and the colleague receives nothing until it is released. `twin_held` lists the held answers, each with its asker and state, its text and the items it cites inside the memory tag as data. Act on one only when the user asks: `release` delivers a copy of the text to its asker, labelled as reviewed, never the item; `edit` replaces the prose (cited as for `twin_answer`) and keeps it held; `decline` gives the asker the one refusal, never your reason. Each takes a plan naming the answer, its version and its asker, then its confirm token; a plan whose answer moved on since you saw it is refused, so plan again. You act under the user's delegated authority: each act is recorded as such and leaves the user a notice, and an edit of yours is recorded as the model's words. A held answer is never approved: `memory_approve` on it is refused.
+
+<!-- engram-call policy: {"approval": {"routes": [{"scope": "person", "approvers": ["owner"], "expires_after": 604800}]}} -->
+<!-- engram-call asks: [{"asker": "person:sam", "question": "When does the team ship?"}, {"asker": "person:sam", "question": "Which day does the team ship?"}] -->
+
+```engram-call
+tool: twin_hold
+args: {"asker": "person:sam"}
+expect: allow
+save: mark=mark.id
+```
+
+```engram-call
+tool: twin_answer
+args: {"read_id": "$ask1", "question": "When does the team ship?", "answer": "Dana's twin: according to the team's note, the team ships on Thursdays [\"team ships on Thursdays\"].", "model": "anthropic/claude-sonnet"}
+expect: hold
+save: held=item_id
+```
+
+```engram-call
+tool: twin_held
+args: {}
+expect: ok
+```
+
+When the user wants other words, edit it; it stays held, at its next version, until released.
+
+```engram-call
+tool: twin_held
+args: {"item_id": "$held", "act": "edit", "answer": "Dana's twin: the team's note says the team ships on Thursdays [\"team ships on Thursdays\"].", "model": "anthropic/claude-sonnet"}
+expect: plan
+save: token=confirm
+```
+
+```engram-call
+tool: twin_held
+args: {"item_id": "$held", "act": "edit", "answer": "Dana's twin: the team's note says the team ships on Thursdays [\"team ships on Thursdays\"].", "model": "anthropic/claude-sonnet", "confirm": "$token"}
+expect: allow
+```
+
+```engram-call
+tool: twin_held
+args: {"item_id": "$held", "act": "release"}
+expect: plan
+save: token=confirm
+```
+
+```engram-call
+tool: twin_held
+args: {"item_id": "$held", "act": "release", "confirm": "$token"}
+expect: allow
+```
+
+A second answer to Sam is held the same way; when the user does not want it to leave, decline it.
+
+```engram-call
+tool: twin_answer
+args: {"read_id": "$ask2", "answer": "Dana's twin: the team ships on Thursdays [\"team ships on Thursdays\"].", "model": "anthropic/claude-sonnet"}
+expect: hold
+save: second=item_id
+```
+
+```engram-call
+tool: twin_held
+args: {"item_id": "$second", "act": "decline", "reason": "already answered"}
+expect: plan
+save: token=confirm
+```
+
+```engram-call
+tool: twin_held
+args: {"item_id": "$second", "act": "decline", "reason": "already answered", "confirm": "$token"}
+expect: allow
+```
+
+When the user no longer wants answers to Sam held, clear the mark; an answer it already held stays held until decided.
+
+```engram-call
+tool: twin_hold
+args: {"clear": "$mark"}
+expect: plan
+save: token=confirm
+```
+
+```engram-call
+tool: twin_hold
+args: {"clear": "$mark", "confirm": "$token"}
+expect: allow
+```
+
+When the user asked a colleague's twin and that colleague holds answers for review, `twin_delivered` shows what came back: each released text, labelled as reviewed, to give exactly, or the one refusal. A pending one is not listed.
+
+```engram-call
+tool: twin_delivered
+args: {}
+expect: ok
+```
+
 ## Ask the person
 
 When a colleague's twin refused and the user still wants the answer, offer to send the question to the colleague themselves, and send it only if the user says yes. It waits in the colleague's approval queue, shown to them alone, never read by anyone else and never turned into a memory. The colleague answers with a note or a grant the user can then read, until a date they set, or declines with a reply. The answer is the same whether the colleague exists or was never known, so a sent question tells nothing about them while they are here; once they have left, the list shows it closed. One question per colleague may wait at a time; a second is refused until the first is answered, declined or expired. It needs a policy that routes a person scope's requests to its owner.

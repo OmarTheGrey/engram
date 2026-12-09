@@ -13,10 +13,11 @@ import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
 import { migrate } from "../../../src/db/migrate.ts";
 import { confirmationsOf } from "../../../src/plane/confirm.ts";
+import { markReviewFirst } from "../../../src/plane/hold.ts";
 import { offboard } from "../../../src/plane/offboard.ts";
 import { type Actor, createPlane } from "../../../src/plane.ts";
 import { parsePolicy } from "../../../src/policy/load.ts";
-import type { MemoryItem } from "../../../src/schema.ts";
+import type { MemoryItem, Policy } from "../../../src/schema.ts";
 import { PERSON_TABLES } from "../../../src/side-tables.ts";
 import { forEachBackend } from "../../db/backends.ts";
 import { id } from "./helpers.ts";
@@ -25,6 +26,12 @@ const TWIN = parsePolicy(
   readFileSync(new URL("../../../../pi-package/profiles/twin.yaml", import.meta.url), "utf8"),
   "twin.yaml",
 );
+/** Card TW18's fix pass (review item 4): an owner's route, so review-first marks may be set. */
+const ROUTED: Policy = {
+  ...TWIN,
+  id: "profile.twin+holds",
+  approval: { routes: [{ scope: "person", approvers: ["owner"] }] },
+};
 const dana: Actor = {
   id: "person:dana",
   level: "person",
@@ -77,7 +84,7 @@ forEachBackend((backend) => {
         const deps = {
           db,
           adapter: createFakeAdapter(),
-          policy: TWIN,
+          policy: ROUTED,
           newId: () => id(900_000 + ++n),
         };
         const plane = createPlane(deps);
@@ -88,6 +95,12 @@ forEachBackend((backend) => {
         await plane.declareConsent(dana, { scope: dana.id, topic: "salary" }, T1);
         // Card TW19's review, finding 7: her voice lock goes with her too.
         expect((await plane.lockVoice(dana, T1, { locked: true })).decision).toBe("allow");
+        // Card TW18's fix pass (review item 4): a review-first mark of hers, and
+        // Sam's mark naming her as an asker, go with her on every backend.
+        expect((await markReviewFirst(deps, dana, { facet: "expertise" }, T1)).decision).toBe(
+          "allow",
+        );
+        expect((await markReviewFirst(deps, sam, { asker: dana.id }, T1)).decision).toBe("allow");
         const naming = (who: string) =>
           PERSON_TABLES.flatMap((t) =>
             db
@@ -95,7 +108,7 @@ forEachBackend((backend) => {
               .all()
               .filter((row) => Object.values(row).some((v) => String(v).includes(who))),
           );
-        expect(naming(dana.id)).toHaveLength(2);
+        expect(naming(dana.id)).toHaveLength(4);
         expect(confirmationsOf(db, dana.id)).toHaveLength(1);
 
         const report = await offboard(deps, dana, { person: dana.id, roles: [] }, T2);
@@ -105,6 +118,7 @@ forEachBackend((backend) => {
           consent_opt_outs: 1,
           withholds: 0,
           voice_locks: 1,
+          review_marks: 2,
         });
         // Her statement's event is redacted: no link of hers is left to read.
         expect(confirmationsOf(db, dana.id)).toEqual([]);

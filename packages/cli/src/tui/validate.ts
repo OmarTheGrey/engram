@@ -29,6 +29,9 @@ import {
   SUPERSEDE,
   TWIN_ASK_PERSON,
   TWIN_ASKS,
+  TWIN_DELIVERED,
+  TWIN_HELD,
+  TWIN_HOLD,
   TWIN_PROFILE,
   WHO_CAN_READ,
   WRITE,
@@ -81,6 +84,10 @@ const SUBCOMMANDS: Readonly<Record<string, Preparing>> = {
   "review answer": REVIEW_ANSWER,
   "twin ask-person": TWIN_ASK_PERSON,
   "twin asks": TWIN_ASKS,
+  // Card TW18: twinCommand dispatches on hold, held and delivered; hold and held take a subcommand.
+  "twin hold": TWIN_HOLD,
+  "twin held": TWIN_HELD,
+  "twin delivered": TWIN_DELIVERED,
 };
 
 /** The id a check hands prepare in place of a fresh one: a valid UUIDv7 no run uses. */

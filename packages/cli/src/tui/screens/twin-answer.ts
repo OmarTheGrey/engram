@@ -4,12 +4,14 @@
 // lists the asks of your twin no answer was given to yet (never their
 // questions, which were never recorded); up and down pick one, and enter on
 // the list fills its read id, so you type the colleague's question and the
-// prose. Enter on a field runs the command as the form stands: with no
+// prose. An ask whose answer awaits your review (card TW18's fix pass) is
+// listed apart, below, never picked: the queue's Held answers or `engram
+// twin held` release, edit or decline it. Enter on a field runs the command as the form stands: with no
 // reply, the ask's evidence and the answer contract; with a reply and a
 // model, the answer checked, labelled and recorded, its text to give drawn
 // label first. The plane decides everything; every string from the log
 // passes `oneLine` (safe) before it reaches the terminal.
-import type { TwinAnswerEvidenceResponse, UnansweredAsk } from "@engram/sdk";
+import type { AskAwaitingReview, TwinAnswerEvidenceResponse, UnansweredAsk } from "@engram/sdk";
 import { cut, para } from "../layout.ts";
 import type { Ctx } from "../screen.ts";
 import { answerOf, decisionHead, errorLines, oneLine, RichScreen, type Stop } from "./rich.ts";
@@ -19,6 +21,10 @@ const EVIDENCE = /\/api\/v1\/twin\/answer\/evidence$/;
 /** One waiting ask as the picker draws it: its read id, who asked, when, what it returned. */
 export const askRow = (a: UnansweredAsk) =>
   `${a.read_id}  ${a.asker} at ${a.at}, ${a.outcome === "refused" ? "refused" : `${a.item_count} item${a.item_count === 1 ? "" : "s"} returned`}`;
+
+/** One ask whose answer awaits your review, as the screen lists it apart (card TW18's fix pass). */
+export const awaitingRow = (a: AskAwaitingReview) =>
+  `${a.read_id}  ${a.asker} at ${a.at}; its answer is held as ${a.item_id} v${a.version}${a.expires_at === null ? "" : `, expires ${a.expires_at}`}`;
 
 export class TwinAnswerScreen extends RichScreen {
   readonly kind = "twin-answer" as const;
@@ -36,8 +42,15 @@ export class TwinAnswerScreen extends RichScreen {
     return a?.asks ?? [];
   }
 
+  /** The asks whose answer awaits your review, from the last listing (card TW18's fix pass). */
+  awaiting(): AskAwaitingReview[] {
+    const a = answerOf<TwinAnswerEvidenceResponse>(this.result, EVIDENCE);
+    return a?.awaiting_review ?? [];
+  }
+
   stops(): Stop[] {
     const listing = this.asks().length > 0 && !this.edited;
+    const awaiting = this.awaiting().length > 0 && !this.edited;
     return [
       { kind: "field", id: "pos:read-id" },
       { kind: "field", id: "pos:question" },
@@ -47,7 +60,9 @@ export class TwinAnswerScreen extends RichScreen {
       { kind: "button", id: "button:answer", label: "Run" },
       ...this.advancedStops(),
       ...(listing ? [{ kind: "list", id: "asks" } as Stop] : []),
-      ...(this.result !== undefined && !listing ? [{ kind: "list", id: "result" } as Stop] : []),
+      ...(this.result !== undefined && !listing && !awaiting
+        ? [{ kind: "list", id: "result" } as Stop]
+        : []),
     ];
   }
 
@@ -56,8 +71,15 @@ export class TwinAnswerScreen extends RichScreen {
     this.picked = 0;
     this.top = 0;
     const argv = ["twin", "answer", ...ctx.ws.argsFor(this.command_)];
-    if ((await this.run(ctx, argv)) !== undefined && this.asks().length > 0) this.focusOn("asks");
-    else if (this.result !== undefined) ctx.say("no ask of your twin waits for an answer");
+    const ran = await this.run(ctx, argv);
+    const waiting = this.awaiting().length;
+    const apart =
+      waiting === 0 ? "" : `${waiting} await${waiting === 1 ? "s" : ""} your review, listed apart`;
+    if (ran !== undefined && this.asks().length > 0) {
+      this.focusOn("asks");
+      if (waiting > 0) ctx.say(apart);
+    } else if (this.result !== undefined)
+      ctx.say(`no ask of your twin waits for an answer${waiting === 0 ? "" : `; ${apart}`}`);
   }
 
   /** The picked ask's read id into the form; the question and the prose are typed next. */
@@ -142,16 +164,32 @@ export class TwinAnswerScreen extends RichScreen {
       return out;
     }
     const asks = this.asks();
-    if (asks.length > 0) {
-      const focused = this.current()?.id === "asks";
-      out.push("", cut(` ${asks.length} ask${asks.length === 1 ? "" : "s"} waiting:`, width));
-      asks.forEach((a, i) => {
-        const line = cut(`  ${i === this.picked ? ">" : " "} ${oneLine(askRow(a))}`, width);
-        out.push(i === this.picked && focused ? t.reverse(line) : line);
-      });
-      out.push(
-        ...para("enter fills the picked read id; then the question and the prose.", width, "   "),
-      );
+    const awaiting = this.awaiting();
+    if (asks.length > 0 || awaiting.length > 0) {
+      if (asks.length > 0) {
+        const focused = this.current()?.id === "asks";
+        out.push("", cut(` ${asks.length} ask${asks.length === 1 ? "" : "s"} waiting:`, width));
+        asks.forEach((a, i) => {
+          const line = cut(`  ${i === this.picked ? ">" : " "} ${oneLine(askRow(a))}`, width);
+          out.push(i === this.picked && focused ? t.reverse(line) : line);
+        });
+        out.push(
+          ...para("enter fills the picked read id; then the question and the prose.", width, "   "),
+        );
+      } else out.push("", cut(" no ask of your twin waits for an answer.", width));
+      // Card TW18's fix pass: held for your review, so never picked to answer again.
+      if (awaiting.length > 0) {
+        out.push(
+          "",
+          cut(` ${awaiting.length} awaiting your review, not to be answered again:`, width),
+          ...awaiting.map((a) => cut(`    ${oneLine(awaitingRow(a))}`, width)),
+          ...para(
+            "release, edit or decline each in Held answers (the queue, Q), or with engram twin held.",
+            width,
+            "   ",
+          ),
+        );
+      }
       return out;
     }
     if (r.code !== 0) {

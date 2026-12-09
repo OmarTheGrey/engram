@@ -67,6 +67,25 @@
 // agent's act): the route's `owner` decides alone here, widening ADR 0053's
 // decision 7 for asks and for nothing else. A log with no ask gives every
 // request exactly the fields and states it gave before the card.
+//
+// A held answer (card TW18, ADR 0053 as card TW18 amends it; plane/hold.ts)
+// is a held write too: the twin's answer record, written as a candidate in
+// the person's scope because a review-first mark (or the write gate) held
+// it, opens a request with the person's route and expiry, marked a hold
+// (`hold`, with its asker, its ask and the items it cites). It closes as
+//   released  the owner's release: the record's next version, retired,
+//             holding the text as delivered (answer-record.ts releaseIn),
+//             never a promotion;
+//   edited    the owner's edit: a new version, held again, which opens the
+//             next request;
+//   denied    the owner's decline (Plane.refuse, `engram/approval/refused`)
+//             or anything else that closes a held write;
+//   expired   as any request does.
+// Only its owner is shown it, with its text and citations, and only its
+// owner decides it, as user; an agent under the owner's delegated authority
+// may (the lead's rule of 2026-12-09), each act then leaving the owner a
+// notice. A log with no held answer gives every request exactly the fields
+// and states it gave before the card (answer-hold.golden.json).
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
@@ -113,6 +132,18 @@ import { addSeconds, compareTimestamps } from "../time.ts";
 import { Facet, factOf } from "../twin/facets.ts";
 import { ownsItem } from "../visible.ts";
 import {
+  editIn,
+  type HeldMark,
+  HOLD_SOURCE_ID,
+  heldAnswerIn,
+  heldDeclinedReason,
+  holdNotice,
+  holdOpening,
+  holdSourceReason,
+  recordOf,
+  releaseIn,
+} from "./answer-record.ts";
+import {
   ASK_ANSWERED_ID,
   ASK_OPEN_ID,
   ASK_SOURCE_ID,
@@ -134,7 +165,14 @@ export const APPROVAL_MEMBERSHIP_ID = "engram/approval/membership";
 /** A refusal or sweep under a policy with no approval block (finding F2). */
 export const APPROVAL_OFF_ID = "engram/approval/off";
 
-export type RequestState = "pending" | "approved" | "denied" | "expired" | "answered";
+export type RequestState =
+  | "pending"
+  | "approved"
+  | "denied"
+  | "expired"
+  | "answered"
+  | "released"
+  | "edited";
 
 /** One request of the approval queue, as the log gives it. */
 export interface ApprovalRequest {
@@ -171,6 +209,12 @@ export interface ApprovalRequest {
    * the queue it gave before.
    */
   ask?: { asker: string };
+  /**
+   * A twin's answer held for its owner's review (card TW18): who asked, the
+   * ask's read id and the items it cites. Absent on every other request, so
+   * a log with no held answer gives the queue it gave before.
+   */
+  hold?: { asker: string; read_id: string; cited_item_ids: string[] };
 }
 
 function opened(
@@ -201,6 +245,20 @@ function opened(
     closed_under: null,
     closer: null,
     ...(e.policy_id === ASK_OPEN_ID ? { ask: { asker: e.actor } } : {}),
+    ...holdFieldOf(e),
+  };
+}
+
+/** The `hold` field of a request a held answer's write opens (card TW18); nothing for any other. */
+function holdFieldOf(e: MemoryEvent): Pick<ApprovalRequest, "hold"> {
+  const held = heldAnswerIn(e);
+  if (held === undefined) return {};
+  return {
+    hold: {
+      asker: held.record.asker,
+      read_id: held.record.read_id,
+      cited_item_ids: [...held.record.cited_item_ids],
+    },
   };
 }
 
@@ -223,6 +281,12 @@ function closing(e: MemoryEvent, r: ApprovalRequest): RequestState | null {
   // Card TW16: the owner's answer closes a question as answered.
   if (e.op === "retire" && e.policy_id === ASK_ANSWERED_ID && r.ask !== undefined)
     return "answered";
+  // Card TW18: the owner's release closes a held answer as released, and an
+  // edit as edited (its new version opens the next request).
+  if (r.hold !== undefined && e.op === "write" && e.item && e.item.version !== version) {
+    if (releaseIn(e) !== undefined) return "released";
+    if (editIn(e) !== undefined) return "edited";
+  }
   if (e.op === "retire" || e.op === "evict") return "denied";
   if ((e.op === "write" || e.op === "update") && e.item && e.item.version !== version)
     return "denied";
@@ -383,7 +447,7 @@ export function deciderProblem(
 }
 
 /** A request as Plane.approvals shows it to one actor. */
-export interface QueuedRequest extends Omit<ApprovalRequest, "ask"> {
+export interface QueuedRequest extends Omit<ApprovalRequest, "ask" | "hold"> {
   /**
    * The actor may approve it now: pending, not due, the actor an approver the
    * route names, and the promotion gate would allow their review (for a
@@ -398,18 +462,59 @@ export interface QueuedRequest extends Omit<ApprovalRequest, "ask"> {
    * the rule that held it when the injection screen or a content guard did.
    */
   ask?: { asker: string; question: string | null; held: string | null };
+  /**
+   * A twin's answer held for the actor's review (card TW18), shown to its
+   * owner alone: who asked, the ask's read id, the items it cites, the text
+   * as it waits (null once an offboarding erased it), the review-first marks
+   * that held it (null when the write gate held it, under `held_under`).
+   */
+  hold?: {
+    asker: string;
+    read_id: string;
+    cited_item_ids: string[];
+    text: string | null;
+    held_by: HeldMark[] | null;
+    held_under: string;
+  };
 }
 
-/** Why the route lets no one but its owner decide a question into `target`, or null. */
-function askRouteProblem(
+/** Why the route lets no one but its owner decide a question (or, card TW18, a held answer) into `target`, or null. */
+export function askRouteProblem(
   policy: Policy,
   target: string,
+  what = "answer or decline a question",
 ): { policy_id: string; reason: string } | null {
   const route = routeFor(policy, target);
   if (route?.approvers.includes("owner")) return null;
   return {
     policy_id: APPROVAL_ROUTE_ID,
-    reason: `the policy routes no requests of ${target} to its owner, so no one may answer or decline a question there`,
+    reason: `the policy routes no requests of ${target} to its owner, so no one may ${what} there`,
+  };
+}
+
+const HOLD_WHAT = "release, edit or decline a held answer";
+
+/** A held answer as Plane.approvals shows it to its owner (card TW18). */
+function shownHold(
+  deps: PlaneDeps,
+  actor: Actor,
+  r: ApprovalRequest & { hold: NonNullable<ApprovalRequest["hold"]> },
+  opening: MemoryEvent | undefined,
+): QueuedRequest {
+  const stored = itemById(deps.db, r.item_id);
+  const live = r.state === "pending" && !r.due && stored?.version === r.version;
+  const record = opening?.item ? recordOf(opening.item) : undefined;
+  const { hold, ask: _ask, ...request } = r;
+  return {
+    ...request,
+    hold: {
+      ...hold,
+      text: record?.text ?? null,
+      held_by: record?.held_by ?? null,
+      held_under: opening?.policy_id ?? "",
+    },
+    may_decide:
+      live && actor.source === "user" && askRouteProblem(deps.policy, r.target, HOLD_WHAT) === null,
   };
 }
 
@@ -428,8 +533,9 @@ function shownAsk(
       : typeof stored.content === "string"
         ? stored.content
         : JSON.stringify(stored.content);
+  const { hold: _none, ...rest } = r;
   return {
-    ...r,
+    ...rest,
     ask: { asker: r.ask.asker, question, held: opening ? heldByIn(opening.reason) : null },
     may_decide: live && actor.source === "user" && askRouteProblem(deps.policy, r.target) === null,
   };
@@ -452,6 +558,20 @@ export async function approvals(
   const events = allEvents(deps.db);
   for (const r of approvalQueue(deps.policy, events, at)) {
     if (!readableScope(deps.policy, actor, r.scope)) continue;
+    // A held answer is its owner's alone (card TW18): no other member is shown it.
+    if (r.hold !== undefined) {
+      if (actor.id !== r.scope) continue;
+      const opening = events.find((e) => e.id === r.opened_by);
+      out.push(
+        shownHold(
+          deps,
+          actor,
+          r as ApprovalRequest & { hold: NonNullable<ApprovalRequest["hold"]> },
+          opening,
+        ),
+      );
+      continue;
+    }
     // A question is its owner's alone (card TW16): no other member is shown it.
     if (r.ask !== undefined) {
       if (actor.id !== r.scope) continue;
@@ -478,7 +598,7 @@ export async function approvals(
           reviewedVersion: r.version,
         }).decision === "allow");
     // A request that is no question carries no `ask` key: its fields are what they were.
-    const { ask: _none, ...request } = r;
+    const { ask: _none, hold: _noHold, ...request } = r;
     out.push({ ...request, may_decide: allowed });
   }
   return out;
@@ -640,10 +760,13 @@ export function refuse(
       // A question is declined by its owner alone (card TW16): to anyone else
       // it is refused as an id the actor cannot access is, word for word.
       const opening = askOpening(db, held);
+      // Card TW18: a held answer is declined by its owner alone, as a question is.
+      const holding = opening === undefined ? holdOpening(db, held) : undefined;
+      const ownersAlone = opening !== undefined || holding !== undefined;
       if (
         !held ||
         !canReach(policy, actor, held, at) ||
-        (opening !== undefined && !(held.owner === actor.id && held.scope === actor.id))
+        (ownersAlone && !(held.owner === actor.id && held.scope === actor.id))
       )
         return one(
           appendEvent(db, {
@@ -682,6 +805,10 @@ export function refuse(
       // person, or since card TW62 an agent under their delegated authority.
       if (opening !== undefined && actor.source !== "user")
         return denied(ASK_SOURCE_ID, askSourceReason(actor.id, actor.source));
+      // Card TW18: declining a held answer is the owner's governance act, as
+      // user; an agent under delegated authority may make it, with a notice.
+      if (holding !== undefined && actor.source !== "user")
+        return denied(HOLD_SOURCE_ID, holdSourceReason(actor.id, actor.source));
       // The pin first (finding F8): a rewrite since the review is stale, whatever is pending now.
       if (pinned !== undefined && pinned !== held.version)
         return denied(
@@ -706,17 +833,46 @@ export function refuse(
       if (r.due) return denied(APPROVAL_EXPIRED_ID, expiryReason(r, at), r.target);
       // A restore's request is decided on the procedure as the candidate it was.
       const item = r.restore ? ({ ...held, status: "candidate" } as MemoryItem) : held;
-      // A question's owner decides it alone where the route names `owner` (card TW16).
+      // A question's owner decides it alone where the route names `owner`
+      // (card TW16), and so does a held answer's (card TW18).
       const problem =
         opening !== undefined
           ? askRouteProblem(policy, r.target)
-          : deciderProblem(deps, actor, item, r.target);
+          : holding !== undefined
+            ? askRouteProblem(policy, r.target, HOLD_WHAT)
+            : deciderProblem(deps, actor, item, r.target);
       if (problem) return denied(problem.policy_id, problem.reason, r.target);
       // Card TW62: an agent declines for its person on the plan it was confirmed on.
       const delegatedDecline = opening !== undefined && options.delegated === true;
       if (delegatedDecline) {
         const planned = planRefusal(actor.id, options.plan, plans.decline(held, opening.actor));
         if (planned !== null) return denied(planned.policy_id, planned.reason, r.target);
+      }
+      if (holding !== undefined) {
+        const asker = r.hold?.asker ?? recordOf(holding.item as MemoryItem)?.asker ?? "its asker";
+        const declined = appendEvent(db, {
+          ...base,
+          id: newId(),
+          op: "retire",
+          item_id: item.id,
+          scope_from: item.scope,
+          scope_to: r.target,
+          decision: "allow",
+          reason: heldDeclinedReason(actor.id, item.id, asker, reason.trim()),
+          policy_id: APPROVAL_REFUSED_ID,
+        });
+        if (options.delegated !== true) return one(declined);
+        const notice = appendEvent(
+          db,
+          holdNotice(
+            actor.id,
+            `declined the held answer ${item.id} at version ${item.version} to ${asker}`,
+            declined.id,
+            at,
+            newId(),
+          ),
+        );
+        return { decision: "allow", item: null, event: declined, events: [declined, notice] };
       }
       if (opening !== undefined)
         return one(
@@ -1018,8 +1174,8 @@ const matches = (f: BatchFilter, item: MemoryItem) => {
   );
 };
 
-/** A request a batch may name: no drift restore, and no question asked of the person (card TW16). */
-const batchable = (r: ApprovalRequest) => !r.restore && r.ask === undefined;
+/** A request a batch may name: no drift restore, no question asked of the person (card TW16), no held answer (card TW18). */
+const batchable = (r: ApprovalRequest) => !r.restore && r.ask === undefined && r.hold === undefined;
 
 /** The actor's own pending requests the filter matches, with each item as it stands now. */
 function ownPending(

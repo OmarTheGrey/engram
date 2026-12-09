@@ -2,6 +2,7 @@
 import type {
   AbsenceExplanation,
   Actor,
+  AskAwaitingReview,
   BatchDone,
   BatchPlan,
   BatchPlanEntry,
@@ -11,16 +12,19 @@ import type {
   FacetGrantPlan,
   FacetPlanEntry,
   Grant,
+  HeldAnswer,
   MemoryEvent,
   MemoryItem,
   PolicyDiff,
   PolicyRun,
   QueuedRequest,
+  ReviewMark,
   SimReport,
   StepOutcome,
+  TwinDelivery,
   WhoCanReadAnswer,
 } from "@engram/core";
-import { grantText, nextStepOf } from "@engram/core";
+import { grantText, nextStepOf, twinRefusal } from "@engram/core";
 import type {
   ConsentChangeResponse,
   ConsentListResponse,
@@ -558,6 +562,11 @@ export function reviewLines(requests: readonly QueuedRequest[], actor: Actor): s
       lines.push(...askLines(r, r.ask));
       continue;
     }
+    // Card TW18: a twin's answer held for its owner's review.
+    if (r.hold !== undefined) {
+      lines.push(...heldRequestLines(r, r.hold));
+      continue;
+    }
     lines.push(
       `  ${r.state} ${r.item_id} v${r.version} into ${r.target} (from ${r.scope}), requested by ${r.requester} at ${r.opened_at}`,
     );
@@ -580,6 +589,159 @@ export function reviewLines(requests: readonly QueuedRequest[], actor: Actor): s
         `    you may approve or reject it: engram review approve ${r.item_id} --to ${r.target} --reviewed-version ${r.version}`,
       );
     else lines.push("    you may not decide it");
+  }
+  return lines;
+}
+
+/**
+ * Text from the log as printed lines (card TW18): each line as `printable`
+ * makes it, so an answer's prose cannot drive the terminal, its line breaks
+ * kept; blank lines dropped.
+ */
+export function printableLines(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((l) => printable(l).trim())
+    .filter((l) => l !== "");
+}
+
+/**
+ * A held answer's first line of prose (card TW18): its text opens with the AI
+ * label (card TW15), so the line after it when there is one.
+ */
+export function heldFirstLine(text: string): string {
+  const lines = printableLines(text);
+  return lines[1] ?? lines[0] ?? "(no text)";
+}
+
+/** The words of a mark as a held answer or a mark list names it (card TW18). */
+const markWords = (m: Pick<ReviewMark, "target" | "facet" | "asker">) =>
+  m.target === "facet"
+    ? `facet ${m.facet}`
+    : m.target === "asker"
+      ? `asker ${m.asker}`
+      : "every answer";
+
+/**
+ * A twin's answer held for the actor's review (card TW18), as the review list
+ * shows it to its owner: the asker, the text's first line, what held it, and
+ * how to release, edit or decline it.
+ */
+function heldRequestLines(r: QueuedRequest, hold: NonNullable<QueuedRequest["hold"]>): string[] {
+  const lines = [
+    `  ${r.state} held answer ${r.item_id} v${r.version} to ${hold.asker} at ${r.opened_at}`,
+    `    ${hold.text === null ? "(its text was erased)" : heldFirstLine(hold.text)}`,
+    `    held by ${hold.held_by === null || hold.held_by.length === 0 ? `the write gate (${hold.held_under})` : hold.held_by.map((m) => `${markWords(m)} (mark ${m.id})`).join(", ")}; ${r.expires_at === null ? "no expiry" : `expires ${r.expires_at}`}`,
+  ];
+  if (r.state !== "pending")
+    lines.push(
+      `    closed by event ${r.closed_by} at ${r.closed_at} by ${r.closer} (${r.closed_under})`,
+    );
+  else if (r.due) lines.push("    past its expiry: the next sweep records it expired");
+  else if (r.may_decide)
+    lines.push(
+      `    release with engram twin held release ${r.item_id} --reviewed-version ${r.version}; edit it with engram twin held edit ${r.item_id} --answer <text>; decline it with engram twin held decline ${r.item_id} --note <reason>`,
+    );
+  else lines.push("    you may not decide it now");
+  return lines;
+}
+
+/** The actor's review-first marks (card TW18), as engram twin hold lists them. */
+export function holdMarkLines(a: { answered: boolean; person: string; marks: ReviewMark[] }) {
+  if (!a.answered)
+    return [
+      `no review-first marks shown to ${a.person}: only a person, from their own person context, marks their own twin's answers`,
+    ];
+  const lines = [`review-first marks of ${a.person}'s twin: ${plural(a.marks.length, "mark")}`];
+  for (const m of a.marks)
+    lines.push(
+      `  ${m.id} ${markWords(m)}, set at ${m.set_at}${m.agent ? " by an agent under your delegated authority" : ""}`,
+    );
+  lines.push(
+    a.marks.length === 0
+      ? "  none: every answer of your twin is given as it is composed; engram twin hold mark --facet <facet> | --asker <id> | --all holds them for you first"
+      : "  clear one with engram twin hold unmark <mark-id>; what each held waits in engram twin held",
+  );
+  return lines;
+}
+
+/** The actor's held answers (card TW18), as engram twin held lists them: the text as plain text. */
+export function heldAnswerLines(a: { answered: boolean; person: string; held: HeldAnswer[] }) {
+  if (!a.answered)
+    return [
+      `no held answers shown to ${a.person}: only a person, from their own person context, reviews their own twin's answers`,
+    ];
+  const pending = a.held.filter((h) => h.state === "pending").length;
+  const lines = [
+    `answers of ${a.person}'s twin held for review: ${plural(a.held.length, "answer")}, ${pending} pending`,
+  ];
+  for (const h of a.held) {
+    lines.push(
+      `  ${h.state} ${h.item_id} v${h.version} to ${h.asker}, held at ${h.opened_at} (${h.held_under})${h.kind === "user" ? ", your own words" : ""}`,
+      `    held by ${h.marks.length === 0 ? "the write gate" : h.marks.map((m) => `${markWords(m)} (mark ${m.id})`).join(", ")}; ${h.expires_at === null ? "no expiry" : `expires ${h.expires_at}`}`,
+    );
+    if (h.text === null) lines.push("    (its text was erased)");
+    else
+      lines.push(
+        `    ${h.state === "released" ? "as delivered" : "text"}:`,
+        ...printableLines(h.text).map((l) => `      ${l}`),
+      );
+    if (h.citations.length > 0) {
+      lines.push("    cites:");
+      for (const c of h.citations)
+        lines.push(
+          `      ${c.item_id}: ${c.content === null ? "(no longer yours to read)" : printable(typeof c.content === "string" ? c.content : JSON.stringify(c.content))}`,
+        );
+    }
+    if (h.state !== "pending")
+      lines.push(
+        `    closed at ${h.closed_at ?? "its expiry"}${h.closed_by === null ? "" : ` by event ${h.closed_by}`}`,
+      );
+    else if (h.due)
+      lines.push(
+        "    past its expiry: the next sweep records it expired, and the asker is given the one refusal",
+      );
+    else if (h.may_decide)
+      lines.push(
+        `    release it: engram twin held release ${h.item_id} --reviewed-version ${h.version}`,
+        `    edit it: engram twin held edit ${h.item_id} --answer <text> --reviewed-version ${h.version}`,
+        `    decline it: engram twin held decline ${h.item_id} --note <reason> --reviewed-version ${h.version}`,
+      );
+    else lines.push("    you may not decide it now");
+  }
+  return lines;
+}
+
+/**
+ * The asks of the actor's twin whose answer awaits the actor's review (card
+ * TW18's fix pass), listed apart from the asks waiting for an answer: each
+ * with its held answer and the commands that release, edit or decline it.
+ * Never a question. Empty when none awaits.
+ */
+export function awaitingReviewLines(awaiting: readonly AskAwaitingReview[]): string[] {
+  if (awaiting.length === 0) return [];
+  return [
+    `awaiting your review, not to be answered again: ${plural(awaiting.length, "ask")}`,
+    ...awaiting.flatMap((a) => [
+      `  ${a.read_id}  ${a.asker} at ${a.at}; its answer is held as ${a.item_id} v${a.version} since ${a.held_at}${a.expires_at === null ? "" : `, expires ${a.expires_at}`}`,
+      `    release it: engram twin held release ${a.item_id} --reviewed-version ${a.version}`,
+      `    edit it: engram twin held edit ${a.item_id} --answer <text> --reviewed-version ${a.version}`,
+      `    decline it: engram twin held decline ${a.item_id} --note <reason> --reviewed-version ${a.version}`,
+    ]),
+    "  engram twin held lists each with its text and citations",
+  ];
+}
+
+/** The answers the actor was given after a person's review (card TW18): each text, or the one refusal. */
+export function deliveredLines(actor: string, deliveries: readonly TwinDelivery[]): string[] {
+  const lines = [
+    `answers held for review given to ${actor}: ${plural(deliveries.length, "answer")}`,
+  ];
+  for (const d of deliveries) {
+    lines.push(`  ${d.state} at ${d.at} by ${d.person}'s twin, for your ask ${d.read_id}`);
+    if (d.state === "released" && d.text !== null)
+      lines.push(...printableLines(d.text).map((l) => `    ${l}`));
+    else lines.push(`    ${twinRefusal(d.person, actor)}`);
   }
   return lines;
 }

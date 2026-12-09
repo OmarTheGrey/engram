@@ -21,16 +21,31 @@
 //
 // Chromium comes from `pnpm exec playwright install chromium`. Locally a
 // missing browser skips with the reason printed; under CI (CI set) it fails.
+import { readFileSync } from "node:fs";
 import { type Browser, chromium, type Locator, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type MemoryEvent, writeFact } from "../../packages/core/src/index.ts";
+import {
+  answerTwin,
+  type MemoryEvent,
+  markReviewFirst,
+  twinDeliveries,
+  twinEvidence,
+  writeFact,
+} from "../../packages/core/src/index.ts";
+import { renderTwinAnswer } from "../../packages/server/src/routes.ts";
 import {
   builtUi,
+  createFakeAdapter,
   type Listening,
   listen,
+  migrate,
+  openSqlite,
+  parsePolicy,
+  TWIN_PROFILE,
   twinProfileWorkspace,
   twinWorkspace,
   UI_DIST,
+  workspaceOf,
 } from "../../packages/ui/test/workspace.ts";
 
 const ids = (n: number[]) => n.map((k) => `01970000-0000-7000-8000-${String(k).padStart(12, "0")}`);
@@ -864,6 +879,210 @@ describe.skipIf(skip !== undefined)(
         .toContain("you");
       expect(await line(DOMAINS).getByTestId("twin-readers-yours").count()).toBe(1);
       expect(await page.getByTestId("twin-waiting").count()).toBe(0);
+    });
+
+    it("fetched nothing but its own server, with no error on the page", () => {
+      expect(outside).toEqual([]);
+      expect(failures).toEqual([]);
+    });
+  },
+);
+
+const HELD_NOW = "2026-12-09T10:00:00.000Z";
+const heldId = (n: number) => `01990000-0000-7000-8000-${String(n).padStart(12, "0")}`;
+const DANA_ACTOR = {
+  id: "person:dana",
+  level: "person" as const,
+  memberships: ["person:dana"],
+  source: "user" as const,
+};
+const SAM_ACTOR = { ...DANA_ACTOR, id: "person:sam", memberships: ["person:sam"] };
+const KIM_ACTOR = { ...DANA_ACTOR, id: "person:kim", memberships: ["person:kim"] };
+
+/** Dana's twin under the twin profile with an owner's route; two answers held by her expertise mark. */
+async function heldWorkspace() {
+  const db = openSqlite(":memory:");
+  migrate(db);
+  let n = 900_000;
+  const twin = parsePolicy(readFileSync(TWIN_PROFILE, "utf8"), "twin.yaml");
+  const policy = {
+    ...twin,
+    id: "profile.twin+holds",
+    approval: {
+      routes: [{ scope: "person", approvers: ["owner" as const], expires_after: 7 * 86_400 }],
+    },
+  };
+  const deps = { db, adapter: createFakeAdapter(), policy, newId: () => heldId(++n) };
+  const workspace = workspaceOf(deps, { viewer: DANA_ACTOR });
+  const expertise = heldId(1);
+  const fact = (id: string, facet: string, key: string, value: string) => ({
+    id,
+    class: "semantic" as const,
+    scope: "person:dana",
+    owner: "person:dana",
+    content: { facet, key, value },
+    provenance: {
+      kind: "user" as const,
+      ref: "t",
+      hash: `sha256:${"0".repeat(64)}`,
+      actor: "person:dana",
+    },
+    confidence: 0.9,
+    valid_from: "2026-11-01T00:00:00Z",
+    valid_to: null,
+    ttl: null,
+    grants: ["person:sam", "person:kim"].map((to) => ({
+      to,
+      class: "semantic" as const,
+      mode: "read" as const,
+      expires: "2027-03-01T00:00:00Z",
+    })),
+    version: 1,
+    lineage: [],
+    status: "active" as const,
+    store_ref: null,
+    schema_version: 1 as const,
+  });
+  await workspace.plane.write(
+    DANA_ACTOR,
+    fact(
+      expertise,
+      "expertise",
+      "languages",
+      "Rust and <b>TypeScript</b> for the payments rewrite",
+    ),
+    "2026-11-16T00:00:00Z",
+  );
+  const marked = await markReviewFirst(
+    deps,
+    DANA_ACTOR,
+    { facet: "expertise" },
+    "2026-12-09T08:00:00Z",
+  );
+  if (marked.decision !== "allow") throw new Error(marked.event.reason);
+  const answer = async (asker: typeof SAM_ACTOR) => {
+    const ask = await twinEvidence(
+      workspace.plane,
+      asker,
+      "person:dana",
+      "the payments rewrite",
+      "2026-12-09T09:00:00Z",
+    );
+    const r = await answerTwin(
+      deps,
+      { ...DANA_ACTOR, source: "model" },
+      {
+        read_id: ask.evidence.read_id,
+        reply: {
+          answer: `Dana's twin: according to Dana, the payments rewrite uses <b>Rust</b> [${expertise}].`,
+        },
+        model: "scripted/scripted-1",
+      },
+      "2026-12-09T09:05:00Z",
+      renderTwinAnswer,
+    );
+    if (r.outcome !== "held" || r.item_id === null) throw new Error(r.message);
+    return r.item_id;
+  };
+  return { workspace, expertise, toSam: await answer(SAM_ACTOR), toKim: await answer(KIM_ACTOR) };
+}
+
+// Card TW18's acceptance: a held answer approved in the inspector's queue.
+// Dana marks her expertise facet review-first; Sam and Kim ask her twin and
+// her agent's answers, citing her expertise, are held. In the inspector's
+// queue at #/queue Dana sees each held answer with its text, its citations
+// and its asker; she releases Sam's (one POST /twin/held/release, which the
+// plane decides) and declines Kim's (one POST /approvals/refuse). Sam then
+// receives the text, labelled as reviewed, and never the item; Kim receives
+// the one refusal and never Dana's reason.
+describe.skipIf(skip !== undefined)(
+  "card TW18: a held answer approved in the inspector's queue",
+  () => {
+    let browser: Browser;
+    let held: Awaited<ReturnType<typeof heldWorkspace>>;
+    let server: Listening;
+    let page: Page;
+    const outside: string[] = [];
+    const failures: string[] = [];
+    const calls: string[] = [];
+    const row = (itemId: string): Locator =>
+      page.locator(`[data-testid="held-answer"][data-id="${itemId}"]`);
+
+    beforeAll(async () => {
+      if (builtUi() === null)
+        throw new Error(
+          `the inspector is not built in ${UI_DIST}; run make ui (make test-e2e does)`,
+        );
+      browser = await chromium.launch();
+      held = await heldWorkspace();
+      server = await listen(held.workspace, {
+        port: 0,
+        now: () => HELD_NOW,
+        auth: { insecureLoopback: true },
+      });
+      page = await browser.newPage();
+      page.on("request", (r) => {
+        if (!r.url().startsWith(`${server.url}/`)) outside.push(r.url());
+        const path = new URL(r.url()).pathname;
+        if (path.startsWith("/api/v1/"))
+          calls.push(`${r.method()} ${path.slice("/api/v1".length)}`);
+      });
+      page.on("pageerror", (e) => failures.push(String(e)));
+      page.on("console", (m) => m.type() === "error" && failures.push(m.text()));
+      await page.goto(`${server.url}/#/queue`);
+      await row(held.toSam).waitFor();
+    });
+
+    afterAll(async () => {
+      await browser?.close();
+      await server?.close();
+    });
+
+    it("shows each held answer with its text, its citations and its asker, as text and never markup", async () => {
+      expect(await row(held.toSam).getAttribute("data-asker")).toBe("person:sam");
+      expect(await row(held.toKim).getAttribute("data-asker")).toBe("person:kim");
+      expect(await row(held.toSam).getAttribute("data-state")).toBe("pending");
+      expect(await row(held.toSam).getByTestId("held-text").textContent()).toContain(
+        "has not reviewed it",
+      );
+      const cited = await row(held.toSam)
+        .getByTestId("held-citation")
+        .evaluateAll((cs) => cs.map((c) => c.getAttribute("data-id")));
+      expect(cited).toEqual([held.expertise]);
+      expect(await row(held.toSam).locator("b").count()).toBe(0);
+    });
+
+    it("releases Sam's: one POST /twin/held/release, the request released, and Sam receives the text, never the item", async () => {
+      const from = calls.length;
+      const before = held.workspace.plane.events().length;
+      await row(held.toSam).getByTestId("held-release").click();
+      const outcome = page.getByTestId("held-outcome");
+      await expect.poll(() => outcome.getAttribute("data-outcome")).toBe("released");
+      expect(calls.slice(from).filter((c) => c === "POST /twin/held/release")).toHaveLength(1);
+      const added = held.workspace.plane.events().slice(before);
+      const release = added.find((e) => e.op === "write" && e.item_id === held.toSam);
+      expect(release?.decision).toBe("allow");
+      expect(release?.item?.status).toBe("retired");
+      expect(await outcome.getAttribute("data-event")).toBe(release?.id);
+      const delivered = twinDeliveries(held.workspace.deps, SAM_ACTOR, HELD_NOW);
+      expect(delivered).toHaveLength(1);
+      expect(delivered[0]?.state).toBe("released");
+      expect(delivered[0]?.text).toContain("reviewed it before it was sent");
+      expect(JSON.stringify(delivered)).not.toContain(held.toSam);
+      await expect.poll(() => row(held.toSam).getAttribute("data-state")).toBe("released");
+    });
+
+    it("declines Kim's: one POST /approvals/refuse; Kim receives the one refusal, never the reason", async () => {
+      const from = calls.length;
+      await row(held.toKim).getByTestId("held-decline-reason").fill("not for sharing");
+      await row(held.toKim).getByTestId("held-decline").click();
+      await expect
+        .poll(() => page.getByTestId("held-outcome").getAttribute("data-outcome"))
+        .toBe("declined");
+      expect(calls.slice(from).filter((c) => c === "POST /approvals/refuse")).toHaveLength(1);
+      const toKim = twinDeliveries(held.workspace.deps, KIM_ACTOR, HELD_NOW);
+      expect(toKim.map((d) => [d.state, d.text])).toEqual([["refused", null]]);
+      expect(JSON.stringify(toKim)).not.toContain("not for sharing");
     });
 
     it("fetched nothing but its own server, with no error on the page", () => {

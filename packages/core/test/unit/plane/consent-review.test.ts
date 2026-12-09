@@ -181,6 +181,7 @@ describe("F4: a declared opt-out's words are erased with the person", () => {
       consent_opt_outs: 1,
       withholds: 0,
       voice_locks: 0,
+      review_marks: 0,
     });
     db.close();
     const all = bytesOf(file);

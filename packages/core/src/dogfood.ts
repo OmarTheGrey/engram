@@ -338,6 +338,16 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/key/owner",
   // Card TW62's review: a key no key file holds as described.
   "engram/key/unknown",
+  // Card TW18: the review-first marks and the owner's hold of a twin's answer.
+  "engram/hold/delegated",
+  "engram/hold/evidence",
+  "engram/hold/mark",
+  "engram/hold/promote",
+  "engram/hold/source",
+  "engram/hold/uncited",
+  "engram/hold/unknown",
+  "engram/hold/unmark",
+  "engram/hold/write",
   // Card OKP: the operator key rotated (crypto/rotate.ts).
   "engram/keys/rotate-operator",
   "engram/lint/membership",

@@ -39,9 +39,17 @@
 // does not leave. Model content carries no grants (ADR 0004, decision D4),
 // so the record is never shared.
 //
-// The seam card TW18 fills (twinAnswerHold): after the check and the label,
-// before the record, an answer the person marked review-first will be held
-// for the person instead of given. Until TW18, nothing is held.
+// Card TW18's hold (twinAnswerHold): after the check and the label, before
+// the record, an answer a review-first mark of the person's covers (its
+// evidence holds a fact of a marked facet, its asker is marked, or every
+// answer is) is recorded as a candidate instead of given: the same record,
+// with the checked prose and the marks that held it, which opens one request
+// in the person's queue (ADR 0053, decision 2). The person releases, edits
+// or declines it (hold.ts); until then nothing is given. The one refusal is
+// never held, since nothing of the evidence leaves with it. A mark under a
+// policy that routes no request of the person's scope to its owner holds
+// nothing back: the answer is not given (TWIN_ANSWER_HELD_ID), since no one
+// could release it.
 //
 // The label and the stamp are card TW15's (packages/tag/src/twin.ts), which
 // imports core for types only; the caller injects them as `render`, as a
@@ -55,10 +63,24 @@ import { allEvents, eventById, eventsByItem } from "../events.ts";
 import { itemById } from "../items.ts";
 import type { PlaneDeps, ReadResult } from "../plane.ts";
 import { grantMatches } from "../policy/evaluate.ts";
-import { type Explanation, Id, JsonValue, type MemoryEvent, type MemoryItem } from "../schema.ts";
+import { type Explanation, Id, type MemoryEvent, type MemoryItem, type Policy } from "../schema.ts";
 import { compareTimestamps } from "../time.ts";
 import { type CitationCheck, checkReply } from "../twin/citations.ts";
 import { disclosedItem, type EventView } from "../visible.ts";
+import {
+  HELD_WORDS,
+  type HeldMark,
+  type HeldReply,
+  heldAnswerIn,
+  TWIN_ANSWER_ASK_MARK,
+  TWIN_ANSWER_FORMAT,
+  TWIN_ANSWER_REF,
+  TWIN_ANSWER_WORDS,
+  type TwinAnswerRecord,
+  twinAnswersOf,
+} from "./answer-record.ts";
+import { APPROVAL_REFUSED_ID, approvalQueue } from "./approvals.ts";
+import { reviewMarkRows } from "./hold-table.ts";
 import { itemOrigins } from "./origins.ts";
 import { accessTime } from "./read.ts";
 import { readAskedOf } from "./read-reason.ts";
@@ -72,10 +94,8 @@ import {
 import { withholdLookup } from "./withheld.ts";
 import { type PlannedRefusal, type PlannedWrite, plannedWrite } from "./write.ts";
 
-/** The provenance ref every answer record carries, before the ask's read id. */
-export const TWIN_ANSWER_REF = "engram-twin-answer";
-/** What follows the ref: the read id of the ask the record answers. */
-export const TWIN_ANSWER_ASK_MARK = "#ask=";
+export * from "./answer-record.ts";
+
 /** The rule of an answer to an ask that is not the caller's twin's to answer (or no ask at all). */
 export const TWIN_ANSWER_UNKNOWN_ID = "engram/twin/answer/unknown";
 /**
@@ -83,16 +103,16 @@ export const TWIN_ANSWER_UNKNOWN_ID = "engram/twin/answer/unknown";
  * the latest answer it supersedes (card TW17's review, finding 9).
  */
 export const TWIN_ANSWER_ANSWERED_ID = "engram/twin/answer/answered";
-/** The rule of an answer card TW18's hold kept for the person (not yet used: nothing is held). */
+/**
+ * The rule of an answer a review-first mark covers that cannot be held,
+ * since the policy routes no request of the person's scope to its owner
+ * (card TW18): it is not given.
+ */
 export const TWIN_ANSWER_HELD_ID = "engram/twin/answer/held";
-/** The words an answer record's event reason carries, which only answerTwin writes. */
-export const TWIN_ANSWER_WORDS = "a twin's answer (card TW17)";
 /** The longest prose an answer takes, in characters. */
 export const TWIN_ANSWER_MAX = 8000;
 /** The longest model name a stamp takes. */
 export const TWIN_MODEL_MAX = 200;
-/** The format every record's content names. */
-export const TWIN_ANSWER_FORMAT = "engram.twin.answer/1";
 
 /** The words of an ask a caller may not answer: the same for an ask of another, one the caller made of itself, and none. */
 export const unknownAskReason = (readId: string, person: string) =>
@@ -135,6 +155,8 @@ export const TwinStampShape = z
     owner_reviewed: z.boolean(),
     review_ref: z.string().nullable(),
     labelled: z.boolean(),
+    /** Present only when an agent released it under the person's delegated authority (card TW18's fix pass). */
+    review_by: z.literal("agent").optional(),
   })
   .meta({
     description:
@@ -211,23 +233,6 @@ export const TwinAskEvidence = z
   });
 export type TwinAskEvidence = z.infer<typeof TwinAskEvidence>;
 
-/** What a twin answer's record holds (its content's `twin_answer`). Never the question. */
-export const TwinAnswerRecord = z
-  .strictObject({
-    format: z.literal(TWIN_ANSWER_FORMAT),
-    path: z.enum(["answer", "refusal"]),
-    asker: z.string(),
-    read_id: Id,
-    cited_item_ids: z.array(z.string()),
-    model: z.string().nullable(),
-    text: z.string(),
-    stamp: z.record(z.string(), JsonValue),
-    /** The earlier answer to the same ask this one supersedes (card TW17's review, finding 9); absent or null for the first. */
-    replaces: Id.nullable().optional(),
-  })
-  .meta({ description: "One twin answer as recorded in the person's own scope (card TW17)." });
-export type TwinAnswerRecord = z.infer<typeof TwinAnswerRecord>;
-
 export const TwinAnswered = z
   .strictObject({
     /**
@@ -266,7 +271,16 @@ export type TwinAnswerRenderer = (
   check: CitationCheck,
   reply: TwinReplyInput,
   model: string,
+  /** The person's review before it went (card TW18's release): its event, which the label and stamp name. */
+  review?: TwinReviewRef,
 ) => RenderedTwinAnswer;
+
+/** The event of the person's review of a held answer (card TW18), as card TW15's renderer takes it. */
+export interface TwinReviewRef {
+  ref: string;
+  /** An agent released it under the person's delegated authority: the person did not review it (card TW18's fix pass). */
+  by?: "agent";
+}
 
 /** What answerTwin is asked. */
 export interface TwinAnswerRequest {
@@ -286,29 +300,79 @@ export interface TwinAnswerRequest {
   supersedes?: string;
 }
 
+/** Why the policy lets no one but the owner of `scope` decide a request there, or null (ADR 0053 as card TW16 amends it). */
+function ownerRouteProblem(policy: Policy, scope: string): string | null {
+  const route =
+    policy.approval?.routes.find((r) => r.scope === scope) ??
+    policy.approval?.routes.find((r) => r.scope === "person");
+  if (route?.approvers.includes("owner")) return null;
+  return policy.approval === undefined
+    ? "the policy sets no approval block"
+    : `the policy routes no request of ${scope} to its owner`;
+}
+
+/** What card TW18's hold decides about one answer: given, held for the person, or not given. */
+export type TwinAnswerHold =
+  | null
+  | { kind: "held"; marks: HeldMark[]; reason: string }
+  | { kind: "refused"; policy_id: string; reason: string };
+
+/** A mark as a held record and a reason name it. */
+const markWords = (m: HeldMark) =>
+  m.target === "facet"
+    ? `facet ${m.facet} (mark ${m.id})`
+    : m.target === "asker"
+      ? `asker ${m.asker} (mark ${m.id})`
+      : `every answer (mark ${m.id})`;
+
 /**
- * Card TW18's seam: whether an answer is held for the person before it
- * leaves (the person marked a facet or an asker review-first). Called after
- * the citation check and the label, inside the record's write slot, so a
- * held answer is never recorded as given. Until card TW18 builds the marks,
- * nothing is held: it returns null, and the answer is recorded and given.
+ * Card TW18's hold: whether `person`'s review-first marks hold an answer to
+ * `asker` composed from `evidence` before it leaves (see the module
+ * comment). Called after the citation check and the label, inside the
+ * record's write slot, so a held answer is never recorded as given. Reads
+ * the marks' side table only; appends nothing.
  */
 export function twinAnswerHold(
-  _db: Db,
-  _person: string,
-  _evidence: TwinEvidence,
-  _answer: RenderedTwinAnswer,
-  _at: string,
-): { policy_id: string; reason: string } | null {
-  return null;
+  deps: Pick<PlaneDeps, "db" | "policy">,
+  person: string,
+  asker: string,
+  evidence: TwinEvidence,
+  answer: RenderedTwinAnswer,
+): TwinAnswerHold {
+  if (answer.path !== "answer") return null;
+  const facets = new Set<string>(
+    evidence.items.flatMap((i) => (i.fact === null ? [] : [i.fact.facet])),
+  );
+  const marks: HeldMark[] = reviewMarkRows(deps.db, person)
+    .filter(
+      (m) =>
+        m.target === "all" ||
+        (m.target === "asker" && m.asker === asker) ||
+        (m.target === "facet" && m.facet !== null && facets.has(m.facet)),
+    )
+    .map((m) => ({ id: m.id, target: m.target, facet: m.facet, asker: m.asker }));
+  if (marks.length === 0) return null;
+  const which = marks.map(markWords).join(", ");
+  const unrouted = ownerRouteProblem(deps.policy, person);
+  if (unrouted !== null)
+    return {
+      kind: "refused",
+      policy_id: TWIN_ANSWER_HELD_ID,
+      reason: `${person} marked answers review-first (${which}), but ${unrouted}, so no one could release a held answer: it is not given, and nothing is recorded (card TW18); the answer may be given once the mark is cleared or the policy routes ${person}'s requests to its owner`,
+    };
+  return {
+    kind: "held",
+    marks,
+    reason: `held for ${person}'s review by ${which}; ${asker} is given nothing until ${person} releases it, and the one refusal if ${person} declines it or it expires`,
+  };
 }
 
 /** Whether `actor` acts from its own person context: the person, or the person's agent under the same id. */
-const ownPersonContext = (actor: Actor) =>
+export const ownPersonContext = (actor: Actor) =>
   actor.level === "person" && actor.memberships.includes(actor.id);
 
 /** The ask `readId` names, when it is an ask of `actor`'s twin by another actor; else undefined. */
-function askOf(db: Db, actor: Actor, readId: string): MemoryEvent | undefined {
+export function askOf(db: Db, actor: Actor, readId: string): MemoryEvent | undefined {
   if (!ownPersonContext(actor) || !Id.safeParse(readId).success) return undefined;
   const event = eventById(db, readId);
   if (event === null || event.op !== "read" || event.decision !== "allow") return undefined;
@@ -335,7 +399,7 @@ const grantHolds = (item: MemoryItem, asker: string, at: string) =>
   );
 
 /** The ask's evidence, each item still standing for its asker, at `at` (see the module comment). */
-function evidenceOfAsk(
+export function evidenceOfAsk(
   deps: Pick<PlaneDeps, "db" | "policy">,
   person: string,
   ask: MemoryEvent,
@@ -434,6 +498,7 @@ function recordItem(
   model: string | null,
   at: string,
   replaces: string | null,
+  held?: { reply: HeldReply; marks: HeldMark[] },
 ): MemoryItem {
   const record: TwinAnswerRecord = {
     replaces,
@@ -444,7 +509,9 @@ function recordItem(
     cited_item_ids: [...answer.stamp.cited_item_ids],
     model,
     text: answer.text,
-    stamp: answer.stamp as unknown as Record<string, z.infer<typeof JsonValue>>,
+    stamp: answer.stamp as unknown as TwinAnswerRecord["stamp"],
+    // Card TW18: a held answer keeps its checked prose and the marks that held it.
+    ...(held === undefined ? {} : { reply: held.reply, held_by: held.marks }),
   };
   return {
     id,
@@ -466,11 +533,18 @@ function recordItem(
     grants: [],
     version: 1,
     lineage: [],
-    status: "active",
+    status: held === undefined ? "active" : "candidate",
     store_ref: null,
     schema_version: 1,
   } as MemoryItem;
 }
+
+/** The checked prose of an answer, as a held record keeps it (card TW18). */
+export const heldReplyOf = (check: CitationCheck): HeldReply => ({
+  answer: check.text,
+  gaps: [...check.gaps],
+  conflicts: check.conflicts.map((c) => ({ item_ids: [...c.item_ids], note: c.note })),
+});
 
 /** The note an answer record's event reason ends with: which ask, which path, how many items. */
 function answerNote(person: string, asker: string, readId: string, answer: RenderedTwinAnswer) {
@@ -513,7 +587,7 @@ const bare = (s: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, "");
 
 /** The rendered answer agrees with the check, and cites only what the check found: else a bug in the renderer. */
-function agreed(check: CitationCheck, answer: RenderedTwinAnswer): RenderedTwinAnswer {
+export function agreed(check: CitationCheck, answer: RenderedTwinAnswer): RenderedTwinAnswer {
   const want = check.outcome === "answer" ? "answer" : "refusal";
   // A renderer may be stricter than the check (an answer it renders as the refusal), never looser.
   if (answer.path !== want && !(want === "answer" && answer.path === "refusal"))
@@ -546,13 +620,50 @@ function agreed(check: CitationCheck, answer: RenderedTwinAnswer): RenderedTwinA
 const answersTo = (db: Db, person: string, readId: string) =>
   twinAnswersOf(allEvents(db), person).filter((a) => a.record.read_id === readId);
 
+/**
+ * Why a held answer to the ask `readId` of `person`'s twin keeps another
+ * from being recorded (card TW18), or null: one still waits for the
+ * person's review (released, edited or declined by them), or the person
+ * declined one, which closes the ask to further answers. An expired hold
+ * closes nothing: the twin may answer the ask again.
+ */
+function heldProblem(
+  deps: Pick<PlaneDeps, "db" | "policy">,
+  person: string,
+  readId: string,
+  at: string,
+): string | null {
+  const events = allEvents(deps.db);
+  const held = new Set(
+    events.flatMap((e) => {
+      const link = heldAnswerIn(e);
+      return link !== undefined && link.person === person && link.record.read_id === readId
+        ? [link.item_id]
+        : [];
+    }),
+  );
+  if (held.size === 0) return null;
+  for (const r of approvalQueue(deps.policy, events, at)) {
+    if (!held.has(r.item_id)) continue;
+    if (r.state === "pending" && !r.due)
+      return `ask ${readId} has an answer held for ${person}'s review, ${r.item_id} at version ${r.version} (card TW18): ${person} releases, edits or declines it; no further answer is recorded while it waits`;
+    if (r.state === "denied" && r.closed_under === APPROVAL_REFUSED_ID)
+      return `ask ${readId} was answered by ${r.item_id}, which ${person} declined (card TW18): the ask is closed to further answers, and its asker was given the one refusal`;
+  }
+  return null;
+}
+
 /** Why a further answer to an ask is refused (one per ask unless it supersedes the latest), or null. */
 function answeredProblem(
-  db: Db,
+  deps: Pick<PlaneDeps, "db" | "policy">,
   person: string,
   readId: string,
   supersedes: string | undefined,
+  at: string,
 ): string | null {
+  const held = heldProblem(deps, person, readId, at);
+  if (held !== null) return held;
+  const db = deps.db;
   const latest = answersTo(db, person, readId).at(-1);
   if (latest === undefined)
     return supersedes === undefined
@@ -600,7 +711,7 @@ export async function answerTwin(
   const decide = (): Decided => {
     const ask = askOf(db, actor, readId);
     if (ask === undefined) return { kind: "unknown" };
-    const problem = answeredProblem(db, actor.id, readId, request.supersedes);
+    const problem = answeredProblem(deps, actor.id, readId, request.supersedes, at);
     if (problem !== null) return { kind: "answered", reason: problem };
     const { evidence } = evidenceOfAsk(deps, actor.id, ask, at);
     const check = checkReply(evidence, reply, question === undefined ? {} : { question });
@@ -662,10 +773,14 @@ export async function answerTwin(
         reason: decided.reason,
         policy_id: TWIN_ANSWER_ANSWERED_ID,
       };
-    const hold = twinAnswerHold(db, actor.id, decided.evidence, decided.answer, at);
-    if (hold !== null)
-      return { item_id: id, scope_to: actor.id, reason: hold.reason, policy_id: hold.policy_id };
     const { ask, answer } = decided;
+    const hold = twinAnswerHold(deps, actor.id, ask.actor, decided.evidence, answer);
+    if (hold?.kind === "refused")
+      return { item_id: id, scope_to: actor.id, reason: hold.reason, policy_id: hold.policy_id };
+    const held =
+      hold?.kind === "held"
+        ? { reply: heldReplyOf(decided.check), marks: hold.marks, reason: hold.reason }
+        : undefined;
     const generated = answer.path === "answer";
     return {
       actor: writer,
@@ -678,10 +793,11 @@ export async function answerTwin(
         generated ? model : null,
         at,
         request.supersedes ?? null,
+        held,
       ),
       recordAs: (judged, note) => [
         judged,
-        `${note}; ${answerNote(actor.id, ask.actor, readId, answer)}${request.supersedes === undefined ? "" : `; it supersedes the answer ${request.supersedes}`}`,
+        `${note}; ${answerNote(actor.id, ask.actor, readId, answer)}${request.supersedes === undefined ? "" : `; it supersedes the answer ${request.supersedes}`}${held === undefined ? "" : `; ${HELD_WORDS}: ${held.reason}`}`,
       ],
     };
   });
@@ -710,7 +826,9 @@ export async function answerTwin(
       ...base,
       outcome: "held",
       released: false,
-      message: `held, not given: the gate held the answer's record ${stored.id} as a candidate (${event.policy_id}); it is not given while held`,
+      message: event.reason.includes(`; ${HELD_WORDS}: `)
+        ? `held, not given: ${actor.id} marked such answers review-first, so the answer's record ${stored.id} waits in ${actor.id}'s approval queue (card TW18); ${settled.ask.actor} is given nothing until ${actor.id} releases, edits or declines it`
+        : `held, not given: the gate held the answer's record ${stored.id} as a candidate (${event.policy_id}); it is not given while held, and ${actor.id} may release, edit or decline it from the approval queue (card TW18)`,
       answer: null,
     };
   const refused = settled.answer.path === "refusal";
@@ -748,7 +866,7 @@ export type UnansweredAsk = z.infer<typeof UnansweredAsk>;
  * anyone else gets an empty list.
  */
 export function twinUnansweredAsks(
-  deps: Pick<PlaneDeps, "db">,
+  deps: Pick<PlaneDeps, "db" | "policy">,
   actor: Actor,
   at: string,
 ): UnansweredAsk[] {
@@ -756,9 +874,17 @@ export function twinUnansweredAsks(
   if (!ownPersonContext(actor)) return [];
   const events = allEvents(deps.db);
   const answered = new Set(twinAnswersOf(events, actor.id).map((a) => a.record.read_id));
+  // Card TW18's fix pass (item 3): an ask whose answer waits for the person's
+  // review, or which the person declined, is not waiting for an answer: no
+  // further answer is recorded for it (heldProblem). An expired hold is.
+  const holds = heldOf(deps, events, actor.id, at);
   return twinAsksOf(events, actor.id)
     .filter(
-      (a) => a.asker !== actor.id && a.asker !== `import:${actor.id}` && !answered.has(a.read_id),
+      (a) =>
+        a.asker !== actor.id &&
+        a.asker !== `import:${actor.id}` &&
+        !answered.has(a.read_id) &&
+        !holds.some((h) => h.read_id === a.read_id && h.blocks),
     )
     .map((a) => ({
       read_id: a.read_id,
@@ -770,52 +896,91 @@ export function twinUnansweredAsks(
     .reverse();
 }
 
-/** One twin answer as its record's event shows it (twinAnswerIn). */
-export interface TwinAnswerLink {
-  /** The record's item id. */
+/** One held answer's latest request, by its ask, as the responder's lists read it (card TW18). */
+interface HeldOfAsk {
+  read_id: string;
+  asker: string;
   item_id: string;
-  /** The person whose twin answered: the record's owner. */
-  person: string;
-  /** The record's event: its seq and time. */
-  seq: number;
-  at: string;
-  record: TwinAnswerRecord;
+  version: number;
+  held_at: string;
+  expires_at: string | null;
+  /** Waiting for the person's review: pending and not past its expiry. */
+  pending: boolean;
+  /** It keeps a further answer from being recorded: pending, or declined by the person. */
+  blocks: boolean;
 }
+
+/** The person's held answers at their latest requests, in the order first held. */
+function heldOf(
+  deps: Pick<PlaneDeps, "policy">,
+  events: readonly MemoryEvent[],
+  person: string,
+  at: string,
+): HeldOfAsk[] {
+  const latest = new Map<string, HeldOfAsk>();
+  for (const r of approvalQueue(deps.policy, events, at)) {
+    if (r.hold === undefined || r.scope !== person) continue;
+    const pending = r.state === "pending" && !r.due;
+    latest.set(r.item_id, {
+      read_id: r.hold.read_id,
+      asker: r.hold.asker,
+      item_id: r.item_id,
+      version: r.version,
+      held_at: latest.get(r.item_id)?.held_at ?? r.opened_at,
+      expires_at: r.expires_at,
+      pending,
+      blocks: pending || (r.state === "denied" && r.closed_under === APPROVAL_REFUSED_ID),
+    });
+  }
+  return [...latest.values()];
+}
+
+/** One ask of the person's twin whose answer waits for the person's review (twinAsksAwaitingReview). */
+export const AskAwaitingReview = z
+  .strictObject({
+    read_id: Id,
+    asker: z.string(),
+    /** When it was asked. */
+    at: z.string(),
+    /** The held answer and the version waiting. */
+    item_id: z.string(),
+    version: z.int().positive(),
+    /** When the answer was first held, and when its request expires unanswered. */
+    held_at: z.string(),
+    expires_at: z.string().nullable(),
+  })
+  .meta({
+    description:
+      "One ask of the person's twin whose answer waits for the person's review before it leaves (card TW18): its read id, asker and time, and the held answer to release, edit or decline. Never its question.",
+  });
+export type AskAwaitingReview = z.infer<typeof AskAwaitingReview>;
 
 /**
- * The answer `event` records, or undefined when it is none: an allowed write
- * of a model item whose provenance ref names an ask (TWIN_ANSWER_REF) and
- * whose reason carries TWIN_ANSWER_WORDS, which only answerTwin writes, with
- * a record of the answer's shape. Pure: a ref copied onto another item, or a
- * reason without the words, makes nothing an answer.
+ * Every ask of `actor`'s twin whose answer a review-first mark (or the write
+ * gate) holds for the actor's review, the newest ask first (card TW18's fix
+ * pass, item 3): the responder's lists show these as awaiting review, never
+ * as unanswered. Read from the log, appending nothing. Answered only from
+ * the actor's own person context; anyone else gets an empty list.
  */
-export function twinAnswerIn(event: MemoryEvent): TwinAnswerLink | undefined {
-  if (event.op !== "write" || event.decision !== "allow" || !event.item) return undefined;
-  const item = event.item;
-  if (item.provenance.kind !== "model") return undefined;
-  if (!item.provenance.ref.startsWith(`${TWIN_ANSWER_REF}${TWIN_ANSWER_ASK_MARK}`))
-    return undefined;
-  if (!event.reason.includes(`; ${TWIN_ANSWER_WORDS}: `)) return undefined;
-  const content = item.content as Record<string, unknown> | string;
-  if (typeof content !== "object" || content === null) return undefined;
-  const record = TwinAnswerRecord.safeParse(content.twin_answer);
-  if (!record.success) return undefined;
-  if (item.provenance.ref !== `${TWIN_ANSWER_REF}${TWIN_ANSWER_ASK_MARK}${record.data.read_id}`)
-    return undefined;
-  if (item.scope !== item.owner) return undefined;
-  return {
-    item_id: item.id,
-    person: item.owner,
-    seq: event.seq,
-    at: event.ts,
-    record: record.data,
-  };
-}
-
-/** Every answer `person`'s twin gave in `events` (the log, in order). Pure. */
-export function twinAnswersOf(events: readonly MemoryEvent[], person: string): TwinAnswerLink[] {
-  return events.flatMap((e) => {
-    const link = twinAnswerIn(e);
-    return link !== undefined && link.person === person ? [link] : [];
-  });
+export function twinAsksAwaitingReview(
+  deps: Pick<PlaneDeps, "db" | "policy">,
+  actor: Actor,
+  at: string,
+): AskAwaitingReview[] {
+  checkCall(actor, at, "twinAsksAwaitingReview");
+  if (!ownPersonContext(actor)) return [];
+  const events = allEvents(deps.db);
+  const asked = new Map(twinAsksOf(events, actor.id).map((a) => [a.read_id, a.at]));
+  return heldOf(deps, events, actor.id, at)
+    .filter((h) => h.pending)
+    .map((h) => ({
+      read_id: h.read_id,
+      asker: h.asker,
+      at: asked.get(h.read_id) ?? h.held_at,
+      item_id: h.item_id,
+      version: h.version,
+      held_at: h.held_at,
+      expires_at: h.expires_at,
+    }))
+    .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.read_id < b.read_id ? 1 : -1));
 }

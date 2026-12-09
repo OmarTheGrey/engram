@@ -77,6 +77,7 @@ import {
 import { Id, type MemoryEvent, type MemoryItem, Scope } from "../schema.ts";
 import { slotAcceptRefusal } from "../twin/slots.ts";
 import { disclosedEvent, disclosedItem } from "../visible.ts";
+import { HOLD_PROMOTE_ID, isHeldAnswer } from "./answer-record.ts";
 import { closedRequestOf } from "./approvals.ts";
 import { ASK_PROMOTE_ID, isAsk } from "./ask-mark.ts";
 import {
@@ -319,6 +320,19 @@ export function promotionDecision(
       promoted: null,
       reason: `item ${item.id} is a question asked of ${item.owner} (card TW16): its owner answers it with a note or a grant, or declines it; it is never promoted, so another person's words never become an active item`,
       policy_id: ASK_PROMOTE_ID,
+    };
+  // Card TW18: a held answer is released, edited or declined by its owner,
+  // never promoted: a promotion would make model content active in the
+  // person's scope, which is not the act a release is.
+  if (decided.check !== "membership" && isHeldAnswer(db, item))
+    return {
+      ...decided,
+      decision: "deny",
+      check: "reviewer",
+      transition: null,
+      promoted: null,
+      reason: `item ${item.id} is a twin's answer held for ${item.owner}'s review (card TW18): its owner releases, edits or declines it; it is never promoted, so the twin's words never become an active item`,
+      policy_id: HOLD_PROMOTE_ID,
     };
   // Card TW7's review fix pass (finding 2): the owner's acceptance never puts
   // a candidate profile fact beside its occupied slot's fact; the person

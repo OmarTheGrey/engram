@@ -47,9 +47,11 @@ export function twinAnswerPromptText(readId: string, question: string): string {
 /**
  * Card TW15's rendering of a checked answer: the cited prose, labelled and
  * stamped, over the check's text (each citation an exact evidence id), when
- * the check says it is an answer; else the one refusal.
+ * the check says it is an answer; else the one refusal. A release of a
+ * held answer (card TW18) names the person's review, and the label says so,
+ * as POST /twin/held/release renders it.
  */
-export const renderTwinAnswer: TwinAnswerRenderer = (evidence, check, reply, model) =>
+export const renderTwinAnswer: TwinAnswerRenderer = (evidence, check, reply, model, review) =>
   check.outcome === "answer"
     ? twinProseAnswer(
         evidence,
@@ -60,6 +62,11 @@ export const renderTwinAnswer: TwinAnswerRenderer = (evidence, check, reply, mod
           gaps: check.gaps,
           conflicts: check.conflicts,
         },
-        { model },
+        review === undefined
+          ? { model }
+          : {
+              model,
+              reviewed: { ref: review.ref, ...(review.by === undefined ? {} : { by: review.by }) },
+            },
       )
     : twinRefusalAnswer(evidence);

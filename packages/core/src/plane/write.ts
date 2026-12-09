@@ -68,6 +68,7 @@ import { ITEM_TTL_ID } from "../policy/retention.ts";
 import { unattestedFloor } from "../policy/trust.ts";
 import { Id, type MemoryEvent, MemoryItem, type Policy, ProvenanceKind, Scope } from "../schema.ts";
 import { compareTimestamps } from "../time.ts";
+import { HOLD_WRITE_ID, isHeldAnswer } from "./answer-record.ts";
 import { ASK_WRITE_ID, isAsk } from "./ask-mark.ts";
 import {
   ADOPT_WITHDRAWN_ID,
@@ -639,6 +640,7 @@ function planeRefusal(
   existing: MemoryItem | undefined,
   adopting: boolean,
   marksOf?: MarksOf,
+  holdAct = false,
 ): { reason: string; policy_id: string } | null {
   const scopes = [...new Set([item.scope, ...(existing ? [existing.scope] : [])])];
   const erasing = scopes.find((s) => erasureOpen(db, s, marksOf));
@@ -651,6 +653,14 @@ function planeRefusal(
     return {
       reason: `item ${existing.id} is a question asked of ${existing.owner} (card TW16): its owner answers it with a note or a grant, or declines it; it is never rewritten`,
       policy_id: ASK_WRITE_ID,
+    };
+  // Card TW18: a twin's answer held for its owner's review is released,
+  // edited or declined through its own path (plane/hold.ts), never
+  // rewritten by any other write, adoption of a record under its id included.
+  if (existing !== undefined && !holdAct && isHeldAnswer(db, existing))
+    return {
+      reason: `item ${existing.id} is a twin's answer held for ${existing.owner}'s review (card TW18): its owner releases, edits or declines it; it is never rewritten otherwise`,
+      policy_id: HOLD_WRITE_ID,
     };
   if (adopting || existing) return null;
   // A new item under an id an offboarding took out of the store, erased or
@@ -855,6 +865,7 @@ function decideWrite(
   adopting = false,
   sameContent: (item: MemoryItem) => readonly Kind[] = () => [],
   recordAs?: RecordAs,
+  holdAct = false,
 ): Decided {
   checkCall(actor, at, "write");
   const parsed = MemoryItem.safeParse(input);
@@ -926,7 +937,7 @@ function decideWrite(
     // item is refused too (card E2.11; plane/retention.ts budgetRefusal).
     // Adoption keeps only grants the plane holds (adoptedItem), so it adds none.
     const refused =
-      planeRefusal(deps.db, actor, item, existing, adopting, marksOf) ??
+      planeRefusal(deps.db, actor, item, existing, adopting, marksOf, holdAct) ??
       shredRefusal(deps, item, adopting) ??
       (adopting ? null : heldUntrustedRefusal(deps.db, existing, item)) ??
       budgetRefusal(deps, actor, item, decision.status ?? item.status, at);
@@ -1063,9 +1074,19 @@ async function decideAndWrite(
   at: string,
   recordAs?: RecordAs,
   recheck?: Recheck,
+  planned: Pick<PlannedWrite, "eventId" | "holdAct"> = {},
 ): Promise<WriteResult> {
   const { db, adapter, newId } = deps;
-  const decided = decideWrite(deps, actor, input, at, false, () => [], recordAs);
+  const decided = decideWrite(
+    deps,
+    actor,
+    input,
+    at,
+    false,
+    () => [],
+    recordAs,
+    planned.holdAct === true,
+  );
   const refused = appendRefusal(deps, actor, decided, at, (r) => r);
   if (refused || decided.kind !== "evaluated") return refused as WriteResult;
 
@@ -1146,7 +1167,7 @@ async function decideAndWrite(
       const problem = refProblem(deps, item, ref, false);
       if (problem) throw new Error(problem);
       const stored = { ...toStore, store_ref: ref };
-      const event = appendEvent(db, { ...common, id: newId(), item: stored });
+      const event = appendEvent(db, { ...common, id: planned.eventId ?? newId(), item: stored });
       const retention = enforceBudget(deps, actor, stored.scope, stored.class, at, stored.id);
       return { stored, event, retention };
     });
@@ -1230,6 +1251,14 @@ export interface PlannedWrite {
   item: MemoryItem;
   recordAs?: RecordAs;
   recheck?: Recheck;
+  /**
+   * The id the allowed write's event takes, named in advance (card TW18: a
+   * release's stamp names its own event); a fresh id when absent. Used only
+   * for the allowed event, so a refusal takes a fresh one.
+   */
+  eventId?: string;
+  /** The write is card TW18's own edit or release of a held answer, the one path that rewrites one. */
+  holdAct?: boolean;
 }
 
 /** A plan's refusal: one deny event, nothing written. */
@@ -1272,7 +1301,18 @@ export function plannedWrite(
       });
       return { item: null, event, retention: [] };
     }
-    return decideAndWrite(deps, planned.actor, planned.item, at, planned.recordAs, planned.recheck);
+    return decideAndWrite(
+      deps,
+      planned.actor,
+      planned.item,
+      at,
+      planned.recordAs,
+      planned.recheck,
+      {
+        ...(planned.eventId === undefined ? {} : { eventId: planned.eventId }),
+        ...(planned.holdAct === true ? { holdAct: true } : {}),
+      },
+    );
   });
 }
 
