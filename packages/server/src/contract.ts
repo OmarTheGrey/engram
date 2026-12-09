@@ -24,6 +24,7 @@ import {
   CaseReport,
   CaseResult,
   CaseSuite,
+  CitationCheckShape,
   CONTRACTS,
   ConfirmAsked,
   Confirmed,
@@ -88,9 +89,14 @@ import {
   SupersessionChain,
   SupersessionProposal,
   Timestamp,
+  TwinAnswered,
+  TwinAnswerShape,
+  TwinAskEvidence,
   TwinEvidence,
   TwinEvidenceItem,
   TwinProfile,
+  TwinReplyShape,
+  TwinStampShape,
   UnfacetedEntry,
   WhoCanReadAnswer,
   WITHHOLD_LEVELS,
@@ -741,6 +747,10 @@ export const TwinAskRequest = z.strictObject({
 export const TwinAskResponse = z
   .strictObject({
     evidence: TwinEvidence,
+    answer: TwinAnswerShape.meta({
+      description:
+        "The evidence answer as its reader is shown it (card TW15; ADR 0063, decision 9; wired into the route by card TW17): the AI label first (`label`), the disclosure line and the evidence block (`text`, plain text: a surface rendering HTML escapes it), each item cited with its trust label, and the stamp (`stamp`: the read id, the cited ids, no model). The refusal, labelled and stamped, when nothing is returned.",
+    }),
     event: MemoryEvent.meta({
       description:
         "The read event, as its reader is shown it (card RD2): it names exactly the evidence and counts nothing else.",
@@ -753,6 +763,71 @@ export const TwinAskResponse = z
   .meta({
     description:
       "The twin's evidence or its one refusal, the read that made it, and, with a store, what the workspace did before the read as its owner (as for /read).",
+  });
+
+/**
+ * The twin responder (card TW17; ADR 0063, decision 7): the evidence of an
+ * ask of the actor's own twin, for its responder to compose from, and the
+ * composed prose submitted to core's citation check, labelled, stamped and
+ * recorded. Core's shapes under their own names.
+ */
+export {
+  CitationCheckShape as CitationCheck,
+  TwinAnswered,
+  TwinAnswerShape as TwinAnswer,
+  TwinAskEvidence,
+  TwinReplyShape as TwinReply,
+  TwinStampShape as TwinStamp,
+};
+export const TwinAnswerEvidenceRequest = z.strictObject({
+  actor: Actor,
+  read_id: z.string().meta({
+    description:
+      "The read id of a colleague's ask of the actor's twin (card TW13's read_id). Anything else (another's ask, the actor's own, a plain read, an id the log never held) is answered alike, with nothing shown.",
+  }),
+  question: z.string().min(1).max(QUESTION_MAX).optional().meta({
+    description:
+      "The colleague's question, as the colleague sent it to the twin: with it, the answer also carries card TW15's prompt (the contract, the evidence block and the question). Never recorded.",
+  }),
+});
+export const TwinAnswerEvidenceResponse = z
+  .strictObject({
+    ...TwinAskEvidence.shape,
+    prompt: z.strictObject({ system: z.string(), user: z.string() }).nullable().meta({
+      description:
+        "Card TW15's answer prompt for a model composing the prose: `system`, the answer contract; `user`, the evidence block and the question. Null without a question, or when nothing is shown.",
+    }),
+    policy: z
+      .string()
+      .meta({ description: "The policy the workspace decides with: <id> v<version>." }),
+  })
+  .meta({
+    description:
+      "The evidence of one ask of the actor's twin (card TW17), for its responder: the items the asker's read returned, as the asker was shown them, each kept only while it still stands for the asker, and the prompt to compose from. Appends no event.",
+  });
+export const TwinAnswerRequest = z.strictObject({
+  actor: Actor,
+  read_id: z.string().meta({ description: "The read id of the ask answered." }),
+  reply: TwinReplyShape,
+  model: z.string().min(1).max(200).meta({
+    description:
+      "The model that wrote the prose, provider/model-id, as the submitting surface knows it: named in the stamp of a cited answer.",
+  }),
+  check: z.boolean().optional().meta({
+    description:
+      "Decide and render only: nothing is recorded, no event is appended, nothing is given.",
+  }),
+});
+export const TwinAnswerResponse = z
+  .strictObject({
+    ...TwinAnswered.shape,
+    policy: z
+      .string()
+      .meta({ description: "The policy the record was decided under: <id> v<version>." }),
+  })
+  .meta({
+    description:
+      "A twin's answer to one ask (card TW17): core's citation check on the prose, the answer labelled and stamped (card TW15), and its record as model content in the actor's own scope. Only an answer recorded active is given (`released`).",
   });
 
 /**
@@ -1771,6 +1846,16 @@ export const COMPONENTS = {
   TwinEvidence,
   TwinAskRequest,
   TwinAskResponse,
+  TwinStamp: TwinStampShape,
+  TwinAnswer: TwinAnswerShape,
+  TwinReply: TwinReplyShape,
+  CitationCheck: CitationCheckShape,
+  TwinAskEvidence,
+  TwinAnswered,
+  TwinAnswerEvidenceRequest,
+  TwinAnswerEvidenceResponse,
+  TwinAnswerRequest,
+  TwinAnswerResponse,
   DisclosureVerification,
   DisclosedItem,
   DisclosureEntry,

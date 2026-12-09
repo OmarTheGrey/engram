@@ -628,6 +628,95 @@ describe("the routes, through the generated client, on the fake store", () => {
     const refused = C.TwinAskResponse.parse(outsider.data);
     expect(refused.evidence.outcome).toBe("refused");
     expect(refused.evidence.refusal).toContain("does not say whether");
+    // Card TW15's label and stamp on the evidence path, wired in by card TW17.
+    expect(body.answer.label).toBe(
+      "An AI twin of dana gathered this from what dana shared with you. dana has not reviewed it.",
+    );
+    expect(body.answer.text.startsWith(body.answer.label as string)).toBe(true);
+    expect(body.answer.stamp).toMatchObject({
+      path: "evidence",
+      generated: false,
+      model: null,
+      read_id: body.evidence.read_id,
+      cited_item_ids: [shared.id],
+    });
+    expect(refused.answer.path).toBe("refusal");
+    expect(refused.answer.label).toBe(
+      "An AI system sent this reply about dana. dana has not reviewed it.",
+    );
+  });
+
+  it("twinAnswerEvidence and twinAnswer: the person's responder composes from an ask's evidence; cited prose is labelled, stamped and recorded, the rest refused (card TW17)", async () => {
+    const { client } = testWorkspace();
+    const shared = itemFor(45, {
+      content: "the deploy freeze starts on 20 December",
+      grants: [{ to: eve.id, class: "semantic", mode: "read", expires: "2027-03-01T00:00:00Z" }],
+    });
+    await client.POST("/api/v1/items", {
+      body: { actor: { ...dana, source: "user" }, item: shared },
+    });
+    const asked = C.TwinAskResponse.parse(
+      (
+        await client.POST("/api/v1/twin/ask", {
+          body: { actor: eve, person: "person:dana", question: "When is the deploy freeze?" },
+        })
+      ).data,
+    );
+    const readId = asked.evidence.read_id;
+    const agent = { ...dana, source: "model" as const };
+    const evidence = await client.POST("/api/v1/twin/answer/evidence", {
+      body: { actor: agent, read_id: readId, question: "When is the deploy freeze?" },
+    });
+    hit.add("twinAnswerEvidence");
+    expect(evidence.response.status).toBe(200);
+    const shown = C.TwinAnswerEvidenceResponse.parse(evidence.data);
+    expect(shown.answered).toBe(true);
+    expect(shown.evidence?.items.map((i) => i.item_id)).toEqual([shared.id]);
+    expect(shown.prompt?.system).toContain("Cite every claim");
+    expect(shown.prompt?.user).toContain("When is the deploy freeze?");
+    // The asker is shown nothing of it.
+    const theirs = C.TwinAnswerEvidenceResponse.parse(
+      (await client.POST("/api/v1/twin/answer/evidence", { body: { actor: eve, read_id: readId } }))
+        .data,
+    );
+    expect(theirs).toMatchObject({ answered: false, evidence: null, prompt: null });
+
+    const { data, response } = await client.POST("/api/v1/twin/answer", {
+      body: {
+        actor: agent,
+        read_id: readId,
+        reply: { answer: `Dana's twin: the freeze starts on 20 December [${shared.id}].` },
+        model: "scripted/scripted-1",
+      },
+    });
+    hit.add("twinAnswer");
+    expect(response.status).toBe(200);
+    const answered = C.TwinAnswerResponse.parse(data);
+    expect(answered.outcome).toBe("answered");
+    expect(answered.released).toBe(true);
+    expect(answered.answer?.label).toBe(
+      "An AI twin of dana wrote this from what dana shared with you. dana has not reviewed it.",
+    );
+    expect(answered.answer?.stamp.cited_item_ids).toEqual([shared.id]);
+    expect(answered.decision).toBe("allow");
+    const uncited = C.TwinAnswerResponse.parse(
+      (
+        await client.POST("/api/v1/twin/answer", {
+          body: { actor: agent, read_id: readId, reply: { answer: "No idea." }, model: "m/x" },
+        })
+      ).data,
+    );
+    expect(uncited.outcome).toBe("refused");
+    expect(uncited.answer?.path).toBe("refusal");
+    // The owner's record lists both answers after the ask.
+    const record = C.DisclosureRecord.parse(
+      (await client.POST("/api/v1/twin/disclosures", { body: { actor: dana } })).data,
+    );
+    expect(record.entries.map((e) => [e.kind, e.outcome])).toEqual([
+      ["ask", "evidence"],
+      ["answer", "evidence"],
+      ["answer", "refused"],
+    ]);
   });
 
   it("twinDisclosures: the owner is shown a grantee's read, the item and the grant; the grantee's own record holds none of hers (card TW14)", async () => {
