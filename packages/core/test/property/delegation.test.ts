@@ -71,6 +71,9 @@
 //                                                       hiding is a notice until seen
 //   answer, grant for or decline a         yes          every key (/approvals/answer, /approvals/refuse)
 //   question asked of Dana (card TW16)
+//   mark answers review-first, clear a     no           Dana's key, the delegate key, the model key
+//   mark; release, edit or decline a                    (/twin/hold/mark, /unmark, /twin/held/release,
+//   held answer (card TW18, generator 9)                /edit, /approvals/refuse; generator 9)
 //   import as Dana's own (TW62)            yes          every key (/items/import)
 //   record a key that outranks the agent   yes          every key (/keys/record), and the key
 //   (TW62)                                              tool's own record (engram_key_create)
@@ -4914,6 +4917,9 @@ const CONTENT_CALLS: Record<string, (s: Seeded) => { path: string; body: object 
       body: { read_id: s.readId, reply: { answer: "No ask." }, model: "probe/model" },
     },
   ],
+  // Card TW18: what was delivered to the actor of answers held for review;
+  // it appends nothing (Dana asked nothing of anyone, so the list is empty).
+  twinDelivered: () => [{ path: "/twin/delivered", body: {} }],
   twinInterview: () => [{ path: "/twin/interview", body: {} }],
   twinInterviewAnswer: () => [
     { path: "/twin/interview/answer", body: { question: "role", answer: "a call's own answer" } },
