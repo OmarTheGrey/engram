@@ -214,6 +214,7 @@ function answerEntry(link: TwinAnswerLink, ask: DisclosureEntry | undefined): Di
       delegated: false,
       source: null,
       source_basis: null,
+      act: null,
     },
     items: (ask?.items ?? []).filter((i) => cited.has(i.item_id)),
     answer: {

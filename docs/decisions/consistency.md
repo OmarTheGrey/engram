@@ -20,7 +20,7 @@ What needs the lead: a resolution that would change what a decision the lead mad
 |---|---|
 | pairs checked | 201 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19; three by card TW4 for ADR 0066, rows I8 to I10; two by card TW6, rows S17 and R9; one by card TW31, row P7; one by card TW48, row N20; one by card TW9, row S18; one by card TW39, row O7; three by card TW7, rows R10, P8 and S19; two by card TW61, rows P9 and P10; four by card TW40, rows G20 to G23; two by card TW2, rows G24 and I11; two by card TW12, rows G25 and S20; four by card TW8 for ADR 0067, rows G26 to G29; three by card TW13, rows R11, I12 and S21; five by card TW11, rows G30 to G34; four by card TW14, rows G35, R12, I13 and S22; seven by card TW16, rows Q4, Q5, G36, G37, R13, I14 and E10; one by card TW34, row I15; two by card TW17, rows G38 and R14) |
 | agree | 71 (card TW2 judged I4, M5 and M8 again: refine, stated) |
-| refine | 103 (stated 95, plain 8) |
+| refine | 104 (stated 96, plain 8) |
 | contradict | 26 |
 | contradictions resolved by an amendment | 25, by 24 amendments in 15 ADR files (AM18 by card TW1; AM19, AM20 and AM21 by card TW38; AM22, AM23 and AM24 by card TW2) |
 | contradictions left to the lead | 1 (R3), answered on 2026-12-01 and resolved by amendments to ADRs 0047 and 0042 |
