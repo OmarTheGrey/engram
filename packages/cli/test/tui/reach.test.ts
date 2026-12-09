@@ -414,6 +414,17 @@ const PATHS: Readonly<
       await pressOn(h, "button:ask");
     },
   },
+  // Card TW17: the profile screen's Answer an ask button.
+  "twin answer": {
+    from: "the profile screen's Answer an ask button (reached by T on the read screen)",
+    drive: async (h) => {
+      await h.press("r", SAVE);
+      if (h.overlay() === "confirm") await h.press("y");
+      await h.text();
+      await h.press("T");
+      await pressOn(h, "button:answer");
+    },
+  },
   // Card TW16: the profile screen's Ask the person and Your questions buttons.
   "twin ask-person": {
     from: "the profile screen's Ask the person button (reached by T on the read screen)",

@@ -40,6 +40,7 @@ commands:
   twin confirm <itemId>  state your twin's guess as your own, which you can then share; the guess is retired
   twin ask <person> <question>  put a question to a person's memory, read as the actor: the items it may give, or one refusal
   twin disclosures  your record of every read of your items through your grants, and every ask put to your memory
+  twin answer <read-id> [<question>]  answer a colleague's ask of your twin in prose: its evidence, then your prose checked, labelled and recorded
   twin ask-person <person> <question>  when a twin refused: send the question to the person, who answers, grants or declines
   twin asks         the questions you asked people directly: each one's state, and its answer or reply
   twin interview    the work interview: your typed answers become your twin's profile
@@ -369,6 +370,21 @@ twin interview options (card TW9):
   --seen <item-id>@<version>|none  with --question: write only if that is still the answer
                               it replaces (exit 1 and nothing written otherwise)
   --dry-run                   show the questions only: no log opened, nothing written
+
+twin answer options (card TW17, ADR 0063 decision 7):
+  <read-id>                   a colleague's ask of your twin, as twin disclosures lists it
+  <question>                  the colleague's question as they sent it; never recorded
+  --reply <prose>             the answer composed from the evidence, each claim citing its
+                              item id as [<item_id>]; a loose citation (another case, a
+                              partial id, a quoted phrase) counts only when one item matches
+  --model <id>                the model that wrote the prose, named in the stamp
+  --check                     decide and render only: nothing recorded, nothing given
+  without --reply: the evidence the colleague was shown, each item still standing for
+  them, and with a question the answer contract to compose under; nothing is appended.
+  with --reply: core's citation check (an answer citing nothing is the one refusal),
+  the AI label and the stamp, then one write recording the answer given as model
+  content of your own scope, never shared and never the question. Answered only from
+  your own person context, for an ask of your twin by someone else; exit 1 otherwise
 
 simulate options:
   --workload <workload.json>  a recorded workload: {id, actors, steps} (default empty)
