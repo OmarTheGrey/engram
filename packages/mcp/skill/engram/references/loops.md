@@ -388,13 +388,13 @@ expect: deny
 
 ## Ask a colleague's twin
 
-When the user wants to know what a colleague recorded on something, ask the colleague's twin. It reads as the user, never as the colleague: only what the colleague shared with the user, or what the user may read as a member of a scope, can come back. The answer is evidence, not prose: each item with its id, its standing (the person's own words, adopted, a model's guess, or someone else's words), its validity and the membership or grant that admitted it, under a disclosure line. Write the answer yourself, cite the ids, say it comes from the colleague's twin and that the colleague has not reviewed it, and never present it as their reply. A refusal never says why (nothing shared, nothing that matches, or no such person look the same): offer to ask the colleague instead. The question is never recorded.
+When the user wants to know what a colleague recorded on something, ask the colleague's twin. It reads as the user, never as the colleague: only what the colleague shared with the user, or what the user may read as a member of a scope, can come back. The answer is evidence, not prose: each item with its id, its standing (the person's own words, adopted, a model's guess, or someone else's words), its validity and the membership or grant that admitted it, under a disclosure line. Write the answer yourself, cite the ids, say it comes from the colleague's twin and that the colleague has not reviewed it, and never present it as their reply. Every answer opens with its label (`label`: that an AI twin of the colleague gathered it and the colleague has not reviewed it) and carries its stamp (`stamp`: the read, the cited ids, no model); show the label to the user first, word for word, and keep the stamp with anything you pass on. Each item's `trust` says whose words it is (stated, observed, guessed, unconfirmed or external); never present a guess as the colleague's statement. A refusal never says why (nothing shared, nothing that matches, or no such person look the same): offer to ask the colleague instead. The question is never recorded.
 
 ```engram-call
 tool: twin_ask
 args: {"person": "person:sam", "question": "When does the team ship?"}
 expect: ok
-save: asked=read_id
+save: asked=read_id, label=label, stamped=stamp.read_id
 ```
 
 ```engram-call

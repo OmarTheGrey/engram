@@ -5,6 +5,7 @@
 // one who does not exist, and is refused when the launch actor is
 // self-asserted over HTTP (ADR 0063, decision 6).
 import { describe, expect, it } from "vitest";
+import { TRUST_LABELS, TWIN_STAMP_FORMAT, twinLabel } from "../../tag/src/index.ts";
 import { agentTools } from "../src/agent/profile.ts";
 import { agentClient, agentWorkspace, DANA_X, SAM } from "./agent-helpers.ts";
 import { FIXTURE } from "./helpers.ts";
@@ -49,8 +50,10 @@ describe("twin_ask", () => {
     const neutral = (text: string, who: string) =>
       text
         .replaceAll(who, "<person>")
-        .replace(/read_id="[^"]+"/, 'read_id="<read>"')
-        .replace(/"read_id":"[^"]+"/, '"read_id":"<read>"');
+        // Card TW43: card TW15's label names the person by the id without person:.
+        .replaceAll(who.replace(/^person:/, ""), "<name>")
+        .replace(/read_id="[^"]+"/g, 'read_id="<read>"')
+        .replace(/"read_id":"[^"]+"/g, '"read_id":"<read>"');
     const dana = await sam.call("twin_ask", { person: "person:dana", question: "secret plans" });
     const nobody = await sam.call("twin_ask", {
       person: "person:nobody",
@@ -88,5 +91,56 @@ describe("twin_ask", () => {
     expect(r.structured.outcome).toBe("deny");
     expect(r.text).toMatch(/verified asker/);
     expect(ws.workspace.plane.events()).toHaveLength(before);
+  });
+
+  // Card TW43, on the lead's word that the MCP carries everything a screen
+  // shows: card TW15's label, the stamp and each item's trust, as the
+  // inspector and the terminal show them, built by TW15's own functions from
+  // the route's answer (the route itself is card TW17's to change).
+  it("carries card TW15's label first in the answer, the stamp and each item's trust (card TW43)", async () => {
+    const ws = await agentWorkspace();
+    const sam = await agentClient(ws, SAM);
+    const r = await sam.call("twin_ask", {
+      person: "person:dana",
+      question: "When does the team ship?",
+    });
+    expect(r.isError).toBe(false);
+    const label = twinLabel("evidence", "dana");
+    // The tool's status line, then the label before the disclosure and the evidence.
+    expect(r.text.split("\n")[1]).toBe(label);
+    expect(r.structured.label).toBe(label);
+    expect(r.structured.stamp).toMatchObject({
+      format: TWIN_STAMP_FORMAT,
+      path: "evidence",
+      ai_system: true,
+      generated: false,
+      model: null,
+      on_behalf_of: "person:dana",
+      audience: "person:sam",
+      read_id: r.structured.read_id,
+      labelled: true,
+    });
+    const items = r.structured.items as { item_id: string; trust: string }[];
+    expect(items.every((i) => (TRUST_LABELS as readonly string[]).includes(i.trust))).toBe(true);
+    expect((r.structured.stamp as { cited_item_ids: string[] }).cited_item_ids).toEqual(
+      items.map((i) => i.item_id),
+    );
+    // No responder answered: no prose is carried (card TW17 fills it).
+    expect(r.structured.prose).toBeNull();
+  });
+
+  it("labels the one refusal alike for a person who shared nothing and one no one holds (card TW43)", async () => {
+    const ws = await agentWorkspace();
+    const sam = await agentClient(ws, SAM);
+    const dana = await sam.call("twin_ask", { person: "person:dana", question: "secret plans" });
+    const nobody = await sam.call("twin_ask", {
+      person: "person:nobody",
+      question: "secret plans",
+    });
+    expect(dana.structured.label).toBe(twinLabel("refusal", "dana"));
+    expect(nobody.structured.label).toBe(twinLabel("refusal", "nobody"));
+    expect(dana.text.split("\n")[1]).toBe(dana.structured.label);
+    expect((dana.structured.stamp as { path: string }).path).toBe("refusal");
+    expect((dana.structured.stamp as { cited_item_ids: string[] }).cited_item_ids).toEqual([]);
   });
 });

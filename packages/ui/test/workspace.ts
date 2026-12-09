@@ -243,15 +243,40 @@ export const twinWorkspace = () => fixtureWorkspace(TWIN_DIR, TWIN_PROFILE);
  */
 export const twinProfileWorkspace = () => fixtureWorkspace(TWIN_DIR, TWIN_PROFILE, "profile.json");
 
+/**
+ * Ask a twin's fixture workspace (card TW43): the twin screens' workload and
+ * one more note dana shares with sam, a note of markup the screens must show
+ * as text (fixtures/workspaces/twin/ask.json), under the twin profile with an
+ * approval route for person scopes to their owner added here, so a refused
+ * question can be sent to the person (card TW16). The profile itself is not
+ * edited (card TW30 does that).
+ */
+export const twinAskWorkspace = () =>
+  fixtureWorkspace(TWIN_DIR, TWIN_PROFILE, "ask.json", {
+    policy: (p) => ({
+      ...p,
+      approval: {
+        routes: [{ scope: "person" as const, approvers: ["owner"], expires_after: 604_800 }],
+      },
+    }),
+  });
+
 /** The workspace after a fixture's workload, with each read's response by actor name. */
 export async function fixtureWorkspace(
   dir: string,
   policyFile: string,
   file = "workload.json",
-  extra: { distillTasks?: ReadonlyMap<string, string> } = {},
+  extra: {
+    distillTasks?: ReadonlyMap<string, string>;
+    /** The policy as the workspace decides with it, from the file's (card TW43's approval route). */
+    policy?: (p: Policy) => Policy;
+  } = {},
 ) {
   const w = workload(dir, file);
-  const load = (path: string) => parsePolicy(readFileSync(path, "utf8"), path);
+  const load = (path: string) => {
+    const p = parsePolicy(readFileSync(path, "utf8"), path);
+    return extra.policy === undefined ? p : extra.policy(p);
+  };
   const policy = load(policyFile);
   const db = openSqlite(":memory:");
   migrate(db);

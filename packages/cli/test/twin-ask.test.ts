@@ -7,6 +7,7 @@ import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { TWIN_STAMP_FORMAT, twinLabel } from "../../tag/src/index.ts";
 import { cli, logEvents, tempDir } from "./helpers.ts";
 
 const SHARED = "01920000-0000-7000-8000-0000000d0001";
@@ -92,6 +93,8 @@ describe("engram twin ask", () => {
     const neutral = (out: string, who: string) =>
       out
         .replaceAll(who, "<person>")
+        // Card TW43: card TW15's label names the person by the id without person:.
+        .replaceAll(who.replace(/^person:/, ""), "<name>")
         .replace(/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/g, "<id>");
     expect(neutral(kim.out, "person:dana")).toBe(neutral(nobody.out, "person:nobody"));
   });
@@ -111,5 +114,27 @@ describe("engram twin ask", () => {
       if (argv.includes("--as")) expect(r.err).toContain("--as sam is not a principal id");
     }
     expect(existsSync(db)).toBe(false);
+  });
+
+  // Card TW43: card TW15's label on the plain command too, as the terminal
+  // interface's plain view shows it, and the stamp in --json.
+  it("puts card TW15's label first in the answer, and the stamp in --json (card TW43)", async () => {
+    const { as } = await asked();
+    const r = await cli(["twin", "ask", "dana", "deploy", "runbook", ...as("person:sam")]);
+    expect(r.code, r.err).toBe(0);
+    expect(r.out.split("\n")[1]).toBe(`  ${twinLabel("evidence", "dana")}`);
+    const refused = await cli(["twin", "ask", "nobody", "deploy", ...as("person:sam")]);
+    expect(refused.out.split("\n")[1]).toBe(`  ${twinLabel("refusal", "nobody")}`);
+    const j = JSON.parse(
+      (await cli(["twin", "ask", "dana", "deploy", ...as("person:sam"), "--json"])).out,
+    );
+    expect(j.label).toBe(twinLabel("evidence", "dana"));
+    expect(j.stamp).toMatchObject({
+      format: TWIN_STAMP_FORMAT,
+      path: "evidence",
+      generated: false,
+      read_id: j.evidence.read_id,
+      cited_item_ids: [SHARED],
+    });
   });
 });
