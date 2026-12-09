@@ -8,6 +8,15 @@ import {
   AbsenceExplanation,
   ActorShape,
   AnswerOutcomeKind,
+  ASK_NOTE_MAX,
+  ASK_OPEN_LIMIT,
+  ASK_QUESTION_MAX,
+  BATCH_MAX,
+  BatchActEntry,
+  BatchDone,
+  BatchFilter,
+  BatchPlan,
+  BatchPlanEntry,
   BUNDLE_FORMAT,
   BUNDLE_VERSION,
   BUNDLE_VERSION_CONSENT,
@@ -25,6 +34,10 @@ import {
   DiffEntry,
   DiffPoint,
   DiffSide,
+  DisclosedItem,
+  DisclosureEntry,
+  DisclosureRecord,
+  DisclosureVerification,
   Explanation,
   FACET_GRANT_MAX,
   Facet,
@@ -53,6 +66,7 @@ import {
   MemoryItem,
   OptOut,
   PlannedItem,
+  PlannedRequest,
   Policy,
   PolicyChange,
   PolicyDiff,
@@ -224,7 +238,14 @@ const reviewedVersion = z.int().positive().optional().meta({
     "The item version the approver reviewed: a decision on any other version is refused (engram/approval/stale), so it never lands on content changed since it was reviewed.",
 });
 
-export const ApprovalsRequest = z.strictObject({ actor: Actor });
+export const ApprovalsRequest = z.strictObject({
+  actor: Actor,
+  // Card TW24: an ingest batch is a filter on the queue. Absent, the queue is as before.
+  batch: BatchFilter.shape.batch,
+  source: BatchFilter.shape.source,
+  facet: BatchFilter.shape.facet,
+  kind: BatchFilter.shape.kind,
+});
 
 export const QueuedRequest = z
   .strictObject({
@@ -250,7 +271,10 @@ export const QueuedRequest = z
       description:
         "A drift restore's request on a retired procedure (card D4), approved by presenting the replay again (Plane.revalidate), not by approve.",
     }),
-    state: z.enum(["pending", "approved", "denied", "expired"]),
+    state: z.enum(["pending", "approved", "denied", "expired", "answered"]).meta({
+      description:
+        "answered: a question asked of the actor (card TW16) its owner answered with a note or a grant; the other states as any request's.",
+    }),
     due: z.boolean().meta({
       description:
         "Pending and past expires_at at the server's clock: the next approval attempt records it expired.",
@@ -261,8 +285,25 @@ export const QueuedRequest = z
     closer: z.string().nullable(),
     may_decide: z.boolean().meta({
       description:
-        "The actor may approve it now: pending, not due, the actor an approver its route names, and the promotion gate would allow the review.",
+        "The actor may approve it now: pending, not due, the actor an approver its route names, and the promotion gate would allow the review. On a question (card TW16): the actor is its owner, acting as user, and may answer or decline it.",
     }),
+    ask: z
+      .strictObject({
+        asker: z.string(),
+        question: z.string().nullable().meta({
+          description:
+            "The asker's words, shown to the owner alone; null once an offboarding of the asker erased them.",
+        }),
+        held: z.string().nullable().meta({
+          description:
+            "The rule that held the question when the injection screen or a content guard did; else null.",
+        }),
+      })
+      .optional()
+      .meta({
+        description:
+          "Present only on a question asked of the actor (card TW16, ADR 0053 as amended): a request answered with a note or a grant (/approvals/answer) or declined (/approvals/refuse), never approved.",
+      }),
   })
   .meta({
     description:
@@ -281,6 +322,94 @@ export const ApproveRequest = z.strictObject({
   reviewed_version: reviewedVersion,
 });
 
+// Ask the person (card TW16; ADR 0063 decision 8; ADR 0053 as card TW16
+// amends it): the asker's question, the asker's own list, and the owner's
+// answer. A decline is /approvals/refuse.
+export const AskPersonRequest = z.strictObject({
+  actor: Actor,
+  person: z.string().meta({
+    description: "Whom to ask, as their person scope: person:<id>. Never the actor itself.",
+  }),
+  question: z
+    .string()
+    .min(1)
+    .max(ASK_QUESTION_MAX)
+    .meta({
+      description: `The question, at most ${ASK_QUESTION_MAX} characters: kept as a candidate of kind external in the person's scope, shown to the person alone, never read, promoted or granted; at most ${ASK_OPEN_LIMIT} open per asker and person.`,
+    }),
+});
+export const AskPersonResponse = z
+  .strictObject({
+    decision: z.enum(["allow", "deny"]),
+    ask_id: z.string().nullable().meta({ description: "The question's id; null when refused." }),
+    expires_at: Timestamp.nullable(),
+    event: MemoryEvent,
+    message: z.string(),
+    policy: z.string(),
+  })
+  .meta({
+    description:
+      "What an ask did (card TW16): one event either way. Its answer is the same for a person the log never held as for a live one; not for an offboarded person, whose questions the asker's list shows closed and, under erasure.mode shred, whose scope refuses a new one (card TW28's).",
+  });
+export const AsksRequest = z.strictObject({ actor: Actor });
+export const AskStatus = z
+  .strictObject({
+    ask_id: z.string(),
+    person: z.string(),
+    question: z.string().nullable(),
+    opened_at: Timestamp,
+    expires_at: Timestamp.nullable(),
+    state: z.enum(["pending", "answered", "declined", "expired", "closed"]),
+    closed_at: Timestamp.nullable(),
+    answer: z.strictObject({ item_id: z.string(), expires: Timestamp.nullable() }).nullable().meta({
+      description: "The item that answers it, read through a grant to the asker until expires.",
+    }),
+    reply: z.string().nullable().meta({ description: "The person's reply with a decline." }),
+  })
+  .meta({
+    description:
+      "One of the actor's own questions to others (card TW16): its words, whom it asked, its state, and the answer or the reply; never the person's items, route or approvers.",
+  });
+export const AsksResponse = z.strictObject({ asks: z.array(AskStatus), policy: z.string() });
+export const AnswerAskRequest = z
+  .strictObject({
+    actor: Actor,
+    ask_id: z.string(),
+    note: z.string().min(1).max(ASK_NOTE_MAX).optional().meta({
+      description:
+        "Answer with a note of your own, written to your scope and granted to the asker.",
+    }),
+    class: z
+      .enum(["semantic", "episodic"])
+      .optional()
+      .meta({ description: "The note's class; semantic when absent." }),
+    item_id: z.string().optional().meta({
+      description: "Answer with a time-boxed grant of an item you hold, instead of a note.",
+    }),
+    expires: Timestamp.optional().meta({
+      description:
+        "When the asker's grant ends; 30 days from now when absent; at most a year under the policy's grant cap (grants.expiry_cap).",
+    }),
+  })
+  .meta({
+    description:
+      "The owner's answer to a question asked of them (card TW16): a note or a grant, one of the two.",
+  });
+export const AnswerAskResponse = z
+  .strictObject({
+    outcome: z.enum(["answered", "denied", "stale"]),
+    decision: z.enum(["allow", "deny"]),
+    answer_id: z.string().nullable(),
+    grant: Grant.nullable(),
+    event: MemoryEvent,
+    events: z.array(MemoryEvent),
+    message: z.string(),
+  })
+  .meta({
+    description:
+      "What an answer did (card TW16): the note or grant and the question's close, or one refusal; an agent under delegated authority is refused, and a question not the actor's answers as an unknown id.",
+  });
+
 export const RefuseRequest = z.strictObject({
   actor: Actor,
   item_id: z.string(),
@@ -291,6 +420,43 @@ export const RefuseRequest = z.strictObject({
   }),
   reviewed_version: reviewedVersion,
 });
+
+// Batch review of an ingest (card TW24 over core's approvals.ts): the plan of
+// a batch, and its accept or reject act, one promote or refusal per request.
+export { BatchActEntry, BatchDone, BatchFilter, BatchPlan, BatchPlanEntry, PlannedRequest };
+export const ApprovalsBatchRequest = BatchFilter.extend({
+  actor: Actor,
+  act: z.enum(["accept", "reject"]).optional().meta({
+    description:
+      "The act on the planned requests: accept (the owner's acceptance, or a reviewer's approval, each pinned to the version the plan showed) or reject (a refusal with the reason). Absent, the call is the plan alone, which appends no event.",
+  }),
+  planned: z.array(z.strictObject(PlannedRequest.shape)).min(1).max(BATCH_MAX).optional().meta({
+    description:
+      "The requests of a plan to act on, each with the version and target the plan showed (its will list for accept). Given with act, and only with it.",
+  }),
+  reason: z.string().optional().meta({
+    description: "The approver's own reason for a reject, recorded in every refusal's event.",
+  }),
+}).meta({
+  description:
+    "A batch of the approval queue (card TW24): the batch, source, facet and kind (at least one; only the actor's own items match), and with act and planned, the act over exactly those requests.",
+});
+export const ApprovalsBatchResponse = z
+  .strictObject({
+    plan: BatchPlan.meta({
+      description: "The plan at the call's time; with an act, as it stood before the act.",
+    }),
+    done: BatchDone.nullable().meta({
+      description: "What the act did, request by request; null for a plan alone.",
+    }),
+    policy: z
+      .string()
+      .meta({ description: "The policy the batch was decided under: <id> v<version>." }),
+  })
+  .meta({
+    description:
+      "A batch's plan and, with an act, what it did (card TW24): one promote or refusal per planned request, each its own event.",
+  });
 
 // The procedure queue (card E9.6 over core's plane/procedures.ts): the
 // procedural items an actor may read as a member, each with what the log
@@ -590,6 +756,20 @@ export const TwinAskResponse = z
   });
 
 /**
+ * The owner's record of what was told to whom (card TW14, ADR 0063 decision
+ * 10): core's record under its own names. The request names the viewer, whose
+ * record it is, and optionally one item.
+ */
+export { DisclosedItem, DisclosureEntry, DisclosureRecord, DisclosureVerification };
+export const TwinDisclosuresRequest = z.strictObject({
+  actor: Actor,
+  item_id: z.string().optional().meta({
+    description:
+      "Only this item's rows. An item the actor does not own, one no one read and one the log never held answer alike.",
+  }),
+});
+
+/**
  * The twin interview (card TW9, ADR 0021's promise): the script with the
  * answers the person's profile already holds, from one profile read as the
  * person, and one answer written as a profile fact through the write gate.
@@ -825,6 +1005,10 @@ export const EventAttestation = z
         "The actor's source where the event states it or a decision fixes it; else null.",
     }),
     source_basis: z.enum(["provenance", "delegated_governance", "delegated_content"]).nullable(),
+    act: z.string().nullable().meta({
+      description:
+        "The token's act claim (RFC 8693) as canonical JSON: the agent its issuer says acted for the requester, unchecked by Engram (card TW34); null without one.",
+    }),
   })
   .meta({
     description:
@@ -1529,6 +1713,15 @@ export const COMPONENTS = {
   ApprovalsResponse,
   ApproveRequest,
   RefuseRequest,
+  ApprovalsBatchRequest,
+  ApprovalsBatchResponse,
+  AskPersonRequest,
+  AskPersonResponse,
+  AsksRequest,
+  AskStatus,
+  AsksResponse,
+  AnswerAskRequest,
+  AnswerAskResponse,
   ReplayOutcome,
   Replay,
   RecordInReason,
@@ -1578,6 +1771,11 @@ export const COMPONENTS = {
   TwinEvidence,
   TwinAskRequest,
   TwinAskResponse,
+  DisclosureVerification,
+  DisclosedItem,
+  DisclosureEntry,
+  DisclosureRecord,
+  TwinDisclosuresRequest,
   InterviewTopic,
   InterviewQuestion,
   InterviewAnswer,

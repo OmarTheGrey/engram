@@ -24,10 +24,10 @@ import {
   isObject,
   isoTime,
   PERSON,
-  type Reader,
   type ReadResult,
   type RecordKind,
   type SourceInput,
+  type SyncReader,
   TOOL,
   UnknownFormatError,
 } from "../reader.ts";
@@ -50,7 +50,7 @@ const messagesOf = (c: Record<string, unknown>): unknown[] | undefined =>
       ? c.messages
       : undefined;
 
-export const claudeExport: Reader = {
+export const claudeExport: SyncReader = {
   name: "claude-export",
   formats: "Claude data export conversations, chat_messages with content blocks, 2024 to 2026",
   recognises(input) {

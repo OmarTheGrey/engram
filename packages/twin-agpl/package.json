@@ -1,0 +1,14 @@
+{
+  "name": "@engram/twin-agpl",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "description": "Code ported from AGPL-3.0 projects for the Twin, kept apart from the Apache-2.0 tree (ADR 0064): Honcho's extraction rules. Loaded only when a config names it.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run --passWithNoTests"
+  }
+}

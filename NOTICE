@@ -217,6 +217,14 @@ packages/core/src/lint/supersession.ts:
   Licensed under the Apache License, Version 2.0. The repository carries no
   NOTICE file at the commit taken.
 
+Graphiti (https://github.com/getzep/graphiti, commit
+736cc2a1bf96a375242c94d2642b5ecb1b1fe1e2),
+graphiti_core/utils/maintenance/edge_operations.py, temporal_edge_utils.py and
+dedup_helpers.py, ported in packages/core/src/twin/temporal.ts:
+  Copyright 2024, Zep Software, Inc.
+  Licensed under the Apache License, Version 2.0. The repository carries no
+  NOTICE file at the commit taken.
+
 ------------------------------------------------------------------------
 Claude-Mem
 
@@ -375,11 +383,71 @@ It ports the merge rule of prompts/colleague/merger.md from Distilly
   SOFTWARE.
 
 ------------------------------------------------------------------------
-Doppelganger, the check-digit identifier packs
+Honcho, the deriver's extraction rules (AGPL-3.0)
+
+packages/twin-agpl/src/index.ts (card TW25) ports the message tag and the
+extraction rules of src/deriver/prompts.py from Honcho
+(https://github.com/plastic-labs/honcho, plastic-labs/honcho, commit
+5a6e523534e884b0b1535f423f06d91d31561750), licensed under the GNU Affero
+General Public License, version 3. That file, and the package
+packages/twin-agpl that holds it, are under the same licence, not under
+this repository's Apache-2.0 (ADR 0064, decision 3).
+
+What the licence asks: the licence's text with the code (in
+packages/twin-agpl/LICENSE, from https://www.gnu.org/licenses/agpl-3.0.txt);
+the source of a modified
+version for whoever receives it; and, under section 13, the source offered
+to every user who interacts with it over a network. No served surface
+loads the package. packages/runner/src/extract.ts loads it only when an
+extraction config names the prompt "honcho-agpl".
+
+Modified here: see the header of packages/twin-agpl/src/index.ts.
+
+------------------------------------------------------------------------
+GBrain, the answer contract
+
+packages/tag/src/twin.ts (card TW15) ports the answer contract of
+src/core/think/prompt.ts (THINK_SYSTEM_PROMPT_BASE) from GBrain
+(https://github.com/garrytan/gbrain, garrytan/gbrain, commit
+c880fe22b1d0d6b47925e1b9695d1d14b746bd6f): a citation per claim, a
+conflicts section, a structured gaps list and trust labels on what the
+model reads, rewritten in our own words; no text of the prompt is copied.
+Its notice, under the MIT License:
+
+  Copyright (c) 2026 Garry Tan
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+------------------------------------------------------------------------
+Doppelganger, the check-digit identifier packs (card TW47) and the chat-export
+parsers (card TW22)
 
 packages/core/src/policy/identifiers.ts (card TW47) ports the Verhoeff
 check and the CPF, SIN, resident identity number, Aadhaar and NRIC or FIN
-detectors of ingest/redaction/ from Doppelganger
+detectors of ingest/redaction/, and (card TW22)
+packages/ingest/src/readers/telegram.ts,
+packages/ingest/src/readers/whatsapp.ts, packages/ingest/src/readers/line.ts
+and packages/ingest/src/readers/signal.ts port the Telegram Desktop JSON,
+WhatsApp text, LINE text and Signal chat-export parsers of
+ingest/adapters/telegram.py, ingest/adapters/whatsapp.py,
+ingest/adapters/line.py (with ingest/adapters/textexport.py) and
+ingest/adapters/signal.py from Doppelganger
 (https://github.com/NotYuSheng/Doppelganger, NotYuSheng/Doppelganger, commit
 681ab52c4338216b3c943ea8eeb857772411c2ad), under the MIT License:
 
@@ -403,4 +471,5 @@ detectors of ingest/redaction/ from Doppelganger
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
 
-Modified here: see the header of identifiers.ts.
+Modified here, card TW47: see the header of identifiers.ts.
+Modified here, card TW22: see the header of each file.

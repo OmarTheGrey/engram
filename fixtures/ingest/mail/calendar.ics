@@ -1,0 +1,41 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Engram fixtures//TW22//EN
+BEGIN:VEVENT
+UID:ev1@example.org
+DTSTAMP:20261101T120000Z
+DTSTART:20261105T140000Z
+DTEND:20261105T150000Z
+SUMMARY:Q4 review: walk through the budget sheet
+DESCRIPTION:Bring last quarter's numbers. Questions go to lee.park@example.com.
+ORGANIZER;CN=Dana Lee:mailto:dana@example.org
+ATTENDEE;CN=Sam Ortiz;PARTSTAT=ACCEPTED:mailto:sam@example.net
+ATTENDEE;CN=Lee Park;PARTSTAT=TENTATIVE:mailto:lee.park@example.com
+ATTENDEE;CN=Dana Lee;PARTSTAT=ACCEPTED:mailto:dana@example.org
+END:VEVENT
+BEGIN:VEVENT
+UID:ev2@example.net
+DTSTAMP:20261101T120000Z
+DTSTART:20261106T100000Z
+DTEND:20261106T103000Z
+SUMMARY:Vendor call with the procurement team
+ORGANIZER;CN=Sam Ortiz:mailto:sam@example.net
+ATTENDEE;CN=Dana Lee;PARTSTAT=ACCEPTED:mailto:DANA@example.org
+END:VEVENT
+BEGIN:VEVENT
+UID:ev3@example.org
+DTSTAMP:20261101T120000Z
+DTSTART;VALUE=DATE:20261110
+DTEND;VALUE=DATE:20261111
+SUMMARY:Write the onboarding guide for new analysts
+END:VEVENT
+BEGIN:VEVENT
+UID:ev4@example.org
+DTSTAMP:20261101T120000Z
+DTSTART:20261112T090000Z
+DTEND:20261112T093000Z
+STATUS:CANCELLED
+SUMMARY:Old weekly sync that no longer happens
+ORGANIZER:mailto:dana@example.org
+END:VEVENT
+END:VCALENDAR

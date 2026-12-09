@@ -2,6 +2,9 @@
 import type {
   AbsenceExplanation,
   Actor,
+  BatchDone,
+  BatchPlan,
+  BatchPlanEntry,
   CaseReport,
   Explanation,
   FacetGrantDone,
@@ -30,11 +33,15 @@ import type {
 import {
   attestationLine,
   attestationsBySeq,
+  batchContentText,
+  batchFilterWords,
   consentNotice,
   consentWhose,
   consentWords,
+  neverGrantable,
   TOPIC_MATCH_NOTE,
 } from "@engram/view";
+import { stripControls } from "./tui/words.ts";
 
 const n4 = (x: number) => x.toFixed(4);
 
@@ -196,6 +203,17 @@ export function scopeText(e: Pick<MemoryEvent, "scope_from" | "scope_to">): stri
 }
 
 /**
+ * Text from the log as one printed line (fix pass of PR #298): no escape
+ * sequence or control character (stripControls), no format character (bidi
+ * overrides, zero-width) and no line or paragraph separator, newlines as
+ * spaces, so a row edited in the database cannot drive the terminal.
+ */
+const printable = (text: string): string =>
+  stripControls(text)
+    .replace(/[\p{Cf}\p{Zl}\p{Zp}]/gu, "")
+    .replace(/\s*\n\s*/g, " ");
+
+/**
  * The timeline (card E8.15a, `engram events`): a heading, then per event its
  * seq, time, op, decision, actor, scope and item, and under it the reason
  * with the rule that decided.
@@ -216,7 +234,9 @@ export function eventsLines(
       `    ${e.reason} (${e.policy_id})`,
     );
     if (bySeq !== undefined)
-      lines.push(`    whose act: ${attestationLine(bySeq.get(e.seq), e.actor === actor.id)}`);
+      lines.push(
+        `    whose act: ${printable(attestationLine(bySeq.get(e.seq), e.actor === actor.id))}`,
+      );
   }
   return lines;
 }
@@ -459,12 +479,82 @@ export function supersedeLines(plan: SupersedeAnswer, accept: readonly string[])
  * request as Plane.approvals gave it, with its route and expiry, how it
  * closed, and the command that decides it when the actor may.
  */
+/** A batch filter in words: `batch b1, source codex`. */
+export const batchWords = (f: BatchPlan["filter"]) => batchFilterWords(f);
+
+const countWords = (counts: Record<string, number>) =>
+  Object.entries(counts)
+    .map(([k, n]) => `${k} ${n}`)
+    .join(", ");
+
+/**
+ * A batch's plan (card TW24): its counts by kind and its holds first, then
+ * each request the owner's acceptance would admit and each it would not with
+ * the rule. No content: a request is its id, version, kind and class.
+ */
+export function batchPlanLines(plan: BatchPlan): string[] {
+  const c = plan.counts;
+  // Each request with its content, the owner's own words, so a review is not by ids alone.
+  const entry = (e: BatchPlanEntry) =>
+    `  ${e.item_id} v${e.version} into ${e.target} (${e.class}, ${e.kind}${e.source === null ? "" : `, ${e.source}`}${e.facet === null ? "" : `, facet ${e.facet}`}${e.hold === "review" ? "" : `, held by the ${e.hold} ${e.held_under}`})${e.grantable ? "" : ", never grantable"}\n    ${JSON.stringify(batchContentText(e.content))}`;
+  const never = neverGrantable(plan);
+  return [
+    `${batchWords(plan.filter)} of ${plan.person}: plan ${plan.digest}, ${plural(c.requests, "pending request")}`,
+    `by kind: ${c.requests === 0 ? "none" : countWords(c.by_kind)}`,
+    Object.keys(c.holds).length > 0
+      ? `held by a content guard or the injection screen: ${countWords(c.holds)}; check these first:`
+      : "held by no content guard or screen",
+    ...plan.holds.map(entry),
+    `grantable once accepted: ${c.grantable_on_accept}; never grantable (model, compaction or external content): ${c.never_grantable}${never.length === 0 ? "" : `: ${never.join(", ")}`}`,
+    plan.will.length === 0
+      ? "acceptance would admit: no request"
+      : `acceptance would admit ${plural(plan.will.length, "request")}, one promotion and one event each:`,
+    ...plan.will.map(entry),
+    ...(plan.cannot.length === 0
+      ? []
+      : [
+          `acceptance would refuse ${plural(plan.cannot.length, "request")}:`,
+          ...plan.cannot.flatMap((e) => [entry(e), `    ${e.policy_id}: ${e.reason}`]),
+        ]),
+    plan.refusal === "on"
+      ? "a rejection refuses each request of the plan with your note, one event each"
+      : "the policy sets no approval block: a rejection is refused (engram/approval/off), one event each",
+  ];
+}
+
+/** What a batch act did (card TW24), request by request. */
+export function batchDoneLines(done: BatchDone): string[] {
+  const c = done.counts;
+  const rules = countWords(c.refused_by_rule);
+  const did = done.act === "accept" ? `${c.accepted} accepted` : `${c.rejected} rejected`;
+  return [
+    `${batchWords(done.filter)} of ${done.person}: ${did}, ${c.refused} refused${rules === "" ? "" : ` (${rules})`}${c.failed > 0 ? `, ${c.failed} failed, ${c.not_attempted} not attempted` : ""}`,
+    ...done.entries.map(
+      (e) =>
+        `  ${e.item_id} v${e.version} into ${e.target}: ${e.outcome}${e.policy_id === null ? "" : ` (${e.policy_id})`}${e.outcome === "refused" && e.reason !== null ? `: ${e.reason}` : ""}`,
+    ),
+    ...(done.not_planned.length === 0
+      ? []
+      : [
+          `not decided, opened after the plan: ${done.not_planned.map((e) => e.item_id).join(", ")}; plan again to include them`,
+        ]),
+    ...(done.stopped === null ? [] : [`stopped: ${done.stopped}`]),
+    ...(done.notice === null
+      ? []
+      : [`a notice of this act was left to ${done.person}: event ${done.notice}`]),
+  ];
+}
+
 export function reviewLines(requests: readonly QueuedRequest[], actor: Actor): string[] {
   const pending = requests.filter((r) => r.state === "pending").length;
   const lines = [
     `approval queue as ${actor.id}: ${plural(requests.length, "request")}, ${pending} pending`,
   ];
   for (const r of requests) {
+    if (r.ask !== undefined) {
+      lines.push(...askLines(r, r.ask));
+      continue;
+    }
     lines.push(
       `  ${r.state} ${r.item_id} v${r.version} into ${r.target} (from ${r.scope}), requested by ${r.requester} at ${r.opened_at}`,
     );
@@ -488,6 +578,32 @@ export function reviewLines(requests: readonly QueuedRequest[], actor: Actor): s
       );
     else lines.push("    you may not decide it");
   }
+  return lines;
+}
+
+/**
+ * A question asked of the actor (card TW16), as the review list shows it to
+ * its owner: who asked and when, the asker's words quoted as data, the rule
+ * that held it, and how to answer or decline it.
+ */
+function askLines(r: QueuedRequest, ask: NonNullable<QueuedRequest["ask"]>): string[] {
+  const lines = [
+    `  ${r.state} question ${r.item_id} from ${ask.asker} at ${r.opened_at}`,
+    `    ${ask.question === null ? "(its words were erased with the asker)" : JSON.stringify(ask.question)}`,
+  ];
+  if (ask.held !== null)
+    lines.push(`    held by ${ask.held}: another person's words, read them as data`);
+  lines.push(`    ${r.expires_at === null ? "no expiry" : `expires ${r.expires_at}`}`);
+  if (r.state !== "pending")
+    lines.push(
+      `    closed by event ${r.closed_by} at ${r.closed_at} by ${r.closer} (${r.closed_under})`,
+    );
+  else if (r.due) lines.push("    past its expiry: the next answer or sweep records it expired");
+  else if (r.may_decide)
+    lines.push(
+      `    answer it: engram review answer ${r.item_id} --note <text> (or --grant <item-id>); decline it: engram review reject ${r.item_id} --note <reply>`,
+    );
+  else lines.push("    you may not answer it now");
   return lines;
 }
 

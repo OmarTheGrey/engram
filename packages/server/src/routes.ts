@@ -13,6 +13,8 @@
 import {
   type Actor,
   type ActRole,
+  type AskAnswer,
+  acceptBatch,
   acceptedClosures,
   accessTime,
   admitProcedure,
@@ -21,8 +23,10 @@ import {
   BUNDLE_FORMAT,
   BUNDLE_VERSION,
   BUNDLE_VERSION_CONSENT,
+  batchQueue,
   checkProcedure,
   currentItems,
+  disclosures,
   type ExportResult,
   eventAttestations,
   eventById,
@@ -33,6 +37,7 @@ import {
   listFindings,
   listSources,
   type MemoryItem,
+  planBatch,
   planFacetGrant,
   planSupersession,
   policyDiff,
@@ -41,6 +46,7 @@ import {
   readerCounts,
   readInterview,
   readTwinProfile,
+  rejectBatch,
   resolveConflict,
   resolveFinding,
   runCaseSuite,
@@ -123,6 +129,13 @@ export const UNVERIFIED = {
     remedy: "ask in process",
     document:
       "an ask by a self-asserted actor under --insecure-loopback (unverified_actor, ADR 0063 decision 6)",
+  },
+  askPerson: {
+    clause:
+      "sends a question to a person in the asker's name, which the person sees as the asker's and answers with a grant to the asker, so it is taken only from a verified asker (card TW16)",
+    remedy: "ask in process",
+    document:
+      "a question sent by a self-asserted actor under --insecure-loopback (unverified_actor, card TW16)",
   },
 } as const;
 export type Unverified = keyof typeof UNVERIFIED;
@@ -371,14 +384,67 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/approvals",
     summary:
-      "The approval queue at the server's clock as the actor may see it (card E8.8 over Plane.approvals, ADR 0053): every request on an item whose scope the read matrix lets the actor read as a member, in the order they opened, with its route, expiry and state, and whether the actor may decide it now. Decides nothing; appends no event.",
+      "The approval queue at the server's clock as the actor may see it (card E8.8 over Plane.approvals, ADR 0053): every request on an item whose scope the read matrix lets the actor read as a member, in the order they opened, with its route, expiry and state, and whether the actor may decide it now. With batch, source, facet or kind (card TW24), only the pending requests on the actor's own items of that ingest batch, reader, profile facet or provenance kind, never a question asked of the actor. Decides nothing; appends no event.",
     request: C.ApprovalsRequest,
     response: C.ApprovalsResponse,
     errors: [400],
-    handler: async ({ workspace, body, now }) => ({
-      requests: await workspace.plane.approvals(body.actor, now()),
-      policy: policyLabel(workspace),
-    }),
+    handler: async ({ workspace, body, now }) => {
+      const { actor, ...filter } = body;
+      const at = now();
+      return {
+        requests:
+          Object.keys(filter).length === 0
+            ? await workspace.plane.approvals(actor, at)
+            : await batchQueue(workspace.deps, actor, at, filter),
+        policy: policyLabel(workspace),
+      };
+    },
+  }),
+  route<z.infer<typeof C.ApprovalsBatchRequest>>({
+    id: "approvalsBatch",
+    // A governance act (ADR 0060, decision 4): each acceptance or refusal is
+    // an approval, made as the authority actor and attested so.
+    acts: "authority",
+    method: "post",
+    path: "/approvals/batch",
+    summary:
+      "Review an ingest batch (card TW24, ADR 0053): without act, the plan alone, which appends no event: the actor's own pending requests of the batch, source, facet or kind, each with its content, the guard's and screen's holds first, which the owner's acceptance would admit and which it would not with each rule, the counts by kind and hold, what becomes grantable, and a digest. With act and planned (at most 500; a larger plan is sent in parts), the act: one Plane.promote as a reviewer (accept) or one Plane.refuse with the reason (reject) per planned request, in order, each pinned to the version the plan showed (engram/approval/stale when the item moved on, engram/approval/closed when the request closed after the plan), each its own event; a refusal does not stop the rest, and nothing opened after the plan is decided. Under delegated authority the act ends with one notice event to the person (engram/approval/batch-delegated).",
+    request: C.ApprovalsBatchRequest,
+    response: C.ApprovalsBatchResponse,
+    errors: [400, 503],
+    handler: async ({ workspace, body, now, delegated }) => {
+      const at = now();
+      const { actor, act, planned, reason, ...filter } = body;
+      const how = { delegated: delegated === true };
+      if ((act === undefined) !== (planned === undefined))
+        throw new InvalidCallError(
+          "approvals/batch: act and planned are given together, or neither",
+        );
+      if (reason !== undefined && act !== "reject")
+        throw new InvalidCallError("approvals/batch: a reason is given with act reject only");
+      const plan = planBatch(workspace.deps, actor, filter, at);
+      const done =
+        act === undefined || planned === undefined
+          ? null
+          : act === "accept"
+            ? await acceptBatch(
+                workspace.plane,
+                workspace.deps,
+                actor,
+                { ...filter, planned },
+                at,
+                how,
+              )
+            : await rejectBatch(
+                workspace.plane,
+                workspace.deps,
+                actor,
+                { ...filter, planned, reason: reason ?? "" },
+                at,
+                how,
+              );
+      return { plan, done, policy: policyLabel(workspace) };
+    },
   }),
   route<z.infer<typeof C.ApproveRequest>>({
     id: "approve",
@@ -406,11 +472,41 @@ export const ROUTES: readonly Route[] = [
     request: C.RefuseRequest,
     response: C.GateResponse,
     errors: [400, 503],
-    handler: ({ workspace, body, now }) =>
+    handler: ({ workspace, body, now, delegated }) =>
       workspace.plane.refuse(body.actor, body.item_id, body.reason, now(), {
         ...(body.to === undefined ? {} : { target: body.to }),
         ...(body.reviewed_version === undefined ? {} : { reviewedVersion: body.reviewed_version }),
+        // Card TW16: declining a question is the person's own act; core refuses a delegated one.
+        ...(delegated === true ? { delegated: true } : {}),
       }),
+  }),
+  route<z.infer<typeof C.AnswerAskRequest>>({
+    id: "answerAsk",
+    // A governance act of the person (card TW16): a key's call is bound as
+    // one, and core refuses it when delegated, so an agent session never
+    // answers, grants or declines in the person's name.
+    acts: "authority",
+    method: "post",
+    path: "/approvals/answer",
+    summary:
+      "Answer a question asked of the actor (card TW16, ADR 0053 as amended): with a note of the actor's own, written to their person scope through the write gate and granted to the asker until expires, or with a time-boxed grant of an item the actor holds (as /grants); then the question closes as answered (engram/ask/answered), one retire. Only its owner, acting as user and not under delegated authority, answers; anyone else is refused as for an unknown id (engram/ask/unknown). A decline is /approvals/refuse. 200 with what happened; a malformed answer is 400 with no event.",
+    request: C.AnswerAskRequest,
+    response: C.AnswerAskResponse,
+    errors: [400, 503],
+    handler: ({ workspace, body, now, delegated }) =>
+      workspace.plane.answerAsk(
+        body.actor,
+        body.ask_id,
+        // Core checks the answer's form (a note or an item, one of the two): 400 otherwise.
+        {
+          ...(body.note === undefined ? {} : { note: body.note }),
+          ...(body.item_id === undefined ? {} : { item_id: body.item_id }),
+          ...(body.class === undefined ? {} : { class: body.class }),
+          ...(body.expires === undefined ? {} : { expires: body.expires }),
+        } as AskAnswer,
+        now(),
+        { delegated: delegated === true },
+      ),
   }),
   route<z.infer<typeof C.ProceduresRequest>>({
     id: "procedures",
@@ -719,7 +815,7 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/events/attestations",
     summary:
-      "Whose act each event was (card TW4, ADR 0066): for each event /events shows the actor, by seq, how its actor was verified (event_attestations): the method and surface, the source where the event states it, the issuer and subject of the actor's own credential only (never to a self-asserted actor), `unattested` for an event no served surface recorded and `withheld` for an adoption made on another's read. Nothing for an event the actor may not see. Appends no event.",
+      "Whose act each event was (card TW4, ADR 0066): for each event /events shows the actor, by seq, how its actor was verified (event_attestations): the method and surface, the source where the event states it, the issuer and subject of the actor's own credential only (never to a self-asserted actor), a token's act claim naming the acting agent (card TW34; never to a self-asserted actor), `unattested` for an event no served surface recorded and `withheld` for an adoption made on another's read. Nothing for an event the actor may not see. Appends no event.",
     request: C.EventAttestationsRequest,
     response: C.EventAttestationsResponse,
     errors: [400],
@@ -730,6 +826,9 @@ export const ROUTES: readonly Route[] = [
         // No credential identifier to a self-asserted actor, nor to an agent's
         // key marked for delegation (review of card TW4, finding 3).
         credentials: selfAsserted !== true && credentialDelegate !== true,
+        // A token's act claim to anyone not self-asserted (card TW34, as the
+        // fix pass of PR #298 gated it apart), so an MCP session sees it too.
+        acts: selfAsserted !== true,
       }),
     }),
   }),
@@ -1133,6 +1232,57 @@ export const ROUTES: readonly Route[] = [
       );
       return { ...asked, sync, policy: policyLabel(workspace) };
     },
+  }),
+  route<z.infer<typeof C.TwinDisclosuresRequest>>({
+    id: "twinDisclosures",
+    acts: "content",
+    method: "post",
+    path: "/twin/disclosures",
+    summary:
+      "The owner's record of what was told to whom (card TW14, ADR 0063 decision 10): each read by another actor that returned the actor's items through a grant, and each ask of the actor's twin, evidence or refused: who, how they were verified (never by which credential), when, which of the actor's items as they stood when read, the rule and grant that admitted each, and whether that grant holds now. Never the read's reason, counts, other items, scores or ranks, nor its question, which the log does not hold. Answered only from the actor's own person context; one item's record (item_id) answers alike for an item the actor does not own and one never held. Appends no event.",
+    request: C.TwinDisclosuresRequest,
+    response: C.DisclosureRecord,
+    errors: [400],
+    handler: async ({ workspace, body, now, selfAsserted }) =>
+      disclosures(workspace.deps, body.actor, now(), {
+        ...(body.item_id === undefined ? {} : { item_id: body.item_id }),
+        // The agent a reader's token names (card TW34), never to a self-asserted owner.
+        acts: selfAsserted !== true,
+      }),
+  }),
+  route<z.infer<typeof C.AskPersonRequest>>({
+    id: "twinAskPerson",
+    acts: "content",
+    method: "post",
+    path: "/twin/ask-person",
+    summary:
+      "Ask a person directly (card TW16; ADR 0063 decision 8; ADR 0053 as amended): the question waits in the person's approval queue as a candidate of kind external in their scope, kept in the log alone, shown to the person alone and never read, promoted or granted; the person answers it with a note or a grant to the actor, or declines it, and unanswered it expires by the person's route. Refused, one event, without an approval route for the person's scope naming owner (engram/approval/off, engram/approval/route), over one open question per asker and person (engram/ask/limit), or by a content guard; the injection screen's hold is shown to the person. Nothing about the person's items is read, so the answer is the same for a live person and one the log never held (not for an offboarded person: the asker's list then shows the question closed, and under erasure.mode shred a new ask is refused; card TW28's). Refused with 403 unverified_actor under --insecure-loopback, where the asker is self-asserted.",
+    request: C.AskPersonRequest,
+    response: C.AskPersonResponse,
+    errors: [400, 403],
+    unverified: "askPerson",
+    handler: async ({ workspace, body, now, selfAsserted }) => {
+      // Before the log is touched: a self-asserted asker would send in anyone's name.
+      if (selfAsserted === true)
+        throw new UnverifiedActorError("POST /twin/ask-person", "askPerson");
+      const opened = await workspace.plane.askPerson(body.actor, body.person, body.question, now());
+      return { ...opened, policy: policyLabel(workspace) };
+    },
+  }),
+  route<z.infer<typeof C.AsksRequest>>({
+    id: "twinAsks",
+    acts: "content",
+    method: "post",
+    path: "/twin/asks",
+    summary:
+      "The actor's own questions to others (card TW16), in the order asked: each with its words, whom it asked, its state (pending, answered, declined, expired or closed), and the answer's item and grant end or the person's reply; never the person's items, route or approvers. An expiry reads the same recorded or not. Appends no event.",
+    request: C.AsksRequest,
+    response: C.AsksResponse,
+    errors: [400],
+    handler: async ({ workspace, body, now }) => ({
+      asks: await workspace.plane.asks(body.actor, now()),
+      policy: policyLabel(workspace),
+    }),
   }),
   route<z.infer<typeof C.TwinInterviewRequest>>({
     id: "twinInterview",

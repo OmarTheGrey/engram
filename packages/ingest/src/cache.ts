@@ -9,7 +9,8 @@
 // own log's; one file per source, `<sha256>.jsonl`, named by the source
 // file's sha256: a header line naming the source's path, size and modified
 // time, then one line per record the gate allowed as the person's own
-// (`import`). Only those (finding 1): an agent's stage writes `model` rows,
+// (`import`), and (card TW23) each allowed count over the person's own
+// commits (`tool`), so a rerun does not state it again. Only those (finding 1): an agent's stage writes `model` rows,
 // which are never cached, so they never count as staged for the person; a
 // tool's output, an agent's reply and a row the screen or the gate refused
 // are never cached either, so a secret a transcript held does not move here.
@@ -29,8 +30,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { dedupKey, personFolder, textSha256 } from "@engram/core";
+import { personFolder, textSha256 } from "@engram/core";
 import type { IngestRecord, SourceMeta } from "./reader.ts";
+import { stagedKey } from "./redact.ts";
 
 export const CACHE_FORMAT = "engram.ingest-cache/1";
 
@@ -44,7 +46,12 @@ export interface CachedRecord extends IngestRecord {
   dedup: string;
   item_id: string;
   batch: string;
-  kind_recorded: "import";
+  /**
+   * `import`, the person's own words; or (card TW23) `tool`, a count over
+   * the person's own commits in core's words, cached so a rerun does not
+   * state it again. Only `import` rows count as the person's staged words.
+   */
+  kind_recorded: "import" | "tool";
   file: SourceMeta;
 }
 
@@ -93,12 +100,32 @@ export const stagedKeys = (root: string, person: string): Set<string> =>
       .map((r) => r.dedup),
   );
 
+/**
+ * The commit counts staged before for `person` (card TW23) from the
+ * repository `repo` (its root as git names it, the counts' source path), by
+ * locator (`stats:<path>@<period>`), the latest of each: its words' dedup
+ * key and item. Another repository's counts are never matched, though it
+ * has the same folder and year (the review fix pass, finding 2).
+ */
+export function stagedCounts(
+  root: string,
+  person: string,
+  repo: string,
+): Map<string, { dedup: string; item_id: string }> {
+  const out = new Map<string, { dedup: string; item_id: string }>();
+  for (const r of cachedRecords(root, person))
+    if (r.kind_recorded === "tool" && r.source === "git" && r.file?.path === repo)
+      out.set(r.locator, { dedup: r.dedup, item_id: r.item_id });
+  return out;
+}
+
 /** Appends a staged record to its source's cache file, made with its header when new. */
 export function cacheRecord(
   root: string,
   person: string,
   record: IngestRecord,
   staged: { item_id: string; batch: string; file: SourceMeta },
+  kind: "import" | "tool" = "import",
 ): void {
   const folder = cacheFolder(root, person);
   mkdirSync(folder, { recursive: true });
@@ -111,9 +138,10 @@ export function cacheRecord(
   const cached: CachedRecord = {
     ...record,
     text_sha256: textSha256(record.text),
-    dedup: dedupKey(record.text),
+    // The stage's own key (card TW22): pseudonyms' numbers left out.
+    dedup: stagedKey(record.text),
     ...staged,
-    kind_recorded: "import",
+    kind_recorded: kind,
   };
   appendFileSync(file, `${JSON.stringify(cached)}\n`);
 }

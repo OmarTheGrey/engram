@@ -145,8 +145,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The approval queue at the server's clock as the actor may see it (card E8.8 over Plane.approvals, ADR 0053): every request on an item whose scope the read matrix lets the actor read as a member, in the order they opened, with its route, expiry and state, and whether the actor may decide it now. Decides nothing; appends no event. */
+        /** The approval queue at the server's clock as the actor may see it (card E8.8 over Plane.approvals, ADR 0053): every request on an item whose scope the read matrix lets the actor read as a member, in the order they opened, with its route, expiry and state, and whether the actor may decide it now. With batch, source, facet or kind (card TW24), only the pending requests on the actor's own items of that ingest batch, reader, profile facet or provenance kind, never a question asked of the actor. Decides nothing; appends no event. */
         post: operations["approvals"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review an ingest batch (card TW24, ADR 0053): without act, the plan alone, which appends no event: the actor's own pending requests of the batch, source, facet or kind, each with its content, the guard's and screen's holds first, which the owner's acceptance would admit and which it would not with each rule, the counts by kind and hold, what becomes grantable, and a digest. With act and planned (at most 500; a larger plan is sent in parts), the act: one Plane.promote as a reviewer (accept) or one Plane.refuse with the reason (reject) per planned request, in order, each pinned to the version the plan showed (engram/approval/stale when the item moved on, engram/approval/closed when the request closed after the plan), each its own event; a refusal does not stop the rest, and nothing opened after the plan is decided. Under delegated authority the act ends with one notice event to the person (engram/approval/batch-delegated). */
+        post: operations["approvalsBatch"];
         delete?: never;
         options?: never;
         head?: never;
@@ -181,6 +198,23 @@ export interface paths {
         put?: never;
         /** Refuse a request with a reason (card E8.8 over Plane.refuse): a held candidate refused in its own scope is retired under engram/approval/refused, a widening is one deny; 200 with the decision, one event either way. An empty reason is 400 with no event. */
         post: operations["refuse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer a question asked of the actor (card TW16, ADR 0053 as amended): with a note of the actor's own, written to their person scope through the write gate and granted to the asker until expires, or with a time-boxed grant of an item the actor holds (as /grants); then the question closes as answered (engram/ask/answered), one retire. Only its owner, acting as user and not under delegated authority, answers; anyone else is refused as for an unknown id (engram/ask/unknown). A decline is /approvals/refuse. 200 with what happened; a malformed answer is 400 with no event. */
+        post: operations["answerAsk"];
         delete?: never;
         options?: never;
         head?: never;
@@ -485,7 +519,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Whose act each event was (card TW4, ADR 0066): for each event /events shows the actor, by seq, how its actor was verified (event_attestations): the method and surface, the source where the event states it, the issuer and subject of the actor's own credential only (never to a self-asserted actor), `unattested` for an event no served surface recorded and `withheld` for an adoption made on another's read. Nothing for an event the actor may not see. Appends no event. */
+        /** Whose act each event was (card TW4, ADR 0066): for each event /events shows the actor, by seq, how its actor was verified (event_attestations): the method and surface, the source where the event states it, the issuer and subject of the actor's own credential only (never to a self-asserted actor), a token's act claim naming the acting agent (card TW34; never to a self-asserted actor), `unattested` for an event no served surface recorded and `withheld` for an adoption made on another's read. Nothing for an event the actor may not see. Appends no event. */
         post: operations["eventAttestations"];
         delete?: never;
         options?: never;
@@ -827,6 +861,57 @@ export interface paths {
         put?: never;
         /** Ask a person's twin a question as the actor (card TW13, ADR 0063 decisions 6 to 8): one read through the plane as the asker, never as the person, narrowed to the person's items and to what the read filter admits; the evidence is each returned item with its id, scope, class, kind, standing, validity, score and the membership or grant that admitted it, under a disclosure line, or one refusal, the same whether nothing was shared with the asker, nothing matches or there is no such person. No model is called, and the question is never recorded. Refused with 403 unverified_actor under --insecure-loopback, where the asker is self-asserted. With a store, the same sweep and adoption as /read run first. */
         post: operations["twinAsk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/twin/disclosures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The owner's record of what was told to whom (card TW14, ADR 0063 decision 10): each read by another actor that returned the actor's items through a grant, and each ask of the actor's twin, evidence or refused: who, how they were verified (never by which credential), when, which of the actor's items as they stood when read, the rule and grant that admitted each, and whether that grant holds now. Never the read's reason, counts, other items, scores or ranks, nor its question, which the log does not hold. Answered only from the actor's own person context; one item's record (item_id) answers alike for an item the actor does not own and one never held. Appends no event. */
+        post: operations["twinDisclosures"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/twin/ask-person": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask a person directly (card TW16; ADR 0063 decision 8; ADR 0053 as amended): the question waits in the person's approval queue as a candidate of kind external in their scope, kept in the log alone, shown to the person alone and never read, promoted or granted; the person answers it with a note or a grant to the actor, or declines it, and unanswered it expires by the person's route. Refused, one event, without an approval route for the person's scope naming owner (engram/approval/off, engram/approval/route), over one open question per asker and person (engram/ask/limit), or by a content guard; the injection screen's hold is shown to the person. Nothing about the person's items is read, so the answer is the same for a live person and one the log never held (not for an offboarded person: the asker's list then shows the question closed, and under erasure.mode shred a new ask is refused; card TW28's). Refused with 403 unverified_actor under --insecure-loopback, where the asker is self-asserted. */
+        post: operations["twinAskPerson"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/twin/asks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The actor's own questions to others (card TW16), in the order asked: each with its words, whom it asked, its state (pending, answered, declined, expired or closed), and the answer's item and grant end or the person's reply; never the person's items, route or approvers. An expiry reads the same recorded or not. Appends no event. */
+        post: operations["twinAsks"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1405,6 +1490,20 @@ export interface components {
         };
         ApprovalsRequest: {
             actor: components["schemas"]["Actor"];
+            /** @description The ingest run that staged the rows (card TW21's batch id, in each row's provenance ref). */
+            batch?: string;
+            /** @description The reader that read them: claude-code, codex, pi, chatgpt-export, claude-export, and later readers. */
+            source?: string;
+            /**
+             * @description The twin profile facet of a profile fact's content (card TW6).
+             * @enum {string}
+             */
+            facet?: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+            /**
+             * @description The provenance kind each item records, such as import (a row the person staged) or model (an agent's words).
+             * @enum {string}
+             */
+            kind?: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
         };
         /** @description One request of the approval queue (card E2.19, ADR 0053), as Plane.approvals gives it to the actor: no item content, which the read filter withholds from a candidate. */
         QueuedRequest: {
@@ -1426,16 +1525,27 @@ export interface components {
             expires_at: string | null;
             /** @description A drift restore's request on a retired procedure (card D4), approved by presenting the replay again (Plane.revalidate), not by approve. */
             restore: boolean;
-            /** @enum {string} */
-            state: "pending" | "approved" | "denied" | "expired";
+            /**
+             * @description answered: a question asked of the actor (card TW16) its owner answered with a note or a grant; the other states as any request's.
+             * @enum {string}
+             */
+            state: "pending" | "approved" | "denied" | "expired" | "answered";
             /** @description Pending and past expires_at at the server's clock: the next approval attempt records it expired. */
             due: boolean;
             closed_by: string | null;
             closed_at: string | null;
             closed_under: string | null;
             closer: string | null;
-            /** @description The actor may approve it now: pending, not due, the actor an approver its route names, and the promotion gate would allow the review. */
+            /** @description The actor may approve it now: pending, not due, the actor an approver its route names, and the promotion gate would allow the review. On a question (card TW16): the actor is its owner, acting as user, and may answer or decline it. */
             may_decide: boolean;
+            /** @description Present only on a question asked of the actor (card TW16, ADR 0053 as amended): a request answered with a note or a grant (/approvals/answer) or declined (/approvals/refuse), never approved. */
+            ask?: {
+                asker: string;
+                /** @description The asker's words, shown to the owner alone; null once an offboarding of the asker erased them. */
+                question: string | null;
+                /** @description The rule that held the question when the injection screen or a content guard did; else null. */
+                held: string | null;
+            };
         };
         ApprovalsResponse: {
             requests: components["schemas"]["QueuedRequest"][];
@@ -1459,6 +1569,299 @@ export interface components {
             to?: string;
             /** @description The item version the approver reviewed: a decision on any other version is refused (engram/approval/stale), so it never lands on content changed since it was reviewed. */
             reviewed_version?: number;
+        };
+        /** @description A batch of the approval queue (card TW24): the batch, source, facet and kind (at least one; only the actor's own items match), and with act and planned, the act over exactly those requests. */
+        ApprovalsBatchRequest: {
+            /** @description The ingest run that staged the rows (card TW21's batch id, in each row's provenance ref). */
+            batch?: string;
+            /** @description The reader that read them: claude-code, codex, pi, chatgpt-export, claude-export, and later readers. */
+            source?: string;
+            /**
+             * @description The twin profile facet of a profile fact's content (card TW6).
+             * @enum {string}
+             */
+            facet?: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+            /**
+             * @description The provenance kind each item records, such as import (a row the person staged) or model (an agent's words).
+             * @enum {string}
+             */
+            kind?: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+            actor: components["schemas"]["Actor"];
+            /**
+             * @description The act on the planned requests: accept (the owner's acceptance, or a reviewer's approval, each pinned to the version the plan showed) or reject (a refusal with the reason). Absent, the call is the plan alone, which appends no event.
+             * @enum {string}
+             */
+            act?: "accept" | "reject";
+            /** @description The requests of a plan to act on, each with the version and target the plan showed (its will list for accept). Given with act, and only with it. */
+            planned?: {
+                item_id: string;
+                version: number;
+                target: string;
+            }[];
+            /** @description The approver's own reason for a reject, recorded in every refusal's event. */
+            reason?: string;
+        };
+        /** @description A batch's plan and, with an act, what it did (card TW24): one promote or refusal per planned request, each its own event. */
+        ApprovalsBatchResponse: {
+            /** @description The plan at the call's time; with an act, as it stood before the act. */
+            plan: {
+                person: string;
+                /** @description A batch filter on the approval queue (card TW24): the batch, the source, the facet and the provenance kind, each optional, at least one; only the actor's own items match. */
+                filter: {
+                    /** @description The ingest run that staged the rows (card TW21's batch id, in each row's provenance ref). */
+                    batch?: string;
+                    /** @description The reader that read them: claude-code, codex, pi, chatgpt-export, claude-export, and later readers. */
+                    source?: string;
+                    /**
+                     * @description The twin profile facet of a profile fact's content (card TW6).
+                     * @enum {string}
+                     */
+                    facet?: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+                    /**
+                     * @description The provenance kind each item records, such as import (a row the person staged) or model (an agent's words).
+                     * @enum {string}
+                     */
+                    kind?: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+                };
+                /** Format: date-time */
+                at: string;
+                /** @enum {string} */
+                refusal: "on" | "off";
+                holds: {
+                    item_id: string;
+                    version: number;
+                    scope: string;
+                    target: string;
+                    /** @enum {string} */
+                    class: "episodic" | "semantic" | "procedural";
+                    /** @enum {string} */
+                    kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+                    batch: string | null;
+                    source: string | null;
+                    facet: ("identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment") | null;
+                    opened_by: string;
+                    held_under: string;
+                    /** @enum {string} */
+                    hold: "guard" | "screen" | "review";
+                    grantable: boolean;
+                    policy_id: string;
+                    reason: string;
+                    content: string | {
+                        [key: string]: unknown;
+                    };
+                }[];
+                will: {
+                    item_id: string;
+                    version: number;
+                    scope: string;
+                    target: string;
+                    /** @enum {string} */
+                    class: "episodic" | "semantic" | "procedural";
+                    /** @enum {string} */
+                    kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+                    batch: string | null;
+                    source: string | null;
+                    facet: ("identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment") | null;
+                    opened_by: string;
+                    held_under: string;
+                    /** @enum {string} */
+                    hold: "guard" | "screen" | "review";
+                    grantable: boolean;
+                    policy_id: string;
+                    reason: string;
+                    content: string | {
+                        [key: string]: unknown;
+                    };
+                }[];
+                cannot: {
+                    item_id: string;
+                    version: number;
+                    scope: string;
+                    target: string;
+                    /** @enum {string} */
+                    class: "episodic" | "semantic" | "procedural";
+                    /** @enum {string} */
+                    kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+                    batch: string | null;
+                    source: string | null;
+                    facet: ("identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment") | null;
+                    opened_by: string;
+                    held_under: string;
+                    /** @enum {string} */
+                    hold: "guard" | "screen" | "review";
+                    grantable: boolean;
+                    policy_id: string;
+                    reason: string;
+                    content: string | {
+                        [key: string]: unknown;
+                    };
+                }[];
+                counts: {
+                    requests: number;
+                    will: number;
+                    cannot: number;
+                    by_kind: {
+                        [key: string]: number;
+                    };
+                    holds: {
+                        [key: string]: number;
+                    };
+                    grantable_on_accept: number;
+                    never_grantable: number;
+                    by_rule: {
+                        [key: string]: number;
+                    };
+                };
+                digest: string;
+            };
+            /** @description What the act did, request by request; null for a plan alone. */
+            done: {
+                person: string;
+                /** @description A batch filter on the approval queue (card TW24): the batch, the source, the facet and the provenance kind, each optional, at least one; only the actor's own items match. */
+                filter: {
+                    /** @description The ingest run that staged the rows (card TW21's batch id, in each row's provenance ref). */
+                    batch?: string;
+                    /** @description The reader that read them: claude-code, codex, pi, chatgpt-export, claude-export, and later readers. */
+                    source?: string;
+                    /**
+                     * @description The twin profile facet of a profile fact's content (card TW6).
+                     * @enum {string}
+                     */
+                    facet?: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+                    /**
+                     * @description The provenance kind each item records, such as import (a row the person staged) or model (an agent's words).
+                     * @enum {string}
+                     */
+                    kind?: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+                };
+                /** @enum {string} */
+                act: "accept" | "reject";
+                /** Format: date-time */
+                at: string;
+                entries: {
+                    item_id: string;
+                    version: number;
+                    target: string;
+                    /** @enum {string} */
+                    outcome: "accepted" | "rejected" | "refused" | "failed" | "not_attempted";
+                    event_id: string | null;
+                    policy_id: string | null;
+                    reason: string | null;
+                }[];
+                not_planned: {
+                    item_id: string;
+                    version: number;
+                    scope: string;
+                    target: string;
+                    /** @enum {string} */
+                    class: "episodic" | "semantic" | "procedural";
+                    /** @enum {string} */
+                    kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+                    batch: string | null;
+                    source: string | null;
+                    facet: ("identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment") | null;
+                    opened_by: string;
+                    held_under: string;
+                    /** @enum {string} */
+                    hold: "guard" | "screen" | "review";
+                    grantable: boolean;
+                    policy_id: string;
+                    reason: string;
+                    content: string | {
+                        [key: string]: unknown;
+                    };
+                }[];
+                counts: {
+                    accepted: number;
+                    rejected: number;
+                    refused: number;
+                    failed: number;
+                    not_attempted: number;
+                    not_planned: number;
+                    refused_by_rule: {
+                        [key: string]: number;
+                    };
+                };
+                stopped: string | null;
+                notice: string | null;
+            } | null;
+            /** @description The policy the batch was decided under: <id> v<version>. */
+            policy: string;
+        };
+        AskPersonRequest: {
+            actor: components["schemas"]["Actor"];
+            /** @description Whom to ask, as their person scope: person:<id>. Never the actor itself. */
+            person: string;
+            /** @description The question, at most 2000 characters: kept as a candidate of kind external in the person's scope, shown to the person alone, never read, promoted or granted; at most 1 open per asker and person. */
+            question: string;
+        };
+        /** @description What an ask did (card TW16): one event either way. Its answer is the same for a person the log never held as for a live one; not for an offboarded person, whose questions the asker's list shows closed and, under erasure.mode shred, whose scope refuses a new one (card TW28's). */
+        AskPersonResponse: {
+            /** @enum {string} */
+            decision: "allow" | "deny";
+            /** @description The question's id; null when refused. */
+            ask_id: string | null;
+            expires_at: string | null;
+            event: components["schemas"]["MemoryEvent"];
+            message: string;
+            policy: string;
+        };
+        AsksRequest: {
+            actor: components["schemas"]["Actor"];
+        };
+        /** @description One of the actor's own questions to others (card TW16): its words, whom it asked, its state, and the answer or the reply; never the person's items, route or approvers. */
+        AskStatus: {
+            ask_id: string;
+            person: string;
+            question: string | null;
+            /** Format: date-time */
+            opened_at: string;
+            expires_at: string | null;
+            /** @enum {string} */
+            state: "pending" | "answered" | "declined" | "expired" | "closed";
+            closed_at: string | null;
+            /** @description The item that answers it, read through a grant to the asker until expires. */
+            answer: {
+                item_id: string;
+                expires: string | null;
+            } | null;
+            /** @description The person's reply with a decline. */
+            reply: string | null;
+        };
+        AsksResponse: {
+            asks: components["schemas"]["AskStatus"][];
+            policy: string;
+        };
+        /** @description The owner's answer to a question asked of them (card TW16): a note or a grant, one of the two. */
+        AnswerAskRequest: {
+            actor: components["schemas"]["Actor"];
+            ask_id: string;
+            /** @description Answer with a note of your own, written to your scope and granted to the asker. */
+            note?: string;
+            /**
+             * @description The note's class; semantic when absent.
+             * @enum {string}
+             */
+            class?: "semantic" | "episodic";
+            /** @description Answer with a time-boxed grant of an item you hold, instead of a note. */
+            item_id?: string;
+            /**
+             * Format: date-time
+             * @description When the asker's grant ends; 30 days from now when absent; at most a year under the policy's grant cap (grants.expiry_cap).
+             */
+            expires?: string;
+        };
+        /** @description What an answer did (card TW16): the note or grant and the question's close, or one refusal; an agent under delegated authority is refused, and a question not the actor's answers as an unknown id. */
+        AnswerAskResponse: {
+            /** @enum {string} */
+            outcome: "answered" | "denied" | "stale";
+            /** @enum {string} */
+            decision: "allow" | "deny";
+            answer_id: string | null;
+            grant: components["schemas"]["Grant"] | null;
+            event: components["schemas"]["MemoryEvent"];
+            events: components["schemas"]["MemoryEvent"][];
+            message: string;
         };
         ReplayOutcome: {
             task: string;
@@ -2189,6 +2592,69 @@ export interface components {
             /** @description The policy the read was decided under: <id> v<version>. */
             policy: string;
         };
+        /** @description How a reader was verified (card TW4's projection), never by which credential: no requester, issuer, subject or key id. A token's act claim names the acting agent, not a credential. */
+        DisclosureVerification: {
+            /**
+             * @description attested: a served surface recorded how the reader was verified; unattested: none did (a read made in process, or over MCP stdio); withheld: the row names another requester.
+             * @enum {string}
+             */
+            status: "attested" | "unattested" | "withheld";
+            /** @description http, mcp_http or mcp_stdio; null unless attested. */
+            surface: string | null;
+            /** @description jwt, api_key, insecure_loopback (self-asserted) or delegated (an agent's act under its person's authority); null unless attested. */
+            method: string | null;
+            delegated: boolean;
+            /** @description The reader's source where the read's row fixes it (a delegated read is the model's); else null. */
+            source: ("user" | "document" | "tool" | "model" | "import" | "compaction" | "external") | null;
+            source_basis: ("provenance" | "delegated_governance" | "delegated_content") | null;
+            /** @description The token's act claim (RFC 8693, card TW34) as canonical JSON: the agent its issuer says read for the reader, unchecked by Engram; null without one, and to a self-asserted owner. */
+            act: string | null;
+        };
+        /** @description One of the owner's items a read returned, as it stood when read, with the rule or grant that admitted it; nothing of the read's other items, scores or ranks. */
+        DisclosedItem: {
+            /** Format: uuid */
+            item_id: string;
+            version: number;
+            scope: string;
+            /** @enum {string} */
+            class: "episodic" | "semantic" | "procedural";
+            content: string | {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** @enum {string} */
+            admitted_by: "grant" | "membership";
+            policy_id: string;
+            grant: components["schemas"]["Grant"] | null;
+            grant_now: ("held" | "ended" | "removed") | null;
+        };
+        /** @description One read by another actor that returned the owner's items, or one ask of the owner's twin: who, how verified, when, which items and which grant. Never the read's reason, counts, other items, scores or ranks, nor its question. */
+        DisclosureEntry: {
+            /** @enum {string} */
+            kind: "read" | "ask" | "answer";
+            /** Format: uuid */
+            read_id: string;
+            reader: string;
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            outcome: "returned" | "evidence" | "refused";
+            verified: components["schemas"]["DisclosureVerification"];
+            items: components["schemas"]["DisclosedItem"][];
+        };
+        /** @description The owner's record of what was told to whom (card TW14, ADR 0063 decision 10): each read by another actor that returned the owner's items through a grant, and each ask of the owner's twin. Shown to the owner alone. Appends no event. */
+        DisclosureRecord: {
+            answered: boolean;
+            reason: string;
+            owner: string;
+            /** Format: date-time */
+            at: string;
+            entries: components["schemas"]["DisclosureEntry"][];
+        };
+        TwinDisclosuresRequest: {
+            actor: components["schemas"]["Actor"];
+            /** @description Only this item's rows. An item the actor does not own, one no one read and one the log never held answer alike. */
+            item_id?: string;
+        };
         /** @description One topic of the work interview, in the order it is asked. */
         InterviewTopic: {
             id: string;
@@ -2722,6 +3188,8 @@ export interface components {
             /** @description The actor's source where the event states it or a decision fixes it; else null. */
             source: ("user" | "document" | "tool" | "model" | "import" | "compaction" | "external") | null;
             source_basis: ("provenance" | "delegated_governance" | "delegated_content") | null;
+            /** @description The token's act claim (RFC 8693) as canonical JSON: the agent its issuer says acted for the requester, unchecked by Engram (card TW34); null without one. */
+            act: string | null;
         };
         EventAttestationsResponse: {
             attestations: components["schemas"]["EventAttestation"][];
@@ -4276,6 +4744,102 @@ export interface operations {
             };
         };
     };
+    approvalsBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalsBatchRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalsBatchResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     approve: {
         parameters: {
             query?: never;
@@ -4392,6 +4956,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GateResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    answerAsk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerAskRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswerAskResponse"];
                 };
             };
             /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
@@ -7760,6 +8420,267 @@ export interface operations {
                 };
             };
             /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor); or, on this route, an ask by a self-asserted actor under --insecure-loopback (unverified_actor, ADR 0063 decision 6) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinDisclosures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwinDisclosuresRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DisclosureRecord"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinAskPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskPersonRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskPersonResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor); or, on this route, a question sent by a self-asserted actor under --insecure-loopback (unverified_actor, card TW16) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinAsks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AsksRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AsksResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;

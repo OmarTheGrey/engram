@@ -55,8 +55,29 @@ A token confirms exactly one plan, once, in this session. Changed arguments need
 - `memory_export`: your memory bundle. It is recorded as a read only you see. Each row carries its portability class, computed from what the plane recorded: `provided` (the person wrote or imported it), `observed` (the person's own run recorded it from a document or a tool), `inferred` (a model or a compaction wrote it: what you write is here, however it is saved again), `external` (anyone else's) and `adopted` (found in a store folder, never accepted or saved again by the person). Each row's `portability_reason` says why. With `portable: true` only the provided and observed rows are kept, the answer's `omitted` counts what was left out, and `explain: true` adds `left_out`, each row with its reason and, for an adopted memory, the step that makes it the person's.
 - Import, erase and the key and log tools arrive through card E8.20; `references/tools.md` lists what this server offers today.
 - What you import with the import tool, where the server lists it, is your own content, recorded as model whatever the file claims: you may accept it in your own person scope, but it cannot be granted to anyone. A person who wants their own list shared imports it themselves.
-- The person's own agent sessions and chat exports (Claude Code, Codex, pi, ChatGPT, Claude) are the person's to stage: `engram ingest stage <path>` at their terminal writes only what they typed, each prompt a candidate naming its source, which they may accept and share. The ingest tools, where the server lists them, can count what a session holds and stage it, but what you stage is your own content, recorded as model, which cannot be granted. To give a colleague the person's own words, tell the person the command; do not stage for them.
+- The person's own agent sessions and chat exports (Claude Code, Codex, pi, ChatGPT, Claude) are the person's to stage: `engram ingest stage <path>` at their terminal writes only what they typed, each prompt a candidate naming its source, which they may accept and share; `--git <repo>` adds their own commit messages and counts of their commits per folder and year, `--reviews <file> --login <login>` their own review comments. The ingest tools, where the server lists them, can count what a session holds and stage it, a repository's history and a review file included, but what you stage is your own content, recorded as model, which cannot be granted. To give a colleague the person's own words, tell the person the command; do not stage for them.
 - `memory_policy` shows the policy; `memory_simulate` replays this session's calls under a candidate preset; `memory_policy_test` and `memory_policy_diff` check a policy file.
+
+## Stage the person's mail, calendar and chats
+
+<!-- engram-call cli: ["fixtures/ingest/mail/thread.mbox"] -->
+
+Mail (mbox, EML), calendars (ICS) and chat exports (Slack, Telegram, WhatsApp, LINE, Signal) name their parties, so `memory_ingest` and `engram_ingest_scan` take `me`: the ids the source names the person by (an address, a Slack member id, a Telegram user id, a display name, a WhatsApp name exactly as written). Only the person's own words are staged, quotes and signatures cut, and every third party's address or number in them becomes a pseudonym such as `[email-1]`; names are not redacted. A mail is the person's by its From header, which anyone can set: point the tool at the person's Sent folder. What you stage is your own content (model), never grantable.
+
+`include_received` also stages what others wrote, as external. It needs their consent, which Engram cannot check, so the first call answers a plan and a confirm token; and every shipped policy but medium-trust denies an external row in a person scope, so the gate denies each one. Say so to the person rather than retry.
+
+```engram-call
+tool: memory_ingest
+args: {"paths": ["thread.mbox"], "me": ["dana@example.org"], "include_received": true}
+expect: plan
+save: token=confirm
+```
+
+```engram-call
+tool: memory_ingest
+args: {"paths": ["thread.mbox"], "me": ["dana@example.org"], "include_received": true, "confirm": "$token"}
+expect: deny
+```
 
 ## Secrets
 

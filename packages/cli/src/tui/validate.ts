@@ -23,9 +23,12 @@ import {
   READ,
   RETAIN,
   REVIEW,
+  REVIEW_ANSWER,
   SCOPES,
   SIMULATE,
   SUPERSEDE,
+  TWIN_ASK_PERSON,
+  TWIN_ASKS,
   TWIN_PROFILE,
   WHO_CAN_READ,
   WRITE,
@@ -74,6 +77,10 @@ const SUBCOMMANDS: Readonly<Record<string, Preparing>> = {
   "policy diff": POLICY_DIFF,
   // Card TW6: twinCommand dispatches on profile.
   "twin profile": TWIN_PROFILE,
+  // Card TW16: reviewCommand dispatches on answer, twinCommand on ask-person and asks.
+  "review answer": REVIEW_ANSWER,
+  "twin ask-person": TWIN_ASK_PERSON,
+  "twin asks": TWIN_ASKS,
 };
 
 /** The id a check hands prepare in place of a fresh one: a valid UUIDv7 no run uses. */

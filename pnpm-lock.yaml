@@ -123,6 +123,9 @@ importers:
       '@engram/server':
         specifier: workspace:*
         version: link:../server
+      '@engram/tag':
+        specifier: workspace:*
+        version: link:../tag
       '@engram/view':
         specifier: workspace:*
         version: link:../view
@@ -173,6 +176,12 @@ importers:
       '@engram/core':
         specifier: workspace:*
         version: link:../core
+      ical.js:
+        specifier: 2.2.1
+        version: 2.2.1
+      postal-mime:
+        specifier: 4.2.1
+        version: 4.2.1
 
   packages/kit:
     dependencies:
@@ -210,6 +219,9 @@ importers:
       '@engram/tag':
         specifier: workspace:*
         version: link:../tag
+      '@engram/view':
+        specifier: workspace:*
+        version: link:../view
       '@hono/node-server':
         specifier: 2.1.5
         version: 2.1.5(hono@4.13.13)
@@ -380,11 +392,16 @@ importers:
         specifier: 1.3.27
         version: 1.3.27
 
+  packages/twin-agpl: {}
+
   packages/ui:
     dependencies:
       '@dagrejs/dagre':
         specifier: 3.1.3
         version: 3.1.3
+      '@engram/tag':
+        specifier: workspace:*
+        version: link:../tag
       '@engram/view':
         specifier: workspace:*
         version: link:../view
@@ -2130,6 +2147,9 @@ packages:
   hyparquet@1.32.0:
     resolution: {integrity: sha512-SpkvdfgQjcdCJA+MTzo0WSreLLy/aLRYs3xetk1SsuFvq8vF+J/97OaRnZhf+p5Nx3J27i9FhSC0bJ5eQZG/7Q==}
 
+  ical.js@2.2.1:
+    resolution: {integrity: sha512-yK/UlPbEs316igb/tjRgbFA8ZV75rCsBJp/hWOatpyaPNlgw0dGDmU+FoicOcwX4xXkeXOkYiOmCqNPFpNPkQg==}
+
   iconv-lite@0.7.3:
     resolution: {integrity: sha512-IKXpvIzjnC9XTAUbVBcMfGS0EPaIXtW6v+zr+RRp+hqULEpo0owZax6wyRwPOJbWbzjYspQwusTsfVr0ifh4uQ==}
     engines: {node: '>=0.10.0'}
@@ -2766,6 +2786,10 @@ packages:
   pluralize@8.0.0:
     resolution: {integrity: sha512-Nc3IT5yHzflTfbjgqWcCPpo7DaKy4FnpB0l/zCAW0Tc7jxAiuqSxHasntB3D7887LSrA93kDJ9IXovxJYxyLCA==}
     engines: {node: '>=4'}
+
+  postal-mime@4.2.1:
+    resolution: {integrity: sha512-uFQnu6TPJe5IGzj3ZIjzAYCk7qnVYM3KFvo0JpRFftJKtxJcUSMgTaWsIXDakTKfN71fUULhjNNVbNonim5f0Q==}
+    engines: {node: '>=20'}
 
   postcss@8.5.30:
     resolution: {integrity: sha512-zkd+e9S1AQHhmaBKye9zlFHWjOwVgqXl1q3ECYy8561K7qxR2cREf/STLskulBFd78k6AOFeA+ff1TtEzk9bAA==}
@@ -5033,6 +5057,8 @@ snapshots:
 
   hyparquet@1.32.0: {}
 
+  ical.js@2.2.1: {}
+
   iconv-lite@0.7.3:
     dependencies:
       safer-buffer: 2.1.2
@@ -5510,6 +5536,8 @@ snapshots:
       playwright-core: 1.64.1
 
   pluralize@8.0.0: {}
+
+  postal-mime@4.2.1: {}
 
   postcss@8.5.30:
     dependencies:

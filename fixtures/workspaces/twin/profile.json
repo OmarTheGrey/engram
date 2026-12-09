@@ -1,0 +1,78 @@
+{
+  "description": "The twin profile screen's fixture workspace (card TW10), beside the twin screens' workload.json and under the same twin profile (packages/pi-package/profiles/twin.yaml): dana's twin profile as facts by facet. Five facts dana stated herself (two granted to sam until 2026-12-31), two guesses her agent wrote (model content, which carries no grants), one plain note with no facet, and sam's own person scope. A sibling of workload.json, not added to it, because that workload's lanes, profile counts and grants are pinned by packages/ui/test/twin.test.ts and test/e2e/twin.e2e.test.ts and test/e2e/who-can-read.e2e.test.ts. Run through the generated client in process by packages/ui/test/workspace.ts (twinProfileWorkspace); event ids come from a counter and every call names its time. All of it is invented.",
+  "now": "2026-11-19T12:00:00.000Z",
+  "viewer": "dana",
+  "actors": {
+    "dana": { "id": "person:dana", "level": "person", "memberships": ["person:dana", "role:release-manager"], "source": "user" },
+    "danas-agent": { "id": "person:dana", "level": "person", "memberships": ["person:dana", "role:release-manager"], "source": "model" },
+    "sam": { "id": "person:sam", "level": "person", "memberships": ["person:sam"], "source": "user" }
+  },
+  "steps": [
+    {
+      "op": "write",
+      "as": "dana",
+      "at": "2026-11-18T09:00:00.000Z",
+      "item": { "id": "01970000-0000-7000-8000-000000000021", "scope": "person:dana", "content": { "facet": "identity", "key": "role", "value": "Release manager for the payments platform" }, "valid_from": "2026-11-01T00:00:00.000Z" }
+    },
+    {
+      "op": "write",
+      "as": "dana",
+      "at": "2026-11-18T09:01:00.000Z",
+      "item": {
+        "id": "01970000-0000-7000-8000-000000000022",
+        "scope": "person:dana",
+        "content": { "facet": "expertise", "key": "domains", "value": "release engineering and incident review" },
+        "valid_from": "2026-11-01T00:00:00.000Z",
+        "grants": [{ "to": "person:sam", "class": "semantic", "mode": "read", "expires": "2026-12-31T00:00:00.000Z" }]
+      }
+    },
+    {
+      "op": "write",
+      "as": "dana",
+      "at": "2026-11-18T09:02:00.000Z",
+      "item": {
+        "id": "01970000-0000-7000-8000-000000000023",
+        "scope": "person:dana",
+        "content": { "facet": "people", "key": "works_with", "value": "Lee, on the Thursday release train" },
+        "valid_from": "2026-11-01T00:00:00.000Z",
+        "grants": [{ "to": "person:sam", "class": "semantic", "mode": "read", "expires": "2026-12-31T00:00:00.000Z" }]
+      }
+    },
+    {
+      "op": "write",
+      "as": "dana",
+      "at": "2026-11-18T09:03:00.000Z",
+      "item": { "id": "01970000-0000-7000-8000-000000000024", "scope": "person:dana", "content": { "facet": "preferences", "key": "meetings", "value": "mornings" }, "valid_from": "2026-11-01T00:00:00.000Z" }
+    },
+    {
+      "op": "write",
+      "as": "dana",
+      "at": "2026-11-18T09:04:00.000Z",
+      "item": { "id": "01970000-0000-7000-8000-000000000025", "scope": "person:dana", "content": { "facet": "projects", "key": "current", "value": "the Q4 change freeze" }, "valid_from": "2026-11-01T00:00:00.000Z" }
+    },
+    {
+      "op": "write",
+      "as": "danas-agent",
+      "at": "2026-11-18T09:05:00.000Z",
+      "item": { "id": "01970000-0000-7000-8000-000000000026", "scope": "person:dana", "content": { "facet": "tone", "key": "register", "value": "plain and brief" }, "valid_from": "2026-11-18T00:00:00.000Z" }
+    },
+    {
+      "op": "write",
+      "as": "danas-agent",
+      "at": "2026-11-18T09:06:00.000Z",
+      "item": { "id": "01970000-0000-7000-8000-000000000027", "scope": "person:dana", "content": { "facet": "boundaries", "key": "after_hours", "value": "takes no calls after 18:00" }, "valid_from": "2026-11-18T00:00:00.000Z" }
+    },
+    {
+      "op": "write",
+      "as": "dana",
+      "at": "2026-11-18T09:07:00.000Z",
+      "item": { "id": "01970000-0000-7000-8000-000000000028", "scope": "person:dana", "content": "Dana's sister Mira visits in December.", "valid_from": "2026-11-01T00:00:00.000Z" }
+    },
+    {
+      "op": "write",
+      "as": "sam",
+      "at": "2026-11-18T09:08:00.000Z",
+      "item": { "id": "01970000-0000-7000-8000-000000000029", "scope": "person:sam", "content": { "facet": "expertise", "key": "domains", "value": "payments APIs" }, "valid_from": "2026-11-01T00:00:00.000Z" }
+    }
+  ]
+}

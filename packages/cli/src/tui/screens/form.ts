@@ -387,6 +387,24 @@ export class ResultScreen implements Screen {
         }
         return true;
       }
+      case "act-plan": {
+        // Card TW24's review: the confirm step of a batch's plan. The plan's
+        // own command line with --confirm and the code it printed, through the
+        // router's confirmation; the plane decides each request.
+        const argv = this.planConfirm();
+        if (argv === undefined) {
+          ctx.say(
+            "this result is no batch plan to act on: run engram review approve or reject with --batch, --source, --facet or --kind first",
+          );
+          return true;
+        }
+        const done = await ctx.act(this.spec_, argv, {});
+        if (done !== undefined) {
+          this.result = done;
+          this.offset = 0;
+        }
+        return true;
+      }
       case "leave":
         ctx.pop();
         return true;
@@ -404,6 +422,20 @@ export class ResultScreen implements Screen {
         return true;
     }
     return false;
+  }
+
+  /**
+   * The confirm step of a batch's plan (card TW24's review): the command line
+   * that printed the plan, with --confirm and the plan's code, when this
+   * result is a review approve or reject plan with something to act on, as
+   * the actor now acting; undefined otherwise.
+   */
+  planConfirm(): string[] | undefined {
+    if (this.spec_.name !== "review approve" && this.spec_.name !== "review reject")
+      return undefined;
+    if (this.result.code !== 0 || this.result.argv.includes("--confirm")) return undefined;
+    const code = /run the same command with --confirm ([0-9a-f]{16})$/m.exec(this.result.out)?.[1];
+    return code === undefined ? undefined : [...this.result.argv, "--confirm", code];
   }
 
   /** What r runs: the command line that ran, the actor's flags replaced when another actor made it. */
@@ -425,7 +457,10 @@ export class ResultScreen implements Screen {
   }
 
   hints(): string {
-    return this.json ? "J the text output  up down scroll" : "r run again  up down scroll";
+    if (this.json) return "J the text output  up down scroll";
+    return this.planConfirm() === undefined
+      ? "r run again  up down scroll"
+      : "A act on this plan  r plan again  up down scroll";
   }
 
   spec(): CommandSpec {

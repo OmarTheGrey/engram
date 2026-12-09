@@ -1,0 +1,30 @@
+[
+  {
+    "type": "message",
+    "user": "U0DANA",
+    "client_msg_id": "c1",
+    "text": "Moving the Q4 review to Thursday, <@U0SAM> please loop in Lee on +44 20 7946 0958.",
+    "ts": "1793613600.000100"
+  },
+  {
+    "type": "message",
+    "user": "U0SAM",
+    "client_msg_id": "c2",
+    "text": "Works for me, my number is +1 415 555 0134",
+    "ts": "1793613660.000200"
+  },
+  {
+    "type": "message",
+    "subtype": "channel_join",
+    "user": "U0LEE",
+    "text": "<@U0LEE> has joined the channel",
+    "ts": "1793613700.000300"
+  },
+  {
+    "type": "message",
+    "user": "U0DANA",
+    "client_msg_id": "c3",
+    "text": "&gt; Works for me, my number is +1 415 555 0134\nGreat, I will send the agenda &amp; the budget sheet tomorrow.",
+    "ts": "1793613720.000400"
+  }
+]

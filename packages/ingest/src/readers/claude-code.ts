@@ -51,11 +51,11 @@ import {
   isObject,
   isoTime,
   PERSON,
-  type Reader,
   type ReadResult,
   type RecordKind,
   type SourceInput,
   SYSTEM,
+  type SyncReader,
   TOOL,
   UnknownFormatError,
 } from "../reader.ts";
@@ -145,7 +145,7 @@ function looksLikeEntry(v: unknown): boolean {
   return false;
 }
 
-export const claudeCode: Reader = {
+export const claudeCode: SyncReader = {
   name: "claude-code",
   formats: "Claude Code transcripts written by versions 1.x and 2.x",
   recognises: (input) => firstValues(input).some(looksLikeEntry),

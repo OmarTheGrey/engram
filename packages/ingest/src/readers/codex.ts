@@ -29,11 +29,11 @@ import {
   isObject,
   isoTime,
   PERSON,
-  type Reader,
   type ReadResult,
   type RecordKind,
   type SourceInput,
   SYSTEM,
+  type SyncReader,
   TOOL,
   UnknownFormatError,
 } from "../reader.ts";
@@ -119,7 +119,7 @@ const isLegacyMeta = (v: unknown) =>
   typeof v.timestamp === "string" &&
   ("instructions" in v || "git" in v);
 
-export const codex: Reader = {
+export const codex: SyncReader = {
   name: "codex",
   formats:
     "Codex rollout files: the {timestamp, type, payload} lines of rust-v0.32.0 and later, and the older bare form",

@@ -82,7 +82,7 @@ export const TABLES_NOT_PERSON_KEYED: Readonly<Record<string, string>> = {
   chain_checkpoints:
     "signed checkpoints of the chain's head: sizes, roots and notes, no person's content",
   event_attestations:
-    "who a served surface authenticated for each event: identifiers kept with the events whose audit trail stays (ADR 0042)",
+    "who a served surface authenticated for each event, and the agents a token's act claim names (card TW34): identifiers kept with the events whose audit trail stays (ADR 0042)",
   data_keys:
     "a person scope's data keys: shredded in place at offboarding, a content-free tombstone kept on purpose (ADR 0051)",
   digest_keys: "the log's own digest key of adoption notes, no person's",

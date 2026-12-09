@@ -15,7 +15,9 @@
       "!research/results",
       "!research/configs/openrouter-endpoints",
       "!packages/core/test/unit/plane/consent-declared.golden.json",
-      "!packages/core/test/unit/plane/withhold.golden.json"
+      "!packages/core/test/unit/plane/withhold.golden.json",
+      "!packages/core/test/unit/plane/ask-owner.golden.json",
+      "!packages/core/test/unit/plane/approvals-batch.golden.json"
     ]
   },
   "formatter": {

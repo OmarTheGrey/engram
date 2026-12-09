@@ -43,6 +43,12 @@ export interface Attestation {
   issuer: string | null;
   /** The token's subject, or the API key's id; null under the waiver. */
   subject: string | null;
+  /**
+   * The token's `act` claim as canonical JSON (card TW34, RFC 8693): the
+   * agent its issuer says acts for the subject. Recorded, never decides;
+   * null or absent for anything else.
+   */
+  act?: string | null;
 }
 
 /** One row of the side table. */
@@ -72,7 +78,7 @@ export const currentAttestation = (): Attestation | undefined => current.getStor
 /** The start of core's one event append (packages/core/src/events.ts). */
 const EVENT_INSERT = "INSERT INTO events (seq, id,";
 const RECORD =
-  "INSERT INTO event_attestations (seq, event_id, surface, method, actor, issuer, subject) VALUES (?, ?, ?, ?, ?, ?, ?)";
+  "INSERT INTO event_attestations (seq, event_id, surface, method, actor, issuer, subject, act) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
 
 const ATTESTING = Symbol("attesting");
 const wrappers = new WeakMap<Db, Db>();
@@ -110,6 +116,7 @@ export function attestingDb(db: Db): Db {
               a.actor,
               a.issuer,
               a.subject,
+              a.act ?? null,
             );
           return result;
         },
@@ -128,7 +135,7 @@ export function attestingDb(db: Db): Db {
 export function attestations(db: Db): AttestationRow[] {
   return db
     .prepare(
-      "SELECT seq, event_id, surface, method, actor, issuer, subject FROM event_attestations ORDER BY seq",
+      "SELECT seq, event_id, surface, method, actor, issuer, subject, act FROM event_attestations ORDER BY seq",
     )
     .all()
     .map((r) => ({
@@ -139,5 +146,6 @@ export function attestations(db: Db): AttestationRow[] {
       actor: String(r.actor),
       issuer: r.issuer === null || r.issuer === undefined ? null : String(r.issuer),
       subject: r.subject === null || r.subject === undefined ? null : String(r.subject),
+      act: r.act === null || r.act === undefined ? null : String(r.act),
     }));
 }

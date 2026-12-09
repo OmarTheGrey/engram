@@ -3545,7 +3545,10 @@ async function withholdCase(
  * of another's item and `release` of another's row refuse an outsider as
  * for an unknown id naming no scope, `withholds`, `pause` and `resume`
  * answer only for the outsider's own scope, and none returns an item (card
- * TW11).
+ * TW11);
+ * `askPerson` writes only the asker's own question and reads nothing of the
+ * person's, `asks` lists only the caller's own questions, and `answerAsk`
+ * refuses an outsider as for an unknown id naming no scope (card TW16).
  */
 async function planeSurfaceLeaksNothing() {
   const SECRET = "the vault code is 4711";
@@ -3558,7 +3561,10 @@ async function planeSurfaceLeaksNothing() {
   };
   const { plane } = freshPlane(policy);
   expect(Object.keys(plane).sort(), "a new Plane method must be classified here").toEqual([
+    "answerAsk",
     "approvals",
+    "askPerson",
+    "asks",
     "changeGrants",
     "checkConfirm",
     "checkWrite",
@@ -3873,6 +3879,23 @@ async function planeSurfaceLeaksNothing() {
     leaks("expireRequests under a block", swept);
     expect(swept.decision).toBe("deny");
     expect(JSON.stringify(swept)).not.toContain(secret.id);
+    // Card TW16: the outsider asks the owner about the vault; its ask, its
+    // list and its answer of the secret's id carry nothing of the secret.
+    const asked = await queue.askPerson(outsider, "person:s", "what is the code?", at);
+    leaks("askPerson", asked);
+    expect(asked.decision, asked.event.reason).toBe("allow");
+    const mine = await queue.asks(outsider, at);
+    leaks("asks", mine);
+    expect(mine.map((a) => a.ask_id)).toEqual([asked.ask_id]);
+    const answered = await queue.answerAsk(outsider, secret.id, { note: "x" }, at);
+    leaks("answerAsk", answered);
+    expect([answered.event.scope_from, answered.event.scope_to]).toEqual([null, null]);
+    const answeredNone = await queue.answerAsk(outsider, unknown, { note: "x" }, at);
+    expect(answered.event.reason).toBe(answeredNone.event.reason.replace(unknown, secret.id));
+    const ownAsk = await queue.answerAsk(outsider, asked.ask_id as string, { note: "x" }, at);
+    expect(ownAsk.event.reason).toBe(
+      answeredNone.event.reason.replace(unknown, asked.ask_id as string),
+    );
   }
   // simulate replays only the workload it is given, on scratch logs and
   // stores (card E8.9): the outsider's own read of the secret's words finds
