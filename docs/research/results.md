@@ -543,7 +543,7 @@ Recorded by [`docs/log/2026-12-13-pc11-measurement-pilot-design-fix-pass.md`](..
 - **Question.** What do the experiments card PC13 registers from the evaluation plan cost, recounted by the cost model beside card PC11's design, and does the programme stay under the 150-dollar ceiling?
 - **Status.** cost estimate: dollars and calls estimated from token counts and prices; no model called.
 - **Serves.** no hypothesis; pre-registration section "Cost, recounted". Card PC13: each registered arm priced from card PC11's per-session figures, the registered cost model's judge tokens and stated tokens per call, at the pinned prices, and the two guard models no card has pinned at OpenRouter's model list of 2026-12-13; no model called. Card PC11's design is read and does not move. It also gives each paid run's cap in the registered run order and counts the arms' interim requests. Filed under `h1-` for the results glob only.
-- **Made by.** `research/scripts/arms_cost.py` from `research/configs/arms-cost.json`, MANIFEST commit `aee40a47a`, sha256 `9d513400c80fc3078f0256c00c9836a333948dfe55f887409648573ec79631b0`.
+- **Made by.** `research/scripts/arms_cost.py` from `research/configs/arms-cost.json`, MANIFEST commit `bcbd06b0c`, sha256 `9d513400c80fc3078f0256c00c9836a333948dfe55f887409648573ec79631b0`.
 
 | value | reads | key path |
 |---|---|---|
