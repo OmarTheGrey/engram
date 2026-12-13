@@ -15,7 +15,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from analysis.h1 import decide_h1
-from analysis.holm import HYPOTHESES, holm, interim_bound
+from analysis.holm import HYPOTHESES, THESIS_FAMILY, holm, holm_thesis, interim_bound
 
 FIVE = {"H1": 0.01, "H2": 0.04, "H3": 0.03, "H4": 0.005, "H5": 0.20}
 
@@ -113,3 +113,46 @@ def test_decide_h1_refuses_a_secondary_bound_that_is_not_finite(bad: float) -> N
     """A NaN interval end would read as "does not contradict"; it is refused instead."""
     with pytest.raises(ValueError, match="secondary"):
         decide_h1(0.001, None, bad)
+
+
+# Card PC13: the family of the runs this thesis makes is H1, H2 and H4, H4 entering with
+# p = 1 (its power at one seed falls short, card PC11); the five above stay the
+# confirmatory design's.
+
+
+def test_the_thesis_family_is_h1_h2_and_h4() -> None:
+    assert THESIS_FAMILY == ("H1", "H2", "H4")
+
+
+def test_holm_over_the_thesis_family_by_hand() -> None:
+    # Sorted 0.01 (H1), 0.02 (H2), 1.0 (H4): 3 x 0.01, max(0.03, 2 x 0.02), 1.
+    result = holm_thesis({"H1": 0.01, "H2": 0.02, "H4": 1.0})
+    assert result["H1"].adjusted == pytest.approx(0.03)
+    assert result["H2"].adjusted == pytest.approx(0.04)
+    assert result["H4"].adjusted == 1.0
+    assert result["H1"].rejected and result["H2"].rejected and not result["H4"].rejected
+
+
+def test_the_thesis_family_adjusts_over_three_not_two() -> None:
+    """A mutant that drops H4 gives 2 x 0.02 = 0.04 and rejects; over three it is 0.06."""
+    result = holm_thesis({"H1": 0.02, "H2": 0.5, "H4": 1.0})
+    assert result["H1"].adjusted == pytest.approx(0.06)
+    assert not result["H1"].rejected
+
+
+@pytest.mark.parametrize(
+    "family",
+    [
+        {"H1": 0.01, "H2": 0.02},
+        {"H1": 0.01, "H2": 0.02, "H3": 0.5, "H4": 1.0},
+        {"H1": 0.01, "H2": 0.02, "H4": 1.0, "H5": 1.0},
+    ],
+)
+def test_the_thesis_family_refuses_any_other_set(family: dict[str, float]) -> None:
+    with pytest.raises(ValueError, match="H1, H2 and H4"):
+        holm_thesis(family)
+
+
+def test_h4_enters_the_thesis_family_with_p_equal_to_one_only() -> None:
+    with pytest.raises(ValueError, match="p = 1"):
+        holm_thesis({"H1": 0.01, "H2": 0.02, "H4": 0.001})

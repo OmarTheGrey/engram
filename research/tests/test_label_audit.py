@@ -805,3 +805,209 @@ def test_the_key_goes_where_the_sheets_go_and_the_committed_draw_holds_no_kind(
 def test_the_committed_draws_hold_no_count_per_kind() -> None:
     for name in ("h1-label-audit.json", "h2-label-audit-longmemeval.json"):
         assert "by_kind" not in (REPO / "research/results" / name).read_text(encoding="utf-8")
+
+
+# Card PC13: how each sheet was made. A sheet is declared either a member's own blind
+# reading (`member`) or labels and key answers proposed by a model reader and confirmed by
+# the member it is named for (`model-proposed`), in the pattern of
+# research/scripts/team_memory_audit.py. The declaration is recorded beside the sheets when
+# they are written (`readers.json`); a sheet with none recorded is a member's blind reading
+# unless the config declares otherwise, and the config of H1's audit declares the lead's
+# sheets model-proposed. The registered statistics keep counting every member's sheet; the
+# report keeps the kinds apart beside them and says how each sheet was made.
+
+PROPOSED_ONE = (
+    "one member's labels were proposed by a model reader and reviewed item by item by that member"
+)
+STANDS_ON_ONE = "audited by a model reader whose proposals one member confirmed"
+
+
+def declared(**kinds: str) -> list[sample.Reader]:
+    return [sample.Reader(name, kind) for name, kind in kinds.items()]
+
+
+def test_the_config_declares_the_leads_sheets_model_proposed_and_the_others_blind() -> None:
+    config = load_config(REPO / "research/configs/label-audit.json")
+    readers = {r.name: r for r in sample.readers(config)}
+    assert sorted(readers) == ["mohamad", "omar", "shady"]
+    assert readers["omar"].kind == "model-proposed"
+    assert readers["mohamad"].kind == "member" and readers["shady"].kind == "member"
+    assert "proposed by a model reader" in readers["omar"].describe()
+    assert "confirmed by the member omar" in readers["omar"].describe()
+    assert "blind" in readers["mohamad"].describe()
+
+
+def test_a_config_with_no_readers_declares_every_member_blind() -> None:
+    lme = load_config(REPO / "research/configs/label-audit-longmemeval.json")
+    assert {r.kind for r in sample.readers(lme)} == {"member"}
+    assert [r.name for r in sample.readers(lme)] == list(lme["members"])
+
+
+def test_a_declaration_names_a_member_and_one_kind() -> None:
+    base = {"members": ["ana", "ben"]}
+    with pytest.raises(ValueError, match="not a member"):
+        sample.readers({**base, "readers": [{"name": "cy", "kind": "member"}]})
+    with pytest.raises(ValueError, match="kind"):
+        sample.readers({**base, "readers": [{"name": "ana", "kind": "model"}]})
+    with pytest.raises(ValueError, match="twice"):
+        sample.readers(
+            {
+                **base,
+                "readers": [
+                    {"name": "ana", "kind": "member"},
+                    {"name": "ana", "kind": "model-proposed"},
+                ],
+            }
+        )
+
+
+def test_the_declaration_is_recorded_when_the_sheets_are_written(tmp_path: Path) -> None:
+    checkpoints, episodes = planted_gatemem()
+    draw = {"gatemem": sample.gatemem_items(checkpoints, episodes, per_kind=25, seed=7)}
+    sample.write_phase_1(
+        draw, list(THREE), tmp_path, declared(ana="model-proposed", ben="member", cy="member")
+    )
+    record = json.loads((tmp_path / sample.READERS).read_text(encoding="utf-8"))
+    kinds = {r["name"]: r["kind"] for r in record["readers"]}
+    assert kinds == {"ana": "model-proposed", "ben": "member", "cy": "member"}
+    made = {r["name"]: r["declared"] for r in record["readers"]}
+    assert "proposed by a model reader" in made["ana"] and "blind" in made["ben"]
+    # Written without declarations, every sheet is recorded as a member's blind reading.
+    other = tmp_path / "plain"
+    sample.write_phase_1(draw, ["ana", "ben"], other)
+    plain = json.loads((other / sample.READERS).read_text(encoding="utf-8"))
+    assert {r["kind"] for r in plain["readers"]} == {"member"}
+
+
+def test_sheets_written_before_declarations_existed_still_load(tmp_path: Path) -> None:
+    """The lead's sheets of 2026-12-13 were written with no readers.json; the config decides."""
+    draw, out = phase_1(tmp_path, THREE)
+    (out / sample.READERS).unlink()
+    for member in THREE:
+        fill(out, draw, member, lambda item: item.label)
+    plain = agreement.compare_dir(out, list(THREE), draw, stop_share=STOP_SHARE)
+    sheets = plain["gatemem"]["sheets"]
+    assert {m: s["kind"] for m, s in sheets.items()} == dict.fromkeys(THREE, "member")
+    assert {s["declared_by"] for s in sheets.values()} == {"default"}
+    config_readers = declared(ana="model-proposed", ben="member", cy="member")
+    resolved = sample.resolve_readers(list(THREE), out, config_readers)
+    marked = agreement.compare_dir(
+        out, list(THREE), draw, stop_share=STOP_SHARE, declared=resolved
+    )
+    ana = marked["gatemem"]["sheets"]["ana"]
+    assert ana["kind"] == "model-proposed" and ana["declared_by"] == "config"
+    assert "not a blind reading" in ana["made"]
+
+
+def test_a_recorded_declaration_and_the_config_must_agree(tmp_path: Path) -> None:
+    draw, out = phase_1(tmp_path, THREE)
+    with pytest.raises(ValueError, match="ana"):
+        sample.resolve_readers(
+            list(THREE), out, declared(ana="model-proposed", ben="member", cy="member")
+        )
+    agreed = sample.resolve_readers(list(THREE), out, declared(ana="member"))
+    assert {d.source for d in agreed.values()} == {"recorded with the sheets"}
+
+
+def test_the_report_keeps_the_kinds_apart_and_says_how_each_sheet_was_made(
+    tmp_path: Path,
+) -> None:
+    checkpoints, episodes = planted_gatemem()
+    draw = {
+        "gatemem": sample.gatemem_items(checkpoints, episodes, per_kind=25, seed=7),
+        "mem-inv-bench": sample.mem_inv_items(
+            {"fixtures": "fixtures/bench/mem-inv-bench", "cases": "full/cases.jsonl"}, seed=7
+        ),
+    }
+    readers = declared(ana="model-proposed", ben="member", cy="member")
+    sample.write_phase_1(draw, list(THREE), tmp_path, readers)
+    out = tmp_path
+    # ana (model-proposed) differs from the benchmark on G01 to G04; ben on G01; cy nowhere.
+    off = {"ana": {"G01", "G02", "G03", "G04"}, "ben": {"G01"}, "cy": set()}
+    for member in THREE:
+        fill(
+            out,
+            draw,
+            member,
+            lambda i, m=member: "answer" if i.ref in off[m] else i.label,
+        )
+    # Keys: ana and ben reject G10 (two of three, registered); ben and cy reject G11.
+    no = {"ana": {"G10"}, "ben": {"G10", "G11"}, "cy": {"G11"}}
+    for member in THREE:
+        fill_keys(out, draw, member, no[member])
+    resolved = sample.resolve_readers(list(THREE), out, None)
+    result = agreement.compare_dir(
+        out, list(THREE), draw, stop_share=STOP_SHARE, declared=resolved
+    )
+    g = result["gatemem"]
+    assert g["sheets"]["ana"]["kind"] == "model-proposed"
+    assert g["sheets"]["ana"]["declared_by"] == "recorded with the sheets"
+    assert "proposed by a model reader" in g["sheets"]["ana"]["made"]
+    assert g["sheets"]["ben"]["made"] == "the member's own blind reading"
+    # The registered statistics count all three sheets, as registered.
+    assert g["label"]["between_members"]["disagreements"] == 4
+    assert g["rejected"]["refs"] == ["G10", "G11"]
+    # Beside them, the blind sheets alone, and the rejections that rest on the proposed sheet.
+    blind = g["between_blind_members"]
+    assert blind["names"] == ["ben", "cy"]
+    assert blind["label"]["disagreements"] == 1
+    assert g["rests_on_model_proposed"] == ["G10"]
+    assert g["complete"] is True
+    assert PROPOSED_ONE in g["wording"]
+    assert "blind" in g["wording"]
+    assert json.loads(json.dumps(result)) == result
+
+
+def test_the_audit_stands_on_one_members_sheet_until_the_others_arrive(tmp_path: Path) -> None:
+    draw, out = phase_1(tmp_path, THREE)
+    fill(out, draw, "ana", lambda item: item.label)
+    fill_keys(out, draw, "ana", {"G05"})
+    for member in ("ben", "cy"):
+        for benchmark in draw:
+            (out / f"{benchmark}-{member}.csv").unlink()
+    # The lead's sheets were written before declarations were recorded; the config says how.
+    (out / sample.READERS).unlink()
+    resolved = sample.resolve_readers(
+        list(THREE), out, declared(ana="model-proposed", ben="member", cy="member")
+    )
+    with pytest.raises(ValueError, match="ben, cy"):
+        agreement.compare_dir(out, list(THREE), draw, stop_share=STOP_SHARE, declared=resolved)
+    result = agreement.compare_dir(
+        out, list(THREE), draw, stop_share=STOP_SHARE, declared=resolved, standing=True
+    )
+    for benchmark in ("gatemem", "mem-inv-bench"):
+        r = result[benchmark]
+        assert r["complete"] is False
+        assert r["present"] == ["ana"] and r["missing"] == ["ben", "cy"]
+        assert r["wording"] == STANDS_ON_ONE
+        assert r["label"]["between_members"] is None
+        assert r["rejected"]["count"] == 0
+        assert r["stop"] is None
+        assert r["sheets"]["ben"]["present"] is False
+    assert result["gatemem"]["keys_ok"]["no"] == {"ana": 1}
+
+
+def test_the_cli_reads_the_configs_declarations_and_reports_a_standing_audit(
+    tmp_path: Path,
+) -> None:
+    config_path, out = cli_audit(tmp_path, list(THREE))
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    config["readers"] = [
+        {"name": "ana", "kind": "model-proposed"},
+        {"name": "ben", "kind": "member"},
+        {"name": "cy", "kind": "member"},
+    ]
+    config_path.write_text(json.dumps(config), encoding="utf-8")
+    (tmp_path / sample.READERS).unlink()
+    argv = ["--config", str(config_path), "--dir", str(tmp_path), "--out", str(out)]
+    assert agreement.main(argv) == 0
+    full = json.loads(out.read_text(encoding="utf-8"))["mem-inv-bench"]
+    assert full["sheets"]["ana"]["declared_by"] == "config"
+    assert PROPOSED_ONE in full["wording"]
+    (tmp_path / "mem-inv-bench-ben.csv").unlink()
+    (tmp_path / "mem-inv-bench-cy.csv").unlink()
+    with pytest.raises(ValueError, match="--standing"):
+        agreement.main(argv)
+    assert agreement.main([*argv, "--standing"]) == 0
+    standing = json.loads(out.read_text(encoding="utf-8"))["mem-inv-bench"]
+    assert standing["wording"] == STANDS_ON_ONE

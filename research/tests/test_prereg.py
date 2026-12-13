@@ -6,9 +6,12 @@ and every results file in research/results/MANIFEST.md maps to exactly one
 hypothesis (docs/conventions/testing.md, "Experiments are tests too").
 """
 
+import hashlib
+import json
 import re
 from fnmatch import fnmatch
 from pathlib import Path
+from typing import Any
 
 REPO = Path(__file__).resolve().parents[2]
 PREREG = REPO / "docs" / "research" / "preregistration.md"
@@ -135,3 +138,162 @@ def test_models_are_concrete_from_v1() -> None:
         return
     models = sections(prereg(), "##")["Models"]
     assert "to be fixed" not in models, f"{latest_version()} still has placeholder models"
+
+
+# Card PC13: the evaluation plan's experiments, registered before the `prereg-interim` tag
+# (docs/research/evaluation-plan.md; ADR 0073, decision 25).
+
+EXPERIMENTS = "The evaluation plan's experiments (card PC13)"
+COMMON = "What holds for every experiment, and for H1, H2 and H4"
+RECOUNT = "Cost, recounted"
+BENCHMARK = "The team-memory benchmark (card GV45; proposal P8, registered)"
+ARM_FIELDS = (
+    "Table",
+    "Design",
+    "Sizes",
+    "Baselines",
+    "Outcome",
+    "Analysis",
+    "Decides",
+    "Seeds",
+    "Interim",
+    "Cost",
+    "Harness",
+    "Seen",
+)
+# The tables and figures of docs/research/evaluation-plan.md, section 3, that need a
+# registered experiment of their own.
+REGISTERED_TABLES = {"T2", "T3", "F2", "T5", "T6", "T9", "F5", "T10", "T11", "T17"}
+DOLLARS = re.compile(r"([\d,]+\.\d{2}) to ([\d,]+\.\d{2}) billed dollars")
+ARMS_COST = REPO / "research" / "results" / "h1-arms-cost.json"
+BASELINE = Path(__file__).resolve().parent / "prereg_before_pc13.json"
+PROPOSED = "## Proposed amendments, not yet registered"
+
+
+def experiment_sections() -> dict[str, str]:
+    return sections(sections(prereg(), "##")[EXPERIMENTS], "###")
+
+
+def experiments() -> dict[str, dict[str, str]]:
+    return {
+        name.split(".")[0]: fields(body)
+        for name, body in experiment_sections().items()
+        if re.match(r"E\d+\. ", name)
+    }
+
+
+def arms_cost() -> dict[str, Any]:
+    return dict(json.loads(ARMS_COST.read_text(encoding="utf-8")))
+
+
+def money(value: float) -> str:
+    return f"{value:,.2f}"
+
+
+def test_the_experiments_are_a_registered_section_before_the_hypotheses() -> None:
+    names = list(sections(prereg(), "##"))
+    assert EXPERIMENTS in names
+    assert names.index(EXPERIMENTS) < names.index("Hypotheses")
+    assert names.index(EXPERIMENTS) < names.index(PROPOSED.removeprefix("## "))
+
+
+def test_each_registered_experiment_names_every_field() -> None:
+    found = experiments()
+    assert sorted(found, key=lambda e: int(e[1:])) == [f"E{n}" for n in range(1, 10)]
+    for name, body in found.items():
+        missing = [f for f in ARM_FIELDS if not body.get(f)]
+        assert missing == [], f"{name} is missing {missing}"
+
+
+def test_the_registered_experiments_fill_the_evaluation_plans_tables() -> None:
+    plan = (REPO / "docs" / "research" / "evaluation-plan.md").read_text(encoding="utf-8")
+    plan_tables = set(re.findall(r"^\| ([TF]\d+)", plan, flags=re.M)) | {"F2", "F5"}
+    filled: set[str] = set()
+    for name, body in experiments().items():
+        tables = set(re.findall(r"\b[TF]\d+\b", body["Table"]))
+        assert tables, f"{name} names no table"
+        assert tables <= plan_tables, f"{name} names {tables - plan_tables}"
+        filled |= tables
+    assert REGISTERED_TABLES <= filled, REGISTERED_TABLES - filled
+
+
+def test_every_registered_experiment_is_estimation_only() -> None:
+    for name, body in experiments().items():
+        assert body["Decides"].startswith("Nothing"), name
+
+
+def test_the_holm_family_names_h1_h2_and_h4_only() -> None:
+    from analysis.holm import THESIS_FAMILY
+
+    common = fields(experiment_sections()[COMMON])
+    family = common["Holm family"]
+    named = re.findall(r"\bH\d\b", family.split(";")[0])
+    assert named == ["H1", "H2", "H4"]
+    assert tuple(named) == THESIS_FAMILY
+    assert "p = 1" in family
+
+
+def test_the_degenerate_cluster_guard_is_the_codes() -> None:
+    from analysis.cluster import MIN_EFFECTIVE_CLUSTERS
+
+    common = fields(experiment_sections()[COMMON])
+    assert f"{MIN_EFFECTIVE_CLUSTERS} effective clusters" in common["Degenerate clusters"]
+    assert "cluster bootstrap" in common["Intervals"]
+
+
+def test_every_registered_cost_is_the_recounts() -> None:
+    result = arms_cost()
+    for name, body in experiments().items():
+        found = DOLLARS.search(body["Cost"])
+        assert found, f"{name}'s cost names no dollars"
+        cost = result["arms"][name]["cost"]
+        assert found.groups() == (money(cost["low"]), money(cost["high"])), name
+    recount = experiment_sections()[RECOUNT]
+    for key in ("arms_total", "design_total", "total"):
+        low, high = money(result[key]["low"]), money(result[key]["high"])
+        assert f"{low} to {high} billed dollars" in recount, key
+    assert result["total"]["high"] <= result["ceiling_usd"] == 150
+    assert result["cut"]["applies"] is False
+
+
+def test_the_registered_text_before_card_pc13_is_amended_only_by_appending() -> None:
+    """Every registered line of the base still begins a line: amended by appending, never edited."""
+    baseline = json.loads(BASELINE.read_text(encoding="utf-8"))
+    current = prereg().splitlines()
+    for length, digest in baseline["lines"]:
+        assert any(
+            len(line) >= length
+            and hashlib.sha256(line[:length].encode("utf-8")).hexdigest() == digest
+            for line in current
+        ), f"a registered line of {baseline['base']} ({length} characters) was edited or removed"
+
+
+def test_proposal_p8_is_registered_and_p7_stays_a_proposal() -> None:
+    assert BENCHMARK in experiment_sections()
+    proposed = prereg().split(PROPOSED, 1)[1].split("\n## ", 1)[0]
+    assert "#### P7. " in proposed
+    p8 = proposed.split("#### P8. ", 1)[1].split("\n#", 1)[0]
+    assert "registered" in p8 and "card PC13" in p8
+    register = json.loads(
+        (REPO / "research" / "configs" / "results-register.json").read_text(encoding="utf-8")
+    )
+    bench = next(
+        r for r in register["results"] if r["file"] == "research/results/h1-team-memory-bench.json"
+    )
+    assert bench["prereg"] == f"### {BENCHMARK}"
+
+
+def test_the_label_audit_is_worded_as_it_was_made() -> None:
+    audit = sections(prereg(), "##")["Benchmarks"]
+    assert (
+        "one member's labels were proposed by a model reader and reviewed item by item by "
+        "that member" in audit
+    )
+    assert "audited by a model reader whose proposals one member confirmed" in audit
+    assert "17 January 2027" in audit
+    assert "never called a blind reading" in audit
+
+
+def test_the_latest_version_row_is_card_pc13s() -> None:
+    rows = [r for r in sections(prereg(), "##")["Versions"].splitlines() if r.startswith("|")]
+    assert "card PC13" in rows[-1]

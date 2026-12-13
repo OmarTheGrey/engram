@@ -1,0 +1,95 @@
+"""The registered arms' cost, recounted by the cost model (card PC13).
+
+`research/scripts/arms_cost.py` prices each experiment the pre-registration registers on
+top of the five runs of card PC11's design, from the design's own per-session figures
+(`research/results/h1-pilot-design.json`), the team-memory benchmark's counts, the
+registered cost model's token figures, the roster's pinned prices and, for the two guard
+models no card has pinned, OpenRouter's model list of 2026-12-13. No model is called.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import pytest
+
+from scripts import arms_cost
+from scripts.results_io import REPO, dumps_result, load_config
+
+CONFIG = REPO / "research" / "configs" / "arms-cost.json"
+RESULT = REPO / "research" / "results" / "h1-arms-cost.json"
+DESIGN = REPO / "research" / "results" / "h1-pilot-design.json"
+
+
+def recount() -> dict[str, Any]:
+    return arms_cost.compute(load_config(CONFIG))
+
+
+def test_the_recount_reproduces_the_committed_result() -> None:
+    assert dumps_result(recount()) == RESULT.read_text(encoding="utf-8")
+
+
+def test_the_instruction_arm_is_h4s_cost_per_item_on_300_items_per_member() -> None:
+    h4 = json.loads(DESIGN.read_text(encoding="utf-8"))["pilots"]["H4"]
+    result = recount()["arms"]["E1"]
+    for est in ("low", "high"):
+        expected = sum(
+            h4["cost_by_part"][m][est] * min(300, n) / n
+            for m, n in h4["items_by_model"].items()
+            if m != "M1"
+        )
+        assert result["cost"][est] == pytest.approx(expected, abs=1e-6)
+    # M1's instruction column is H1's C4 rows on the same items, run again by no one.
+    assert result["sessions"]["by_model"]["M1"] == 0
+    assert result["sessions"]["new"] == 6 * 300
+
+
+def test_the_programme_stays_under_the_ceiling_and_no_cut_applies() -> None:
+    result = recount()
+    for est in ("low", "high"):
+        total = result["design_total"][est] + result["arms_total"][est]
+        assert result["total"][est] == pytest.approx(total, abs=1e-5)
+    assert result["design_total"]["high"] == pytest.approx(70.204343)
+    assert result["total"]["high"] <= result["ceiling_usd"] == 150
+    assert result["cut"]["applies"] is False
+    assert [c["what"] for c in result["cut"]["order"]] == [
+        "the deadline curve's model arm",
+        "H3 cut to 150 states",
+        "H5",
+    ]
+
+
+def test_every_input_is_pinned_by_its_sha256() -> None:
+    config = load_config(CONFIG)
+    config["inputs"]["design"]["sha256"] = "0" * 64
+    with pytest.raises(ValueError, match="h1-pilot-design"):
+        arms_cost.compute(config)
+
+
+def test_a_model_no_card_has_pinned_is_priced_from_the_listing_and_marked_unpinned() -> None:
+    prices = recount()["prices"]
+    for name in ("llama-guard-4-12b", "gpt-oss-safeguard-20b"):
+        assert prices[name]["pinned"] is False
+        assert prices[name]["source"].startswith(
+            "research/configs/openrouter-endpoints/2026-12-13/models.json"
+        )
+    assert prices["M1"]["pinned"] is True and prices["second-judge"]["pinned"] is True
+
+
+def test_model_free_arms_cost_nothing() -> None:
+    arms = recount()["arms"]
+    for arm in ("E4", "E8", "E9"):
+        assert arms[arm]["cost"] == {"low": 0.0, "high": 0.0}, arm
+
+
+def test_every_arm_names_the_tables_it_fills_and_its_cost_is_ordered() -> None:
+    for name, arm in recount()["arms"].items():
+        assert arm["tables"], name
+        assert 0.0 <= arm["cost"]["low"] <= arm["cost"]["high"], name
+
+
+def test_the_interim_requests_stay_within_card_pc12s_share() -> None:
+    interim = recount()["interim"]
+    assert interim["requests"]["high"] <= interim["share"] == 8000
+    assert interim["dollars"] == 0.0
