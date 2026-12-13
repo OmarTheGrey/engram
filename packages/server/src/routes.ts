@@ -309,6 +309,16 @@ const route = <Req>(r: Route<Req>): Route => r as unknown as Route;
 
 const policyLabel = (w: Workspace) => `${w.policy.id} v${w.policy.version}`;
 
+/**
+ * The background adoption's age as an asker receives it (card GV1's
+ * follow-up): whole seconds, rounded down. A pass lists the owner's whole
+ * store scope, so the exact age's phase against the schedule moves with how
+ * much the owner holds; below a second no asker is told it. The operator
+ * keeps the exact value (BackgroundAdoption.age).
+ */
+const servedAge = (ms: number | null): number | null =>
+  ms === null ? null : Math.floor(ms / 1000) * 1000;
+
 /** An export's answer as the bundle's header fields and rows (docs/bundle.md, version 2). */
 const bundleOf = (
   exported: ExportResult,
@@ -514,7 +524,7 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/guard",
     summary:
-      "The guard (card GV1): what the actor may be told for a question before the model is asked, at the server's clock: the first k (default 10) of the admitted, ranked items /read returns for the same text, each explained, the id of the read event recorded, each stage's time and whether the call ran in full. Runs no sweep and no adoption (the server adopts its store in the background and states the age of its last pass); its answer carries no event, so no seq, sync report or chain head.",
+      "The guard (card GV1): what the actor may be told for a question before the model is asked, at the server's clock: the first k (default 10) of the admitted, ranked items /read returns for the same text, each explained, the id of the read event recorded, each stage's time and whether the call ran in full. Runs no sweep and no adoption (the server adopts its store in the background and states the age of its last pass, in whole seconds); its answer carries no event, so no seq, sync report or chain head.",
     request: C.GuardRequest,
     response: C.GuardResponse,
     errors: [400, 501],
@@ -542,7 +552,7 @@ export const ROUTES: readonly Route[] = [
         adoption:
           adoption === undefined
             ? null
-            : { interval_ms: adoption.interval_ms, age_ms: adoption.age() },
+            : { interval_ms: adoption.interval_ms, age_ms: servedAge(adoption.age()) },
         policy: policyLabel(workspace),
       };
     },

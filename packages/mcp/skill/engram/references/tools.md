@@ -66,7 +66,7 @@ Why one item is not in the read a query would make now: the first stage that kep
 
 ### `memory_guard`
 
-Before answering from memory: what you may be told for a question, decided by the plane: the first k (1 to 100, default 10) admitted items, ranked, in the memory tag, and how fresh the store is. It never scans the store itself. Structured: decision_id, rules.
+Before answering from memory: what you may be told for a question, decided by the plane: the first k (1 to 100, default 10) admitted items, ranked, in the memory tag, and how fresh the store is, when there is one. It never scans the store itself. Structured: decision_id, rules.
 
 - Arguments: `question`: string; `k` (optional): integer.
 - Read-only, idempotent. Acts as: you, source model.

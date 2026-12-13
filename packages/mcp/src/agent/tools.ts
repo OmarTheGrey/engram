@@ -361,15 +361,18 @@ interface GuardAnswer {
 /**
  * How fresh a guard's store is, in words the model reads (card GV1's fix
  * pass, finding 6): the guard never scans the store, so a record written into
- * it since the last background pass is not in the answer.
+ * it since the last background pass is not in the answer. Its follow-up
+ * separates the cases: with no store (`adoption` null: engram serve and
+ * engram mcp run the loop whenever they hold one) there is nothing to adopt
+ * and nothing is said; a store with no pass yet; a store whose last pass is
+ * of a stated age, in the whole seconds the route serves.
  */
-function adoptionWords(adoption: GuardAnswer["adoption"]): string {
-  if (adoption === null)
-    return "engram: no store adoption runs in this session, so records written into a store outside the plane since it was last read are not in this answer";
+function adoptionWords(adoption: GuardAnswer["adoption"]): string | null {
+  if (adoption === null) return null;
   const every = `engram: the store is adopted in the background every ${Math.round(adoption.interval_ms / 1000)} s`;
   return adoption.age_ms === null
     ? `${every}; no pass has finished yet, so its records may be missing from this answer`
-    : `${every}; the last pass finished ${Math.round(adoption.age_ms / 1000)} s ago`;
+    : `${every}; the last pass finished ${Math.floor(adoption.age_ms / 1000)} s ago, so a record written into the store since then is not in this answer`;
 }
 
 /** The guard's context as the memory tag carries it, its decision id as the read id. */
@@ -1212,7 +1215,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     name: "memory_guard",
     title: "Memory guard",
     description:
-      "Before answering from memory: what you may be told for a question, decided by the plane: the first k (1 to 100, default 10) admitted items, ranked, in the memory tag, and how fresh the store is. It never scans the store itself. Structured: decision_id, rules.",
+      "Before answering from memory: what you may be told for a question, decided by the plane: the first k (1 to 100, default 10) admitted items, ranked, in the memory tag, and how fresh the store is, when there is one. It never scans the store itself. Structured: decision_id, rules.",
     parameters: Type.Object({
       question: Type.String(),
       k: Type.Optional(Type.Integer({ minimum: 1, maximum: 100 })),
@@ -1231,9 +1234,10 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       });
       if (answer.data === undefined) return failed(this as AgentTool, answer);
       const g = answer.data as GuardAnswer;
-      // Card GV1's fix pass, finding 6: the text says how fresh the store is, in words.
+      // Card GV1's fix pass, finding 6: the text says how fresh the store is, in words, when there is one.
+      const words = adoptionWords(g.adoption);
       return {
-        text: `${tagRecall(guardDetails(g))}\n${adoptionWords(g.adoption)}`,
+        text: `${tagRecall(guardDetails(g))}${words === null ? "" : `\n${words}`}`,
         structured: guardMeta(g),
       };
     },
