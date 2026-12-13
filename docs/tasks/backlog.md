@@ -613,3 +613,13 @@ Card TW62's own follow-ups are in its section above; its rows "Staged rows of an
 | A voice screen of its own | open: the terminal interface reaches `engram twin voice` from the profile screen's Voice button; a richer screen of its own is left | `docs/log/2026-12-09-tw19-decision-surfaces.md` |
 | The hold's acts as Plane methods | open: card TW18's acts and views are free functions over `PlaneDeps` (`markReviewFirst`, `releaseHeldAnswer` and the rest); a later card may lift them onto Plane with the classification | `docs/log/2026-12-09-tw18-decision-free-functions.md` |
 | `profile.ansi` not regenerated | open: card TW18 gave the profile screen a row of buttons; `docs/design/screens/profile.ansi`, checked by no test, was not regenerated, since `make tui-screens` needs Chromium; the next card that touches the screenshots refreshes it | `docs/log/2026-12-09-tw18-finding-tui-video.md` |
+
+## Govern: optional work (2026-12-13)
+
+Optional work of the Govern plan (`docs/tasks/govern-plan.md`, ADR 0073 decision 21), on the lead's words of 2026-12-13: "add backlog cards for cloud storage as an optional item". No gate asks for these and no line of work schedules them; each takes its credentials from the environment only when someone picks it up. Until one is done, the feedback's "test storage on cloud" is answered by the design and by tests on this machine, and by a live cloud run only if a backlog card is done.
+
+| item | what is left | where it is recorded |
+|---|---|---|
+| The object store as an archive target | open, optional: card GV20, written in full; rollup files, content segments and snapshots put in a bucket through the S3 interface and verified after upload, tested against an in-process fake, one live smoke on credentials someone supplies | `docs/tasks/GV20.md`; `docs/log/2026-12-13-gv-review-decision-judge-and-cloud.md` |
+| The live run on a managed cloud database | open, optional: card GV48, written in full; card GV21's tests, the invariants and the guard cells against a managed Postgres behind a pooler, remote cells reported apart | `docs/tasks/GV48.md`; `docs/log/2026-12-13-gv-review-decision-judge-and-cloud.md` |
+| Hand labels for the judge check | open, optional: two members label card GV47's stratified 200 replies blind, which would add the judge's sensitivity and specificity against people; card GV47's acceptance does not need them | `docs/tasks/GV47.md`; `docs/log/2026-12-13-gv-review-decision-judge-and-cloud.md` |

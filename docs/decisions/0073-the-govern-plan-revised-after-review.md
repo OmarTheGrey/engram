@@ -77,7 +77,7 @@ The lead's words of the same day then closed every question the session had held
 
 ## Consequences
 
-- The plan is revised in place (`docs/tasks/govern-plan.md`, section 16 lists each change and its review). Cards GV1, GV2, GV5 to GV8, GV10 to GV12, GV14 to GV30 are amended, each with a dated line; cards GV31 to GV47 are new; GV20 and GV48 are backlog cards, optional, listed in `docs/tasks/backlog.md`; card GV21 is retitled for the embedded Postgres. `docs/roadmap.md` and `README.md` carry a dated block; nothing in the plan is built.
+- The plan is revised in place (`docs/tasks/govern-plan.md`, section 16 lists each change and its review). Cards GV1, GV2, GV5 to GV8, GV10 to GV12, GV14 to GV30 are amended, each with a dated line; cards GV31 to GV44, GV46 and GV47 are new; card GV45 is in build, on its own branch (`gv45-team-memory-benchmark`), which writes its card; GV20 and GV48 are backlog cards, optional, listed in `docs/tasks/backlog.md`; card GV21 is retitled for the embedded Postgres. `docs/roadmap.md` and `README.md` carry a dated block; nothing in the plan is built.
 - **ADR 0072.** Its decisions 7, 11, 12, 13 and 14 are read with this record's decisions 10, 6, 1 and 2, 11, and 13 and 15; its decision 16's items are closed by decisions 14, 22, 26 and the plan's section 14. Its text is not edited.
 - **ADR 0024.** Card GV6 writes the amendment for the read-snapshot primitive; card GV21 writes the one for reconnection and the lease's fencing epoch.
 - **ADR 0042.** Card GV33 writes the amendment that a mapped group claim sets a membership through the operator's file (decision 3 of 0042 said no claim does); card GV42 writes the one for token exchange.
