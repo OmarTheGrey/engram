@@ -105,11 +105,11 @@ forEachBackend((backend) => {
       const { event } = await plane.write(actor, item, workload.at);
       expect(event.decision, event.reason).toBe("allow");
     }
-    const report = await seedItems(
-      { db: viaLoader, adapter: loaderStore, policy },
-      population,
-      { at: workload.at, newId: counter(), batch: 97 },
-    );
+    const report = await seedItems({ db: viaLoader, adapter: loaderStore, policy }, population, {
+      at: workload.at,
+      newId: counter(),
+      batch: 97,
+    });
     expect(report).toEqual({ items: size, events: size, batches: Math.ceil(size / 97) });
     const expected = dump(viaPlane);
     const got = dump(viaLoader);

@@ -87,6 +87,70 @@
       "max_ratio": 100.0
     }
   ],
+  "guard": {
+    "card": "GV2",
+    "what": "Card GV2's guard table (ADR 0073, decision 14): the guard served on loopback, driven open-loop on the workload the workload file states, per backend, size and arrival rate. Its samples are their own file; research/scripts/perf_budget.py adds the table to the result as its `guard` block only when that file exists, so card X15's result above is unchanged byte for byte until the guard table is measured. Card GV23's `engram guard stats --slo` reads `level` and `stages_ms` from here.",
+    "workload": {
+      "path": "research/configs/guard-workload.json",
+      "sha256": "c19a8466c23b67cf2d912b62e46188675fe20cc104ffd53b9b85acdab6d5d511"
+    },
+    "samples": "research/results/h2-perf-budget-guard-samples.jsonl",
+    "level": {
+      "status": "proposed (ADR 0073, decision 14), the thesis's committed target; never tuned to pass",
+      "p99_ms": 50,
+      "p50_ms": 10,
+      "items": 100000,
+      "guards_per_second": 20,
+      "k": 10,
+      "write_share": 0.1,
+      "covers": "the guard's own added time at the served route, from the request arriving to the response leaving, its record committed, on loopback; not the model's time, a network hop to a remote database or speech"
+    },
+    "stages_ms": {
+      "resolve": 2,
+      "fetch": 15,
+      "filter": 5,
+      "rank": 10,
+      "record": 8,
+      "margin": 10,
+      "why": "The proposed share of each stage in the 50 ms, from docs/tasks/govern-plan.md section 5; the result sets each stage's measured median beside it."
+    },
+    "protocol": {
+      "backends": ["sqlite", "postgres"],
+      "runs": 5,
+      "samples_per_run": 2000,
+      "min_samples": 10000,
+      "min_runs": 5,
+      "seed_batch": 1000,
+      "warmup": { "calls": 50, "seconds": 15 },
+      "probe": { "calls": 200, "seconds": 300 },
+      "overload": { "oldest_ms": 2000, "outstanding": 256 },
+      "bootstrap": { "resamples": 2000, "seed": 20261213, "level": 0.95 },
+      "why": "Each run is a fresh copy of the seeded log, warmed by up to 50 guards one at a time (or 15 seconds), then 2,000 guards open-loop with the writes the mix adds: five runs give the 10,000 samples each reported p99 needs, and the interval is a hierarchical bootstrap over the five runs (runs drawn with replacement, then each run's guards), 2,000 resamples from the stated seed. A run stops as overloaded, its remaining arrivals unsent and its queued requests refused, when a request has waited 2 seconds unanswered (40 times the level's p99) or 256 are unanswered at once: a queue that grows without bound, which no p99 under the level allows; an overloaded run ends its cell, which then reports no percentile and does not hold. The probe, before the sweep at each size, sends up to 200 guards one at a time (or 300 seconds) on a fresh copy: the work of one guard alone, each stage's share of it, and the capacity (one over its median) the sweep uses to skip a rate it cannot serve."
+    },
+    "quiet": {
+      "cpu_busy_max": 0.1,
+      "sample_seconds": 10,
+      "other_node_max": 0,
+      "during_cpu_busy_max": 0.25,
+      "wait_seconds": 600,
+      "recheck_seconds": 15,
+      "why": "Before each run (and the probe) the harness samples the CPU busy share over 10 seconds and counts the node processes that are neither it nor one of its ancestors; the machine is quiet when the share is at most 10 percent and there is no other node process. It waits for that up to 10 minutes, checking every 15 seconds, and otherwise runs and marks the run not quiet. During the run the client samples the CPU busy share each second (the harness itself, its client thread and the embedded Postgres take some of it), and the run stays quiet only if that mean is at most 25 percent and no other node process is found after it. A cell with any run not quiet is reported as not quiet, and the service level is not judged on it."
+    },
+    "tolerance": {
+      "median_band": 2.0,
+      "p99_band": 3.0,
+      "machine_keys": ["cpu", "cores", "memory_bytes", "os", "arch"],
+      "why": "The rerun check (CHECK=guard): a fresh table's cell p50 within a factor of 2 and p99 within a factor of 3 of the committed ones, cell for cell where both are measured, on the same machine and Node. Proposed before any rerun noise was measured, as card X15's first bands were; the first measured table's rerun sets them (a decision entry)."
+    },
+    "notes": [
+      "Measured on the machine the samples header names, under the quiet-machine protocol above; each run records what the check found. A cell whose runs were not all quiet says so, and the service level is not judged on it.",
+      "A guard's latency is its response's last byte minus its intended send time (open loop, no coordinated omission); its stage times are the decision export's span attributes, its statements and rows read a counting handle's, its work the plane call's own duration; none comes from the served response.",
+      "A cell reports p50 and p99 (overall, per stage, for the work and for the client's send lag) only from at least 10,000 answered guards over at least five runs, none overloaded; otherwise it says insufficient or overloaded and carries no percentile.",
+      "The verdict on the service level is given only for 100,000 items at 20 guards a second, per backend; every other cell is reported with no target. The highest rate whose pooled p99 held is reported per backend and size.",
+      "The work table is the probe's: guards one at a time, so no queueing; each stage's median and its share of the sum of the stage medians, beside the plan's proposed share. It says where the time goes at each size, not the service level's latency.",
+      "Not measured: the model's time, a remote database (backlog card GV48), a store's own search (the store here has none), credential checking (the waiver is self-asserted), the durability modes other than the default (card GV6) and the cold paths and other surfaces (card GV23)."
+    ]
+  },
   "notes": [
     "Measured once, on the machine named in `machine`, while other coding agents ran builds and tests on it: CPU load sampled every 30 seconds during the run averaged 51 percent (from 0 to 100), with 30 to 75 node processes running. The figures are this machine's under that load; they are never compared across machines.",
     "Each cell, one (preset, op), runs on its own copy of a store populated once per store and size (`start` gives the log's items and events when the cell began), so no cell inherits what an earlier one wrote or read (review finding X15-1). Each cell's timed calls follow `suite.warmup` untimed ones; `samples_ms` is in call order; `n` is the number of timed calls. Where n is below 1,000 the p99.9 is interpolated between the two largest samples and is not a resolved tail; where n is below 100 the same holds for the p99.",

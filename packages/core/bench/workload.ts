@@ -2,7 +2,9 @@
 // background items written through the real Plane, the calls the suite times
 // on it, and the bare node:sqlite baseline beside them. Everything here is
 // deterministic: ids are counters, every call carries the same injected time,
-// and nothing draws randomness. Only plane-overhead.ts reads a clock.
+// and nothing in card X15's part draws randomness; card GV2's guard workload,
+// at the end of this file, draws from a seeded generator. Only
+// plane-overhead.ts and guard.ts read a clock.
 //
 // The store. `size` semantic items, user-sourced, written by one owner under
 // preset medium into team scopes of at most SCOPE_SIZE items each
@@ -30,6 +32,9 @@ import type { Db } from "../src/db/db.ts";
 import { BUSY_TIMEOUT_MS } from "../src/db/sqlite.ts";
 import { createPlane, type Plane } from "../src/plane.ts";
 import type { MemoryItem, Policy } from "../src/schema.ts";
+import { draw, generator } from "./open-loop.ts";
+
+export { draw, generator, streamSeed } from "./open-loop.ts";
 
 /** The most background items one team scope holds. */
 export const SCOPE_SIZE = 1000;
@@ -149,6 +154,177 @@ export function call(plane: Plane, op: Op, preset: string, size: number, hits: n
         throw new Error(`read returned ${result.items.length} items, not ${hits}`);
     }
   };
+}
+
+// The guard workload (card GV2; ADR 0073, decision 14), stated in
+// research/configs/guard-workload.json and read here. Everything is drawn from
+// the file's seed by a stated generator (mulberry32 over an FNV-1a hash of the
+// stream's numbers), so a size's population, and a run's arrivals, questions
+// and writes, are the same on every machine (AGENTS.md rule 6).
+//
+// The organisation: `team_scopes` team scopes (team:org-00, team:org-01, ...),
+// each with `writers_per_scope` members who write its items (person:w-00-0,
+// ...), the items dealt to the scopes in equal contiguous blocks. Item j of a
+// scope carries the topic word of topic j modulo `topics`, so each topic is
+// exactly 1/topics of every scope: a question naming one topic matches that
+// share of what its asker reaches, whatever the size. Each of the `askers`
+// (person:asker-0, ...) is a member of `scopes_per_asker` consecutive team
+// scopes and of its own person scope, so it reaches that share of the items
+// and no other: the rest are outside its reach (in scopes it is not a member
+// of), as card GV8's parity cells need.
+
+/** The workload file's shape, as research/configs/guard-workload.json states it. */
+export interface GuardWorkload {
+  name: string;
+  seed: number;
+  /** The time of every seeded write and of every served call. */
+  at: string;
+  valid_from: string;
+  policy: PresetNameOf;
+  items: number[];
+  organisation: {
+    team_scopes: number;
+    writers_per_scope: number;
+    class: "semantic";
+    confidence: number;
+  };
+  askers: { count: number; scopes_per_asker: number };
+  questions: { topics: number; k: number };
+  writes: { share: number };
+  arrivals: { process: "poisson"; start: number; factor: number; min: number; max: number };
+}
+
+type PresetNameOf = "strict" | "medium" | "permissive";
+
+/** Checks the workload file's fields the harness relies on; returns it typed. */
+export function guardWorkloadOf(json: unknown): GuardWorkload {
+  const w = json as GuardWorkload;
+  const fail = (why: string) => {
+    throw new Error(`the guard workload file: ${why}`);
+  };
+  if (w === null || typeof w !== "object") fail("not an object");
+  if (!Number.isInteger(w.seed)) fail("seed must be an integer");
+  if (!Array.isArray(w.items) || w.items.length === 0) fail("items must list the sizes");
+  const { team_scopes, writers_per_scope } = w.organisation ?? {};
+  if (!Number.isInteger(team_scopes) || team_scopes < 1) fail("organisation.team_scopes");
+  if (!Number.isInteger(writers_per_scope) || writers_per_scope < 1)
+    fail("organisation.writers_per_scope");
+  const { topics, k } = w.questions ?? {};
+  if (!Number.isInteger(topics) || topics < 1 || topics > 100) fail("questions.topics, 1 to 100");
+  if (!Number.isInteger(k) || k < 1) fail("questions.k");
+  const { count, scopes_per_asker } = w.askers ?? {};
+  if (!Number.isInteger(count) || count < 1) fail("askers.count");
+  if (!Number.isInteger(scopes_per_asker) || scopes_per_asker < 1 || scopes_per_asker > team_scopes)
+    fail("askers.scopes_per_asker");
+  for (const size of w.items)
+    if (!Number.isInteger(size) || size % (team_scopes * topics) !== 0)
+      fail(`size ${size} is not a multiple of team_scopes times topics`);
+  if (!(w.writes?.share >= 0 && w.writes.share < 1)) fail("writes.share, from 0 to below 1");
+  return w;
+}
+
+export const orgScope = (s: number) => `team:org-${String(s).padStart(2, "0")}`;
+export const writerId = (s: number, k: number) => `person:w-${String(s).padStart(2, "0")}-${k}`;
+export const askerId = (a: number) => `person:asker-${a}`;
+/** The word a question names and an item of that topic carries; no other text holds it. */
+export const topicWord = (t: number) => `topic-${String(t).padStart(2, "0")}`;
+
+export function guardWriter(s: number, k: number): Actor {
+  return { id: writerId(s, k), level: "person", memberships: [orgScope(s)], source: "user" };
+}
+
+/** Asker `a`: a member of its scopes_per_asker consecutive team scopes, from scope a times that. */
+export function guardAsker(w: GuardWorkload, a: number): Actor {
+  const { team_scopes } = w.organisation;
+  const { scopes_per_asker } = w.askers;
+  const teams = Array.from({ length: scopes_per_asker }, (_, j) =>
+    orgScope((a * scopes_per_asker + j) % team_scopes),
+  );
+  return { id: askerId(a), level: "person", memberships: [askerId(a), ...teams], source: "user" };
+}
+
+/** The share of a size's items each asker reaches. */
+export const reachShare = (w: GuardWorkload) =>
+  w.askers.scopes_per_asker / w.organisation.team_scopes;
+
+const SUBJECTS = [
+  "The platform team",
+  "Finance",
+  "The release group",
+  "Support",
+  "The data team",
+  "Legal",
+  "The design review",
+  "Operations",
+] as const;
+const VERBS = ["agreed that", "noted that", "decided that", "recorded that", "asked that"] as const;
+const OBJECTS = [
+  "the release checklist",
+  "the on-call rota",
+  "the quarterly budget",
+  "the vendor contract",
+  "the incident report",
+  "the hiring plan",
+  "the security review",
+  "the customer escalation",
+  "the roadmap draft",
+  "the migration runbook",
+] as const;
+const TAILS = [
+  "moves to the shared drive before each review",
+  "needs a second sign-off from the lead",
+  "is kept for one more quarter",
+  "goes to the weekly sync on Thursday",
+  "waits for the audit to finish",
+  "is owned by the new coordinator",
+] as const;
+
+/** An item's sentence: drawn words, its topic word and its number, about 110 characters. */
+export function guardContent(next: () => number, topic: number, n: number): string {
+  const pick = <T>(xs: readonly T[]) => xs[draw(next, xs.length)] as T;
+  return `${pick(SUBJECTS)} ${pick(VERBS)} ${pick(OBJECTS)} ${pick(TAILS)} (${topicWord(topic)}, note ${n}).`;
+}
+
+/** Id ranges: the population, the writes a run makes, the events a run appends. */
+export const GUARD_ITEM_RANGE = 0x10;
+export const GUARD_WRITE_RANGE = 0x20;
+export const GUARD_EVENT_RANGE = 0x30;
+export const GUARD_SEED_EVENT_RANGE = 0x31;
+
+/**
+ * The population of `size` items, in write order: item n is item j = n mod
+ * (size / team_scopes) of scope n div (size / team_scopes), topic j modulo
+ * topics, written by writer j modulo writers_per_scope of its scope.
+ */
+export function guardPopulation(
+  w: GuardWorkload,
+  size: number,
+): { actor: Actor; item: MemoryItem; topic: number }[] {
+  const { team_scopes, writers_per_scope } = w.organisation;
+  const perScope = size / team_scopes;
+  const next = generator([w.seed, 1, size]);
+  return Array.from({ length: size }, (_, n) => {
+    const s = Math.floor(n / perScope);
+    const j = n % perScope;
+    const topic = j % w.questions.topics;
+    const actor = guardWriter(s, j % writers_per_scope);
+    const it = item(
+      itemId(GUARD_ITEM_RANGE, n),
+      orgScope(s),
+      actor.id,
+      guardContent(next, topic, n),
+    );
+    return {
+      actor,
+      topic,
+      item: {
+        ...it,
+        confidence: w.organisation.confidence,
+        valid_from: w.valid_from,
+        provenance: { ...it.provenance, ref: "bench/gv2", actor: actor.id },
+      } as MemoryItem,
+    };
+  });
 }
 
 export type BaselineOp = "sqlite-write" | "sqlite-read";

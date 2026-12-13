@@ -1,0 +1,76 @@
+{
+  "name": "guard-workload",
+  "card": "GV2",
+  "kind": "workload",
+  "description": "The workload card GV2's latency table is measured on (ADR 0073, decision 14): what the proposed service level is judged against, stated so that it can be missed. packages/core/bench/workload.ts reads it; research/configs/perf-budget.json names it by path and sha256.",
+  "service_level": {
+    "status": "proposed (ADR 0073, decision 14); never tuned to pass",
+    "p99_ms": 50,
+    "p50_ms": 10,
+    "items": 100000,
+    "guards_per_second": 20,
+    "k": 10,
+    "write_share": 0.1,
+    "backends": ["sqlite", "postgres"]
+  },
+  "seed": 20261213,
+  "at": "2026-12-13T12:00:00Z",
+  "valid_from": "2026-10-01T00:00:00Z",
+  "policy": "medium",
+  "items": [1000, 10000, 100000],
+  "organisation": {
+    "team_scopes": 25,
+    "writers_per_scope": 4,
+    "class": "semantic",
+    "confidence": 0.9,
+    "what": "Every item is a semantic note in one of 25 team scopes (team:org-00 to team:org-24), written by one of that scope's four members as a user-sourced write, dealt to the scopes in equal contiguous blocks: 40, 400 and 4,000 items a scope at the three sizes, under preset medium's team budget of 10,000, so no write evicts. Each item is one sentence of about 110 characters drawn from a stated word list, holding its topic word and its number. No item carries a grant; none is retired, expired or outside its validity window."
+  },
+  "askers": {
+    "count": 5,
+    "scopes_per_asker": 5,
+    "reach_share": 0.2,
+    "what": "Five askers (person:asker-0 to person:asker-4), each a member of five consecutive team scopes and of its own person scope, reading as a person: each reaches 20 percent of the items (200, 2,000 and 20,000) and the other 80 percent are outside its reach, in scopes it is not a member of."
+  },
+  "questions": {
+    "topics": 20,
+    "selectivity": 0.05,
+    "k": 10,
+    "what": "A question is one topic word (topic-00 to topic-19), drawn uniformly with its asker for each guard. Item j of a scope carries topic j modulo 20, so a question matches exactly 5 percent of what its asker reaches: 10, 100 and 1,000 items at the three sizes, of which the guard returns the first 10 (K, card GV1's default cap). The corpus names the topic alone because the plane's present match takes any word of a question as a substring of the content (card GV1's demonstration): a natural question's common words would match nearly every item. Card GV5's stated word match is what lets a natural question in."
+  },
+  "writes": {
+    "share": 0.1,
+    "what": "One call in ten is a write: each arrival is a write with probability 0.1, drawn from the run's stream, so the guard rate is the arrival rate times 0.9 and the arrival rate is the guard rate divided by 0.9. A write is a new semantic note by a member drawn uniformly from all 100 writers into that writer's team scope, a topic drawn uniformly, through POST /items. Each run starts from a fresh copy of the seeded log, so a run's writes grow the population by at most a run's share of writes (about 11 percent of the guards at 1,000 items, 1.1 percent at 10,000, 0.1 percent at 100,000)."
+  },
+  "arrivals": {
+    "process": "poisson",
+    "unit": "guards per second, the writes added as above",
+    "start": 20,
+    "factor": 2,
+    "min": 5,
+    "max": 160,
+    "what": "Open loop: arrival times are drawn from an exponential law at the stated rate before the run and each request is sent at its time whether or not earlier ones have answered; its latency is measured from that intended time, so a queue the server builds is counted (no coordinated omission). The sweep starts at the service level's 20 guards a second; while a rate holds (pooled p99 at most the level's 50 ms) the next is the rate times 2, up to 160; once a rate does not hold, the next is the rate divided by 2, down to 5, skipping a rate above the size's measured capacity (one over the median work per guard). The highest rate at which p99 holds is reported with no target."
+  },
+  "durability": {
+    "sqlite": {
+      "journal_mode": "wal",
+      "synchronous": "full",
+      "why": "packages/core/src/db/sqlite.ts sets WAL and no synchronous pragma, so SQLite's default for a WAL file holds; the harness reads both pragmas back into the samples header."
+    },
+    "postgres": {
+      "synchronous_commit": "on",
+      "fsync": "on",
+      "why": "The embedded server is started as the core tests start it (packages/core/test/db/embedded-postgres.ts), with only max_connections set; the harness reads synchronous_commit, fsync, wal_sync_method and full_page_writes back into the samples header."
+    },
+    "others": "Card GV6 adds the durability setting and measures SQLite NORMAL and Postgres synchronous_commit off into a result of its own."
+  },
+  "hardware": {
+    "reference_machine": "The machine the measured table was taken on, as its samples header records it (CPU model, logical cores, memory, operating system, architecture, Node, SQLite and Postgres versions). Figures are that machine's; they are never compared across machines.",
+    "quiet": "The quiet-machine protocol is research/configs/perf-budget.json's guard block (quiet), checked before and during every run and recorded in the samples."
+  },
+  "boundary": {
+    "measured": "The guard's own added time at the served route on loopback: each request sent over HTTP/1.1 keep-alive to `engram serve`'s app (packages/server, createApp under @hono/node-server, the waiver --insecure-loopback, the decision export on with an in-process sink) in the same process, from the request's intended send time to the last byte of its response, the guard's read event and explanation rows committed before the response leaves. The generator runs on its own thread.",
+    "stages": "Each guard's five stage times (resolve, fetch, filter, rank, record) are read in process from the decision export's span of its read event (engram.guard.<stage>_ms, from GuardResult.timings and the opener's performance.now timer), never from the served response, which carries none (card GV1's fix pass). Query counts and rows read per call come from a counting handle under the log's own.",
+    "store": "A store without search (the fake adapter, search off), so the fetch stage is the plane's own match over its projection; a store's own search is outside the service level.",
+    "not_measured": "The model's time; a network hop to a remote database (backlog card GV48); a store's own search; credential checking (the waiver is self-asserted; card GV23 times the cold key path); speech; the background adoption, which the guard's route does not run."
+  }
+}

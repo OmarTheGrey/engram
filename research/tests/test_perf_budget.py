@@ -402,9 +402,7 @@ def records_x15() -> list[dict[str, Any]]:
 
 
 def gcell(result: Mapping[str, Any], size: int, rate: float) -> dict[str, Any]:
-    return next(
-        c for c in result["guard"]["cells"] if c["size"] == size and c["rate"] == rate
-    )
+    return next(c for c in result["guard"]["cells"] if c["size"] == size and c["rate"] == rate)
 
 
 def test_a_guard_cell_has_p50_and_p99_overall_and_per_stage_with_intervals(
@@ -472,9 +470,7 @@ def test_met_is_judged_only_at_100000_items_and_20_guards_a_second(tmp_path: Pat
 def test_the_judged_cell_misses_on_its_p99_its_median_or_an_overload(tmp_path: Path) -> None:
     slow_tail = cell_runs(100000, 20, 5.0)
     for run in slow_tail:
-        run["guards"]["arrived_ms"][-30:] = [
-            t + 90.0 for t in run["guards"]["intended_ms"][-30:]
-        ]
+        run["guards"]["arrived_ms"][-30:] = [t + 90.0 for t in run["guards"]["intended_ms"][-30:]]
     assert gcell(guard_result(tmp_path, slow_tail), 100000, 20)["verdict"] == "missed"
     slow_median = cell_runs(100000, 20, 12.0)
     assert gcell(guard_result(tmp_path, slow_median), 100000, 20)["verdict"] == "missed"
@@ -541,6 +537,20 @@ def test_without_guard_samples_the_result_is_card_x15s_byte_for_byte(tmp_path: P
     with_block = dumps_result(perf_budget.build(guard_config(tmp_path), samples))
     assert with_block == plain
     assert "guard" not in json.loads(plain)
+
+
+def test_the_guard_rerun_check_compares_measured_cells_within_the_bands(tmp_path: Path) -> None:
+    cfg = guard_config(tmp_path)
+    old = write(tmp_path / "old.jsonl", [guard_header(cfg), *cell_runs(1000, 20, 5.0)])
+    near = write(tmp_path / "near.jsonl", [guard_header(cfg), *cell_runs(1000, 20, 8.0)])
+    assert perf_budget.guard_rerun_check(cfg, old, near) == []
+    far = write(tmp_path / "far.jsonl", [guard_header(cfg), *cell_runs(1000, 20, 20.0)])
+    problems = perf_budget.guard_rerun_check(cfg, old, far)
+    assert len(problems) == 2 and all("outside 1/" in p for p in problems)
+    other = guard_header(cfg) | {"machine": MACHINE | {"cpu": "another"}}
+    elsewhere = write(tmp_path / "elsewhere.jsonl", [other, *cell_runs(1000, 20, 5.0)])
+    [problem] = perf_budget.guard_rerun_check(cfg, old, elsewhere)
+    assert problem.startswith("cpu differs")
 
 
 def test_the_guard_result_is_byte_stable(tmp_path: Path) -> None:

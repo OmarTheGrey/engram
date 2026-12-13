@@ -37,7 +37,7 @@ The plane itself: the schema, the hash-chained event log, the policy engine with
 
 Scripts: `scripts/export-schema.ts` (run by `make api`), `scripts/faults.ts` (the fault catalogue in `fixtures/faults/`, and `make fault-workspace`), `scripts/dogfood-report.ts` (`make dogfood-report`), `scripts/gitleaks-rules.ts` (`make gitleaks-rules`) with `scripts/admission.ts` (whether a rule is admitted, by how its time grows on adversarial inputs), `scripts/secret-guard.ts` (the guard's findings for `research/scripts/secret_guard.py`) and `scripts/injection-corpus.ts` (card E2.10's corpus run for `research/scripts/injection_screen.py`).
 
-Benchmarks: `bench/plane-overhead.ts` (card X15, with tinybench): latency samples of `Plane.write` and `Plane.read` on the fake and files stores per size and preset, beside bare `node:sqlite`, with the statements each call makes; `make perf-budget` turns the committed samples into `research/results/h2-perf-budget.json`.
+Benchmarks: `bench/plane-overhead.ts` (card X15, with tinybench): latency samples of `Plane.write` and `Plane.read` on the fake and files stores per size and preset, beside bare `node:sqlite`, with the statements each call makes; `make perf-budget` turns the committed samples into `research/results/h2-perf-budget.json`. `bench/guard.ts` (card GV2): the guard's latency harness, on the workload `research/configs/guard-workload.json` states, seeded by the bulk loader `bench/seed-loader.ts` (the events `Plane.write` appends, in batches, the chain kept) and driven open-loop by `bench/open-loop.ts` through `engram serve`'s app on loopback; `make perf-budget MEASURE=guard` writes its samples, and the guard table joins the same result once they are committed.
 
 ## Use
 

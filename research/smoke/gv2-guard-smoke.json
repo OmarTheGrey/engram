@@ -1,0 +1,921 @@
+{
+  "backends": {
+    "postgres": {
+      "embedded": true,
+      "fsync": "on",
+      "full_page_writes": "on",
+      "server_version": "17.10",
+      "synchronous_commit": "on",
+      "wal_sync_method": "open_datasync"
+    },
+    "sqlite": {
+      "journal_mode": "wal",
+      "sqlite_version": "3.51.2",
+      "synchronous": 2,
+      "synchronous_names": "0 off, 1 normal, 2 full, 3 extra"
+    }
+  },
+  "card": "GV2",
+  "cells": [
+    {
+      "backend": "postgres",
+      "gc": {
+        "guards_overlapping_a_pause": 53,
+        "max_ms": 2.73,
+        "pauses": 50,
+        "share_overlapping_a_pause": 0.1325,
+        "total_ms": 78.63
+      },
+      "guard_errors": 0,
+      "holds_p99": null,
+      "n": 400,
+      "quiet": false,
+      "rate": 10,
+      "returned_mean": 10.0,
+      "runs": 2,
+      "size": 1000,
+      "status": "insufficient",
+      "verdict": "no target",
+      "write_errors": 0,
+      "writes": 44
+    },
+    {
+      "backend": "postgres",
+      "gc": {
+        "guards_overlapping_a_pause": 98,
+        "max_ms": 2.911,
+        "pauses": 91,
+        "share_overlapping_a_pause": 0.245,
+        "total_ms": 89.618
+      },
+      "guard_errors": 0,
+      "holds_p99": null,
+      "n": 400,
+      "quiet": false,
+      "rate": 20,
+      "returned_mean": 10.0,
+      "runs": 2,
+      "size": 1000,
+      "status": "insufficient",
+      "verdict": "no target",
+      "write_errors": 0,
+      "writes": 56
+    },
+    {
+      "backend": "postgres",
+      "gc": {
+        "guards_overlapping_a_pause": 357,
+        "max_ms": 6.703,
+        "pauses": 485,
+        "share_overlapping_a_pause": 0.8925,
+        "total_ms": 1334.344
+      },
+      "guard_errors": 0,
+      "holds_p99": null,
+      "n": 400,
+      "quiet": false,
+      "rate": 5,
+      "returned_mean": 10.0,
+      "runs": 2,
+      "size": 10000,
+      "status": "insufficient",
+      "verdict": "no target",
+      "write_errors": 0,
+      "writes": 27
+    },
+    {
+      "backend": "postgres",
+      "gc": {
+        "guards_overlapping_a_pause": 20,
+        "max_ms": 3.771,
+        "pauses": 25,
+        "share_overlapping_a_pause": 0.952381,
+        "total_ms": 71.482
+      },
+      "guard_errors": 38,
+      "holds_p99": false,
+      "n": 21,
+      "overloaded_runs": 1,
+      "quiet": false,
+      "rate": 20,
+      "returned_mean": 3.559322,
+      "runs": 1,
+      "size": 10000,
+      "status": "overloaded",
+      "verdict": "no target",
+      "write_errors": 3,
+      "writes": 7
+    },
+    {
+      "backend": "postgres",
+      "gc": {
+        "guards_overlapping_a_pause": 2,
+        "max_ms": 7.901,
+        "pauses": 27,
+        "share_overlapping_a_pause": 1.0,
+        "total_ms": 171.617
+      },
+      "guard_errors": 38,
+      "holds_p99": false,
+      "n": 2,
+      "overloaded_runs": 1,
+      "quiet": false,
+      "rate": 20,
+      "returned_mean": 0.5,
+      "runs": 1,
+      "size": 100000,
+      "status": "overloaded",
+      "verdict": "not judged: the machine was not quiet",
+      "write_errors": 4,
+      "writes": 4
+    },
+    {
+      "backend": "sqlite",
+      "gc": {
+        "guards_overlapping_a_pause": 100,
+        "max_ms": 2.281,
+        "pauses": 101,
+        "share_overlapping_a_pause": 0.25,
+        "total_ms": 107.537
+      },
+      "guard_errors": 0,
+      "holds_p99": null,
+      "n": 400,
+      "quiet": false,
+      "rate": 20,
+      "returned_mean": 10.0,
+      "runs": 2,
+      "size": 1000,
+      "status": "insufficient",
+      "verdict": "no target",
+      "write_errors": 0,
+      "writes": 56
+    },
+    {
+      "backend": "sqlite",
+      "gc": {
+        "guards_overlapping_a_pause": 125,
+        "max_ms": 3.51,
+        "pauses": 112,
+        "share_overlapping_a_pause": 0.3125,
+        "total_ms": 114.477
+      },
+      "guard_errors": 0,
+      "holds_p99": null,
+      "n": 400,
+      "quiet": false,
+      "rate": 40,
+      "returned_mean": 10.0,
+      "runs": 2,
+      "size": 1000,
+      "status": "insufficient",
+      "verdict": "no target",
+      "write_errors": 0,
+      "writes": 50
+    },
+    {
+      "backend": "sqlite",
+      "gc": {
+        "guards_overlapping_a_pause": 207,
+        "max_ms": 5.097,
+        "pauses": 53,
+        "share_overlapping_a_pause": 0.5175,
+        "total_ms": 115.739
+      },
+      "guard_errors": 0,
+      "holds_p99": null,
+      "n": 400,
+      "quiet": false,
+      "rate": 80,
+      "returned_mean": 10.0,
+      "runs": 2,
+      "size": 1000,
+      "status": "insufficient",
+      "verdict": "no target",
+      "write_errors": 0,
+      "writes": 41
+    },
+    {
+      "backend": "sqlite",
+      "gc": {
+        "guards_overlapping_a_pause": 349,
+        "max_ms": 6.305,
+        "pauses": 465,
+        "share_overlapping_a_pause": 0.8725,
+        "total_ms": 1191.796
+      },
+      "guard_errors": 0,
+      "holds_p99": null,
+      "n": 400,
+      "quiet": false,
+      "rate": 5,
+      "returned_mean": 10.0,
+      "runs": 2,
+      "size": 10000,
+      "status": "insufficient",
+      "verdict": "no target",
+      "write_errors": 0,
+      "writes": 27
+    },
+    {
+      "backend": "sqlite",
+      "gc": {
+        "guards_overlapping_a_pause": 365,
+        "max_ms": 6.664,
+        "pauses": 498,
+        "share_overlapping_a_pause": 0.9125,
+        "total_ms": 1379.621
+      },
+      "guard_errors": 0,
+      "holds_p99": null,
+      "n": 400,
+      "quiet": false,
+      "rate": 10,
+      "returned_mean": 10.0,
+      "runs": 2,
+      "size": 10000,
+      "status": "insufficient",
+      "verdict": "no target",
+      "write_errors": 0,
+      "writes": 39
+    },
+    {
+      "backend": "sqlite",
+      "gc": {
+        "guards_overlapping_a_pause": 70,
+        "max_ms": 4.397,
+        "pauses": 80,
+        "share_overlapping_a_pause": 0.985915,
+        "total_ms": 233.544
+      },
+      "guard_errors": 41,
+      "holds_p99": false,
+      "n": 71,
+      "overloaded_runs": 1,
+      "quiet": false,
+      "rate": 20,
+      "returned_mean": 6.339286,
+      "runs": 1,
+      "size": 10000,
+      "status": "overloaded",
+      "verdict": "no target",
+      "write_errors": 3,
+      "writes": 10
+    },
+    {
+      "backend": "sqlite",
+      "gc": {
+        "guards_overlapping_a_pause": 3,
+        "max_ms": 12.133,
+        "pauses": 42,
+        "share_overlapping_a_pause": 1.0,
+        "total_ms": 300.939
+      },
+      "guard_errors": 38,
+      "holds_p99": false,
+      "n": 3,
+      "overloaded_runs": 1,
+      "quiet": false,
+      "rate": 20,
+      "returned_mean": 0.731707,
+      "runs": 1,
+      "size": 100000,
+      "status": "overloaded",
+      "verdict": "not judged: the machine was not quiet",
+      "write_errors": 4,
+      "writes": 4
+    }
+  ],
+  "highest_rate": [
+    {
+      "backend": "postgres",
+      "guards_per_second": null,
+      "lowest_tried": 10,
+      "next_tried": null,
+      "size": 1000
+    },
+    {
+      "backend": "postgres",
+      "guards_per_second": null,
+      "lowest_tried": 5,
+      "next_tried": null,
+      "size": 10000
+    },
+    {
+      "backend": "postgres",
+      "guards_per_second": null,
+      "lowest_tried": 20,
+      "next_tried": null,
+      "size": 100000
+    },
+    {
+      "backend": "sqlite",
+      "guards_per_second": null,
+      "lowest_tried": 20,
+      "next_tried": null,
+      "size": 1000
+    },
+    {
+      "backend": "sqlite",
+      "guards_per_second": null,
+      "lowest_tried": 5,
+      "next_tried": null,
+      "size": 10000
+    },
+    {
+      "backend": "sqlite",
+      "guards_per_second": null,
+      "lowest_tried": 20,
+      "next_tried": null,
+      "size": 100000
+    }
+  ],
+  "level": {
+    "covers": "the guard's own added time at the served route, from the request arriving to the response leaving, its record committed, on loopback; not the model's time, a network hop to a remote database or speech",
+    "guards_per_second": 20,
+    "items": 100000,
+    "judged": [
+      {
+        "backend": "postgres",
+        "verdict": "not judged: the machine was not quiet"
+      },
+      {
+        "backend": "sqlite",
+        "verdict": "not judged: the machine was not quiet"
+      }
+    ],
+    "k": 10,
+    "p50_ms": 10,
+    "p99_ms": 50,
+    "status": "proposed (ADR 0073, decision 14), the thesis's committed target; never tuned to pass",
+    "write_share": 0.1
+  },
+  "machine": {
+    "arch": "x64",
+    "cores": 32,
+    "cpu": "Intel(R) Core(TM) i9-14900HX",
+    "memory_bytes": 34070192128,
+    "os": "win32 10.0.26300"
+  },
+  "narrowed": [
+    "allowLoaded",
+    "probeCalls",
+    "runs",
+    "samples",
+    "warmupCalls"
+  ],
+  "node": "v24.14.0",
+  "notes": [
+    "Measured on the machine the samples header names, under the quiet-machine protocol above; each run records what the check found. A cell whose runs were not all quiet says so, and the service level is not judged on it.",
+    "A guard's latency is its response's last byte minus its intended send time (open loop, no coordinated omission); its stage times are the decision export's span attributes, its statements and rows read a counting handle's, its work the plane call's own duration; none comes from the served response.",
+    "A cell reports p50 and p99 (overall, per stage, for the work and for the client's send lag) only from at least 10,000 answered guards over at least five runs, none overloaded; otherwise it says insufficient or overloaded and carries no percentile.",
+    "The verdict on the service level is given only for 100,000 items at 20 guards a second, per backend; every other cell is reported with no target. The highest rate whose pooled p99 held is reported per backend and size.",
+    "The work table is the probe's: guards one at a time, so no queueing; each stage's median and its share of the sum of the stage medians, beside the plan's proposed share. It says where the time goes at each size, not the service level's latency.",
+    "Not measured: the model's time, a remote database (backlog card GV48), a store's own search (the store here has none), credential checking (the waiver is self-asserted), the durability modes other than the default (card GV6) and the cold paths and other surfaces (card GV23)."
+  ],
+  "overrides": {
+    "allowLoaded": true,
+    "backends": [
+      "sqlite"
+    ],
+    "probeCalls": 40,
+    "runs": 2,
+    "samples": 200,
+    "sizes": [
+      1000
+    ],
+    "warmupCalls": 5
+  },
+  "parts": [
+    {
+      "allowLoaded": true,
+      "backends": [
+        "sqlite"
+      ],
+      "probeCalls": 40,
+      "runs": 2,
+      "samples": 200,
+      "sizes": [
+        10000
+      ],
+      "warmupCalls": 5
+    },
+    {
+      "allowLoaded": true,
+      "backends": [
+        "sqlite"
+      ],
+      "probeCalls": 40,
+      "runs": 2,
+      "samples": 200,
+      "sizes": [
+        100000
+      ],
+      "warmupCalls": 5
+    },
+    {
+      "allowLoaded": true,
+      "backends": [
+        "postgres"
+      ],
+      "probeCalls": 40,
+      "runs": 2,
+      "samples": 200,
+      "sizes": [
+        1000
+      ],
+      "warmupCalls": 5
+    },
+    {
+      "allowLoaded": true,
+      "backends": [
+        "postgres"
+      ],
+      "probeCalls": 40,
+      "runs": 2,
+      "samples": 200,
+      "sizes": [
+        10000
+      ],
+      "warmupCalls": 5
+    },
+    {
+      "allowLoaded": true,
+      "backends": [
+        "postgres"
+      ],
+      "probeCalls": 40,
+      "runs": 2,
+      "samples": 200,
+      "sizes": [
+        100000
+      ],
+      "warmupCalls": 5
+    }
+  ],
+  "percentile_method": "linear interpolation between closest ranks (numpy default, type 7)",
+  "protocol": {
+    "backends": [
+      "sqlite",
+      "postgres"
+    ],
+    "bootstrap": {
+      "level": 0.95,
+      "resamples": 2000,
+      "seed": 20261213
+    },
+    "min_runs": 5,
+    "min_samples": 10000,
+    "overload": {
+      "oldest_ms": 2000,
+      "outstanding": 256
+    },
+    "probe": {
+      "calls": 200,
+      "seconds": 300
+    },
+    "runs": 5,
+    "samples_per_run": 2000,
+    "seed_batch": 1000,
+    "warmup": {
+      "calls": 50,
+      "seconds": 15
+    },
+    "why": "Each run is a fresh copy of the seeded log, warmed by up to 50 guards one at a time (or 15 seconds), then 2,000 guards open-loop with the writes the mix adds: five runs give the 10,000 samples each reported p99 needs, and the interval is a hierarchical bootstrap over the five runs (runs drawn with replacement, then each run's guards), 2,000 resamples from the stated seed. A run stops as overloaded, its remaining arrivals unsent and its queued requests refused, when a request has waited 2 seconds unanswered (40 times the level's p99) or 256 are unanswered at once: a queue that grows without bound, which no p99 under the level allows; an overloaded run ends its cell, which then reports no percentile and does not hold. The probe, before the sweep at each size, sends up to 200 guards one at a time (or 300 seconds) on a fresh copy: the work of one guard alone, each stage's share of it, and the capacity (one over its median) the sweep uses to skip a rate it cannot serve."
+  },
+  "quiet": {
+    "cpu_busy_max": 0.1,
+    "during_cpu_busy_max": 0.25,
+    "other_node_max": 0,
+    "recheck_seconds": 15,
+    "sample_seconds": 10,
+    "wait_seconds": 600,
+    "why": "Before each run (and the probe) the harness samples the CPU busy share over 10 seconds and counts the node processes that are neither it nor one of its ancestors; the machine is quiet when the share is at most 10 percent and there is no other node process. It waits for that up to 10 minutes, checking every 15 seconds, and otherwise runs and marks the run not quiet. During the run the client samples the CPU busy share each second (the harness itself, its client thread and the embedded Postgres take some of it), and the run stays quiet only if that mean is at most 25 percent and no other node process is found after it. A cell with any run not quiet is reported as not quiet, and the service level is not judged on it."
+  },
+  "samples": "research/results/h2-perf-budget-guard-samples.jsonl",
+  "samples_sha256": "75e27eb97811c20f7b6ca7963994f832eccf4bd1e5f1dc4fcbc07d17fa363680",
+  "seeding": [
+    {
+      "backend": "postgres",
+      "batch": 1000,
+      "batches": 1,
+      "chain": {
+        "events": 1000,
+        "intact": true,
+        "ms": 54.6605,
+        "verdict": "UNSIGNED"
+      },
+      "events": 1000,
+      "items": 1000,
+      "ms": 2008.4616,
+      "size": 1000
+    },
+    {
+      "backend": "postgres",
+      "batch": 1000,
+      "batches": 10,
+      "chain": {
+        "events": 10000,
+        "intact": true,
+        "ms": 458.6279,
+        "verdict": "UNSIGNED"
+      },
+      "events": 10000,
+      "items": 10000,
+      "ms": 18671.9752,
+      "size": 10000
+    },
+    {
+      "backend": "postgres",
+      "batch": 1000,
+      "batches": 100,
+      "chain": {
+        "events": 100000,
+        "intact": true,
+        "ms": 4355.6863,
+        "verdict": "UNSIGNED"
+      },
+      "events": 100000,
+      "items": 100000,
+      "ms": 225460.2009,
+      "size": 100000
+    },
+    {
+      "backend": "sqlite",
+      "batch": 1000,
+      "batches": 1,
+      "chain": {
+        "events": 1000,
+        "intact": true,
+        "ms": 50.5015,
+        "verdict": "UNSIGNED"
+      },
+      "events": 1000,
+      "items": 1000,
+      "ms": 281.3556,
+      "size": 1000
+    },
+    {
+      "backend": "sqlite",
+      "batch": 1000,
+      "batches": 10,
+      "chain": {
+        "events": 10000,
+        "intact": true,
+        "ms": 347.368,
+        "verdict": "UNSIGNED"
+      },
+      "events": 10000,
+      "items": 10000,
+      "ms": 2299.5455,
+      "size": 10000
+    },
+    {
+      "backend": "sqlite",
+      "batch": 1000,
+      "batches": 100,
+      "chain": {
+        "events": 100000,
+        "intact": true,
+        "ms": 3386.4698,
+        "verdict": "UNSIGNED"
+      },
+      "events": 100000,
+      "items": 100000,
+      "ms": 17995.5939,
+      "size": 100000
+    }
+  ],
+  "skipped": [
+    {
+      "backend": "postgres",
+      "rate": 10,
+      "size": 10000,
+      "why": "above the measured capacity of 8.47 guards a second (one over the median work per guard)"
+    },
+    {
+      "backend": "postgres",
+      "rate": 5,
+      "size": 100000,
+      "why": "above the measured capacity of 0.95 guards a second (one over the median work per guard)"
+    },
+    {
+      "backend": "postgres",
+      "rate": 10,
+      "size": 100000,
+      "why": "above the measured capacity of 0.95 guards a second (one over the median work per guard)"
+    },
+    {
+      "backend": "sqlite",
+      "rate": 5,
+      "size": 100000,
+      "why": "above the measured capacity of 1.39 guards a second (one over the median work per guard)"
+    },
+    {
+      "backend": "sqlite",
+      "rate": 10,
+      "size": 100000,
+      "why": "above the measured capacity of 1.39 guards a second (one over the median work per guard)"
+    }
+  ],
+  "work": [
+    {
+      "backend": "postgres",
+      "calls": 40,
+      "capacity_per_second": 72.033135,
+      "quiet": false,
+      "route_p50_ms": 15.173,
+      "rows_median": 2005.0,
+      "service_p50_ms": 13.8825,
+      "size": 1000,
+      "stage_median_sum_ms": 13.5365,
+      "stages": {
+        "fetch": {
+          "p50_ms": 5.8625,
+          "proposed_ms": 15,
+          "proposed_share": 0.3,
+          "share": 0.433088,
+          "times_proposed": 0.390833
+        },
+        "filter": {
+          "p50_ms": 0.026,
+          "proposed_ms": 5,
+          "proposed_share": 0.1,
+          "share": 0.001921,
+          "times_proposed": 0.0052
+        },
+        "rank": {
+          "p50_ms": 0.016,
+          "proposed_ms": 10,
+          "proposed_share": 0.2,
+          "share": 0.001182,
+          "times_proposed": 0.0016
+        },
+        "record": {
+          "p50_ms": 4.1545,
+          "proposed_ms": 8,
+          "proposed_share": 0.16,
+          "share": 0.306911,
+          "times_proposed": 0.519313
+        },
+        "resolve": {
+          "p50_ms": 3.4775,
+          "proposed_ms": 2,
+          "proposed_share": 0.04,
+          "share": 0.256898,
+          "times_proposed": 1.73875
+        }
+      },
+      "statements_median": 21.0
+    },
+    {
+      "backend": "postgres",
+      "calls": 40,
+      "capacity_per_second": 8.469767,
+      "quiet": false,
+      "route_p50_ms": 121.561,
+      "rows_median": 20005.0,
+      "service_p50_ms": 118.067,
+      "size": 10000,
+      "stage_median_sum_ms": 117.9055,
+      "stages": {
+        "fetch": {
+          "p50_ms": 64.813,
+          "proposed_ms": 15,
+          "proposed_share": 0.3,
+          "share": 0.549703,
+          "times_proposed": 4.320867
+        },
+        "filter": {
+          "p50_ms": 0.097,
+          "proposed_ms": 5,
+          "proposed_share": 0.1,
+          "share": 0.000823,
+          "times_proposed": 0.0194
+        },
+        "rank": {
+          "p50_ms": 0.0655,
+          "proposed_ms": 10,
+          "proposed_share": 0.2,
+          "share": 0.000556,
+          "times_proposed": 0.00655
+        },
+        "record": {
+          "p50_ms": 6.1865,
+          "proposed_ms": 8,
+          "proposed_share": 0.16,
+          "share": 0.05247,
+          "times_proposed": 0.773312
+        },
+        "resolve": {
+          "p50_ms": 46.7435,
+          "proposed_ms": 2,
+          "proposed_share": 0.04,
+          "share": 0.396449,
+          "times_proposed": 23.37175
+        }
+      },
+      "statements_median": 21.0
+    },
+    {
+      "backend": "postgres",
+      "calls": 40,
+      "capacity_per_second": 0.94576,
+      "quiet": false,
+      "route_p50_ms": 1061.4795,
+      "rows_median": 200005.0,
+      "service_p50_ms": 1057.3505,
+      "size": 100000,
+      "stage_median_sum_ms": 1058.423,
+      "stages": {
+        "fetch": {
+          "p50_ms": 624.845,
+          "proposed_ms": 15,
+          "proposed_share": 0.3,
+          "share": 0.590355,
+          "times_proposed": 41.656333
+        },
+        "filter": {
+          "p50_ms": 0.7895,
+          "proposed_ms": 5,
+          "proposed_share": 0.1,
+          "share": 0.000746,
+          "times_proposed": 0.1579
+        },
+        "rank": {
+          "p50_ms": 0.756,
+          "proposed_ms": 10,
+          "proposed_share": 0.2,
+          "share": 0.000714,
+          "times_proposed": 0.0756
+        },
+        "record": {
+          "p50_ms": 22.107,
+          "proposed_ms": 8,
+          "proposed_share": 0.16,
+          "share": 0.020887,
+          "times_proposed": 2.763375
+        },
+        "resolve": {
+          "p50_ms": 409.9255,
+          "proposed_ms": 2,
+          "proposed_share": 0.04,
+          "share": 0.387298,
+          "times_proposed": 204.96275
+        }
+      },
+      "statements_median": 21.0
+    },
+    {
+      "backend": "sqlite",
+      "calls": 40,
+      "capacity_per_second": 91.54994,
+      "quiet": false,
+      "route_p50_ms": 12.3455,
+      "rows_median": 2005.0,
+      "service_p50_ms": 10.923,
+      "size": 1000,
+      "stage_median_sum_ms": 10.408,
+      "stages": {
+        "fetch": {
+          "p50_ms": 4.659,
+          "proposed_ms": 15,
+          "proposed_share": 0.3,
+          "share": 0.447636,
+          "times_proposed": 0.3106
+        },
+        "filter": {
+          "p50_ms": 0.0385,
+          "proposed_ms": 5,
+          "proposed_share": 0.1,
+          "share": 0.003699,
+          "times_proposed": 0.0077
+        },
+        "rank": {
+          "p50_ms": 0.023,
+          "proposed_ms": 10,
+          "proposed_share": 0.2,
+          "share": 0.00221,
+          "times_proposed": 0.0023
+        },
+        "record": {
+          "p50_ms": 3.404,
+          "proposed_ms": 8,
+          "proposed_share": 0.16,
+          "share": 0.327056,
+          "times_proposed": 0.4255
+        },
+        "resolve": {
+          "p50_ms": 2.2835,
+          "proposed_ms": 2,
+          "proposed_share": 0.04,
+          "share": 0.219399,
+          "times_proposed": 1.14175
+        }
+      },
+      "statements_median": 21.0
+    },
+    {
+      "backend": "sqlite",
+      "calls": 40,
+      "capacity_per_second": 15.290286,
+      "quiet": false,
+      "route_p50_ms": 68.442,
+      "rows_median": 20005.0,
+      "service_p50_ms": 65.401,
+      "size": 10000,
+      "stage_median_sum_ms": 65.2995,
+      "stages": {
+        "fetch": {
+          "p50_ms": 39.403,
+          "proposed_ms": 15,
+          "proposed_share": 0.3,
+          "share": 0.60342,
+          "times_proposed": 2.626867
+        },
+        "filter": {
+          "p50_ms": 0.095,
+          "proposed_ms": 5,
+          "proposed_share": 0.1,
+          "share": 0.001455,
+          "times_proposed": 0.019
+        },
+        "rank": {
+          "p50_ms": 0.06,
+          "proposed_ms": 10,
+          "proposed_share": 0.2,
+          "share": 0.000919,
+          "times_proposed": 0.006
+        },
+        "record": {
+          "p50_ms": 4.386,
+          "proposed_ms": 8,
+          "proposed_share": 0.16,
+          "share": 0.067167,
+          "times_proposed": 0.54825
+        },
+        "resolve": {
+          "p50_ms": 21.3555,
+          "proposed_ms": 2,
+          "proposed_share": 0.04,
+          "share": 0.327039,
+          "times_proposed": 10.67775
+        }
+      },
+      "statements_median": 21.0
+    },
+    {
+      "backend": "sqlite",
+      "calls": 40,
+      "capacity_per_second": 1.386217,
+      "quiet": false,
+      "route_p50_ms": 722.3925,
+      "rows_median": 200005.0,
+      "service_p50_ms": 721.388,
+      "size": 100000,
+      "stage_median_sum_ms": 714.699,
+      "stages": {
+        "fetch": {
+          "p50_ms": 451.2275,
+          "proposed_ms": 15,
+          "proposed_share": 0.3,
+          "share": 0.631353,
+          "times_proposed": 30.081833
+        },
+        "filter": {
+          "p50_ms": 0.735,
+          "proposed_ms": 5,
+          "proposed_share": 0.1,
+          "share": 0.001028,
+          "times_proposed": 0.147
+        },
+        "rank": {
+          "p50_ms": 0.686,
+          "proposed_ms": 10,
+          "proposed_share": 0.2,
+          "share": 0.00096,
+          "times_proposed": 0.0686
+        },
+        "record": {
+          "p50_ms": 19.3385,
+          "proposed_ms": 8,
+          "proposed_share": 0.16,
+          "share": 0.027058,
+          "times_proposed": 2.417313
+        },
+        "resolve": {
+          "p50_ms": 242.712,
+          "proposed_ms": 2,
+          "proposed_share": 0.04,
+          "share": 0.3396,
+          "times_proposed": 121.356
+        }
+      },
+      "statements_median": 21.0
+    }
+  ],
+  "workload": {
+    "path": "research/configs/guard-workload.json",
+    "sha256": "c19a8466c23b67cf2d912b62e46188675fe20cc104ffd53b9b85acdab6d5d511"
+  }
+}

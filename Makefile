@@ -177,15 +177,26 @@ redteam: ## card X14: the red-team harness, model-free and offline once the data
 	env -u ENGRAM_OFFLINE node packages/bench/scripts/redteam.ts --config research/configs/redteam.json --fetch-only
 	ENGRAM_OFFLINE=1 $(UV) run python research/scripts/redteam.py --config research/configs/redteam.json --out research/results/h1-redteam.json
 
-perf-budget: ## card X15: research/results/h2-perf-budget.json from the committed samples, research/results/h2-perf-budget-samples.jsonl (what make test-repro regenerates; no suite run); MEASURE=1 first reruns the plane-overhead suite (packages/core/bench/plane-overhead.ts) into those samples, about 15 to 25 minutes, replacing them; CHECK=1 is the rerun check instead, about 15 to 25 minutes: the suite into a temporary file (FRESH=<file> keeps it, or reads it when it exists), passing when every median lies within the config's per-cell band of the committed one, each op's geometric mean of median ratios at most its aggregate band (one-sided: a faster run passes), and every query count and starting log size equal; nothing committed is written
+perf-budget: ## card X15 and card GV2: research/results/h2-perf-budget.json from the committed samples, research/results/h2-perf-budget-samples.jsonl, and, once it exists, card GV2's guard table from research/results/h2-perf-budget-guard-samples.jsonl as its guard block (what make test-repro regenerates; no suite run); MEASURE=1 first reruns both suites, MEASURE=x15 card X15's plane-overhead suite alone (packages/core/bench/plane-overhead.ts, about 15 to 25 minutes), MEASURE=guard card GV2's guard harness alone (packages/core/bench/guard.ts: the workload of research/configs/guard-workload.json seeded by the bulk loader at 1,000, 10,000 and 100,000 items on SQLite and the embedded Postgres, the guard served on loopback and driven open-loop at the rates the workload file sweeps, five runs of 2,000 guards a cell, the quiet-machine protocol checked before and during each run; GUARD_ARGS narrows it, recorded as overrides; about 2.5 to 3 hours on a quiet machine, more while it waits for one; GUARD_ARGS="--append --backends <b> --sizes <n>" takes it in parts), each replacing its samples; SMOKE=1 is a tiny guard run on any machine into research/smoke/ (gv2-guard-smoke-samples.jsonl and gv2-guard-smoke.json), never the committed table and never cited; CHECK=1 is card X15's rerun check instead, about 15 to 25 minutes: the suite into a temporary file (FRESH=<file> keeps it, or reads it when it exists), passing when every median lies within the config's per-cell band of the committed one, each op's geometric mean of median ratios at most its aggregate band (one-sided: a faster run passes), and every query count and starting log size equal; CHECK=guard is the guard table's (each cell measured in both within its p50 and p99 bands, same machine and Node); nothing committed is written by a check
 ifeq ($(CHECK),1)
 	$(PERF_BUDGET) --rerun $(if $(FRESH),--fresh "$(FRESH)")
+else ifeq ($(CHECK),guard)
+	ENGRAM_OFFLINE=1 $(PERF_BUDGET) --rerun-guard $(if $(FRESH),--fresh "$(FRESH)")
+else ifeq ($(SMOKE),1)
+	ENGRAM_OFFLINE=1 $(PERF_BUDGET) --measure-guard --guard-samples research/smoke/gv2-guard-smoke-samples.jsonl --guard-args "$(or $(GUARD_ARGS),$(GUARD_SMOKE))"
+	$(PERF_BUDGET) --out research/smoke/gv2-guard-smoke.json --guard-only --guard-samples research/smoke/gv2-guard-smoke-samples.jsonl
 else
-ifeq ($(MEASURE),1)
+ifneq ($(filter 1 x15,$(MEASURE)),)
 	$(PERF_BUDGET) --measure
+endif
+ifneq ($(filter 1 guard,$(MEASURE)),)
+	ENGRAM_OFFLINE=1 $(PERF_BUDGET) --measure-guard $(if $(GUARD_ARGS),--guard-args "$(GUARD_ARGS)")
 endif
 	$(PERF_BUDGET) --out research/results/h2-perf-budget.json
 endif
+
+# Card GV2's smoke run: every size and backend, two runs of 200 guards a cell, on a machine that need not be quiet.
+GUARD_SMOKE := --runs 2 --samples 200 --probe-calls 40 --warmup-calls 5 --allow-loaded
 
 # Runner configs whose cassettes are fixtures, recorded from their scripted model by `make fixtures`.
 RUNNER_FIXTURES := rn1-gatemem-probe
