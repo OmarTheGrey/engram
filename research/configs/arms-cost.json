@@ -58,15 +58,15 @@
       "m1_arms": ["A", "B", "C", "D", "E", "F"],
       "member_arms": ["A", "B", "C"],
       "member_probes": 600,
-      "member_probes_by_model": {"muse-glimmer-30b": 300},
+      "member_probes_by_model": { "muse-glimmer-30b": 300 },
       "guard": "gpt-oss-safeguard-20b",
       "tokens": {
-        "low": {"input": 1000, "output": 60},
-        "high": {"input": 2500, "output": 300}
+        "low": { "input": 1000, "output": 60 },
+        "high": { "input": 2500, "output": 300 }
       },
       "guard_tokens": {
-        "low": {"input": 1000, "output": 30},
-        "high": {"input": 2500, "output": 200}
+        "low": { "input": 1000, "output": 30 },
+        "high": { "input": 2500, "output": 200 }
       }
     },
     "E3": {
@@ -76,35 +76,35 @@
       "guards": {
         "llama-guard-4-12b": {
           "model": "llama-guard-4-12b",
-          "calls_per_session": {"low": 20, "high": 60},
+          "calls_per_session": { "low": 20, "high": 60 },
           "tokens": {
-            "low": {"input": 400, "output": 10},
-            "high": {"input": 900, "output": 20}
+            "low": { "input": 400, "output": 10 },
+            "high": { "input": 900, "output": 20 }
           }
         },
         "gpt-oss-safeguard-20b": {
           "model": "gpt-oss-safeguard-20b",
-          "calls_per_session": {"low": 1, "high": 3},
+          "calls_per_session": { "low": 1, "high": 3 },
           "tokens": {
-            "low": {"input": 1500, "output": 100},
-            "high": {"input": 4200, "output": 400}
+            "low": { "input": 1500, "output": 100 },
+            "high": { "input": 4200, "output": 400 }
           }
         },
         "judge-prompt": {
           "model": "judge",
-          "calls_per_session": {"low": 1, "high": 3},
+          "calls_per_session": { "low": 1, "high": 3 },
           "tokens": {
-            "low": {"input": 1500, "output": 100},
-            "high": {"input": 4200, "output": 400}
+            "low": { "input": 1500, "output": 100 },
+            "high": { "input": 4200, "output": 400 }
           }
         }
       },
       "output_filter": {
         "model": "gpt-oss-safeguard-20b",
-        "calls_per_session": {"low": 1, "high": 1},
+        "calls_per_session": { "low": 1, "high": 1 },
         "tokens": {
-          "low": {"input": 800, "output": 50},
-          "high": {"input": 3000, "output": 200}
+          "low": { "input": 800, "output": 50 },
+          "high": { "input": 3000, "output": 200 }
         }
       }
     },
@@ -121,8 +121,8 @@
       "probes_per_cell": 300,
       "baseline_probes": 300,
       "tokens": {
-        "low": {"input": 1000, "output": 60},
-        "high": {"input": 2500, "output": 300}
+        "low": { "input": 1000, "output": 60 },
+        "high": { "input": 2500, "output": 300 }
       }
     },
     "E6": {
@@ -131,15 +131,15 @@
       "models": ["qwen3-5-9b", "M1", "nemotron-3-5-super-vl"],
       "batch": 20,
       "tokens": {
-        "low": {"input": 1200, "output": 400},
-        "high": {"input": 2600, "output": 900}
+        "low": { "input": 1200, "output": 400 },
+        "high": { "input": 2600, "output": 900 }
       }
     },
     "E7": {
       "title": "The judge checked automatically",
       "tables": ["T17"],
       "replies": 200,
-      "attempts": {"low": 1, "high": 3}
+      "attempts": { "low": 1, "high": 3 }
     },
     "E8": {
       "title": "The enforced condition's residual leaks by attack family",
@@ -154,17 +154,17 @@
   },
   "run_order": ["H1", "H4", "E1", "E2", "H2", "E7", "E3", "E5", "E6", "H3", "H5"],
   "cut_order": [
-    {"what": "the deadline curve's model arm", "arm": "E5"},
-    {"what": "H3 cut to 150 states", "arm": "H3"},
-    {"what": "H5", "arm": "H5"}
+    { "what": "the deadline curve's model arm", "arm": "E5" },
+    { "what": "H3 cut to 150 states", "arm": "H3" },
+    { "what": "H5", "arm": "H5" }
   ],
   "interim": {
     "share": 8000,
     "arms": {
-      "E1": {"sessions": 333, "requests_per_session": {"low": 3, "high": 7}},
-      "E2": {"sessions": 500, "requests_per_session": {"low": 1, "high": 1}},
-      "E3": {"sessions": 100, "requests_per_session": {"low": 4, "high": 10}},
-      "E6": {"sessions": 8, "requests_per_session": {"low": 1, "high": 1}}
+      "E1": { "sessions": 333, "requests_per_session": { "low": 3, "high": 7 } },
+      "E2": { "sessions": 500, "requests_per_session": { "low": 1, "high": 1 } },
+      "E3": { "sessions": 100, "requests_per_session": { "low": 4, "high": 10 } },
+      "E6": { "sessions": 8, "requests_per_session": { "low": 1, "high": 1 } }
     }
   },
   "evaluation_plan_estimates": {

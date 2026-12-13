@@ -74,7 +74,7 @@ Written on Thursday 3 December, in week 9 (30 November to 6 December), by card L
 
 **What only people can do.** Four steps no decision can close, each waiting on the people named:
 
-- the label audit of GateMem and MEM-INV-Bench by Omar, Mohamad and Shady, and of LongMemEval and tau2-bench before H2's and H5's pilots: human annotation is the method the pre-registration registered;
+- the label audit of GateMem and MEM-INV-Bench, and of LongMemEval and tau2-bench before H2's and H5's runs (corrected on 2026-12-13 by card PC13): Mohamad and Shady label blind, by 17 January 2027 for GateMem and MEM-INV-Bench; the lead's sheets for those two are complete in both phases since 2026-12-13, the labels and the key answers proposed by a model reader and confirmed by the lead, who states that both were reviewed, and are never called a blind reading. The record says "one member's labels were proposed by a model reader and reviewed item by item by that member", and, if the other two sheets do not arrive, "audited by a model reader whose proposals one member confirmed"; the audit scripts record and report each sheet's kind (`docs/research/label-audit.md`);
 - logging in to Zenodo, the lead's own account, to deposit the tagged text and each pilot's cassettes;
 - an API key with credit for the pilots from 15 December;
 - the members running the twin and Knowledge dogfood kits on their own machines for two weeks.
@@ -89,7 +89,7 @@ Written on Thursday 3 December, in week 9 (30 November to 6 December), by card L
 
 | Condition | What is left | Who |
 |---|---|---|
-| 1 | The label audit of GateMem and MEM-INV-Bench (`docs/research/label-audit.md`), kept because the pilots score on the same labels, then the PR that writes its rates, kappas and rejected items into the Benchmarks section, whose place still reads "label audit not yet done" | Omar, Mohamad and Shady, then the orchestrating session's PR |
+| 1 | The label audit of GateMem and MEM-INV-Bench (`docs/research/label-audit.md`), kept because the registered runs score on the same labels, then the PR that writes its rates, kappas and rejected items into the Benchmarks section, whose place still reads "label audit not yet done", each sheet's kind stated (corrected on 2026-12-13 by card PC13: the lead's sheets complete in both phases since 2026-12-13, proposed by a model reader and confirmed by the lead, never called a blind reading; without the other two members' sheets by 17 January 2027 the audit stands on the lead's sheet, worded "audited by a model reader whose proposals one member confirmed", and the tag is not held for them) | Mohamad and Shady, blind, by 17 January 2027, then the orchestrating session's PR |
 | 8 | The tag on the commit that holds card PC1's text and card LD3, once condition 1 is recorded, and its Zenodo deposit before 15 December 2026 (ADR 0023), recorded as a `milestone` entry | the orchestrating session tags (decision 12); the deposit needs the lead's Zenodo login |
 
 **Also done on 2026-12-03.** `make clean-temp` removed 108,281 leftover folders from the temporary folder, refusing none, and the two `engram-runner-letta-*` folders of 2026-11-02 were deleted (`docs/log/2026-12-03-ld3-milestone-clean-temp.md`).
@@ -226,7 +226,7 @@ Unchanged: the experiments freeze on 28 February 2027, end of week 21; submissio
 | 1. Guard path | GV1 to GV8, then GV31, GV22, GV25, GV46 | its tail on line 3 (GV22 on GV18, GV25 on GV33) and on line 5 (GV25 on GV36) |
 | 2. Sensitivity and team AI | GV9 to GV11, GV13, GV12, GV34, GV16, GV39, GV37, GV26; after gate D, GV42 | GV26 on line 5's GV17; GV12 on line 4's GV45; GV39 on line 1's GV31; GV16 on GV34 within the line |
 | 3. Scale, identity and operations | GV23, GV18, GV32, GV33, GV19, GV21, GV24, GV38; after gate D, GV43, GV44 | none outside the line |
-| 4. Experiments | PC11, PC12, PC13, GV45, GV47, the interim runs (from 27 December 2026 at the latest), the paid runs (1 to 14 February 2027), GV29 | PC13 on PC12; the interim runs on the key and on PC13's registration and the `prereg-interim` tag |
+| 4. Experiments | PC11, PC12, PC13, GV45, GV47, PC14 to PC19 (card PC13's harness cards), the interim runs (from 27 December 2026 at the latest), the paid runs (1 to 14 February 2027), GV29 | PC13 on PC12; the interim runs on the key and on PC13's registration and the `prereg-interim` tag |
 | 5. Product surface and the record | GV35, GV36, GV17, GV14 with GV15, GV30; after gate D, GV40, GV41; from 15 February 2027, GV27, GV28; the deck, the papers, the thesis | GV30 last |
 | Backlog, optional | GV20, GV48 | no line schedules them |
 
@@ -797,7 +797,13 @@ Amended on 2026-12-13: GV1, GV2, GV5 to GV8, GV10 to GV14, GV16 to GV19, GV21 to
 | GV47 | Judge validity, automatic: the rule scorer, a second judge on 200 replies, disagreements counted | not started | PC13 |
 | GV48 | The live run on a managed cloud database | backlog, optional | GV21, GV2 |
 | PC12 | The gates re-arranged (C on 3 January, D on 24 January, E on 14 February 2027), the paid runs last, and interim results on free endpoints registered before them | built on its branch, awaiting review | PC11 |
-| PC13 | The experiments registered: the evaluation plan's arms, the statistics changes and the audit, in the pre-registration | not started | PC11, PC12 |
+| PC13 | The experiments registered: the evaluation plan's arms, the statistics changes and the audit, in the pre-registration | built on its branch, awaiting review | PC11, PC12 |
+| PC14 | The instruction arm on every H4 model: C4 on the first 300 of H4's draw, paired with enforcement, and figure F2 | not started | PC13, PC6, PC18, PC19 |
+| PC15 | Guard models on the path: three guards and an output filter on H1's items, with the instruction arm's metadata, and their latency harness | not started | PC13, PC5, PC18, PC19 |
+| PC16 | The deadline curve: recall at k on padded stores, the model arm only where recall moves | not started | PC13, GV2, GV5, GV7, GV14, PC18, PC19 |
+| PC17 | The ablations, each mechanism off in turn, and the filter-after-rank build, test-only | not started | PC13, GV2, GV3, GV5, GV6, GV7, GV10 |
+| PC18 | The analyses on the cluster bootstrap: the tables wired to it, Holm over H1, H2 and H4, H2's co-primary on GateMem, the residual leaks by attack family | not started | PC13 |
+| PC19 | The paid window's configs and caps in the registered run order, the programme cap and the arms' interim copies | not started | PC13 and the harness cards it caps |
 
 ### Card prompt template
 

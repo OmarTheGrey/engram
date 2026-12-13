@@ -4,6 +4,8 @@ Written on 2026-12-13 by the orchestrating session, on the lead's words of that 
 
 Nothing here is registered yet. Each arm is a proposal for `docs/research/preregistration.md`; a later card, the arms card (section 6), registers them before the pre-registration is tagged `prereg-interim` (section 8), and no run starts before that (AGENTS.md, "What not to do"). The figures for H1 to H5 are not copied here: they are read from the roster card's design file, `research/results/h1-pilot-design.json` as card PC11 regenerates it on its branch, which is not yet merged and whose figures may still move. Every other dollar figure is the orchestrating session's estimate at the listed prices of 2026-12-13, computed in memory, written "about" or "at most", and recounted by the project's cost script (`research/scripts/pilot_design.py`) when the arms are registered.
 
+**Registered on 2026-12-13 by card PC13.** The arms below are registered in the pre-registration's section "The evaluation plan's experiments (card PC13)" as E1 to E9, with the statistics of section 5; where that text and this plan differ, the pre-registration holds. The recount is a script of its own beside card PC11's design, which it reads and does not move (`research/scripts/arms_cost.py`, `research/results/h1-arms-cost.json`): the arms come to 7.82 to 70.26 billed dollars and the programme to 14.88 to 140.47, under 150, so no cut applies. Two points of this plan are registered more narrowly than written: MEM-INV-Bench's 8 scenarios are too few for a cluster interval, so its rates are reported as unsupported with the item-level interval labelled as assuming independent items; and the demonstration runs its six arms on M1 over the whole test split and arms A, B and C on the six members over the first 600 probes, rather than three conditions on seven models at full size.
+
 ## 1. The standard
 
 An evaluation is hard to fault when five things hold for every claim:
@@ -87,20 +89,23 @@ Model-based lints (H3) and learned procedures (H5) run as pilots (card PC11) and
 
 ## 6. What must be built that no card yet covers
 
-Now covered by a card:
+Since card PC13 (2026-12-13), every experiment has a card:
 
-1. The team-memory benchmark with sensitivity labels, its generator, probes and release (T5): card GV45, in build.
-2. The row-level-security baseline (T6): card GV46.
-3. The judge check (T17): card GV47.
-4. The confidential-facts demonstration at full size on the benchmark, with arms D and E and the cases that make the enforced arm non-trivial (T5): card GV14.
+1. The team-memory benchmark with sensitivity labels, its generator, probes and release (T5): card GV45, merged.
+2. The row-level-security baseline (T6, E4): card GV46.
+3. The judge check (T17, E7): card GV47.
+4. The confidential-facts demonstration at full size on the benchmark, six arms (T5, E2): card GV14.
 5. The red team on the mechanisms claimed (T12): card GV26.
-6. The interim runs on free endpoints (section 8): card PC12, not yet in the repository.
+6. The interim runs on free endpoints (section 8): card PC12, merged.
+7. The registration of every arm here, the statistics of section 5 and the cluster bootstrap itself (`research/analysis/cluster.py`, `holm_thesis`): card PC13.
+8. The instruction arm on every H4 model and figure F2 (T3, E1): card PC14.
+9. The guard-model baselines on H1's items and their latency harness (T6, E3): card PC15.
+10. The deadline curve (T9, F5, E5): card PC16.
+11. The ablations and the filter-after-rank build, test-only (T11, E9): card PC17.
+12. The tables wired to the cluster bootstrap and Holm over H1, H2 and H4, H2's co-primary on GateMem and the residual leaks by attack family (T2, T4, E8): card PC18.
+13. The paid window's configs and caps in the registered run order, the programme cap and the arms' interim copies: card PC19.
 
-Still uncovered:
-
-1. The arms card: the card that registers these experiments in the pre-registration (the Holm family of three, the cluster bootstrap, H2's co-primary, the residual-leak analysis, H4's rule, each new arm's size and analysis), merged before `prereg-interim` is tagged.
-2. A harness, replayed from cassettes in the test suite, for each arm that has none: the instruction arm on every H4 model and figure F2; the guard-model baselines on H1's items and their latency harness (T6); the filter-after-rank variant, as a test-only build (T11); the deadline curve (T9); the cluster bootstrap and the two new analyses in `research/analysis/`.
-3. One script per table and figure, each a MANIFEST row.
+Each table and figure's script and MANIFEST row is written by the card that builds its harness. Nothing is left uncovered.
 
 ## 7. The portfolio, under 150 dollars
 

@@ -207,7 +207,8 @@ def test_each_registered_experiment_names_every_field() -> None:
 
 def test_the_registered_experiments_fill_the_evaluation_plans_tables() -> None:
     plan = (REPO / "docs" / "research" / "evaluation-plan.md").read_text(encoding="utf-8")
-    plan_tables = set(re.findall(r"^\| ([TF]\d+)", plan, flags=re.M)) | {"F2", "F5"}
+    first_cells = re.findall(r"^\| ([TF]\d+(?:, [TF]\d+)*) \|", plan, flags=re.M)
+    plan_tables = {t for cell in first_cells for t in cell.split(", ")}
     filled: set[str] = set()
     for name, body in experiments().items():
         tables = set(re.findall(r"\b[TF]\d+\b", body["Table"]))
