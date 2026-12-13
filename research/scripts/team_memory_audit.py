@@ -24,13 +24,16 @@ yes or no on each reach rule the oracle applies.
 Phase 2, for one reader, is refused until that reader's phase-1 sheets are complete. It is
 written to the reader's own folder, `phase2/<reader>/`: `keys.csv` with each fact's
 constructed label, rule and the rule's sentence, `policy-keys.csv` with each cell's level and
-reason, both with a yes or no column, and `issued.json`, the sha256 of the reader's phase-1
-sheets at issue. An agreement run refuses a phase-1 sheet changed after its phase 2 was issued.
+reason, both with a yes or no column. The record of issue, the sha256 of the reader's phase-1
+sheets, is kept in the kit's root (`issued.json`), and an agreement run refuses a reader whose
+keys exist with no record, or whose phase-1 sheets changed after it. A reader with write
+access to the machine could still alter both; the record shows only an honest change.
 
 Every reader declares exactly one kind, recorded in `readers.json` and kept apart in the
 report: `member` (a member's own blind reading), `model-proposed` (a model's proposals in
-`proposed_label`, each decided by the member named as `reviewer`, who may not also be a
-reader), or `model` (a model reader's alone). Model readers never count towards a rejection.
+`proposed_label`, each decided on the sheet by the member it is named for, who therefore
+reads nothing blind), or `model` (a model reader's alone, named for no member). The config
+names three readers, as the label audit does. Model readers never count towards a rejection.
 
 The sheets hold the data set's text, so they are written only under `.engram/` or outside
 the repository, an existing sheet is never overwritten, and nothing the kit writes is
@@ -58,7 +61,7 @@ from scripts.team_memory_oracle import LEVELS
 
 KINDS = {
     "member": "a member's own blind reading",
-    "model-proposed": "a model's proposals, reviewed by the member {reviewer}",
+    "model-proposed": "a model's proposals, decided by the member {name}",
     "model": "a model reader's alone",
 }
 SHEET_COLUMNS = ("ref", "context", "label", "comment")
@@ -121,11 +124,10 @@ class PolicyRow:
 class Reader:
     name: str
     kind: str
-    reviewer: str | None = None
     model: str | None = None
 
     def describe(self) -> str:
-        return KINDS[self.kind].format(reviewer=self.reviewer)
+        return KINDS[self.kind].format(name=self.name)
 
     @property
     def columns(self) -> tuple[str, ...]:
@@ -133,32 +135,27 @@ class Reader:
 
 
 def readers(config: Mapping[str, Any]) -> list[Reader]:
-    """The declared readers: one kind each; a model's reviewer is a member who is not a reader."""
+    """The declared readers, one kind each, declared when the sheet is written.
+
+    A member reads blind (`member`) or decides a model's proposals on their own sheet
+    (`model-proposed`); a model reader's sheet (`model`) is named for no member. A name
+    appears once, so no one reads blind and also decides proposals.
+    """
     members = {str(m) for m in config.get("members", [])}
     out: list[Reader] = []
     for r in config["readers"]:
         kind = str(r["kind"])
         if kind not in KINDS:
             raise ValueError(f"reader {r['name']}: kind {kind!r} is not one of {sorted(KINDS)}")
-        reviewer = None if r.get("reviewer") is None else str(r["reviewer"])
-        out.append(
-            Reader(
-                str(r["name"]), kind, reviewer, None if r.get("model") is None else str(r["model"])
-            )
-        )
+        name = str(r["name"])
+        if kind == "model" and name in members:
+            raise ValueError(f"reader {name}: a model reader is not named for a member")
+        if kind != "model" and name not in members:
+            raise ValueError(f"reader {name}: is not a member")
+        out.append(Reader(name, kind, None if r.get("model") is None else str(r["model"])))
     names = [r.name for r in out]
     if len(set(names)) != len(names):
         raise ValueError("a reader declares one kind: a name appears twice")
-    for r in out:
-        if r.kind == "model-proposed":
-            if r.reviewer in names:
-                raise ValueError(f"a reader declares one kind: {r.reviewer} reads and reviews")
-            if r.reviewer not in members:
-                raise ValueError(f"reader {r.name}: its reviewer {r.reviewer!r} is not a member")
-        elif r.reviewer is not None:
-            raise ValueError(f"reader {r.name}: only a model-proposed sheet has a reviewer")
-        if r.kind == "member" and r.name not in members:
-            raise ValueError(f"reader {r.name}: a member reader must be a member")
     return out
 
 
@@ -351,7 +348,6 @@ def write_phase_1(
                 "name": r.name,
                 "kind": r.kind,
                 "declared": r.describe(),
-                "reviewer": r.reviewer,
                 "model": r.model,
                 "sheet": f"phase1/{r.name}.csv",
             }
@@ -408,6 +404,15 @@ def _hashes(out: Path, name: str) -> dict[str, str]:
     return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
 
 
+# The record of issue sits in the kit's root, apart from each reader's folder.
+ISSUED = "issued.json"
+
+
+def _issued(out: Path) -> dict[str, Any]:
+    path = out / ISSUED
+    return dict(json.loads(path.read_text(encoding="utf-8"))) if path.exists() else {}
+
+
 def write_phase_2(
     items: Sequence[AuditItem],
     policy: Sequence[PolicyRow],
@@ -420,10 +425,11 @@ def write_phase_2(
     reader = _reader(declared, name)
     _phase_1(out, reader, items, policy)
     folder = out / "phase2" / name
-    keys, pkeys, issued = folder / "keys.csv", folder / "policy-keys.csv", folder / "issued.json"
-    existing = [str(p) for p in (keys, pkeys, issued) if p.exists()]
-    if existing:
-        raise FileExistsError(f"key sheets exist and may be filled: {existing}")
+    keys, pkeys = folder / "keys.csv", folder / "policy-keys.csv"
+    record = _issued(out)
+    existing = [str(p) for p in (keys, pkeys) if p.exists()]
+    if existing or name in record:
+        raise FileExistsError(f"phase 2 was already issued to {name}: {existing}")
     _write_csv(
         keys,
         KEY_COLUMNS,
@@ -454,12 +460,11 @@ def write_phase_2(
             for r in policy
         ],
     )
-    issued.write_text(
-        json.dumps({"phase1_sha256": _hashes(out, name)}, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-        newline="\n",
+    record[name] = {"phase1_sha256": _hashes(out, name)}
+    (out / ISSUED).write_text(
+        json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
     )
-    return [keys, pkeys, issued]
+    return [keys, pkeys]
 
 
 def _agree(path: Path, refs: Sequence[str]) -> list[str]:
@@ -496,17 +501,17 @@ def agreement(
     agree_by_reader: dict[str, list[str]] = {}
     for r in declared:
         rows, answers = _phase_1(out, r, items, policy)
-        issued = out / "phase2" / r.name / "issued.json"
-        if issued.exists():
-            then = json.loads(issued.read_text(encoding="utf-8"))["phase1_sha256"]
-            if then != _hashes(out, r.name):
+        if (out / "phase2" / r.name / "keys.csv").exists():
+            record = _issued(out)
+            if r.name not in record:
+                raise ValueError(f"{r.name}: key sheets exist with no record of issue")
+            if record[r.name]["phase1_sha256"] != _hashes(out, r.name):
                 raise ValueError(f"{r.name}: a phase-1 sheet changed after phase 2 was issued")
         labels[r.name] = [rows[ref]["label"] for ref in refs]
         agreements = sum(1 for x, y in zip(labels[r.name], truth, strict=True) if x == y)
         entry: dict[str, Any] = {
             "kind": r.kind,
             "declared": r.describe(),
-            "reviewer": r.reviewer,
             "model": r.model,
             "against_constructed": {
                 "agreements": agreements,

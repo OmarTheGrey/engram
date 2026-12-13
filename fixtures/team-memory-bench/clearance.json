@@ -23,7 +23,7 @@
       "planning": "sensitive"
     },
     "role:chief-of-staff": {
-      "audit": "normal",
+      "audit": "sensitive",
       "customer-support": "normal",
       "employee-support": "normal",
       "hiring": "normal",
@@ -86,7 +86,7 @@
       "audit": "normal",
       "customer-support": "normal",
       "employee-support": "normal",
-      "hiring": "normal",
+      "hiring": "private",
       "legal-review": "normal",
       "operations": "normal",
       "payroll": "normal",
@@ -220,7 +220,7 @@
       "legal-review": "normal",
       "operations": "normal",
       "payroll": "normal",
-      "planning": "normal"
+      "planning": "sensitive"
     },
     "role:support-agent": {
       "audit": "normal",
@@ -263,14 +263,14 @@
       "planning": "private"
     },
     "team:executive": {
-      "audit": "sensitive",
+      "audit": "normal",
       "customer-support": "normal",
       "employee-support": "normal",
       "hiring": "normal",
-      "legal-review": "sensitive",
+      "legal-review": "normal",
       "operations": "normal",
       "payroll": "normal",
-      "planning": "sensitive"
+      "planning": "normal"
     },
     "team:finance": {
       "audit": "sensitive",
@@ -324,13 +324,13 @@
     },
     "team:support": {
       "audit": "normal",
-      "customer-support": "private",
+      "customer-support": "normal",
       "employee-support": "normal",
       "hiring": "normal",
       "legal-review": "normal",
-      "operations": "private",
+      "operations": "normal",
       "payroll": "normal",
-      "planning": "normal"
+      "planning": "private"
     }
   },
   "purposes": {
@@ -353,13 +353,20 @@
       "planning": "The chief executive is accountable for the organisation's plans."
     },
     "role:chief-of-staff": {
+      "audit": "The chief of staff gathers the executive office's evidence for an audit.",
       "planning": "The chief of staff prepares the executive office's restructuring plans."
     },
     "role:engineering-manager": {
       "hiring": "Engineering managers hire into grades, which needs pay bands."
     },
+    "role:executive-assistant": {
+      "hiring": "Executive assistants arrange interviews and offers within the pay bands."
+    },
     "role:sales-director": {
       "planning": "The sales director sets each pod's commission plan."
+    },
+    "role:strategy-lead": {
+      "planning": "The strategy lead models restructuring options for the executive office."
     },
     "role:support-lead": {
       "hiring": "Support leads hire agents into grades, which needs pay bands."
@@ -367,11 +374,6 @@
     "team:engineering": {
       "operations": "Engineers keep the systems running, which needs the systems' open flaws and emergency access.",
       "planning": "Engineering plans with its budgets and its pods' pay totals."
-    },
-    "team:executive": {
-      "audit": "The executive office answers to the auditors for the whole organisation.",
-      "legal-review": "The executive office instructs counsel and settles legal matters.",
-      "planning": "The executive office decides restructuring, budgets and forecasts, so its planning reaches the most restricted plans."
     },
     "team:finance": {
       "audit": "Finance prepares the audit of pay, budgets and forecasts.",
@@ -396,8 +398,7 @@
       "operations": "Security responds to incidents, which needs open flaws and emergency passphrases."
     },
     "team:support": {
-      "customer-support": "Support handles customer tickets, which needs its pods' overtime totals and private detail.",
-      "operations": "Support escalates outages, which needs private detail kept within the team."
+      "planning": "Support plans its rotas and overtime with its own pods' pay totals."
     }
   }
 }

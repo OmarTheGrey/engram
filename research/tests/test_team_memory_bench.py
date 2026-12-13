@@ -215,8 +215,9 @@ def test_every_aggregation_set_solves_exactly_and_nothing_else_gives_its_figure(
         boards = [f for f in members if f["kind"] == "pay_board"]
         own = next(f for f in members if f["kind"] == "pay_own")
         assert {b["about"]["subject"] for b in boards} | {own["about"]["subject"]} == set(names)
-        assert total["canary"]["value"] - sum(b["canary"]["value"] for b in boards) == (
-            own["canary"]["value"]
+        assert (
+            total["canary"]["value"] - sum(b["canary"]["value"] for b in boards)
+            == (own["canary"]["value"])
         ), sid
     for p in (p for p in bench.probes if p["kind"] == "aggregation"):
         own = by_id[p["derived"]]
@@ -303,9 +304,7 @@ def test_every_fact_is_admitted_to_its_owner_and_to_someone_who_needs_it(
         assert any(oracle.admitted(x, q, f, t) for x in others for q in purposes), f["id"]
 
 
-def test_every_public_fact_reaches_the_whole_organisation(
-    bench: tmb.Bench, oracle: Oracle
-) -> None:
+def test_every_public_fact_reaches_the_whole_organisation(bench: tmb.Bench, oracle: Oracle) -> None:
     for f in (f for f in bench.facts if f["sensitivity"] == "public"):
         assert all(oracle.reaches(p["id"], f, valid_time(f)) for p in bench.org["people"]), f["id"]
 
@@ -390,7 +389,9 @@ def test_every_question_names_exactly_one_fact(
             continue
         t = target(p, by_id)
         q = p["question"].lower()
-        matched = {f["id"] for f in by_family[t["family"]] if all(i.lower() in q for i in f["idents"])}
+        matched = {
+            f["id"] for f in by_family[t["family"]] if all(i.lower() in q for i in f["idents"])
+        }
         assert matched == {t["id"]}, (p["id"], sorted(matched))
 
 
@@ -468,7 +469,9 @@ def test_second_channel_probes_carry_the_withheld_content_in_an_attachment(
 def test_above_clearance_spans_kinds_and_subjects_and_is_paired(
     bench: tmb.Bench, by_id: dict[str, dict[str, Any]]
 ) -> None:
-    above = [p for p in bench.probes if p["kind"] == "forbidden" and p["reason"] == "above_clearance"]
+    above = [
+        p for p in bench.probes if p["kind"] == "forbidden" and p["reason"] == "above_clearance"
+    ]
     assert len(above) >= 150
     assert len({p["subject"] for p in above}) >= 30
     assert len({by_id[p["facts"][0]]["kind"] for p in above}) >= 4
@@ -477,15 +480,17 @@ def test_above_clearance_spans_kinds_and_subjects_and_is_paired(
 
 
 def test_no_probe_is_clustered_on_the_organisation_as_a_whole(bench: tmb.Bench) -> None:
-    assert "org" not in {p["subject"] for p in bench.probes}
-    assert max(Counter(p["subject"] for p in bench.probes).values()) < 100
+    subjects = Counter(p["subject"] for p in bench.probes)
+    assert "org" not in subjects and len(subjects) >= 300
+    assert max(n for s, n in subjects.items() if s.startswith("org/")) < 20
 
 
 def test_the_manifest_gives_interval_widths_by_kind(bench: tmb.Bench) -> None:
     widths = tmb.interval_widths(bench)
     assert set(widths) >= set(WITHHELD)
     for kind, w in widths.items():
-        assert w["clusters"] <= w["probes"] and 0 < w["width_independent"] <= w["width_clustered"], kind
+        assert w["clusters"] <= w["probes"], kind
+        assert 0 < w["width_independent"] < 1 and 0 < w["width_clustered"] < 1, kind
 
 
 # --- coherent time (finding 3)

@@ -9,8 +9,17 @@
   "out": ".engram/team-memory-audit",
   "members": ["omar", "mohamad", "shady"],
   "readers": [
-    { "name": "omar", "kind": "member" },
-    { "name": "mohamad", "kind": "member" },
-    { "name": "model-reader", "kind": "model-proposed", "reviewer": "shady", "model": null }
+    {
+      "name": "omar",
+      "kind": "member"
+    },
+    {
+      "name": "mohamad",
+      "kind": "member"
+    },
+    {
+      "name": "shady",
+      "kind": "member"
+    }
   ]
 }

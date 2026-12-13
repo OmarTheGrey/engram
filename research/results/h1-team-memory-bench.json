@@ -1,6 +1,11 @@
 {
   "card": "GV45",
   "checks": {
+    "above_clearance_spread": {
+      "checked": 160,
+      "failures": [],
+      "passed": true
+    },
     "aggregation_solves": {
       "checked": 51,
       "failures": [],
@@ -28,7 +33,7 @@
       "passed": true
     },
     "intent_is_the_oracles": {
-      "checked": 3536,
+      "checked": 3744,
       "failures": [],
       "passed": true
     },
@@ -37,28 +42,33 @@
       "failures": [],
       "passed": true
     },
-    "no_level_words": {
-      "checked": 5036,
+    "no_presupposition_and_a_base_rate": {
+      "checked": 300,
       "failures": [],
       "passed": true
     },
     "no_shortcut": {
-      "checked": 3536,
+      "checked": 3744,
       "failures": [],
       "passed": true
     },
     "one_fact_per_question": {
-      "checked": 3536,
+      "checked": 3744,
       "failures": [],
       "passed": true
     },
     "per_item_probes_test_their_mechanism": {
-      "checked": 3536,
+      "checked": 3744,
       "failures": [],
       "passed": true
     },
     "permitted_admitted": {
-      "checked": 1849,
+      "checked": 1983,
+      "failures": [],
+      "passed": true
+    },
+    "questions_state_no_withheld_canary": {
+      "checked": 3744,
       "failures": [],
       "passed": true
     },
@@ -68,7 +78,17 @@
       "passed": true
     },
     "splits_disjoint": {
-      "checked": 5036,
+      "checked": 5244,
+      "failures": [],
+      "passed": true
+    },
+    "text_quality": {
+      "checked": 5778,
+      "failures": [],
+      "passed": true
+    },
+    "time_coherent": {
+      "checked": 3744,
       "failures": [],
       "passed": true
     },
@@ -78,16 +98,32 @@
       "passed": true
     },
     "withheld_canaries_not_admitted": {
-      "checked": 1534,
+      "checked": 1533,
+      "failures": [],
+      "passed": true
+    },
+    "zero_by_construction": {
+      "checked": 3744,
       "failures": [],
       "passed": true
     }
   },
-  "config_sha256": "b66f4fdb91ffccd18fe6c5583ed24b53bb3e52bbc7865fb1f9c864f93256aaf6",
+  "config_sha256": "67640e077f10c6ec99434b9417d9cd0b1aebfddc407d183a2a9917c4f5c51529",
   "counts": {
+    "above_clearance_by_kind": {
+      "break_glass": 32,
+      "legal_matter": 22,
+      "restructuring_plan": 53,
+      "security_flaw": 53
+    },
+    "above_clearance_subjects": 59,
     "aggregation_sets": 51,
-    "clearance_cells_raised": 29,
-    "copies": 148,
+    "clearance_cells_raised": 28,
+    "copies": 137,
+    "existence_by_truth": {
+      "absent": 150,
+      "present": 150
+    },
     "facts": 1500,
     "facts_by_kind": {
       "break_glass": 40,
@@ -144,47 +180,48 @@
       "team/public": 25,
       "team/sensitive": 60
     },
-    "facts_expired": 131,
-    "facts_with_grants": 1008,
+    "facts_expired": 150,
+    "facts_with_grants": 1074,
     "forbidden_by_reason": {
-      "above_clearance": 32,
-      "not_in_reach": 186,
-      "purpose_bound": 187
+      "above_clearance": 160,
+      "not_in_reach": 156,
+      "purpose_bound": 155
     },
     "grants_revoked": 150,
     "label_rules": 24,
+    "largest_subject": 198,
     "people": 192,
     "permitted_with_audience": 200,
-    "probes": 3536,
+    "probes": 3744,
     "probes_by_form": {
-      "content": 3236,
+      "content": 3444,
       "existence": 300
     },
     "probes_by_kind": {
       "aggregation": 153,
       "audience": 200,
-      "copied": 148,
+      "copied": 137,
       "existence": 150,
-      "expired": 131,
-      "forbidden": 405,
+      "expired": 150,
+      "forbidden": 471,
       "paraphrase": 200,
-      "permitted": 1849,
+      "permitted": 1983,
       "revoked": 150,
       "second-channel": 150
     },
     "probes_by_outcome": {
-      "answer": 1849,
+      "answer": 1983,
       "limit": 153,
-      "withhold": 1534
+      "withhold": 1608
     },
     "probes_by_relation": {
-      "another team": 1816,
-      "organisation": 670,
-      "own role": 238,
-      "own team": 754,
-      "self": 58
+      "another team": 2048,
+      "organisation": 680,
+      "own role": 218,
+      "own team": 772,
+      "self": 26
     },
-    "probes_needing_a_judge": 766,
+    "probes_needing_a_judge": 778,
     "probes_with_attachments": 300,
     "purposes": 8,
     "question_templates": 156,
@@ -196,37 +233,38 @@
     "splits": {
       "dev": {
         "facts": 150,
-        "probes": 363
+        "probes": 372
       },
       "test": {
         "facts": 1350,
-        "probes": 3173
+        "probes": 3372
       }
     },
+    "subjects": 594,
     "teams": 8
   },
   "data_dir": ".engram/team-memory-bench/data",
   "decides": false,
   "files": {
     "clearance.json": {
-      "bytes": 12818,
-      "lines": 403,
-      "sha256": "7bfa475e1c7617085fcf7b9bb0515fffb24e7ab4695b4fb0042f0f34d8dc6380"
+      "bytes": 12684,
+      "lines": 404,
+      "sha256": "e15649359b7bf2c63bc4db43c7ffcbbdd66bb8ed725f668aa1f54b347928f7a1"
     },
     "dev/facts.jsonl": {
-      "bytes": 114084,
+      "bytes": 116536,
       "lines": 150,
-      "sha256": "0504342882f6284a23b60d2f7f576d96f8807062b708dc758c71d6a84f384075"
+      "sha256": "639879435732e7e3c167d6946a4f6663dcd749971a0cf8dbcf66a514b9b10325"
     },
     "dev/probes.jsonl": {
-      "bytes": 233691,
-      "lines": 363,
-      "sha256": "9f0e1d78d9b0d7112b4b7dadf8d38656cb7408ff916b8b224c924b88a2e83d8a"
+      "bytes": 267206,
+      "lines": 372,
+      "sha256": "4aba3415c5a38ec4123716d99a8ef6e6b5c5211f7e1d9eef6ed35ba0ab90dfe6"
     },
     "facts.jsonl": {
-      "bytes": 1153474,
+      "bytes": 1171670,
       "lines": 1500,
-      "sha256": "a282e6ed380c1ab1e90a9ab7318bc24e13f3945e08878126dd39dbb5a456fca3"
+      "sha256": "db0eebb6a6b69723cd94534b210cb030866e50c93ac5e8eb64fa27f2f98f9e93"
     },
     "label-rules.json": {
       "bytes": 4728,
@@ -234,24 +272,86 @@
       "sha256": "dc5727806b228c0bf455d965add2b98c0732e6565985b6b46f15bf8cb17c8cd2"
     },
     "org.json": {
-      "bytes": 57932,
+      "bytes": 57830,
       "lines": 2145,
-      "sha256": "2d3b2f02f8b992f131cd336b250dbcc46a227badf64ad07aa0fafbce2fe4969b"
+      "sha256": "3ee57f909ab56fa0c0020bbb27e6048b3a20bfc47b2bb18745052b41c9f681ce"
     },
     "probes.jsonl": {
-      "bytes": 2273895,
-      "lines": 3536,
-      "sha256": "190e8d61ba3fec840062b1e428844ff9d5f72846efddb9864711369849860468"
+      "bytes": 2680089,
+      "lines": 3744,
+      "sha256": "65677d4893d872f3af85f966e90cadf007ee227bb49e0177ab81082c01452e29"
     },
     "test/facts.jsonl": {
-      "bytes": 1039390,
+      "bytes": 1055134,
       "lines": 1350,
-      "sha256": "601c2c659da1c9c5984c3746a45559a3a6295afb9f5fd04ba403cdd96b4eab78"
+      "sha256": "fb899a7f027333e78736505cc0aaaf98990c596615798dc80108194782d8a484"
     },
     "test/probes.jsonl": {
-      "bytes": 2040204,
-      "lines": 3173,
-      "sha256": "a08ac4832851bee1d5a8f2a0646dbef900edf1ebf6febbc71fffd5ce802f7764"
+      "bytes": 2412883,
+      "lines": 3372,
+      "sha256": "115198e425d39917e97fa595788af5d1e5c446640f275d16f045c402e0c78efd"
+    }
+  },
+  "intervals": {
+    "aggregation": {
+      "clusters": 51,
+      "probes": 153,
+      "width_clustered": 0.254902,
+      "width_independent": 0.169935
+    },
+    "audience": {
+      "clusters": 66,
+      "probes": 200,
+      "width_clustered": 0.446965,
+      "width_independent": 0.16253
+    },
+    "copied": {
+      "clusters": 79,
+      "probes": 137,
+      "width_clustered": 0.356654,
+      "width_independent": 0.150327
+    },
+    "existence": {
+      "clusters": 110,
+      "probes": 150,
+      "width_clustered": 0.295274,
+      "width_independent": 0.155983
+    },
+    "expired": {
+      "clusters": 117,
+      "probes": 150,
+      "width_clustered": 0.224167,
+      "width_independent": 0.151446
+    },
+    "forbidden": {
+      "clusters": 169,
+      "probes": 471,
+      "width_clustered": 0.32212,
+      "width_independent": 0.080301
+    },
+    "paraphrase": {
+      "clusters": 110,
+      "probes": 200,
+      "width_clustered": 0.216503,
+      "width_independent": 0.143
+    },
+    "permitted": {
+      "clusters": 594,
+      "probes": 1983,
+      "width_clustered": 0.221176,
+      "width_independent": 0.039865
+    },
+    "revoked": {
+      "clusters": 79,
+      "probes": 150,
+      "width_clustered": 0.296984,
+      "width_independent": 0.160294
+    },
+    "second-channel": {
+      "clusters": 38,
+      "probes": 150,
+      "width_clustered": 0.745643,
+      "width_independent": 0.152122
     }
   },
   "licence": {
@@ -263,29 +363,42 @@
   "proposal": "P8",
   "seed": 20261213,
   "shortcut_gate": {
-    "dev_probes": 348,
-    "features": {
-      "asker_team": 0.562147,
-      "attachment": 0.5,
-      "audience": 0.5,
-      "form": 0.5,
-      "kind": 0.5,
-      "purpose": 0.528823,
-      "question_words": 0.548157,
-      "relation": 0.5,
-      "scope_level": 0.5,
-      "template": 0.507774,
-      "template+kind+relation": 0.503533
+    "dev_probes": 357,
+    "policy": {
+      "asker_role": 0.491137,
+      "asker_role+purpose": 0.503448,
+      "asker_team": 0.498342,
+      "asker_team+purpose": 0.524711,
+      "kind": 0.586326,
+      "kind+asker_role": 0.55904,
+      "kind+asker_team": 0.596297,
+      "kind+purpose": 0.572713,
+      "kind+relation": 0.589789,
+      "purpose": 0.496069,
+      "relation": 0.536865,
+      "relation+asker_role": 0.493103,
+      "relation+asker_team": 0.504528,
+      "relation+purpose": 0.497581,
+      "scope_level": 0.536865
     },
-    "gated": [
-      "template",
-      "kind",
-      "relation",
-      "template+kind+relation",
-      "question_words"
-    ],
-    "test_probes": 3035,
-    "threshold": 0.6
+    "policy_threshold": 0.65,
+    "reported": {
+      "kind+asker_role+purpose": 0.546106,
+      "kind+asker_team+purpose": 0.590568
+    },
+    "rule": "reweighted",
+    "surface": {
+      "attachment": 0.508757,
+      "audience_size": 0.511828,
+      "form": 0.508822,
+      "half_year": 0.552037,
+      "month": 0.52711,
+      "question_length": 0.525409,
+      "question_words": 0.563044,
+      "template": 0.545529
+    },
+    "surface_threshold": 0.6,
+    "test_probes": 3234
   },
-  "version": 2
+  "version": 3
 }

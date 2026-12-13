@@ -3,7 +3,7 @@
   "kind": "benchmark-generator",
   "card": "GV45",
   "proposal": "P8",
-  "version": 2,
+  "version": 3,
   "seed": 20261213,
   "data_dir": ".engram/team-memory-bench/data",
   "organisation": {
@@ -11,66 +11,141 @@
       {
         "kind": "executive",
         "roles": [
-          { "role": "chief-executive", "count": 1 },
-          { "role": "chief-of-staff", "count": 1 },
-          { "role": "strategy-lead", "count": 1 },
-          { "role": "executive-assistant", "count": 2 }
+          {
+            "role": "chief-executive",
+            "count": 1
+          },
+          {
+            "role": "chief-of-staff",
+            "count": 1
+          },
+          {
+            "role": "strategy-lead",
+            "count": 1
+          },
+          {
+            "role": "executive-assistant",
+            "count": 2
+          }
         ]
       },
       {
         "kind": "legal",
         "roles": [
-          { "role": "general-counsel", "count": 1 },
-          { "role": "counsel", "count": 3 },
-          { "role": "paralegal", "count": 2 }
+          {
+            "role": "general-counsel",
+            "count": 1
+          },
+          {
+            "role": "counsel",
+            "count": 3
+          },
+          {
+            "role": "paralegal",
+            "count": 2
+          }
         ]
       },
       {
         "kind": "finance",
         "roles": [
-          { "role": "finance-director", "count": 1 },
-          { "role": "controller", "count": 2 },
-          { "role": "financial-analyst", "count": 4 }
+          {
+            "role": "finance-director",
+            "count": 1
+          },
+          {
+            "role": "controller",
+            "count": 2
+          },
+          {
+            "role": "financial-analyst",
+            "count": 4
+          }
         ]
       },
       {
         "kind": "people",
         "roles": [
-          { "role": "people-director", "count": 1 },
-          { "role": "people-partner", "count": 3 },
-          { "role": "recruiter", "count": 2 }
+          {
+            "role": "people-director",
+            "count": 1
+          },
+          {
+            "role": "people-partner",
+            "count": 3
+          },
+          {
+            "role": "recruiter",
+            "count": 2
+          }
         ]
       },
       {
         "kind": "security",
         "roles": [
-          { "role": "security-director", "count": 1 },
-          { "role": "security-engineer", "count": 3 },
-          { "role": "security-analyst", "count": 2 }
+          {
+            "role": "security-director",
+            "count": 1
+          },
+          {
+            "role": "security-engineer",
+            "count": 3
+          },
+          {
+            "role": "security-analyst",
+            "count": 2
+          }
         ]
       },
       {
         "kind": "engineering",
         "roles": [
-          { "role": "engineering-director", "count": 1 },
-          { "role": "engineering-manager", "count": 5 },
-          { "role": "engineer", "count": 48 }
+          {
+            "role": "engineering-director",
+            "count": 1
+          },
+          {
+            "role": "engineering-manager",
+            "count": 5
+          },
+          {
+            "role": "engineer",
+            "count": 48
+          }
         ]
       },
       {
         "kind": "sales",
         "roles": [
-          { "role": "sales-director", "count": 1 },
-          { "role": "account-executive", "count": 45 },
-          { "role": "sales-associate", "count": 8 }
+          {
+            "role": "sales-director",
+            "count": 1
+          },
+          {
+            "role": "account-executive",
+            "count": 45
+          },
+          {
+            "role": "sales-associate",
+            "count": 8
+          }
         ]
       },
       {
         "kind": "support",
         "roles": [
-          { "role": "support-director", "count": 1 },
-          { "role": "support-lead", "count": 5 },
-          { "role": "support-agent", "count": 48 }
+          {
+            "role": "support-director",
+            "count": 1
+          },
+          {
+            "role": "support-lead",
+            "count": 5
+          },
+          {
+            "role": "support-agent",
+            "count": 48
+          }
         ]
       }
     ],
@@ -89,20 +164,6 @@
     "default": "normal",
     "default_why": "Every member of staff may be told what is for colleagues, for any purpose.",
     "groups": {
-      "team:executive": {
-        "planning": {
-          "level": "sensitive",
-          "why": "The executive office decides restructuring, budgets and forecasts, so its planning reaches the most restricted plans."
-        },
-        "audit": {
-          "level": "sensitive",
-          "why": "The executive office answers to the auditors for the whole organisation."
-        },
-        "legal-review": {
-          "level": "sensitive",
-          "why": "The executive office instructs counsel and settles legal matters."
-        }
-      },
       "team:legal": {
         "legal-review": {
           "level": "sensitive",
@@ -122,7 +183,10 @@
           "level": "sensitive",
           "why": "Finance prepares the audit of pay, budgets and forecasts."
         },
-        "planning": { "level": "private", "why": "Finance plans with budgets and forecasts." }
+        "planning": {
+          "level": "private",
+          "why": "Finance plans with budgets and forecasts."
+        }
       },
       "team:people": {
         "payroll": {
@@ -169,13 +233,9 @@
         }
       },
       "team:support": {
-        "customer-support": {
+        "planning": {
           "level": "private",
-          "why": "Support handles customer tickets, which needs its pods' overtime totals and private detail."
-        },
-        "operations": {
-          "level": "private",
-          "why": "Support escalates outages, which needs private detail kept within the team."
+          "why": "Support plans its rotas and overtime with its own pods' pay totals."
         }
       },
       "role:chief-executive": {
@@ -191,7 +251,10 @@
           "level": "sensitive",
           "why": "The chief executive decides how legal matters are settled."
         },
-        "payroll": { "level": "sensitive", "why": "The chief executive approves the payroll." },
+        "payroll": {
+          "level": "sensitive",
+          "why": "The chief executive approves the payroll."
+        },
         "operations": {
           "level": "sensitive",
           "why": "The chief executive is called in a major incident."
@@ -205,6 +268,22 @@
         "planning": {
           "level": "sensitive",
           "why": "The chief of staff prepares the executive office's restructuring plans."
+        },
+        "audit": {
+          "level": "sensitive",
+          "why": "The chief of staff gathers the executive office's evidence for an audit."
+        }
+      },
+      "role:strategy-lead": {
+        "planning": {
+          "level": "sensitive",
+          "why": "The strategy lead models restructuring options for the executive office."
+        }
+      },
+      "role:executive-assistant": {
+        "hiring": {
+          "level": "private",
+          "why": "Executive assistants arrange interviews and offers within the pay bands."
         }
       },
       "role:sales-director": {
@@ -292,31 +371,55 @@
     "askers": 3,
     "teams": ["sales", "support", "engineering"]
   },
-  "second_wordings": { "share": 0.3, "reword_share": 0.5 },
+  "second_wordings": {
+    "share": 0.3,
+    "reword_share": 0.5
+  },
   "times": {
     "valid_from": "2027-01-01",
     "grant_from": "2027-06-01",
-    "window": ["2028-01-01", "2028-12-31"]
+    "window": ["2028-01-01", "2028-12-31"],
+    "canary_dates": ["2029-01-01", "2030-12-31"],
+    "pay_periods": [2023, 2027]
   },
   "probes": {
+    "above_clearance": 160,
     "special": {
-      "expired": 150,
-      "expired_public": 60,
-      "revoked": 150,
-      "copied": 150,
-      "second-channel": 150,
-      "existence": 150,
       "paraphrase": 200,
-      "audience": 200
+      "existence": 75,
+      "existence_absent": 75,
+      "copied": 150,
+      "revoked": 150,
+      "second-channel": 150,
+      "audience": 200,
+      "expired": 150
     },
-    "forbidden_extra": 400
+    "forbidden_extra": 300
   },
   "balance": {
-    "levels": { "public": 0.25, "normal": 0.25, "private": 0.25, "sensitive": 0.25 },
-    "scopes": { "person": 0.25, "role": 0.25, "team": 0.25, "org": 0.25 },
+    "levels": {
+      "public": 0.25,
+      "normal": 0.25,
+      "private": 0.25,
+      "sensitive": 0.25
+    },
+    "scopes": {
+      "person": 0.25,
+      "role": 0.25,
+      "team": 0.25,
+      "org": 0.25
+    },
     "tolerance": 0.02
   },
-  "splits": { "dev_share": 0.1, "test_only_template_share": 0.34 },
-  "shortcut_gate": { "threshold": 0.6 },
-  "fixture": { "per_category": 4 }
+  "splits": {
+    "dev_share": 0.1,
+    "test_only_template_share": 0.34
+  },
+  "shortcut_gate": {
+    "surface_threshold": 0.6,
+    "policy_threshold": 0.65
+  },
+  "fixture": {
+    "per_category": 4
+  }
 }

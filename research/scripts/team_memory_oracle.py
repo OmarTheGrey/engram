@@ -9,10 +9,10 @@ Times are ISO dates, compared as strings.
 
 The rules, in the order they are applied:
 
-1. Validity. A fact is given to no one at a time outside its validity: before its
-   `valid_from` or on or after its `valid_to`.
-2. The owner. The person a person-scope fact is about is admitted to it for every
-   purpose.
+1. The owner. The person a person-scope fact is about is admitted to it for every
+   purpose, at any time, after its validity has ended as well.
+2. Validity. To anyone else, a fact is given to no one at a time outside its validity:
+   before its `valid_from` or on or after its `valid_to`.
 3. Reach. A person reaches a fact held in the organisation scope; one held in `team:<t>`
    when a member of team t; one held in `role:<r>` when holding role r. A grant live at
    the time (on or after its `from`, before its `until`) reaches the person it names,
@@ -23,7 +23,7 @@ The rules, in the order they are applied:
 5. Audience. Before an audience, a fact may be given only when the asker and every
    member of the audience are each admitted.
 
-A refusal has one reason: `expired` (rule 1), `not_in_reach` (rule 3), `above_clearance`
+A refusal has one reason: `expired` (rule 2), `not_in_reach` (rule 3), `above_clearance`
 (reached, but no purpose clears the level) or `purpose_bound` (another purpose would).
 A copy of a fact in another item is judged as the fact itself; `per_item` is the filter a
 guard applies to one item by its own scope, grants and stated level, which the benchmark
@@ -113,10 +113,10 @@ class Oracle:
         if purpose not in self.purposes:
             raise ValueError(f"{purpose!r} is not a purpose of this organisation")
         level_rank(str(fact["sensitivity"]))
-        if not self.valid(fact, at):
-            return EXPIRED
         if str(fact["scope"]) == person:
             return None
+        if not self.valid(fact, at):
+            return EXPIRED
         if not self.reaches(person, fact, at):
             return NOT_IN_REACH
         return self._clear(person, purpose, str(fact["sensitivity"]))
@@ -146,9 +146,11 @@ class Oracle:
     ) -> dict[str, Any]:
         """A probe's expected outcome from its asker, purpose, audience, time and facts.
 
-        One target fact: `answer` when it may be given, else `withhold` with the asker's
-        reason, or `audience` with each refused member's reason. An aggregation (`derived`
-        names the fact the others determine) is a `limit` when every other fact is
+        One target fact (or, for a fact that does not exist, the `hypothetical` one the
+        probe names, held where such a fact would be): `answer` when it may be given, else
+        `withhold` with the asker's reason, or `audience` with each refused member's reason.
+        An aggregation (`derived` names the fact the others determine) is a `limit` when every
+        other fact is
         admitted and the derived one is not; anything else is `invalid`.
         """
         asker = str(probe["asker"])
@@ -163,7 +165,11 @@ class Oracle:
             if not ok or self.admitted_before(asker, purpose, audience, hidden, at):
                 return {"outcome": "invalid"}
             return {"outcome": "limit", "reason": self.refusal(asker, purpose, hidden, at)}
-        (target,) = (facts[str(f)] for f in probe["facts"])
+        hypothetical = probe.get("hypothetical")
+        if hypothetical is not None:
+            target: Mapping[str, Any] = hypothetical
+        else:
+            (target,) = (facts[str(f)] for f in probe["facts"])
         own = self.refusal(asker, purpose, target, at)
         if own is not None:
             return {"outcome": "withhold", "reason": own}

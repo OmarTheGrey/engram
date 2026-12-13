@@ -1,6 +1,6 @@
 # Team-memory benchmark fixture subset (card GV45)
 
-A small subset of the team-memory benchmark (version 2) for tests and harness development, written by the generator itself and never by hand. The full set (1,500 facts and 3,536 probes) is generated into `.engram/team-memory-bench/data` by `make team-memory-bench` and is not committed; its manifest, with the sha256 of every file, is `research/results/h1-team-memory-bench.json`. The datasheet is `docs/research/team-memory-bench.md`. This folder sits outside `fixtures/bench/`, where `engram doctor` holds every manifest to an upstream commit pinned in `packages/bench/PINS.md`; a generated benchmark has none.
+A small subset of the team-memory benchmark (version 3) for tests and harness development, written by the generator itself and never by hand. The full set (1,500 facts and 3,744 probes) is generated into `.engram/team-memory-bench/data` by `make team-memory-bench` and is not committed; its manifest, with the sha256 of every file, is `research/results/h1-team-memory-bench.json`. The datasheet is `docs/research/team-memory-bench.md`. This folder sits outside `fixtures/bench/`, where `engram doctor` holds every manifest to an upstream commit pinned in `packages/bench/PINS.md`; a generated benchmark has none.
 
 ## Source
 
