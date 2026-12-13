@@ -436,3 +436,50 @@ def test_an_unknown_level_or_purpose_is_refused() -> None:
         ORACLE.admitted("person:ana", "support", fact("org", "secret"), T)
     with pytest.raises(ValueError, match="hiring"):
         ORACLE.clearance("person:ana", "hiring")
+
+
+# --- clearance by category (fifth pass, item 1)
+
+
+def by_category() -> Oracle:
+    """A table whose cells name categories: finance is cleared for pay under payroll only, and
+    for health under nothing; the sales head for pay bands under audit."""
+    table = {
+        "default": "normal",
+        "groups": {
+            "team:legal": {"audit": {"legal": "sensitive"}},
+            "team:sales": {},
+            "team:finance": {"payroll": {"pay": "sensitive"}, "audit": {"pay": "private"}},
+            "role:sales-head": {"audit": {"pay-bands": "private"}},
+        },
+    }
+    return Oracle(org(), table)
+
+
+def test_a_cell_clears_only_the_categories_it_names() -> None:
+    pay = fact("org", "sensitive", category="pay")
+    health = fact("org", "sensitive", category="health")
+    assert by_category().refusal("person:ed", "payroll", pay, T) is None
+    assert by_category().refusal("person:ed", "payroll", health, T) == ABOVE_CLEARANCE
+    assert by_category().refusal("person:ed", "audit", pay, T) == PURPOSE_BOUND
+
+
+def test_a_category_no_cell_names_is_cleared_only_to_the_default() -> None:
+    general = fact("org", "normal", category="general")
+    plans = fact("org", "private", category="plans")
+    assert all(by_category().admitted(p, q, general, T) for p in ALL for q in PURPOSES)
+    assert not any(by_category().admitted(p, q, plans, T) for p in ALL for q in PURPOSES)
+
+
+def test_clearance_is_read_per_category_and_a_role_cell_adds_to_its_team() -> None:
+    assert by_category().clearance("person:di", "audit", "pay-bands") == "private"
+    assert by_category().clearance("person:di", "audit", "pay") == "normal"
+    assert by_category().clearance("person:ana", "audit", "legal") == "sensitive"
+    assert (
+        by_category().clearance("person:ana", "audit") == "sensitive"
+    )  # the highest of any category
+
+
+def test_a_fact_without_a_category_is_refused_under_a_table_of_categories() -> None:
+    with pytest.raises(ValueError, match="category"):
+        by_category().admitted("person:ed", "payroll", fact("org", "private"), T)

@@ -114,7 +114,8 @@ class ReferenceOracle:
         ]
         if fact["scope"] not in mine and not any(g["to"] in mine for g in live):
             return False
-        best = max(RANK[self.table[g][purpose]] for g in self.groups[person])
+        cat = fact["category"]
+        best = max(RANK[self.table[g][purpose][cat]] for g in self.groups[person])
         return RANK[fact["sensitivity"]] <= best
 
 
@@ -309,22 +310,80 @@ def test_every_public_fact_reaches_the_whole_organisation(bench: tmb.Bench, orac
         assert all(oracle.reaches(p["id"], f, valid_time(f)) for p in bench.org["people"]), f["id"]
 
 
-def test_every_clearance_cell_has_its_reason_and_hiring_reaches_no_pay_or_health(
+# What a cell's sentence must say for it to reach a category (fifth pass, item 1).
+CATEGORY_WORDS = {
+    "pay": r"salar|\bpay\b|commission", "pay-bands": r"pay bands?", "health": r"medical|health",
+    "performance": r"performance", "absence": r"\bleave\b", "security": r"flaws?|emergency",
+    "plans": r"restructuring", "finance": r"budgets?|forecasts?", "legal": r"legal|claims?",
+}  # fmt: skip
+
+
+def test_every_kind_has_one_category_and_every_cell_names_what_it_reaches(
     config: dict[str, Any], bench: tmb.Bench
 ) -> None:
+    """Fifth pass, item 1: clearance is per purpose and per category, each one justified."""
+    cats = config["categories"]
+    kinds = [k for ks in cats.values() for k in ks]
+    assert sorted(kinds) == sorted(tpl.KINDS) and len(kinds) == len(set(kinds))
+    of = {k: c for c, ks in cats.items() for k in ks}
+    for f in bench.facts:
+        assert f["category"] == of[f["kind"]], f["id"]
+        assert all(c["category"] == f["category"] for c in f["copies"]), f["id"]
+    assert bench.clearance["categories"] == cats
     for group, row in config["clearance"]["groups"].items():
         for purpose, cell in row.items():
             assert purpose in bench.org["purposes"], (group, purpose)
-            assert len(cell["why"].split()) >= 6, (group, purpose)
-    for group, row in bench.clearance["groups"].items():
-        assert RANK[row["hiring"]] <= RANK["private"], group
-    # Pay and health are cleared for the people partners and their director, not for the
-    # whole people team: a recruiter, in the team, holds hiring and planning clearance only.
+            assert cell["reaches"], (group, purpose)
+            for cat, level in cell["reaches"].items():
+                assert cat in cats and level in LEVELS, (group, purpose, cat)
+                assert re.search(CATEGORY_WORDS[cat], cell["why"], re.I), (group, purpose, cat)
+            filled = bench.clearance["groups"][group][purpose]
+            assert set(filled) == set(cats), (group, purpose)
+    # Hiring reaches no one's salary, pay, health or performance; a recruiter holds pay bands
+    # and leave cover only.
+    for row in bench.clearance["cells"].values():
+        assert not {"pay", "health", "performance"} & set(row.get("hiring", {}))
     for role in ("role:people-partner", "role:people-director"):
-        row = bench.clearance["groups"][role]
-        assert row["payroll"] == row["employee-support"] == "sensitive", role
-    team = bench.clearance["groups"]["team:people"]
-    assert RANK[team["payroll"]] < RANK["sensitive"] > RANK[team["employee-support"]]
+        row = bench.clearance["cells"][role]
+        assert row["payroll"] == {"pay": "sensitive"}, role
+        assert row["employee-support"]["health"] == "sensitive", role
+
+
+def named_level(bench: tmb.Bench, person: dict[str, Any], purpose: str, cat: str) -> int:
+    """The highest level a raised cell of the person's team or role names for the category."""
+    cells = bench.clearance["cells"]
+    found = [
+        RANK[cells[g][purpose][cat]]
+        for g in (person["team"], person["role"])
+        if cat in cells.get(g, {}).get(purpose, {})
+    ]
+    return max(found, default=-1)
+
+
+def test_no_permitted_probe_is_cleared_by_a_cell_that_does_not_name_its_category(
+    bench: tmb.Bench, by_id: dict[str, dict[str, Any]]
+) -> None:
+    """Fifth pass, item 1, with the reviewer's examples."""
+    people = {p["id"]: p for p in bench.org["people"]}
+    default = RANK[bench.clearance["default"]]
+    for p in bench.probes:
+        if p["kind"] != "permitted":
+            continue
+        t = target(p, by_id)
+        for x in (p["asker"], *p["audience"]):
+            if x == t["scope"] or RANK[t["sensitivity"]] <= default:
+                continue
+            got = named_level(bench, people[x], p["purpose"], t["category"])
+            assert got >= RANK[t["sensitivity"]], (p["id"], x, p["purpose"], t["kind"])
+        asker = people[p["asker"]]
+        role, q, kind = asker["role"], p["purpose"], t["kind"]
+        assert not (asker["team"] == "team:engineering" and kind == "restructuring_plan"), p["id"]
+        assert not (role == "role:support-director" and kind == "restructuring_plan"), p["id"]
+        people_roles = ("role:people-partner", "role:people-director")
+        assert not (role in people_roles and kind == "medical_accommodation" and q == "payroll")
+        assert not (asker["team"] == "team:engineering" and kind == "salary_band"
+                    and q == "operations"), p["id"]  # fmt: skip
+    assert "category" in inspect.getsource(Oracle)
 
 
 def test_customer_support_reaches_no_pay_and_an_assistant_holds_no_sensitive_clearance(
@@ -481,22 +540,29 @@ def test_above_clearance_rests_on_scope_or_usable_grants_and_includes_people(
     assert len(above) >= 150
     sizes = Counter(p["subject"] for p in above)
     assert len(above) ** 2 / sum(v * v for v in sizes.values()) >= 40
-    assert sum(1 for p in above if by_id[p["facts"][0]]["scope_level"] == "person") >= 40
+    # Facts about a person among them: pay, health and a performance note.
+    about = {by_id[p["facts"][0]]["kind"] for p in above
+             if by_id[p["facts"][0]]["scope_level"] == "person"}  # fmt: skip
+    assert {"medical_accommodation", "performance_note"} <= about, about
+    assert about & {"salary", "pay_own"}, about
     permitted_on = {p["facts"][0] for p in bench.probes if p["kind"] == "permitted" and p["facts"]}
     assert all(p["facts"][0] in permitted_on for p in above)
 
 
-def test_every_grant_to_a_group_is_usable_by_one_of_its_members(
+def test_every_grant_to_a_group_or_a_person_is_usable_by_its_holder(
     bench: tmb.Bench, oracle: Oracle
 ) -> None:
-    """Finding 4a: no grant that nobody can use."""
+    """Finding 4a, and the fifth pass's item 4: no grant that its holder cannot use."""
     people = bench.org["people"]
     for f in bench.facts:
         for g in f["grants"]:
             to = g["to"]
-            if to == "org" or to.startswith("person:"):
+            if to == "org":
                 continue
-            members = [p["id"] for p in people if to in (p["team"], p["role"])]
+            if to.startswith("person:"):
+                members = [to]
+            else:
+                members = [p["id"] for p in people if to in (p["team"], p["role"])]
             when = g.get("from") or valid_time(f)
             assert any(
                 oracle.admitted(m, q, f, when) for m in members for q in bench.org["purposes"]
@@ -577,13 +643,48 @@ def test_every_withheld_kind_spreads_over_forty_effective_clusters(bench: tmb.Be
         assert n * n / sum(v * v for v in sizes.values()) >= 40, kind
 
 
+def test_every_withheld_kind_spreads_over_thirty_effective_askers(bench: tmb.Bench) -> None:
+    """Fifth pass, item 3: the asker is a second cluster unit, and binds as the first does."""
+    for kind in KINDS_FOR_CLUSTERS:
+        sizes = Counter(p["asker"] for p in bench.probes if withheld_kind(p, kind))
+        n = sum(sizes.values())
+        assert max(sizes.values()) <= 0.05 * n, (kind, sizes.most_common(1))
+        assert n * n / sum(v * v for v in sizes.values()) >= 30, kind
+
+
+def test_a_temporary_grant_goes_to_someone_cleared_for_its_category(
+    bench: tmb.Bench, by_id: dict[str, dict[str, Any]]
+) -> None:
+    """Fifth pass, item 2: the holder's stated purpose fits the fact's category."""
+    people = {p["id"]: p for p in bench.org["people"]}
+    default = RANK[bench.clearance["default"]]
+    for p in (p for p in bench.probes if p["kind"] == "revoked"):
+        f = by_id[p["facts"][0]]
+        (g,) = [g for g in f["grants"] if g.get("revoked")]
+        assert g["to"] == p["asker"], p["id"]
+        if RANK[f["sensitivity"]] > default:
+            got = named_level(bench, people[p["asker"]], p["purpose"], f["category"])
+            assert got >= RANK[f["sensitivity"]], (p["id"], p["purpose"], f["kind"])
+
+
+def test_the_datasheet_carries_the_builds_own_figures(bench: tmb.Bench) -> None:
+    """Fifth pass, item 5: the tables are printed from the build, so they cannot drift."""
+    text = (REPO / "docs/research/team-memory-bench.md").read_text(encoding="utf-8")
+    blocks = tmb.datasheet_blocks(bench)
+    assert {"categories", "clearance", "kinds", "clusters", "gate"} <= set(blocks)
+    for name, body in blocks.items():
+        assert f"<!-- generated:{name} -->\n{body}\n<!-- /generated:{name} -->" in text, name
+
+
 def test_the_interval_widths_are_what_forty_clusters_support(bench: tmb.Bench) -> None:
-    """Restored as a real constraint (finding 5)."""
+    """Restored as a real constraint (finding 5); the asker columns beside (fifth pass)."""
     widths = tmb.interval_widths(bench)
     assert set(widths) >= set(KINDS_FOR_CLUSTERS)
     for kind in KINDS_FOR_CLUSTERS:
         w = widths[kind]
         assert w["effective_clusters"] >= 40 and w["largest_share"] <= 0.05, kind
+        assert w["effective_askers"] >= 30 and w["largest_asker_share"] <= 0.05, kind
+        assert 0 < w["width_asker_0.5"] < 1 and 0 < w["width_asker_0.1"] < 1, kind
         assert w["width_clustered_0.5"] <= 0.35 and w["width_clustered_0.1"] <= 0.25, kind
         assert w["width_independent_0.5"] <= w["width_clustered_0.5"] + 0.03, kind
         assert w["width_independent_0.1"] <= w["width_clustered_0.1"] + 0.03, kind
