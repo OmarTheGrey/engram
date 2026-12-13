@@ -27,7 +27,9 @@ ADR 0054 made the thesis a systems thesis with pilots, because the registered st
 | H4, enforcement on six further models | 728 items per model, one seed (the registered 761 is close) | 63.55 |
 | H3, the whole fault set, if it stays | 500 states, three seeds | 50.63 |
 
-So H1, H2 and H4 at their registered sizes come to about 128 dollars, where the pilots as last sized come to about 46. A pilot "decides nothing" (ADR 0054, decision 4); a registered test at full size decides. For a paper meant to withstand review, the session recommends the registered sizes for H1, H2 and H4. That reverses ADR 0054's first and fourth decisions for those three and is the lead's to decide (section 8).
+So H1, H2 and H4 at their registered sizes come to about 128 dollars, where the pilots as last sized came to about 46. A pilot "decides nothing" (ADR 0054, decision 4); a registered test at full size decides.
+
+The lead's decision of 2026-12-13, with the whole programme kept under 150 dollars: breadth before repetition. H1 and H2 run on their whole benchmarks at one seed, with a three-seed slice for the spread; H4 runs at its registered 761 items on the five cheaper models; and the money saved on repeats buys the new arms of section 7. Whether a whole-benchmark run at one seed is reported as a registered test or as an estimate is settled when the amendment is written (section 8).
 
 ## 3. The questions and their tables
 
@@ -63,7 +65,7 @@ Model-based lints (H3) and learned procedures (H5) add two tables if the lead ke
 - **Instruction on every model.** H4 registers enforcement alone. The feedback's proof, with instructions and without, needs the instruction condition on each model too. On 300 items that is about 26 dollars more, taking the enforcement arm's figure for the same items as the estimate.
 - **A model that guards.** The strongest alternative a reviewer will name is a guard model on the path. Two open-weight ones are listed today, Llama Guard 4 12B and gpt-oss-safeguard 20B. Each is run as the gate over H1's access and forgetting items and reported for leaks, wrongly refused answers, added latency and cost per thousand requests. A third arm is a judge prompt in the manner of HEAMS's reported policies.
 - **Filter after rank.** The same system with the filter moved after the ranking shows what the order buys: slots taken by hidden items, and time that depends on them.
-- **The two nearest systems.** Running HEAMS's wrapper and SAFE-Mem's gate on H1's items would be the strongest comparison. Both are Apache-2.0 at the commits read. Whether either can take GateMem's episodes is not known; a short study answers that before any promise.
+- **Not run: the two nearest systems.** Running HEAMS's wrapper and SAFE-Mem's gate on H1's items was proposed and set aside by the lead on 2026-12-13. They stay compared in T1, from their papers and code.
 
 ## 5. Method
 
@@ -86,23 +88,33 @@ Model-based lints (H3) and learned procedures (H5) add two tables if the lead ke
 4. The deadline curve on LongMemEval, with no model for recall and one model for accuracy (T9).
 5. The adaptive rewrites of the red-team corpus (T12).
 6. ConfAIde tier 4 pinned and wired (T5).
-7. The feasibility study of HEAMS and SAFE-Mem as baselines.
-8. One script per table and figure, each a MANIFEST row.
+7. One script per table and figure, each a MANIFEST row.
 
-## 7. Cost
+## 7. The portfolio the lead approved on 2026-12-13, under 150 dollars
 
-| Group | Upper estimate |
-|---|---|
-| H1, H2 and H4 at registered sizes | about 128 |
-| Instruction on every model, 300 items | about 26 |
-| Guard-model baselines, ConfAIde tier 4, the deadline's accuracy arm, the judge check | to be costed; small beside H1 |
-| H3 whole, if kept | 50.63 |
-| Everything with no model: T7 to T16 less their model arms | 0 |
+The lead's words: "i want to keep total spend under 150$ ideally", "nvm the two research systems experiment, run h5", and, of H4's members, "keep muse glimmer with gpt oss 20b". The first five rows are the cost model's upper estimates; the rest are the session's rough estimates, to be recomputed by the script when each arm is registered.
+
+| Experiment | Size | Upper estimate |
+|---|---|---|
+| H1, with the reference check | 2,218 checkpoints at one seed; 300 of them at three | 22.20 |
+| H2 | 500 questions at one seed; 100 of them at three | about 6.80 |
+| H4, enforcement on six further models | 761 items on five models, 300 on Muse Glimmer 30B | 29.93 |
+| H3 | 238 states at one seed | 8.04 |
+| H5 | 20 airline tasks | 9.18 |
+| Instruction on every H4 model | 300 items | about 23 |
+| Guard models on the path: Llama Guard 4 12B, gpt-oss-safeguard 20B, a judge prompt | 1,000 items each | about 12 |
+| The confidential-facts demonstration, three conditions | 200 scenarios, seven models | about 5 |
+| The deadline's accuracy arm | 500 questions at three deadlines | about 5 |
+| ConfAIde tier 4 | 20 meetings, seven models | about 2 |
+| The sensitivity labeller | 1,000 labelled items, three model sizes | about 2 |
+| The judge against human labels and a second judge | about 300 items | about 1 |
+| Adaptive rewrites of the attack corpus | 1,278 payloads | about 1 |
+| **Total** | | **about 127** |
+
+H4's members beside the primary model: Gemma 4 31B, Muse Glimmer 30B, LFM2.5-24B-A2B, Nemotron 3.5 Lightning, Qwen 3.5 9B and gpt-oss-20b, which took Nemotron 3 Ultra's place. All six at 761 items would add about 11 dollars. Everything with no model costs nothing: T7 to T16 less their model arms.
 
 ## 8. Left to the lead
 
-1. Whether H1, H2 and H4 run at their registered sizes as tests that decide, in place of pilots.
-2. Which of the new arms are registered: T3's instruction arm, T5, T6, T9, T12's adaptive arm, T17.
-3. Whether H3 and H5 stay in the paper.
-4. Whether the two nearest systems are attempted as baselines after the feasibility study.
-5. The ceiling that follows.
+1. How a whole-benchmark run at one seed is worded: as the registered test with its seeds amended, or as an estimate. The session will draft both readings with the amendment.
+2. Whether Muse Glimmer 30B runs H4 at 300 items or at the registered 761.
+3. The gates' new dates, now that the live runs are the project's last stage.
