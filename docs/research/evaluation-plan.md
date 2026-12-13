@@ -53,7 +53,7 @@ The lead's decision of 2026-12-13, with the whole programme kept under 150 dolla
 | T13 | Assurance | What is proved, checked and tested? | Proofs, model checking, the invariants (eleven today, thirteen planned), mutation audit, trace replay | | mostly exists |
 | T14 | Erasure | What is left after a person is erased? | Residue by tier and store, redaction against shred; receipts | Redaction | exists |
 | T15 | Scale | How does the log grow? | Size, compression, verify and open time to 10 million events | Unsegmented log | cards GV18, GV19, GV22 |
-| T16 | Portability | Is it the same decision everywhere? | Conformance on five stores, three databases; request identity; 9,530 leak probes | | mostly exists |
+| T16 | Portability | Is it the same decision everywhere? | Conformance on five stores, three databases; request identity; 9,698 leak probes (`research/results/h1-leakage.json`, as card GV1 regenerated it) | | mostly exists |
 | T17 | The judge | Can the scores be trusted? | GateMem's rule scorer beside every judged rate; a second judge on a stratified 200 replies; rule and judge disagreements counted and sampled | The rule scorer; a second model | card GV47 |
 | T18 | Reproduction | Can a reader rerun it? | Every row by hash; replays with zero new calls | | exists |
 | T19 | In use | Does it hold on the team's own work? | The Knowledge dogfood: aggregate counts, violations | | cards E9.5, E9.17 |

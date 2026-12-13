@@ -196,7 +196,8 @@ Plane
                                              of the ranked admitted items read returns, explanation rows for those only,
                                              the read event's id as decision_id (reason ending "; guard"), five stage
                                              timings from the injected PlaneDeps.timer (null without one), complete;
-                                             no adoption on POST /guard, whose answer carries no event (ADR 0073)
+                                             no adoption on POST /guard, whose answer carries no event and no timing (ADR 0073;
+                                             GV1's fix pass: the timings go to the export's spans)
 
 visibleEvents(actor, events, view) -> MemoryEvent[]   pure, in core: events in the actor's member scopes and events it
                                                 made; an event naming no scope (a read, a bypass) only its maker sees;
