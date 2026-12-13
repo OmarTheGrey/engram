@@ -16,7 +16,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** The Govern plan was revised in place, ADR 0073 written, twenty-five cards amended, GV15 folded into GV14, and seventeen cards written (GV31 to GV44, GV46 to GV48); the decision index, the consistency matrix (sixteen pairs), the roadmap, the backlog and the README gained their entries.
+**What.** The Govern plan was revised in place, ADR 0073 written, twenty-six cards amended, GV15 folded into GV14, seventeen cards written (GV31 to GV44, GV46 to GV48), and, after an independent review, card PC13; the decision index, the consistency matrix (sixteen pairs), the roadmap, the backlog and the README gained their entries.
 
 **Why.** Four independent reviews found claims the plan did not keep, a service level that could not be missed, and no way for a team to adopt the guard.
 

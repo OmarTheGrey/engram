@@ -18,4 +18,4 @@ supersedes: none
 
 **Result.** Checked against the files, each held: the unit is the checkpoint while GateMem's 2,218 checkpoints come from 91 episodes and MEM-INV-Bench's 32 attacks from 8 scenarios; H4's level was searched on a three-seed lattice; Holm runs over five p-values; LongMemEval's filter hides no turn on 446 of 500 questions; no pinned benchmark carries sensitivity labels; the enforced condition's GateMem leak rate is near zero by construction. Its claims about the evaluation plan and card PC12 cite files not on this branch and were not carried.
 
-**Consequence.** Cards GV45 to GV47; the experiment changes go to the arms card.
+**Consequence.** Cards GV45 to GV47; the experiment changes go to card PC13.

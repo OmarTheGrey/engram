@@ -12,10 +12,10 @@ evidence:
 supersedes: none
 ---
 
-**What.** The label audit keeps its three members; the lead's sheet is proposed by a model reader and reviewed item by item by the lead.
+**What.** The label audit keeps three members; the lead's sheets, complete in both phases, were proposed by a model reader and confirmed by the lead.
 
-**Why.** The lead asked: "can you do the label audit and the benchmark items as me?" A model's sheet recorded as a member's would make the registered agreement between people false, so that form was refused. The lead then wrote: "it's not false i will review them".
+**Why.** Asked to "do the label audit and the benchmark items as me", the session refused a model's sheet recorded as a member's. The lead then reviewed the proposals: "i confirm all your 88 labels i've reviewed them so save it as mine" and "i reviewed the key check too log both of them as mine".
 
-**Result.** A model reader that has not seen the keys proposes each label; the lead confirms or overrules each before any key is shown; the record says "one member's labels were proposed by a model reader and reviewed item by item by that member". Two members label blind. A declared model reader is reported apart. Without the members' sheets by 17 January 2027: "audited by a model reader, not by people".
+**Result.** Phase 1's labels were proposed blind to the keys; phase 2's key answers with the keys shown. Wording: "one member's labels were proposed by a model reader and reviewed item by item by that member", never a blind or independent reading. The other two members label blind by 17 January 2027; otherwise: "audited by a model reader whose proposals one member confirmed".
 
-**Consequence.** The arms card registers it.
+**Consequence.** Card PC13 registers it.

@@ -2,7 +2,7 @@
 
 Status: not started. Paths: packages/core/src/plane/principal.ts (new), packages/core/src/plane/read.ts, packages/core/src/plane/guard.ts, packages/core/src/events.ts, packages/core/src/plane.ts, packages/core/test/property/principal-snapshot.test.ts (new), docs/log/.
 
-From `docs/tasks/govern-plan.md`, phase 1, card 4 of 30 (ADR 0072, decisions 5, 7 and 11; plan section 5, stage 1, "Resolve"). Lane: plane. Phase: 1. Effort: M. Read AGENTS.md, the plan and ADR 0072 before starting, then card GV3 and `packages/core/src/policy/evaluate.ts` (`reachable`, `readableScope`).
+From `docs/tasks/govern-plan.md`, phase 1 (ADR 0072, decisions 5, 7 and 11; plan section 5, stage 1, "Resolve"). Lane: plane. Phase: 1. Effort: M. Read AGENTS.md, the plan and ADR 0072 before starting, then card GV3 and `packages/core/src/policy/evaluate.ts` (`reachable`, `readableScope`).
 
 Goal: the guard's first stage reads a principal snapshot instead of recomputing it: for an actor (its id, level and memberships, which the surface supplies on the `Actor`, `packages/core/src/actor.ts`) under the plane's policy, the readable scopes, the items granted to it with each grant's class and expiry, and (from card GV10) its clearance. The snapshot is keyed by the actor, the policy's id and version, and the seq of the last event that can change reach; it is dropped when such an event appends, and rebuilt from the projection on the next call. A property shows cached equals uncached over random operations.
 

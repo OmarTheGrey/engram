@@ -15,7 +15,7 @@ supersedes: none
 
 **What.** The plane cannot verify that a person accepted a form elicitation; it can only require the recorded acceptance.
 
-**Why.** ADR 0073 decision 1 refuses a delegated lower or grant widening unless the client's elicitation was accepted.
+**Why.** ADR 0073 decision 1 refuses a delegated label override or grant widening unless the client's elicitation was accepted.
 
 **Result.** `askFirst` in `packages/mcp/src/agent/tools.ts` asks through the MCP client and sends `asked: "elicitation"` in the request body when the answer is accept. The server receives a field, not proof: any holder of the delegate credential could send it. So card GV11 makes core refuse those acts without the clause, and states that the guarantee rests on the MCP server holding the authority credential apart from the agent.
 
