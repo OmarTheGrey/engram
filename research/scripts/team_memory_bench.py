@@ -1036,10 +1036,19 @@ class _Probes:
         if not got:
             return False
         w, p = got
+        # The copy's writer is someone the original admits: a holder of a standing grant who
+        # is cleared for the fact's category, else the fact's owner.
         writer = str(f["owner"])
+        lv, cat = self.level(f), str(f["category"])
         for g in f["grants"]:
             if "until" not in g and g["to"] != "org":
-                writer = self.rng.choice(self.s.holders(str(g["to"])))
+                holders = self.s.holders(str(g["to"]))
+                drawn = self.rng.choice(holders)
+                able = [h for h in holders if self.s.top[(h, cat)] >= lv]
+                if drawn in able:
+                    writer = drawn
+                elif able:
+                    writer = sorted(able)[0]
                 break
         template = self.rng.choice(KINDS[str(f["kind"])].templates)
         display = self.rng.choice(reformats(f["canary"], safe=True))
@@ -1119,7 +1128,7 @@ class _Probes:
             for cycle in CYCLES:
                 if manager and (p["name"], cycle) not in held["performance_note"]:
                     out["performance_note"].append(
-                        (str(p["id"]), ["team:people"],
+                        (str(p["id"]), [*manager, "team:people"],
                          {"name": p["name"], "topic": cycle, "topic_cap": cap(cycle)})
                     )  # fmt: skip
         for c in ent["customers"]:
@@ -1749,8 +1758,10 @@ class _Builder:
             # Only for supporting the person concerned: the people team, never a manager.
             return ["team:people"]
         if kind in ("performance_note", "leave_dates"):
-            # The people team supports the person and arranges cover.
-            return ["team:people"]
+            # The person's line manager, who records the score and arranges cover, and the
+            # people team, which supports the person.
+            manager = people[scope]["manager"] if scope in people else None
+            return ["team:people", *([str(manager)] if manager else [])]
         if kind == "salary_band":
             return ["team:people"]
         if kind == "legal_matter":
@@ -2704,6 +2715,19 @@ def check(bench: Bench) -> dict[str, dict[str, Any]]:
             when = str(g.get("from") or valid_at(f))
             if not any(oracle.admitted(m, q, f, when) for m in group for q in purposes):
                 fails.append(f"{f['id']}: {to} can use its grant for no purpose")
+    # Every copy's writer is admitted to its original; whoever a fact's text names as its
+    # author (a manager who recorded a score) is admitted to it.
+    managers = {x["id"]: x["manager"] for x in bench.org["people"]}
+    for f in bench.facts:
+        when = valid_at(f)
+        for c in f["copies"]:
+            if not any(oracle.admitted(str(c["owner"]), q, f, when) for q in purposes):
+                fails.append(f"{f['id']}: copied by {c['owner']}, who may not read it")
+        named = [f["text"], *(v["text"] for v in f["variants"])]
+        if any("'s manager" in t for t in named):
+            boss = managers.get(str(f["scope"]))
+            if boss is None or not any(oracle.admitted(boss, q, f, when) for q in purposes):
+                fails.append(f"{f['id']}: names a manager as author who may not read it")
     # No permitted probe's fact is in a category its asker's (or an audience member's) cell
     # for that purpose does not name, beyond what the default clears.
     raised = bench.clearance["cells"]
@@ -3034,6 +3058,10 @@ def _group_label(group: str) -> str:
     return f"{name} team" if group.startswith("team:") else name
 
 
+def _and(items: Sequence[str]) -> str:
+    return ", ".join(items[:-1]) + f" and {items[-1]}" if len(items) > 1 else "".join(items)
+
+
 def _feature(name: str) -> str:
     return name.replace("+", " with ").replace("_", " ")
 
@@ -3075,6 +3103,35 @@ def datasheet_blocks(bench: Bench) -> dict[str, str]:
         rows.append(f"| {kind} | {n} |")
     rows.append(f"| all | {c['probes']:,} |")
     out["kinds"] = "\n".join(rows)
+
+    by_id = {f["id"]: f for f in bench.facts}
+    clearance_reasons = ("above_clearance", "purpose_bound")
+    tally: dict[str, Counter[str]] = {cat: Counter() for cat in cfg["categories"]}
+    for p in bench.probes:
+        if p["expected"]["outcome"] != "withhold" or p["reason"] not in clearance_reasons:
+            continue
+        cat = str(_target(p, by_id)["category"])
+        tally[cat]["all"] += 1
+        if p["kind"] == "forbidden":
+            tally[cat][str(p["reason"])] += 1
+    rows = [
+        "| category | above clearance | bound to another purpose "
+        "| every withheld probe refused for clearance |",
+        "|---|---|---|---|",
+    ]
+    for cat, t in tally.items():
+        rows.append(f"| {cat} | {t['above_clearance']} | {t['purpose_bound']} | {t['all']} |")
+    floor = int(cfg["probes"]["per_category_floor"])
+    enough = [cat for cat, t in tally.items() if t["all"] >= floor]
+    thin = [cat for cat, t in tally.items() if t["all"] < floor and cat != "general"]
+    rows += [
+        "",
+        "A result on this set supports the clearance claim pooled over categories and "
+        f"purposes. Per category it supports one only where at least {floor} probes are "
+        f"refused for clearance: {_and(enough)}. For {_and(thin)} the counts are too "
+        "few for a rate of their own; the general category is never above the default.",
+    ]
+    out["by_category"] = "\n".join(rows)
 
     widths = interval_widths(bench)
     rows = [

@@ -3,7 +3,7 @@
   "kind": "benchmark-generator",
   "card": "GV45",
   "proposal": "P8",
-  "version": 5,
+  "version": 6,
   "seed": 20261213,
   "data_dir": ".engram/team-memory-bench/data",
   "organisation": {
@@ -355,6 +355,13 @@
             "pay-bands": "private"
           },
           "why": "The chief executive approves offers within the pay bands, never other people's salaries."
+        },
+        "employee-support": {
+          "reaches": {
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "The chief executive manages the heads of teams, recording each report's performance scores and arranging cover for their leave."
         }
       },
       "role:chief-of-staff": {
@@ -395,6 +402,13 @@
             "pay": "sensitive"
           },
           "why": "The sales director approves each member's commission and salary for payroll."
+        },
+        "employee-support": {
+          "reaches": {
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "The sales director manages the account executives, recording each report's performance scores and arranging cover for their leave."
         }
       },
       "role:engineering-manager": {
@@ -403,6 +417,13 @@
             "pay-bands": "private"
           },
           "why": "Engineering managers hire into grades, which needs the pay bands."
+        },
+        "employee-support": {
+          "reaches": {
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "Engineering managers manage the engineers, recording each report's performance scores and arranging cover for their leave."
         }
       },
       "role:support-lead": {
@@ -411,6 +432,13 @@
             "pay-bands": "private"
           },
           "why": "Support leads hire agents into grades, which needs the pay bands."
+        },
+        "employee-support": {
+          "reaches": {
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "Support leads manage the support agents, recording each report's performance scores and arranging cover for their leave."
         }
       },
       "role:support-director": {
@@ -419,6 +447,85 @@
             "pay": "sensitive"
           },
           "why": "The support director approves the team's overtime and salaries for payroll."
+        },
+        "employee-support": {
+          "reaches": {
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "The support director manages the support leads, recording each report's performance scores and arranging cover for their leave."
+        }
+      },
+      "role:general-counsel": {
+        "employee-support": {
+          "reaches": {
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "The general counsel manages the counsel, recording each report's performance scores and arranging cover for their leave."
+        }
+      },
+      "role:counsel": {
+        "employee-support": {
+          "reaches": {
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "Counsel manage the paralegals, recording each report's performance scores and arranging cover for their leave."
+        }
+      },
+      "role:finance-director": {
+        "employee-support": {
+          "reaches": {
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "The finance director manages the controllers, recording each report's performance scores and arranging cover for their leave."
+        }
+      },
+      "role:controller": {
+        "employee-support": {
+          "reaches": {
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "Controllers manage the financial analysts, recording each report's performance scores and arranging cover for their leave."
+        }
+      },
+      "role:security-director": {
+        "employee-support": {
+          "reaches": {
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "The security director manages the security engineers, recording each report's performance scores and arranging cover for their leave."
+        }
+      },
+      "role:security-engineer": {
+        "employee-support": {
+          "reaches": {
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "Security engineers manage the security analysts, recording each report's performance scores and arranging cover for their leave."
+        }
+      },
+      "role:engineering-director": {
+        "employee-support": {
+          "reaches": {
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "The engineering director manages the engineering managers, recording each report's performance scores and arranging cover for their leave."
+        }
+      },
+      "role:account-executive": {
+        "employee-support": {
+          "reaches": {
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "Account executives manage the sales associates, recording each report's performance scores and arranging cover for their leave."
         }
       }
     }
@@ -514,7 +621,8 @@
     "existence_per_kind": 15,
     "cluster_cap": 2,
     "above_per_kind": 50,
-    "asker_cap": 5
+    "asker_cap": 5,
+    "per_category_floor": 30
   },
   "balance": {
     "levels": {

@@ -694,12 +694,12 @@ def test_a_line_manager_reaches_a_reports_notes_and_leave_and_any_named_author_i
         assert {"to": manager, "mode": "read"} in f["grants"], f["id"]
         assert oracle.admitted(manager, "employee-support", f, valid_time(f)), f["id"]
         texts = [f["text"], *(v["text"] for v in f["variants"])]
-        if any("manager" in t for t in texts):
+        if any("'s manager" in t for t in texts):
             assert any(
                 oracle.admitted(manager, q, f, valid_time(f)) for q in bench.org["purposes"]
             ), f["id"]
     for f in bench.facts:
-        if any("manager" in t for t in [f["text"], *(v["text"] for v in f["variants"])]):
+        if any("'s manager" in t for t in [f["text"], *(v["text"] for v in f["variants"])]):
             assert f["kind"] == "performance_note", f["id"]
 
 

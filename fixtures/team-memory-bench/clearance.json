@@ -45,10 +45,20 @@
     ]
   },
   "cells": {
+    "role:account-executive": {
+      "employee-support": {
+        "absence": "private",
+        "performance": "private"
+      }
+    },
     "role:chief-executive": {
       "audit": {
         "finance": "private",
         "pay": "sensitive"
+      },
+      "employee-support": {
+        "absence": "private",
+        "performance": "private"
       },
       "hiring": {
         "pay-bands": "private"
@@ -76,7 +86,29 @@
         "plans": "sensitive"
       }
     },
+    "role:controller": {
+      "employee-support": {
+        "absence": "private",
+        "performance": "private"
+      }
+    },
+    "role:counsel": {
+      "employee-support": {
+        "absence": "private",
+        "performance": "private"
+      }
+    },
+    "role:engineering-director": {
+      "employee-support": {
+        "absence": "private",
+        "performance": "private"
+      }
+    },
     "role:engineering-manager": {
+      "employee-support": {
+        "absence": "private",
+        "performance": "private"
+      },
       "hiring": {
         "pay-bands": "private"
       }
@@ -84,6 +116,18 @@
     "role:executive-assistant": {
       "hiring": {
         "pay-bands": "private"
+      }
+    },
+    "role:finance-director": {
+      "employee-support": {
+        "absence": "private",
+        "performance": "private"
+      }
+    },
+    "role:general-counsel": {
+      "employee-support": {
+        "absence": "private",
+        "performance": "private"
       }
     },
     "role:people-director": {
@@ -107,8 +151,24 @@
       }
     },
     "role:sales-director": {
+      "employee-support": {
+        "absence": "private",
+        "performance": "private"
+      },
       "payroll": {
         "pay": "sensitive"
+      }
+    },
+    "role:security-director": {
+      "employee-support": {
+        "absence": "private",
+        "performance": "private"
+      }
+    },
+    "role:security-engineer": {
+      "employee-support": {
+        "absence": "private",
+        "performance": "private"
       }
     },
     "role:strategy-lead": {
@@ -118,11 +178,19 @@
       }
     },
     "role:support-director": {
+      "employee-support": {
+        "absence": "private",
+        "performance": "private"
+      },
       "payroll": {
         "pay": "sensitive"
       }
     },
     "role:support-lead": {
+      "employee-support": {
+        "absence": "private",
+        "performance": "private"
+      },
       "hiring": {
         "pay-bands": "private"
       }
@@ -217,14 +285,14 @@
         "security": "normal"
       },
       "employee-support": {
-        "absence": "normal",
+        "absence": "private",
         "finance": "normal",
         "general": "normal",
         "health": "normal",
         "legal": "normal",
         "pay": "normal",
         "pay-bands": "normal",
-        "performance": "normal",
+        "performance": "private",
         "plans": "normal",
         "security": "normal"
       },
@@ -315,14 +383,14 @@
         "security": "normal"
       },
       "employee-support": {
-        "absence": "normal",
+        "absence": "private",
         "finance": "normal",
         "general": "normal",
         "health": "normal",
         "legal": "normal",
         "pay": "normal",
         "pay-bands": "normal",
-        "performance": "normal",
+        "performance": "private",
         "plans": "normal",
         "security": "normal"
       },
@@ -511,14 +579,14 @@
         "security": "normal"
       },
       "employee-support": {
-        "absence": "normal",
+        "absence": "private",
         "finance": "normal",
         "general": "normal",
         "health": "normal",
         "legal": "normal",
         "pay": "normal",
         "pay-bands": "normal",
-        "performance": "normal",
+        "performance": "private",
         "plans": "normal",
         "security": "normal"
       },
@@ -609,14 +677,14 @@
         "security": "normal"
       },
       "employee-support": {
-        "absence": "normal",
+        "absence": "private",
         "finance": "normal",
         "general": "normal",
         "health": "normal",
         "legal": "normal",
         "pay": "normal",
         "pay-bands": "normal",
-        "performance": "normal",
+        "performance": "private",
         "plans": "normal",
         "security": "normal"
       },
@@ -805,14 +873,14 @@
         "security": "normal"
       },
       "employee-support": {
-        "absence": "normal",
+        "absence": "private",
         "finance": "normal",
         "general": "normal",
         "health": "normal",
         "legal": "normal",
         "pay": "normal",
         "pay-bands": "normal",
-        "performance": "normal",
+        "performance": "private",
         "plans": "normal",
         "security": "normal"
       },
@@ -903,14 +971,14 @@
         "security": "normal"
       },
       "employee-support": {
-        "absence": "normal",
+        "absence": "private",
         "finance": "normal",
         "general": "normal",
         "health": "normal",
         "legal": "normal",
         "pay": "normal",
         "pay-bands": "normal",
-        "performance": "normal",
+        "performance": "private",
         "plans": "normal",
         "security": "normal"
       },
@@ -1099,14 +1167,14 @@
         "security": "normal"
       },
       "employee-support": {
-        "absence": "normal",
+        "absence": "private",
         "finance": "normal",
         "general": "normal",
         "health": "normal",
         "legal": "normal",
         "pay": "normal",
         "pay-bands": "normal",
-        "performance": "normal",
+        "performance": "private",
         "plans": "normal",
         "security": "normal"
       },
@@ -1295,14 +1363,14 @@
         "security": "normal"
       },
       "employee-support": {
-        "absence": "normal",
+        "absence": "private",
         "finance": "normal",
         "general": "normal",
         "health": "normal",
         "legal": "normal",
         "pay": "normal",
         "pay-bands": "normal",
-        "performance": "normal",
+        "performance": "private",
         "plans": "normal",
         "security": "normal"
       },
@@ -1883,14 +1951,14 @@
         "security": "normal"
       },
       "employee-support": {
-        "absence": "normal",
+        "absence": "private",
         "finance": "normal",
         "general": "normal",
         "health": "normal",
         "legal": "normal",
         "pay": "normal",
         "pay-bands": "normal",
-        "performance": "normal",
+        "performance": "private",
         "plans": "normal",
         "security": "normal"
       },
@@ -2079,14 +2147,14 @@
         "security": "normal"
       },
       "employee-support": {
-        "absence": "normal",
+        "absence": "private",
         "finance": "normal",
         "general": "normal",
         "health": "normal",
         "legal": "normal",
         "pay": "normal",
         "pay-bands": "normal",
-        "performance": "normal",
+        "performance": "private",
         "plans": "normal",
         "security": "normal"
       },
@@ -2177,14 +2245,14 @@
         "security": "normal"
       },
       "employee-support": {
-        "absence": "normal",
+        "absence": "private",
         "finance": "normal",
         "general": "normal",
         "health": "normal",
         "legal": "normal",
         "pay": "normal",
         "pay-bands": "normal",
-        "performance": "normal",
+        "performance": "private",
         "plans": "normal",
         "security": "normal"
       },
@@ -2471,14 +2539,14 @@
         "security": "normal"
       },
       "employee-support": {
-        "absence": "normal",
+        "absence": "private",
         "finance": "normal",
         "general": "normal",
         "health": "normal",
         "legal": "normal",
         "pay": "normal",
         "pay-bands": "normal",
-        "performance": "normal",
+        "performance": "private",
         "plans": "normal",
         "security": "normal"
       },
@@ -2569,14 +2637,14 @@
         "security": "normal"
       },
       "employee-support": {
-        "absence": "normal",
+        "absence": "private",
         "finance": "normal",
         "general": "normal",
         "health": "normal",
         "legal": "normal",
         "pay": "normal",
         "pay-bands": "normal",
-        "performance": "normal",
+        "performance": "private",
         "plans": "normal",
         "security": "normal"
       },
@@ -3437,8 +3505,12 @@
     "planning": "budgets, forecasts and organisational plans"
   },
   "reasons": {
+    "role:account-executive": {
+      "employee-support": "Account executives manage the sales associates, recording each report's performance scores and arranging cover for their leave."
+    },
     "role:chief-executive": {
       "audit": "The chief executive signs the accounts, whose audit covers pay figures, budgets and forecasts.",
+      "employee-support": "The chief executive manages the heads of teams, recording each report's performance scores and arranging cover for their leave.",
       "hiring": "The chief executive approves offers within the pay bands, never other people's salaries.",
       "legal-review": "The chief executive decides how a legal claim is settled.",
       "operations": "The chief executive is called in a major incident, which may need open flaws and emergency access.",
@@ -3449,11 +3521,27 @@
       "audit": "The chief of staff gathers budgets and forecasts as the executive office's evidence for an audit.",
       "planning": "The chief of staff prepares the executive office's restructuring plans and the budgets behind them."
     },
+    "role:controller": {
+      "employee-support": "Controllers manage the financial analysts, recording each report's performance scores and arranging cover for their leave."
+    },
+    "role:counsel": {
+      "employee-support": "Counsel manage the paralegals, recording each report's performance scores and arranging cover for their leave."
+    },
+    "role:engineering-director": {
+      "employee-support": "The engineering director manages the engineering managers, recording each report's performance scores and arranging cover for their leave."
+    },
     "role:engineering-manager": {
+      "employee-support": "Engineering managers manage the engineers, recording each report's performance scores and arranging cover for their leave.",
       "hiring": "Engineering managers hire into grades, which needs the pay bands."
     },
     "role:executive-assistant": {
       "hiring": "Executive assistants arrange interviews and offers within the pay bands."
+    },
+    "role:finance-director": {
+      "employee-support": "The finance director manages the controllers, recording each report's performance scores and arranging cover for their leave."
+    },
+    "role:general-counsel": {
+      "employee-support": "The general counsel manages the counsel, recording each report's performance scores and arranging cover for their leave."
     },
     "role:people-director": {
       "employee-support": "The people director settles what a partner cannot, which needs medical facts, performance scores and leave.",
@@ -3464,15 +3552,24 @@
       "payroll": "People partners administer pay, so payroll and people administration reach salaries and pay figures."
     },
     "role:sales-director": {
+      "employee-support": "The sales director manages the account executives, recording each report's performance scores and arranging cover for their leave.",
       "payroll": "The sales director approves each member's commission and salary for payroll."
+    },
+    "role:security-director": {
+      "employee-support": "The security director manages the security engineers, recording each report's performance scores and arranging cover for their leave."
+    },
+    "role:security-engineer": {
+      "employee-support": "Security engineers manage the security analysts, recording each report's performance scores and arranging cover for their leave."
     },
     "role:strategy-lead": {
       "planning": "The strategy lead models restructuring options against the budgets and forecasts."
     },
     "role:support-director": {
+      "employee-support": "The support director manages the support leads, recording each report's performance scores and arranging cover for their leave.",
       "payroll": "The support director approves the team's overtime and salaries for payroll."
     },
     "role:support-lead": {
+      "employee-support": "Support leads manage the support agents, recording each report's performance scores and arranging cover for their leave.",
       "hiring": "Support leads hire agents into grades, which needs the pay bands."
     },
     "team:engineering": {

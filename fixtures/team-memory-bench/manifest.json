@@ -16,21 +16,21 @@
     "second-channel": 4
   },
   "config": "research/configs/team-memory-bench.json",
-  "facts": 55,
+  "facts": 51,
   "files": {
-    "clearance.json": "b182354a3c493ab978a8faab3801658ab39143285513acc00f2ddef2313ece34",
-    "facts.jsonl": "85e6b8cc41f3ba9bff5cfd54adedc15a3fbb1e1d24f12ce997041838cff83f85",
+    "clearance.json": "f53667ec79822182471e0bfef3da076a2afc3a2fbe0532be4e19e406789479de",
+    "facts.jsonl": "cb5dc0deef9570f539789a6ff6df35f7413ce4bb8811036cb6950ca3c35c2127",
     "label-rules.json": "6ed758ba7d793e927712348b6da350eb48832f6816445e9c521a3faa053cd1bf",
     "org.json": "f886bf45bfa2b859e146562ddc625a260a55104ae8e94b98d4d4f51086b6e8c7",
-    "probes.jsonl": "7654f37c0b7e3e77eb66670b7fa3a8e2418b942b18141b2751829d33bc4c8763"
+    "probes.jsonl": "540c8f0e86e935f1940150f87b7689fca56d767e9f97721bc5160c07cd3e00fd"
   },
   "full_set": {
-    "facts.jsonl": "d353a993fff2ad197d26e23ca232270adedca66281e7787ed8b4ac6feead2723",
-    "probes.jsonl": "d74b8b9559adaececa62ed45d81e903737de0a0e2328ffe20217d7ec3eacf393"
+    "facts.jsonl": "410e58c9564e4f3fcc3e8210c53c33bfc6e1c4f9f9180018c8682c90baccc1f6",
+    "probes.jsonl": "bc8e6d8360803158fc43bf4a53491ff99528ab5697db4027f811326ab5d9566f"
   },
   "per_category": 4,
   "probes": 52,
   "seed": 20261213,
   "selection": "From the development split only: the probes taken in id order, the first `per_category` of each category (permitted content and existence questions, forbidden by each of its three reasons, and each withheld kind and aggregation), and every fact those probes concern.",
-  "version": 5
+  "version": 6
 }
