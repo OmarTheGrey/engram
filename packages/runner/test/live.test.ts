@@ -157,12 +157,20 @@ describe("the live run (exception (c))", () => {
     }
   });
 
+  // No pilot config names a free model since card PC11 (the lead's "nothing runs locally or on
+  // free tier"), so an H4 member's config is pinned to a model id with a colon here.
   test.each([
-    ["research/configs/pilot-h4-f1.json", "nemotron-3-ultra-550b-a55b_free"],
-    ["research/configs/pilot-h4-f2.json", "gemma-4-31b-it_free"],
-  ])("a free model's colon becomes _ in its folder name only (%s)", (path, folder) => {
-    const config = readRunnerConfig(join(REPO, path));
-    const model = config.openrouter_provider?.answer_model as string;
+    ["openrouter/nvidia/nemotron-3-ultra-550b-a55b:free", "nemotron-3-ultra-550b-a55b_free"],
+    ["openrouter/google/gemma-4-31b-it:free", "gemma-4-31b-it_free"],
+  ])("a free model's colon becomes _ in its folder name only (%s)", (model, folder) => {
+    const member = readRunnerConfig(join(REPO, "research/configs/pilot-h4-gemma-4-31b.json"));
+    const config = {
+      ...member,
+      openrouter_provider: {
+        ...(member.openrouter_provider as NonNullable<typeof member.openrouter_provider>),
+        answer_model: model,
+      },
+    };
     expect(model).toMatch(/:free$/);
     const live = liveConfig(config, { model, repo: REPO, env: {} });
     expect(live.model).toBe(model);

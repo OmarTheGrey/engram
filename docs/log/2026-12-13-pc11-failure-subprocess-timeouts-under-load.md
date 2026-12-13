@@ -1,0 +1,23 @@
+---
+date: 2026-12-13
+author: claude-agent
+type: failure
+card: PC11
+chapter: implementation
+pillar: research
+hypothesis: none
+evidence:
+  - packages/runner/test/count.test.ts
+  - packages/runner/test/b6.test.ts
+  - packages/runner/test/lint-faults.test.ts
+  - packages/runner/test/x1-mem-inv.test.ts
+supersedes: none
+---
+
+**What.** In the first full run of the runner, model, bench and scripts projects, ten tests that start `run.ts` as a subprocess timed out at 30 seconds.
+
+**Why.** Machine load: the four projects ran together, and each such test spawns a Node process.
+
+**Result.** `count.test.ts`, `b6.test.ts`, `lint-fault-set.test.ts`, `lint-faults.test.ts`, `lint-nli.test.ts`, `x1-mem-inv.test.ts` and `live.test.ts` pass alone (115 tests). None touches what card PC11 changed.
+
+**Consequence.** The full projects are run again at the end.
