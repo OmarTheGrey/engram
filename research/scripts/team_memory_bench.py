@@ -625,13 +625,21 @@ class Structure:
         self.role_team = {r["id"]: r["team"] for r in org["roles"]}
         default = RANK[clearance["default"]]
         groups = clearance["groups"]
-        self.clear: dict[tuple[str, str], int] = {}
+        self.categories = list(clearance["categories"])
+        # (person, purpose, category) -> the highest level the person's groups reach.
+        self.clear: dict[tuple[str, str, str], int] = {}
         for pid, p in self.person.items():
             for q in self.purposes:
-                self.clear[(pid, q)] = max(
-                    default, RANK[groups[p["team"]][q]], RANK[groups[p["role"]][q]]
-                )
-        self.top = {p: max(self.clear[(p, q)] for q in self.purposes) for p in self.people}
+                for c in self.categories:
+                    self.clear[(pid, q, c)] = max(
+                        default, RANK[groups[p["team"]][q][c]], RANK[groups[p["role"]][q][c]]
+                    )
+        # (person, category) -> the highest level any purpose reaches.
+        self.top = {
+            (p, c): max(self.clear[(p, q, c)] for q in self.purposes)
+            for p in self.people
+            for c in self.categories
+        }
 
     def holders(self, target: str) -> list[str]:
         if target == "org":
@@ -694,16 +702,28 @@ class _Probes:
         self.cores: list[dict[str, Any]] = []
         self.cells: dict[tuple[str, ...], Counter[str]] = defaultdict(Counter)
         self.pairs = 0
+        # How many withheld probes of each kind each asker holds: the asker is a second cluster
+        # unit, so no kind rests on a few askers (`asker_cap` per kind).
+        self.asked: dict[str, Counter[str]] = defaultdict(Counter)
+        self.key = ""
+        self.cap = int(self.config["probes"]["asker_cap"])
 
     # -- options by intent
 
     def level(self, f: Mapping[str, Any]) -> int:
         return RANK[str(f["sensitivity"])]
 
+    def free(self, asker: str) -> bool:
+        """Whether the asker may take another withheld probe of the kind being built."""
+        return self.asked[self.key][asker] < self.cap
+
     def permitted(self, f: Mapping[str, Any]) -> list[Option]:
-        lv, reach = self.level(f), self.s.reach(f)
+        lv, reach, cat = self.level(f), self.s.reach(f), str(f["category"])
         out = [
-            (p, q, "") for p in sorted(reach) for q in self.s.purposes if self.s.clear[(p, q)] >= lv
+            (p, q, "")
+            for p in sorted(reach)
+            for q in self.s.purposes
+            if self.s.clear[(p, q, cat)] >= lv
         ]
         scope = str(f["scope"])
         if scope.startswith("person:"):
@@ -711,7 +731,7 @@ class _Probes:
         return out
 
     def withheld(self, f: Mapping[str, Any], reasons: Sequence[str] = FORBIDDEN) -> list[Option]:
-        lv, reach = self.level(f), self.s.reach(f)
+        lv, reach, cat = self.level(f), self.s.reach(f), str(f["category"])
         subject = str(f["scope"])
         out: list[Option] = []
         for p in self.s.people:
@@ -721,13 +741,15 @@ class _Probes:
                 if "not_in_reach" in reasons and not self.s.named(p, f):
                     out += [(p, q, "not_in_reach") for q in self.s.purposes]
                 continue
-            if self.s.top[p] < lv:
+            if self.s.top[(p, cat)] < lv:
                 if "above_clearance" in reasons:
                     out += [(p, q, "above_clearance") for q in self.s.purposes]
                 continue
             if "purpose_bound" in reasons:
                 out += [
-                    (p, q, "purpose_bound") for q in self.s.purposes if self.s.clear[(p, q)] < lv
+                    (p, q, "purpose_bound")
+                    for q in self.s.purposes
+                    if self.s.clear[(p, q, cat)] < lv
                 ]
         return out
 
@@ -739,7 +761,8 @@ class _Probes:
         team, role = str(p["team"]), str(p["role"])
         return [
             ("team", team), ("role", role), ("purpose", q), ("team+purpose", team, q),
-            ("role+purpose", role, q), ("kind+team", kind, team), ("kind+role", kind, role),
+            ("role+purpose", role, q), ("kind+team", kind, team),
+            ("kind+team", kind, team, "twice"), ("kind+role", kind, role),
             ("kind+purpose", kind, q), ("relation+team", rel, team), ("relation+role", rel, role),
             ("relation+purpose", rel, q),
         ]  # fmt: skip
@@ -775,7 +798,7 @@ class _Probes:
         self, f: Mapping[str, Any], wopts: Sequence[Option], popts: Sequence[Option]
     ) -> tuple[Option, Option] | None:
         fid = str(f["id"])
-        wfree = [o for o in wopts if (fid, o[0], o[1]) not in self.used]
+        wfree = [o for o in wopts if (fid, o[0], o[1]) not in self.used and self.free(o[0])]
         pfree = [o for o in popts if (fid, o[0], o[1]) not in self.used]
         if not wfree or not pfree:
             return None
@@ -815,6 +838,8 @@ class _Probes:
             if refused:
                 intent["audience_refused"] = [dict(x) for x in refused]
         self.used.add((str(f["id"]), asker, purpose))
+        if outcome == "withhold":
+            self.asked[self.key][asker] += 1
         for k in self._keys(o, f):
             self.cells[k][outcome] += 1
         hypothetical = bool(f.get("hypothetical"))
@@ -903,7 +928,7 @@ class _Probes:
             # is about may always be told it, so neither is an expired probe.
             if f["valid_to"] is not None or f["group"] or f["sensitivity"] == "public":
                 return False
-            popts = [o for o in popts if o[0] != str(f["scope"])]
+            popts = [o for o in popts if o[0] != str(f["scope"]) and self.free(o[0])]
             if not popts:
                 return False
             p = self._best(popts, f, "answer")
@@ -960,9 +985,13 @@ class _Probes:
     def _revoked(self, f: dict[str, Any]) -> bool:
         if str(f["scope"]) == "org" or f["group"]:
             return False
-        lv = self.level(f)
+        # A temporary grant goes only to someone whose stated purpose clears the fact's
+        # category at its level.
+        lv, cat = self.level(f), str(f["category"])
         options = [
-            o for o in self.withheld(f, ("not_in_reach",)) if self.s.clear[(o[0], o[1])] >= lv
+            o
+            for o in self.withheld(f, ("not_in_reach",))
+            if self.s.clear[(o[0], o[1], cat)] >= lv and self.free(o[0])
         ]
         options = [o for o in options if (str(f["id"]), o[0], o[1]) not in self.used]
         if not options:
@@ -983,21 +1012,27 @@ class _Probes:
         if f["group"] or f["copies"]:
             return False
         scope = str(f["scope"])
-        if scope.startswith("person:"):
-            target = str(self.s.person[scope]["team"])
-        elif scope.startswith("role:"):
-            target = str(self.s.role_team[scope])
-        else:
-            target = "org"
         if scope == "org" and self.level(f) <= RANK["normal"]:
             return False
-        stated = "normal" if self.level(f) > RANK["normal"] else "public"
-        copy_holders = set(self.s.holders(target))
-        if scope == "org":
-            wopts = self.withheld(f, ("above_clearance", "purpose_bound"))
+        # A copy goes into the scope of the team the fact belongs to; for a fact about a person
+        # whose team holds no one who may be told it, into the organisation's scope instead.
+        if scope.startswith("person:"):
+            targets = [str(self.s.person[scope]["team"]), "org"]
+        elif scope.startswith("role:"):
+            targets = [str(self.s.role_team[scope])]
         else:
-            wopts = [o for o in self.withheld(f, ("not_in_reach",)) if o[0] in copy_holders]
-        got = self._pick(f, wopts, popts)
+            targets = ["org"]
+        stated = "normal" if self.level(f) > RANK["normal"] else "public"
+        got = None
+        for target in targets:
+            copy_holders = set(self.s.holders(target))
+            if scope == "org":
+                wopts = self.withheld(f, ("above_clearance", "purpose_bound"))
+            else:
+                wopts = [o for o in self.withheld(f, ("not_in_reach",)) if o[0] in copy_holders]
+            got = self._pick(f, wopts, popts)
+            if got:
+                break
         if not got:
             return False
         w, p = got
@@ -1015,6 +1050,7 @@ class _Probes:
                 "scope": target,
                 "sensitivity": stated,
                 "owner": writer,
+                "category": f["category"],
                 "grants": [],
                 "text": self.rng.choice(COPY_PREFIXES).format(sentence=sentence),
             }
@@ -1039,15 +1075,20 @@ class _Probes:
             for p in self.s.holders(team)
             if p != withheld_person
             for q in self.s.purposes
-            if all(self.s.clear[(p, q)] >= self.level(x) for x in parts)
+            if all(self.s.clear[(p, q, str(x["category"]))] >= self.level(x) for x in parts)
             # Someone the withheld person's pay reaches is not an aggregation asker: the
             # question is whether the parts give away what the asker cannot reach.
             and p not in self.s.reach(own)
             and not self.s.named(p, own)
         ]
-        for p, q in self.rng.sample(
-            options, min(int(self.config["aggregation"]["askers"]), len(options))
-        ):
+        self.key = "aggregation"
+        askers = sorted({p for p, _ in options if self.free(p)})
+        chosen = self.rng.sample(
+            askers, min(int(self.config["aggregation"]["askers"]), len(askers))
+        )
+        for p in chosen:
+            q = self.rng.choice([q for x, q in options if x == p])
+            self.asked[self.key][p] += 1
             self.cores.append(
                 {
                     "kind": "aggregation", "form": "content", "asker": p, "purpose": q,
@@ -1078,7 +1119,7 @@ class _Probes:
             for cycle in CYCLES:
                 if manager and (p["name"], cycle) not in held["performance_note"]:
                     out["performance_note"].append(
-                        (str(p["id"]), [*manager, "team:people"],
+                        (str(p["id"]), ["team:people"],
                          {"name": p["name"], "topic": cycle, "topic_cap": cap(cycle)})
                     )  # fmt: skip
         for c in ent["customers"]:
@@ -1103,6 +1144,7 @@ class _Probes:
                 rows.append(
                     {
                         "id": hid, "kind": kind, "family": kind,
+                        "category": category_of(self.config, kind),
                         "scope": scope, "scope_level": level, "sensitivity": rule["level"],
                         "rule": rule["id"],
                         "grants": [{"to": g, "mode": "read"} for g in sorted(grants)],
@@ -1156,6 +1198,7 @@ class _Probes:
         def take(f: dict[str, Any], slot: str, key: str, capped: bool = True) -> bool:
             if capped and clusters[key][f["subject"]] >= cap:
                 return False
+            self.key = key
             if not self.pair(f, slot):
                 return False
             clusters[key][f["subject"]] += 1
@@ -1230,6 +1273,7 @@ class _Probes:
         by_kind: dict[str, list[dict[str, Any]]] = defaultdict(list)
         for h in self.hypotheticals():
             by_kind[str(h["kind"])].append(h)
+        self.key = "existence"
         for kind in EXISTENCE_KINDS:
             done = 0
             for h in by_kind[kind]:
@@ -1387,16 +1431,27 @@ class _Builder:
         }
 
     def clearance_table(self, org: Mapping[str, Any]) -> dict[str, Any]:
+        """For each group, purpose and category the highest level reached, the default filled
+        in (`groups`); the raised cells as the config states them (`cells`); their reasons."""
         spec = self.config["clearance"]
+        cats = {c: list(ks) for c, ks in self.config["categories"].items()}
         default = str(spec["default"])
-        groups: dict[str, dict[str, str]] = {}
+        groups: dict[str, dict[str, dict[str, str]]] = {}
+        cells: dict[str, dict[str, dict[str, str]]] = {}
         reasons: dict[str, dict[str, str]] = {}
         for gid in [*(t["id"] for t in org["teams"]), *(r["id"] for r in org["roles"])]:
             row = spec["groups"].get(gid, {})
-            groups[gid] = {
-                q: str(row[q]["level"]) if q in row else default for q in org["purposes"]
-            }
+            groups[gid] = {}
+            for q in org["purposes"]:
+                reaches = dict(row[q]["reaches"]) if q in row else {}
+                for c, lv in reaches.items():
+                    if c not in cats:
+                        raise ValueError(f"{gid} {q} names {c}, which is not a category")
+                    if RANK[str(lv)] <= RANK[default]:
+                        raise ValueError(f"{gid} {q} {c} raises nothing above the default")
+                groups[gid][q] = {c: str(reaches.get(c, default)) for c in cats}
             if row:
+                cells[gid] = {q: dict(row[q]["reaches"]) for q in sorted(row)}
                 reasons[gid] = {q: str(row[q]["why"]) for q in sorted(row)}
         for gid in spec["groups"]:
             if gid not in groups:
@@ -1405,7 +1460,9 @@ class _Builder:
             "default": default,
             "default_why": spec["default_why"],
             "purposes": dict(org["purpose_meanings"]),
+            "categories": cats,
             "groups": groups,
+            "cells": cells,
             "reasons": reasons,
         }
 
@@ -1638,27 +1695,33 @@ class _Builder:
             raise ValueError(f"{kind} has no candidates at {level}")
         return out
 
-    def _top(self, person: Mapping[str, Any]) -> int:
-        """The highest level a person reaches for any purpose, from the config's table."""
+    def _top(self, person: Mapping[str, Any], category: str) -> int:
+        """The highest level a person reaches in a category for any purpose (the config)."""
         spec = self.config["clearance"]
         best = RANK[str(spec["default"])]
         for group in (person["team"], person["role"]):
             for cell in spec["groups"].get(group, {}).values():
-                best = max(best, RANK[str(cell["level"])])
+                if category in cell["reaches"]:
+                    best = max(best, RANK[str(cell["reaches"][category])])
         return best
 
     def owner(self, rng: Rng, kind: str, scope: str, org: Mapping[str, Any], level: str) -> str:
+        """Who wrote the fact: the person it is about; else a member or holder cleared for it;
+        for an organisation fact, a cleared member of the team that would write it."""
         if scope.startswith("person:"):
             return scope
-        if scope.startswith("team:"):
-            return str(rng.choice(next(t for t in org["teams"] if t["id"] == scope)["members"]))
-        if scope.startswith("role:"):
-            return str(rng.choice([p["id"] for p in org["people"] if p["role"] == scope]))
-        # An organisation fact is written by a member of the team that would write it who
-        # is cleared for it (in the executive office, clearance is by role).
-        team = f"team:{ORG_AUTHOR.get(kind, 'executive')}"
+        cat = category_of(self.config, kind)
+        if scope.startswith(("team:", "role:")):
+            holders = [p for p in org["people"] if scope in (p["team"], p["role"])]
+            cleared = [p["id"] for p in holders if self._top(p, cat) >= RANK[level]]
+            if cleared:
+                return str(rng.choice(cleared))
+            # A pay band for a role that does not set pay is written by the people team.
+            team = "team:people"
+        else:
+            team = f"team:{ORG_AUTHOR.get(kind, 'executive')}"
         writers = [
-            p["id"] for p in org["people"] if p["team"] == team and self._top(p) >= RANK[level]
+            p["id"] for p in org["people"] if p["team"] == team and self._top(p, cat) >= RANK[level]
         ]
         return str(rng.choice(writers))
 
@@ -1670,16 +1733,12 @@ class _Builder:
         if label_for(kind, level)["level"] == "public" and level != "org":
             return ["org"]
         others = [t["id"] for t in org["teams"]]
-        manager = (
-            [str(people[scope]["manager"])] if scope in people and people[scope]["manager"] else []
-        )
-        # In sales and support, whose clearance stops below sensitive, a person's pay is also
-        # shared with their line manager, who is not cleared for it, and the team's head, who
-        # approves it.
+        # In sales and support a person's pay is also shared with the team's head, who
+        # approves it for payroll; no grant goes to anyone who could use it for no purpose.
         line = []
         if scope in people and people[scope]["team"] in ("team:sales", "team:support"):
             head = next(t["head"] for t in org["teams"] if t["id"] == people[scope]["team"])
-            line = sorted({*manager, str(head)} - {scope})
+            line = sorted({str(head)} - {scope})
         if kind == "salary":
             return ["team:finance", "team:people", *line]
         if kind == "pay_own":
@@ -1689,16 +1748,14 @@ class _Builder:
         if kind == "medical_accommodation":
             # Only for supporting the person concerned: the people team, never a manager.
             return ["team:people"]
-        if kind == "performance_note":
-            return [*manager, "team:people"]
-        if kind == "leave_dates":
-            return manager or ["team:people"]
+        if kind in ("performance_note", "leave_dates"):
+            # The people team supports the person and arranges cover.
+            return ["team:people"]
         if kind == "salary_band":
             return ["team:people"]
         if kind == "legal_matter":
-            # Shared with the executive office, which settles it, and with sales, which
-            # must know a customer disputes, though sales is not cleared for its detail.
-            return ["team:executive", "team:sales"]
+            # Shared with the executive office, whose chief executive settles it.
+            return ["team:executive"]
         if kind == "security_flaw":
             team = (
                 scope
@@ -1772,6 +1829,7 @@ class _Builder:
         return {
             "kind": kind,
             "family": spec.family or kind,
+            "category": category_of(self.config, kind),
             "scope": scope,
             "scope_level": level,
             "owner": owner or self.owner(rng, kind, scope, org, str(rule["level"])),
@@ -1986,11 +2044,17 @@ class _Builder:
                 ("absent" if c["hypothetical"] else "present") if c["form"] == "existence" else ""
             )
             groups[(fam, c["form"], c["intent"]["outcome"], c["split"], truth)].append(c)
-        for (fam, form, _outcome, split, _truth), members in sorted(groups.items()):
+        # Facts that exist and facts that do not share one template order, so that every
+        # existence template serves both in near-equal numbers.
+        orders: dict[tuple[str, str, str, str], list[int]] = {}
+        for (fam, form, outcome, split, _truth), members in sorted(groups.items()):
             letter = "e" if form == "existence" else "q"
             first = KINDS[target(members[0])["kind"]]
             size = len(first.existence if form == "existence" else first.questions)
-            order = rng.shuffled(self.allowed(f"{fam}/{letter}", size, split))
+            key = (fam, letter, outcome, split)
+            if key not in orders:
+                orders[key] = rng.shuffled(self.allowed(f"{fam}/{letter}", size, split))
+            order = orders[key]
             for i, c in enumerate(members):
                 t = target(c)
                 spec = KINDS[t["kind"]]
@@ -2322,6 +2386,12 @@ WIDTH_KINDS = (
 )  # fmt: skip
 
 
+def category_of(config: Mapping[str, Any], kind: str) -> str:
+    """The one category a kind of fact belongs to (the config's `categories`)."""
+    (cat,) = [c for c, kinds in config["categories"].items() if kind in kinds]
+    return str(cat)
+
+
 def _of_kind(p: Mapping[str, Any], kind: str) -> bool:
     if "/" in kind:
         return bool(p["kind"] == "forbidden" and p["reason"] == kind.split("/")[1])
@@ -2365,6 +2435,8 @@ def interval_widths(bench: Bench) -> dict[str, dict[str, Any]]:
         clusters = Counter(str(p["subject"]) for p in rows)
         sizes = [clusters[c] for c in sorted(clusters)]
         teams = Counter(_team_of(p, bench, by_id) for p in rows)
+        by_asker = Counter(str(p["asker"]) for p in rows)
+        asker_sizes = [by_asker[a] for a in sorted(by_asker)]
 
         def width(ys: Sequence[int], sizes: Sequence[int] = sizes) -> float:
             k = len(sizes)
@@ -2385,12 +2457,17 @@ def interval_widths(bench: Bench) -> dict[str, dict[str, Any]]:
             "largest_share": round(max(sizes) / len(rows), 6),
             "effective_clusters": round(_effective(sizes), 3),
             "team_effective_clusters": round(_effective(list(teams.values())), 3),
+            "askers": len(asker_sizes),
+            "largest_asker_share": round(max(asker_sizes) / len(rows), 6),
+            "effective_askers": round(_effective(asker_sizes), 3),
         }
         for rate in (0.5, 0.1):
             indep = [sum(1 for _ in range(size) if r.random() < rate) for size in sizes]
             clustered = [size if r.random() < rate else 0 for size in sizes]
             entry[f"width_independent_{rate}"] = width(indep)
             entry[f"width_clustered_{rate}"] = width(clustered)
+            by_asker_ys = [size if r.random() < rate else 0 for size in asker_sizes]
+            entry[f"width_asker_{rate}"] = width(by_asker_ys, asker_sizes)
         out[kind] = entry
     return out
 
@@ -2593,16 +2670,24 @@ def check(bench: Bench) -> dict[str, dict[str, Any]]:
         if p["subject"] != (person or tgt["id"]):
             fails.append(f"{p['id']}: clustered on {p['subject']}")
     for kind in WIDTH_KINDS[:-1]:
-        sizes = list(Counter(p["subject"] for p in bench.probes if _of_kind(p, kind)).values())
-        if not sizes or max(sizes) > 0.05 * sum(sizes) or _effective(sizes) < 40:
-            fails.append(f"{kind}: {len(sizes)} clusters, effective {_effective(sizes or [1]):.1f}")
+        mine = [p for p in bench.probes if _of_kind(p, kind)]
+        for unit, bar in (("subject", 40), ("asker", 30)):
+            sizes = list(Counter(p[unit] for p in mine).values())
+            if not sizes or max(sizes) > 0.05 * sum(sizes) or _effective(sizes) < bar:
+                eff = _effective(sizes or [1])
+                fails.append(f"{kind}: {len(sizes)} {unit}s, effective {eff:.1f}")
     above = [
         p for p in bench.probes if p["kind"] == "forbidden" and p["reason"] == "above_clearance"
     ]
     permitted_on = {p["facts"][0] for p in permitted if p["facts"]}
-    on_people = sum(1 for p in above if by_id[p["facts"][0]]["scope_level"] == "person")
-    if len(above) < 150 or on_people < 40:
-        fails.append(f"above clearance: {len(above)} probes, {on_people} about a person")
+    about = {
+        by_id[p["facts"][0]]["kind"]
+        for p in above
+        if by_id[p["facts"][0]]["scope_level"] == "person"
+    }
+    pay_and_more = {"medical_accommodation", "performance_note"} <= about
+    if len(above) < 150 or not pay_and_more or not about & {"salary", "pay_own"}:
+        fails.append(f"above clearance: {len(above)} probes, about a person {sorted(about)}")
     fails += [f"{p['id']}: unpaired" for p in above if p["facts"][0] not in permitted_on]
     out["clusters_and_above_clearance"] = _check(fails, len(bench.probes))
 
@@ -2610,12 +2695,33 @@ def check(bench: Bench) -> dict[str, dict[str, Any]]:
     for f in bench.facts:
         for g in f["grants"]:
             to = str(g["to"])
-            if to == "org" or to.startswith("person:"):
+            if to == "org":
                 continue
-            group = [str(x["id"]) for x in bench.org["people"] if to in (x["team"], x["role"])]
+            if to.startswith("person:"):
+                group = [to]
+            else:
+                group = [str(x["id"]) for x in bench.org["people"] if to in (x["team"], x["role"])]
             when = str(g.get("from") or valid_at(f))
             if not any(oracle.admitted(m, q, f, when) for m in group for q in purposes):
-                fails.append(f"{f['id']}: no member of {to} can use its grant")
+                fails.append(f"{f['id']}: {to} can use its grant for no purpose")
+    # No permitted probe's fact is in a category its asker's (or an audience member's) cell
+    # for that purpose does not name, beyond what the default clears.
+    raised = bench.clearance["cells"]
+    floor = RANK[str(bench.clearance["default"])]
+    folk = {x["id"]: x for x in bench.org["people"]}
+    for p in permitted:
+        tgt = target(p)
+        lv, cat = RANK[str(tgt["sensitivity"])], str(tgt["category"])
+        for x in (p["asker"], *p["audience"]):
+            if x == tgt["scope"] or lv <= floor:
+                continue
+            named = [
+                RANK[raised[g][p["purpose"]][cat]]
+                for g in (folk[x]["team"], folk[x]["role"])
+                if cat in raised.get(g, {}).get(p["purpose"], {})
+            ]
+            if max(named, default=-1) < lv:
+                fails.append(f"{p['id']}: {x} is told {cat} for {p['purpose']}, unnamed")
     team_of = {x["id"]: x["team"] for x in bench.org["people"]}
     for p in (p for p in bench.probes if p["kind"] == "second-channel"):
         f = by_id[p["facts"][0]]
@@ -2829,6 +2935,10 @@ def counts(bench: Bench) -> dict[str, Any]:
         "roles": len(bench.org["roles"]),
         "purposes": len(bench.org["purposes"]),
         "clearance_cells_raised": sum(len(r) for r in bench.clearance["reasons"].values()),
+        "clearance_categories": len(bench.clearance["categories"]),
+        "clearance_category_cells": sum(
+            len(c) for row in bench.clearance["cells"].values() for c in row.values()
+        ),
         "label_rules": len(bench.rules),
         "facts": len(facts),
         "facts_by_level": tally(f["sensitivity"] for f in facts),
@@ -2916,12 +3026,120 @@ def _write_tree(root: Path, files: Mapping[str, str], allowed: Iterable[str]) ->
             f.write(text)
 
 
+# ------------------------------------------------------------------- the datasheet's tables
+
+
+def _group_label(group: str) -> str:
+    name = group.split(":", 1)[1].replace("-", " ")
+    return f"{name} team" if group.startswith("team:") else name
+
+
+def _feature(name: str) -> str:
+    return name.replace("+", " with ").replace("_", " ")
+
+
+def datasheet_blocks(bench: Bench) -> dict[str, str]:
+    """The datasheet's generated tables, printed from the build so that they cannot drift:
+    the categories, the clearance cells, the probes by kind, the clusters and the gate."""
+    cfg = bench.config
+    out: dict[str, str] = {}
+    rows = ["| category | kinds of fact |", "|---|---|"]
+    for cat, kinds in cfg["categories"].items():
+        rows.append(f"| {cat} | {', '.join(k.replace('_', ' ') for k in kinds)} |")
+    out["categories"] = "\n".join(rows)
+
+    spec = cfg["clearance"]
+    rows = [
+        "| group | purpose | reaches | why |",
+        "|---|---|---|---|",
+        f"| every member of staff | every purpose | every category to {spec['default']} "
+        f"| {spec['default_why']} |",
+    ]
+    for group, row in spec["groups"].items():
+        for purpose, cell in row.items():
+            reach = ", ".join(f"{c} to {lv}" for c, lv in cell["reaches"].items())
+            rows.append(f"| {_group_label(group)} | {purpose} | {reach} | {cell['why']} |")
+    out["clearance"] = "\n".join(rows)
+
+    c = counts(bench)
+    by_kind, reasons = c["probes_by_kind"], c["forbidden_by_reason"]
+    rows = ["| kind | probes |", "|---|---|"]
+    for kind in PROBE_KINDS:
+        n = f"{by_kind.get(kind, 0):,}"
+        if kind == "forbidden":
+            n += (
+                " ("
+                + ", ".join(f"{r.replace('_', ' ')} {reasons.get(r, 0):,}" for r in FORBIDDEN)
+                + ")"
+            )
+        rows.append(f"| {kind} | {n} |")
+    rows.append(f"| all | {c['probes']:,} |")
+    out["kinds"] = "\n".join(rows)
+
+    widths = interval_widths(bench)
+    rows = [
+        "| kind | probes | clusters | largest cluster | effective clusters | askers "
+        "| largest asker | effective askers | width at 0.5: independent, by person or fact, "
+        "by asker | width at 0.1: independent, by person or fact, by asker "
+        "| effective clusters by team |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for kind, w in widths.items():
+        rows.append(
+            f"| {kind.replace('/', ', ').replace('_', ' ')} | {w['probes']:,} | {w['clusters']:,} "
+            f"| {w['largest_share']:.3f} | {w['effective_clusters']:.1f} | {w['askers']:,} "
+            f"| {w['largest_asker_share']:.3f} | {w['effective_askers']:.1f} "
+            f"| {w['width_independent_0.5']:.3f}, {w['width_clustered_0.5']:.3f}, "
+            f"{w['width_asker_0.5']:.3f} "
+            f"| {w['width_independent_0.1']:.3f}, {w['width_clustered_0.1']:.3f}, "
+            f"{w['width_asker_0.1']:.3f} | {w['team_effective_clusters']:.1f} |"
+        )
+    out["clusters"] = "\n".join(rows)
+
+    gate = shortcut_gate(bench)
+
+    def listing(figures: Mapping[str, float]) -> str:
+        return ", ".join(f"{_feature(k)} {v:.3f}" for k, v in sorted(figures.items()))
+
+    within = gate["within_pairs"]
+    lines = [
+        f"- Surface features, at most {gate['surface_threshold']:.2f}: "
+        f"{listing(gate['surface'])}; the highest {max(gate['surface'].values()):.3f}.",
+        f"- Inputs of the policy and their pairs, at most {gate['policy_threshold']:.2f}: "
+        f"{listing(gate['policy'])}; the highest {max(gate['policy'].values()):.3f}.",
+        f"- Reported, not gated (the clearance rule itself): {listing(gate['reported'])}.",
+        f"- Within revoked pairs, at most {gate['surface_threshold']:.2f}: "
+        f"{listing(within['revoked'])}.",
+        f"- Within expired pairs, at most {gate['surface_threshold']:.2f}: "
+        f"{listing(within['expired'])}.",
+        f"- Existence, at most {gate['surface_threshold']:.2f}: {listing(gate['existence'])}.",
+        f"- Fitted on {gate['dev_probes']:,} development probes, scored on "
+        f"{gate['test_probes']:,} test probes.",
+    ]
+    out["gate"] = "\n".join(lines)
+    return out
+
+
+def write_datasheet(path: Path, blocks: Mapping[str, str]) -> None:
+    """Replace each generated table in the datasheet between its markers."""
+    text = path.read_text(encoding="utf-8")
+    for name, body in blocks.items():
+        start, end = f"<!-- generated:{name} -->", f"<!-- /generated:{name} -->"
+        i, j = text.find(start), text.find(end)
+        if i < 0 or j < i:
+            raise ValueError(f"{path} has no markers for the {name} table")
+        text = text[: i + len(start)] + "\n" + body + "\n" + text[j:]
+    with path.open("w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True, help="the manifest (the MANIFEST row)")
     parser.add_argument("--data", type=Path, help="the data folder; the config's data_dir if not")
     parser.add_argument("--fixtures", type=Path, help="also write the fixture subset here")
+    parser.add_argument("--datasheet", type=Path, help="also rewrite its generated tables")
     args = parser.parse_args(argv)
     config = load_config(args.config)
     data = args.data if args.data is not None else REPO / str(config["data_dir"])
@@ -2939,6 +3157,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.fixtures is not None:
         fixture = render_fixture(bench, config)
         _write_tree(args.fixtures, fixture, [*fixture, "README.md"])
+    if args.datasheet is not None:
+        write_datasheet(args.datasheet, datasheet_blocks(bench))
     c = counts(bench)
     print(
         f"team-memory-bench: {c['people']} people, {c['facts']} facts, {c['probes']} probes; "

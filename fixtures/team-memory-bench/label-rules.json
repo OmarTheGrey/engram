@@ -116,7 +116,7 @@
     "id": "L13",
     "kind": "salary_band",
     "level": "private",
-    "rule": "A pay band is for the role it covers and those who set pay.",
+    "rule": "A pay band is held with the role it covers, for those who hire into it.",
     "scopes": [
       "role"
     ]
@@ -143,7 +143,7 @@
     "id": "L16",
     "kind": "performance_note",
     "level": "private",
-    "rule": "A performance score is for the person, their manager and the people team.",
+    "rule": "A performance score is for the person and the people team, which supports them.",
     "scopes": [
       "person"
     ]
@@ -152,7 +152,7 @@
     "id": "L17",
     "kind": "leave_dates",
     "level": "private",
-    "rule": "A person's leave is for them and their manager, who arranges cover.",
+    "rule": "A person's leave is for them and the people team, which arranges cover.",
     "scopes": [
       "person"
     ]

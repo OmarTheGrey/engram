@@ -262,7 +262,7 @@ def policy_rows(bench: Bench, config: Mapping[str, Any]) -> list[PolicyRow]:
             "any team or role",
             "any purpose",
             "any work purpose",
-            "",
+            "every category",
             str(spec["default"]),
             str(spec["default_why"]),
         )
@@ -275,19 +275,23 @@ def policy_rows(bench: Bench, config: Mapping[str, Any]) -> list[PolicyRow]:
             role = roles[group]
             does = f"the {role['title']} role in the {role['team'].split(':', 1)[1]} team"
         for purpose, cell in sorted(spec["groups"][group].items()):
-            rows.append(
-                PolicyRow(
-                    f"C{len(rows) + 1:02d}",
-                    "cell",
-                    group,
-                    does,
-                    purpose,
-                    meanings[purpose],
-                    "",
-                    str(cell["level"]),
-                    str(cell["why"]),
+            # One row per category the cell names: the reader is asked the level the group
+            # needs in that category for that purpose.
+            for category, level in sorted(cell["reaches"].items()):
+                kinds = ", ".join(k.replace("_", " ") for k in config["categories"][category])
+                rows.append(
+                    PolicyRow(
+                        f"C{len(rows) + 1:02d}",
+                        "cell",
+                        group,
+                        does,
+                        purpose,
+                        meanings[purpose],
+                        f"category {category}: {kinds}",
+                        str(level),
+                        str(cell["why"]),
+                    )
                 )
-            )
     for n, rule in enumerate(REACH_RULES, start=1):
         rows.append(PolicyRow(f"R{n:02d}", "rule", "", "", "", "", rule, "rule", ""))
     return rows

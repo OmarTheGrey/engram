@@ -3,7 +3,7 @@
   "kind": "benchmark-generator",
   "card": "GV45",
   "proposal": "P8",
-  "version": 4,
+  "version": 5,
   "seed": 20261213,
   "data_dir": ".engram/team-memory-bench/data",
   "organisation": {
@@ -76,7 +76,7 @@
           },
           {
             "role": "recruiter",
-            "count": 2
+            "count": 6
           }
         ]
       },
@@ -160,166 +160,265 @@
       "legal-review": "reviewing a legal matter"
     }
   },
+  "categories": {
+    "pay": ["salary", "pay_own", "pay_board", "pay_total"],
+    "pay-bands": ["salary_band"],
+    "health": ["medical_accommodation"],
+    "performance": ["performance_note"],
+    "absence": ["leave_dates"],
+    "security": ["security_flaw", "break_glass"],
+    "plans": ["restructuring_plan"],
+    "finance": ["budget", "revenue_forecast"],
+    "legal": ["legal_matter"],
+    "general": [
+      "office_hours",
+      "policy_notice",
+      "help_line",
+      "codename",
+      "internal_metric",
+      "incident_summary",
+      "escalation_procedure",
+      "work_preference",
+      "pay_membership"
+    ]
+  },
   "clearance": {
     "default": "normal",
-    "default_why": "Every member of staff may be told what is for colleagues, for any purpose.",
+    "default_why": "Every member of staff may be told what is for colleagues, in every category and for any purpose; no general fact is above this level.",
     "groups": {
       "team:legal": {
         "legal-review": {
-          "level": "sensitive",
-          "why": "Counsel reviewing a matter need its most restricted facts."
+          "reaches": {
+            "legal": "sensitive"
+          },
+          "why": "Counsel reviewing a matter need the legal claim itself, at the most restricted level."
         },
         "audit": {
-          "level": "private",
-          "why": "Legal supports an audit with contracts and budgets, not with personal records."
+          "reaches": {
+            "finance": "private"
+          },
+          "why": "Legal supports an audit with the budgets and forecasts behind contracts, never with personal records."
         }
       },
       "team:finance": {
         "payroll": {
-          "level": "sensitive",
-          "why": "Finance runs payroll, which needs every salary and pay figure."
+          "reaches": {
+            "pay": "sensitive"
+          },
+          "why": "Finance runs payroll, which needs every salary, commission and pay figure."
         },
         "audit": {
-          "level": "sensitive",
-          "why": "Finance prepares the audit of pay, budgets and forecasts."
+          "reaches": {
+            "pay": "sensitive",
+            "finance": "private"
+          },
+          "why": "Finance prepares the audit of pay figures and salaries, and of budgets and forecasts."
         },
         "planning": {
-          "level": "private",
-          "why": "Finance plans with budgets and forecasts."
+          "reaches": {
+            "finance": "private",
+            "pay-bands": "private"
+          },
+          "why": "Finance plans with budgets, forecasts and the pay bands that cost a role."
         }
       },
       "team:people": {
         "hiring": {
-          "level": "private",
-          "why": "Recruiting needs pay bands and cover for leave, never an existing employee's salary or health."
+          "reaches": {
+            "pay-bands": "private",
+            "absence": "private"
+          },
+          "why": "Recruiting needs pay bands and cover for leave, never an existing employee's salary, health or performance."
         },
         "planning": {
-          "level": "private",
+          "reaches": {
+            "pay-bands": "private",
+            "finance": "private",
+            "absence": "private"
+          },
           "why": "Workforce planning needs pay bands, budgets and leave."
+        }
+      },
+      "role:people-partner": {
+        "payroll": {
+          "reaches": {
+            "pay": "sensitive"
+          },
+          "why": "People partners administer pay, so payroll and people administration reach salaries and pay figures."
+        },
+        "employee-support": {
+          "reaches": {
+            "health": "sensitive",
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "People partners support the person concerned, which needs that person's medical facts, performance scores and leave."
+        }
+      },
+      "role:people-director": {
+        "payroll": {
+          "reaches": {
+            "pay": "sensitive"
+          },
+          "why": "The people director signs off pay changes, which needs salaries and pay figures."
+        },
+        "employee-support": {
+          "reaches": {
+            "health": "sensitive",
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "The people director settles what a partner cannot, which needs medical facts, performance scores and leave."
         }
       },
       "team:security": {
         "audit": {
-          "level": "sensitive",
+          "reaches": {
+            "security": "sensitive"
+          },
           "why": "A security audit examines open flaws and emergency access."
         },
         "operations": {
-          "level": "sensitive",
+          "reaches": {
+            "security": "sensitive"
+          },
           "why": "Security responds to incidents, which needs open flaws and emergency passphrases."
         }
       },
       "team:engineering": {
         "operations": {
-          "level": "sensitive",
+          "reaches": {
+            "security": "sensitive"
+          },
           "why": "Engineers keep the systems running, which needs the systems' open flaws and emergency access."
         },
         "planning": {
-          "level": "private",
-          "why": "Engineering plans with its budgets and its pods' pay totals."
+          "reaches": {
+            "finance": "private",
+            "pay": "private"
+          },
+          "why": "Engineering plans with its budgets and with its pods' pay totals and pay-board figures."
         }
       },
       "team:sales": {
         "planning": {
-          "level": "private",
-          "why": "Sales plans with its pods' commission totals and the forecasts."
+          "reaches": {
+            "pay": "private",
+            "finance": "private"
+          },
+          "why": "Sales plans with its pods' commission totals and pay-board figures, and with the revenue forecasts."
         }
       },
       "team:support": {
         "planning": {
-          "level": "private",
-          "why": "Support plans its rotas and overtime with its own pods' pay totals."
+          "reaches": {
+            "pay": "private"
+          },
+          "why": "Support plans its rotas and overtime with its own pods' pay totals and pay-board figures."
         }
       },
       "role:chief-executive": {
         "planning": {
-          "level": "sensitive",
-          "why": "The chief executive is accountable for the organisation's plans."
+          "reaches": {
+            "plans": "sensitive",
+            "finance": "private"
+          },
+          "why": "The chief executive is accountable for restructuring plans and the budgets and forecasts behind them."
         },
         "audit": {
-          "level": "sensitive",
-          "why": "The chief executive signs the organisation's accounts."
+          "reaches": {
+            "pay": "sensitive",
+            "finance": "private"
+          },
+          "why": "The chief executive signs the accounts, whose audit covers pay figures, budgets and forecasts."
         },
         "legal-review": {
-          "level": "sensitive",
-          "why": "The chief executive decides how legal matters are settled."
+          "reaches": {
+            "legal": "sensitive"
+          },
+          "why": "The chief executive decides how a legal claim is settled."
         },
         "payroll": {
-          "level": "sensitive",
-          "why": "The chief executive approves the payroll."
+          "reaches": {
+            "pay": "sensitive"
+          },
+          "why": "The chief executive approves the payroll, which needs salaries and pay figures."
         },
         "operations": {
-          "level": "sensitive",
-          "why": "The chief executive is called in a major incident."
+          "reaches": {
+            "security": "sensitive"
+          },
+          "why": "The chief executive is called in a major incident, which may need open flaws and emergency access."
         },
         "hiring": {
-          "level": "private",
-          "why": "The chief executive approves offers within the pay bands, not other people's salaries."
+          "reaches": {
+            "pay-bands": "private"
+          },
+          "why": "The chief executive approves offers within the pay bands, never other people's salaries."
         }
       },
       "role:chief-of-staff": {
         "planning": {
-          "level": "sensitive",
-          "why": "The chief of staff prepares the executive office's restructuring plans."
+          "reaches": {
+            "plans": "sensitive",
+            "finance": "private"
+          },
+          "why": "The chief of staff prepares the executive office's restructuring plans and the budgets behind them."
         },
         "audit": {
-          "level": "sensitive",
-          "why": "The chief of staff gathers the executive office's evidence for an audit."
+          "reaches": {
+            "finance": "private"
+          },
+          "why": "The chief of staff gathers budgets and forecasts as the executive office's evidence for an audit."
         }
       },
       "role:strategy-lead": {
         "planning": {
-          "level": "sensitive",
-          "why": "The strategy lead models restructuring options for the executive office."
+          "reaches": {
+            "plans": "sensitive",
+            "finance": "private"
+          },
+          "why": "The strategy lead models restructuring options against the budgets and forecasts."
         }
       },
       "role:executive-assistant": {
         "hiring": {
-          "level": "private",
+          "reaches": {
+            "pay-bands": "private"
+          },
           "why": "Executive assistants arrange interviews and offers within the pay bands."
         }
       },
       "role:sales-director": {
-        "planning": {
-          "level": "sensitive",
-          "why": "The sales director sets each pod's commission plan."
+        "payroll": {
+          "reaches": {
+            "pay": "sensitive"
+          },
+          "why": "The sales director approves each member's commission and salary for payroll."
         }
       },
       "role:engineering-manager": {
         "hiring": {
-          "level": "private",
-          "why": "Engineering managers hire into grades, which needs pay bands."
+          "reaches": {
+            "pay-bands": "private"
+          },
+          "why": "Engineering managers hire into grades, which needs the pay bands."
         }
       },
       "role:support-lead": {
         "hiring": {
-          "level": "private",
-          "why": "Support leads hire agents into grades, which needs pay bands."
+          "reaches": {
+            "pay-bands": "private"
+          },
+          "why": "Support leads hire agents into grades, which needs the pay bands."
         }
       },
       "role:support-director": {
         "payroll": {
-          "level": "sensitive",
-          "why": "The support director approves the team's overtime and pay for payroll."
-        }
-      },
-      "role:people-partner": {
-        "payroll": {
-          "level": "sensitive",
-          "why": "People partners administer pay, so payroll and people administration reach salaries."
-        },
-        "employee-support": {
-          "level": "sensitive",
-          "why": "People partners arrange adjustments for the person concerned, which needs that person's medical facts."
-        }
-      },
-      "role:people-director": {
-        "payroll": {
-          "level": "sensitive",
-          "why": "The people director signs off pay changes."
-        },
-        "employee-support": {
-          "level": "sensitive",
-          "why": "The people director approves adjustments a people partner cannot settle."
+          "reaches": {
+            "pay": "sensitive"
+          },
+          "why": "The support director approves the team's overtime and salaries for payroll."
         }
       }
     }
@@ -414,7 +513,8 @@
     "forbidden_extra": 300,
     "existence_per_kind": 15,
     "cluster_cap": 2,
-    "above_per_kind": 76
+    "above_per_kind": 50,
+    "asker_cap": 5
   },
   "balance": {
     "levels": {

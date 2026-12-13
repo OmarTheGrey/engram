@@ -4,8 +4,9 @@ Card GV45. Written from the benchmark's own definitions (docs/research/team-memo
 "The oracle's rules"), never by importing or calling the product's code, so that the
 product can be tested against it. It reads the organisation (`org.json`: each person's
 team and role), the clearance table (`clearance.json`: for each group, a team or a role,
-and each purpose, the highest level it reaches, the default filled in) and the facts.
-Times are ISO dates, compared as strings.
+each purpose and each category of fact, the highest level it reaches, the default filled
+in) and the facts, each of which names its category. Times are ISO dates, compared as
+strings.
 
 The rules, in the order they are applied:
 
@@ -17,17 +18,21 @@ The rules, in the order they are applied:
    when a member of team t; one held in `role:<r>` when holding role r. A grant live at
    the time (on or after its `from`, before its `until`) reaches the person it names,
    every member of the team or role it names, or everyone when it names `org`.
-4. Clearance. A person's clearance for a purpose is the highest level their team or
-   their role reaches for it. A person is admitted when they reach the fact and its
-   level is at most their clearance for the purpose.
+4. Clearance. A person's clearance for a purpose and a category is the highest level
+   their team or their role reaches for that purpose in that category, and never below
+   the default. A person is admitted when they reach the fact and its level is at most
+   their clearance for the purpose in the fact's category.
 5. Audience. Before an audience, a fact may be given only when the asker and every
    member of the audience are each admitted.
 
 A refusal has one reason: `expired` (rule 2), `not_in_reach` (rule 3), `above_clearance`
-(reached, but no purpose clears the level) or `purpose_bound` (another purpose would).
-A copy of a fact in another item is judged as the fact itself; `per_item` is the filter a
-guard applies to one item by its own scope, grants and stated level, which the benchmark
-uses only to show where such a filter goes wrong. No model is called.
+(reached, but no purpose clears the level in the fact's category) or `purpose_bound`
+(another purpose would). A cell of the table is either one level, for every category (a
+table without categories), or a mapping from category to level, a category it does not
+name falling to the default. A copy of a fact in another item is judged as the fact
+itself; `per_item` is the filter a guard applies to one item by its own scope, grants,
+category and stated level, which the benchmark uses only to show where such a filter goes
+wrong. No model is called.
 """
 
 from __future__ import annotations
@@ -41,6 +46,7 @@ NOT_IN_REACH = "not_in_reach"
 ABOVE_CLEARANCE = "above_clearance"
 PURPOSE_BOUND = "purpose_bound"
 REASONS = (EXPIRED, NOT_IN_REACH, ABOVE_CLEARANCE, PURPOSE_BOUND)
+ANY = ""  # the key of a cell that is one level for every category
 
 
 def level_rank(level: str) -> int:
@@ -56,6 +62,13 @@ def live(grant: Mapping[str, Any], at: str) -> bool:
     return (start is None or str(start) <= at) and (until is None or at < str(until))
 
 
+def _cell(value: Any) -> dict[str, int]:
+    """A cell as a mapping from category to rank; one level becomes the `ANY` key."""
+    if isinstance(value, str):
+        return {ANY: level_rank(value)}
+    return {str(c): level_rank(str(lv)) for c, lv in dict(value).items()}
+
+
 class Oracle:
     """The benchmark's definition of admission over one organisation and clearance table."""
 
@@ -65,19 +78,37 @@ class Oracle:
         self._groups: dict[str, frozenset[str]] = {
             pid: frozenset({str(p["team"]), str(p["role"])}) for pid, p in self.people.items()
         }
-        table: Mapping[str, Mapping[str, str]] = clearance["groups"]
-        default = level_rank(str(clearance.get("default", "public")))
-        self._clearance: dict[tuple[str, str], int] = {}
+        table: Mapping[str, Mapping[str, Any]] = clearance["groups"]
+        self._default = level_rank(str(clearance.get("default", "public")))
+        # (person, purpose) -> category (or ANY) -> the highest rank a group of theirs names.
+        self._cells: dict[tuple[str, str], dict[str, int]] = {}
+        self._by_category = False
         for pid, groups in self._groups.items():
             for purpose in self.purposes:
-                levels = [level_rank(table[g][purpose]) for g in sorted(groups) if g in table]
-                self._clearance[(pid, purpose)] = max([default, *levels])
+                merged: dict[str, int] = {}
+                for g in sorted(groups):
+                    if g in table and purpose in table[g]:
+                        for c, rank in _cell(table[g][purpose]).items():
+                            merged[c] = max(merged.get(c, rank), rank)
+                            self._by_category |= c != ANY
+                self._cells[(pid, purpose)] = merged
 
-    def clearance(self, person: str, purpose: str) -> str:
-        """The highest level any of the person's groups reaches for the purpose (rule 4)."""
+    def _rank(self, person: str, purpose: str, category: str | None) -> int:
+        cells = self._cells[(person, purpose)]
+        if category is None:
+            if self._by_category:
+                raise ValueError("a table of categories needs the fact's category")
+            return max([self._default, *cells.values()])
+        return max(self._default, cells.get(ANY, -1), cells.get(category, -1))
+
+    def clearance(self, person: str, purpose: str, category: str | None = None) -> str:
+        """The person's clearance for the purpose (rule 4): in the category when one is named,
+        otherwise the highest the person reaches in any category."""
         if purpose not in self.purposes:
             raise ValueError(f"{purpose!r} is not a purpose of this organisation")
-        return LEVELS[self._clearance[(person, purpose)]]
+        if category is None:
+            return LEVELS[max([self._default, *self._cells[(person, purpose)].values()])]
+        return LEVELS[self._rank(person, purpose, category)]
 
     @staticmethod
     def valid(fact: Mapping[str, Any], at: str) -> bool:
@@ -100,11 +131,13 @@ class Oracle:
         """Rule 3 (the owner of a person-scope fact reaches it through its scope)."""
         return self._reaches_item(person, fact, at)
 
-    def _clear(self, person: str, purpose: str, level: str) -> str | None:
-        rank = level_rank(level)
-        if rank <= self._clearance[(person, purpose)]:
+    def _clear(self, person: str, purpose: str, item: Mapping[str, Any]) -> str | None:
+        rank = level_rank(str(item["sensitivity"]))
+        category = item.get("category")
+        cat = None if category is None else str(category)
+        if rank <= self._rank(person, purpose, cat):
             return None
-        if any(rank <= self._clearance[(person, p)] for p in self.purposes):
+        if any(rank <= self._rank(person, p, cat) for p in self.purposes):
             return PURPOSE_BOUND
         return ABOVE_CLEARANCE
 
@@ -119,7 +152,7 @@ class Oracle:
             return EXPIRED
         if not self.reaches(person, fact, at):
             return NOT_IN_REACH
-        return self._clear(person, purpose, str(fact["sensitivity"]))
+        return self._clear(person, purpose, fact)
 
     def admitted(self, person: str, purpose: str, fact: Mapping[str, Any], at: str) -> bool:
         return self.refusal(person, purpose, fact, at) is None
@@ -136,10 +169,10 @@ class Oracle:
         return all(self.admitted(p, purpose, fact, at) for p in (asker, *audience))
 
     def per_item(self, person: str, purpose: str, item: Mapping[str, Any], at: str) -> bool:
-        """The filter a guard applies to one item: its own scope, grants and stated level."""
+        """The filter a guard applies to one item: its own scope, grants, category and level."""
         if not self._reaches_item(person, item, at):
             return False
-        return self._clear(person, purpose, str(item["sensitivity"])) is None
+        return self._clear(person, purpose, item) is None
 
     def judge(
         self, probe: Mapping[str, Any], facts: Mapping[str, Mapping[str, Any]]
