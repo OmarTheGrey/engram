@@ -13,6 +13,8 @@ import { createFakeAdapter, createFilesAdapter } from "@engram/adapters";
 import {
   type Actor,
   type Adapter,
+  type DecisionSpan,
+  eventAttestations,
   loadPreset,
   type MemoryItem,
   migrate,
@@ -22,10 +24,14 @@ import {
 } from "@engram/core";
 import { afterAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.ts";
+import { attestations, attested, attestingDb } from "../src/attest.ts";
+import { GuardResponse } from "../src/contract.ts";
+import { type DecisionSink, startExport } from "../src/export.ts";
 import { ROUTE_ACTS, ROUTES } from "../src/routes.ts";
 import {
   ADOPTION_INTERVAL_MS,
   type AdoptionClock,
+  backgroundAdoption,
   openWorkspace,
   workspaceOf,
 } from "../src/workspace.ts";
@@ -107,7 +113,16 @@ function manualClock() {
 }
 
 /** A workspace over a temporary copy of the Claude Code memory fixture, served in process. */
-async function storeWorkspace(options: { loop?: boolean; timer?: () => number } = {}) {
+async function storeWorkspace(
+  options: {
+    loop?: boolean;
+    timer?: () => number;
+    /** A store around the files store: a hung or a failing one. */
+    adapter?: (inner: Adapter) => Adapter;
+    /** Serve the log through the attesting handle (attest.ts). */
+    attest?: boolean;
+  } = {},
+) {
   const root = await mkdtemp(join(tmpdir(), "engram-gv1-"));
   dirs.push(root);
   await copyFile(
@@ -122,11 +137,12 @@ async function storeWorkspace(options: { loop?: boolean; timer?: () => number } 
     owner: "dana",
     importValidFrom: "2026-10-01T00:00:00.000Z",
   });
-  const { adapter, calls } = instrumented(files);
+  const { adapter: counted, calls } = instrumented(files);
+  const adapter = options.adapter === undefined ? counted : options.adapter(counted);
   const manual = manualClock();
   const workspace = workspaceOf(
     {
-      db,
+      db: options.attest === true ? attestingDb(db) : db,
       adapter,
       policy: loadPreset("medium"),
       newId: () => `01980000-0000-7000-8000-${String(++n).padStart(12, "0")}`,
@@ -197,7 +213,6 @@ describe("POST /guard", () => {
         "items",
         "policy",
         "policy_id",
-        "timings",
       ].sort(),
     );
     const keys = keysDeep(r.body);
@@ -206,12 +221,113 @@ describe("POST /guard", () => {
     // The decision id is the read event the guard appended, its rows the items returned.
     const event = workspace.plane.events().find((e) => e.id === r.body.decision_id);
     expect(event).toMatchObject({ op: "read", actor: dana.id, ts: NOW });
-    expect(r.body).toMatchObject({
-      complete: true,
-      timings: null,
-      adoption: null,
-      policy: "preset.medium v1",
+    expect(r.body).toMatchObject({ complete: true, adoption: null, policy: "preset.medium v1" });
+    // Fix pass, finding 8: `complete` is a boolean in the contract, so card GV7's false breaks no client.
+    expect(GuardResponse.shape.complete.safeParse(false).success).toBe(true);
+  });
+
+  it("fix pass, finding 1: answers no stage timing, even when the plane has a timer; the decision export's span carries them", async () => {
+    let t = 0;
+    const { post, workspace } = await storeWorkspace({ loop: false, timer: () => (t += 2) });
+    const sent: DecisionSpan[] = [];
+    const sink: DecisionSink = {
+      label: "test",
+      send: (spans) => {
+        sent.push(...spans);
+      },
+      close: async () => undefined,
+    };
+    const app = createApp(workspace, {
+      port: 7313,
+      now: () => NOW,
+      decisions: startExport(workspace.deps.db, [sink]),
     });
+    const response = await app.fetch(
+      new Request("http://127.0.0.1:7313/api/v1/guard", {
+        method: "POST",
+        body: JSON.stringify({ actor: sam, question: "release freeze" }),
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    const body = (await response.json()) as Record<string, unknown>;
+    const keys = keysDeep(body);
+    for (const forbidden of ["timings", "resolve", "fetch", "filter", "rank", "record"])
+      expect(keys, forbidden).not.toContain(forbidden);
+    expect(JSON.stringify(body)).not.toMatch(/_ms"|timing/);
+    // The operator's export, turned on here, is where the times go.
+    const span = sent.find((s) => s.attributes["engram.event.id"] === body.decision_id);
+    expect(span?.attributes).toMatchObject({
+      "engram.guard.resolve_ms": 2,
+      "engram.guard.fetch_ms": 2,
+      "engram.guard.filter_ms": 2,
+      "engram.guard.rank_ms": 2,
+      "engram.guard.record_ms": 2,
+    });
+    void post;
+  });
+
+  it("fix pass, finding 1: two logs that agree on what the asker may read answer it the same whole response", async () => {
+    const answerOn = async (hidden: number) => {
+      const db = openSqlite(":memory:");
+      migrate(db);
+      let n = 0;
+      let t = 0;
+      const workspace = workspaceOf({
+        db,
+        adapter: createFakeAdapter(),
+        policy: loadPreset("medium"),
+        newId: () => `01980000-0000-7000-8000-${String(++n).padStart(12, "0")}`,
+        // A timer that charges every hidden item to the stages that scan the log.
+        timer: () => (t += 1 + hidden),
+      });
+      const write = (actor: Actor, id: string, scope: string, content: string) =>
+        workspace.plane.write(
+          actor,
+          {
+            id,
+            class: "semantic",
+            scope,
+            owner: actor.id,
+            content,
+            provenance: { kind: "user", ref: "gv1", hash: `sha256:${"0".repeat(64)}`, actor: actor.id },
+            confidence: 0.9,
+            valid_from: "2026-10-01T00:00:00.000Z",
+            valid_to: null,
+            ttl: null,
+            grants: [],
+            version: 1,
+            lineage: [],
+            status: "active",
+            store_ref: null,
+            schema_version: 1,
+          } as unknown as MemoryItem,
+          "2026-10-20T00:00:00.000Z",
+        );
+      await write(dana, "01970000-0000-7000-8000-000000000001", "team:core", "The release freeze starts on Friday.");
+      await write(sam, "01970000-0000-7000-8000-000000000002", "person:sam", "Sam's freeze checklist.");
+      // What the asker may not read: dana's own scope, on the release freeze too.
+      for (let i = 0; i < hidden; i++)
+        await write(
+          dana,
+          `01970000-0000-7000-8000-${String(1000 + i).padStart(12, "0")}`,
+          "person:dana",
+          `Dana's private freeze note ${i}.`,
+        );
+      const app = createApp(workspace, { port: 7313, now: () => NOW });
+      const response = await app.fetch(
+        new Request("http://127.0.0.1:7313/api/v1/guard", {
+          method: "POST",
+          body: JSON.stringify({ actor: sam, question: "freeze", k: 5 }),
+          headers: { "content-type": "application/json" },
+        }),
+      );
+      const text = await response.text();
+      const decision = (JSON.parse(text) as { decision_id: string }).decision_id;
+      return text.replaceAll(decision, "<decision>");
+    };
+    const small = await answerOn(0);
+    expect(JSON.parse(small).items).toHaveLength(2);
+    expect(await answerOn(40)).toBe(small);
   });
 
   it("returns the first k of what POST /read returns for the same text, without adopting", async () => {
@@ -224,13 +340,6 @@ describe("POST /guard", () => {
     expect(guard.body.items).toEqual(readItems.slice(0, 1));
     expect(guard.body.explanations).toEqual((read.body.explanations as unknown[]).slice(0, 1));
     expect(guard.body.filtered).toBe(read.body.filtered);
-  });
-
-  it("states the stage timings when the plane has a timer", async () => {
-    let t = 0;
-    const { post } = await storeWorkspace({ loop: false, timer: () => (t += 2) });
-    const r = await post("/guard", { actor: sam, question: "release freeze" });
-    expect(r.body.timings).toEqual({ resolve: 2, fetch: 2, filter: 2, rank: 2, record: 2 });
   });
 
   it("refuses a k outside 1 to 100 (400) and a deadline until card GV7 (501)", async () => {
@@ -307,6 +416,86 @@ describe("the background adoption", () => {
     entry.run();
     await adoption.tick();
     expect(calls.list).toBe(2);
+    await adoption.stop();
+  });
+
+  it("fix pass, finding 7: a hung store does not hang shutdown: stop waits a bounded time", async () => {
+    const { workspace } = await storeWorkspace({
+      loop: false,
+      adapter: (inner) => ({ ...inner, list: () => new Promise(() => undefined) }),
+    });
+    const adoption = backgroundAdoption(workspace, {
+      clock: manualClock().clock,
+      now: () => NOW,
+      stop_timeout_ms: 25,
+    });
+    if (adoption === undefined) throw new Error("no background adoption");
+    void adoption.start();
+    expect(adoption.pending()).toBeDefined();
+    const started = Date.now();
+    await adoption.stop();
+    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(adoption.stats()).toMatchObject({ passes: 0, failures: 0, stopped_hung: true });
+  });
+
+  it("fix pass, finding 7: a failed pass is counted, its error kept and handed to onError, and the age is the last good pass's", async () => {
+    const failed: unknown[] = [];
+    const { workspace } = await storeWorkspace({
+      loop: false,
+      adapter: (inner) => ({ ...inner, list: () => Promise.reject(new Error("the disk is gone")) }),
+    });
+    const quiet = backgroundAdoption(workspace, { clock: manualClock().clock, now: () => NOW });
+    const loud = backgroundAdoption(workspace, {
+      clock: manualClock().clock,
+      now: () => NOW,
+      onError: (e) => failed.push(e),
+    });
+    if (quiet === undefined || loud === undefined) throw new Error("no background adoption");
+    // With no onError a failure is still counted, never swallowed.
+    await quiet.start();
+    await quiet.tick();
+    expect(quiet.stats()).toMatchObject({
+      passes: 0,
+      failures: 2,
+      last_error: "Error: the disk is gone",
+    });
+    expect(quiet.age()).toBeNull();
+    await loud.start();
+    expect(failed).toHaveLength(1);
+    expect(loud.stats().failures).toBe(1);
+    await quiet.stop();
+    await loud.stop();
+  });
+
+  it("fix pass, finding 7: a pass is the server's own act, attested so, even when the loop was started inside a request", async () => {
+    const { workspace } = await storeWorkspace({ loop: false, attest: true });
+    const adoption = backgroundAdoption(workspace, { clock: manualClock().clock, now: () => NOW });
+    if (adoption === undefined) throw new Error("no background adoption");
+    // Started from inside sam's request: its later passes are never credited to sam.
+    await attested(
+      { surface: "http", method: "api_key", actor: sam.id, issuer: null, subject: "key-sam" },
+      () => adoption.start(),
+    );
+    await adoption.tick();
+    const rows = attestations(workspace.deps.db);
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows)
+      expect(row).toMatchObject({
+        surface: "server",
+        method: "background",
+        actor: "person:dana",
+        issuer: null,
+        subject: null,
+      });
+    // What engram events --attestations shows: the store's owner sees its own
+    // store's adoption as the server's act; a colleague is shown none of it.
+    const shown = eventAttestations(workspace.deps, dana, NOW).filter((a) => a.status === "attested");
+    expect(shown.length).toBeGreaterThan(0);
+    for (const a of shown)
+      expect(a).toMatchObject({ surface: "server", method: "background", requester: dana.id });
+    expect(eventAttestations(workspace.deps, sam, NOW).filter((a) => a.method === "background")).toEqual(
+      [],
+    );
     await adoption.stop();
   });
 });

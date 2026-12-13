@@ -363,6 +363,14 @@ describe("the agent profile's tools, each through an MCP client", () => {
     );
     for (const f of FIXTURE) expect(JSON.stringify(r.structured)).not.toContain(f);
     for (const key of ["event", "seq", "sync"]) expect(r.structured).not.toHaveProperty(key);
+    // Fix pass, finding 1: no stage timing reaches the model, in either part of the answer.
+    expect(r.structured).not.toHaveProperty("timings");
+    expect(JSON.stringify(r.structured)).not.toMatch(/"timings"|resolve|fetch_ms|record_ms/);
+    // Fix pass, finding 6: what the model reads says how fresh the store's adoption is.
+    expect(r.text).toMatch(/\nengram: no store adoption runs in this session/);
+    expect(
+      agentTools().find((t) => t.name === "memory_guard")?.description,
+    ).toContain("never scans the store itself");
     // The decision id is a read memory_explain takes, recorded as the guard's.
     const event = ws.workspace.plane.events().find((e) => e.id === decision);
     expect(event?.reason).toMatch(/; guard$/);
