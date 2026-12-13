@@ -32,6 +32,13 @@ The store's own code is not changed: it keeps the bytes, and the plane keeps the
 
 The latest additions, newest first. Every entry is one merged pull request; the decision records are in [`docs/decisions/`](docs/decisions/README.md) and the step-by-step record in [`docs/log/`](docs/log/).
 
+### 13 December 2026: the Govern plan
+
+A plan, not yet built: nothing in it exists in the code today. After the project's feedback meeting, Govern is planned as a real-time memory guardrail for team AI ([`docs/tasks/govern-plan.md`](docs/tasks/govern-plan.md), ADR [0072](docs/decisions/0072-govern-the-real-time-memory-guardrail.md), cards GV1 to GV30).
+
+- **Planned:** one guard call ahead of the model with a deadline that gives up recall and never confidentiality; a sensitivity label on every item and a clearance per reader and purpose; a demonstration on a local model with no instruction, with an instruction and with the guard; ask a team; sealed and compressed log segments, a cloud database and an object store; a local speech loop.
+- **Proposed, for the lead:** a service level of 50 ms at p99 for the guard's own added time with 100,000 items in reach, three new pre-registration arms, and whether H3 and H5 leave the pilots. Until the lead says otherwise, the Twin and Distill cards not yet started take no new work.
+
 ### 9 December 2026: round 3 of the Twin cards, on post-dogfood
 
 Round 3 of the lead's Twin cards and five cards handed to a team member, merged into the branch `post-dogfood`, not main. Main stays at `499be982` while the team runs the dogfood; `post-dogfood` joins main when the dogfood ends. The lead's rule for the round: the MCP is Engram's main interface, so every capability is an MCP tool, and every act that was the person's alone can now be completed by their agent under delegated authority, on a plan, attested as delegated, and left as a notice to the person.
