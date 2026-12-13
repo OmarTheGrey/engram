@@ -32,6 +32,15 @@ The store's own code is not changed: it keeps the bytes, and the plane keeps the
 
 The latest additions, newest first. Every entry is one merged pull request; the decision records are in [`docs/decisions/`](docs/decisions/README.md) and the step-by-step record in [`docs/log/`](docs/log/).
 
+### 13 December 2026: the Govern plan revised after review
+
+A revision of the plan below, not yet built: nothing in it exists in the code today, apart from card GV45, the team-memory benchmark, in build on its own branch. Four independent reviews (product, systems, security, research) read the plan, the cards and the code; ADR [0073](docs/decisions/0073-the-govern-plan-revised-after-review.md) records the revision, and section 16 of [`docs/tasks/govern-plan.md`](docs/tasks/govern-plan.md) lists every change and the review it came from (cards GV1 to GV48).
+
+- **Corrected:** no write lowers a label (a lower is one governed override) and a copy of content the writer may read keeps its label; clearance follows membership; the confidentiality claim is stated as noninterference outside a declared list of fields, under an option; the sentence gate becomes a measured prototype in the gateway with no check route; the deadline bounds the whole call; the guard caps its result and runs no adoption on its route; read events are rolled up and compressed under any erasure mode.
+- **Added:** a stated workload and an open-loop harness for the proposed service level; the guard before every model call and an OpenAI-shaped gateway; the audience of an answer; policy and membership changes in the hash chain; a directory import; filling a team's memory from its documents; asking for access; a ten-minute install; a team-memory benchmark with sensitivity labels, a row-level-security baseline and an automatic judge check.
+- **Cut or moved:** the object-store adapter, trimming the live log and the in-browser policy editor are cut; voice moves to February 2027 and gates nothing; cloud storage is optional backlog, so testing storage on cloud is answered by the design and by tests on this machine, and by a live cloud run only if a backlog card is done.
+- **Closed:** the questions held for the lead, on the lead's words of 2026-12-13; what only a person can do is listed in the plan's section 14.
+
 ### 13 December 2026: the Govern plan
 
 A plan, not yet built: nothing in it exists in the code today. After the project's feedback meeting, Govern is planned as a real-time memory guardrail for team AI ([`docs/tasks/govern-plan.md`](docs/tasks/govern-plan.md), ADR [0072](docs/decisions/0072-govern-the-real-time-memory-guardrail.md), cards GV1 to GV30).

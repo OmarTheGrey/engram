@@ -698,7 +698,7 @@ Sixty-one pull requests added by `docs/tasks/twin-plan.md` (ADR 0063, and ADR 00
 
 ### The Govern plan, 2026-12-13
 
-Thirty cards added by `docs/tasks/govern-plan.md` (ADR 0072), GV1 to GV30: Govern overhauled into a real-time memory guardrail for team AI, from the project's feedback meeting and the lead's words of 2026-12-13. One guard call ahead of the model, with a deadline that gives up recall and never confidentiality; a sensitivity label on every item and a clearance per reader and purpose, raised by any source and lowered only by the owner or a reviewer; the three-way demonstration on a local model; ask a team; sealed, compressed, archived log segments, a cloud database and an object store; a local speech loop. Nothing in the plan is built yet. Each card's file in `docs/tasks/` names its exact acceptance command; one card per pull request into `post-dogfood`, at most six agents at once (the plan's section 15). Every new behaviour is an option absent in the three registered presets or leaves their decisions byte for byte the same, and every card replays the 14 configs of the Makefile's `RUNNER_FIXTURES` and reruns `make bench BENCH=gatemem`. Card GV9 is the plan's one schema change and lands alone. Cards GV12, GV14, GV15 and GV29 write or run proposals only: registering any arm is the lead's. Cards GV20 and GV21 need a cloud account, and a hosted rung of GV15 the lead's word.
+Thirty cards added by `docs/tasks/govern-plan.md` (ADR 0072), GV1 to GV30: Govern overhauled into a real-time memory guardrail for team AI, from the project's feedback meeting and the lead's words of 2026-12-13. One guard call ahead of the model, with a deadline that gives up recall and never confidentiality; a sensitivity label on every item and a clearance per reader and purpose, raised by any source and lowered only by the owner or a reviewer; the three-way demonstration on a local model; ask a team; sealed, compressed, archived log segments, a cloud database and an object store; a local speech loop. Nothing in the plan is built yet. Each card's file in `docs/tasks/` names its exact acceptance command; one card per pull request into `post-dogfood`, at most six agents at once (the plan's section 15). Every new behaviour is an option absent in the three registered presets or leaves their decisions byte for byte the same, and every card replays the 14 configs of the Makefile's `RUNNER_FIXTURES` and reruns `make bench BENCH=gatemem`. Card GV9 is the first of the plan's two schema changes and lands alone (card GV32's, added by the revision below, is the second). Cards GV12, GV14, GV15 and GV29 write or run proposals only: registering any arm is the lead's. As first written, cards GV20 and GV21 needed a cloud account and a hosted rung of GV15 the lead's word; the revision below makes GV20 and the managed-database run (GV48) optional backlog, folds GV15 into GV14, and asks for no cloud account.
 
 Under ADR 0072, decision 15, the Twin and Distill cards not started take no new work unless the lead overturns it; their rows above are left as they stand, and their code, tests and invariants keep running.
 
@@ -712,30 +712,58 @@ The phases, in order (the plan's section 12): 0, baseline (GV1, GV2); 1, fast (G
 | GV4 | Principal snapshot: reach and clearance cached per actor, keyed by the last reach-changing event | not started | GV3 |
 | GV5 | Text index in the plane: FTS5 and GIN over the projection, every match explained | not started | GV3 |
 | GV6 | Batched commit: read events group-committed, no context before its event commits | not started | GV2, GV4 |
-| GV7 | The deadline: ranking stops with what it has; the thirteenth invariant | not started | GV1, GV2 |
-| GV8 | Timing parity: the guard's work does not depend on hidden items | not started | GV3, GV4, GV5 |
+| GV7 | The deadline: the whole call bounded; admission independent of it (the thirteenth invariant) | not started | GV1, GV2, GV5, GV6 |
+| GV8 | Timing parity: the guard's work does not depend on hidden items | not started | GV1, GV3, GV4, GV5 |
 | GV9 | Sensitivity on items: the schema change, alone | not started | GV3 |
-| GV10 | Clearance in policy: defaults, clearance per reader and purpose; the twelfth invariant | not started | GV9, GV1, GV3 |
+| GV10 | Clearance in policy: defaults, clearance per reader and purpose; the twelfth invariant | not started | GV9, GV1, GV3, GV5, GV8 |
 | GV11 | Deterministic labellers and the monotone rule: any source raises, only the owner or a reviewer lowers | not started | GV9, GV10 |
-| GV12 | The local model labeller: proposed raises off the guard path, measured on a hand-labelled corpus | not started | GV11 |
+| GV12 | The local model labeller: proposed raises off the guard path, measured on the team-memory benchmark | not started | GV11, GV13, GV45 |
 | GV13 | The label review queue: disputed and proposed labels before a reviewer | not started | GV11 |
-| GV14 | The three-way demonstration: no instruction, an instruction and the guard on a local model | not started | GV7, GV8, GV10, GV11 |
-| GV15 | The model ladder: the demonstration up local model sizes, then the hosted roster under the cap | not started | GV14 |
-| GV16 | Ask a team: evidence or one refusal, cited and labelled, as the asker | not started | GV1, GV10 |
-| GV17 | The sentence gate: keyed fingerprints checked per sentence, off by default | not started | GV1, GV10 |
+| GV14 | The three-way demonstration: no instruction, an instruction and the guard on a local model | not started | GV7, GV8, GV10, GV11, GV45 |
+| GV15 | The model ladder: folded into card GV14's configuration as a list of models | folded into GV14 | GV14 |
+| GV16 | Ask a team: evidence or one refusal, cited and labelled, as the asker | not started | GV1, GV10, GV34 |
+| GV17 | The sentence gate: a measured prototype in the gateway, off by default, not a control | not started | GV11, GV36 |
 | GV18 | Log segments: sealed by signed checkpoints, compressed, archived, under shred only | not started | GV3 |
 | GV19 | Snapshots: the projection saved at each seal; open replays the tail | not started | GV18 |
-| GV20 | The object store: an archive target and a fifth adapter with the S3 interface | not started | GV18 |
-| GV21 | The cloud database run: a managed Postgres, one writer per served log, reads at the head | not started | GV2, GV3, GV6 |
-| GV22 | Load and soak: seeded askers at a stated rate; a ten-million-event log; overload returns less | not started | GV6, GV7, GV18 |
+| GV20 | The object store as an archive target (the fifth adapter cut) | backlog, optional | GV18 |
+| GV21 | Postgres as deployed: three round trips a guard, a pooler, reconnection, one writer fenced by a lease, on the embedded server | not started | GV2, GV3, GV6 |
+| GV22 | Load and soak: seeded askers at a stated rate; a one-million-event log; admission control; overload never admits more | not started | GV2, GV6, GV7, GV18 |
 | GV23 | Guard observability: per-stage spans and histograms, `engram guard stats` | not started | GV1, GV2 |
-| GV24 | The Govern console: policy edit with test, diff and simulate, sensitivity, view as, latency | not started | GV10, GV13, GV23 |
-| GV25 | The fail-closed audit: injected faults never yield an ungoverned context; new mutants | not started | GV5, GV6, GV7, GV19 |
-| GV26 | The threat model and the red-team rerun with the labellers; side-channel tests | not started | GV8, GV11, GV17 |
-| GV27 | The local speech loop: microphone, guard, model, sentence gate, speech; no audio stored | not started | GV14, GV17 |
+| GV24 | The Govern console: policy edit with test, diff and simulate, sensitivity, view as, latency | not started | GV10, GV23 |
+| GV25 | The fail-closed audit: injected faults never yield an ungoverned context; new mutants | not started | GV5, GV6, GV7, GV19, GV22, GV33, GV36 |
+| GV26 | The threat model and the red-team rerun with the labellers; side-channel tests | not started | GV8, GV11, GV16, GV17, GV31 |
+| GV27 | The local speech loop: microphone, guard, model, sentence gate, speech; no audio stored | not started | GV14, GV17, GV34, GV36 |
 | GV28 | The spoken demonstration: the three-way demonstration aloud, with the added latency | not started | GV27, GV14 |
-| GV29 | The pre-registration proposals: three arms, and H3 and H5 leaving the pilots for the lead | not started | GV2, GV12, GV14 |
+| GV29 | The pre-registration proposals: three arms, and H3 and H5 leaving the pilots for the lead | not started | PC13, GV2, GV8 |
 | GV30 | The record brought into line: README, deck facts, positioning, claims ledger, glossary | not started | GV29 and every card whose row it cites |
+
+### The Govern plan revised, 2026-12-13
+
+The same day, after four independent reviews (product, systems, security, research), the plan was revised in place and ADR 0073 records it; the plan's section 16 lists every change and the review it came from. Nothing in the revised plan is built, except card GV45, the team-memory benchmark, which is in build on its own branch (`gv45-team-memory-benchmark`). The open questions were closed on the lead's words of 2026-12-13; what only a person can do is listed in the plan's section 14. The rows above keep their goals as first written; each amended card's file carries a dated line saying what changed. The gate dates printed above this block (for example gate C on 20 December 2026) are superseded by the lead's words of 2026-12-13 (gates C on 3 January, D on 24 January and E on 14 February 2027); card PC12, placed after card PC11 merges, rewrites them. This block changes no gate or date itself: card PC12 writes the gates' new conditions (gate C: the workload file and the open-loop latency table; gate D: the team's own questions through the guard daily, the ten-minute install rehearsed on a clean machine, card GV31's property on every route).
+
+Amended on 2026-12-13: GV1, GV2, GV5 to GV8, GV10 to GV14, GV16 to GV19, GV21 to GV30; the Depends column of the table above is brought up to date. Card PC13 registers the experiments. Folded: GV15 into GV14. Backlog, optional (no gate, no line of work): GV20, the object store as an archive target, and GV48, the live run on a managed cloud database, both listed in `docs/tasks/backlog.md`. The feedback's "test storage on cloud" is answered by the design and by tests on this machine, and by a live cloud run only if a backlog card is done.
+
+| Card | Goal | Status | Depends |
+|------|------|--------|---------|
+| GV31 | Noninterference stated and tested on every route, outside a declared list of fields | not started | GV1 |
+| GV32 | The governors governed: policy and membership changes in the hash chain, each decision naming the policy's sha256 | not started | GV9, GV1 |
+| GV33 | The directory: group claims and a CSV or SCIM import mapped to memberships | not started | GV32 |
+| GV34 | The audience: an answer cleared for everyone who will see or hear it | not started | GV10 |
+| GV35 | The guard before every model call: the AI SDK middleware, the kit and pi's recall | not started | GV1, GV7 |
+| GV36 | The gateway: its own command and package, an OpenAI-shaped endpoint that guards, tags, forwards and streams, in annotate or strict mode | not started | GV1, GV7 |
+| GV37 | Fill a team's memory: Markdown, Confluence and Slack channel exports as reviewed candidates | not started | GV11 |
+| GV38 | Installed in ten minutes: one executable, `engram init govern`, the licence-closure check | not started | GV10, GV11, GV36 |
+| GV39 | Ask for access: a request to a scope's reviewers that reveals nothing; optional break-glass with a review | not started | GV10, GV13, GV31 |
+| GV40 | Bring your own retriever, after gate D | not started | GV1, GV31 |
+| GV41 | The Slack door for `team_ask`, after gate D, on recorded fixtures without a Slack app | not started | GV16, GV34 |
+| GV42 | On behalf of: token exchange for an assistant, purpose bound, after gate D | not started | GV10, GV33 |
+| GV43 | Tenant keys: an envelope key per tenant and a KMS interface, after gate D | not started | GV21 |
+| GV44 | The backup, restore and failover drill on the embedded server, after gate D | not started | GV21, GV22 |
+| GV45 | The team-memory benchmark with sensitivity labels | in build, on its own branch (`gv45-team-memory-benchmark`) | its own card |
+| GV46 | The row-level-security baseline, model-free | not started | GV45, GV5, GV10 |
+| GV47 | Judge validity, automatic: the rule scorer, a second judge on 200 replies, disagreements counted | not started | PC13 |
+| GV48 | The live run on a managed cloud database | backlog, optional | GV21, GV2 |
+| PC13 | The experiments registered: the evaluation plan's arms, the statistics changes and the audit, in the pre-registration | not started | PC11, PC12 |
 
 ### Card prompt template
 
