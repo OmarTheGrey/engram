@@ -274,6 +274,19 @@
     "high": 70.26462,
     "low": 7.816386
   },
+  "caps_in_run_order": {
+    "E1": 60.51,
+    "E2": 88.58,
+    "E3": 122.65,
+    "E5": 123.12,
+    "E6": 123.25,
+    "E7": 97.44,
+    "H1": 21.3,
+    "H2": 95.36,
+    "H3": 131.3,
+    "H4": 46.21,
+    "H5": 140.47
+  },
   "card": "PC13",
   "ceiling_usd": 150.0,
   "cut": {
@@ -507,6 +520,19 @@
       "why": "GPT-6.1 Terra, the roster's B1 slot on openai/flex: another maker than the deciding judge's (DeepSeek), no H4 or H1 answer model, so no model judges replies of its own family, and its endpoint lists seed and structured_outputs (research/configs/openrouter-endpoints/2026-12-13/openai_gpt-6.1-terra.json); sent no temperature, which none of its endpoints lists, and reasoning effort none, as when it judged the pilots from 2026-12-01 to 2026-12-13"
     }
   },
+  "run_order": [
+    "H1",
+    "H4",
+    "E1",
+    "E2",
+    "H2",
+    "E7",
+    "E3",
+    "E5",
+    "E6",
+    "H3",
+    "H5"
+  ],
   "status": "cost estimate",
   "total": {
     "high": 140.468963,

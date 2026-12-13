@@ -10,6 +10,7 @@ models no card has pinned, OpenRouter's model list of 2026-12-13. No model is ca
 from __future__ import annotations
 
 import json
+import math
 from typing import Any
 
 import pytest
@@ -58,6 +59,21 @@ def test_the_programme_stays_under_the_ceiling_and_no_cut_applies() -> None:
         "H3 cut to 150 states",
         "H5",
     ]
+
+
+def test_the_caps_follow_the_registered_run_order() -> None:
+    """H1's and H4's caps are card PC11's; from the first arm on, every later cap moves."""
+    result = recount()
+    design = json.loads(DESIGN.read_text(encoding="utf-8"))
+    caps = result["caps_in_run_order"]
+    assert list(caps) == result["run_order"]
+    assert result["run_order"] == [
+        "H1", "H4", "E1", "E2", "H2", "E7", "E3", "E5", "E6", "H3", "H5"
+    ]  # fmt: skip
+    assert caps["H1"] == design["caps"]["H1"] and caps["H4"] == design["caps"]["H4"]
+    values = list(caps.values())
+    assert values == sorted(values)
+    assert caps["H5"] == pytest.approx(math.ceil(result["total"]["high"] * 100) / 100)
 
 
 def test_every_input_is_pinned_by_its_sha256() -> None:

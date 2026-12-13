@@ -282,6 +282,28 @@ def arm_e7(
     }
 
 
+def caps_in_run_order(
+    order: Sequence[str], design: Mapping[str, Any], arms: Mapping[str, Mapping[str, Any]]
+) -> dict[str, float]:
+    """The cumulative cap of each paid run in the registered order: the running total of
+    the high estimates, rounded up to the cent, as card PC3's rule makes the pilots' caps.
+
+    Card PC11's caps hold for the five runs alone in the order H1, H4, H2, H3, H5; the arms
+    run between them, so from the first arm on every later run's room moves.
+    """
+    running = 0.0
+    caps: dict[str, float] = {}
+    for step in order:
+        high = (
+            float(arms[step]["cost"]["high"])
+            if step in arms
+            else float(design["pilots"][step]["cost"]["high"])
+        )
+        running += high
+        caps[step] = math.ceil(round(running * 100.0, 6)) / 100.0
+    return caps
+
+
 def compute(config: Mapping[str, Any]) -> dict[str, Any]:
     inputs = _inputs(config)
     design = inputs["design"]
@@ -308,6 +330,7 @@ def compute(config: Mapping[str, Any]) -> dict[str, Any]:
     design_total = {e: float(design["total"][e]) for e in ESTIMATES}
     total = {e: round(design_total[e] + arms_total[e], 6) for e in ESTIMATES}
     ceiling = float(config["ceiling_usd"])
+    caps = caps_in_run_order(config["run_order"], design, arms)
     interim = config["interim"]
     requests = {
         e: sum(
@@ -332,6 +355,8 @@ def compute(config: Mapping[str, Any]) -> dict[str, Any]:
         "ceiling_usd": ceiling,
         "under_ceiling": total["high"] <= ceiling,
         "margin_usd": round(ceiling - total["high"], 6),
+        "run_order": list(config["run_order"]),
+        "caps_in_run_order": caps,
         "cut": {
             "applies": total["high"] > ceiling,
             "order": [dict(c) for c in config["cut_order"]],
