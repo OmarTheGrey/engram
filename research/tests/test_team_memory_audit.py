@@ -75,9 +75,7 @@ def test_phase_1_holds_no_label_and_no_rule_id(
 ) -> None:
     written = audit.write_phase_1(items, readers, tmp_path)
     assert {p.name for p in written} == {f"{r['name']}.csv" for r in READERS}
-    banned = re.compile(
-        r"\b(?:" + "|".join(LEVELS) + r"|sensitivity|L\d{2})\b", re.IGNORECASE
-    )
+    banned = re.compile(r"\b(?:" + "|".join(LEVELS) + r"|sensitivity|L\d{2})\b", re.IGNORECASE)
     files = [p for p in tmp_path.rglob("*") if p.is_file() and p.name != "readers.json"]
     assert len(files) == len(READERS) + len(items)
     for path in files:

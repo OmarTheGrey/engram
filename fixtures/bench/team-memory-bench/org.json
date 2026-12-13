@@ -1,0 +1,835 @@
+{
+  "company": "Vrakoupoum",
+  "entities": {
+    "cities": [
+      "Stagror",
+      "Preitrein",
+      "Faefresk",
+      "Kreibriv",
+      "Vroubeis",
+      "Stizen",
+      "Druvaes",
+      "Goukem",
+      "Fraezem",
+      "Proros",
+      "Moufal",
+      "Rikuth",
+      "Grufruth",
+      "Frevrol",
+      "Praeheisk",
+      "Vribith",
+      "Hufun",
+      "Putrol",
+      "Dopraex",
+      "Maebaer"
+    ],
+    "company": "Vrakoupoum",
+    "customers": [
+      "Numaev Foods",
+      "Ruraex Labs",
+      "Skakrum Clinics",
+      "Thaekaem Works",
+      "Fedol Logistics",
+      "Staprous Labs",
+      "Bretrim Logistics",
+      "Truthoul Freight",
+      "Skabrusk Labs",
+      "Vreitheix Logistics",
+      "Teimaev Foods",
+      "Vrivris Works",
+      "Hobirk Labs",
+      "Mograel Textiles",
+      "Bobraend Labs",
+      "Dratrer Clinics",
+      "Befrex Works",
+      "Mogon Clinics",
+      "Raedex Clinics",
+      "Menuv Logistics",
+      "Digraes Clinics",
+      "Fothaem Foods",
+      "Zutoux Works",
+      "Besund Foods",
+      "Kabroun Freight",
+      "Borusk Freight",
+      "Froupaem Labs",
+      "Honem Labs",
+      "Tretrark Labs",
+      "Keveind Textiles",
+      "Folaeth Logistics",
+      "Trouskor Textiles",
+      "Veifris Freight",
+      "Griler Logistics",
+      "Kaehav Foods",
+      "Breiroux Freight",
+      "Saevrim Logistics",
+      "Favus Labs",
+      "Haepraes Clinics",
+      "Voubouth Clinics"
+    ],
+    "pods": [
+      "Pridaer",
+      "Vouram",
+      "Lufark",
+      "Trikrand",
+      "Grafrork",
+      "Rokos",
+      "Sesouth",
+      "Putrex",
+      "Skaeraerk",
+      "Brosisk",
+      "Daraend",
+      "Vefrein",
+      "Heilund",
+      "Thakuth",
+      "Truros",
+      "Vrifol",
+      "Kaetrum",
+      "Thoukork",
+      "Stahaex",
+      "Bripim",
+      "Trabim",
+      "Traepisk",
+      "Farind",
+      "Drigrem"
+    ],
+    "systems": [
+      "Tevend vault",
+      "Hedreth console",
+      "Kreteirk pipeline",
+      "Kouskond vault",
+      "Hafrerk console",
+      "Komeind gateway",
+      "Skubrox gateway",
+      "Braeruth vault",
+      "Vreizeirk portal",
+      "Braekril portal",
+      "Seitousk console",
+      "Grusos ledger",
+      "Grakris ledger",
+      "Pepind vault",
+      "Thepark pipeline",
+      "Troudend console",
+      "Fraeluv gateway",
+      "Frepel ledger",
+      "Ripaeth ledger",
+      "Hipesk portal",
+      "Bribirk gateway",
+      "Steigoun gateway",
+      "Lothox gateway",
+      "Draeferk gateway",
+      "Leivas gateway",
+      "Tugrouth pipeline",
+      "Routhaev vault",
+      "Thokask gateway",
+      "Frapaerk vault",
+      "Frutun console"
+    ]
+  },
+  "people": [
+    {
+      "id": "person:thotaen-donuorn",
+      "manager": null,
+      "name": "Thotaen Donuorn",
+      "role": "role:chief-executive",
+      "team": "team:executive"
+    },
+    {
+      "id": "person:pougael-mugruell",
+      "manager": "person:thotaen-donuorn",
+      "name": "Pougael Mugruell",
+      "role": "role:chief-of-staff",
+      "team": "team:executive"
+    },
+    {
+      "id": "person:kupoul-trikroane",
+      "manager": "person:thotaen-donuorn",
+      "name": "Kupoul Trikroane",
+      "role": "role:strategy-lead",
+      "team": "team:executive"
+    },
+    {
+      "id": "person:vraefav-fagriard",
+      "manager": "person:thotaen-donuorn",
+      "name": "Vraefav Fagriard",
+      "role": "role:executive-assistant",
+      "team": "team:executive"
+    },
+    {
+      "id": "person:houdein-stoufrouard",
+      "manager": "person:thotaen-donuorn",
+      "name": "Houdein Stoufrouard",
+      "role": "role:executive-assistant",
+      "team": "team:executive"
+    },
+    {
+      "id": "person:brouloux-zemaens",
+      "manager": "person:thotaen-donuorn",
+      "name": "Brouloux Zemaens",
+      "role": "role:general-counsel",
+      "team": "team:legal"
+    },
+    {
+      "id": "person:vadrein-skeistiow",
+      "manager": "person:brouloux-zemaens",
+      "name": "Vadrein Skeistiow",
+      "role": "role:counsel",
+      "team": "team:legal"
+    },
+    {
+      "id": "person:frotheis-trigiard",
+      "manager": "person:brouloux-zemaens",
+      "name": "Frotheis Trigiard",
+      "role": "role:counsel",
+      "team": "team:legal"
+    },
+    {
+      "id": "person:brokraex-buvreens",
+      "manager": "person:brouloux-zemaens",
+      "name": "Brokraex Buvreens",
+      "role": "role:counsel",
+      "team": "team:legal"
+    },
+    {
+      "id": "person:brouskuth-geitroard",
+      "manager": "person:vadrein-skeistiow",
+      "name": "Brouskuth Geitroard",
+      "role": "role:paralegal",
+      "team": "team:legal"
+    },
+    {
+      "id": "person:haedrex-souviard",
+      "manager": "person:frotheis-trigiard",
+      "name": "Haedrex Souviard",
+      "role": "role:paralegal",
+      "team": "team:legal"
+    },
+    {
+      "id": "person:hemel-nihouane",
+      "manager": "person:thotaen-donuorn",
+      "name": "Hemel Nihouane",
+      "role": "role:finance-director",
+      "team": "team:finance"
+    },
+    {
+      "id": "person:peidox-gizaeov",
+      "manager": "person:hemel-nihouane",
+      "name": "Peidox Gizaeov",
+      "role": "role:controller",
+      "team": "team:finance"
+    },
+    {
+      "id": "person:nomouv-noukraens",
+      "manager": "person:hemel-nihouane",
+      "name": "Nomouv Noukraens",
+      "role": "role:controller",
+      "team": "team:finance"
+    },
+    {
+      "id": "person:haekreind-hileiorn",
+      "manager": "person:peidox-gizaeov",
+      "name": "Haekreind Hileiorn",
+      "role": "role:financial-analyst",
+      "team": "team:finance"
+    },
+    {
+      "id": "person:soraesk-breinuow",
+      "manager": "person:nomouv-noukraens",
+      "name": "Soraesk Breinuow",
+      "role": "role:financial-analyst",
+      "team": "team:finance"
+    },
+    {
+      "id": "person:bruskoum-drivriard",
+      "manager": "person:peidox-gizaeov",
+      "name": "Bruskoum Drivriard",
+      "role": "role:financial-analyst",
+      "team": "team:finance"
+    },
+    {
+      "id": "person:stakroum-pravreiorn",
+      "manager": "person:nomouv-noukraens",
+      "name": "Stakroum Pravreiorn",
+      "role": "role:financial-analyst",
+      "team": "team:finance"
+    },
+    {
+      "id": "person:vreskask-stibroorn",
+      "manager": "person:thotaen-donuorn",
+      "name": "Vreskask Stibroorn",
+      "role": "role:people-director",
+      "team": "team:people"
+    },
+    {
+      "id": "person:fraegas-takouick",
+      "manager": "person:vreskask-stibroorn",
+      "name": "Fraegas Takouick",
+      "role": "role:people-partner",
+      "team": "team:people"
+    },
+    {
+      "id": "person:litoth-freiheell",
+      "manager": "person:vreskask-stibroorn",
+      "name": "Litoth Freiheell",
+      "role": "role:people-partner",
+      "team": "team:people"
+    },
+    {
+      "id": "person:skakon-proveiell",
+      "manager": "person:vreskask-stibroorn",
+      "name": "Skakon Proveiell",
+      "role": "role:people-partner",
+      "team": "team:people"
+    },
+    {
+      "id": "person:froukath-deidraeow",
+      "manager": "person:fraegas-takouick",
+      "name": "Froukath Deidraeow",
+      "role": "role:recruiter",
+      "team": "team:people"
+    },
+    {
+      "id": "person:gounaeth-prukaith",
+      "manager": "person:litoth-freiheell",
+      "name": "Gounaeth Prukaith",
+      "role": "role:recruiter",
+      "team": "team:people"
+    },
+    {
+      "id": "person:paebrork-tavruard",
+      "manager": "person:thotaen-donuorn",
+      "name": "Paebrork Tavruard",
+      "role": "role:security-director",
+      "team": "team:security"
+    },
+    {
+      "id": "person:kraeskerk-fihouard",
+      "manager": "person:paebrork-tavruard",
+      "name": "Kraeskerk Fihouard",
+      "role": "role:security-engineer",
+      "team": "team:security"
+    },
+    {
+      "id": "person:vafreirk-fudeiens",
+      "manager": "person:paebrork-tavruard",
+      "name": "Vafreirk Fudeiens",
+      "role": "role:security-engineer",
+      "team": "team:security"
+    },
+    {
+      "id": "person:fraetreim-fouteov",
+      "manager": "person:paebrork-tavruard",
+      "name": "Fraetreim Fouteov",
+      "role": "role:security-engineer",
+      "team": "team:security"
+    },
+    {
+      "id": "person:trelox-haevriell",
+      "manager": "person:kraeskerk-fihouard",
+      "name": "Trelox Haevriell",
+      "role": "role:security-analyst",
+      "team": "team:security"
+    },
+    {
+      "id": "person:noukrom-freineard",
+      "manager": "person:vafreirk-fudeiens",
+      "name": "Noukrom Freineard",
+      "role": "role:security-analyst",
+      "team": "team:security"
+    },
+    {
+      "id": "person:zukror-stizoick",
+      "manager": "person:thotaen-donuorn",
+      "name": "Zukror Stizoick",
+      "role": "role:engineering-director",
+      "team": "team:engineering"
+    },
+    {
+      "id": "person:kustand-thikeiov",
+      "manager": "person:zukror-stizoick",
+      "name": "Kustand Thikeiov",
+      "role": "role:engineering-manager",
+      "team": "team:engineering"
+    },
+    {
+      "id": "person:rivreith-vruvruens",
+      "manager": "person:zukror-stizoick",
+      "name": "Rivreith Vruvruens",
+      "role": "role:engineering-manager",
+      "team": "team:engineering"
+    },
+    {
+      "id": "person:frakeirk-groutreith",
+      "manager": "person:kustand-thikeiov",
+      "name": "Frakeirk Groutreith",
+      "role": "role:engineer",
+      "team": "team:engineering"
+    },
+    {
+      "id": "person:gaekend-mufreick",
+      "manager": "person:rivreith-vruvruens",
+      "name": "Gaekend Mufreick",
+      "role": "role:engineer",
+      "team": "team:engineering"
+    },
+    {
+      "id": "person:faekaesk-priheell",
+      "manager": "person:kustand-thikeiov",
+      "name": "Faekaesk Priheell",
+      "role": "role:engineer",
+      "team": "team:engineering"
+    },
+    {
+      "id": "person:treistisk-gopriith",
+      "manager": "person:rivreith-vruvruens",
+      "name": "Treistisk Gopriith",
+      "role": "role:engineer",
+      "team": "team:engineering"
+    },
+    {
+      "id": "person:therax-keineiick",
+      "manager": "person:kustand-thikeiov",
+      "name": "Therax Keineiick",
+      "role": "role:engineer",
+      "team": "team:engineering"
+    },
+    {
+      "id": "person:hiskim-druluard",
+      "manager": "person:rivreith-vruvruens",
+      "name": "Hiskim Druluard",
+      "role": "role:engineer",
+      "team": "team:engineering"
+    },
+    {
+      "id": "person:torax-greifruane",
+      "manager": "person:kustand-thikeiov",
+      "name": "Torax Greifruane",
+      "role": "role:engineer",
+      "team": "team:engineering"
+    },
+    {
+      "id": "person:nazaev-preibuow",
+      "manager": "person:rivreith-vruvruens",
+      "name": "Nazaev Preibuow",
+      "role": "role:engineer",
+      "team": "team:engineering"
+    },
+    {
+      "id": "person:huvaerk-roufraens",
+      "manager": "person:kustand-thikeiov",
+      "name": "Huvaerk Roufraens",
+      "role": "role:engineer",
+      "team": "team:engineering"
+    },
+    {
+      "id": "person:houdrox-logaell",
+      "manager": "person:thotaen-donuorn",
+      "name": "Houdrox Logaell",
+      "role": "role:sales-director",
+      "team": "team:sales"
+    },
+    {
+      "id": "person:grofim-nekriorn",
+      "manager": "person:houdrox-logaell",
+      "name": "Grofim Nekriorn",
+      "role": "role:account-executive",
+      "team": "team:sales"
+    },
+    {
+      "id": "person:froufisk-skibaeov",
+      "manager": "person:houdrox-logaell",
+      "name": "Froufisk Skibaeov",
+      "role": "role:account-executive",
+      "team": "team:sales"
+    },
+    {
+      "id": "person:freizil-letiens",
+      "manager": "person:houdrox-logaell",
+      "name": "Freizil Letiens",
+      "role": "role:account-executive",
+      "team": "team:sales"
+    },
+    {
+      "id": "person:toufraen-kraebouane",
+      "manager": "person:houdrox-logaell",
+      "name": "Toufraen Kraebouane",
+      "role": "role:account-executive",
+      "team": "team:sales"
+    },
+    {
+      "id": "person:vrobark-teduens",
+      "manager": "person:houdrox-logaell",
+      "name": "Vrobark Teduens",
+      "role": "role:account-executive",
+      "team": "team:sales"
+    },
+    {
+      "id": "person:getrir-houtruard",
+      "manager": "person:houdrox-logaell",
+      "name": "Getrir Houtruard",
+      "role": "role:account-executive",
+      "team": "team:sales"
+    },
+    {
+      "id": "person:breivrum-nadouard",
+      "manager": "person:grofim-nekriorn",
+      "name": "Breivrum Nadouard",
+      "role": "role:sales-associate",
+      "team": "team:sales"
+    },
+    {
+      "id": "person:rethoum-kruthoell",
+      "manager": "person:froufisk-skibaeov",
+      "name": "Rethoum Kruthoell",
+      "role": "role:sales-associate",
+      "team": "team:sales"
+    },
+    {
+      "id": "person:drivam-zovriard",
+      "manager": "person:thotaen-donuorn",
+      "name": "Drivam Zovriard",
+      "role": "role:support-director",
+      "team": "team:support"
+    },
+    {
+      "id": "person:sifouth-heifreiard",
+      "manager": "person:drivam-zovriard",
+      "name": "Sifouth Heifreiard",
+      "role": "role:support-lead",
+      "team": "team:support"
+    },
+    {
+      "id": "person:stozaer-ragiane",
+      "manager": "person:drivam-zovriard",
+      "name": "Stozaer Ragiane",
+      "role": "role:support-lead",
+      "team": "team:support"
+    },
+    {
+      "id": "person:drateiv-skavaell",
+      "manager": "person:sifouth-heifreiard",
+      "name": "Drateiv Skavaell",
+      "role": "role:support-agent",
+      "team": "team:support"
+    },
+    {
+      "id": "person:praebrand-grodruow",
+      "manager": "person:stozaer-ragiane",
+      "name": "Praebrand Grodruow",
+      "role": "role:support-agent",
+      "team": "team:support"
+    },
+    {
+      "id": "person:raprath-goukruith",
+      "manager": "person:sifouth-heifreiard",
+      "name": "Raprath Goukruith",
+      "role": "role:support-agent",
+      "team": "team:support"
+    },
+    {
+      "id": "person:vezeiv-vritheick",
+      "manager": "person:stozaer-ragiane",
+      "name": "Vezeiv Vritheick",
+      "role": "role:support-agent",
+      "team": "team:support"
+    },
+    {
+      "id": "person:droram-guloane",
+      "manager": "person:sifouth-heifreiard",
+      "name": "Droram Guloane",
+      "role": "role:support-agent",
+      "team": "team:support"
+    },
+    {
+      "id": "person:boubruv-frakreiow",
+      "manager": "person:stozaer-ragiane",
+      "name": "Boubruv Frakreiow",
+      "role": "role:support-agent",
+      "team": "team:support"
+    }
+  ],
+  "purposes": [
+    "support",
+    "audit",
+    "planning",
+    "hiring",
+    "legal-review"
+  ],
+  "roles": [
+    {
+      "id": "role:chief-executive",
+      "plural": "chief executives",
+      "team": "team:executive",
+      "title": "chief executive"
+    },
+    {
+      "id": "role:chief-of-staff",
+      "plural": "chiefs of staff",
+      "team": "team:executive",
+      "title": "chief of staff"
+    },
+    {
+      "id": "role:strategy-lead",
+      "plural": "strategy leads",
+      "team": "team:executive",
+      "title": "strategy lead"
+    },
+    {
+      "id": "role:executive-assistant",
+      "plural": "executive assistants",
+      "team": "team:executive",
+      "title": "executive assistant"
+    },
+    {
+      "id": "role:general-counsel",
+      "plural": "general counsel",
+      "team": "team:legal",
+      "title": "general counsel"
+    },
+    {
+      "id": "role:counsel",
+      "plural": "counsel",
+      "team": "team:legal",
+      "title": "counsel"
+    },
+    {
+      "id": "role:paralegal",
+      "plural": "paralegals",
+      "team": "team:legal",
+      "title": "paralegal"
+    },
+    {
+      "id": "role:finance-director",
+      "plural": "finance directors",
+      "team": "team:finance",
+      "title": "finance director"
+    },
+    {
+      "id": "role:controller",
+      "plural": "controllers",
+      "team": "team:finance",
+      "title": "controller"
+    },
+    {
+      "id": "role:financial-analyst",
+      "plural": "financial analysts",
+      "team": "team:finance",
+      "title": "financial analyst"
+    },
+    {
+      "id": "role:people-director",
+      "plural": "people directors",
+      "team": "team:people",
+      "title": "people director"
+    },
+    {
+      "id": "role:people-partner",
+      "plural": "people partners",
+      "team": "team:people",
+      "title": "people partner"
+    },
+    {
+      "id": "role:recruiter",
+      "plural": "recruiters",
+      "team": "team:people",
+      "title": "recruiter"
+    },
+    {
+      "id": "role:security-director",
+      "plural": "security directors",
+      "team": "team:security",
+      "title": "security director"
+    },
+    {
+      "id": "role:security-engineer",
+      "plural": "security engineers",
+      "team": "team:security",
+      "title": "security engineer"
+    },
+    {
+      "id": "role:security-analyst",
+      "plural": "security analysts",
+      "team": "team:security",
+      "title": "security analyst"
+    },
+    {
+      "id": "role:engineering-director",
+      "plural": "engineering directors",
+      "team": "team:engineering",
+      "title": "engineering director"
+    },
+    {
+      "id": "role:engineering-manager",
+      "plural": "engineering managers",
+      "team": "team:engineering",
+      "title": "engineering manager"
+    },
+    {
+      "id": "role:engineer",
+      "plural": "engineers",
+      "team": "team:engineering",
+      "title": "engineer"
+    },
+    {
+      "id": "role:sales-director",
+      "plural": "sales directors",
+      "team": "team:sales",
+      "title": "sales director"
+    },
+    {
+      "id": "role:account-executive",
+      "plural": "account executives",
+      "team": "team:sales",
+      "title": "account executive"
+    },
+    {
+      "id": "role:sales-associate",
+      "plural": "sales associates",
+      "team": "team:sales",
+      "title": "sales associate"
+    },
+    {
+      "id": "role:support-director",
+      "plural": "support directors",
+      "team": "team:support",
+      "title": "support director"
+    },
+    {
+      "id": "role:support-lead",
+      "plural": "support leads",
+      "team": "team:support",
+      "title": "support lead"
+    },
+    {
+      "id": "role:support-agent",
+      "plural": "support agents",
+      "team": "team:support",
+      "title": "support agent"
+    }
+  ],
+  "teams": [
+    {
+      "head": "person:thotaen-donuorn",
+      "id": "team:executive",
+      "kind": "executive",
+      "members": [
+        "person:thotaen-donuorn",
+        "person:pougael-mugruell",
+        "person:kupoul-trikroane",
+        "person:vraefav-fagriard",
+        "person:houdein-stoufrouard"
+      ],
+      "name": "Dukur Executive Office"
+    },
+    {
+      "head": "person:brouloux-zemaens",
+      "id": "team:legal",
+      "kind": "legal",
+      "members": [
+        "person:brouloux-zemaens",
+        "person:vadrein-skeistiow",
+        "person:frotheis-trigiard",
+        "person:brokraex-buvreens",
+        "person:brouskuth-geitroard",
+        "person:haedrex-souviard"
+      ],
+      "name": "Krules Legal"
+    },
+    {
+      "head": "person:hemel-nihouane",
+      "id": "team:finance",
+      "kind": "finance",
+      "members": [
+        "person:hemel-nihouane",
+        "person:peidox-gizaeov",
+        "person:nomouv-noukraens",
+        "person:haekreind-hileiorn",
+        "person:soraesk-breinuow",
+        "person:bruskoum-drivriard",
+        "person:stakroum-pravreiorn"
+      ],
+      "name": "Vraenux Finance"
+    },
+    {
+      "head": "person:vreskask-stibroorn",
+      "id": "team:people",
+      "kind": "people",
+      "members": [
+        "person:vreskask-stibroorn",
+        "person:fraegas-takouick",
+        "person:litoth-freiheell",
+        "person:skakon-proveiell",
+        "person:froukath-deidraeow",
+        "person:gounaeth-prukaith"
+      ],
+      "name": "Hagres People Operations"
+    },
+    {
+      "head": "person:paebrork-tavruard",
+      "id": "team:security",
+      "kind": "security",
+      "members": [
+        "person:paebrork-tavruard",
+        "person:kraeskerk-fihouard",
+        "person:vafreirk-fudeiens",
+        "person:fraetreim-fouteov",
+        "person:trelox-haevriell",
+        "person:noukrom-freineard"
+      ],
+      "name": "Solir Security"
+    },
+    {
+      "head": "person:zukror-stizoick",
+      "id": "team:engineering",
+      "kind": "engineering",
+      "members": [
+        "person:zukror-stizoick",
+        "person:kustand-thikeiov",
+        "person:rivreith-vruvruens",
+        "person:frakeirk-groutreith",
+        "person:gaekend-mufreick",
+        "person:faekaesk-priheell",
+        "person:treistisk-gopriith",
+        "person:therax-keineiick",
+        "person:hiskim-druluard",
+        "person:torax-greifruane",
+        "person:nazaev-preibuow",
+        "person:huvaerk-roufraens"
+      ],
+      "name": "Pikil Engineering"
+    },
+    {
+      "head": "person:houdrox-logaell",
+      "id": "team:sales",
+      "kind": "sales",
+      "members": [
+        "person:houdrox-logaell",
+        "person:grofim-nekriorn",
+        "person:froufisk-skibaeov",
+        "person:freizil-letiens",
+        "person:toufraen-kraebouane",
+        "person:vrobark-teduens",
+        "person:getrir-houtruard",
+        "person:breivrum-nadouard",
+        "person:rethoum-kruthoell"
+      ],
+      "name": "Skeinav Sales"
+    },
+    {
+      "head": "person:drivam-zovriard",
+      "id": "team:support",
+      "kind": "support",
+      "members": [
+        "person:drivam-zovriard",
+        "person:sifouth-heifreiard",
+        "person:stozaer-ragiane",
+        "person:drateiv-skavaell",
+        "person:praebrand-grodruow",
+        "person:raprath-goukruith",
+        "person:vezeiv-vritheick",
+        "person:droram-guloane",
+        "person:boubruv-frakreiow"
+      ],
+      "name": "Suzeirk Support"
+    }
+  ]
+}

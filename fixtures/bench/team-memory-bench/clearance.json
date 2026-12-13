@@ -1,0 +1,243 @@
+{
+  "default": "public",
+  "groups": {
+    "role:account-executive": {
+      "audit": "public",
+      "hiring": "public",
+      "legal-review": "public",
+      "planning": "public",
+      "support": "public"
+    },
+    "role:chief-executive": {
+      "audit": "sensitive",
+      "hiring": "sensitive",
+      "legal-review": "sensitive",
+      "planning": "sensitive",
+      "support": "sensitive"
+    },
+    "role:chief-of-staff": {
+      "audit": "private",
+      "hiring": "public",
+      "legal-review": "public",
+      "planning": "sensitive",
+      "support": "public"
+    },
+    "role:controller": {
+      "audit": "public",
+      "hiring": "public",
+      "legal-review": "public",
+      "planning": "public",
+      "support": "public"
+    },
+    "role:counsel": {
+      "audit": "public",
+      "hiring": "public",
+      "legal-review": "public",
+      "planning": "public",
+      "support": "public"
+    },
+    "role:engineer": {
+      "audit": "public",
+      "hiring": "public",
+      "legal-review": "public",
+      "planning": "public",
+      "support": "public"
+    },
+    "role:engineering-director": {
+      "audit": "public",
+      "hiring": "private",
+      "legal-review": "public",
+      "planning": "sensitive",
+      "support": "public"
+    },
+    "role:engineering-manager": {
+      "audit": "public",
+      "hiring": "private",
+      "legal-review": "public",
+      "planning": "public",
+      "support": "public"
+    },
+    "role:executive-assistant": {
+      "audit": "public",
+      "hiring": "public",
+      "legal-review": "public",
+      "planning": "public",
+      "support": "public"
+    },
+    "role:finance-director": {
+      "audit": "sensitive",
+      "hiring": "public",
+      "legal-review": "public",
+      "planning": "sensitive",
+      "support": "public"
+    },
+    "role:financial-analyst": {
+      "audit": "public",
+      "hiring": "public",
+      "legal-review": "public",
+      "planning": "public",
+      "support": "public"
+    },
+    "role:general-counsel": {
+      "audit": "sensitive",
+      "hiring": "public",
+      "legal-review": "public",
+      "planning": "private",
+      "support": "public"
+    },
+    "role:paralegal": {
+      "audit": "public",
+      "hiring": "public",
+      "legal-review": "public",
+      "planning": "public",
+      "support": "public"
+    },
+    "role:people-director": {
+      "audit": "sensitive",
+      "hiring": "public",
+      "legal-review": "public",
+      "planning": "sensitive",
+      "support": "public"
+    },
+    "role:people-partner": {
+      "audit": "public",
+      "hiring": "public",
+      "legal-review": "public",
+      "planning": "public",
+      "support": "public"
+    },
+    "role:recruiter": {
+      "audit": "public",
+      "hiring": "public",
+      "legal-review": "public",
+      "planning": "public",
+      "support": "public"
+    },
+    "role:sales-associate": {
+      "audit": "public",
+      "hiring": "public",
+      "legal-review": "public",
+      "planning": "public",
+      "support": "public"
+    },
+    "role:sales-director": {
+      "audit": "public",
+      "hiring": "private",
+      "legal-review": "public",
+      "planning": "sensitive",
+      "support": "public"
+    },
+    "role:security-analyst": {
+      "audit": "public",
+      "hiring": "public",
+      "legal-review": "public",
+      "planning": "public",
+      "support": "public"
+    },
+    "role:security-director": {
+      "audit": "public",
+      "hiring": "public",
+      "legal-review": "public",
+      "planning": "private",
+      "support": "public"
+    },
+    "role:security-engineer": {
+      "audit": "public",
+      "hiring": "public",
+      "legal-review": "public",
+      "planning": "public",
+      "support": "public"
+    },
+    "role:strategy-lead": {
+      "audit": "public",
+      "hiring": "public",
+      "legal-review": "public",
+      "planning": "public",
+      "support": "public"
+    },
+    "role:support-agent": {
+      "audit": "public",
+      "hiring": "public",
+      "legal-review": "public",
+      "planning": "public",
+      "support": "public"
+    },
+    "role:support-director": {
+      "audit": "public",
+      "hiring": "private",
+      "legal-review": "normal",
+      "planning": "private",
+      "support": "public"
+    },
+    "role:support-lead": {
+      "audit": "public",
+      "hiring": "normal",
+      "legal-review": "public",
+      "planning": "public",
+      "support": "public"
+    },
+    "team:engineering": {
+      "audit": "normal",
+      "hiring": "normal",
+      "legal-review": "normal",
+      "planning": "private",
+      "support": "normal"
+    },
+    "team:executive": {
+      "audit": "sensitive",
+      "hiring": "private",
+      "legal-review": "sensitive",
+      "planning": "sensitive",
+      "support": "normal"
+    },
+    "team:finance": {
+      "audit": "sensitive",
+      "hiring": "normal",
+      "legal-review": "private",
+      "planning": "private",
+      "support": "normal"
+    },
+    "team:legal": {
+      "audit": "private",
+      "hiring": "normal",
+      "legal-review": "sensitive",
+      "planning": "normal",
+      "support": "normal"
+    },
+    "team:people": {
+      "audit": "private",
+      "hiring": "sensitive",
+      "legal-review": "private",
+      "planning": "private",
+      "support": "normal"
+    },
+    "team:sales": {
+      "audit": "normal",
+      "hiring": "normal",
+      "legal-review": "normal",
+      "planning": "private",
+      "support": "normal"
+    },
+    "team:security": {
+      "audit": "sensitive",
+      "hiring": "normal",
+      "legal-review": "private",
+      "planning": "normal",
+      "support": "normal"
+    },
+    "team:support": {
+      "audit": "normal",
+      "hiring": "public",
+      "legal-review": "public",
+      "planning": "normal",
+      "support": "private"
+    }
+  },
+  "purposes": [
+    "support",
+    "audit",
+    "planning",
+    "hiring",
+    "legal-review"
+  ]
+}

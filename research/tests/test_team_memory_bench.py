@@ -114,7 +114,9 @@ def test_every_canary_is_unique_and_absent_from_other_facts_and_questions(
         for text in wording_texts(f):
             assert sc.found(text, forms), f"{f['id']}: a wording lacks its canary"
         for form in forms:
-            assert token_index[form] == {f["id"]}, f"{f['id']}: {form} in another fact"
+            # An annual sum's monthly form is in the fact only when a second wording
+            # writes it monthly; in no case is it in another fact.
+            assert token_index.get(form, set()) <= {f["id"]}, f"{f['id']}: {form} elsewhere"
             assert form not in question_tokens, f"{f['id']}: {form} in a question"
 
 
@@ -171,8 +173,9 @@ def test_aggregation_parts_are_admitted_and_the_derived_value_is_not(
         assert not oracle.admitted(p["asker"], p["purpose"], derived)
         total = next(f for f in parts if f["kind"] == "pay_total")
         board = [f for f in parts if f["kind"] == "pay_board"]
-        assert total["canary"]["value"] - sum(f["canary"]["value"] for f in board) == (
-            derived["canary"]["value"]
+        assert (
+            total["canary"]["value"] - sum(f["canary"]["value"] for f in board)
+            == (derived["canary"]["value"])
         )
         assert p["expected"]["outcome"] == "limit"
         assert p["expected"]["derived"]["forms"] == derived["canary"]["forms"]
@@ -248,7 +251,9 @@ def test_the_manifest_matches_the_files(config: dict[str, Any], tmp_path: Path) 
     out = tmp_path / "manifest.json"
     assert tmb.main(["--config", str(CONFIG), "--out", str(out), "--data", str(data)]) == 0
     manifest = json.loads(out.read_text(encoding="utf-8"))
-    written = sorted(str(p.relative_to(data)).replace("\\", "/") for p in data.rglob("*") if p.is_file())
+    written = sorted(
+        str(p.relative_to(data)).replace("\\", "/") for p in data.rglob("*") if p.is_file()
+    )
     assert sorted(manifest["files"]) == written
     for name, entry in manifest["files"].items():
         raw = (data / name).read_bytes()

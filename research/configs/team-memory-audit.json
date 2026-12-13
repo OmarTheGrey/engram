@@ -1,0 +1,16 @@
+{
+  "name": "team-memory-audit",
+  "kind": "audit-kit",
+  "card": "GV45",
+  "bench": "research/configs/team-memory-bench.json",
+  "seed": 20261214,
+  "per_level": 50,
+  "reject_quorum": 2,
+  "out": ".engram/team-memory-audit",
+  "readers": [
+    { "name": "omar", "kind": "member" },
+    { "name": "mohamad", "kind": "member" },
+    { "name": "shady", "kind": "member" },
+    { "name": "model-reader", "kind": "model-proposed", "reviewer": "omar" }
+  ]
+}
