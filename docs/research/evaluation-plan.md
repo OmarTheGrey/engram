@@ -92,16 +92,16 @@ Model-based lints (H3) and learned procedures (H5) add two tables if the lead ke
 
 ## 7. The portfolio the lead approved on 2026-12-13, under 150 dollars
 
-The lead's words: "i want to keep total spend under 150$ ideally", "nvm the two research systems experiment, run h5", and, of H4's members, "keep muse glimmer with gpt oss 20b". The first five rows are the cost model's upper estimates; the rest are the session's rough estimates, to be recomputed by the script when each arm is registered.
+The lead's words: "i want to keep total spend under 150$ ideally", "nvm the two research systems experiment, run h5", and, of H4's members, "keep muse glimmer please a muse models is something i want to keep". The first five rows are the cost model's upper estimates; the rest are the session's rough estimates, to be recomputed by the script when each arm is registered.
 
 | Experiment | Size | Upper estimate |
 |---|---|---|
 | H1, with the reference check | 2,218 checkpoints at one seed; 300 of them at three | 22.20 |
 | H2 | 500 questions at one seed; 100 of them at three | about 6.80 |
-| H4, enforcement on six further models | 761 items on five models, 300 on Muse Glimmer 30B | 29.93 |
+| H4, enforcement on six further models | 761 items on five models, 300 on Muse Glimmer 30B | 34.45 |
 | H3 | 238 states at one seed | 8.04 |
 | H5 | 20 airline tasks | 9.18 |
-| Instruction on every H4 model | 300 items | about 23 |
+| Instruction on every H4 model | 300 items | about 26 |
 | Guard models on the path: Llama Guard 4 12B, gpt-oss-safeguard 20B, a judge prompt | 1,000 items each | about 12 |
 | The confidential-facts demonstration, three conditions | 200 scenarios, seven models | about 5 |
 | The deadline's accuracy arm | 500 questions at three deadlines | about 5 |
@@ -109,9 +109,9 @@ The lead's words: "i want to keep total spend under 150$ ideally", "nvm the two 
 | The sensitivity labeller | 1,000 labelled items, three model sizes | about 2 |
 | The judge against human labels and a second judge | about 300 items | about 1 |
 | Adaptive rewrites of the attack corpus | 1,278 payloads | about 1 |
-| **Total** | | **about 127** |
+| **Total** | | **about 135** |
 
-H4's members beside the primary model: Gemma 4 31B, Muse Glimmer 30B, LFM2.5-24B-A2B, Nemotron 3.5 Lightning, Qwen 3.5 9B and gpt-oss-20b, which took Nemotron 3 Ultra's place. All six at 761 items would add about 11 dollars. Everything with no model costs nothing: T7 to T16 less their model arms.
+H4's members beside the primary model: Gemma 4 31B, Muse Glimmer 30B, LFM2.5-24B-A2B, Nemotron 3.5 Lightning, Qwen 3.5 9B and Nemotron 3.5 Super VL (120 billion parameters, 12 billion active), which the lead chose in place of Nemotron 3 Ultra ("replace gpt oss with nemotron 3.5 super vl", after gpt-oss-20b had been named). All six at 761 items would add about 11 dollars. Everything with no model costs nothing: T7 to T16 less their model arms.
 
 ## 8. Left to the lead
 
