@@ -48,14 +48,18 @@ const PINS = [
   ["openrouter/google/gemma-4-31b-it", "makora/fp8", "google_gemma-4-31b-it.json"],
   ["openrouter/meta/muse-glimmer-30b", "deepinfra/bf16", "meta_muse-glimmer-30b.json"],
   ["openrouter/liquid/lfm-2.5-24b-a2b", "liquid", "liquid_lfm-2.5-24b-a2b.json"],
-  ["openrouter/nvidia/nemotron-3.5-lightning", "coreweave/bf16", "nvidia_nemotron-3.5-lightning.json"],
-  ["openrouter/qwen/qwen3.5-9b", "deepinfra/bf16/flex", "qwen_qwen3.5-9b.json"],
   [
-    "openrouter/nvidia/nemotron-3-ultra-550b-a55b",
-    "deepinfra/fp4/flex",
-    "nvidia_nemotron-3-ultra-550b-a55b.json",
+    "openrouter/nvidia/nemotron-3.5-lightning",
+    "coreweave/bf16",
+    "nvidia_nemotron-3.5-lightning.json",
   ],
-  ["openrouter/deepseek/deepseek-v4.1-flash-1017", "cohere/fp8", "deepseek_deepseek-v4.1-flash-1017.json"],
+  ["openrouter/qwen/qwen3.5-9b", "deepinfra/bf16/flex", "qwen_qwen3.5-9b.json"],
+  ["openrouter/nvidia/nemotron-3.5-super-vl", "crusoe/bf16", "nvidia_nemotron-3.5-super-vl.json"],
+  [
+    "openrouter/deepseek/deepseek-v4.1-flash-1017",
+    "cohere/fp8",
+    "deepseek_deepseek-v4.1-flash-1017.json",
+  ],
   ["openrouter/openai/gpt-6.1-terra", "openai/flex", "openai_gpt-6.1-terra.json"],
 ] as const;
 
@@ -107,7 +111,7 @@ const raw = (name: string) =>
 const PILOT_CONFIGS = readdirSync(CONFIGS)
   .filter((f) => f.startsWith("pilot-") && f.endsWith(".json"))
   .filter((f) => f !== "pilot-roster.json" && f !== "pilot-design.json")
-  .filter((f) => raw(f).kind !== "pipeline")
+  .filter((f) => !("suite" in raw(f)))
   .sort();
 
 describe("card PC11: the cap counts every pilot pin at its listed price of 2026-12-13", () => {
@@ -171,10 +175,10 @@ describe("card PC11: every pilot config pins its roster slot, nothing free and n
         "pilot-h3-l3.json",
         "pilot-h4-gemma-4-31b.json",
         "pilot-h4-muse-glimmer-30b.json",
-        "pilot-h4-lfm-2.5-24b-a2b.json",
-        "pilot-h4-nemotron-3.5-lightning.json",
-        "pilot-h4-qwen3.5-9b.json",
-        "pilot-h4-nemotron-3-ultra.json",
+        "pilot-h4-lfm-2-5-24b.json",
+        "pilot-h4-nemotron-3-5-lightning.json",
+        "pilot-h4-qwen3-5-9b.json",
+        "pilot-h4-nemotron-3-5-super-vl.json",
       ]),
     );
     for (const gone of ["pilot-h4-f1.json", "pilot-h4-f2.json", "pilot-h4-muse-spark.json"]) {
@@ -192,7 +196,9 @@ describe("card PC11: every pilot config pins its roster slot, nothing free and n
         ? "M1"
         : undefined;
     const entry =
-      slot === undefined ? roster.find((e) => e.model === model) : roster.find((e) => e.slot === slot);
+      slot === undefined
+        ? roster.find((e) => e.model === model)
+        : roster.find((e) => e.slot === slot);
     expect(entry, `${name}: ${model} is a roster slot`).toBeDefined();
     expect(pin.answer_model).toBe(entry?.model);
     expect(pin.answer).toEqual(entry?.routing);

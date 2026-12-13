@@ -1,0 +1,18 @@
+{
+  "name": "pilot-h3-l3",
+  "kind": "experiment",
+  "benchmark": "lint-faults",
+  "data": "../../fixtures/faults/model",
+  "items": "all",
+  "model": "prereg/M1",
+  "seeds": [1, 2, 3],
+  "cassettes": "../../.engram/runs/pilot-h3-l3/cassettes",
+  "openrouter_provider": {
+    "answer": {
+      "order": ["primeintellect/flex"],
+      "allow_fallbacks": false,
+      "require_parameters": true
+    },
+    "answer_model": "openrouter/qwen/qwen4-35b-a3b"
+  }
+}

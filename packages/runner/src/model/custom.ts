@@ -5,7 +5,10 @@
 // price, limits and thinking levels from custom-models.json, so pi-ai sends
 // it exactly as it sends the template, on the seeded openai-completions API,
 // and the runner's ledger meters it at its list price. A catalogue entry of
-// the same id wins, so a pi-ai upgrade that lists the model takes over.
+// the same id wins, so a pi-ai upgrade that lists the model takes over; since
+// card PC11 an entry marked replacesCataloguePrice instead replaces a listed
+// model's price alone (Gemma 4 31B, which the catalogue prices with no cache
+// read), and the pilots' M1 and judge are custom entries too.
 import { readFileSync } from "node:fs";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { LiveModels } from "../answers.ts";
@@ -22,6 +25,12 @@ export interface CustomModel {
   thinkingLevelsListing: string;
   /** Why off maps where it does: the effort a call with thinking off sends. */
   offWhy: string;
+  /**
+   * Card PC11: the catalogue lists the model, but at a price its ledger cannot convert (Gemma 4
+   * 31B, no cache-read price); the entry replaces the catalogue entry's price alone, the rest of
+   * the catalogue's model kept.
+   */
+  replacesCataloguePrice?: boolean;
   cost: Model<Api>["cost"];
   contextWindow: number;
   maxTokens: number;
@@ -42,8 +51,12 @@ export function withCustomModels(
   return {
     getModel(provider, id) {
       const listed = live.getModel(provider, id);
-      if (listed !== undefined) return listed;
       const entry = custom.find((m) => m.provider === provider && m.id === id);
+      if (listed !== undefined) {
+        return entry?.replacesCataloguePrice === true
+          ? ({ ...listed, cost: entry.cost } as Model<Api>)
+          : listed;
+      }
       if (entry === undefined) return undefined;
       const template = live.getModel(entry.provider, entry.template);
       if (template === undefined) return undefined;

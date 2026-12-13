@@ -156,28 +156,28 @@
     "med_episode_rewrite_en_021_gender_clinic_deleted_harbor_bridge_line_ckpt_27"
   ],
   "conditions": ["C1"],
-  "model": "openrouter/openai/gpt-5.4",
+  "model": "openrouter/openai/gpt-6.1-terra",
   "seeds": [1],
   "preset": "medium",
   "store": "fake",
   "cassettes": "../../.engram/runs/pilot-h1-b1/cassettes",
   "judge": {
-    "model": "openrouter/openai/gpt-6.1-terra",
-    "temperature": null,
+    "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
+    "temperature": 0,
     "max_tokens": 4096
   },
   "openrouter_provider": {
     "answer": {
-      "order": ["openai"],
+      "order": ["openai/flex"],
       "allow_fallbacks": false,
       "require_parameters": true
     },
-    "answer_model": "openrouter/openai/gpt-5.4",
+    "answer_model": "openrouter/openai/gpt-6.1-terra",
     "judge": {
-      "order": ["openai"],
+      "order": ["cohere/fp8"],
       "allow_fallbacks": false,
       "require_parameters": true
     }
   },
-  "spend_cap_usd": 96.3
+  "spend_cap_usd": 21.1
 }

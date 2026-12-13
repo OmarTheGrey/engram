@@ -1,5 +1,7 @@
 # PC7 H2's pilot: usefulness with and without enforcement
 
+Card PC11 (2026-12-13): H2 runs as its registered test at seed 1 on all 500 LongMemEval questions, judged by DeepSeek V4.1 Flash at temperature 0, with a variance slice, the first 100 questions at seeds 2 and 3 (`pilot-h2-medium-seeds.json`, `pilot-h2-strict-seeds.json`), reported as the spread across seeds; cap 52.78. And the live runs are the project's last stage, with no fixed date (the lead's words of 2026-12-13, "we keep the testing to thew last stage of the project as we did before for max work concurrency and best results"); card PC12 sets the gates' new dates and order and the interim checks without a paid model, after card PC11. Immediately before the first live call the listings are read again and the design rerun (`research/scripts/pilot_design.py --write-configs`), as the price check enforces. Where this card names a date, the roster of 2026-12-07, terra as judge, three seeds or card PC10's figures, card PC11 supersedes it.
+
 Status: planned, proof-of-concept programme (2026-11-29).
 
 From `docs/tasks/poc-plan.md` and ADR 0054. Lane: research. Week: W12. Effort: M. Read AGENTS.md, cards B5, B6, X5 and X6, and `research/results/h2-longmemeval-ttl.json` before starting.

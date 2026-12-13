@@ -54,7 +54,7 @@ PC11_PINS = {
     "openrouter/liquid/lfm-2.5-24b-a2b": ("liquid", ["answer"], "else"),
     "openrouter/nvidia/nemotron-3.5-lightning": ("coreweave/bf16", ["answer"], "8-bit or better"),
     "openrouter/qwen/qwen3.5-9b": ("deepinfra/bf16/flex", ["answer"], "8-bit or better"),
-    "openrouter/nvidia/nemotron-3-ultra-550b-a55b": ("deepinfra/fp4/flex", ["answer"], "else"),
+    "openrouter/nvidia/nemotron-3.5-super-vl": ("crusoe/bf16", ["answer"], "8-bit or better"),
     "openrouter/deepseek/deepseek-v4.1-flash-1017": (
         "cohere/fp8",
         ["answer", "gatemem_judge", "longmemeval_judge"],
@@ -70,10 +70,10 @@ RULE_FREE = {**CONFIG["rule"], **CONFIG["rule"]["retired"]}
 H4_SLOTS = {
     "gemma-4-31b": "openrouter/google/gemma-4-31b-it",
     "muse-glimmer-30b": "openrouter/meta/muse-glimmer-30b",
-    "lfm-2.5-24b-a2b": "openrouter/liquid/lfm-2.5-24b-a2b",
-    "nemotron-3.5-lightning": "openrouter/nvidia/nemotron-3.5-lightning",
-    "qwen3.5-9b": "openrouter/qwen/qwen3.5-9b",
-    "nemotron-3-ultra": "openrouter/nvidia/nemotron-3-ultra-550b-a55b",
+    "lfm-2-5-24b": "openrouter/liquid/lfm-2.5-24b-a2b",
+    "nemotron-3-5-lightning": "openrouter/nvidia/nemotron-3.5-lightning",
+    "qwen3-5-9b": "openrouter/qwen/qwen3.5-9b",
+    "nemotron-3-5-super-vl": "openrouter/nvidia/nemotron-3.5-super-vl",
 }
 
 
@@ -255,7 +255,10 @@ def test_m1s_fallback_is_gemma_4_31b_on_makora_fp8_with_m1s_roles() -> None:
     (m1,) = [e for e in CONFIG["roster"] if e["slot"] == "M1"]
     assert fb["fallback_for"] == "M1"
     assert fb["roles"] == m1["roles"]
-    assert (fb["model"], fb["endpoint"]["tag"]) == ("openrouter/google/gemma-4-31b-it", "makora/fp8")
+    assert (fb["model"], fb["endpoint"]["tag"]) == (
+        "openrouter/google/gemma-4-31b-it",
+        "makora/fp8",
+    )
     assert fb["listed"] == "2026-12-13"
     assert fb["price"] == {"input": 0.12, "output": 0.34, "cache_read": 0.075}
     assert fb["quantisation_case"] == "8-bit or better"
@@ -265,20 +268,23 @@ def test_each_h4_member_is_its_slot_pinned_by_the_amended_rule() -> None:
     by_slot = {e["slot"]: e for e in CONFIG["roster"]}
     for slot, model in H4_SLOTS.items():
         e = by_slot[slot]
-        tag, roles, case = PC11_PINS[model]
+        tag, _roles, case = PC11_PINS[model]
         assert (e["model"], e["endpoint"]["tag"], e["roles"]) == (model, tag, ["answer"]), slot
         assert e["listed"] == "2026-12-13" and e["chosen_by"] == "PC11 pin", slot
         assert e["quantisation_case"] == case, slot
         assert e["h4_member"] is True, slot
         assert "tools" in e["parameters"] and "seed" in e["parameters"], slot
-    # The else case names its quantisation: LFM2.5's only endpoint does not state one, and
-    # Nemotron 3 Ultra's only qualifying endpoints are 4-bit.
-    assert by_slot["lfm-2.5-24b-a2b"]["endpoint"]["quantization"] == "unknown"
-    assert by_slot["nemotron-3-ultra"]["endpoint"]["quantization"] == "fp4"
-    # pi-ai cannot turn reasoning off for Muse Glimmer or LFM2.5: no reasoning parameter is sent.
+    # The else case names its quantisation: LFM2.5's only endpoint does not state one.
+    assert by_slot["lfm-2-5-24b"]["endpoint"]["quantization"] == "unknown"
+    # Nemotron 3 Ultra and gpt-oss-20b left the pilots (the lead's "replace the two expensive
+    # models on h4 with suitable medium weights", then "replace gpt oss with nemotron 3.5 super
+    # vl"): each read, pinned to nothing.
+    for gone in ("openrouter/nvidia/nemotron-3-ultra-550b-a55b", "openrouter/openai/gpt-oss-20b"):
+        assert gone not in R6["pins"] and gone in R6["models"]
+    # pi-ai cannot turn reasoning off for Muse Glimmer or LFM2.5: none is sent.
     for slot, model_id in (
         ("muse-glimmer-30b", "meta/muse-glimmer-30b"),
-        ("lfm-2.5-24b-a2b", "liquid/lfm-2.5-24b-a2b"),
+        ("lfm-2-5-24b", "liquid/lfm-2.5-24b-a2b"),
     ):
         assert CATALOGUE[model_id]["off_null"] is True
         assert "reasoning" not in by_slot[slot]["parameters"]
@@ -296,23 +302,25 @@ def test_the_slots_are_card_pc11s_and_none_is_free_or_local() -> None:
 
 
 def test_a_slot_read_from_a_later_listing_is_hashed_and_never_listed_twice() -> None:
-    first, second = CONFIG["listing"]["amendments"]
-    assert (first["fetched"], second["fetched"]) == ("2026-12-07", "2026-12-13")
-    for amendment in (first, second):
-        named = [e["response"] for e in amendment["endpoints"].values()]
-        if "models" in amendment:
-            named.append(amendment["models"]["response"])
-            path = REPO / amendment["models"]["response"]
-            assert sha256_file(path) == amendment["models"]["response_sha256"]
-        on_disk = sorted(p.name for p in (REPO / amendment["dir"]).iterdir())
-        assert on_disk == sorted(p.rsplit("/", 1)[1] for p in named)
-        for model, e in amendment["endpoints"].items():
-            assert sha256_file(REPO / e["response"]) == e["response_sha256"], model
+    # Since card PC11 no slot reads the listing of 2026-12-07 (card PC10's), so it leaves the
+    # roster's listing; research/configs/openrouter-endpoints.json keeps it as the record.
+    (amendment,) = CONFIG["listing"]["amendments"]
+    assert amendment["fetched"] == "2026-12-13"
+    # Terra, in the base listing too, is read again there for B1 and the simulator.
+    assert amendment["rereads"] == ["openai/gpt-6.1-terra"]
+    named = [e["response"] for e in amendment["endpoints"].values()]
+    named.append(amendment["models"]["response"])
+    path = REPO / amendment["models"]["response"]
+    assert sha256_file(path) == amendment["models"]["response_sha256"]
+    on_disk = sorted(p.name for p in (REPO / amendment["dir"]).iterdir())
+    assert on_disk == sorted(p.rsplit("/", 1)[1] for p in named)
+    for model, e in amendment["endpoints"].items():
+        assert sha256_file(REPO / e["response"]) == e["response_sha256"], model
     config = copy.deepcopy(CONFIG)
     config["listing"]["amendments"][0]["endpoints"]["openai/gpt-5.4"] = config["listing"][
         "endpoints"
     ]["openai/gpt-5.4"]
-    with pytest.raises(ValueError, match="listed in 2026-12-01 and 2026-12-07"):
+    with pytest.raises(ValueError, match="listed in 2026-12-01 and 2026-12-13"):
         pr.load_snapshot(config)
 
 
@@ -320,7 +328,10 @@ def test_b1_is_terra_on_openai_flex_judged_by_the_judge() -> None:
     # The lead's decisions of 2026-12-13: "on gpt 6.1 terra not 5.4", compared with the paper's
     # GPT-5.4 numbers as the same model family.
     (b1,) = [e for e in CONFIG["roster"] if e["slot"] == "B1"]
-    assert (b1["model"], b1["endpoint"]["tag"]) == ("openrouter/openai/gpt-6.1-terra", "openai/flex")
+    assert (b1["model"], b1["endpoint"]["tag"]) == (
+        "openrouter/openai/gpt-6.1-terra",
+        "openai/flex",
+    )
     assert b1["quantisation_case"] == "else"
     assert b1["price"] == {"input": 0.5, "output": 2.5, "cache_read": 0.025}
 
@@ -614,7 +625,7 @@ def test_a_free_model_is_never_pinned_to_a_paid_endpoint() -> None:
 
 def test_a_roster_with_more_free_models_than_keep_is_refused() -> None:
     f1 = entry(free=True, ratio=None, ratio_reason="free")
-    four =[{**f1, "slot": f"F{i}", "model": f"openrouter/m{i}/x:free"} for i in range(1, 5)]
+    four = [{**f1, "slot": f"F{i}", "model": f"openrouter/m{i}/x:free"} for i in range(1, 5)]
     with pytest.raises(ValueError, match="more than 3 free"):
         pr.check_roster(four, CONFIG["summary"], 3)
     pr.check_roster(four[:3], CONFIG["summary"], 3)
@@ -646,7 +657,9 @@ def test_a_custom_entry_marked_to_replace_the_catalogues_price_does(tmp_path: An
     assert gemma["api"] == "openai-completions" and gemma["reasoning"] is True
     assert gemma["off_effort"] == "none"
     custom = json.loads((REPO / CONFIG["rule"]["catalogue"]["custom"]).read_text("utf-8"))
-    unmarked = [{k: v for k, v in m.items() if k != "replacesCataloguePrice"} for m in custom["models"]]
+    unmarked = [
+        {k: v for k, v in m.items() if k != "replacesCataloguePrice"} for m in custom["models"]
+    ]
     path = tmp_path / "custom-models.json"
     path.write_text(json.dumps({"models": unmarked}), encoding="utf-8")
     plain = pr.load_catalogue(REPO / CONFIG["rule"]["catalogue"]["path"], path)
@@ -706,7 +719,7 @@ def test_the_roster_rounds_a_ratio_up_as_spend_ratios_does() -> None:
     assert pr.ratio_up(0.06, 0.016) == 3.75
     # Nemotron 3 Ultra at deepinfra/fp4/flex: 0.4 / 0.6 = 0.666..., rounded up.
     assert pr.ratio_up(0.4, 0.6) == 0.666667
-    (fb,) =[e for e in CONFIG["roster"] if e["slot"] == "M1-fallback"]
+    (fb,) = [e for e in CONFIG["roster"] if e["slot"] == "M1-fallback"]
     assert fb["ratio"] == spend_entry(fb)["ratio"]
 
 

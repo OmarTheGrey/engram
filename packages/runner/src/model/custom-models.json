@@ -1,5 +1,5 @@
 {
-  "source": "Models a pilot calls that pi-ai 1.3.0's catalogue does not list (card PC2 fix pass, the lead's answers of 2026-12-01). Each is resolved as a copy of its template, a catalogue model of the same provider and API, with its own id, name, price and limits, read from the endpoint list named in listing (the pinned endpoint's price, its context and output limits), and its thinking levels, read from the model list named in thinkingLevelsListing (the model's reasoning.supported_efforts). Its cost is the list price of the endpoint the roster pins (research/configs/pilot-roster.json), so its list-to-catalogue ratio is 1. A catalogue entry of the same id, after a pi-ai upgrade, wins.",
+  "source": "Models a pilot calls that pi-ai 1.3.0's catalogue does not list (card PC2 fix pass, the lead's answers of 2026-12-01). Each is resolved as a copy of its template, a catalogue model of the same provider and API, with its own id, name, price and limits, read from the endpoint list named in listing (the pinned endpoint's price, its context and output limits), and its thinking levels, read from the model list named in thinkingLevelsListing (the model's reasoning.supported_efforts). Its cost is the list price of the endpoint the roster pins (research/configs/pilot-roster.json), so its list-to-catalogue ratio is 1; GPT-6.1 Terra's is the price of OpenAI's standard endpoint where card PC2 pinned it, and since card PC11 its slots sit on openai/flex at a ratio of 0.5. A catalogue entry of the same id, after a pi-ai upgrade, wins, unless the entry is marked replacesCataloguePrice (card PC11), when it replaces the catalogue entry's price alone and the catalogue's own model is otherwise kept.",
   "models": [
     {
       "provider": "openrouter",
@@ -35,6 +35,77 @@
         "xhigh": "xhigh",
         "max": "max"
       }
+    },
+    {
+      "provider": "openrouter",
+      "id": "qwen/qwen4-35b-a3b",
+      "template": "qwen/qwen3.6-35b-a3b",
+      "name": "Qwen: Qwen4 35B A3B",
+      "listing": "research/configs/openrouter-endpoints/2026-12-13/qwen_qwen4-35b-a3b.json",
+      "thinkingLevelsListing": "research/configs/openrouter-endpoints/2026-12-13/models.json",
+      "offWhy": "the pilots' M1 since card PC11 (the lead's decisions of 2026-12-13); the model list's supported efforts are xhigh, high, low and none, so off maps to none and every call with thinking off, as every pilot call is, sends reasoning {effort: none}. Its template is the catalogue's Qwen3.6 35B A3B, the same family and shape on the same seeded API",
+      "cost": {
+        "input": 0.03,
+        "output": 0.18,
+        "cacheRead": 0.0015,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048576,
+      "maxTokens": 65536,
+      "thinkingLevelMap": {
+        "off": "none",
+        "minimal": null,
+        "low": "low",
+        "medium": null,
+        "high": "high",
+        "xhigh": "xhigh",
+        "max": null
+      }
+    },
+    {
+      "provider": "openrouter",
+      "id": "deepseek/deepseek-v4.1-flash-1017",
+      "template": "deepseek/deepseek-v4.1-flash",
+      "name": "DeepSeek: DeepSeek V4.1 Flash 1017",
+      "listing": "research/configs/openrouter-endpoints/2026-12-13/deepseek_deepseek-v4.1-flash-1017.json",
+      "thinkingLevelsListing": "research/configs/openrouter-endpoints/2026-12-13/models.json",
+      "offWhy": "the pilots' judge since card PC11 (the lead's decision of 2026-12-13, \"the judge should be deepseek v4.1 flash now\"); the model list's supported efforts are max, high, low and none, so off maps to none and every judge call, made with thinking off, sends reasoning {effort: none}, as the judge before it did (docs/log/2026-12-01-pc2-decision-judge-reasoning-none.md); research/configs/pilot-roster.json refuses to pin the judge if this changes. Its template is the catalogue's undated deepseek/deepseek-v4.1-flash, the same model's alias",
+      "cost": {
+        "input": 0.045,
+        "output": 0.27,
+        "cacheRead": 0.0025,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1048576,
+      "maxTokens": 384000,
+      "thinkingLevelMap": {
+        "off": "none",
+        "minimal": null,
+        "low": "low",
+        "medium": null,
+        "high": "high",
+        "xhigh": null,
+        "max": "max"
+      }
+    },
+    {
+      "provider": "openrouter",
+      "id": "google/gemma-4-31b-it",
+      "template": "google/gemma-4-31b-it",
+      "replacesCataloguePrice": true,
+      "name": "Google: Gemma 4 31B",
+      "listing": "research/configs/openrouter-endpoints/2026-12-13/google_gemma-4-31b-it.json",
+      "thinkingLevelsListing": "research/configs/openrouter-endpoints/2026-12-13/models.json",
+      "offWhy": "card PC11: pi-ai 1.3.0 lists Gemma 4 31B, but with no cache-read price, so its ledger would meter none of the cache reads its pinned endpoint makora/fp8 bills and the cap could not convert them. This entry replaces the catalogue's price alone (replacesCataloguePrice): the model is the catalogue's own, its thinking levels, context and limits unchanged, and off maps to none as the catalogue's does",
+      "cost": {
+        "input": 0.12,
+        "output": 0.34,
+        "cacheRead": 0.075,
+        "cacheWrite": 0
+      },
+      "contextWindow": 262144,
+      "maxTokens": 16384,
+      "thinkingLevelMap": {}
     }
   ]
 }

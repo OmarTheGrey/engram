@@ -154,9 +154,21 @@ def catalogue_cost(model: str) -> dict[str, Any]:
     if source is None:
         return dict(catalogue_entry(model)["cost"])
     assert source == CUSTOM_MODELS, f"{model}: no check for the catalogue source {source}"
-    # A pi-ai catalogue entry of the same id wins over a custom definition (custom-models.json).
-    assert not catalogue_entries(model), f"{model} is in pi-ai's catalogue: drop catalogue_source"
+    # A pi-ai catalogue entry of the same id wins over a custom definition (custom-models.json),
+    # unless the definition replaces the catalogue's price alone (card PC11, Gemma 4 31B).
+    if not replaces_catalogue_price(REPO / source, model):
+        assert not catalogue_entries(model), (
+            f"{model} is in pi-ai's catalogue: drop catalogue_source"
+        )
     return custom_cost(REPO / source, model)
+
+
+def replaces_catalogue_price(path: Path, model: str) -> bool:
+    """Whether custom-models.json marks the model's entry to replace a listed model's price."""
+    provider, _, model_id = model.partition("/")
+    models = json.loads(path.read_text(encoding="utf-8"))["models"]
+    found = [m for m in models if m["provider"] == provider and m["id"] == model_id]
+    return bool(found) and found[0].get("replacesCataloguePrice") is True
 
 
 def run_rows(prefixes: tuple[str, ...]) -> list[tuple[dict[str, Any], str]]:

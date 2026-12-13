@@ -27,11 +27,17 @@ describe("the pilot roster is priced under the cap (card PC2)", () => {
       "M1",
       "judge",
       "B1",
-      // Card PC10 (2026-12-07): M1's registered fallback, GLM-5.3, priced so a switch needs no new ratio.
+      // Card PC10 (2026-12-07): M1's registered fallback, priced so a switch needs no new ratio;
+      // Gemma 4 31B since card PC11.
       "M1-fallback",
-      "muse-spark",
-      "F1",
-      "F2",
+      // Card PC11 (2026-12-13): H5's simulator, and H4's six members; no free slot is left.
+      "simulator",
+      "gemma-4-31b",
+      "muse-glimmer-30b",
+      "lfm-2-5-24b",
+      "nemotron-3-5-lightning",
+      "qwen3-5-9b",
+      "nemotron-3-5-super-vl",
     ]);
     for (const e of ROSTER.roster) {
       const endpoint = endpointFor(e.model, e.routing);

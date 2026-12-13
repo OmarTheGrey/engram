@@ -496,21 +496,21 @@ Recorded by [`docs/log/2026-12-01-l10-measurement-h2-cost-table.md`](../log/2026
 - **Question.** How large can each of the five pilots of ADR 0054 be under the 250-dollar ceiling, which items does each draw, and how wide an interval can each size give?
 - **Status.** cost estimate: dollars and calls estimated from token counts and prices; no model called.
 - **Serves.** no hypothesis; pre-registration section "Models". Card PC3: the seeded subsamples and their cost in billed dollars from the registered cost model and the roster's prices; no model called. It spans H1 to H5 and is filed under `h1-` for the results glob only. H5's pilot is funded from H1's share by the lead's answer of 2026-12-01 and stays conditional on the H5 harness card; card H5P's values were approved by card LD3 on 2026-12-03 (`docs/log/2026-12-03-ld3-measurement-pilot-design.md`). Card PC10 reran it on 2026-12-07 with M1 on DeepSeek V4 Flash at `deepinfra/fp8`: the unchanged size rule draws longer prefixes, the lead choosing the larger pilots (`docs/log/2026-12-07-pc10-measurement-pilot-design-fix-pass.md`). Each pilot's configs are capped at the running total of the planned high estimates in run order; H3 and H5 run live only once their runners count against the cap (`docs/log/2026-12-01-pc3b-measurement-pilot-design-split.md`).
-- **Made by.** `research/scripts/pilot_design.py` from `research/configs/pilot-design.json`, MANIFEST commit `27c2efbf`, sha256 `5affb6f428da8ce8fbd36e91cb415535fa7093eb1a34b0cfe030b677a6ed0e4f`.
+- **Made by.** `research/scripts/pilot_design.py` from `research/configs/pilot-design.json`, MANIFEST commit `27c2efbf`, sha256 `80e41d7f0f0c0625c914e92821c757c37b7eab2918ed1138b65bbd508278c7bb`.
 
 | value | reads | key path |
 |---|---|---|
-| all pilots, dollars, high | 226.533729 | `total.high` |
-| all pilots, dollars, low | 34.053568 | `total.low` |
-| H1 GateMem items | 1,154 | `pilots.H1.items` |
-| H1 dollars, high | 96.293554 | `pilots.H1.cost.high` |
+| all pilots, dollars, high | 99.223485 | `total.high` |
+| all pilots, dollars, low | 9.724733 | `total.low` |
+| H1 GateMem items | 2,218 | `pilots.H1.items` |
+| H1 dollars, high | 21.091339 | `pilots.H1.cost.high` |
 | H2 LongMemEval questions | 500 | `pilots.H2.items` |
 | H3 fault-set states | 238 | `pilots.H3.items` |
-| H4 GateMem items per model | 39 | `pilots.H4.items` |
+| H4 GateMem items per model | 761 | `pilots.H4.items` |
 | H5 airline test tasks | 20 | `pilots.H5.items` |
-| H5 dollars, high | 74.649235 | `pilots.H5.cost.high` |
+| H5 dollars, high | 38.405244 | `pilots.H5.cost.high` |
 
-Recorded by [`docs/log/2026-12-07-pc10-measurement-pilot-design-fix-pass.md`](../log/2026-12-07-pc10-measurement-pilot-design-fix-pass.md).
+Recorded by [`docs/log/2026-12-13-pc11-measurement-pilot-design.md`](../log/2026-12-13-pc11-measurement-pilot-design.md).
 
 ### `research/results/h2-perf-budget.json`
 

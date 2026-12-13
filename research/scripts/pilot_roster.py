@@ -14,6 +14,8 @@ read; everything else in the config (`listing`, `roster`, `unpinned`,
 research/configs/openrouter-endpoints/<date>/, pi-ai 1.3.0's catalogue and
 card R6's snapshot (research/configs/openrouter-endpoints.json: its pins, the
 parameters each call kind sends and the price weights). No network, no model.
+Since card PC11 (2026-12-13) every slot is fixed and pinned from the listing of
+that day, the free and Muse Spark rules kept under rule.retired as records.
 
 Without --write the script checks that the committed blocks equal the
 derivation and exits 1 if not. --write rewrites them (then run biome on the
@@ -120,6 +122,22 @@ def load_catalogue(path: Path, custom: Path | None = None) -> dict[str, dict[str
             )
     if custom is not None:
         for model in json.loads(custom.read_text(encoding="utf-8"))["models"]:
+            listed = out.get(model["id"])
+            if model["provider"] == "openrouter" and listed is not None:
+                # Card PC11: an entry marked replacesCataloguePrice replaces a listed model's
+                # price alone (custom.ts); any other entry of a listed id is ignored.
+                if (
+                    model.get("replacesCataloguePrice") is True
+                    and listed["source"] == "pi-ai 1.3.0"
+                ):
+                    out[model["id"]] = {
+                        **listed,
+                        "input": float(model["cost"]["input"]),
+                        "output": float(model["cost"]["output"]),
+                        "cache_read": cache_price(model["cost"]),
+                        "source": "custom-models.json (price over pi-ai 1.3.0)",
+                    }
+                continue
             template = out.get(model["template"])
             if model["provider"] != "openrouter" or model["id"] in out or template is None:
                 continue
@@ -161,10 +179,27 @@ def endpoint_files(fetched: str) -> dict[str, Any]:
     return dict(sorted(endpoints.items()))
 
 
-def listing_block(fetched: str, amended: list[str] | None = None) -> dict[str, Any]:
+def later_models(fetched: str) -> dict[str, Any] | None:
+    """A later folder's model list, named and hashed, when it holds one (card PC11: the custom
+    entries read their thinking levels from it)."""
+    path = REPO / LISTING_ROOT / fetched / "models.json"
+    if not path.exists():
+        return None
+    return {
+        "url": MODELS_URL,
+        "response": f"{LISTING_ROOT}/{fetched}/models.json",
+        "response_sha256": sha256_file(path),
+        "response_models": len(json.loads(path.read_text(encoding="utf-8"))["data"]),
+    }
+
+
+def listing_block(
+    fetched: str, amended: list[str] | None = None, rereads: dict[str, list[str]] | None = None
+) -> dict[str, Any]:
     """The listing block for the folder of `fetched`: every file named and hashed; with
     `amended`, each later folder a fixed slot reads its endpoint list from (card PC10), its
-    endpoint lists only, since a fixed slot needs no model list."""
+    endpoint lists and, where it holds one, its model list (card PC11); `rereads` names, per
+    later folder, the models a slot reads there that an earlier folder also holds."""
     folder = REPO / LISTING_ROOT / fetched
     models_file = folder / "models.json"
     models = json.loads(models_file.read_text(encoding="utf-8"))["data"]
@@ -180,10 +215,16 @@ def listing_block(fetched: str, amended: list[str] | None = None) -> dict[str, A
         "endpoints": endpoint_files(fetched),
     }
     if amended:
-        block["amendments"] = [
-            {"fetched": d, "dir": f"{LISTING_ROOT}/{d}", "endpoints": endpoint_files(d)}
-            for d in sorted(set(amended))
-        ]
+        block["amendments"] = []
+        for d in sorted(set(amended)):
+            amendment: dict[str, Any] = {"fetched": d, "dir": f"{LISTING_ROOT}/{d}"}
+            listed = later_models(d)
+            if listed is not None:
+                amendment["models"] = listed
+            amendment["endpoints"] = endpoint_files(d)
+            if (rereads or {}).get(d):
+                amendment["rereads"] = sorted((rereads or {})[d])
+            block["amendments"].append(amendment)
     return block
 
 
@@ -201,8 +242,11 @@ def load_snapshot(config: dict[str, Any]) -> tuple[list[Any], dict[str, Any]]:
     models = read(listing["models"])["data"]
     endpoints = {mid: read(spec) for mid, spec in listing["endpoints"].items()}
     for amendment in listing.get("amendments", []):
+        if "models" in amendment:
+            read(amendment["models"])
         for mid, spec in amendment["endpoints"].items():
-            if mid in endpoints:
+            # Card PC11: a later read wins for a model the amendment names as reread.
+            if mid in endpoints and mid not in amendment.get("rereads", []):
                 raise ValueError(
                     f"{mid}: listed in {listing['fetched']} and {amendment['fetched']}"
                 )
@@ -396,8 +440,12 @@ def fixed_slot(
         elif missing(found[0], params):
             reasons.append(f"{tag} lacks {', '.join(missing(found[0], params))}")
         else:
-            # Card PC10's amended rule (openrouter-endpoints.json, amendments) names its own pins.
-            chosen, by = found[0], "PC10 pin" if pin["by"] == "cheapest-standard" else "R6 pin"
+            # Card PC10's and card PC11's amended rules (openrouter-endpoints.json, amendments)
+            # name their own pins.
+            by = {"cheapest-standard": "PC10 pin", "cheapest-8bit": "PC11 pin"}.get(
+                pin["by"], "R6 pin"
+            )
+            chosen = found[0]
     else:
         chosen, by, reasons = seed_first(listed, slot["maker"], params, r6)
     effort = slot.get("reasoning_effort")
@@ -432,9 +480,16 @@ def fixed_slot(
             free=False,
         )
         | ({} if effort is None else {"reasoning_effort": effort})
-        | ({"fallback_for": slot["fallback_for"]} if "fallback_for" in slot else {}),
+        | ({"fallback_for": slot["fallback_for"]} if "fallback_for" in slot else {})
+        | ({"quantisation_case": pin_case} if (pin_case := pin_of(slot, r6).get("case")) else {})
+        | ({"h4_member": True} if slot.get("h4_member") else {}),
         None,
     )
+
+
+def pin_of(slot: dict[str, Any], r6: dict[str, Any]) -> dict[str, Any]:
+    """The recorded pin of a pinned slot's model, or nothing for a seed-first slot."""
+    return dict(r6["pins"].get(slot["model"], {})) if slot["endpoint"] == "pinned" else {}
 
 
 def muse_spark_ids(models: list[Any], pattern: str) -> list[str]:
@@ -609,27 +664,45 @@ def select_free(
 def build(config: dict[str, Any], catalogue: dict[str, Any], r6: dict[str, Any]) -> dict[str, Any]:
     """The config's derived blocks, from its listing and rule."""
     fetched = config["listing"]["fetched"]
-    amended = [
-        s["listing"] for s in config["rule"]["fixed_slots"] if s.get("listing", fetched) != fetched
-    ]
-    listing = listing_block(fetched, amended)
+    slots = config["rule"]["fixed_slots"]
+    amended = [s["listing"] for s in slots if s.get("listing", fetched) != fetched]
+    # Card PC11: a model a slot reads from a later listing that an earlier one also holds.
+    earlier = {p.name for p in (REPO / LISTING_ROOT / fetched).iterdir()}
+    rereads: dict[str, list[str]] = {}
+    for s in slots:
+        mid = s["model"].removeprefix("openrouter/")
+        later = s.get("listing", fetched)
+        if later != fetched and response_name(mid) in earlier and mid not in rereads.get(later, []):
+            rereads.setdefault(later, []).append(mid)
+    listing = listing_block(fetched, amended, rereads)
     models, endpoints = load_snapshot({**config, "listing": listing})
     rule = config["rule"]
     roster: list[dict[str, Any]] = []
     unpinned: list[dict[str, Any]] = []
-    for slot in rule["fixed_slots"]:
+    for slot in slots:
         e, u = fixed_slot(slot, endpoints, catalogue, r6, fetched)
         if e is not None:
             roster.append(e)
         if u is not None:
             unpinned.append(u)
-    muse, muse_summary = muse_spark(rule, models, endpoints, catalogue, r6, fetched)
-    if muse is not None:
-        roster.append(muse)
-    free = select_free(rule, models, endpoints, catalogue, r6, fetched)
-    roster.extend(free["roster"])
-    summary = {**free["summary"], "muse_spark": muse_summary}
-    check_roster(roster, summary, rule["free"]["keep"])
+    # Card PC11: the free rule and Muse Spark's leave the pilots (rule.retired), records kept.
+    summary: dict[str, Any] = {"free_endpoints_passing_seeded": 0}
+    if "muse_spark" in rule:
+        muse, muse_summary = muse_spark(rule, models, endpoints, catalogue, r6, fetched)
+        if muse is not None:
+            roster.append(muse)
+        summary["muse_spark"] = muse_summary
+    keep = 0
+    if "free" in rule:
+        free = select_free(rule, models, endpoints, catalogue, r6, fetched)
+        roster.extend(free["roster"])
+        summary = {
+            **free["summary"],
+            **summary,
+            "free_endpoints_passing_seeded": free["summary"]["free_endpoints_passing_seeded"],
+        }
+        keep = rule["free"]["keep"]
+    check_roster(roster, summary, keep)
     return {
         **config,
         "listing": listing,
@@ -657,7 +730,7 @@ def check_entry(entry: dict[str, Any], summary: dict[str, Any]) -> None:
         if entry.get("label") != "seeded" or entry.get("pooled") is not True:
             raise ValueError(f"{entry.get('model')}: a seeded entry has label seeded and is pooled")
     else:
-        allowed = entry.get("free") is True and summary["free_endpoints_passing_seeded"] < 2
+        allowed = entry.get("free") is True and summary.get("free_endpoints_passing_seeded", 0) < 2
         if not allowed:
             raise ValueError(
                 f"{entry.get('model')}: its endpoint does not honour seed (the lead's answer of "
@@ -712,8 +785,11 @@ def main(argv: list[str] | None = None) -> int:
         config["listing"] = {"fetched": args.fetched}
     r6 = load_config(REPO / LISTING_ROOT.rsplit("/", 1)[0] / "openrouter-endpoints.json")
     catalogue = rule_catalogue(config)
-    floor = min_context(config["rule"]["free"]["min_context"]["reasoning_high"])
-    if floor != config["rule"]["free"]["min_context"]["value"]:
+    # The context floor of the free rule, retired by card PC11 and still the amended pinning
+    # rule's prompt-size floor (research/configs/openrouter-endpoints.json, prompt_tier_floor).
+    free_rule = config["rule"].get("free") or config["rule"]["retired"]["free"]
+    floor = min_context(free_rule["min_context"]["reasoning_high"])
+    if floor != free_rule["min_context"]["value"]:
         print(f"min_context: the cost rows give {floor}", file=sys.stderr)
         return 1
     derived = build(config, catalogue, r6)

@@ -41,7 +41,7 @@
           "ratio": { "input": 3.75, "output": 0.28125, "cache_read": 0.9375 }
         }
       },
-      "note": "M1 since 2026-12-07 (card PC10, the lead's decision of that day): DeepSeek V4 Flash, the dated 0731 revision. DeepSeek lists no endpoint of its own, so it is pinned by the amended rule (research/configs/openrouter-endpoints.json, amendments): the cheapest standard-tier endpoint that honours seed and every sent parameter, Wafer's excluded."
+      "note": "M1 since 2026-12-07 (card PC10, the lead's decision of that day): DeepSeek V4 Flash, the dated 0731 revision. DeepSeek lists no endpoint of its own, so it is pinned by the amended rule (research/configs/openrouter-endpoints.json, amendments): the cheapest standard-tier endpoint that honours seed and every sent parameter, Wafer's excluded. Since card PC11 (2026-12-13) it is the confirmatory design's M1 alone; the pilots' M1 is openrouter/qwen/qwen4-35b-a3b."
     },
     "openrouter/z-ai/glm-5.3": {
       "catalogue": { "input": 0.11, "output": 6, "cache_read": 0.109 },
@@ -52,7 +52,7 @@
           "ratio": { "input": 0.633637, "output": 0.233334, "cache_read": 0.632111 }
         }
       },
-      "note": "M1's registered fallback since 2026-12-07 (card PC10): a whole-model substitution decided before a pilot starts, never per call, pinned again from a fresh listing in its own pull request on the day of a switch. pi-ai cannot turn its reasoning off (thinkingLevelMap.off is null), so it runs at its provider's default effort."
+      "note": "M1's registered fallback since 2026-12-07 (card PC10): a whole-model substitution decided before a pilot starts, never per call, pinned again from a fresh listing in its own pull request on the day of a switch. pi-ai cannot turn its reasoning off (thinkingLevelMap.off is null), so it runs at its provider's default effort. Left the pilots on 2026-12-13 (card PC11); kept as the record."
     },
     "openrouter/z-ai/glm-5.3-flash": {
       "catalogue": { "input": 0.15, "output": 0.5, "cache_read": 0.03 },
@@ -125,9 +125,27 @@
               }
             ]
           }
+        },
+        "openai/flex": {
+          "price": { "input": 0.5, "output": 2.5, "cache_read": 0.025 },
+          "source": "research/configs/openrouter-endpoints/2026-12-13/openai_gpt-6.1-terra.json (2026-12-13)",
+          "ratio": { "input": 0.5, "output": 0.5, "cache_read": 0.5 },
+          "pricing_other": {
+            "web_search": "0.01",
+            "input_cache_write": "0.000000625",
+            "overrides": [
+              {
+                "min_prompt_tokens": 272000,
+                "prompt": "0.000001",
+                "completion": "0.00000375",
+                "input_cache_read": "0.00000005",
+                "input_cache_write": "0.00000125"
+              }
+            ]
+          }
         }
       },
-      "note": "The pilots' judge (the lead's answer of 2026-12-01), card PC2's roster slot judge: pinned seed-first to OpenAI's own endpoint, sent no temperature, at reasoning effort none. pi-ai 1.3.0's catalogue has no entry for it; the runner calls it through custom-models.json, whose price the ledger meters."
+      "note": "B1's reference agent and H5's user simulator for the pilots since card PC11 (the lead's decisions of 2026-12-13), card PC2's roster slots B1 and simulator: pinned by the amended rule to OpenAI's flex tier openai/flex, at half the standard price. pi-ai 1.3.0's catalogue has no entry for it; the runner calls it through custom-models.json, whose price, OpenAI's standard endpoint's of 2026-12-01, the ledger meters. From 2026-12-01 to 2026-12-13 it was the pilots' judge at openai, whose entry stays as the record."
     },
     "openrouter/openai/gpt-5.4": {
       "catalogue": { "input": 2.5, "output": 15.0, "cache_read": 0.25 },
@@ -149,7 +167,7 @@
           }
         }
       },
-      "note": "B1's reference model as registered, card PC2's roster slot B1, at card R6's pin."
+      "note": "B1's reference model as registered, card PC2's roster slot B1, at card R6's pin. Since card PC11 (2026-12-13) the confirmatory design's B1 alone; the pilots' B1 runs on openrouter/openai/gpt-6.1-terra."
     },
     "openrouter/meta/muse-spark-1.3": {
       "catalogue": { "input": 1.25, "output": 4.25, "cache_read": 0.15 },
@@ -161,7 +179,7 @@
           "pricing_other": { "web_search": "0.01" }
         }
       },
-      "note": "Meta's Muse Spark, the pilots' optional further model, card PC2's roster slot muse-spark: Meta's own endpoint does not honour seed, so the cheapest seeded one is pinned."
+      "note": "Meta's Muse Spark, the pilots' optional further model, card PC2's roster slot muse-spark: Meta's own endpoint does not honour seed, so the cheapest seeded one is pinned. Left the pilots on 2026-12-13 (card PC11); kept as the record."
     },
     "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free": {
       "catalogue": { "input": 0.0, "output": 0.0, "cache_read": 0.0 },
@@ -172,7 +190,7 @@
           "ratio": { "input": 0.0, "output": 0.0, "cache_read": 0.0 }
         }
       },
-      "note": "A free model, card PC2's roster slot F1, pinned to its one free seeded endpoint: billed nothing."
+      "note": "A free model, card PC2's roster slot F1, pinned to its one free seeded endpoint: billed nothing. Left the pilots on 2026-12-13 (card PC11); kept as the record."
     },
     "openrouter/google/gemma-4-31b-it:free": {
       "catalogue": { "input": 0.0, "output": 0.0, "cache_read": 0.0 },
@@ -183,7 +201,98 @@
           "ratio": { "input": 0.0, "output": 0.0, "cache_read": 0.0 }
         }
       },
-      "note": "A free model, card PC2's roster slot F2, pinned to its one free seeded endpoint: billed nothing."
+      "note": "A free model, card PC2's roster slot F2, pinned to its one free seeded endpoint: billed nothing. Left the pilots on 2026-12-13 (card PC11); kept as the record."
+    },
+    "openrouter/qwen/qwen4-35b-a3b": {
+      "catalogue": { "input": 0.03, "output": 0.18, "cache_read": 0.0015 },
+      "catalogue_source": "packages/runner/src/model/custom-models.json",
+      "endpoints": {
+        "primeintellect/flex": {
+          "price": { "input": 0.03, "output": 0.18, "cache_read": 0.0015 },
+          "source": "research/configs/openrouter-endpoints/2026-12-13/qwen_qwen4-35b-a3b.json (2026-12-13)",
+          "ratio": { "input": 1.0, "output": 1.0, "cache_read": 1.0 }
+        }
+      },
+      "note": "M1 of the pilots since card PC11 (the lead's decisions of 2026-12-13): Qwen4-35B-A3B on PrimeIntellect's fp8 flex tier, pinned by the amended rule (research/configs/openrouter-endpoints.json, amendments, cheapest-8bit). pi-ai 1.3.0 lacks it; the runner calls it through custom-models.json at this price, so its ratio is 1."
+    },
+    "openrouter/deepseek/deepseek-v4.1-flash-1017": {
+      "catalogue": { "input": 0.045, "output": 0.27, "cache_read": 0.0025 },
+      "catalogue_source": "packages/runner/src/model/custom-models.json",
+      "endpoints": {
+        "cohere/fp8": {
+          "price": { "input": 0.045, "output": 0.27, "cache_read": 0.0025 },
+          "source": "research/configs/openrouter-endpoints/2026-12-13/deepseek_deepseek-v4.1-flash-1017.json (2026-12-13)",
+          "ratio": { "input": 1.0, "output": 1.0, "cache_read": 1.0 }
+        }
+      },
+      "note": "The pilots' judge since card PC11 (the lead's decision of 2026-12-13, \"the judge should be deepseek v4.1 flash now\"), card PC2's roster slot judge: DeepSeek V4.1 Flash 1017 on Cohere's fp8 endpoint, sent temperature 0 at reasoning effort none. pi-ai 1.3.0 lists only the undated alias; the runner calls the dated revision through custom-models.json at this price."
+    },
+    "openrouter/google/gemma-4-31b-it": {
+      "catalogue": { "input": 0.12, "output": 0.34, "cache_read": 0.075 },
+      "catalogue_source": "packages/runner/src/model/custom-models.json",
+      "endpoints": {
+        "makora/fp8": {
+          "price": { "input": 0.12, "output": 0.34, "cache_read": 0.075 },
+          "source": "research/configs/openrouter-endpoints/2026-12-13/google_gemma-4-31b-it.json (2026-12-13)",
+          "ratio": { "input": 1.0, "output": 1.0, "cache_read": 1.0 }
+        }
+      },
+      "note": "M1's fallback and an H4 member since card PC11: Gemma 4 31B on Makora's fp8 endpoint. pi-ai 1.3.0 lists it with no cache-read price, so its ledger would meter none of the cache reads makora/fp8 bills; custom-models.json replaces the catalogue's price alone (replacesCataloguePrice), so its ratio is 1."
+    },
+    "openrouter/meta/muse-glimmer-30b": {
+      "catalogue": { "input": 0.3, "output": 1.2, "cache_read": 0.04 },
+      "endpoints": {
+        "deepinfra/bf16": {
+          "price": { "input": 0.3, "output": 1.2, "cache_read": 0.04 },
+          "source": "research/configs/openrouter-endpoints/2026-12-13/meta_muse-glimmer-30b.json (2026-12-13)",
+          "ratio": { "input": 1.0, "output": 1.0, "cache_read": 1.0 }
+        }
+      },
+      "note": "An H4 member since card PC11: Muse Glimmer 30B on DeepInfra's bf16 endpoint, its only seeded one. pi-ai cannot turn its reasoning off (thinkingLevelMap.off is null), so it runs at its provider's default effort."
+    },
+    "openrouter/liquid/lfm-2.5-24b-a2b": {
+      "catalogue": { "input": 0.05, "output": 0.7, "cache_read": 0.025 },
+      "endpoints": {
+        "liquid": {
+          "price": { "input": 0.05, "output": 0.7, "cache_read": 0.025 },
+          "source": "research/configs/openrouter-endpoints/2026-12-13/liquid_lfm-2.5-24b-a2b.json (2026-12-13)",
+          "ratio": { "input": 1.0, "output": 1.0, "cache_read": 1.0 }
+        }
+      },
+      "note": "An H4 member since card PC11: LFM2.5-24B-A2B on its maker's only endpoint, which states no quantisation (the rule's else case). pi-ai cannot turn its reasoning off, so it runs at its provider's default effort."
+    },
+    "openrouter/nvidia/nemotron-3.5-lightning": {
+      "catalogue": { "input": 0.07, "output": 0.2, "cache_read": 0.04 },
+      "endpoints": {
+        "coreweave/bf16": {
+          "price": { "input": 0.05, "output": 0.16, "cache_read": 0.01 },
+          "source": "research/configs/openrouter-endpoints/2026-12-13/nvidia_nemotron-3.5-lightning.json (2026-12-13)",
+          "ratio": { "input": 0.714286, "output": 0.8, "cache_read": 0.25 }
+        }
+      },
+      "note": "An H4 member since card PC11: Nemotron 3.5 Lightning on CoreWeave's bf16 endpoint."
+    },
+    "openrouter/qwen/qwen3.5-9b": {
+      "catalogue": { "input": 0.1, "output": 0.15, "cache_read": 0 },
+      "endpoints": {
+        "deepinfra/bf16/flex": {
+          "price": { "input": 0.08, "output": 0.12, "cache_read": 0.0 },
+          "source": "research/configs/openrouter-endpoints/2026-12-13/qwen_qwen3.5-9b.json (2026-12-13)",
+          "ratio": { "input": 0.8, "output": 0.8, "cache_read": 0.0 }
+        }
+      },
+      "note": "An H4 member since card PC11: Qwen3.5 9B on DeepInfra's bf16 flex tier, which lists no cache-read price (billed 0 here, as the catalogue meters none)."
+    },
+    "openrouter/nvidia/nemotron-3.5-super-vl": {
+      "catalogue": { "input": 0.15, "output": 0.5, "cache_read": 0.02 },
+      "endpoints": {
+        "crusoe/bf16": {
+          "price": { "input": 0.1, "output": 0.4, "cache_read": 0.08 },
+          "source": "research/configs/openrouter-endpoints/2026-12-13/nvidia_nemotron-3.5-super-vl.json (2026-12-13)",
+          "ratio": { "input": 0.666667, "output": 0.8, "cache_read": 4.0 }
+        }
+      },
+      "note": "An H4 member since card PC11 (the lead's \"replace gpt oss with nemotron 3.5 super vl\"): Nemotron 3.5 Super VL on Crusoe's bf16 endpoint, sent text only."
     }
   }
 }

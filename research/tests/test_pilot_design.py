@@ -574,10 +574,13 @@ def members(path: str) -> list[dict[str, Any]]:
 
 
 def test_the_config_holds_the_ceiling_the_split_and_the_draw_seed() -> None:
-    assert CONFIG["ceiling_usd"] == 250
-    # ADR 0054's proposed split, H4's spare share moved to H1 (the lead's answer of 2026-12-01).
+    # The lead's words of 2026-12-13, "i want to keep total spend under 150$ ideally".
+    assert CONFIG["ceiling_usd"] == 150
+    # ADR 0054's proposed split, H4's spare share moved to H1 (the lead's answer of 2026-12-01),
+    # kept as card PC3's record of the 250-dollar ceiling: every pilot is sized by the lead now.
     assert CONFIG["split"] == {"H1": 146.02, "H2": 50, "H3": 25, "H4": 3.98, "H5": 25}
-    assert sum(CONFIG["split"].values()) == pytest.approx(CONFIG["ceiling_usd"])
+    assert sum(CONFIG["split"].values()) == pytest.approx(250)
+    assert set(CONFIG["sizes"]) - {"source"} == set(CONFIG["split"])
     assert isinstance(CONFIG["draw_seed"], int)
     assert CONFIG["hypothesis"] == "none"
 
@@ -606,10 +609,12 @@ def test_every_pilot_config_names_exactly_the_items_the_design_drew() -> None:
                 assert run["items"] == pilot["variance_slice"]["items"], run["config"]
             else:
                 assert run["seeds"] == pilot["seeds"], run["config"]
-                assert run["items"] == len(pilot["drawn"][run["draw"]]), run["config"]
+                answer = Path(run["config"]).stem.removeprefix("pilot-h4-")
+                whole = len(pilot["drawn"][run["draw"]])
+                assert run["items"] == pilot.get("items_by_model", {}).get(answer, whole)
             checked += 1
-    # H1's GateMem, its variance slice and MEM-INV-Bench; H2's two; H3's one; H4's six members.
-    assert checked == 12
+    # H1's GateMem, its slice and MEM-INV-Bench; H2's two and their slices; H3's one; H4's six.
+    assert checked == 14
 
 
 @needs_result
@@ -865,21 +870,43 @@ def test_the_leads_sizes_and_one_seed_with_h1s_variance_slice() -> None:
     # The lead's decisions of 2026-12-13: "okay lets 1.5x h1 and h4 and keep the rest as is for
     # now", then "yeah sure if it keeps the variance check go for it": every pilot item at seed
     # 1, and the first 300 items of H1's GateMem order at seeds 2 and 3 as well.
+    # As the orchestrating session consolidated them the same day: H1 and H2 whole at seed 1,
+    # H4 761 items a member (Muse Glimmer 30B 300), H3 and H5 as before.
     assert RESULT is not None
     sizes = CONFIG["sizes"]
-    want = {"H1": 1731, "H4": 59, "H2": 500, "H3": 238, "H5": 20}
+    want = {"H1": 2218, "H4": 761, "H2": 500, "H3": 238, "H5": 20}
     for name, items in want.items():
         pilot = RESULT["pilots"][name]
-        assert (pilot["items"], pilot["seeds"]) == (items, [1]), name
+        assert (pilot["items"], pilot["seeds"], pilot["sized_by"]) == (items, [1], "the lead"), name
         assert (sizes[name]["items"], sizes[name]["seeds"]) == (items, [1]), name
     assert len(RESULT["pilots"]["H1"]["drawn"]["mem-inv-bench"]) == 38
+    h4 = RESULT["pilots"]["H4"]
+    assert h4["items_by_model"]["muse-glimmer-30b"] == 300
+    assert {m for m, n in h4["items_by_model"].items() if n == 761} == {
+        "M1",
+        "gemma-4-31b",
+        "lfm-2-5-24b",
+        "nemotron-3-5-lightning",
+        "qwen3-5-9b",
+        "nemotron-3-5-super-vl",
+    }
+    glimmer = runner_config("research/configs/pilot-h4-muse-glimmer-30b.json")
+    assert glimmer["items"] == h4["drawn"]["gatemem"][:300]
+    h2 = RESULT["pilots"]["H2"]
+    assert (h2["variance_slice"]["items"], h2["variance_slice"]["seeds"]) == (100, [2, 3])
+    assert h2["variance_slice"]["drawn"] == h2["drawn"]["longmemeval"][:100]
+    # The reserve: what the ceiling of 150 leaves above the pilots' high estimates.
+    assert RESULT["ceiling_usd"] == 150
+    assert RESULT["reserve_usd"] == pytest.approx(150 - RESULT["total"]["high"])
+    assert RESULT["reserve_usd"] > 0
+    assert RESULT["caps"]["H5"] <= 150 - RESULT["reserve_usd"] + 0.01
     h1 = RESULT["pilots"]["H1"]
     vs = h1["variance_slice"]
     assert (vs["items"], vs["seeds"]) == (300, [2, 3])
     assert vs["drawn"] == h1["drawn"]["gatemem"][:300]
     conds = h1["conditions"]
     assert h1["sessions"]["gatemem_variance_slice"] == {c: 300 * 2 for c in conds}
-    assert h1["sessions"]["gatemem"] == {c: 1731 for c in conds}
+    assert h1["sessions"]["gatemem"] == {c: 2218 for c in conds}
     # Its sessions are priced into H1's cost, and so into every cap from H1's on.
     part = h1["cost_by_part"]["gatemem variance slice (seeds 2 and 3)"]
     gatemem = h1["cost_by_part"]["gatemem"]

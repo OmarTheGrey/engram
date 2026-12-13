@@ -237,21 +237,23 @@ function eightBitTag(
   const atEight = ok.filter((e) => eight.has(e.quantization ?? ""));
   const pool = atEight.length > 0 ? atEight : ok;
   const own = pool.filter((e) => e.provider === entry.maker);
-  if (own.length > 0) {
-    if (!own.some((e) => e.tag === chosen.tag)) {
-      throw new Error(`${model}: the maker lists a qualifying endpoint, and ${chosen.tag} is not one`);
-    }
-    return chosen.tag;
+  if (own.length > 0 && !own.some((e) => e.tag === chosen.tag)) {
+    throw new Error(
+      `${model}: the maker lists a qualifying endpoint, and ${chosen.tag} is not one`,
+    );
   }
+  // The maker's own where it lists one that qualifies (the cheapest of several), else any.
   const w = snap.price_weights;
   const cost = (e: Endpoint) => e.input * w.input + e.output * w.output;
-  const [first, second] = [...pool].sort((a, b) => cost(a) - cost(b));
+  const [first, second] = [...(own.length > 0 ? own : pool)].sort((a, b) => cost(a) - cost(b));
   if (first === undefined) throw new Error(`${model}: no endpoint qualifies`);
   if (second !== undefined && cost(second) === cost(first)) {
     throw new Error(`${model}: two qualifying endpoints tie on price; a decision names the pin`);
   }
   if (chosen.tag !== first.tag) {
-    throw new Error(`${model}: the cheapest qualifying endpoint is ${first.tag}, not ${chosen.tag}`);
+    throw new Error(
+      `${model}: the cheapest qualifying endpoint is ${first.tag}, not ${chosen.tag}`,
+    );
   }
   return first.tag;
 }
@@ -653,7 +655,9 @@ describe("card R6: the endpoint snapshot", () => {
     // No endpoint at 8 bits or better: the else case, the cheapest seeded one that qualifies.
     expect(ruleTag("openrouter/u/m", snap)).toBe("y/fp4/flex");
     snap.pins["openrouter/a/m"] = { tag: "d/fp8", by: "cheapest-8bit", roles: ["answer"] };
-    expect(() => ruleTag("openrouter/a/m", snap)).toThrow(/cheapest qualifying endpoint is d\/fp8\/flex/);
+    expect(() => ruleTag("openrouter/a/m", snap)).toThrow(
+      /cheapest qualifying endpoint is d\/fp8\/flex/,
+    );
     snap.pins["openrouter/a/m"] = { tag: "q/fp4", by: "cheapest-8bit", roles: ["answer"] };
     expect(() => ruleTag("openrouter/a/m", snap)).toThrow(/is d\/fp8\/flex/);
     // The maker's own qualifying endpoint first, as the registered rule has it.
@@ -669,7 +673,7 @@ describe("card R6: the endpoint snapshot", () => {
       "openrouter/liquid/lfm-2.5-24b-a2b": "liquid",
       "openrouter/nvidia/nemotron-3.5-lightning": "coreweave/bf16",
       "openrouter/qwen/qwen3.5-9b": "deepinfra/bf16/flex",
-      "openrouter/nvidia/nemotron-3-ultra-550b-a55b": "deepinfra/fp4/flex",
+      "openrouter/nvidia/nemotron-3.5-super-vl": "crusoe/bf16",
       "openrouter/deepseek/deepseek-v4.1-flash-1017": "cohere/fp8",
       "openrouter/openai/gpt-6.1-terra": "openai/flex",
     };

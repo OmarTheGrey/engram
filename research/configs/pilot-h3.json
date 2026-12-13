@@ -244,7 +244,7 @@
     "bf659f65"
   ],
   "model": "prereg/M1",
-  "seeds": [1, 2, 3],
+  "seeds": [1],
   "cassettes": "../../.engram/runs/pilot-h3/cassettes",
   "sha256": {
     "policy.json": "5521a588b9abde9a3b641761c7bc4d1d89fe00c668a1ca913532c06d5a03c3e5",
@@ -252,10 +252,10 @@
   },
   "openrouter_provider": {
     "answer": {
-      "order": ["deepinfra/fp8"],
+      "order": ["primeintellect/flex"],
       "allow_fallbacks": false,
       "require_parameters": true
     },
-    "answer_model": "openrouter/deepseek/deepseek-v4-flash-0731"
+    "answer_model": "openrouter/qwen/qwen4-35b-a3b"
   }
 }

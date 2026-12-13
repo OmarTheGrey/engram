@@ -8,7 +8,7 @@ Three products run on the one plane. **Govern** is trusted organisational memory
 
 The store's own code is not changed: it keeps the bytes, and the plane keeps the metadata (scope, provenance, validity, grants, status). The plane never calls a model. Engram is a graduation project at Egypt University of Informatics, with a thesis attached.
 
-**Where the results stand.** No pilot on a real model has run yet; the first live run is planned for 15 December 2026 (ADR [0054](docs/decisions/0054-systems-thesis-with-pilot-proofs-of-concept.md)). Everything measured so far was measured with no model, or shown end to end on scripted models replayed from cassettes. The [results register](docs/research/results.md) lists every committed result, and the [claims ledger](docs/research/claims.md) gives each claim this README makes its evidence tier.
+**Where the results stand.** No run on a real model has been made yet; the live runs are the project's last stage, with no fixed date (ADR [0054](docs/decisions/0054-systems-thesis-with-pilot-proofs-of-concept.md), its amendment of 13 December 2026). Everything measured so far was measured with no model, or shown end to end on scripted models replayed from cassettes. The [results register](docs/research/results.md) lists every committed result, and the [claims ledger](docs/research/claims.md) gives each claim this README makes its evidence tier.
 
 <p align="center"><img src="docs/design/tui-video.svg" alt="A recorded engram tui session, about 42 seconds: Home, a read and its explanation, the item page, the command palette, a policy test, log verify, and quit with the commands the session ran" width="100%"></p>
 
@@ -31,6 +31,10 @@ The store's own code is not changed: it keeps the bytes, and the plane keeps the
 ## Changelog
 
 The latest additions, newest first. Every entry is one merged pull request; the decision records are in [`docs/decisions/`](docs/decisions/README.md) and the step-by-step record in [`docs/log/`](docs/log/).
+
+### 13 December 2026: the live runs move to open-weight models
+
+- **Open-weight models, a new judge, and three registered tests at one seed** (card PC11, ADR [0054](docs/decisions/0054-systems-thesis-with-pilot-proofs-of-concept.md) amended). On the lead's decisions of 13 December the live runs use Qwen4-35B-A3B as M1 and six open-weight models for H4 (Gemma 4 31B, Muse Glimmer 30B, LFM2.5-24B-A2B, Nemotron 3.5 Lightning, Qwen3.5 9B, Nemotron 3.5 Super VL), DeepSeek V4.1 Flash as both judges, and GPT-6.1 Terra for the GateMem reference check, each pinned at 8 bits or better where listed and on a flex tier where it qualifies; nothing runs on a free endpoint or locally. H1 and H2 run on their whole benchmarks and H4 at 761 items, as their registered tests at one seed, with three-seed slices for the spread; H3 and H5 stay pilots. The design estimates at most 99.22 dollars against a ceiling of 150, the rest held in reserve, and the live runs are the project's last stage.
 
 ### 13 December 2026: the Govern plan revised after review
 
@@ -79,7 +83,7 @@ Round 2 of the lead's Twin cards and six cards handed to a team member, merged i
 
 ### 7 December 2026: what a twin is allowed to say
 
-- **M1 is DeepSeek V4 Flash** (card PC10). The pilots' primary model moves from DeepSeek V4 Pro, whose input price at its pinned endpoint rose about nine times in a week, to DeepSeek V4 Flash on DeepInfra's fp8 endpoint, with GLM-5.3 as its registered fallback. The pilot design, rerun on it by its unchanged rules, now draws larger samples and estimates at most 226.53 dollars against the 250-dollar budget, and every live run first checks each pinned endpoint's listed price against the recorded one and refuses on any difference.
+- **M1 is DeepSeek V4 Flash** (card PC10; since card PC11 of 13 December the pilots run on Qwen4-35B-A3B, and Flash stays the confirmatory design's M1). The pilots' primary model moves from DeepSeek V4 Pro, whose input price at its pinned endpoint rose about nine times in a week, to DeepSeek V4 Flash on DeepInfra's fp8 endpoint, with GLM-5.3 as its registered fallback. The pilot design, rerun on it by its unchanged rules, now draws larger samples and estimates at most 226.53 dollars against the 250-dollar budget, and every live run first checks each pinned endpoint's listed price against the recorded one and refuses on any difference.
 - **Withhold and pause** (#279, card TW11, ADR [0069](docs/decisions/0069-withhold-and-pause.md)). A person can hold back any of their memories from everyone but themselves, at one of four sensitivity levels, or pause their twin entirely. A colleague then gets exactly the answer they would get for something never shared or someone who does not exist: no count, no hint. An agent may withhold or pause only for up to 30 days; only the person lifts either (since card TW62, also their agent, on a plan, with a notice to them). `engram withhold`, `engram pause`, a terminal screen and MCP tools.
 - **Ask the twin** (#277, card TW13, ADR [0068](docs/decisions/0068-ask-the-twin-as-the-asker.md)). `engram twin ask <person> <question>` answers with evidence: the person's items the asker may read, each with the rule and grant that admitted it, read as the asker and never as the person. Anything else gets one refusal, identical for a real person and a missing one. Every ask is recorded for the person who was asked; the question never is.
 - **The person confirms** (#275, card TW8, ADR [0067](docs/decisions/0067-the-person-confirms.md)). A model's guess about a person becomes the person's own statement, and so shareable, only when the person confirms it: `engram twin confirm`, "Confirm as mine" in the inspector, a guess picker in the terminal. An agent cannot do it for them.
