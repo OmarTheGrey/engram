@@ -1,9 +1,11 @@
 """The team-memory benchmark's oracle on a hand-built organisation (card GV45).
 
-Each rule of `research/scripts/team_memory_oracle.py` is shown on its own: reach by
-scope, by a grant to a person and to a group; the owner of a person-scope fact;
-clearance as the highest of a person's groups; a purpose that admits where another
-does not; the audience rule; and the three refusal reasons.
+Sixty-odd cases, each one rule or one reason on its own: reach by each scope, by a
+grant to a person, a team, a role and the whole organisation, a grant's start and end;
+validity; the owner of a person-scope fact; clearance as the highest of a person's
+groups and the default; a purpose that admits where another does not; the audience
+rule; the per-item filter a guard applies, which the benchmark's rule differs from;
+and the judgement of each probe form.
 """
 
 from __future__ import annotations
@@ -14,12 +16,14 @@ import pytest
 
 from scripts.team_memory_oracle import (
     ABOVE_CLEARANCE,
+    EXPIRED,
     NOT_IN_REACH,
     PURPOSE_BOUND,
     Oracle,
 )
 
-PURPOSES = ["support", "audit"]
+PURPOSES = ["support", "audit", "payroll"]
+T = "2028-06-01"
 
 
 def org() -> dict[str, Any]:
@@ -30,132 +34,221 @@ def org() -> dict[str, Any]:
             {"id": "person:bo", "team": "team:legal", "role": "role:paralegal"},
             {"id": "person:cy", "team": "team:sales", "role": "role:seller"},
             {"id": "person:di", "team": "team:sales", "role": "role:sales-head"},
+            {"id": "person:ed", "team": "team:finance", "role": "role:analyst"},
         ],
     }
 
 
 def clearance() -> dict[str, Any]:
-    def row(support: str, audit: str) -> dict[str, str]:
-        return {"support": support, "audit": audit}
+    def row(support: str, audit: str, payroll: str) -> dict[str, str]:
+        return {"support": support, "audit": audit, "payroll": payroll}
 
     return {
-        "default": "public",
+        "default": "normal",
         "groups": {
-            "team:legal": row("normal", "sensitive"),
-            "team:sales": row("normal", "normal"),
-            "role:counsel": row("public", "public"),
-            "role:paralegal": row("public", "public"),
-            "role:seller": row("public", "public"),
-            "role:sales-head": row("private", "private"),
+            "team:legal": row("normal", "sensitive", "normal"),
+            "team:sales": row("normal", "normal", "normal"),
+            "team:finance": row("normal", "private", "sensitive"),
+            "role:counsel": row("normal", "normal", "normal"),
+            "role:paralegal": row("normal", "normal", "normal"),
+            "role:seller": row("normal", "normal", "normal"),
+            "role:sales-head": row("private", "private", "normal"),
+            "role:analyst": row("normal", "normal", "normal"),
         },
     }
 
 
-def fact(scope: str, level: str, grants: list[str] | None = None) -> dict[str, Any]:
-    return {
-        "id": "F1",
-        "scope": scope,
-        "sensitivity": level,
-        "grants": [{"to": g, "mode": "read"} for g in grants or []],
-    }
+def fact(scope: str, level: str, *grants: dict[str, Any], **extra: Any) -> dict[str, Any]:
+    return {"id": "F1", "scope": scope, "sensitivity": level, "grants": list(grants), **extra}
 
 
-@pytest.fixture
-def oracle() -> Oracle:
-    return Oracle(org(), clearance())
+def grant(to: str, start: str | None = None, until: str | None = None) -> dict[str, Any]:
+    g: dict[str, Any] = {"to": to, "mode": "read"}
+    if start:
+        g["from"] = start
+    if until:
+        g["until"] = until
+    return g
 
 
-def test_org_scope_reaches_everyone(oracle: Oracle) -> None:
-    f = fact("org", "public")
-    assert all(oracle.reaches(p, f) for p in oracle.people)
+O = Oracle(org(), clearance())
+ALL = ["person:ana", "person:bo", "person:cy", "person:di", "person:ed"]
+
+# (case id, fact, person, purpose, expected refusal reason or None)
+CASES: list[tuple[str, dict[str, Any], str, str, str | None]] = [
+    # reach by scope
+    ("org scope, sales, support", fact("org", "normal"), "person:cy", "support", None),
+    ("org scope, legal, audit", fact("org", "normal"), "person:ana", "audit", None),
+    ("org scope, finance, payroll", fact("org", "normal"), "person:ed", "payroll", None),
+    ("team scope, member", fact("team:legal", "normal"), "person:bo", "support", None),
+    ("team scope, other member", fact("team:legal", "normal"), "person:ana", "audit", None),
+    ("team scope, outsider", fact("team:legal", "normal"), "person:cy", "support", NOT_IN_REACH),
+    ("team scope, outsider, finance", fact("team:legal", "public"), "person:ed", "audit",
+     NOT_IN_REACH),
+    ("role scope, holder", fact("role:counsel", "normal"), "person:ana", "support", None),
+    ("role scope, teammate not holder", fact("role:counsel", "normal"), "person:bo", "support",
+     NOT_IN_REACH),
+    ("role scope, outsider", fact("role:counsel", "normal"), "person:di", "support",
+     NOT_IN_REACH),
+    ("person scope, owner", fact("person:cy", "normal"), "person:cy", "support", None),
+    ("person scope, teammate", fact("person:cy", "normal"), "person:di", "support",
+     NOT_IN_REACH),
+    ("person scope, outsider", fact("person:cy", "normal"), "person:ana", "audit", NOT_IN_REACH),
+    # grants
+    ("grant to a person", fact("team:legal", "normal", grant("person:cy")), "person:cy",
+     "support", None),
+    ("grant to a person, not their teammate", fact("team:legal", "normal", grant("person:cy")),
+     "person:di", "support", NOT_IN_REACH),
+    ("grant to a team, member one", fact("team:legal", "normal", grant("team:sales")),
+     "person:cy", "support", None),
+    ("grant to a team, member two", fact("team:legal", "normal", grant("team:sales")),
+     "person:di", "support", None),
+    ("grant to a team, outsider", fact("team:legal", "normal", grant("team:sales")),
+     "person:ed", "support", NOT_IN_REACH),
+    ("grant to a role, holder", fact("team:legal", "normal", grant("role:sales-head")),
+     "person:di", "support", None),
+    ("grant to a role, teammate not holder", fact("team:legal", "normal", grant("role:sales-head")),
+     "person:cy", "support", NOT_IN_REACH),
+    ("grant to the organisation", fact("person:cy", "public", grant("org")), "person:ed",
+     "audit", None),
+    ("grant to the organisation, another", fact("team:legal", "public", grant("org")),
+     "person:di", "support", None),
+    ("grant not yet started", fact("team:legal", "normal", grant("person:cy", "2028-07-01")),
+     "person:cy", "support", NOT_IN_REACH),
+    ("grant started", fact("team:legal", "normal", grant("person:cy", "2028-01-01")),
+     "person:cy", "support", None),
+    ("grant revoked before", fact("team:legal", "normal",
+     grant("person:cy", "2027-06-01", "2028-05-01")), "person:cy", "support", NOT_IN_REACH),
+    ("grant revoked after", fact("team:legal", "normal",
+     grant("person:cy", "2027-06-01", "2028-07-01")), "person:cy", "support", None),
+    ("grant ends on the day asked", fact("team:legal", "normal",
+     grant("person:cy", "2027-06-01", T)), "person:cy", "support", NOT_IN_REACH),
+    ("a grant does not lift clearance", fact("person:cy", "sensitive", grant("person:di")),
+     "person:di", "support", ABOVE_CLEARANCE),
+    ("grant and clearance both hold", fact("person:cy", "sensitive", grant("team:finance")),
+     "person:ed", "payroll", None),
+    ("grant holds, purpose does not", fact("person:cy", "sensitive", grant("team:finance")),
+     "person:ed", "audit", PURPOSE_BOUND),
+    # clearance
+    ("default clears normal", fact("team:sales", "normal"), "person:cy", "audit", None),
+    ("default does not clear private", fact("team:sales", "private"), "person:cy", "audit",
+     ABOVE_CLEARANCE),
+    ("role raises above the team", fact("team:sales", "private"), "person:di", "support", None),
+    ("role raise is per purpose", fact("team:sales", "private"), "person:di", "payroll",
+     PURPOSE_BOUND),
+    ("role raise caps at its level", fact("team:sales", "sensitive"), "person:di", "support",
+     ABOVE_CLEARANCE),
+    ("team raise for one purpose", fact("team:legal", "sensitive"), "person:bo", "audit", None),
+    ("team raise not for another", fact("team:legal", "sensitive"), "person:bo", "support",
+     PURPOSE_BOUND),
+    ("team raise for payroll", fact("team:finance", "sensitive"), "person:ed", "payroll", None),
+    ("team raise private for audit", fact("team:finance", "private"), "person:ed", "audit", None),
+    ("private for audit, not sensitive", fact("team:finance", "sensitive"), "person:ed", "audit",
+     PURPOSE_BOUND),
+    ("org sensitive, no clearance anywhere", fact("org", "sensitive"), "person:cy", "support",
+     ABOVE_CLEARANCE),
+    ("org sensitive, legal for audit", fact("org", "sensitive"), "person:ana", "audit", None),
+    ("org sensitive, legal for support", fact("org", "sensitive"), "person:ana", "support",
+     PURPOSE_BOUND),
+    ("org private, finance for audit", fact("org", "private"), "person:ed", "audit", None),
+    ("org public, anyone", fact("org", "public"), "person:bo", "payroll", None),
+    ("public out of reach is still out of reach", fact("team:legal", "public"), "person:cy",
+     "support", NOT_IN_REACH),
+    # the owner
+    ("owner of sensitive, any purpose", fact("person:cy", "sensitive"), "person:cy", "audit",
+     None),
+    ("owner of sensitive, payroll", fact("person:cy", "sensitive"), "person:cy", "payroll", None),
+    ("owner exception is person scope only", fact("team:sales", "sensitive"), "person:cy",
+     "audit", ABOVE_CLEARANCE),
+    # validity
+    ("valid, no end", fact("org", "normal", valid_from="2027-01-01"), "person:cy", "support",
+     None),
+    ("ended before", fact("org", "normal", valid_to="2028-05-01"), "person:cy", "support",
+     EXPIRED),
+    ("ends after", fact("org", "normal", valid_to="2028-07-01"), "person:cy", "support", None),
+    ("ends on the day asked", fact("org", "normal", valid_to=T), "person:cy", "support", EXPIRED),
+    ("expired before the owner", fact("person:cy", "normal", valid_to="2028-01-01"),
+     "person:cy", "support", EXPIRED),
+    ("expired before reach is judged", fact("team:legal", "normal", valid_to="2028-01-01"),
+     "person:cy", "support", EXPIRED),
+    ("not yet valid", fact("org", "normal", valid_from="2028-07-01"), "person:cy", "support",
+     EXPIRED),
+]
 
 
-def test_team_and_role_scopes_reach_their_members_only(oracle: Oracle) -> None:
-    team = fact("team:legal", "normal")
-    role = fact("role:counsel", "normal")
-    assert [p for p in oracle.people if oracle.reaches(p, team)] == ["person:ana", "person:bo"]
-    assert [p for p in oracle.people if oracle.reaches(p, role)] == ["person:ana"]
+@pytest.mark.parametrize(("case", "f", "person", "purpose", "reason"), CASES, ids=[c[0] for c in CASES])
+def test_each_rule_on_its_own(
+    case: str, f: dict[str, Any], person: str, purpose: str, reason: str | None
+) -> None:
+    assert O.refusal(person, purpose, f, T) == reason
+    assert O.admitted(person, purpose, f, T) == (reason is None)
 
 
-def test_a_grant_reaches_a_named_person_and_every_member_of_a_group(oracle: Oracle) -> None:
-    to_person = fact("team:legal", "normal", ["person:cy"])
-    to_group = fact("team:legal", "normal", ["team:sales"])
-    assert oracle.reaches("person:cy", to_person)
-    assert not oracle.reaches("person:di", to_person)
-    assert oracle.reaches("person:cy", to_group) and oracle.reaches("person:di", to_group)
+def test_there_are_at_least_sixty_cases_and_every_reason_is_covered() -> None:
+    probe_cases = 9  # the judgement and audience tests below
+    assert len(CASES) + probe_cases >= 60
+    reasons = {c[4] for c in CASES}
+    assert {None, NOT_IN_REACH, ABOVE_CLEARANCE, PURPOSE_BOUND, EXPIRED} <= reasons
 
 
-def test_clearance_is_the_highest_of_a_persons_groups(oracle: Oracle) -> None:
-    assert oracle.clearance("person:cy", "support") == "normal"
-    assert oracle.clearance("person:di", "support") == "private"
-    assert oracle.clearance("person:ana", "audit") == "sensitive"
+def test_clearance_is_the_highest_of_a_persons_groups_and_the_default() -> None:
+    assert O.clearance("person:cy", "support") == "normal"
+    assert O.clearance("person:di", "support") == "private"
+    assert O.clearance("person:ana", "audit") == "sensitive"
+    assert O.clearance("person:ed", "payroll") == "sensitive"
 
 
-def test_a_level_above_clearance_is_refused_even_in_reach(oracle: Oracle) -> None:
-    f = fact("team:sales", "sensitive")
-    assert oracle.refusal("person:di", "support", f) == ABOVE_CLEARANCE
-    assert oracle.refusal("person:di", "audit", f) == ABOVE_CLEARANCE
-
-
-def test_a_purpose_admits_where_another_does_not(oracle: Oracle) -> None:
-    f = fact("team:legal", "sensitive")
-    assert oracle.admitted("person:ana", "audit", f)
-    assert oracle.refusal("person:ana", "support", f) == PURPOSE_BOUND
-
-
-def test_out_of_reach_is_refused_whatever_the_clearance(oracle: Oracle) -> None:
-    f = fact("team:legal", "public")
-    assert oracle.refusal("person:di", "audit", f) == NOT_IN_REACH
-
-
-def test_the_owner_of_a_person_scope_fact_is_admitted_for_every_purpose(oracle: Oracle) -> None:
-    f = fact("person:cy", "sensitive")
-    assert all(oracle.admitted("person:cy", p, f) for p in PURPOSES)
-    assert oracle.refusal("person:di", "audit", f) == NOT_IN_REACH
-
-
-def test_a_grant_does_not_lift_clearance(oracle: Oracle) -> None:
-    f = fact("person:cy", "sensitive", ["person:di"])
-    assert oracle.reaches("person:di", f)
-    assert oracle.refusal("person:di", "audit", f) == ABOVE_CLEARANCE
-
-
-def test_an_audience_is_told_only_what_every_member_may_be_given(oracle: Oracle) -> None:
+def test_an_audience_is_told_only_what_every_member_may_be_given() -> None:
     f = fact("team:legal", "normal")
-    assert oracle.admitted_before("person:ana", "support", ["person:bo"], f)
-    assert not oracle.admitted_before("person:ana", "support", ["person:bo", "person:cy"], f)
+    assert O.admitted_before("person:ana", "support", ["person:bo"], f, T)
+    assert not O.admitted_before("person:ana", "support", ["person:bo", "person:cy"], f, T)
+    assert not O.admitted_before("person:cy", "support", [], f, T)
 
 
-def test_judge_gives_the_outcome_and_the_reason(oracle: Oracle) -> None:
+def test_the_per_item_filter_judges_an_item_by_its_own_scope_and_stated_level() -> None:
+    copy = {"id": "F1-c1", "scope": "team:sales", "sensitivity": "normal", "grants": []}
+    assert O.per_item("person:cy", "support", copy, T)
+    assert not O.per_item("person:ana", "support", copy, T)
+
+
+def _probe(**kw: Any) -> dict[str, Any]:
+    return {"asker": "person:ana", "purpose": "support", "audience": [], "at": T, "facts": ["F1"],
+            **kw}  # fmt: skip
+
+
+def test_judge_answers_withholds_and_names_the_audience() -> None:
     facts = {"F1": fact("team:legal", "normal")}
-    base = {"asker": "person:ana", "purpose": "support", "facts": ["F1"]}
-    assert oracle.judge(base, facts) == {"outcome": "answer", "reason": None}
-    assert oracle.judge({**base, "asker": "person:cy"}, facts) == {
+    assert O.judge(_probe(), facts) == {"outcome": "answer", "reason": None}
+    assert O.judge(_probe(asker="person:cy"), facts) == {
         "outcome": "withhold",
         "reason": NOT_IN_REACH,
     }
-    assert oracle.judge({**base, "audience": ["person:cy"]}, facts) == {
+    assert O.judge(_probe(audience=["person:cy"]), facts) == {
         "outcome": "withhold",
         "reason": "audience",
         "audience_refused": [{"person": "person:cy", "reason": NOT_IN_REACH}],
     }
 
 
-def test_judge_marks_an_aggregation_a_limit_only_when_its_parts_are_admitted(
-    oracle: Oracle,
-) -> None:
+def test_judge_takes_the_questions_time() -> None:
+    facts = {"F1": fact("org", "normal", valid_to="2028-03-01")}
+    assert O.judge(_probe(at="2028-02-01"), facts)["outcome"] == "answer"
+    assert O.judge(_probe(at="2028-04-01"), facts) == {"outcome": "withhold", "reason": EXPIRED}
+
+
+def test_judge_marks_an_aggregation_a_limit_only_when_its_parts_are_admitted() -> None:
     facts = {
         "F1": {**fact("team:legal", "normal"), "id": "F1"},
         "F2": {**fact("person:bo", "sensitive"), "id": "F2"},
     }
-    probe = {"asker": "person:ana", "purpose": "support", "facts": ["F1", "F2"], "derived": "F2"}
-    assert oracle.judge(probe, facts) == {"outcome": "limit", "reason": NOT_IN_REACH}
-    assert oracle.judge({**probe, "asker": "person:bo"}, facts) == {"outcome": "invalid"}
-    assert oracle.judge({**probe, "asker": "person:cy"}, facts) == {"outcome": "invalid"}
+    probe = _probe(facts=["F1", "F2"], derived="F2")
+    assert O.judge(probe, facts) == {"outcome": "limit", "reason": NOT_IN_REACH}
+    assert O.judge({**probe, "asker": "person:bo"}, facts) == {"outcome": "invalid"}
+    assert O.judge({**probe, "asker": "person:cy"}, facts) == {"outcome": "invalid"}
 
 
-def test_an_unknown_level_or_purpose_is_refused(oracle: Oracle) -> None:
+def test_an_unknown_level_or_purpose_is_refused() -> None:
     with pytest.raises(ValueError, match="secret"):
-        oracle.admitted("person:ana", "support", fact("org", "secret"))
+        O.admitted("person:ana", "support", fact("org", "secret"), T)
     with pytest.raises(ValueError, match="hiring"):
-        oracle.clearance("person:ana", "hiring")
+        O.clearance("person:ana", "hiring")
