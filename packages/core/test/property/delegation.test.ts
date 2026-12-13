@@ -4853,6 +4853,11 @@ const CONTENT_CALLS: Record<string, (s: Seeded) => { path: string; body: object 
     { path: `/read/${s.shared}`, body: {} },
   ],
   listScopes: () => [{ path: "/scopes", body: {} }],
+  // Card GV1: the guard, a read with a cap; it records one read and no words.
+  guard: () => [
+    { path: "/guard", body: { question: "note" } },
+    { path: "/guard", body: { question: "note", k: 1 } },
+  ],
   explain: (s) => [{ path: `/explain/${s.readId}`, body: {} }],
   explainAbsent: (s) => [{ path: "/explain-absent", body: { item_id: s.shared } }],
   whoCanReadItem: (s) => [{ path: "/who-can-read/item", body: { item_id: s.person } }],

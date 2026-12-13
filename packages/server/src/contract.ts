@@ -60,6 +60,8 @@ import {
   FindingAction,
   FORMALITIES,
   Grant,
+  GUARD_K_DEFAULT,
+  GUARD_K_MAX,
   InterviewAnswer,
   InterviewGuess,
   InterviewKnows,
@@ -242,6 +244,74 @@ export const ReadResponse = z.strictObject({
   policy: z
     .string()
     .meta({ description: "The policy the read was decided under: <id> v<version>." }),
+});
+
+// The guard call (card GV1; ADR 0073, decisions 3, 6 and 7): one governed
+// call ahead of the model. Its response carries no event, so no counter of
+// what others appended: no dense seq, no sync report and no chain head.
+export const GuardRequest = z.strictObject({
+  actor: Actor,
+  question: z.string().min(1).meta({
+    description:
+      "The question the model is about to be asked, matched as POST /read matches its text; refused (400) without a word in it.",
+  }),
+  k: z
+    .int()
+    .min(1)
+    .max(GUARD_K_MAX)
+    .optional()
+    .meta({
+      description: `How many of the admitted, ranked items to return: 1 to ${GUARD_K_MAX}, default ${GUARD_K_DEFAULT}.`,
+    }),
+  purpose: z.string().optional().meta({
+    description: "Why the context is wanted. Refused (501, card GV10) until card GV10 lands.",
+  }),
+  audience: z.array(z.string()).optional().meta({
+    description: "Who will see or hear the answer. Refused (501, card GV34) until card GV34 lands.",
+  }),
+  deadline_ms: z.number().positive().optional().meta({
+    description: "The time the whole call may take. Refused (501, card GV7) until card GV7 lands.",
+  }),
+});
+
+export const GuardAdoption = z
+  .strictObject({
+    interval_ms: z.int().positive(),
+    age_ms: z.number().nonnegative().nullable(),
+  })
+  .meta({
+    description:
+      "The store's adoption, which the guard never runs itself (card GV1): the server adopts the store's own memories in the background every interval_ms; age_ms is the time since its last pass ended, null before the first. A record written into the store reaches a guard at most one interval and one pass later; POST /read adopts at once.",
+  });
+
+// No stage timing (card GV1's fix pass, finding 1): a resolve and a fetch scan
+// the whole log, so their times grow with what the asker may not read; they
+// go to the operator's decision export (engram.guard.<stage>_ms) instead.
+export const GuardResponse = z.strictObject({
+  items: z.array(MemoryItem),
+  explanations: z.array(Explanation),
+  filtered: z.int().nonnegative().meta({
+    description:
+      "The read's own count, not a count of what the guard returned: the items in the asker's reach (a scope it may read as a member, or a grant naming it) that match the question and that the read filter removed: outside their validity window, not active, past their ttl, or reached through a grant whose class or expiry fails. Never an item outside the asker's reach, one a withhold keeps from it, or an admitted item the cap cut.",
+  }),
+  decision_id: z.string().meta({
+    description:
+      "The id of the read event the guard appended, committed before this answer left; POST /explain/{readId} takes it.",
+  }),
+  policy_id: z.string().meta({
+    description: "The read rule the guard was decided under, as its read event records it.",
+  }),
+  complete: z.boolean().meta({
+    description:
+      "Whether the guard ran every stage in full: a boolean, always true until card GV7's deadline can cut a call short.",
+  }),
+  adoption: GuardAdoption.nullable().meta({
+    description:
+      "The background adoption's interval and age; null when this server runs none (no store, or a one-shot command in process).",
+  }),
+  policy: z
+    .string()
+    .meta({ description: "The policy the guard was decided under: <id> v<version>." }),
 });
 
 export const ExplainRequest = z.strictObject({ actor: Actor });
@@ -1744,13 +1814,13 @@ export const EventAttestation = z
       description:
         "attested: a served surface recorded how the actor was verified; unattested: no surface did (an act made in process, or an MCP content write over stdio), never a person's; withheld: an adoption a read made, shown only to the reader its row names.",
     }),
-    surface: z
-      .string()
-      .nullable()
-      .meta({ description: "http, mcp_http or mcp_stdio; null unless attested." }),
+    surface: z.string().nullable().meta({
+      description:
+        "http, mcp_http or mcp_stdio, or server (the serving process's own background adoption, no request behind it); null unless attested.",
+    }),
     method: z.string().nullable().meta({
       description:
-        "jwt, api_key, insecure_loopback (self-asserted under the waiver) or delegated (an agent's act under a person's authority); null unless attested.",
+        "jwt, api_key, insecure_loopback (self-asserted under the waiver), delegated (an agent's act under a person's authority) or background (the server's own adoption pass, verified by no credential); null unless attested.",
     }),
     delegated: z.boolean(),
     requester: z.string().nullable().meta({ description: "The actor the surface authenticated." }),
@@ -2475,6 +2545,9 @@ export const COMPONENTS = {
   ReadRequest,
   ReadResponse,
   ReadByIdRequest,
+  GuardRequest,
+  GuardAdoption,
+  GuardResponse,
   ScopesRequest,
   VisibleScope,
   ScopesResponse,

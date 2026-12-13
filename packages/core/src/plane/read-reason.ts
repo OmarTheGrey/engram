@@ -27,7 +27,11 @@
 // (card TW13, ADR 0068) ends its logged reason with `; asked of <person>`,
 // naming the person asked about so the person's record of asks (card TW14)
 // finds a refused ask too; shownReadReason drops that clause, so the asker
-// is shown the same reason whether the person exists or not.
+// is shown the same reason whether the person exists or not. A guard (card
+// GV1, Plane.guard) ends its reason with `; guard`, then `; cut to <k> of
+// <n>` when its cap cut the n admitted items to its first k; its counts are
+// those of any read, `returned` being what the guard returned. A plain read's
+// reason has neither clause, byte for byte as before the card.
 import { z } from "zod";
 import { clauseIn, withoutClause } from "../policy/person-acts.ts";
 import type { MemoryEvent } from "../schema.ts";
@@ -69,7 +73,9 @@ export type ReadCounts = z.infer<typeof ReadCounts>;
  * `byId`, on a read of one item by its id (card E8.14), ends it with
  * `; read by id <id>` after any validity clause. Counts with no
  * `out_of_reach` give the form a reader is shown (card RD2), its count
- * clause OUT_OF_REACH_WITHHELD, as shownReadReason makes it.
+ * clause OUT_OF_REACH_WITHHELD, as shownReadReason makes it. `guard`, on a
+ * guard's read (card GV1), ends it with `; guard`, and `; cut to <k> of <n>`
+ * when its cap cut the admitted items.
  */
 export function formatReadReason(
   counts: ReadCounts,
@@ -77,6 +83,7 @@ export function formatReadReason(
   byId?: string,
   narrowedBy?: string,
   askedOf?: string,
+  guard?: GuardMark,
 ): string {
   const c = counts;
   return (
@@ -92,8 +99,32 @@ export function formatReadReason(
     (validAt === undefined ? "" : `${VALID_AT_CLAUSE}${validAt}`) +
     (narrowedBy === undefined ? "" : `${NARROWED_CLAUSE}${narrowedBy}`) +
     (byId === undefined ? "" : `${BY_ID_CLAUSE}${byId}`) +
-    (askedOf === undefined ? "" : `${ASKED_CLAUSE}${askedOf}`)
+    (askedOf === undefined ? "" : `${ASKED_CLAUSE}${askedOf}`) +
+    (guard === undefined
+      ? ""
+      : `${GUARD_CLAUSE}${guard.cut === null ? "" : `${CUT_CLAUSE}${guard.cut.k} of ${guard.cut.of}`}`)
   );
+}
+
+/**
+ * What a guard's read records of its cap (card GV1): `cut` is null when the
+ * guard returned every admitted item, else the cap `k` and the `of` admitted
+ * items it cut them from (k < of).
+ */
+export interface GuardMark {
+  cut: { k: number; of: number } | null;
+}
+
+/**
+ * Whether a read event is a guard's (Plane.guard, card GV1), and what its cap
+ * cut, from its reason; null for a plain read, any other event, and a reason
+ * the plane did not write.
+ */
+export function readGuard(event: Pick<MemoryEvent, "op" | "reason">): GuardMark | null {
+  if (event.op !== "read" || parseReadReason(event.reason) === null) return null;
+  const m = REASON.exec(withoutClause(event.reason));
+  if (m?.[15] === undefined) return null;
+  return { cut: m[16] === undefined ? null : { k: Number(m[16]), of: Number(m[17]) } };
 }
 
 /**
@@ -112,6 +143,8 @@ const VALID_AT_CLAUSE = "; validity windows judged at ";
 const BY_ID_CLAUSE = "; read by id ";
 const NARROWED_CLAUSE = "; narrowed by ";
 const ASKED_CLAUSE = "; asked of ";
+const GUARD_CLAUSE = "; guard";
+const CUT_CLAUSE = "; cut to ";
 /** The asked-of clause at a reason's end, as formatReadReason writes it. */
 const ASKED_AT_END = /; asked of \S+$/;
 
@@ -123,7 +156,7 @@ const OUT_OF_REACH_COUNT =
   /\d+ projected (?:item|items) outside the reader's reach were not candidates/;
 
 const REASON =
-  /^returned (\d+) of (\d+) candidates; (\d+) filtered \((\d+) outside the validity window, (\d+) not active, (\d+) past their ttl, (\d+) by a grant's class or expiry\); (?:(\d+) cut by the read limit; )?(?:(\d+) projected (item|items) outside the reader's reach were not candidates|items outside the reader's reach are not counted for the reader)(?:; validity windows judged at (\S+))?(?:; narrowed by ((?:scope|owner|class)(?:(?:, | and )(?:owner|class|admitted))*))?(?:; read by id (\S+))?(?:; asked of (\S+))?$/;
+  /^returned (\d+) of (\d+) candidates; (\d+) filtered \((\d+) outside the validity window, (\d+) not active, (\d+) past their ttl, (\d+) by a grant's class or expiry\); (?:(\d+) cut by the read limit; )?(?:(\d+) projected (item|items) outside the reader's reach were not candidates|items outside the reader's reach are not counted for the reader)(?:; validity windows judged at (\S+))?(?:; narrowed by ((?:scope|owner|class)(?:(?:, | and )(?:owner|class|admitted))*))?(?:; read by id (\S+))?(?:; asked of (\S+))?(; guard(?:; cut to (\d+) of (\d+))?)?$/;
 
 /**
  * A read event's reason as its reader is shown it (card RD2): formatReadReason's
@@ -198,6 +231,8 @@ export function parseReadReason(reason: string): ReadCounts | null {
   };
   if (filtered !== outside_validity + not_active + expired + excluded) return null;
   if (out !== undefined && m[10] !== (out === 1 ? "item" : "items")) return null;
+  // A guard's cut (card GV1) is to what it returned, from more than that.
+  if (m[16] !== undefined && (Number(m[16]) !== returned || Number(m[17]) <= returned)) return null;
   return counts;
 }
 

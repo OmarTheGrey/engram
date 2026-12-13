@@ -14,6 +14,7 @@ import {
   type ReadCounts,
   readCounts,
   readerCounts,
+  readGuard,
   shownReadReason,
 } from "../../src/plane/read-reason.ts";
 import { type Actor, createPlane } from "../../src/plane.ts";
@@ -209,6 +210,82 @@ describe("the read reason", () => {
     expect(formatReadReason(base)).not.toContain("cut by the read limit");
     expect(parseReadReason(formatReadReason(base))).toEqual(base);
     expect(parseReadReason(cutReason.replace("95 cut", "95  cut"))).toBeNull();
+  });
+
+  const guarded =
+    "a guard's reason (card GV1) is the plain reason with its clause after, and parses to the same counts";
+  test(guarded, () => {
+    fc.assert(
+      fc.property(arbCounts, fc.nat({ max: 1000 }), (counts, extra) => {
+        // The cut's `of` stays a safe integer.
+        fc.pre(counts.returned < Number.MAX_SAFE_INTEGER - 2000);
+        const plain = formatReadReason(counts);
+        // Uncut: the plain reason, then `; guard`, byte for byte.
+        const uncut = formatReadReason(counts, undefined, undefined, undefined, undefined, {
+          cut: null,
+        });
+        expect(uncut).toBe(`${plain}; guard`);
+        expect(parseReadReason(uncut)).toEqual(counts);
+        expect(readGuard({ op: "read", reason: uncut })).toEqual({ cut: null });
+        expect(readGuard({ op: "read", reason: plain })).toBeNull();
+        // Cut: to what it returned, from more than that.
+        const cut = { k: counts.returned, of: counts.returned + 1 + extra };
+        const cutReason = formatReadReason(counts, undefined, undefined, undefined, undefined, {
+          cut,
+        });
+        expect(cutReason).toBe(`${plain}; guard; cut to ${cut.k} of ${cut.of}`);
+        expect(parseReadReason(cutReason)).toEqual(counts);
+        expect(readGuard({ op: "read", reason: cutReason })).toEqual({ cut });
+        expect(readCounts({ op: "read", reason: cutReason })).toEqual(counts);
+        // The reader's form keeps the guard's clause.
+        expect(readGuard({ op: "read", reason: shownReadReason(cutReason) })).toEqual({ cut });
+        expect(readGuard({ op: "write", reason: cutReason })).toBeNull();
+      }),
+      { numRuns: RUNS, seed: seedFor(guarded) },
+    );
+  });
+
+  test("a guard's cut that is not to what it returned, or not from more, was not written by the plane", () => {
+    const counts: ReadCounts = {
+      returned: 3,
+      candidates: 9,
+      filtered: 0,
+      outside_validity: 0,
+      not_active: 0,
+      expired: 0,
+      excluded: 0,
+    };
+    const plain = formatReadReason(counts);
+    expect(parseReadReason(`${plain}; guard; cut to 3 of 7`)).toEqual(counts);
+    expect(parseReadReason(`${plain}; guard; cut to 4 of 7`)).toBeNull();
+    expect(parseReadReason(`${plain}; guard; cut to 3 of 3`)).toBeNull();
+    expect(parseReadReason(`${plain}; cut to 3 of 7`)).toBeNull();
+    expect(parseReadReason(`${plain}; guard; guard`)).toBeNull();
+  });
+
+  test("a plain read's reason, from the real read path, names no guard", async () => {
+    const reader: Actor = { id: "person:sara", level: "team", memberships: ["team:platform"] };
+    const { plane } = fresh();
+    const owner: Actor = { id: "person:omar", level: "person", memberships: ["team:platform"] };
+    for (const n of [1, 2, 3])
+      expect((await plane.write(owner, item(n), AT)).event.decision).toBe("allow");
+    const read = await plane.read(reader, { text: "fact", at: AT });
+    expect(read.event.reason).toBe(
+      formatReadReason({
+        returned: 3,
+        candidates: 3,
+        filtered: 0,
+        outside_validity: 0,
+        not_active: 0,
+        expired: 0,
+        excluded: 0,
+      }),
+    );
+    expect(readGuard(read.event)).toBeNull();
+    const guard = await plane.guard(reader, { question: "fact", k: 2, at: AT });
+    expect(guard.event.reason).toBe(
+      `${read.event.reason.replace("returned 3", "returned 2")}; guard; cut to 2 of 3`,
+    );
   });
 
   test("a core-pipeline read with a limit records what the limit cut; one without a limit does not", async () => {

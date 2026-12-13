@@ -336,6 +336,9 @@ function register(
         body,
         params: c.req.param() as Record<string, string>,
         now: options.now,
+        ...(options.decisions === undefined
+          ? {}
+          : { annotate: options.decisions.annotate.bind(options.decisions) }),
         selfAsserted: options.auth?.mode === "insecure-loopback",
         // Card TW62: what core is told agrees with what is attested. With a
         // credential its own mark decides (attestationOf), so a person's own

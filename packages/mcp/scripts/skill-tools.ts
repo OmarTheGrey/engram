@@ -16,6 +16,8 @@ export const TOOLS_MD = fileURLToPath(
 
 const TOOLSET_WHAT: Readonly<Record<(typeof TOOLSETS)[number], string>> = {
   core: "always listed: orient, recall, write, explain",
+  govern:
+    "the guardrail before an answer: what you may be told for a question, capped and timed (card GV1); later Govern cards add here",
   versions: "a fact's versions",
   audit: "who, what and when",
   review: "the approval queue, promotion and grants",

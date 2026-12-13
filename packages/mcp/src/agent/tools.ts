@@ -345,6 +345,56 @@ function readMeta(r: {
 }
 
 type ReadAnswer = Parameters<typeof readMeta>[0];
+
+/** What POST /guard answers (card GV1): a read's items, and no event. */
+interface GuardAnswer {
+  items: MemoryItem[];
+  explanations: Explanation[];
+  filtered: number;
+  decision_id: string;
+  policy_id: string;
+  complete: boolean;
+  adoption: { interval_ms: number; age_ms: number | null } | null;
+  policy: string;
+}
+
+/**
+ * How fresh a guard's store is, in words the model reads (card GV1's fix
+ * pass, finding 6): the guard never scans the store, so a record written into
+ * it since the last background pass is not in the answer.
+ */
+function adoptionWords(adoption: GuardAnswer["adoption"]): string {
+  if (adoption === null)
+    return "engram: no store adoption runs in this session, so records written into a store outside the plane since it was last read are not in this answer";
+  const every = `engram: the store is adopted in the background every ${Math.round(adoption.interval_ms / 1000)} s`;
+  return adoption.age_ms === null
+    ? `${every}; no pass has finished yet, so its records may be missing from this answer`
+    : `${every}; the last pass finished ${Math.round(adoption.age_ms / 1000)} s ago`;
+}
+
+/** The guard's context as the memory tag carries it, its decision id as the read id. */
+const guardDetails = (g: GuardAnswer) =>
+  recallDetails(g.decision_id, g.policy_id, g.filtered, g.items, g.explanations);
+
+/** The guard's structured content: ids, rules and the adoption's age; never content, never a stage timing. */
+function guardMeta(g: GuardAnswer) {
+  return {
+    decision_id: g.decision_id,
+    policy_id: g.policy_id,
+    filtered: g.filtered,
+    count: g.explanations.length,
+    items: g.explanations.map((e) => ({
+      item_id: e.item_id,
+      scope: g.items.find((i) => i.id === e.item_id)?.scope ?? null,
+      rank: e.rank,
+      score: e.score.total,
+      policy_id: e.policy_id,
+    })),
+    complete: g.complete,
+    adoption: g.adoption,
+    policy: g.policy,
+  };
+}
 const tagged = (r: ReadAnswer) =>
   tagRecall(recallDetails(r.event.id, r.event.policy_id, r.filtered, r.items, r.explanations));
 
@@ -1155,6 +1205,37 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       if (!a.answered)
         return errorResult("unknown", `memory_why_not: ${a.reason}`, {}, { answer: a });
       return answered(a);
+    },
+  }),
+  tool({
+    // Card GV1: the guard, the govern toolset's first tool (ADR 0060's amendment of card GV1).
+    name: "memory_guard",
+    title: "Memory guard",
+    description:
+      "Before answering from memory: what you may be told for a question, decided by the plane: the first k (1 to 100, default 10) admitted items, ranked, in the memory tag, and how fresh the store is. It never scans the store itself. Structured: decision_id, rules.",
+    parameters: Type.Object({
+      question: Type.String(),
+      k: Type.Optional(Type.Integer({ minimum: 1, maximum: 100 })),
+    }),
+    annotations: RO,
+    toolset: "govern",
+    acts: actsOf("guard"),
+    example: { question: "release freeze" },
+    async run(args, ctx) {
+      const answer = await post(ctx.client)("/api/v1/guard", {
+        body: {
+          actor: ctx.content,
+          question: String(args.question),
+          ...(args.k === undefined ? {} : { k: args.k }),
+        },
+      });
+      if (answer.data === undefined) return failed(this as AgentTool, answer);
+      const g = answer.data as GuardAnswer;
+      // Card GV1's fix pass, finding 6: the text says how fresh the store is, in words.
+      return {
+        text: `${tagRecall(guardDetails(g))}\n${adoptionWords(g.adoption)}`,
+        structured: guardMeta(g),
+      };
     },
   }),
   tool({
@@ -4855,6 +4936,8 @@ function deliveredText(deliveries: readonly DeliveryShape[]): string {
 /** The toolsets `--toolsets` names, in order; `core` is always listed. */
 export const TOOLSETS = [
   "core",
+  // Card GV1: the Govern plan's guardrail tools (ADR 0060's amendment of card GV1).
+  "govern",
   "versions",
   "audit",
   "review",
@@ -4873,6 +4956,7 @@ export const ROUTE_TOOLS: Readonly<Record<string, string>> = {
   checkWrite: "memory_check",
   read: "memory_read",
   readById: "memory_get",
+  guard: "memory_guard",
   listScopes: "memory_context",
   explain: "memory_explain",
   explainAbsent: "memory_why_not",

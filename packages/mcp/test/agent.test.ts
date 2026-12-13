@@ -33,6 +33,8 @@ const AGENT = [
   "memory_write",
   "memory_explain",
   "memory_why_not",
+  // Card GV1, in the govern toolset.
+  "memory_guard",
   "memory_supersede",
   "memory_simulate",
   "memory_events",
@@ -128,6 +130,16 @@ const DESCRIPTION_BUDGET = 6_800;
  * doable over MCP; ADR 0060's amendment of card TW18).
  */
 const TWIN_DESCRIPTION_BUDGET = 4_300;
+/**
+ * The govern toolset's own budget (card GV1, ADR 0060's amendment of card
+ * GV1): the Govern plan's tools, GV1's memory_guard first, sized for the
+ * tools cards GV10 to GV39 add (about a dozen at under 250 characters each:
+ * the guard's statistics, ask a team, ask for access and break-glass, the
+ * label review and override, filling a team's memory, the directory
+ * import, the gateway's status). A card that does not fit raises it in its
+ * own amendment.
+ */
+const GOVERN_DESCRIPTION_BUDGET = 3_000;
 
 const nextOf = (text: string) => text.split("\n").filter((l) => l.startsWith("next: "));
 
@@ -185,13 +197,18 @@ describe("the agent profile's listing", () => {
     ]);
   });
 
-  it(`keeps its descriptions under ${DESCRIPTION_BUDGET} characters together and the twin toolset's under ${TWIN_DESCRIPTION_BUDGET}, each under 300`, () => {
+  it(`keeps its descriptions under ${DESCRIPTION_BUDGET} characters together, the twin toolset's under ${TWIN_DESCRIPTION_BUDGET} and the govern toolset's under ${GOVERN_DESCRIPTION_BUDGET}, each under 300`, () => {
     const tools = agentTools();
     const sum = (ts: typeof tools) => ts.reduce((n, t) => n + t.description.length, 0);
-    expect(sum(tools.filter((t) => t.toolset !== "twin"))).toBeLessThanOrEqual(DESCRIPTION_BUDGET);
+    expect(
+      sum(tools.filter((t) => t.toolset !== "twin" && t.toolset !== "govern")),
+    ).toBeLessThanOrEqual(DESCRIPTION_BUDGET);
     const twin = tools.filter((t) => t.toolset === "twin");
     expect(twin.map((t) => t.name)).toContain("twin_profile");
     expect(sum(twin)).toBeLessThanOrEqual(TWIN_DESCRIPTION_BUDGET);
+    const govern = tools.filter((t) => t.toolset === "govern");
+    expect(govern.map((t) => t.name)).toContain("memory_guard");
+    expect(sum(govern)).toBeLessThanOrEqual(GOVERN_DESCRIPTION_BUDGET);
     for (const t of agentToolList()) expect(t.description.length, t.name).toBeLessThan(300);
   });
 
@@ -256,6 +273,12 @@ describe("the agent profile's listing", () => {
       "memory_promote",
       "memory_grants",
     ]);
+    // Card GV1: the govern toolset, listed by --toolsets govern and by default.
+    expect(agentTools({ toolsets: ["govern"] }).map((t) => t.name)).toEqual([
+      ...core,
+      "memory_guard",
+    ]);
+    expect(agentTools().map((t) => t.name)).toContain("memory_guard");
     expect(new Set(agentTools().map((t) => t.toolset))).toEqual(new Set(TOOLSETS));
     expect(() => agentTools({ toolsets: ["nope"] })).toThrow(/unknown toolset nope/);
   });
@@ -263,7 +286,7 @@ describe("the agent profile's listing", () => {
 
 describe("the agent profile's instructions", () => {
   it("are sent at initialize, under budget, and name only the tools listed", async () => {
-    for (const toolsets of [undefined, [], ["audit"], ["versions"], ["twin"]]) {
+    for (const toolsets of [undefined, [], ["audit"], ["versions"], ["twin"], ["govern"]]) {
       const { mcp } = await agentClient(await agentWorkspace(), DANA_X, {
         ...(toolsets === undefined ? {} : { toolsets }),
       });
@@ -315,6 +338,48 @@ describe("the agent profile's tools, each through an MCP client", () => {
     const explained = await call("memory_explain", { read_id: readIdOf(r.text) });
     expect(JSON.parse(explained.text)[0]).toMatchObject({ rank: 1 });
     expect(explained.structured).toMatchObject({ read_id: readIdOf(r.text) });
+  });
+
+  it("memory_guard (card GV1) tags the capped context with its decision id; its structured content holds ids, rules and timings, no content and no event", async () => {
+    const ws = await agentWorkspace();
+    const { call } = await agentClient(ws);
+    const read = await call("memory_read", { query: "release freeze" });
+    const r = await call("memory_guard", { question: "release freeze", k: 1 });
+    expect(r.isError).toBe(false);
+    expect(r.text).toMatch(
+      /^<engram:memory read_id="[^"]+" policy_id="preset\.medium\/read\/person" filtered="0">/,
+    );
+    expect(r.text).toContain(FIXTURE[1]);
+    const decision = readIdOf(r.text);
+    expect(r.structured).toMatchObject({
+      decision_id: decision,
+      policy_id: "preset.medium/read/person",
+      count: 1,
+      complete: true,
+      policy: "preset.medium v1",
+    });
+    expect((r.structured.items as { item_id: string }[]).map((i) => i.item_id)).toEqual(
+      (read.structured.items as { item_id: string }[]).slice(0, 1).map((i) => i.item_id),
+    );
+    for (const f of FIXTURE) expect(JSON.stringify(r.structured)).not.toContain(f);
+    for (const key of ["event", "seq", "sync"]) expect(r.structured).not.toHaveProperty(key);
+    // Fix pass, finding 1: no stage timing reaches the model, in either part of the answer.
+    expect(r.structured).not.toHaveProperty("timings");
+    expect(JSON.stringify(r.structured)).not.toMatch(/"timings"|resolve|fetch_ms|record_ms/);
+    // Fix pass, finding 6: what the model reads says how fresh the store's adoption is.
+    expect(r.text).toMatch(/\nengram: no store adoption runs in this session/);
+    expect(agentTools().find((t) => t.name === "memory_guard")?.description).toContain(
+      "never scans the store itself",
+    );
+    // The decision id is a read memory_explain takes, recorded as the guard's.
+    const event = ws.workspace.plane.events().find((e) => e.id === decision);
+    expect(event?.reason).toMatch(/; guard$/);
+    const explained = await call("memory_explain", { read_id: decision });
+    expect(explained.structured).toMatchObject({ read_id: decision });
+    // A cap outside 1 to 100 is refused with its next: line.
+    const wide = await call("memory_guard", { question: "release freeze", k: 500 });
+    expect(wide.isError).toBe(true);
+    expect(nextOf(wide.text)).toHaveLength(1);
   });
 
   it("memory_get shows one item tagged; an id it may not read answers as unknown", async () => {

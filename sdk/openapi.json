@@ -447,6 +447,120 @@
         }
       }
     },
+    "/api/v1/guard": {
+      "post": {
+        "operationId": "guard",
+        "summary": "The guard (card GV1): what the actor may be told for a question before the model is asked, at the server's clock: the first k (default 10) of the admitted, ranked items /read returns for the same text, each explained, the id of the read event recorded, each stage's time and whether the call ran in full. Runs no sweep and no adoption (the server adopts its store in the background and states the age of its last pass); its answer carries no event, so no seq, sync report or chain head.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuardRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuardResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "the Plane method's card has not landed; the body names it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/scopes": {
       "post": {
         "operationId": "listScopes",
@@ -10496,6 +10610,134 @@
         },
         "required": [
           "actor"
+        ],
+        "additionalProperties": false
+      },
+      "GuardRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The question the model is about to be asked, matched as POST /read matches its text; refused (400) without a word in it."
+          },
+          "k": {
+            "description": "How many of the admitted, ranked items to return: 1 to 100, default 10.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "purpose": {
+            "description": "Why the context is wanted. Refused (501, card GV10) until card GV10 lands.",
+            "type": "string"
+          },
+          "audience": {
+            "description": "Who will see or hear the answer. Refused (501, card GV34) until card GV34 lands.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "deadline_ms": {
+            "description": "The time the whole call may take. Refused (501, card GV7) until card GV7 lands.",
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "actor",
+          "question"
+        ],
+        "additionalProperties": false
+      },
+      "GuardAdoption": {
+        "type": "object",
+        "properties": {
+          "interval_ms": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "age_ms": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "interval_ms",
+          "age_ms"
+        ],
+        "additionalProperties": false,
+        "description": "The store's adoption, which the guard never runs itself (card GV1): the server adopts the store's own memories in the background every interval_ms; age_ms is the time since its last pass ended, null before the first. A record written into the store reaches a guard at most one interval and one pass later; POST /read adopts at once."
+      },
+      "GuardResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemoryItem"
+            }
+          },
+          "explanations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Explanation"
+            }
+          },
+          "filtered": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "The read's own count, not a count of what the guard returned: the items in the asker's reach (a scope it may read as a member, or a grant naming it) that match the question and that the read filter removed: outside their validity window, not active, past their ttl, or reached through a grant whose class or expiry fails. Never an item outside the asker's reach, one a withhold keeps from it, or an admitted item the cap cut."
+          },
+          "decision_id": {
+            "type": "string",
+            "description": "The id of the read event the guard appended, committed before this answer left; POST /explain/{readId} takes it."
+          },
+          "policy_id": {
+            "type": "string",
+            "description": "The read rule the guard was decided under, as its read event records it."
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "Whether the guard ran every stage in full: a boolean, always true until card GV7's deadline can cut a call short."
+          },
+          "adoption": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GuardAdoption"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The background adoption's interval and age; null when this server runs none (no store, or a one-shot command in process)."
+          },
+          "policy": {
+            "type": "string",
+            "description": "The policy the guard was decided under: <id> v<version>."
+          }
+        },
+        "required": [
+          "items",
+          "explanations",
+          "filtered",
+          "decision_id",
+          "policy_id",
+          "complete",
+          "adoption",
+          "policy"
         ],
         "additionalProperties": false
       },
@@ -21681,14 +21923,14 @@
             "description": "attested: a served surface recorded how the actor was verified; unattested: no surface did (an act made in process, or an MCP content write over stdio), never a person's; withheld: an adoption a read made, shown only to the reader its row names."
           },
           "surface": {
-            "description": "http, mcp_http or mcp_stdio; null unless attested.",
+            "description": "http, mcp_http or mcp_stdio, or server (the serving process's own background adoption, no request behind it); null unless attested.",
             "type": [
               "string",
               "null"
             ]
           },
           "method": {
-            "description": "jwt, api_key, insecure_loopback (self-asserted under the waiver) or delegated (an agent's act under a person's authority); null unless attested.",
+            "description": "jwt, api_key, insecure_loopback (self-asserted under the waiver), delegated (an agent's act under a person's authority) or background (the server's own adoption pass, verified by no credential); null unless attested.",
             "type": [
               "string",
               "null"

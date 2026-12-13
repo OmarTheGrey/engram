@@ -21,17 +21,22 @@ import type { Db, Param, Row, Statement } from "@engram/core";
 /**
  * The served surface a request came through; `mcp_stdio` is the MCP server a
  * harness launches, which attests only its delegated acts (card E8.18).
+ * `server` is no request at all: the serving process's own act, its
+ * background adoption of the store (card GV1's fix pass, ADR 0066's
+ * amendment of 2026-12-13).
  */
-export type Surface = "http" | "mcp_http" | "mcp_stdio";
+export type Surface = "http" | "mcp_http" | "mcp_stdio" | "server";
 
 /**
  * How the requester was authenticated, or `insecure_loopback` for the waiver
  * (ADR 0042 decision 5), or `delegated`: a governance act the MCP server's
  * agent profile made as its launch principal with source user, under
- * `engram mcp --authority delegated` (card E8.18, ADR 0060). The columns are
- * text, so the new values need no migration (AGENTS.md rule 5).
+ * `engram mcp --authority delegated` (card E8.18, ADR 0060), or `background`:
+ * the server's own background adoption pass (surface `server`), verified by
+ * no credential since no request made it. The columns are text, so the new
+ * values need no migration (AGENTS.md rule 5).
  */
-export type AuthMethod = "jwt" | "api_key" | "insecure_loopback" | "delegated";
+export type AuthMethod = "jwt" | "api_key" | "insecure_loopback" | "delegated" | "background";
 
 /** What a served surface knows of the requester; one row per event appended for it. */
 export interface Attestation {
@@ -74,6 +79,28 @@ export function attested<T>(attestation: Attestation, fn: () => T): T {
 
 /** The attestation of the request being served, if any. */
 export const currentAttestation = (): Attestation | undefined => current.getStore();
+
+/**
+ * The attestation of a background adoption pass (card GV1's fix pass,
+ * finding 7; ADR 0066's amendment): the server's own act, as the store's
+ * owner it adopts for, with no issuer and no credential, so the owner's
+ * timeline shows it as the server's and never as a requester's.
+ */
+export const backgroundAttestation = (owner: string): Attestation => ({
+  surface: "server",
+  method: "background",
+  actor: owner,
+  issuer: null,
+  subject: null,
+});
+
+/**
+ * Runs `fn` outside any request's context: what it schedules (an interval's
+ * callbacks) inherits no caller's attestation.
+ */
+export function outsideRequest<T>(fn: () => T): T {
+  return current.exit(fn);
+}
 
 /** The start of core's one event append (packages/core/src/events.ts). */
 const EVENT_INSERT = "INSERT INTO events (seq, id,";

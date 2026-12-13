@@ -8,8 +8,10 @@
 // decisions its calls append, off unless named.
 import { resolve } from "node:path";
 import {
+  adoptionFailureReporter,
   bindRefusal,
   DEFAULT_PORT,
+  type DecisionExport,
   exportConfig,
   exportsAnything,
   hasCredentialFlags,
@@ -97,7 +99,21 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
     home: io.home,
     env: io.env,
     newId: io.newId,
+    // Card GV1: the store's memories adopted in the background, so POST /guard runs no adoption.
+    adoption: {
+      now: io.now,
+      // Each failed pass printed, counted and, with the export on, a span (finding 7).
+      onError: adoptionFailureReporter({
+        label: "engram serve",
+        err: io.err,
+        now: io.now,
+        decisions: () => decisions,
+        store: () => workspace.store,
+        failures: () => workspace.adoption?.stats().failures ?? 0,
+      }),
+    },
   });
+  let decisions: DecisionExport | undefined;
   try {
     workspace.open();
     // The decision export (card E8.13, ADR 0043): off unless --otlp or --export-jsonl names a sink.
@@ -105,7 +121,7 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
       io.err(
         `engram serve: decision export failed: ${e instanceof Error ? e.message : String(e)}\n`,
       );
-    const decisions = exportsAnything(exporting)
+    decisions = exportsAnything(exporting)
       ? startExport(workspace.deps.db, openSinks(exporting, failed), failed)
       : undefined;
     const server = await listen(workspace, {
@@ -137,6 +153,8 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
       else io.stop.addEventListener("abort", () => done(), { once: true });
     });
     await server.close();
+    // A background adoption pass still running ends before the log closes.
+    await workspace.adoption?.stop();
     await decisions?.close();
     io.out("engram serve: stopped\n");
     return 0;

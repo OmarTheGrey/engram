@@ -189,6 +189,9 @@ const READ_TEMPLATES = compile([
   `${N} cut by the read limit`,
   `${N} projected (?:item|items) outside the reader's reach were not candidates`,
   `validity windows judged at ${TIME}`,
+  // A guard's read (card GV1): its name and its cap's cut, counts only.
+  "guard",
+  `cut to ${N} of ${N}`,
 ]);
 
 /** The bypass record (plane/bypass.ts); its `attempted:` clause is never a template. */
@@ -297,6 +300,25 @@ export function exportedReason(
 
 /** A lint event's lint id and severity, from its reason's head `<lint id> (<severity>): `. */
 const LINT_HEAD = new RegExp(`^(${NAME}) \\((info|warn|error)\\): `);
+
+/**
+ * A guard's stage timings (card GV1) as attributes its read event's span
+ * carries, in milliseconds: `engram.guard.<stage>_ms`. The operator's
+ * surface only: the timings grow with the whole log, not only with what
+ * the asker may read, so no answer to an asker carries them (card GV1's fix
+ * pass, finding 1) until card GV8's parity holds.
+ */
+export function guardSpanAttributes(
+  timings: Readonly<Record<"resolve" | "fetch" | "filter" | "rank" | "record", number>>,
+): Record<string, number> {
+  return {
+    "engram.guard.resolve_ms": timings.resolve,
+    "engram.guard.fetch_ms": timings.fetch,
+    "engram.guard.filter_ms": timings.filter,
+    "engram.guard.rank_ms": timings.rank,
+    "engram.guard.record_ms": timings.record,
+  };
+}
 
 /** The span of one decision. Pure: the same event always maps to the same span. */
 export function decisionSpan(event: MemoryEvent): DecisionSpan {

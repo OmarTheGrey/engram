@@ -403,6 +403,8 @@ export type AttestationKind =
   | "delegated"
   | "agent"
   | "self-asserted"
+  // Card GV1's fix pass: the server's own background adoption, no request behind it.
+  | "server"
   | "person-unverified"
   | "agent-unverified"
   | "unattested"
@@ -426,6 +428,7 @@ const SURFACES: Readonly<Record<string, string>> = {
   http: "the HTTP API",
   mcp_http: "the MCP server over HTTP",
   mcp_stdio: "the MCP server over stdio",
+  server: "the server itself, outside any request",
 };
 
 const surfaceText = (surface: string | null) =>
@@ -565,6 +568,12 @@ export function attestationBadge(
       label: a.own ? "your agent" : "delegated",
       title: `An agent's act on ${a.own ? "your" : `${who}'s`} delegated authority, attested over ${over}${tail}.`,
     };
+  if (a.method === "background")
+    return {
+      kind: "server",
+      label: "server",
+      title: `The server's own act: its background adoption of ${a.own ? "your" : `${who}'s`} store, as the store's owner at the server's clock, with no request and no credential behind it${tail}.`,
+    };
   if (a.method === "insecure_loopback")
     return {
       kind: "self-asserted",
@@ -632,6 +641,7 @@ const CHIP_ORDER: readonly AttestationKind[] = [
   "person-unverified",
   "agent-unverified",
   "self-asserted",
+  "server",
   "unattested",
   "withheld",
 ];

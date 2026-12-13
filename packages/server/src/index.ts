@@ -24,8 +24,10 @@ export {
   attestations,
   attested,
   attestingDb,
+  backgroundAttestation,
   currentAttestation,
   DELEGATION_HEADER,
+  outsideRequest,
   type Surface,
 } from "./attest.ts";
 export {
@@ -59,6 +61,8 @@ export {
   storeIdentity,
 } from "./erase.ts";
 export {
+  adoptionFailureReporter,
+  adoptionFailureSpan,
   type DecisionExport,
   type DecisionSink,
   EXPORT_JSONL_ENV,

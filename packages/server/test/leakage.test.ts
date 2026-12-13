@@ -270,6 +270,13 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
     ...CANARIES.map((c) => ({ body: { actor, text: c.nonce } })),
   ],
   readById: ({ actor }) => byId((id) => ({ params: { itemId: id }, body: { actor }, asks: [id] })),
+  // Card GV1: the guard, by the words of every canary, capped and not.
+  guard: ({ actor }) => [
+    { body: { actor, question: "canary" } },
+    { body: { actor, question: "canary", k: 1 } },
+    { body: { actor, question: "canary", k: 100 } },
+    ...CANARIES.map((c) => ({ body: { actor, question: c.nonce } })),
+  ],
   listScopes: ({ actor }) => [{ body: { actor } }],
   explain: ({ actor, danaReadId }) =>
     [danaReadId, MISSING_READ].map((readId) => ({

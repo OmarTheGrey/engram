@@ -13,25 +13,25 @@
 │   [n] Who can read│   Ask a twin                  engram twin ask <person> <question>            │t answer; 2 usage: │
 │   [u] Scopes you c│   Write a memory              engram write                                   │ a 501 naming a    │
 │ 2 Policy          │   Your voice                  engram twin voice [act]                        │                   │
-│   [t] Retention sw│   Resume your twin            engram resume                                  │                   │
-│   [l] Lint a scope│   Grants on an item           engram grants <itemId>                         │                   │
-│   [s] Simulate a p│   Your questions              engram twin asks                               │                   │
-│   [y] Policy in fo│   Read one item               engram read --item <id>                        │d                  │
-│ 3 Audit           │   Who can read                engram who-can-read                            │                   │
-│   [e] Events      │   Held answers                engram twin held                               │                   │
-│   [f] Verify the l│   Grant a facet               engram grants --facet <facet>                  │                   │
-│ 4 Data            │   Confirm a guess             engram twin confirm <itemId>                   │                   │
-│   [x] Export a bun│   Twin interview              engram twin interview                          │                   │
-│   [i] Import a bun│   Retention sweep             engram retain                                  │                   │
-│   [I] Scan session│   Reject a request            engram review reject <itemId>                  │                   │
-│   [G] Stage your o│   Your agent's acts           engram notices                                 │                   │
-│ 5 Surfaces        │   Answer a question           engram review answer <itemId>                  │                   │
-│   [h] Serve the AP│   What is held back           engram withhold                                │                   │
-│   [m] MCP server  │   Mark a notice seen          engram notices seen <id>                       │                   │
-│   [b] Claude Code │   Answer as your twin         engram twin answer [<read-id> [<question>]]    │                   │
-│   [a] Keys        │   What is not recorded        engram consent                                 │                   │
-│ 6 Machine         │   Review-first marks          engram twin hold                               │                   │
-│   [d] Doctor      │   Edit a held answer          engram twin held edit <itemId>                 │                   │
+│   [t] Retention sw│   Guard a question            engram guard <question>                        │                   │
+│   [l] Lint a scope│   Resume your twin            engram resume                                  │                   │
+│   [s] Simulate a p│   Grants on an item           engram grants <itemId>                         │                   │
+│   [y] Policy in fo│   Your questions              engram twin asks                               │d                  │
+│ 3 Audit           │   Read one item               engram read --item <id>                        │                   │
+│   [e] Events      │   Who can read                engram who-can-read                            │                   │
+│   [f] Verify the l│   Held answers                engram twin held                               │                   │
+│ 4 Data            │   Grant a facet               engram grants --facet <facet>                  │                   │
+│   [x] Export a bun│   Confirm a guess             engram twin confirm <itemId>                   │                   │
+│   [i] Import a bun│   Twin interview              engram twin interview                          │                   │
+│   [I] Scan session│   Retention sweep             engram retain                                  │                   │
+│   [G] Stage your o│   Reject a request            engram review reject <itemId>                  │                   │
+│ 5 Surfaces        │   Your agent's acts           engram notices                                 │                   │
+│   [h] Serve the AP│   Answer a question           engram review answer <itemId>                  │                   │
+│   [m] MCP server  │   What is held back           engram withhold                                │                   │
+│   [b] Claude Code │   Mark a notice seen          engram notices seen <id>                       │                   │
+│   [a] Keys        │   Answer as your twin         engram twin answer [<read-id> [<question>]]    │                   │
+│ 6 Machine         │   What is not recorded        engram consent                                 │                   │
+│   [d] Doctor      │   Review-first marks          engram twin hold                               │                   │
 │   [D] Harness memo│                                                                              │                   │
 └───────────────────│ enter open   tab fill   esc close                                            │───────────────────┘
  · doctor not run th└──────────────────────────────────────────────────────────────────────────────┘

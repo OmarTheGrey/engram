@@ -13,21 +13,21 @@
 │   [n] Who can read│   Ask a twin                  engram twin ask <person> <question>            │                   │
 │   [u] Scopes you c│   Write a memory              engram write                                   │                   │
 │ 2 Policy          │   Your voice                  engram twin voice [act]                        │                   │
-│   [t] Retention sw│   Resume your twin            engram resume                                  │                   │
-│   [l] Lint a scope│   Grants on an item           engram grants <itemId>                         │                   │
-│   [s] Simulate a p│   Your questions              engram twin asks                               │                   │
-│   [y] Policy in fo│   Read one item               engram read --item <id>                        │                   │
-│ 3 Audit           │   Who can read                engram who-can-read                            │                   │
-│   [e] Events      │   Grant a facet               engram grants --facet <facet>                  │                   │
-│   [f] Verify the l│   Confirm a guess             engram twin confirm <itemId>                   │                   │
-│ 4 Data            │   Twin interview              engram twin interview                          │                   │
-│   [x] Export a bun│   Retention sweep             engram retain                                  │                   │
-│   [i] Import a bun│   Reject a request            engram review reject <itemId>                  │                   │
-│   [I] Scan session│   Answer a question           engram review answer <itemId>                  │                   │
-│   [G] Stage your o│   What is held back           engram withhold                                │                   │
-│ 5 Surfaces        │   Answer as your twin         engram twin answer [<read-id> [<question>]]    │                   │
-│   [h] Serve the AP│   What is not recorded        engram consent                                 │                   │
-│   [m] MCP server  │   Who was told what           engram twin disclosures                        │                   │
+│   [t] Retention sw│   Guard a question            engram guard <question>                        │                   │
+│   [l] Lint a scope│   Resume your twin            engram resume                                  │                   │
+│   [s] Simulate a p│   Grants on an item           engram grants <itemId>                         │                   │
+│   [y] Policy in fo│   Your questions              engram twin asks                               │                   │
+│ 3 Audit           │   Read one item               engram read --item <id>                        │                   │
+│   [e] Events      │   Who can read                engram who-can-read                            │                   │
+│   [f] Verify the l│   Held answers                engram twin held                               │                   │
+│ 4 Data            │   Grant a facet               engram grants --facet <facet>                  │                   │
+│   [x] Export a bun│   Confirm a guess             engram twin confirm <itemId>                   │                   │
+│   [i] Import a bun│   Twin interview              engram twin interview                          │                   │
+│   [I] Scan session│   Retention sweep             engram retain                                  │                   │
+│   [G] Stage your o│   Reject a request            engram review reject <itemId>                  │                   │
+│ 5 Surfaces        │   Your agent's acts           engram notices                                 │                   │
+│   [h] Serve the AP│   Answer a question           engram review answer <itemId>                  │                   │
+│   [m] MCP server  │   What is held back           engram withhold                                │                   │
 │   [b] Claude Code │                                                                              │                   │
 │   ▾ 4 more below: │ enter open   tab fill   esc close                                            │                   │
 └───────────────────└──────────────────────────────────────────────────────────────────────────────┘───────────────────┘

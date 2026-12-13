@@ -14,6 +14,7 @@ import {
   decisionSpan,
   exportedReason,
   GENAI_SEMCONV,
+  guardSpanAttributes,
   OPERATION_NAMES,
 } from "../../../src/export/otel.ts";
 import { formatReadReason } from "../../../src/plane/read-reason.ts";
@@ -542,5 +543,45 @@ describe("review E8.13-1: template-shaped fragments inside free text never pass"
     expect(on("bypass_blocked", "mem0 is a memory store command")).toBe(
       "mem0 is a memory store command",
     );
+  });
+
+  test("a guard's reason (card GV1) keeps its clause and its cut, counts only", () => {
+    const counts = {
+      returned: 2,
+      candidates: 5,
+      filtered: 0,
+      outside_validity: 0,
+      not_active: 0,
+      expired: 0,
+      excluded: 0,
+      out_of_reach: 3,
+    };
+    const uncut = formatReadReason(counts, undefined, undefined, undefined, undefined, {
+      cut: null,
+    });
+    const cut = formatReadReason(counts, undefined, undefined, undefined, undefined, {
+      cut: { k: 2, of: 4 },
+    });
+    expect(exportedReason(uncut, "read")).toEqual({ text: uncut, withheld: 0 });
+    expect(exportedReason(cut, "read")).toEqual({ text: cut, withheld: 0 });
+    // Only on a read: the clauses are no template of another op.
+    expect(exportedReason("returned 1 of 1 candidates; guard", "write").withheld).toBe(2);
+  });
+
+  test("a guard's stage timings become span attributes, in milliseconds (card GV1)", () => {
+    const timings = { resolve: 0.5, fetch: 1.25, filter: 0.1, rank: 0, record: 2 };
+    expect(guardSpanAttributes(timings)).toEqual({
+      "engram.guard.resolve_ms": 0.5,
+      "engram.guard.fetch_ms": 1.25,
+      "engram.guard.filter_ms": 0.1,
+      "engram.guard.rank_ms": 0,
+      "engram.guard.record_ms": 2,
+    });
+    const span = decisionSpan(handBuilt("read", 8));
+    const annotated = {
+      ...span,
+      attributes: { ...span.attributes, ...guardSpanAttributes(timings) },
+    };
+    expect(DecisionSpanShape.parse(annotated)).toEqual(annotated);
   });
 });

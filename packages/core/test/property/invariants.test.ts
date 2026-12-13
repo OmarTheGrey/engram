@@ -3586,6 +3586,7 @@ async function planeSurfaceLeaksNothing() {
     "explain",
     "explainAbsent",
     "export",
+    "guard",
     "hideVoiceLabel",
     "importAsPerson",
     "lint",
@@ -3668,6 +3669,9 @@ async function planeSurfaceLeaksNothing() {
   leaks("checkWrite", await plane.checkWrite(outsider, claim, at));
   const read = await plane.read(outsider, { text: "vault", at });
   leaks("read", read);
+  // Card GV1: the guard is the read with a cap, capped or not.
+  leaks("guard", await plane.guard(outsider, { question: "vault", at }));
+  leaks("guard (k 1)", await plane.guard(outsider, { question: "vault code", k: 1, at }));
   // A read of the hidden item by its id (card E8.14): nothing returned, and
   // the same answer as for an id that names nothing.
   // A second hidden item carries a grant to the outsider for another class,

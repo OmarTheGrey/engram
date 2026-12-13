@@ -36,6 +36,7 @@ import {
   eventAttestations,
   eventById,
   grantFacet,
+  guardSpanAttributes,
   heldAnswers,
   InvalidCallError,
   itemById,
@@ -177,6 +178,12 @@ export interface RouteContext<Req> {
   viaKey?: string;
   /** The served key file's lookup by key id, on a server with API keys (card TW62's review, finding 7). */
   keyRecord?: KeyLookup;
+  /**
+   * Adds attributes to the decision export's span of one event this request
+   * appended (card GV1's fix pass: a guard's stage timings), when the server
+   * exports decisions; the operator's surface, never the asker's answer.
+   */
+  annotate?: (eventId: string, attributes: Readonly<Record<string, number>>) => void;
 }
 
 /**
@@ -499,6 +506,45 @@ export const ROUTES: readonly Route[] = [
         ...(body.at === undefined ? {} : { valid_at: body.at }),
       });
       return { ...result, sync, policy: policyLabel(workspace) };
+    },
+  }),
+  route<z.infer<typeof C.GuardRequest>>({
+    id: "guard",
+    acts: "content",
+    method: "post",
+    path: "/guard",
+    summary:
+      "The guard (card GV1): what the actor may be told for a question before the model is asked, at the server's clock: the first k (default 10) of the admitted, ranked items /read returns for the same text, each explained, the id of the read event recorded, each stage's time and whether the call ran in full. Runs no sweep and no adoption (the server adopts its store in the background and states the age of its last pass); its answer carries no event, so no seq, sync report or chain head.",
+    request: C.GuardRequest,
+    response: C.GuardResponse,
+    errors: [400, 501],
+    handler: async ({ workspace, body, now, annotate }) => {
+      const r = await workspace.plane.guard(body.actor, {
+        question: body.question,
+        at: now(),
+        ...(body.k === undefined ? {} : { k: body.k }),
+        ...(body.purpose === undefined ? {} : { purpose: body.purpose }),
+        ...(body.audience === undefined ? {} : { audience: body.audience }),
+        ...(body.deadline_ms === undefined ? {} : { deadline_ms: body.deadline_ms }),
+      });
+      const { adoption } = workspace;
+      // The stage timings go to the operator's decision export, never to the
+      // asker: they grow with the whole log (card GV1's fix pass, finding 1).
+      if (r.timings !== null) annotate?.(r.decision_id, guardSpanAttributes(r.timings));
+      // The event stays in the log: the answer names it by id alone (ADR 0073, decision 3).
+      return {
+        items: r.items,
+        explanations: r.explanations,
+        filtered: r.filtered,
+        decision_id: r.decision_id,
+        policy_id: r.event.policy_id,
+        complete: r.complete,
+        adoption:
+          adoption === undefined
+            ? null
+            : { interval_ms: adoption.interval_ms, age_ms: adoption.age() },
+        policy: policyLabel(workspace),
+      };
     },
   }),
   route<z.infer<typeof C.ScopesRequest>>({
