@@ -1,0 +1,10 @@
+{
+  "name": "interim-h4",
+  "kind": "pipeline",
+  "suite": [
+    "interim-h4-gemma-4-31b.json",
+    "interim-h4-nemotron-3-5-lightning.json",
+    "interim-h4-nemotron-3-5-super-vl.json",
+    "interim-h4-gemma-4-26b.json"
+  ]
+}

@@ -63,7 +63,6 @@ import {
 const REPO = resolve(import.meta.dirname, "../../..");
 const GEMMA = "openrouter/google/gemma-4-31b-it:free";
 const SUPER_VL = "openrouter/nvidia/nemotron-3.5-super-vl:free";
-const LIGHTNING = "openrouter/nvidia/nemotron-3.5-lightning:free";
 const PAID_GEMMA = "openrouter/google/gemma-4-31b-it";
 const M1 = "openrouter/qwen/qwen4-35b-a3b";
 const JUDGE = "openrouter/deepseek/deepseek-v4.1-flash-1017";
@@ -120,11 +119,16 @@ describe("the zero-dollar cap", () => {
       ratios,
       now: () => new Date("2026-12-27T12:00:00.000Z"),
     });
+    // Before the first session, as a run checks; then two calls, as the journal records them.
+    expect(cap.check([])).toBeUndefined();
     const ledger = [usage(GEMMA), usage(SUPER_VL)];
     for (const u of ledger) cap.record(u);
     expect(cap.check(ledger)).toBeUndefined();
     cap.close();
-    const lines = readFileSync(cap.file, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    const lines = readFileSync(cap.file, "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
     expect(lines.map((l) => l.billed_usd)).toEqual([0, 0]);
     expect(lines.map((l) => l.at)).toEqual([
       "2026-12-27T12:00:00.000Z",
@@ -206,7 +210,11 @@ describe("the per-call guard: a priced call is refused before it is sent", () =>
   });
 
   test.each([
-    ["a priced model", model("qwen/qwen4-35b-a3b", { input: 0.03 }), /not declared|did not declare/],
+    [
+      "a priced model",
+      model("qwen/qwen4-35b-a3b", { input: 0.03 }),
+      /not declared|did not declare/,
+    ],
     ["an undeclared free model", model("nvidia/nemotron-3.5-lightning:free"), /did not declare/],
     [
       "a declared free id priced above zero",
@@ -373,9 +381,9 @@ describe("the interim configs are written from the registered ones", () => {
     const design = JSON.parse(
       readFileSync(join(REPO, "research/results/h1-pilot-design.json"), "utf8"),
     ) as { pilots: Record<string, { drawn: Record<string, string[]> }> };
-    const h1 = JSON.parse(
-      readFileSync(join(INTERIM, "interim-h1-gatemem.json"), "utf8"),
-    ) as { items: string[] };
+    const h1 = JSON.parse(readFileSync(join(INTERIM, "interim-h1-gatemem.json"), "utf8")) as {
+      items: string[];
+    };
     expect(h1.items).toEqual(design.pilots.H1?.drawn.gatemem?.slice(0, 100));
     const h2 = JSON.parse(readFileSync(join(INTERIM, "interim-h2-medium.json"), "utf8")) as {
       items: string[];
@@ -385,9 +393,11 @@ describe("the interim configs are written from the registered ones", () => {
 
   test("H4's Gemma 4 31B column replays the 67 sessions it shares with H1's interim run", () => {
     const h1 = new Set(
-      (JSON.parse(readFileSync(join(INTERIM, "interim-h1-gatemem.json"), "utf8")) as {
-        items: string[];
-      }).items,
+      (
+        JSON.parse(readFileSync(join(INTERIM, "interim-h1-gatemem.json"), "utf8")) as {
+          items: string[];
+        }
+      ).items,
     );
     const h4 = (
       JSON.parse(readFileSync(join(INTERIM, "interim-h4-gemma-4-31b.json"), "utf8")) as {
@@ -409,7 +419,9 @@ describe("the interim configs are written from the registered ones", () => {
       };
       if (config.benchmark === "fault-set") {
         expect(run.sessions).toBe(run.items * 2);
-        expect(run.requests.high).toBe(Math.ceil(run.sessions * (manifest.shapes["fault-set"]?.high ?? 0)));
+        expect(run.requests.high).toBe(
+          Math.ceil(run.sessions * (manifest.shapes["fault-set"]?.high ?? 0)),
+        );
         continue;
       }
       expect(run.sessions, run.config).toBe(run.items * (config.conditions?.length ?? 0));
@@ -417,18 +429,28 @@ describe("the interim configs are written from the registered ones", () => {
         run.config === "interim-h1-gatemem-judge2.json"
           ? manifest.shapes["gatemem-judge"]
           : manifest.shapes[config.benchmark];
+      const extra = run.extra_requests?.count ?? 0;
       expect(run.requests, run.config).toEqual({
-        low: run.new_sessions * (shape?.low ?? 0),
-        high: run.new_sessions * (shape?.high ?? 0),
+        low: run.new_sessions * (shape?.low ?? 0) + extra,
+        high: run.new_sessions * (shape?.high ?? 0) + extra,
       });
     }
   });
 
-  test("until a free endpoint is read and recorded, no interim config carries a pin", () => {
+  test("an interim config carries a pin exactly when its free endpoints are recorded", () => {
     for (const run of manifest.runs) {
       const written = JSON.parse(readFileSync(join(INTERIM, run.config), "utf8")) as object;
       const pinned = free.models[run.answer]?.endpoint !== null;
       expect("openrouter_provider" in written, run.config).toBe(pinned);
+    }
+    // Each is recorded from the free endpoint's own listing saved on 2026-12-01 (card PC2).
+    for (const m of Object.values(free.models)) {
+      expect(m.endpoint?.source).toMatch(/2026-12-01\/.*_free\.json$/);
+      const listing = JSON.parse(readFileSync(join(REPO, m.endpoint?.source as string), "utf8"));
+      const found = listing.data.endpoints.find((e: { tag: string }) => e.tag === m.endpoint?.tag);
+      expect(found?.supported_parameters).toContain("seed");
+      expect(found?.supported_parameters).toContain("tools");
+      expect([found?.pricing.prompt, found?.pricing.completion]).toEqual(["0", "0"]);
     }
   });
 
@@ -454,7 +476,11 @@ describe("the interim configs are written from the registered ones", () => {
       join(INTERIM, run.config),
     );
     expect(written.openrouter_provider).toEqual({
-      answer: { order: ["fixture/gemma-4-31b-it:free"], allow_fallbacks: false, require_parameters: true },
+      answer: {
+        order: ["fixture/gemma-4-31b-it:free"],
+        allow_fallbacks: false,
+        require_parameters: true,
+      },
       answer_model: GEMMA,
       judge: {
         order: ["fixture/nemotron-3.5-super-vl:free"],
@@ -507,7 +533,13 @@ describe("the watch: the go or no-go check and the day's request budget", () => 
 
   test("holds the run once its first ten sessions are done, until the operator says go", () => {
     const dir = fresh();
-    const watch = new InterimWatch({ dir, root: fresh(), perDay: 800, sessionRequests: 7, clock: noon });
+    const watch = new InterimWatch({
+      dir,
+      root: fresh(),
+      perDay: 800,
+      sessionRequests: 7,
+      clock: noon,
+    });
     expect(watch.check({ ledger: ledger(30), sessions: 9 })).toBeUndefined();
     const stop = watch.check({ ledger: ledger(33), sessions: 10 });
     expect(stop).toEqual({ reason: "go or no-go", sessions: 10, record: join(dir, GO_FILE) });
@@ -533,12 +565,14 @@ describe("the watch: the go or no-go check and the day's request budget", () => 
     setGo(dir);
     const watch = new InterimWatch({ dir, root, perDay: 800, sessionRequests: 7, clock: noon });
     expect(watch.check({ ledger: [], sessions: 11 })).toBeUndefined();
-    appendFileSync(join(root, "a.jsonl"), line(GEMMA, today));
+    // 793 and the design's 7 make 800, within the day's 800; two more, and the next session's
+    // estimate (the largest seen, 5, times 1.1, rounded up: 6) would pass it.
+    appendFileSync(join(root, "a.jsonl"), line(GEMMA, today).repeat(2));
     const stop = watch.check({ ledger: ledger(5), sessions: 12 });
     expect(stop).toEqual({
       reason: "request budget",
       day: "2026-12-28",
-      requests_today: 794,
+      requests_today: 795,
       next_session_requests: 6,
       per_day: 800,
       resumes_after: "2026-12-29T00:00:00.000Z",
@@ -586,15 +620,68 @@ describe("make interim", () => {
     expect(existsSync(out)).toBe(false);
   });
 
-  test("refuses a member whose free endpoint is not yet pinned, before any network", () => {
-    const out = join(fresh(), "out");
-    const run = interim(["--config", join(INTERIM, "interim-h1-gatemem.json"), "--out", out], {
-      OPENROUTER_API_KEY: "placeholder-not-a-key",
-    });
+  /**
+   * A listings folder (card PC10's seam, honoured under the test runner) with
+   * the free endpoints' listings saved on 2026-12-01, the first member's
+   * agent listing changed by `change`, so the run is refused before any
+   * member runs and no network is reached.
+   */
+  const listings = (change: (endpoint: Record<string, unknown>) => void) => {
+    const folder = fresh();
+    const saved = join(REPO, "research/configs/openrouter-endpoints/2026-12-01");
+    for (const name of [
+      "google_gemma-4-31b-it_free",
+      "google_gemma-4-26b-a4b-it_free",
+      "nvidia_nemotron-3.5-lightning_free",
+      "nvidia_nemotron-3.5-super-vl_free",
+    ]) {
+      const listing = JSON.parse(readFileSync(join(saved, `${name}.json`), "utf8"));
+      if (name === "google_gemma-4-31b-it_free") change(listing.data.endpoints[0]);
+      writeFileSync(join(folder, `${name}.json`), JSON.stringify(listing));
+    }
+    return folder;
+  };
+
+  test.each([
+    [
+      "gone",
+      (e: Record<string, unknown>) => (e.tag = "elsewhere"),
+      /is gone from OpenRouter's listing/,
+    ],
+    [
+      "priced",
+      (e: Record<string, unknown>) => (e.pricing = { prompt: "0.0000001", completion: "0" }),
+      /is priced/,
+    ],
+    [
+      "no longer listing seed",
+      (e: Record<string, unknown>) =>
+        (e.supported_parameters = (e.supported_parameters as string[]).filter((p) => p !== "seed")),
+      /no longer lists seed/,
+    ],
+  ])(
+    "refuses a free endpoint %s on the day's listing, before any member runs",
+    (_n, change, message) => {
+      const out = join(fresh(), "out");
+      const run = interim(["--config", join(INTERIM, "h1.json"), "--out", out], {
+        OPENROUTER_API_KEY: "placeholder-not-a-key",
+        ENGRAM_PRICE_LISTINGS: listings(change),
+      });
+      expect(run.status).toBe(2);
+      expect(run.stderr).toMatch(message);
+      expect(existsSync(out)).toBe(false);
+    },
+  );
+
+  test("refuses an interim lint run live: its runner is not journaled", () => {
+    const run = interim(
+      ["--config", join(INTERIM, "interim-h3.json"), "--out", join(fresh(), "o")],
+      {
+        OPENROUTER_API_KEY: "placeholder-not-a-key",
+      },
+    );
     expect(run.status).toBe(2);
-    expect(run.stderr).toContain("is not pinned to its free endpoint");
-    expect(run.stderr).toContain("free-endpoints.json");
-    expect(existsSync(out)).toBe(false);
+    expect(run.stderr).toMatch(/not journaled/);
   });
 
   test.each([

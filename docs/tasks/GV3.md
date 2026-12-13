@@ -1,6 +1,6 @@
 # GV3 Indexed projection: no whole-table read on a read or a write
 
-Status: not started. Paths: packages/core/src/db/migrate.ts, packages/core/src/events.ts, packages/core/src/plane/read.ts, packages/core/src/plane/write.ts, packages/core/src/plane/retention.ts, packages/core/src/side-tables.ts, packages/core/src/plane/offboard.ts, packages/core/test/unit/plane/indexed-projection.test.ts (new), packages/core/test/bench/count.test.ts, packages/core/test/db/, docs/tasks/backlog.md, docs/log/.
+Status: not started; due by gate C, 3 January 2027 (card PC12, docs/roadmap.md, "Phases and gates"). Paths: packages/core/src/db/migrate.ts, packages/core/src/events.ts, packages/core/src/plane/read.ts, packages/core/src/plane/write.ts, packages/core/src/plane/retention.ts, packages/core/src/side-tables.ts, packages/core/src/plane/offboard.ts, packages/core/test/unit/plane/indexed-projection.test.ts (new), packages/core/test/bench/count.test.ts, packages/core/test/db/, docs/tasks/backlog.md, docs/log/.
 
 From `docs/tasks/govern-plan.md`, phase 1 (ADR 0072, decisions 7, 8 and 11; plan section 5: "every call reads whole tables"). Lane: plane. Phase: 1. Effort: L. Read AGENTS.md, the plan and ADR 0072 before starting, then ADR 0003, ADR 0024, ADR 0025 and card X15's backlog rows (`docs/tasks/backlog.md`, "Follow-ups from card X15 (2026-11-21)").
 

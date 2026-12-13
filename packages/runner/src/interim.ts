@@ -1,0 +1,663 @@
+// The interim runs on free endpoints (card PC12; the lead's words of
+// 2026-12-13: "the smoke run results on free endpoints should be registered
+// as interim results before we do the experiments", then "let's use 3.5
+// lightning and 3.5 super vl as well as the two gemma 4 free endpoints
+// available for the smokes"). An interim run is a registered class of its
+// own: it runs a pipeline that will be paid for (H1, H2, H4; H3 once its
+// runner can stop and resume) on OpenRouter's free endpoints, spends
+// nothing, decides nothing, and is a result by rule 9 at its own evidence
+// tier, "shown at interim size on a free endpoint".
+//
+// What this module holds, each a pure function or a small class, so that
+// live.ts, spend-cap.ts, the journal and scripts/interim.ts share one rule:
+//
+// - The class. A config is interim when its name starts with `interim-`.
+//   An interim config calls only OpenRouter models whose id ends in `:free`
+//   (OpenRouter serves such an id from free endpoints only) and carries the
+//   free-only cap, `spend_cap_usd: 0`; a lint or fault-set config cannot
+//   carry a cap, since a lint run is not journaled and so cannot stop at the
+//   day's request budget and resume, so an interim one is refused live until
+//   card PC8 gives its runner that. A config that is not interim refuses the
+//   free-only cap, and an experiment config (registered or pilot) refuses a
+//   `:free` model (card PC11's rule, held at run time since this card).
+// - The per-call guard (`freeOnly`). Under the interim class every call is
+//   checked before it is sent: its model must be one the run declared, a
+//   `:free` id, and priced zero in the runner's model record; any other call
+//   throws PricedCallRefused and nothing reaches the network.
+// - The generator (`interimConfig`). Each interim config is written from its
+//   registered (pilot) config by `make interim-configs`, from
+//   research/configs/interim/manifest.json, so the two cannot drift: they
+//   differ in the models (the answer model and the judge), the endpoint pins,
+//   the items (the first n of card PC11's seeded draw, in draw order: the
+//   registered config's items are that order), the seeds (1), and in what
+//   names the class: the name, the cassette folder, the free-only cap and the
+//   relative paths rebased to the interim folder.
+// - The watch (`InterimWatch`), checked before each session of a live
+//   interim run: the first ten sessions are the run's go or no-go check, held
+//   until the operator resumes with GO=1; and the day's request budget for
+//   free models, counted over every spend ledger under the spend root (each
+//   line carries its time since this card), stops the run, resumable, never
+//   failed, when the next session could pass it.
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import type { Api, Context, Model } from "@earendil-works/pi-ai";
+import type { UsageRecord } from "@engram/model";
+import { z } from "zod";
+import type { LiveModels } from "./answers.ts";
+
+/** The prefix that names an interim config and its run. */
+export const INTERIM_PREFIX = "interim-";
+/** The suffix of an OpenRouter model id OpenRouter serves from free endpoints only. */
+export const FREE_SUFFIX = ":free";
+/** The free-only cap an interim config carries: no priced call is allowed at all. */
+export const FREE_CAP = 0;
+/** The sessions of an interim run's go or no-go check of the live path. */
+export const GO_NO_GO_SESSIONS = 10;
+/** The record of the go or no-go check in a run folder. */
+export const GO_FILE = "go-no-go.json";
+/** The folder of the interim configs, the manifest and the free endpoints' record. */
+export const INTERIM_DIR = "research/configs/interim";
+export const MANIFEST_FILE = `${INTERIM_DIR}/manifest.json`;
+export const FREE_ENDPOINTS_FILE = `${INTERIM_DIR}/free-endpoints.json`;
+/** The benchmarks whose runner journals its sessions, so an interim run of them can stop and resume. */
+export const SESSION_BENCHMARKS = ["gatemem", "mem-inv-bench", "longmemeval"] as const;
+
+/** Whether a config (by its name) is of the interim class. */
+export const isInterim = (config: { name: string }): boolean =>
+  config.name.startsWith(INTERIM_PREFIX);
+
+/** Whether a model is an OpenRouter free model (`openrouter/<author>/<slug>:free`). */
+export const isFreeModel = (model: string | undefined): boolean =>
+  (model?.startsWith("openrouter/") ?? false) && (model?.endsWith(FREE_SUFFIX) ?? false);
+
+/** What the class guard reads of a config. */
+export interface ClassedConfig {
+  name: string;
+  kind?: string | undefined;
+  benchmark?: string | undefined;
+  spend_cap_usd?: number | undefined;
+}
+
+/**
+ * Why a live run of `config` on `models` (each with its role) is refused by
+ * the class rule above, or undefined when it may run. Read by `liveConfig`
+ * before any folder is made or any network reached.
+ */
+export function classRefusal(
+  config: ClassedConfig,
+  models: readonly { role: string; model: string | undefined }[],
+): string | undefined {
+  const called = models.filter((m): m is { role: string; model: string } => m.model !== undefined);
+  if (isInterim(config)) {
+    if (!(SESSION_BENCHMARKS as readonly string[]).includes(config.benchmark ?? "")) {
+      return `${config.name} is an interim config of benchmark ${config.benchmark}, whose runner is not journaled: it cannot stop at the day's request budget for free models and resume, so it does not run live (card PC8 gives a lint run that check before its paid run too)`;
+    }
+    if (config.spend_cap_usd !== FREE_CAP) {
+      return `${config.name} is an interim config, and an interim config carries the free-only cap, spend_cap_usd ${FREE_CAP}; it has ${config.spend_cap_usd ?? "none"}`;
+    }
+    const priced = called.filter((m) => !isFreeModel(m.model));
+    if (priced.length > 0) {
+      return `${config.name} is an interim config, and it calls a priced model: ${priced.map((m) => `${m.role} ${m.model}`).join(", ")}; an interim run calls OpenRouter's free endpoints only (a model id ending in ${FREE_SUFFIX}), so no call of it can be billed`;
+    }
+    const same = called.find((m) => m.role === "answer");
+    const judge = called.find((m) => m.role === "judge");
+    if (same !== undefined && judge !== undefined && same.model === judge.model) {
+      return `${config.name} would have ${same.model} judge its own replies; no model judges its own replies in an interim run`;
+    }
+    return undefined;
+  }
+  if (config.spend_cap_usd === FREE_CAP) {
+    return `${config.name} carries spend_cap_usd ${FREE_CAP}, the interim class's free-only cap, and is not an interim config (its name does not start with ${INTERIM_PREFIX}); a registered or pilot config carries a positive cap or none`;
+  }
+  if (config.kind === "experiment") {
+    const free = called.filter((m) => isFreeModel(m.model));
+    if (free.length > 0) {
+      return `${config.name} is a registered or pilot config, and it would call a free endpoint: ${free.map((m) => `${m.role} ${m.model}`).join(", ")}; nothing registered runs on a free endpoint (card PC11's rule), which only an interim config (card PC12) may call`;
+    }
+  }
+  return undefined;
+}
+
+/** A price is zero when every rate of it is, its tiers' included. */
+export function zeroCost(cost: Model<Api>["cost"] | undefined): boolean {
+  if (cost === undefined) return false;
+  const rates = [cost.input, cost.output, cost.cacheRead, cost.cacheWrite];
+  const tiers = (cost as { tiers?: Record<string, number>[] }).tiers ?? [];
+  return (
+    rates.every((r) => r === 0) &&
+    tiers.every((t) =>
+      Object.entries(t)
+        .filter(([k]) => k !== "inputTokensAbove")
+        .every(([, v]) => v === 0),
+    )
+  );
+}
+
+/** A call the interim class would have billed, refused before it was sent. */
+export class PricedCallRefused extends Error {
+  constructor(message: string) {
+    super(`interim run: ${message}`);
+    this.name = "PricedCallRefused";
+  }
+}
+
+/**
+ * `live` under the interim class: each call is checked before it is sent,
+ * and refused (PricedCallRefused, thrown before the inner call, so nothing
+ * reaches the network) unless its model is one of `allowed`, a free id, and
+ * priced zero in the model record pi-ai resolved (custom-models.json).
+ */
+export function freeOnly(live: LiveModels, allowed: ReadonlySet<string>): LiveModels {
+  return {
+    getModel: (provider, id) => live.getModel(provider, id),
+    async completeSimple(model: Model<Api>, context: Context, options?: object) {
+      const name = `${model.provider}/${model.id}`;
+      if (!allowed.has(name)) {
+        throw new PricedCallRefused(
+          `a call to ${name}, a model this run did not declare, was refused before it was sent`,
+        );
+      }
+      if (!isFreeModel(name)) {
+        throw new PricedCallRefused(
+          `a call to ${name}, not a free model (${FREE_SUFFIX}), was refused before it was sent`,
+        );
+      }
+      if (!zeroCost(model.cost)) {
+        throw new PricedCallRefused(
+          `a call to ${name}, which the runner's model record prices above zero (${JSON.stringify(model.cost)}), was refused before it was sent`,
+        );
+      }
+      return live.completeSimple(model, context, options);
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The records: the free endpoints and the manifest.
+
+/** One free model of the record: what the model list read on its date says, and its endpoint once read. */
+export const FreeModel = z.strictObject({
+  model: z.string().regex(/^openrouter\/\S+:free$/),
+  name: z.string().min(1),
+  roles: z.array(z.string().min(1)).min(1),
+  /** The paid model it is the free variant of, and whether that model is a registered slot. */
+  paid: z.string().regex(/^openrouter\/\S+$/),
+  registered_slot: z.string().nullable(),
+  listing: z.strictObject({
+    source: z.string().min(1),
+    sha256: z.string().regex(/^[0-9a-f]{64}$/),
+    pricing: z.record(z.string(), z.string()),
+    supported_parameters: z.array(z.string()),
+    context_length: z.number().int().positive(),
+  }),
+  seed: z.boolean(),
+  tools: z.boolean(),
+  structured_outputs: z.boolean(),
+  response_format: z.boolean(),
+  /** The free endpoint, read from its own listing on the day; null until it is. */
+  endpoint: z
+    .strictObject({
+      tag: z.string().min(1),
+      provider: z.string().min(1),
+      quantization: z.string().min(1),
+      source: z.string().min(1),
+      sha256: z.string().regex(/^[0-9a-f]{64}$/),
+      fetched: z.string().regex(/^\d{4}-\d\d-\d\d$/),
+    })
+    .nullable(),
+});
+export type FreeModel = z.infer<typeof FreeModel>;
+
+export const FreeEndpoints = z.object({
+  name: z.string(),
+  card: z.literal("PC12"),
+  about: z.string(),
+  models: z.record(z.string().regex(/^[a-z0-9][a-z0-9-]*$/), FreeModel),
+  not_free: z.array(z.strictObject({ model: z.string(), why: z.string() })),
+  endpoint_step: z.string().min(1),
+});
+export type FreeEndpoints = z.infer<typeof FreeEndpoints>;
+
+const Shape = z.strictObject({
+  low: z.number().positive(),
+  high: z.number().positive(),
+  why: z.string().min(1),
+});
+
+export const ManifestRun = z.strictObject({
+  /** The interim config's file name, in INTERIM_DIR; its stem is its name. */
+  config: z.string().regex(/^interim-[a-z0-9-]+\.json$/),
+  /** The registered (pilot) config it is written from. */
+  from: z.string().regex(/^research\/configs\/[a-z0-9.-]+\.json$/),
+  hypothesis: z.enum(["H1", "H2", "H3", "H4", "H5"]),
+  gate: z.enum(["C", "D"]),
+  /** How many of the registered config's items, from the front of its seeded order. */
+  items: z.number().int().positive(),
+  /** Keys of the free endpoints' record. */
+  answer: z.string().min(1),
+  judge: z.string().min(1).nullable(),
+  /** An interim run whose live cassettes are seeded from another's first, so the sessions both run replay. */
+  answers_from: z
+    .string()
+    .regex(/^interim-[a-z0-9-]+$/)
+    .optional(),
+  /** Why the run exists, in one sentence. */
+  why: z.string().min(1),
+  /** Its sessions (or, for a lint run, its states times arms), and the new ones a seeded run makes. */
+  sessions: z.number().int().positive(),
+  new_sessions: z.number().int().nonnegative(),
+  /** Free-model requests, low and high, by the benchmark's shape over the new sessions. */
+  requests: z.strictObject({
+    low: z.number().int().nonnegative(),
+    high: z.number().int().positive(),
+  }),
+  /** Requests made once a run, outside its sessions (MEM-INV-Bench's agent notes), with why. */
+  extra_requests: z
+    .strictObject({ count: z.number().int().positive(), why: z.string().min(1) })
+    .optional(),
+  /** What else a reader of the run must know (a live refusal, a replayed share). */
+  note: z.string().min(1).optional(),
+});
+export type ManifestRun = z.infer<typeof ManifestRun>;
+
+export const InterimManifest = z.object({
+  name: z.literal("interim"),
+  card: z.literal("PC12"),
+  decides: z.literal(false),
+  about: z.string(),
+  request_budget: z.strictObject({
+    per_day: z.number().int().positive(),
+    account_per_day: z.number().int().positive(),
+    account_per_day_before_credit: z.number().int().positive(),
+    per_minute: z.number().int().positive(),
+    day: z.literal("UTC"),
+    source: z.string().min(1),
+  }),
+  go_no_go_sessions: z.literal(GO_NO_GO_SESSIONS),
+  /** Requests a session or a state makes, low and high, by benchmark, the design's shapes. */
+  shapes: z.record(z.string(), Shape),
+  runs: z.array(ManifestRun).min(1),
+  suites: z.array(
+    z.strictObject({
+      config: z.string().regex(/^[a-z0-9-]+\.json$/),
+      members: z.array(z.string().regex(/^interim-[a-z0-9-]+\.json$/)).min(1),
+    }),
+  ),
+  not_run: z.array(z.strictObject({ run: z.string().min(1), why: z.string().min(1) })),
+});
+export type InterimManifest = z.infer<typeof InterimManifest>;
+
+export function readManifest(repo: string): InterimManifest {
+  return InterimManifest.parse(JSON.parse(readFileSync(join(repo, MANIFEST_FILE), "utf8")));
+}
+
+export function readFreeEndpoints(repo: string): FreeEndpoints {
+  return FreeEndpoints.parse(JSON.parse(readFileSync(join(repo, FREE_ENDPOINTS_FILE), "utf8")));
+}
+
+// ---------------------------------------------------------------------------
+// The generator.
+
+/** The keys an interim config may differ in from its registered config (paths compared resolved). */
+export const DIFFERS_IN = [
+  "name",
+  "cassettes",
+  "items",
+  "questions",
+  "seeds",
+  "model",
+  "judge.model",
+  "openrouter_provider",
+  "spend_cap_usd",
+] as const;
+
+/** The key of a config's items: `questions` for a fault-set config, `items` otherwise. */
+const itemsKey = (config: Record<string, unknown>): "items" | "questions" =>
+  Array.isArray(config.questions) ? "questions" : "items";
+
+/** The relative path fields of a runner config, rebased when the config moves folder. */
+const PATH_KEYS = ["data", "cassettes", "script"] as const;
+
+/** `path`, relative to `from`'s folder, made relative to `to`'s folder (POSIX separators). */
+function rebase(path: string, fromFile: string, toFile: string): string {
+  if (isAbsolute(path)) return path;
+  const target = resolve(dirname(fromFile), path);
+  return relative(dirname(toFile), target).split("\\").join("/");
+}
+
+const pin = (tag: string) => ({ order: [tag], allow_fallbacks: false, require_parameters: true });
+
+/**
+ * The interim config of `run`, written from its registered config's JSON
+ * (`registered`, read from `fromFile`) into `toFile`: every key in the
+ * registered config's order, with only the keys of DIFFERS_IN changed and
+ * the relative paths rebased. The endpoint pins are written only when every
+ * free model the run calls has its endpoint in the record; until then the
+ * config has none, and a live run of it is refused (scripts/interim.ts).
+ */
+export function interimConfig(
+  registered: Record<string, unknown>,
+  run: ManifestRun,
+  free: FreeEndpoints,
+  fromFile: string,
+  toFile: string,
+): Record<string, unknown> {
+  const answer = free.models[run.answer];
+  if (answer === undefined) throw new Error(`${run.config}: no free model ${run.answer}`);
+  const judge = run.judge === null ? undefined : free.models[run.judge];
+  if (run.judge !== null && judge === undefined) {
+    throw new Error(`${run.config}: no free model ${run.judge}`);
+  }
+  const key = itemsKey(registered);
+  const items = registered[key];
+  if (!Array.isArray(items)) throw new Error(`${run.from}: its ${key} are not a list`);
+  if (run.items > items.length) {
+    throw new Error(`${run.config}: ${run.items} items, and ${run.from} has ${items.length}`);
+  }
+  const hasJudge = registered.judge !== undefined;
+  if (hasJudge !== (judge !== undefined)) {
+    throw new Error(
+      `${run.config}: ${run.from} ${hasJudge ? "has" : "has no"} judge, and the manifest names ${run.judge ?? "none"}`,
+    );
+  }
+  const name = run.config.replace(/\.json$/, "");
+  const pinned =
+    answer.endpoint !== null && (judge === undefined || judge.endpoint !== null)
+      ? {
+          answer: pin(answer.endpoint.tag),
+          answer_model: answer.model,
+          ...(judge?.endpoint ? { judge: pin(judge.endpoint.tag) } : {}),
+        }
+      : undefined;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(registered)) {
+    if (k === "name") out[k] = name;
+    else if (k === "cassettes")
+      out[k] = rebase(`../../.engram/runs/${name}/cassettes`, fromFile, toFile);
+    else if (k === key) out[k] = items.slice(0, run.items);
+    else if (k === "seeds") out[k] = [1];
+    else if (k === "model") out[k] = answer.model;
+    else if (k === "judge") out[k] = { ...(v as object), model: (judge as FreeModel).model };
+    else if (k === "openrouter_provider") {
+      if (pinned !== undefined) out[k] = pinned;
+    } else if (k === "spend_cap_usd") out[k] = FREE_CAP;
+    else if ((PATH_KEYS as readonly string[]).includes(k) && typeof v === "string") {
+      out[k] = rebase(v, fromFile, toFile);
+    } else out[k] = v;
+  }
+  if (!("openrouter_provider" in registered) && pinned !== undefined)
+    out.openrouter_provider = pinned;
+  // A session config carries the free-only cap even where its registered config has no cap.
+  if ((SESSION_BENCHMARKS as readonly string[]).includes(String(registered.benchmark))) {
+    out.spend_cap_usd = FREE_CAP;
+  }
+  return out;
+}
+
+/** The line width the repository's formatter (biome.json) keeps JSON to. */
+const LINE_WIDTH = 100;
+
+/**
+ * A config as written, as the repository's formatter writes JSON (biome, two
+ * spaces, 100 columns): every object expanded, an array of scalars on one line
+ * when that line fits with its key and its comma, else one element a line.
+ */
+export function configText(config: unknown): string {
+  const scalar = (v: unknown) => v === null || typeof v !== "object";
+  const write = (value: unknown, indent: string, head: string, comma: string): string[] => {
+    if (scalar(value)) return [`${indent}${head}${JSON.stringify(value)}${comma}`];
+    const inner = `${indent}  `;
+    if (Array.isArray(value)) {
+      if (value.length === 0) return [`${indent}${head}[]${comma}`];
+      if (value.every(scalar)) {
+        const line = `${indent}${head}[${value.map((v) => JSON.stringify(v)).join(", ")}]${comma}`;
+        if (line.length <= LINE_WIDTH) return [line];
+      }
+      return [
+        `${indent}${head}[`,
+        ...value.flatMap((v, i) => write(v, inner, "", i < value.length - 1 ? "," : "")),
+        `${indent}]${comma}`,
+      ];
+    }
+    const entries = Object.entries(value as Record<string, unknown>);
+    if (entries.length === 0) return [`${indent}${head}{}${comma}`];
+    return [
+      `${indent}${head}{`,
+      ...entries.flatMap(([k, v], i) =>
+        write(v, inner, `${JSON.stringify(k)}: `, i < entries.length - 1 ? "," : ""),
+      ),
+      `${indent}}${comma}`,
+    ];
+  };
+  return `${write(config, "", "", "").join("\n")}\n`;
+}
+
+/** One file the generator writes, and whether the committed one differs. */
+export interface GeneratedFile {
+  path: string;
+  text: string;
+  current: boolean;
+}
+
+/** Every interim config and suite the manifest names, as the generator writes them. */
+export function generateInterim(repo: string): GeneratedFile[] {
+  const manifest = readManifest(repo);
+  const free = readFreeEndpoints(repo);
+  const files: GeneratedFile[] = [];
+  const names = new Set<string>();
+  for (const run of manifest.runs) {
+    if (names.has(run.config)) throw new Error(`${run.config}: named twice in the manifest`);
+    names.add(run.config);
+    const fromFile = join(repo, run.from);
+    const toFile = join(repo, INTERIM_DIR, run.config);
+    const registered = JSON.parse(readFileSync(fromFile, "utf8")) as Record<string, unknown>;
+    const text = configText(interimConfig(registered, run, free, fromFile, toFile));
+    files.push({ path: toFile, text, current: readIf(toFile) === text });
+  }
+  for (const suite of manifest.suites) {
+    for (const m of suite.members) {
+      if (!names.has(m)) throw new Error(`suite ${suite.config}: no run ${m} in the manifest`);
+    }
+    const toFile = join(repo, INTERIM_DIR, suite.config);
+    const text = configText({
+      name: `interim-${suite.config.replace(/\.json$/, "")}`,
+      kind: "pipeline",
+      suite: suite.members,
+    });
+    files.push({ path: toFile, text, current: readIf(toFile) === text });
+  }
+  return files;
+}
+
+function readIf(path: string): string | undefined {
+  return existsSync(path) ? readFileSync(path, "utf8") : undefined;
+}
+
+/**
+ * The registered and interim configs with every key of DIFFERS_IN removed
+ * and every path resolved: the generator's promise, which a test checks for
+ * each run (equal but for model, endpoint, items and seeds, and the class's
+ * own name, folder and cap).
+ */
+export function comparable(config: Record<string, unknown>, file: string): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(config)) {
+    if ((DIFFERS_IN as readonly string[]).includes(k)) continue;
+    if (k === "judge" && typeof v === "object" && v !== null) {
+      const { model: _model, ...rest } = v as Record<string, unknown>;
+      out[k] = rest;
+    } else if ((PATH_KEYS as readonly string[]).includes(k) && typeof v === "string") {
+      out[k] = resolve(dirname(file), v);
+    } else out[k] = v;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// The watch: the go or no-go check and the day's request budget.
+
+/** Why an interim run stopped before a session; resumable either way. */
+export type InterimStop =
+  | {
+      reason: "go or no-go";
+      /** The sessions the check covers. */
+      sessions: number;
+      /** The run folder's record of the check. */
+      record: string;
+      checkpointed_rows?: number;
+    }
+  | {
+      reason: "request budget";
+      /** The UTC day counted (YYYY-MM-DD). */
+      day: string;
+      /** Free-model requests recorded under the spend root that day, every interim run's. */
+      requests_today: number;
+      /** The next session's estimate. */
+      next_session_requests: number;
+      per_day: number;
+      /** When the next day's budget starts (ISO 8601, UTC midnight). */
+      resumes_after: string;
+      checkpointed_rows?: number;
+    };
+
+/** The UTC day of a time, YYYY-MM-DD. */
+export const utcDay = (t: Date): string => t.toISOString().slice(0, 10);
+
+/** The next UTC midnight after `t`, ISO 8601. */
+export function nextUtcMidnight(t: Date): string {
+  const d = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() + 1));
+  return d.toISOString();
+}
+
+/**
+ * Free-model requests recorded under the spend root on UTC day `day`: every
+ * spend line whose model is a free id and whose time (`at`, card PC12) falls
+ * on that day, in every ledger, subfolders included. A line with no time (a
+ * ledger written before this card) is not counted; hits are never recorded.
+ */
+export function requestsOn(root: string, day: string): number {
+  if (!existsSync(root)) return 0;
+  let n = 0;
+  const walk = (dir: string) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, e.name);
+      if (e.isDirectory()) walk(path);
+      else if (e.isFile() && e.name.endsWith(".jsonl")) {
+        const text = readFileSync(path, "utf8");
+        for (const line of text.slice(0, text.lastIndexOf("\n") + 1).split("\n")) {
+          if (line.trim() === "") continue;
+          const parsed = JSON.parse(line) as { model?: unknown; at?: unknown };
+          if (
+            typeof parsed.at === "string" &&
+            parsed.at.startsWith(day) &&
+            typeof parsed.model === "string" &&
+            isFreeModel(parsed.model)
+          ) {
+            n++;
+          }
+        }
+      }
+    }
+  };
+  if (statSync(root).isDirectory()) walk(root);
+  return n;
+}
+
+/** The go or no-go record of a run folder: absent, held for the operator's look, or go. */
+export function goStatus(dir: string): "absent" | "held" | "go" {
+  const path = join(dir, GO_FILE);
+  if (!existsSync(path)) return "absent";
+  const status = (JSON.parse(readFileSync(path, "utf8")) as { status?: unknown }).status;
+  return status === "go" ? "go" : "held";
+}
+
+/** The operator's go after reading the first sessions (`make interim ... RESUME=1 GO=1`). */
+export function setGo(dir: string, now: Date = new Date()): void {
+  const path = join(dir, GO_FILE);
+  const prior = existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as object) : {};
+  writeFileSync(path, configText({ ...prior, status: "go", go_at: now.toISOString() }));
+}
+
+export interface InterimWatchOptions {
+  /** The run folder. */
+  dir: string;
+  /** The spend root every live run records into (spend-cap.ts). */
+  root: string;
+  /** The planned free-model requests a day (the manifest's `request_budget.per_day`). */
+  perDay: number;
+  /** The design's high requests for one session, before any session is seen. */
+  sessionRequests: number;
+  goNoGo?: number;
+  clock?: () => Date;
+}
+
+/**
+ * The checks a live interim run makes before each session (see the module
+ * comment): the go or no-go hold once the folder holds the first ten
+ * sessions and the operator has not said go, then the day's request budget.
+ */
+export class InterimWatch {
+  private readonly o: InterimWatchOptions;
+  private readonly clock: () => Date;
+  private last: number | undefined;
+  private largest = 0;
+
+  constructor(options: InterimWatchOptions) {
+    this.o = options;
+    this.clock = options.clock ?? (() => new Date());
+  }
+
+  check(journal: { ledger: readonly UsageRecord[]; sessions: number }): InterimStop | undefined {
+    const goNoGo = this.o.goNoGo ?? GO_NO_GO_SESSIONS;
+    if (journal.sessions >= goNoGo && goStatus(this.o.dir) !== "go") {
+      const record = join(this.o.dir, GO_FILE);
+      if (!existsSync(record)) {
+        writeFileSync(
+          record,
+          configText({
+            status: "held",
+            sessions: journal.sessions,
+            held_at: this.clock().toISOString(),
+            check: [
+              "every call served by the pinned free endpoint (usage.jsonl's upstream)",
+              "the price check and the free endpoints' listing read before the first call",
+              "tool calls made and answered",
+              "the judge's verdicts parsed (no judge-parse exclusion)",
+              "every spend line billed 0",
+              "a resume continues the folder",
+            ],
+          }),
+        );
+      }
+      return { reason: "go or no-go", sessions: journal.sessions, record };
+    }
+    const own = journal.ledger.filter((u) => !u.hit).length;
+    if (this.last !== undefined) this.largest = Math.max(this.largest, own - this.last);
+    this.last = own;
+    const next = this.largest > 0 ? Math.ceil(this.largest * 1.1) : this.o.sessionRequests;
+    const now = this.clock();
+    const day = utcDay(now);
+    const used = requestsOn(this.o.root, day);
+    if (used + next <= this.o.perDay) return undefined;
+    return {
+      reason: "request budget",
+      day,
+      requests_today: used,
+      next_session_requests: next,
+      per_day: this.o.perDay,
+      resumes_after: nextUtcMidnight(now),
+    };
+  }
+}
+
+/** The manifest's run of an interim config, by its name. */
+export function manifestRun(manifest: InterimManifest, name: string): ManifestRun | undefined {
+  return manifest.runs.find((r) => r.config === `${name}.json`);
+}
+
+/** The design's high requests for one session of a run, from its benchmark's shape. */
+export function sessionRequests(manifest: InterimManifest, benchmark: string): number {
+  const shape = manifest.shapes[benchmark];
+  if (shape === undefined) throw new Error(`the manifest has no request shape for ${benchmark}`);
+  return Math.ceil(shape.high);
+}

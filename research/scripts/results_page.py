@@ -51,6 +51,7 @@ from typing import Any
 from scripts.reproduce import MANIFEST, Row, manifest_rows
 from scripts.results_register import (
     HYPOTHESIS_RESULTS,
+    INTERIM_INTRO,
     PREREG,
     STATUSES,
     path_text,
@@ -66,6 +67,7 @@ PROPOSED = "## Proposed amendments, not yet registered"
 REGISTER_CONFIG = "research/configs/results-register.json"
 PROOF = "proof of concept"
 PILOT = "pilot"
+INTERIM = "interim"
 EXPLORATORY = "exploratory: a proposed arm, not registered"
 NO_MODEL = "no model call: regenerated offline from committed inputs"
 
@@ -333,6 +335,13 @@ class _Page:
                 )
             if r["status"] == PILOT and r["hypothesis"] == "none":
                 problems.append(f"{file}: a pilot serves one of H1 to H5, not none")
+            if r["status"] == INTERIM and not r.get("title"):
+                problems.append(
+                    f"{file}: an interim result needs a title for its section: add `title` to "
+                    f"its section in {REGISTER_CONFIG}, then run make results-page"
+                )
+            if r["status"] == INTERIM and r["hypothesis"] == "none":
+                problems.append(f"{file}: an interim result serves one of H1 to H5, not none")
             raw = (self.root / file).read_bytes()
             if hashlib.sha256(raw).hexdigest() != rows[file].sha256:
                 problems.append(f"{file}: sha256 does not match MANIFEST.md")
@@ -459,6 +468,8 @@ def build(
     decided = [r for r in results if r["status"] in hypothesis_results]
     proofs = [r for r in results if r["status"] == PROOF]
     pilots = [r for r in results if r["status"] == PILOT]
+    interims = [r for r in results if r["status"] == INTERIM]
+    apart = [*pilots, *interims]
     present = [s for s in statuses if counts[s] and s not in hypothesis_results]
     kinds = (
         ", ".join(present[:-1])
@@ -490,6 +501,7 @@ def build(
         '<li><a href="#hypotheses">Hypotheses</a></li>',
         *(f'<li><a href="#g-{escape(g["id"].lower())}">{escape(g["id"])}</a></li>' for g in groups),
         '<li><a href="#pilots">Pilots</a></li>',
+        '<li><a href="#interim">Interim results</a></li>',
         '<li><a href="#proofs">Proofs of concept</a></li>',
         '<li><a href="#other">Other checks</a></li>',
         '<li><a href="#manifest">Every MANIFEST row</a></li>',
@@ -517,7 +529,7 @@ def build(
         inputs = [
             r
             for r in results
-            if r["hypothesis"] == gid and r not in decided and r not in proofs and r not in pilots
+            if r["hypothesis"] == gid and r not in decided and r not in proofs and r not in apart
         ]
         body.append(f'<div id="g-{escape(gid.lower())}"><h3>{escape(g["title"])}</h3>')
         if mine:
@@ -538,6 +550,12 @@ def build(
             body.append(
                 f'<p><strong>Its pilot.</strong> <a href="#{anchor(r["file"])}">'
                 f"{escape(r['title'])}</a>, an estimate at pilot size that decides nothing.</p>"
+            )
+        for r in (r for r in interims if r["hypothesis"] == gid):
+            body.append(
+                f'<p><strong>Its interim result.</strong> <a href="#{anchor(r["file"])}">'
+                f"{escape(r['title'])}</a>, on a free endpoint at interim size, other models than "
+                "the paid run's; it decides nothing.</p>"
             )
         if g.get("needs"):
             body.append(f"<p><strong>What it still needs.</strong> {_text(g['needs'])}</p>")
@@ -562,6 +580,17 @@ def build(
     body.append("</section>")
 
     body += [
+        '<section id="interim"><h2>Interim results on free endpoints</h2>',
+        f"<p>Status <code>interim</code>: {escape(statuses.get(INTERIM, ''))}.</p>",
+        f"<p>{_text(INTERIM_INTRO)}</p>",
+    ]
+    if interims:
+        body += [p.card(r) for r in interims]
+    else:
+        body.append('<p class="verdict">No interim row is committed yet.</p>')
+    body.append("</section>")
+
+    body += [
         '<section id="proofs"><h2>Proofs of concept</h2>',
         f"<p>{_text(page['proofs_intro'])}</p>",
     ]
@@ -574,7 +603,7 @@ def build(
     other = [
         r
         for r in results
-        if r["hypothesis"] == "none" and r not in proofs and r not in decided and r not in pilots
+        if r["hypothesis"] == "none" and r not in proofs and r not in decided and r not in apart
     ]
     body += ['<section id="other"><h2>Other checks</h2>', f"<p>{_text(page['other_intro'])}</p>"]
     body += [p.card(r) for r in other]

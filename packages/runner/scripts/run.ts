@@ -129,6 +129,13 @@ import {
   runInduceConfig,
   writeInduceResult,
 } from "../src/induce.ts";
+import {
+  InterimWatch,
+  isInterim,
+  manifestRun,
+  readManifest,
+  sessionRequests,
+} from "../src/interim.ts";
 import { JournalMismatch, type Stopped } from "../src/journal.ts";
 import {
   countFaultSetConfig,
@@ -277,15 +284,54 @@ const CAPPED = 4;
 /** The exit code of a run stopped mid-run by a pinned endpoint's price change (card PC10): its completed sessions are kept. */
 const PRICE_CHANGED = 5;
 
-/** A stopped run's exit code: 5 at a price change, 4 at the spend cap, 3 at the ceiling. */
+/** The exit code of an interim run that stopped at the day's request budget (card PC12): resumable, not failed. */
+const BUDGET_SPENT = 6;
+
+/** The exit code of an interim run held after its first ten sessions for the go or no-go check (card PC12). */
+const GO_OR_NO_GO = 7;
+
+/**
+ * A stopped run's exit code: 7 at an interim run's go or no-go hold, 6 at its
+ * day's request budget, 5 at a price change, 4 at the spend cap, 3 at the ceiling.
+ */
 const stopCode = (stopped: Stopped | undefined) =>
   stopped === undefined
     ? 0
-    : stopped.reason === "price changed"
-      ? PRICE_CHANGED
-      : stopped.reason === "spend cap"
-        ? CAPPED
-        : STOPPED;
+    : stopped.reason === "go or no-go"
+      ? GO_OR_NO_GO
+      : stopped.reason === "request budget"
+        ? BUDGET_SPENT
+        : stopped.reason === "price changed"
+          ? PRICE_CHANGED
+          : stopped.reason === "spend cap"
+            ? CAPPED
+            : STOPPED;
+
+/**
+ * A live interim run's watch (card PC12, src/interim.ts): the go or no-go
+ * hold after its first ten sessions and the day's request budget for free
+ * models, counted over every spend ledger under the spend root. Any other
+ * run, a replay and a count: undefined.
+ */
+function interimWatchFor(
+  config: { name: string; benchmark: string },
+  flags: Flags,
+  out: string,
+): InterimWatch | undefined {
+  if (!flags.live || !isInterim(config)) return undefined;
+  const manifest = readManifest(REPO);
+  if (manifestRun(manifest, config.name) === undefined) {
+    throw new SpendCapRefused(
+      `${config.name} is named as an interim config and is not in research/configs/interim/manifest.json, so it has no request budget; write it with make interim-configs`,
+    );
+  }
+  return new InterimWatch({
+    dir: out,
+    root: spendRoot(),
+    perDay: manifest.request_budget.per_day,
+    sessionRequests: sessionRequests(manifest, config.benchmark),
+  });
+}
 
 /**
  * A live session run's spend ledger and cap (card X22, src/spend-cap.ts):
@@ -315,6 +361,12 @@ function spendCapFor(
     return undefined;
   }
   const root = opened.root;
+  if (cap?.usd === 0) {
+    console.log(
+      `spend cap: the free-only cap (${cap.source} 0, card PC12): every model this run calls is a free id recorded at a zero ratio, each call is checked before it is sent, and its calls are recorded into ${opened.file} at 0 billed dollars, each with its time, for the day's request budget`,
+    );
+    return opened;
+  }
   const billed = Math.round(opened.billed() * 1e6) / 1e6;
   console.log(
     cap === undefined
@@ -382,7 +434,9 @@ const openJournal = (
 ) => {
   // The cap first (card X22): a refusal leaves the folder as it was.
   const cap = spendCapFor(config, flags, out);
+  const interim = interimWatchFor(config, flags, out);
   return openRunJournal(out, config, {
+    ...(interim === undefined ? {} : { interim }),
     resume: flags.resume,
     ...(flags.shard ? { shard: flags.shard, items: configItemIds(config) } : {}),
     ...(flags.merge === undefined ? {} : { merge: flags.merge }),
@@ -447,6 +501,16 @@ function journalLines(result: {
     ...(result.stopped?.reason === "spend cap" ? [capLine(result.stopped, result.sessions)] : []),
     ...(result.stopped?.reason === "price changed"
       ? priceLines(result.stopped, result.sessions)
+      : []),
+    ...(result.stopped?.reason === "go or no-go"
+      ? [
+          `held for the go or no-go check: the first ${result.stopped.sessions} sessions are done; read them against the checklist in ${result.stopped.record} (the pinned free endpoint served every call, the price check and the listing passed, tool calls were made and answered, the judge's verdicts parsed, every spend line billed 0); then resume with RESUME=1 GO=1, or stop and log a failure entry`,
+        ]
+      : []),
+    ...(result.stopped?.reason === "request budget"
+      ? [
+          `stopped at the day's request budget for free models: ${result.stopped.requests_today} requests recorded on ${result.stopped.day} (UTC) under the spend root, and the next session could make ${result.stopped.next_session_requests}, against ${result.stopped.per_day} a day; ${result.sessions} sessions completed and kept; this is a pause, not a failure: resume with RESUME=1 after ${result.stopped.resumes_after}`,
+        ]
       : []),
     ...(result.stopped?.checkpointed_rows === undefined
       ? []

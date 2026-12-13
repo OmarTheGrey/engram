@@ -101,7 +101,11 @@ def _ledger_config(tier: str, evidence_tier: str, evidence: str = "row-x") -> di
         "proofs": {},
         "scan": ["README.md"],
         "evidence": {
-            "row-x": {"kind": "row", "paths": ["research/results/h1-x.json"], "tier": evidence_tier},
+            "row-x": {
+                "kind": "row",
+                "paths": ["research/results/h1-x.json"],
+                "tier": evidence_tier,
+            },
             "test": {"kind": "test", "paths": ["tests/t.test.ts"], "tier": evidence_tier},
         },
         "claims": [
@@ -231,8 +235,10 @@ def test_without_an_interim_row_the_register_says_so(tmp_path: Path) -> None:
 
 
 def test_an_interim_row_serves_a_hypothesis(tmp_path: Path) -> None:
+    config = _register_config(hypothesis="none")
+    config["groups"].append({"id": "none", "title": "Not tied to one hypothesis"})
     with pytest.raises(RegisterError, match="an interim result serves one of H1 to H5"):
-        build_register(_register_repo(tmp_path), _register_config(hypothesis="none"))
+        build_register(_register_repo(tmp_path), config)
 
 
 # The page.
@@ -316,9 +322,10 @@ def test_the_page_refuses_an_interim_row_without_a_title(tmp_path: Path) -> None
 def test_the_free_models_are_priced_zero_and_honour_seed_and_tools_on_the_listing() -> None:
     free = json.loads(FREE.read_text(encoding="utf-8"))
     listing = {m["id"]: m for m in json.loads(MODELS.read_text(encoding="utf-8"))["data"]}
-    assert hashlib.sha256(MODELS.read_bytes()).hexdigest() == next(
-        iter(free["models"].values())
-    )["listing"]["sha256"]
+    assert (
+        hashlib.sha256(MODELS.read_bytes()).hexdigest()
+        == next(iter(free["models"].values()))["listing"]["sha256"]
+    )
     assert sorted(m["model"] for m in free["models"].values()) == [
         "openrouter/google/gemma-4-26b-a4b-it:free",
         "openrouter/google/gemma-4-31b-it:free",
@@ -344,19 +351,52 @@ def test_the_free_models_are_priced_zero_and_honour_seed_and_tools_on_the_listin
     ]
 
 
-def test_the_free_models_are_recorded_at_price_zero_in_the_ratios() -> None:
+def test_the_free_models_are_priced_zero_in_the_runners_record_and_the_ratios_are_untouched() -> (
+    None
+):
+    # The runner prices each free id at 0 (custom-models.json), which the per-call guard reads;
+    # the ratio record gains no entry, so card PC11's design (which hashes it) does not move.
+    custom = json.loads(
+        (REPO / "packages/runner/src/model/custom-models.json").read_text(encoding="utf-8")
+    )["models"]
     ratios = json.loads(RATIOS.read_text(encoding="utf-8"))["models"]
+    design = json.loads(
+        (REPO / "research/results/h1-pilot-design.json").read_text(encoding="utf-8")
+    )
+    assert (
+        design["inputs"]["spend_ratios"]["sha256"]
+        == hashlib.sha256(RATIOS.read_bytes()).hexdigest()
+    )
     for m in json.loads(FREE.read_text(encoding="utf-8"))["models"].values():
-        entry = ratios[m["model"]]
-        zero = {"input": 0, "output": 0, "cache_read": 0}
-        assert entry["catalogue"] == zero
-        assert entry["endpoints"]["*"]["price"] == zero
-        assert entry["endpoints"]["*"]["ratio"] == zero
-    # No priced model's record is zero anywhere: a free entry is only ever a :free id's.
+        (entry,) = [c for c in custom if f"openrouter/{c['id']}" == m["model"]]
+        assert entry["cost"] == {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}
+        assert entry["contextWindow"] == m["listing"]["context_length"]
+        # Card PC2's record of Gemma 4 31B's free endpoint (its slot F2, kept since card PC11) is
+        # zero; a free id with no record is metered at the runner's zero bound (spend-cap.ts).
+        for endpoint in ratios.get(m["model"], {"endpoints": {}})["endpoints"].values():
+            assert set(endpoint["price"].values()) == {0.0}, m["model"]
+            assert set(endpoint["ratio"].values()) == {0.0}, m["model"]
     for model, entry in ratios.items():
-        for tag, endpoint in entry["endpoints"].items():
-            if all(v == 0 for v in endpoint["price"].values()):
-                assert model.endswith(":free"), (model, tag)
+        if model.endswith(":free"):
+            for endpoint in entry["endpoints"].values():
+                assert set(endpoint["price"].values()) == {0.0}, model
+
+
+def test_each_free_endpoint_is_recorded_from_its_saved_listing() -> None:
+    # Card PC2 saved each free endpoint's own listing on 2026-12-01; the record pins that
+    # endpoint, and make interim reads the listing again before every run.
+    for key, m in json.loads(FREE.read_text(encoding="utf-8"))["models"].items():
+        endpoint = m["endpoint"]
+        path = REPO / endpoint["source"]
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == endpoint["sha256"], key
+        data = json.loads(path.read_text(encoding="utf-8"))["data"]
+        assert data["id"] == m["model"].removeprefix("openrouter/"), key
+        (found,) = [e for e in data["endpoints"] if e["tag"] == endpoint["tag"]]
+        assert found["provider_name"] == endpoint["provider"], key
+        assert found["quantization"] == endpoint["quantization"], key
+        assert all(float(v) == 0 for v in found["pricing"].values()), key
+        assert {"seed", "tools"} <= set(found["supported_parameters"]), key
+        assert endpoint["fetched"] == "2026-12-01", key
 
 
 def test_the_manifest_counts_add_up_and_gate_c_fits_its_window() -> None:
@@ -368,7 +408,7 @@ def test_the_manifest_counts_add_up_and_gate_c_fits_its_window() -> None:
         gate[run["gate"]][0] += run["requests"]["low"]
         gate[run["gate"]][1] += run["requests"]["high"]
     # Gate C's runs fit the seven days from 27 December 2026 to 3 January 2027 at 800 a day.
-    assert gate["C"] == [2504, 5208]
+    assert gate["C"] == [2512, 5216]
     assert gate["C"][1] <= 7 * per_day
     assert gate["D"] == [3539, 4871]
     # B1 and H5 have no interim run, each with its reason.

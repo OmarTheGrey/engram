@@ -1,6 +1,6 @@
 # GV9 Sensitivity on items: a level and a category, the schema change, alone
 
-Status: not started. Paths: packages/core/src/schema.ts, packages/core/src/db/migrate.ts, packages/core/src/policy/options.ts, packages/core/test/db/schema-v2.test.ts (new), packages/core/test/unit/schema.test.ts, packages/core/test/unit/policy/load-options.test.ts, packages/runner/test/conditions.test.ts, sdk/, packages/ui/src/api/, research/engram_types/, fixtures/, docs/decisions/ (amendment to ADR 0002), docs/glossary.md, docs/log/.
+Status: not started; due by gate D, 24 January 2027 (card PC12, docs/roadmap.md, "Phases and gates"). Paths: packages/core/src/schema.ts, packages/core/src/db/migrate.ts, packages/core/src/policy/options.ts, packages/core/test/db/schema-v2.test.ts (new), packages/core/test/unit/schema.test.ts, packages/core/test/unit/policy/load-options.test.ts, packages/runner/test/conditions.test.ts, sdk/, packages/ui/src/api/, research/engram_types/, fixtures/, docs/decisions/ (amendment to ADR 0002), docs/glossary.md, docs/log/.
 
 Amended on 2026-12-13 for the category axis (ADR 0073, amendment of 2026-12-13, decision 30): the same pull request carries a category beside the level. The item gains an optional `category` beside `sensitivity`; the policy block gains `categories` (the closed set the policy declares) and per-category clearances; the migration leaves every existing item's body as stored, with no category, and the default category is applied at read.
 

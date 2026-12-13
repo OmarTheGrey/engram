@@ -125,6 +125,78 @@
       "contextWindow": 256000,
       "maxTokens": 32768,
       "thinkingLevelMap": {}
+    },
+    {
+      "provider": "openrouter",
+      "id": "google/gemma-4-31b-it:free",
+      "template": "google/gemma-4-31b-it",
+      "name": "Google: Gemma 4 31B (free)",
+      "listing": "research/configs/openrouter-endpoints/2026-12-13/models.json",
+      "thinkingLevelsListing": "research/configs/openrouter-endpoints/2026-12-13/models.json",
+      "offWhy": "card PC12: the interim runs' agent and H4 column on OpenRouter's free endpoint; the model list of 2026-12-13 prices the free id at 0 and lists its context (262,144) and output limit (32,768). It is called exactly as its template, the catalogue's Gemma 4 31B, so off maps to none as the catalogue's does; its cost is 0, so the interim class's per-call guard lets it through",
+      "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "contextWindow": 262144,
+      "maxTokens": 32768,
+      "thinkingLevelMap": {}
+    },
+    {
+      "provider": "openrouter",
+      "id": "google/gemma-4-26b-a4b-it:free",
+      "template": "google/gemma-4-26b-a4b-it",
+      "name": "Google: Gemma 4 26B A4B (free)",
+      "listing": "research/configs/openrouter-endpoints/2026-12-13/models.json",
+      "thinkingLevelsListing": "research/configs/openrouter-endpoints/2026-12-13/models.json",
+      "offWhy": "card PC12: an interim H4 column only, on OpenRouter's free endpoint; the model list of 2026-12-13 prices the free id at 0 and lists its context (262,144) and output limit (32,768). It is called exactly as its template, the catalogue's Gemma 4 26B A4B, so off maps as the catalogue's does",
+      "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "contextWindow": 262144,
+      "maxTokens": 32768,
+      "thinkingLevelMap": {}
+    },
+    {
+      "provider": "openrouter",
+      "id": "nvidia/nemotron-3.5-lightning:free",
+      "template": "nvidia/nemotron-3.5-lightning",
+      "name": "NVIDIA: Nemotron 3.5 Lightning (free)",
+      "listing": "research/configs/openrouter-endpoints/2026-12-13/models.json",
+      "thinkingLevelsListing": "research/configs/openrouter-endpoints/2026-12-13/models.json",
+      "offWhy": "card PC12: an interim H4 column and the second judge of H1's interim run, on OpenRouter's free endpoint; the model list of 2026-12-13 prices the free id at 0 and lists its context (1,000,000) and output limit (65,536). It is called exactly as its template, the catalogue's Nemotron 3.5 Lightning, so off maps as the catalogue's does",
+      "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1000000,
+      "maxTokens": 65536,
+      "thinkingLevelMap": {}
+    },
+    {
+      "provider": "openrouter",
+      "id": "nvidia/nemotron-3.5-super-vl:free",
+      "template": "nvidia/nemotron-3.5-super-vl",
+      "name": "NVIDIA: Nemotron 3.5 Super VL (free)",
+      "listing": "research/configs/openrouter-endpoints/2026-12-13/models.json",
+      "thinkingLevelsListing": "research/configs/openrouter-endpoints/2026-12-13/models.json",
+      "offWhy": "card PC12: the interim runs' judge and an interim H4 column, on OpenRouter's free endpoint, sent text only; the model list of 2026-12-13 prices the free id at 0 and lists its context (1,000,000) and output limit (131,072). It is called exactly as its template, the catalogue's Nemotron 3.5 Super VL, so off maps as the catalogue's does",
+      "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "contextWindow": 1000000,
+      "maxTokens": 131072,
+      "thinkingLevelMap": {}
     }
   ]
 }

@@ -7,7 +7,8 @@ Card PC4 (ADR 0054, decision 3). Every claim the thesis and the READMEs make
 carries one evidence tier, the evidence behind it and the strongest wording
 that tier allows. The tiers, strongest first: proved or model-checked,
 measured model-free, shown on scripted models, registered test at one seed
-(card PC11), shown at pilot size, not shown.
+(card PC11), shown at pilot size, shown at interim size on a free endpoint
+(card PC12), not shown.
 
 The script refuses:
 - a claim with no evidence, unless its tier is `not shown`;
@@ -20,10 +21,14 @@ The script refuses:
   `proofs` names the row, with what makes it a proof (only a proof-of-concept
   row may be named, and only a named row backs `proved or model-checked`);
 - a claim about a model's behaviour at any tier but `not shown`, `shown at
-  pilot size` or `registered test at one seed`, at pilot size without a row
+  interim size on a free endpoint`, `shown at pilot size` or `registered test
+  at one seed`, at pilot size without a row
   whose status is `pilot`, and at one seed without a row whose status is
   `registered test at one seed` (card PC11: no register status has that name
-  yet, so no claim reaches the tier until a card adds it with its row);
+  yet, so no claim reaches the tier until a card adds it with its row), and at
+  `shown at interim size on a free endpoint` without a row whose status is
+  `interim` (card PC12; an interim row's ceiling is that tier, so it backs no
+  more);
 - proved or model-checked evidence that does not name what it is a proof of
   (`of`) and its domain or bound;
 - a path that does not exist, a row that is not in the MANIFEST or whose file
@@ -68,6 +73,10 @@ PILOT = "shown at pilot size"
 # Card PC11: a registered test run at one seed by the lead's amendment of 2026-12-13, which
 # does not reach a registered test at registered size (the confirmatory test below).
 ONE_SEED = "registered test at one seed"
+# Card PC12: a run on a free endpoint at interim size, registered before it ran, with other
+# models than the paid run's, below pilot size; only a row of register status `interim` backs it.
+INTERIM = "shown at interim size on a free endpoint"
+INTERIM_STATUS = "interim"
 PROVED = "proved or model-checked"
 KINDS = ("row", "test", "spec", "config", "fixture", "doc")
 HEADER = (
@@ -84,6 +93,7 @@ _TIERS: tuple[str, ...] = (
     "shown on scripted models",
     ONE_SEED,
     PILOT,
+    INTERIM,
     NOT_SHOWN,
 )
 CONFIRMATORY = "confirmatory test"
@@ -300,10 +310,15 @@ def _check_claims(
         if c["behaviour"]:
             if c["hypothesis"] not in ("H1", "H2", "H3", "H4", "H5"):
                 problems.append(f"{where}: a claim about a model's behaviour names its hypothesis")
-            if tier not in (NOT_SHOWN, PILOT, ONE_SEED):
+            if tier not in (NOT_SHOWN, PILOT, ONE_SEED, INTERIM):
                 problems.append(
-                    f"{where}: a model's behaviour is {NOT_SHOWN}, {PILOT} or {ONE_SEED}, "
-                    f"never {tier}"
+                    f"{where}: a model's behaviour is {NOT_SHOWN}, {INTERIM}, {PILOT} or "
+                    f"{ONE_SEED}, never {tier}"
+                )
+            if tier == INTERIM and not any(row_status.get(k) == INTERIM_STATUS for k in known):
+                problems.append(
+                    f"{where}: at interim size it needs a MANIFEST row whose status is "
+                    f"{INTERIM_STATUS}"
                 )
             if tier == ONE_SEED and not any(row_status.get(k) == ONE_SEED for k in known):
                 problems.append(

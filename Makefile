@@ -8,7 +8,7 @@ SHELL := bash
 PNPM ?= pnpm
 UV ?= uv
 
-.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens tui-video skill bench run spend fetch-cassettes h1-table h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli local-model local-model-speed local-model-demo fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget redteam
+.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens tui-video skill bench run interim interim-configs spend fetch-cassettes h1-table h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli local-model local-model-speed local-model-demo fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget redteam
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 16
@@ -116,6 +116,13 @@ DEPOSITS ?= research/configs/deposits
 fetch-cassettes: ## card DEPOSIT, ADR 0036: a live run's cassettes from its Zenodo deposit into the run's cassette path, the path make run CONFIG=<config> MODEL=<model> REPLAY=1 reads: the record research/configs/deposits/<RUN>.json read, its archive downloaded once into .engram/upstream/zenodo (the only network; under ENGRAM_OFFLINE=1 an archive already there or a refusal), its sha256 and every file's checked against the record before anything is written, a present folder that matches left as it is; the operator's side is research/scripts/fetch_cassettes.py pack
 	@[ -n "$(RUN)" ] || { echo "usage: make fetch-cassettes RUN=<run name of research/configs/deposits/<name>.json>"; exit 2; }
 	$(UV) run python research/scripts/fetch_cassettes.py fetch --record "$(DEPOSITS)/$(RUN).json"
+
+interim: ## card PC12: an interim run on OpenRouter's free endpoints from research/configs/interim/ (the generator's configs only; no MODEL): make interim CONFIG=research/configs/interim/h1.json; COUNT=1 counts and REPLAY=1 replays offline with no key; live, refused under ENGRAM_OFFLINE=1, without OPENROUTER_API_KEY, or with a free endpoint not yet recorded; the free-only cap checks every call before it is sent; holds after ten sessions (exit 7) until RESUME=1 GO=1, and stops at the day's free-request budget (exit 6), resumable
+	@[ -n "$(CONFIG)" ] || { echo "usage: make interim CONFIG=research/configs/interim/<file>"; exit 2; }
+	node packages/runner/scripts/interim.ts --config "$(CONFIG)" $(if $(INTERIM_OUT),--out "$(INTERIM_OUT)") $(if $(filter 1,$(REPLAY)),--replay) $(if $(filter 1,$(COUNT)),--count) $(if $(filter 1,$(RESUME)),--resume) $(if $(filter 1,$(GO)),--go)
+
+interim-configs: ## card PC12: write research/configs/interim/ from its manifest and each run's registered config, equal to it but for models, endpoint pins, items and seeds; CHECK=1 fails on a config that drifted
+	node packages/runner/scripts/interim.ts $(if $(filter 1,$(CHECK)),--check-configs,--write-configs)
 
 spend: ## card X22: the programme's billed spend so far, every live run's ledger under the shared spend root (ENGRAM_SPEND_ROOT, or <home>/.engram/spend) summed by config, and what is left under ENGRAM_SPEND_CAP_USD when set; offline, no model called, nothing written; JSON=1 prints JSON
 	node packages/runner/scripts/spend.ts $(if $(filter 1,$(JSON)),--json)

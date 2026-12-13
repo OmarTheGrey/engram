@@ -52,6 +52,7 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import { canonicalJson, sha256 } from "@engram/core";
 import type { UsageRecord } from "@engram/model";
+import type { InterimStop, InterimWatch } from "./interim.ts";
 import type { PriceWatch } from "./price-check.ts";
 import type { Shard } from "./shard.ts";
 import type { CapStop, SpendCap } from "./spend-cap.ts";
@@ -250,6 +251,12 @@ export interface JournalOptions {
    * has passed since the last check.
    */
   prices?: PriceWatch;
+  /**
+   * A live interim run's watch (card PC12, interim.ts): the go or no-go hold
+   * after its first ten sessions and the day's request budget for free
+   * models, each checked before a session.
+   */
+  interim?: InterimWatch;
 }
 
 export class JournalLocked extends JournalMismatch {
@@ -491,6 +498,8 @@ export class RunJournal {
   readonly cap: SpendCap | undefined;
   /** A live run's mid-run price check (card PC10), when it has a pinned endpoint. */
   readonly prices: PriceWatch | undefined;
+  /** A live interim run's watch (card PC12). */
+  readonly interim: InterimWatch | undefined;
   private readonly done = new Set<string>();
   /** A sealed folder's sessions in file order, and those the runner asked about, in its order. */
   private readonly order: string[] = [];
@@ -515,6 +524,7 @@ export class RunJournal {
     this.identity = options.identity;
     this.cap = options.cap;
     this.prices = options.prices;
+    this.interim = options.interim;
     mkdirSync(dir, { recursive: true });
     const startOf = options.startOf ?? processStart;
     this.lock = acquireLock(dir, startOf);
@@ -756,9 +766,10 @@ export interface PriceStop {
 /**
  * Why a run stopped before its last session: its spend ceiling (RV-EXP-4),
  * the programme-wide spend cap in billed dollars (card X22, spend-cap.ts),
- * or a pinned endpoint's price changed mid-run (card PC10).
+ * or a pinned endpoint's price changed mid-run (card PC10); or, for a live
+ * interim run (card PC12), its go or no-go hold or the day's request budget.
  */
-export type Stopped = CeilingStop | CapStop | PriceStop;
+export type Stopped = CeilingStop | CapStop | PriceStop | InterimStop;
 
 const usd = (x: number) => Math.round(x * 1e6) / 1e6;
 
@@ -832,6 +843,9 @@ export class SessionSink<R extends SessionKey> {
     }
     if (this.stopped === undefined && this.journal?.prices) {
       this.stopped = await this.journal.prices.check();
+    }
+    if (this.stopped === undefined && this.journal?.interim) {
+      this.stopped = this.journal.interim.check(this.journal);
     }
     return this.stopped === undefined;
   }

@@ -18,6 +18,7 @@ Since ADR 0054 the thesis runs five pilots, one per hypothesis, and no row here 
 | engineering check | 5 | a check of a component's behaviour or speed that decides no hypothesis |
 | proof of concept | 14 | the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis |
 | pilot | 0 | a real model on a seeded subsample fixed before the run, reported as an estimate with its registered interval and its sample size; decides no hypothesis (ADR 0054, decision 4) |
+| interim | 0 | a free endpoint's model on the first items of a registered draw, registered before it ran, reported with the evaluation plan's cluster-bootstrap intervals; other models than the paid run's, so never pooled with a paid row; decides no hypothesis (card PC12) |
 
 41 results in all, one per MANIFEST row.
 
@@ -34,6 +35,14 @@ Since ADR 0054 the thesis runs five pilots, one per hypothesis, and no row here 
 Status `pilot`: a real model on a seeded subsample fixed before the run, reported as an estimate with its registered interval and its sample size; decides no hypothesis (ADR 0054, decision 4).
 
 No pilot row is committed yet.
+
+## Interim results on free endpoints
+
+Status `interim`: a free endpoint's model on the first items of a registered draw, registered before it ran, reported with the evaluation plan's cluster-bootstrap intervals; other models than the paid run's, so never pooled with a paid row; decides no hypothesis (card PC12).
+
+Each is a run on OpenRouter's free endpoints at interim size, registered before it ran (the pre-registration's section "Interim runs on free endpoints"), its agent and judge other models than the paid run's: it is never pooled with a paid row and never set beside one as a like-for-like, and every registered result is reported with and without the interim items.
+
+No interim row is committed yet.
 
 ## H1. Enforcement beats instruction
 
