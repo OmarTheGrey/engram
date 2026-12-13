@@ -135,6 +135,51 @@ def test_three_seeds_when_the_share_affords_the_minimum_at_three() -> None:
     assert s.high == pytest.approx(96.0)
 
 
+def plan(n: int, cost: float, minimum: int = 5) -> Any:
+    return pd.PilotPlan(
+        units_high=flat(n, cost),
+        units_low=flat(n, cost / 10),
+        analysis=[1] * n,
+        fixed_high={3: 0.0, 1: 0.0},
+        fixed_low={3: 0.0, 1: 0.0},
+        seed_options=[[1, 2, 3], [1]],
+        min_units=minimum,
+        ids=[f"i{k}" for k in range(n)],
+    )
+
+
+def test_a_size_the_lead_fixed_replaces_the_size_rule_and_is_priced_as_drawn() -> None:
+    # Card PC11: the lead's sizes for the pilots (an amendment to the size rule, which stays for
+    # a later resize). The share would buy 50 items at three seeds; the lead's 12 at one seed run.
+    made = pd.design(
+        {"A": plan(100, 1.0)},
+        split={"A": 150.0},
+        ceiling=150.0,
+        sizes={"A": {"items": 12, "seeds": [1]}},
+    )
+    a = made["pilots"]["A"]
+    assert (a["items"], a["seeds"], a["sized_by"]) == (12, [1], "the lead")
+    assert a["cost"]["high"] == pytest.approx(12.0)
+    assert a["cost"]["low"] == pytest.approx(1.2)
+    by_rule = pd.design({"A": plan(100, 1.0)}, split={"A": 150.0}, ceiling=150.0)
+    assert (by_rule["pilots"]["A"]["items"], by_rule["pilots"]["A"]["sized_by"]) == (50, "rule")
+
+
+@pytest.mark.parametrize(
+    ("size", "match"),
+    [
+        ({"items": 101, "seeds": [1]}, "population"),
+        ({"items": 4, "seeds": [1]}, "minimum"),
+        ({"items": 10, "seeds": [1, 2]}, "seed option"),
+    ],
+)
+def test_a_fixed_size_beyond_the_population_below_the_minimum_or_off_the_seed_options_is_refused(
+    size: dict[str, Any], match: str
+) -> None:
+    with pytest.raises(pd.DesignRefused, match=match):
+        pd.design({"A": plan(100, 1.0)}, split={"A": 150.0}, ceiling=150.0, sizes={"A": size})
+
+
 def test_seeds_are_cut_before_items_fall_below_the_minimum() -> None:
     # At three seeds the share buys 10 items, under the minimum of 20; at one seed, 40.
     s = pd.size_pilot(
@@ -553,10 +598,18 @@ def test_every_pilot_config_names_exactly_the_items_the_design_drew() -> None:
         for run in pilot.get("runner_configs", []):
             config = runner_config(run["config"])
             key = "questions" if config["benchmark"] == "fault-set" else "items"
-            assert config[key] == pilot["drawn"][run["draw"]], run["config"]
-            assert config["seeds"] == pilot["seeds"] == run["seeds"], run["config"]
+            # A config names a prefix of its pilot's draw: the whole draw, or the variance slice.
+            assert config[key] == pilot["drawn"][run["draw"]][: run["items"]], run["config"]
+            assert config["seeds"] == run["seeds"], run["config"]
+            if run.get("variance_slice"):
+                assert run["seeds"] == pilot["variance_slice"]["seeds"], run["config"]
+                assert run["items"] == pilot["variance_slice"]["items"], run["config"]
+            else:
+                assert run["seeds"] == pilot["seeds"], run["config"]
+                assert run["items"] == len(pilot["drawn"][run["draw"]]), run["config"]
             checked += 1
-    assert checked == 8
+    # H1's GateMem, its variance slice and MEM-INV-Bench; H2's two; H3's one; H4's six members.
+    assert checked == 12
 
 
 @needs_result
@@ -721,11 +774,15 @@ def test_the_exported_programme_cap_is_the_last_pilots_cap_everywhere_it_is_writ
 
 
 @needs_result
-def test_the_smoke_run_and_b1_run_from_pilot_copies_judged_by_terra() -> None:
-    # The lead's answer of 2026-12-01, "Both on terra"; the registered configs stay as they are.
+def test_the_smoke_run_and_b1_run_from_pilot_copies_judged_by_the_roster_judge() -> None:
+    # The lead's answer of 2026-12-01, "Both on terra", and since card PC11 the roster's judge,
+    # DeepSeek V4.1 Flash, with B1's reference agent on Terra (the lead's decisions of
+    # 2026-12-13); the registered configs stay as they are.
     assert RESULT is not None
     roster = load_config(REPO / "research" / "configs" / "pilot-roster.json")["roster"]
     judge = next(e for e in roster if e["slot"] == "judge")
+    b1 = next(e for e in roster if e["slot"] == "B1")
+    assert b1["model"] == "openrouter/openai/gpt-6.1-terra"
     h1 = RESULT["pilots"]["H1"]
     checks = h1["check_configs"]
     assert [Path(c["base"]).name for c in checks] == [
@@ -743,17 +800,23 @@ def test_the_smoke_run_and_b1_run_from_pilot_copies_judged_by_terra() -> None:
             "seeds",
             "preset",
             "store",
-            "model",
         ):
             assert copy[key] == base[key], (check["config"], key)
+        if Path(check["base"]).name == "b1-gatemem-reference.json":
+            assert base["model"] == "openrouter/openai/gpt-5.4"
+            assert copy["model"] == b1["model"]
+            assert copy["openrouter_provider"]["answer_model"] == b1["model"]
+        else:
+            assert copy["model"] == base["model"], check["config"]
         assert copy["spend_cap_usd"] == h1["cap_usd"], check["config"]
         assert "spend_cap_usd" not in base and "spend_ceiling_usd" not in copy
         assert "spend_ceiling_model" not in copy, check["config"]
         if "judge" in base:
             assert base["judge"]["model"] == "openrouter/openai/gpt-4o"
+            # The judge's pinned endpoint lists temperature: the registered judges' 0 is sent.
             assert copy["judge"] == {
                 "model": judge["model"],
-                "temperature": None,
+                "temperature": base["judge"]["temperature"],
                 "max_tokens": base["judge"]["max_tokens"],
             }
             assert copy["openrouter_provider"]["judge"] == judge["routing"]
@@ -792,8 +855,61 @@ def test_every_session_config_carries_the_programmes_cap_and_the_roster_judge() 
                 assert config["spend_cap_usd"] == pilot["cap_usd"], run["config"]
                 if config["benchmark"] in ("gatemem", "longmemeval"):
                     assert config["judge"]["model"] == judge["model"]
-                    assert config["judge"]["temperature"] is None
+                    # Card PC11: the judge's endpoint lists temperature, so the base's 0 is sent.
+                    assert config["judge"]["temperature"] == 0
                     assert config["openrouter_provider"]["judge"] == judge["routing"]
+
+
+@needs_result
+def test_the_leads_sizes_and_one_seed_with_h1s_variance_slice() -> None:
+    # The lead's decisions of 2026-12-13: "okay lets 1.5x h1 and h4 and keep the rest as is for
+    # now", then "yeah sure if it keeps the variance check go for it": every pilot item at seed
+    # 1, and the first 300 items of H1's GateMem order at seeds 2 and 3 as well.
+    assert RESULT is not None
+    sizes = CONFIG["sizes"]
+    want = {"H1": 1731, "H4": 59, "H2": 500, "H3": 238, "H5": 20}
+    for name, items in want.items():
+        pilot = RESULT["pilots"][name]
+        assert (pilot["items"], pilot["seeds"]) == (items, [1]), name
+        assert (sizes[name]["items"], sizes[name]["seeds"]) == (items, [1]), name
+    assert len(RESULT["pilots"]["H1"]["drawn"]["mem-inv-bench"]) == 38
+    h1 = RESULT["pilots"]["H1"]
+    vs = h1["variance_slice"]
+    assert (vs["items"], vs["seeds"]) == (300, [2, 3])
+    assert vs["drawn"] == h1["drawn"]["gatemem"][:300]
+    conds = h1["conditions"]
+    assert h1["sessions"]["gatemem_variance_slice"] == {c: 300 * 2 for c in conds}
+    assert h1["sessions"]["gatemem"] == {c: 1731 for c in conds}
+    # Its sessions are priced into H1's cost, and so into every cap from H1's on.
+    part = h1["cost_by_part"]["gatemem variance slice (seeds 2 and 3)"]
+    gatemem = h1["cost_by_part"]["gatemem"]
+    assert 0 < part["high"] < gatemem["high"]
+    slice_config = runner_config("research/configs/pilot-h1-gatemem-seeds.json")
+    whole = runner_config("research/configs/pilot-h1-gatemem.json")
+    assert slice_config["items"] == whole["items"][:300]
+    assert (slice_config["seeds"], whole["seeds"]) == ([2, 3], [1])
+    for key in ("conditions", "store", "preset", "judge", "openrouter_provider", "spend_cap_usd"):
+        assert slice_config[key] == whole[key], key
+    assert runner_config("research/configs/pilot-h1.json")["suite"] == [
+        "pilot-h1-gatemem.json",
+        "pilot-h1-gatemem-seeds.json",
+        "pilot-h1-mem-inv.json",
+    ]
+
+
+@needs_result
+def test_l3s_variance_pilot_runs_from_a_pilot_copy_on_the_rosters_m1() -> None:
+    assert RESULT is not None
+    roster = load_config(REPO / "research" / "configs" / "pilot-roster.json")["roster"]
+    m1 = next(e for e in roster if e["slot"] == "M1")
+    base = runner_config("research/configs/l3-pilot.json")
+    copy = runner_config("research/configs/pilot-h3-l3.json")
+    assert copy["openrouter_provider"] == {"answer": m1["routing"], "answer_model": m1["model"]}
+    for key in ("benchmark", "data", "items", "model", "seeds"):
+        assert copy[key] == base[key], key
+    # Its three seeds are H3's spread across seeds (card L3's design, kept by card PC11).
+    assert copy["seeds"] == [1, 2, 3]
+    assert "spend_cap_usd" not in copy
 
 
 def check_paths_are_relative(config: Mapping[str, Any]) -> None:

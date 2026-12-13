@@ -72,15 +72,44 @@ describe("the pilots' judge is reachable (card PC2)", () => {
     expect(withCustomModels(upgraded).getModel("openrouter", TERRA)).toBe(listed);
   });
 
-  test("its custom price is the roster's pinned endpoint price, so its ratio is 1", () => {
+  test("its custom price is OpenAI's standard endpoint's of 2026-12-01, where card PC2 pinned it; since card PC11 its slots sit on openai/flex, at half that", () => {
+    const roster = JSON.parse(readFileSync(ROSTER, "utf8")) as {
+      roster: {
+        slot: string;
+        model: string;
+        endpoint: { tag: string };
+        price: { input: number; output: number };
+      }[];
+    };
+    const entry = CUSTOM_MODELS.find((m) => m.id === TERRA);
+    expect(entry?.cost.input).toBe(1);
+    expect(entry?.cost.output).toBe(5);
+    const slots = roster.roster.filter((e) => e.model === `openrouter/${TERRA}`);
+    expect(slots.map((e) => e.slot).sort()).toEqual(["B1", "simulator"]);
+    for (const e of slots) {
+      expect(e.endpoint.tag).toBe("openai/flex");
+      expect(e.price).toMatchObject({ input: 0.5, output: 2.5 });
+    }
+  });
+
+  test("card PC11: the judge, DeepSeek V4.1 Flash 1017, and M1, Qwen4-35B-A3B, resolve from their custom entries at their pinned price, reasoning off mapped to none", () => {
     const roster = JSON.parse(readFileSync(ROSTER, "utf8")) as {
       roster: { slot: string; model: string; price: { input: number; output: number } }[];
     };
-    const judge = roster.roster.find((e) => e.slot === "judge");
-    const entry = CUSTOM_MODELS.find((m) => m.id === TERRA);
-    expect(judge?.model).toBe(`openrouter/${TERRA}`);
-    expect(entry?.cost.input).toBe(judge?.price.input);
-    expect(entry?.cost.output).toBe(judge?.price.output);
+    for (const [slot, id] of [
+      ["judge", "deepseek/deepseek-v4.1-flash-1017"],
+      ["M1", "qwen/qwen4-35b-a3b"],
+    ] as const) {
+      expect(catalogue().getModel("openrouter", id), id).toBeUndefined();
+      const model = builtinLiveModels().getModel("openrouter", id);
+      const pinned = roster.roster.find((e) => e.slot === slot);
+      expect(pinned?.model).toBe(`openrouter/${id}`);
+      expect(model?.api).toBe("openai-completions");
+      expect(model?.reasoning).toBe(true);
+      expect(model?.thinkingLevelMap?.off).toBe("none");
+      expect(model?.cost.input).toBe(pinned?.price.input);
+      expect(model?.cost.output).toBe(pinned?.price.output);
+    }
   });
 });
 

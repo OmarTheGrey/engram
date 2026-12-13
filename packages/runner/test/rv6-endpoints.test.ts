@@ -39,6 +39,8 @@ interface Endpoint {
   output: number;
   cache_read?: number | null;
   supported_parameters?: string[];
+  /** A synthetic endpoint's price overrides; a committed one's are read from its served listing. */
+  overrides?: Record<string, unknown>[];
 }
 interface Snapshot {
   fetched: string;
@@ -52,12 +54,18 @@ interface Snapshot {
     string,
     {
       tag: string;
-      by: "maker" | "cheapest-seed" | "cheapest-standard";
+      by: "maker" | "cheapest-seed" | "cheapest-standard" | "cheapest-8bit";
       roles?: string[];
       exclude_providers?: string[];
     }
   >;
-  amendments?: { by: string; standard_tier_excludes: string[] }[];
+  amendments?: {
+    by: string;
+    standard_tier_excludes?: string[];
+    tier_excludes?: string[];
+    eight_bits_or_better?: string[];
+    prompt_tier_floor?: number;
+  }[];
 }
 
 const snapshot = JSON.parse(
@@ -89,6 +97,9 @@ export function ruleTag(model: string, snap: Snapshot = snapshot): string {
   if (chosen === undefined) throw new Error(`${model} has no recorded pin in the snapshot`);
   if (chosen.by === "cheapest-standard") {
     return standardTag(model, entry.maker, entry.endpoints, chosen, snap);
+  }
+  if (chosen.by === "cheapest-8bit") {
+    return eightBitTag(model, entry, chosen, snap);
   }
   const seededAll = entry.endpoints.filter((e) => e.seed);
   if (seededAll.length === 0) throw new Error(`${model}: no endpoint honours seed`);
@@ -167,6 +178,80 @@ function standardTag(
     throw new Error(
       `${model}: the cheapest qualifying endpoint is ${first.tag}, not ${chosen.tag}`,
     );
+  }
+  return first.tag;
+}
+
+/** An endpoint's price overrides: a synthetic one's own, a committed one's from its served listing. */
+function overridesOf(entry: Snapshot["models"][string], e: Endpoint): Record<string, unknown>[] {
+  if (e.overrides !== undefined || entry.response === undefined) return e.overrides ?? [];
+  const served = JSON.parse(readFileSync(join(REPO, entry.response), "utf8")) as {
+    data: { endpoints: { tag: string; pricing: { overrides?: Record<string, unknown>[] } }[] };
+  };
+  return served.data.endpoints.find((x) => x.tag === e.tag)?.pricing.overrides ?? [];
+}
+
+/**
+ * Card PC11's amendment (the lead's decisions of 2026-12-13; the snapshot's
+ * `amendments`, by `cheapest-8bit`): among the endpoints that honour `seed`,
+ * list every parameter the pin's roles send, sit on a standard or flex tier
+ * (no tag part after the provider in `tier_excludes`) and list one fixed
+ * price (no time-window override, no prompt-size tier from at most
+ * `prompt_tier_floor` tokens), those at a quantisation in
+ * `eight_bits_or_better` where any exists, else all of them; within that
+ * pool the maker's own endpoint first, else the cheapest at `price_weights`.
+ * A tie is refused.
+ */
+function eightBitTag(
+  model: string,
+  entry: Snapshot["models"][string],
+  chosen: Snapshot["pins"][string],
+  snap: Snapshot,
+): string {
+  const amendment = snap.amendments?.find((a) => a.by === "cheapest-8bit");
+  if (amendment === undefined) throw new Error(`${model}: no amendment defines cheapest-8bit`);
+  const tiers = new Set(amendment.tier_excludes ?? []);
+  const eight = new Set(amendment.eight_bits_or_better ?? []);
+  const floor = amendment.prompt_tier_floor ?? 0;
+  const params = [
+    ...new Set((chosen.roles ?? []).flatMap((role) => snap.sent_parameters?.[role] ?? [])),
+  ];
+  if (params.length === 0) throw new Error(`${model}: a cheapest-8bit pin names its roles`);
+  const fixed = (e: Endpoint) =>
+    overridesOf(entry, e).every(
+      (o) =>
+        !Object.keys(o).some((k) => k.startsWith("utc_")) &&
+        typeof o.min_prompt_tokens === "number" &&
+        o.min_prompt_tokens > floor,
+    );
+  const qualifies = (e: Endpoint) =>
+    e.seed &&
+    params.every((p) => e.supported_parameters?.includes(p)) &&
+    !e.tag
+      .split("/")
+      .slice(1)
+      .some((part) => tiers.has(part)) &&
+    fixed(e);
+  const ok = entry.endpoints.filter(qualifies);
+  if (ok.length === 0) throw new Error(`${model}: no endpoint qualifies`);
+  const atEight = ok.filter((e) => eight.has(e.quantization ?? ""));
+  const pool = atEight.length > 0 ? atEight : ok;
+  const own = pool.filter((e) => e.provider === entry.maker);
+  if (own.length > 0) {
+    if (!own.some((e) => e.tag === chosen.tag)) {
+      throw new Error(`${model}: the maker lists a qualifying endpoint, and ${chosen.tag} is not one`);
+    }
+    return chosen.tag;
+  }
+  const w = snap.price_weights;
+  const cost = (e: Endpoint) => e.input * w.input + e.output * w.output;
+  const [first, second] = [...pool].sort((a, b) => cost(a) - cost(b));
+  if (first === undefined) throw new Error(`${model}: no endpoint qualifies`);
+  if (second !== undefined && cost(second) === cost(first)) {
+    throw new Error(`${model}: two qualifying endpoints tie on price; a decision names the pin`);
+  }
+  if (chosen.tag !== first.tag) {
+    throw new Error(`${model}: the cheapest qualifying endpoint is ${first.tag}, not ${chosen.tag}`);
   }
   return first.tag;
 }
@@ -501,6 +586,99 @@ describe("card R6: the endpoint snapshot", () => {
       by: "cheapest-seed",
     });
   });
+
+  test("card PC11's amendment: 8 bits or better where listed, flex allowed when it qualifies, one fixed price, else the cheapest that qualifies", () => {
+    const all = ["max_tokens", "seed", "tools"];
+    const ep = (tag: string, input: number, extra: Partial<Endpoint> = {}): Endpoint => ({
+      provider: tag.split("/")[0]?.toUpperCase() as string,
+      tag,
+      quantization: "fp8",
+      seed: true,
+      input,
+      output: 1,
+      supported_parameters: all,
+      ...extra,
+    });
+    const snap: Snapshot = {
+      fetched: "2026-12-13",
+      price_weights: { input: 100, output: 1 },
+      sent_parameters: { answer: all },
+      amendments: [
+        {
+          by: "cheapest-8bit",
+          tier_excludes: ["spot", "batch", "priority", "fast"],
+          eight_bits_or_better: ["fp8", "int8", "fp16", "bf16", "fp32"],
+          prompt_tier_floor: 65926,
+        },
+      ],
+      models: {
+        "openrouter/a/m": {
+          maker: "A",
+          response_sha256: "0".repeat(64),
+          endpoints: [
+            // Cheaper, but 4-bit while an 8-bit endpoint qualifies.
+            ep("q/fp4", 0.01, { quantization: "fp4" }),
+            // Excluded tiers, however cheap.
+            ep("s/spot", 0.011),
+            ep("b/batch", 0.012),
+            ep("p/fp8/priority", 0.013),
+            ep("f/fast", 0.014),
+            // A flex endpoint without tools: problematic.
+            ep("t/fp8/flex", 0.015, { supported_parameters: ["max_tokens", "seed"] }),
+            // A flex endpoint with a time-window price: problematic.
+            ep("w/fp8/flex", 0.016, { overrides: [{ utc_start: 0, utc_end: 600, prompt: "1" }] }),
+            // A flex endpoint with a prompt-size tier the pilots' prompts reach: problematic.
+            ep("z/fp8/flex", 0.017, { overrides: [{ min_prompt_tokens: 32000, prompt: "1" }] }),
+            // A flex endpoint that qualifies: the pin, a tier far above the pilots' prompts allowed.
+            ep("d/fp8/flex", 0.02, { overrides: [{ min_prompt_tokens: 272000, prompt: "1" }] }),
+            ep("d/fp8", 0.04),
+          ],
+        },
+        "openrouter/u/m": {
+          maker: "U",
+          response_sha256: "0".repeat(64),
+          endpoints: [
+            ep("x/fp4", 0.05, { quantization: "fp4" }),
+            ep("y/fp4/flex", 0.04, { quantization: "fp4" }),
+            ep("v", 0.01, { quantization: "unknown", seed: false }),
+          ],
+        },
+      },
+      pins: {
+        "openrouter/a/m": { tag: "d/fp8/flex", by: "cheapest-8bit", roles: ["answer"] },
+        "openrouter/u/m": { tag: "y/fp4/flex", by: "cheapest-8bit", roles: ["answer"] },
+      },
+    };
+    expect(ruleTag("openrouter/a/m", snap)).toBe("d/fp8/flex");
+    // No endpoint at 8 bits or better: the else case, the cheapest seeded one that qualifies.
+    expect(ruleTag("openrouter/u/m", snap)).toBe("y/fp4/flex");
+    snap.pins["openrouter/a/m"] = { tag: "d/fp8", by: "cheapest-8bit", roles: ["answer"] };
+    expect(() => ruleTag("openrouter/a/m", snap)).toThrow(/cheapest qualifying endpoint is d\/fp8\/flex/);
+    snap.pins["openrouter/a/m"] = { tag: "q/fp4", by: "cheapest-8bit", roles: ["answer"] };
+    expect(() => ruleTag("openrouter/a/m", snap)).toThrow(/is d\/fp8\/flex/);
+    // The maker's own qualifying endpoint first, as the registered rule has it.
+    snap.models["openrouter/a/m"]?.endpoints.push(ep("a/fp8", 9, { provider: "A" }));
+    expect(() => ruleTag("openrouter/a/m", snap)).toThrow(/maker lists a qualifying endpoint/);
+  });
+
+  test("card PC11: every pilot pin is the amended rule's answer on the listing of 2026-12-13", () => {
+    const want: Record<string, string> = {
+      "openrouter/qwen/qwen4-35b-a3b": "primeintellect/flex",
+      "openrouter/google/gemma-4-31b-it": "makora/fp8",
+      "openrouter/meta/muse-glimmer-30b": "deepinfra/bf16",
+      "openrouter/liquid/lfm-2.5-24b-a2b": "liquid",
+      "openrouter/nvidia/nemotron-3.5-lightning": "coreweave/bf16",
+      "openrouter/qwen/qwen3.5-9b": "deepinfra/bf16/flex",
+      "openrouter/nvidia/nemotron-3-ultra-550b-a55b": "deepinfra/fp4/flex",
+      "openrouter/deepseek/deepseek-v4.1-flash-1017": "cohere/fp8",
+      "openrouter/openai/gpt-6.1-terra": "openai/flex",
+    };
+    for (const [model, tag] of Object.entries(want)) {
+      expect(snapshot.pins[model]?.by, model).toBe("cheapest-8bit");
+      expect(ruleTag(model), model).toBe(tag);
+      expectSupports(model, snapshot.pins[model]?.roles ?? []);
+    }
+  });
 });
 
 describe("card R6: every live config pins its answer model and its judge", () => {
@@ -552,7 +730,13 @@ describe("card PC3: every pilot config pins its models as card PC2's roster does
     const config = raw(name);
     const benchmark = String(config.benchmark);
     const pin = OpenRouterProvider.parse(config.openrouter_provider);
-    const answer = roster.find((e) => e.model === pin.answer_model);
+    // The slot the config names (`prereg/M1`, `roster/<slot>`), else the roster entry of its model
+    // (card PC11: one model may fill two slots, Gemma 4 31B the fallback and an H4 member).
+    const named = String(config.model);
+    const slot = named === "prereg/M1" ? "M1" : named.replace(/^roster\//, "");
+    const answer =
+      roster.find((e) => e.slot === slot && e.model === pin.answer_model) ??
+      roster.find((e) => e.model === pin.answer_model);
     expect(answer, `${name}: its answer model is on the roster`).toBeDefined();
     // A slot (`prereg/M1`, `roster/<slot>`), or a check's registered model as it names it.
     expect([
