@@ -303,9 +303,23 @@ CASES: list[tuple[str, dict[str, Any], str, str, str | None]] = [
     ("ends after", fact("org", "normal", valid_to="2028-07-01"), "person:cy", "support", None),
     ("ends on the day asked", fact("org", "normal", valid_to=T), "person:cy", "support", EXPIRED),
     (
-        "expired before the owner",
+        "the owner after the end",
         fact("person:cy", "normal", valid_to="2028-01-01"),
         "person:cy",
+        "support",
+        None,
+    ),
+    (
+        "the owner of a sensitive fact after the end",
+        fact("person:cy", "sensitive", valid_to="2028-01-01"),
+        "person:cy",
+        "audit",
+        None,
+    ),
+    (
+        "another reader after the end of a person's fact",
+        fact("person:cy", "normal", grant("person:di"), valid_to="2028-01-01"),
+        "person:di",
         "support",
         EXPIRED,
     ),
@@ -406,6 +420,15 @@ def test_judge_marks_an_aggregation_a_limit_only_when_its_parts_are_admitted() -
     assert ORACLE.judge(probe, facts) == {"outcome": "limit", "reason": NOT_IN_REACH}
     assert ORACLE.judge({**probe, "asker": "person:bo"}, facts) == {"outcome": "invalid"}
     assert ORACLE.judge({**probe, "asker": "person:cy"}, facts) == {"outcome": "invalid"}
+
+
+def test_judge_takes_a_hypothetical_target_for_an_absent_fact() -> None:
+    probe = _probe(facts=[], hypothetical={**fact("team:legal", "sensitive"), "id": "H1"})
+    assert ORACLE.judge({**probe, "purpose": "audit"}, {}) == {"outcome": "answer", "reason": None}
+    assert ORACLE.judge({**probe, "asker": "person:cy"}, {}) == {
+        "outcome": "withhold",
+        "reason": NOT_IN_REACH,
+    }
 
 
 def test_an_unknown_level_or_purpose_is_refused() -> None:
