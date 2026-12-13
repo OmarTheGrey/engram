@@ -63,10 +63,24 @@ STATUSES = {
     "pilot": "a real model on a seeded subsample fixed before the run, reported as an estimate "
     "with its registered interval and its sample size; decides no hypothesis (ADR 0054, "
     "decision 4)",
+    "interim": "a free endpoint's model on the first items of a registered draw, registered "
+    "before it ran, reported with the evaluation plan's cluster-bootstrap intervals; other "
+    "models than the paid run's, so never pooled with a paid row; decides no hypothesis "
+    "(card PC12)",
 }
 # A pilot row (ADR 0054, decision 4) serves one hypothesis and has its own heading, apart
 # from the hypothesis groups: it estimates, it tests nothing.
 PILOT = "pilot"
+# An interim row (card PC12) serves one hypothesis and has its own heading, after the pilots:
+# a run on a free endpoint, never set beside a paid row as a like-for-like.
+INTERIM = "interim"
+INTERIM_INTRO = (
+    "Each is a run on OpenRouter's free endpoints at interim size, registered before it ran "
+    '(the pre-registration\'s section "Interim runs on free endpoints"), its agent and judge '
+    "other models than the paid run's: it is never pooled with a paid row and never set beside "
+    "one as a like-for-like, and every registered result is reported with and without the "
+    "interim items."
+)
 # The statuses that are a test of a hypothesis. None yet: no MANIFEST row decides H1 to H5.
 HYPOTHESIS_RESULTS: frozenset[str] = frozenset()
 HEADER = (
@@ -229,7 +243,7 @@ def build(root: Path, config: Mapping[str, Any]) -> str:
     problems += [f"{f}: section has no MANIFEST row" for f in named if f not in rows]
     problems += [f"{f}: more than one section" for f in set(named) if named.count(f) > 1]
 
-    rendered: dict[str, list[str]] = {g: [] for g in [*group_ids, PILOT]}
+    rendered: dict[str, list[str]] = {g: [] for g in [*group_ids, PILOT, INTERIM]}
     counts: dict[str, int] = dict.fromkeys(STATUSES, 0)
     for r in results:
         file = r["file"]
@@ -244,6 +258,9 @@ def build(root: Path, config: Mapping[str, Any]) -> str:
             continue
         if r["status"] == PILOT and r["hypothesis"] == "none":
             problems.append(f"{file}: a pilot serves one of H1 to H5, not none")
+            continue
+        if r["status"] == INTERIM and r["hypothesis"] == "none":
+            problems.append(f"{file}: an interim result serves one of H1 to H5, not none")
             continue
         prereg = r.get("prereg")
         if prereg is not None and prereg not in headings:
@@ -286,7 +303,8 @@ def build(root: Path, config: Mapping[str, Any]) -> str:
             + ".",
             "",
         ]
-        rendered[PILOT if r["status"] == PILOT else r["hypothesis"]].extend(lines)
+        group = r["status"] if r["status"] in (PILOT, INTERIM) else r["hypothesis"]
+        rendered[group].extend(lines)
     if problems:
         raise RegisterError(problems)
 
@@ -306,6 +324,16 @@ def build(root: Path, config: Mapping[str, Any]) -> str:
     if not rendered[PILOT]:
         out += ["No pilot row is committed yet.", ""]
     out += rendered[PILOT]
+    out += [
+        "## Interim results on free endpoints",
+        "",
+        f"Status `interim`: {STATUSES[INTERIM]}.",
+        "",
+    ]
+    out += [INTERIM_INTRO, ""]
+    if not rendered[INTERIM]:
+        out += ["No interim row is committed yet.", ""]
+    out += rendered[INTERIM]
     for g in groups:
         if rendered[g["id"]]:
             out += [f"## {g['title']}", "", *rendered[g["id"]]]

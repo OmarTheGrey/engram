@@ -62,6 +62,7 @@ import {
 } from "@engram/model";
 import type { LiveModels } from "./answers.ts";
 import { configJudge } from "./config.ts";
+import { classRefusal, freeOnly, isInterim, type RequestMeter } from "./interim.ts";
 import { longMemEvalJudge } from "./longmemeval-probe.ts";
 import { withCustomModels } from "./model/custom.ts";
 import {
@@ -89,6 +90,11 @@ export interface LiveRunConfig {
   /** The run's spend ceiling in ledger dollars, and the model it was computed for (card PC10). */
   spend_ceiling_usd?: number | undefined;
   spend_ceiling_model?: string | undefined;
+  /**
+   * The programme-wide spend cap in billed dollars (card X22); 0 is the interim class's
+   * free-only cap (card PC12, interim.ts), which only an interim config carries.
+   */
+  spend_cap_usd?: number | undefined;
 }
 
 export class LiveRunRefused extends Error {
@@ -157,7 +163,7 @@ export function cassetteFolder(config: Pick<LiveRunConfig, "openrouter_provider"
 }
 
 /** The named model's live cassette directory, checked against the rules above. */
-function liveCassettes(config: LiveRunConfig, request: LiveRunRequest): string {
+export function liveCassettes(config: LiveRunConfig, request: LiveRunRequest): string {
   const [provider = "", ...rest] = request.model.split("/");
   const id = rest.join("/");
   if (!provider || !id) throw new LiveRunRefused(`model ${request.model} is not provider/model-id`);
@@ -203,6 +209,15 @@ export function liveConfig<C extends LiveRunConfig>(config: C, request: LiveRunR
   if (offline(request.env ?? process.env) && !allLocal({ ...judge, model })) {
     throw new LiveRunRefused("ENGRAM_OFFLINE=1 is set, and a live run reaches a model");
   }
+  // Card PC12: an interim config calls free endpoints only, and nothing registered does.
+  const refused = classRefusal(
+    { ...judge, model },
+    spendModels({ ...judge, model }).map((m, i) => ({
+      role: i === 0 ? "answer" : "judge",
+      model: m.model,
+    })),
+  );
+  if (refused !== undefined) throw new LiveRunRefused(refused);
   pinnedFor(config, model);
   ceilingFor(config, model);
   experimentPinned({ ...judge, model });
@@ -383,14 +398,29 @@ export function liveOptions(
   config: LiveRunConfig,
   live: LiveModels,
   env: NodeJS.ProcessEnv = process.env,
+  meter?: RequestMeter,
 ): LiveRunOptions {
   if (offline(env) && !allLocal(config)) {
     throw new LiveRunRefused("ENGRAM_OFFLINE=1 is set, and a live run reaches a model");
   }
+  // Card PC12: under the interim class every call is checked before it is sent, and (its
+  // review) counted and paced by the run's request meter, without which it does not run.
+  if (isInterim(config) && meter === undefined) {
+    throw new LiveRunRefused(
+      `${config.name} is an interim config, and an interim run counts and paces every request it sends; it runs only with its request meter (make interim)`,
+    );
+  }
+  const guarded = isInterim(config)
+    ? freeOnly(
+        live,
+        new Set(spendModels(config).flatMap((m) => (m.model === undefined ? [] : [m.model]))),
+        meter,
+      )
+    : live;
   return {
     cache: fileCache(config.cassettes),
     offline: false,
-    live: routedModels(live, upstreamRoutes(config)),
+    live: routedModels(guarded, upstreamRoutes(config)),
   };
 }
 

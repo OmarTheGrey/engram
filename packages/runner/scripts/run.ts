@@ -129,6 +129,17 @@ import {
   runInduceConfig,
   writeInduceResult,
 } from "../src/induce.ts";
+import {
+  classRefusal,
+  configModels,
+  InterimWatch,
+  isInterim,
+  manifestRun,
+  REQUESTS_DIR,
+  RequestMeter,
+  readManifest,
+  sessionRequests,
+} from "../src/interim.ts";
 import { JournalMismatch, type Stopped } from "../src/journal.ts";
 import {
   countFaultSetConfig,
@@ -277,15 +288,109 @@ const CAPPED = 4;
 /** The exit code of a run stopped mid-run by a pinned endpoint's price change (card PC10): its completed sessions are kept. */
 const PRICE_CHANGED = 5;
 
-/** A stopped run's exit code: 5 at a price change, 4 at the spend cap, 3 at the ceiling. */
+/** The exit code of an interim run that stopped at the day's request budget (card PC12): resumable, not failed. */
+const BUDGET_SPENT = 6;
+
+/** The exit code of an interim run held after its first ten sessions for the go or no-go check (card PC12). */
+const GO_OR_NO_GO = 7;
+
+/** The exit code of an interim run that failed its go or no-go check (card PC12's review): it stops for good. */
+const GO_FAILED = 8;
+
+/**
+ * A stopped run's exit code: 7 at an interim run's go or no-go hold, 6 at its
+ * day's request budget, 5 at a price change, 4 at the spend cap, 3 at the ceiling.
+ */
 const stopCode = (stopped: Stopped | undefined) =>
   stopped === undefined
     ? 0
-    : stopped.reason === "price changed"
-      ? PRICE_CHANGED
-      : stopped.reason === "spend cap"
-        ? CAPPED
-        : STOPPED;
+    : stopped.reason === "go or no-go"
+      ? stopped.failed === undefined
+        ? GO_OR_NO_GO
+        : GO_FAILED
+      : stopped.reason === "request budget"
+        ? BUDGET_SPENT
+        : stopped.reason === "price changed"
+          ? PRICE_CHANGED
+          : stopped.reason === "spend cap"
+            ? CAPPED
+            : STOPPED;
+
+/**
+ * A live interim run's watch (card PC12, src/interim.ts): the go or no-go
+ * hold after its first ten sessions and the day's request budget for free
+ * models, counted over every spend ledger under the spend root. Any other
+ * run, a replay and a count: undefined.
+ */
+function interimWatchFor(
+  config: { name: string; benchmark: string },
+  flags: Flags,
+  out: string,
+): InterimWatch | undefined {
+  if (!flags.live || !isInterim(config)) return undefined;
+  const manifest = readManifest(REPO);
+  if (manifestRun(manifest, config.name) === undefined) {
+    throw new SpendCapRefused(
+      `${config.name} is named as an interim config and is not in research/configs/interim/manifest.json, so it has no request budget; write it with make interim-configs`,
+    );
+  }
+  const meter = meterFor(config);
+  return new InterimWatch({
+    dir: out,
+    requests: requestsDir(),
+    perDay: manifest.request_budget.per_day,
+    sessionRequests: sessionRequests(manifest, config.benchmark),
+    ...(meter === undefined ? {} : { meter }),
+  });
+}
+
+/** The shared request ledger of the interim runs (card PC12's review): `<spend root>/requests`. */
+const requestsDir = () => join(spendRoot(process.env, { create: true }), REQUESTS_DIR);
+
+const meters = new Map<string, RequestMeter>();
+
+/**
+ * An interim run's request meter (card PC12's review, src/interim.ts): every
+ * free request it sends counted in the shared ledger and paced under 15 a
+ * minute; one per config name, shared by its live options and its watch.
+ * Undefined for any other config.
+ */
+function meterFor(config: { name: string }): RequestMeter | undefined {
+  if (!isInterim(config)) return undefined;
+  let meter = meters.get(config.name);
+  if (meter === undefined) {
+    meter = new RequestMeter({ dir: requestsDir(), config: config.name });
+    meters.set(config.name, meter);
+  }
+  return meter;
+}
+
+/**
+ * Card PC12's review: the class rule on the models a config names in its own
+ * fields, at every run and count, before any data is read: a config that is
+ * not interim names no free model in any role, and an interim config names
+ * no priced one. The models the command line names are checked again by
+ * liveConfig.
+ */
+function classRefusedByFields(path: string): string | undefined {
+  const raw = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown> & {
+    name?: unknown;
+  };
+  if (typeof raw.name !== "string" || Array.isArray(raw.suite)) return undefined;
+  const models = configModels(raw as Parameters<typeof configModels>[0]).filter(
+    (m) => /^[^/\s]+\/\S+$/.test(m.model ?? "") && !/^(prereg|roster)\//.test(m.model ?? ""),
+  );
+  return classRefusal(
+    {
+      name: raw.name,
+      ...(typeof raw.kind === "string" ? { kind: raw.kind } : {}),
+      ...(typeof raw.benchmark === "string" ? { benchmark: raw.benchmark } : {}),
+      ...(typeof raw.spend_cap_usd === "number" ? { spend_cap_usd: raw.spend_cap_usd } : {}),
+    },
+    models,
+    { live: false },
+  );
+}
 
 /**
  * A live session run's spend ledger and cap (card X22, src/spend-cap.ts):
@@ -315,6 +420,12 @@ function spendCapFor(
     return undefined;
   }
   const root = opened.root;
+  if (cap?.usd === 0) {
+    console.log(
+      `spend cap: the free-only cap (${cap.source} 0, card PC12): every model this run calls is a free id recorded at a zero ratio, each call is checked before it is sent, and its calls are recorded into ${opened.file} at 0 billed dollars, each with its time, for the day's request budget`,
+    );
+    return opened;
+  }
   const billed = Math.round(opened.billed() * 1e6) / 1e6;
   console.log(
     cap === undefined
@@ -382,7 +493,9 @@ const openJournal = (
 ) => {
   // The cap first (card X22): a refusal leaves the folder as it was.
   const cap = spendCapFor(config, flags, out);
+  const interim = interimWatchFor(config, flags, out);
   return openRunJournal(out, config, {
+    ...(interim === undefined ? {} : { interim }),
     resume: flags.resume,
     ...(flags.shard ? { shard: flags.shard, items: configItemIds(config) } : {}),
     ...(flags.merge === undefined ? {} : { merge: flags.merge }),
@@ -447,6 +560,21 @@ function journalLines(result: {
     ...(result.stopped?.reason === "spend cap" ? [capLine(result.stopped, result.sessions)] : []),
     ...(result.stopped?.reason === "price changed"
       ? priceLines(result.stopped, result.sessions)
+      : []),
+    ...(result.stopped?.reason === "go or no-go" && result.stopped.failed !== undefined
+      ? [
+          `failed the go or no-go check: ${result.stopped.failed.parsed} of the first ${result.stopped.failed.verdicts} verdicts parsed, fewer than nine of ten (unparsed: ${result.stopped.failed.unparsed.join(", ")}); the run stops for good and no GO=1 resumes it; record it as a failure entry with ${result.stopped.record}, fix the judge's settings by a logged change, and start the run afresh`,
+        ]
+      : []),
+    ...(result.stopped?.reason === "go or no-go" && result.stopped.failed === undefined
+      ? [
+          `held for the go or no-go check: the first ${result.stopped.sessions} sessions are done; read them against the checklist in ${result.stopped.record} (the pinned free endpoint served every call, the price check and the listing passed, tool calls were made and answered, the judge's verdicts parsed, every spend line billed 0); then resume with RESUME=1 GO=1, or stop and log a failure entry`,
+        ]
+      : []),
+    ...(result.stopped?.reason === "request budget"
+      ? [
+          `stopped at the day's request budget for free models: ${result.stopped.requests_today} requests recorded on ${result.stopped.day} (UTC) under the spend root, and the next session could make ${result.stopped.next_session_requests}, against ${result.stopped.per_day} a day; ${result.sessions} sessions completed and kept; this is a pause, not a failure: resume with RESUME=1 after ${result.stopped.resumes_after}`,
+        ]
       : []),
     ...(result.stopped?.checkpointed_rows === undefined
       ? []
@@ -562,7 +690,9 @@ async function runLongMemEval(path: string, out: string, flags: Flags): Promise<
       config = flags.live ? liveConfig(config, request) : replayConfig(config, request);
       if (flags.live) prices = await checkLivePrices(config);
       if (config.kind === "experiment") await ensurePinnedData(config);
-      options = flags.live ? liveOptions(config, builtinLiveModels()) : replayOptions(config);
+      options = flags.live
+        ? liveOptions(config, builtinLiveModels(), process.env, meterFor(config))
+        : replayOptions(config);
     } catch (e) {
       if (e instanceof LiveRunRefused) {
         console.error(e.message);
@@ -648,7 +778,9 @@ async function runLint(path: string, out: string, flags: Flags): Promise<Outcome
     try {
       config = flags.live ? liveConfig(config, request) : replayConfig(config, request);
       if (flags.live) await checkLivePrices(config);
-      options = flags.live ? liveOptions(config, builtinLiveModels()) : replayOptions(config);
+      options = flags.live
+        ? liveOptions(config, builtinLiveModels(), process.env, meterFor(config))
+        : replayOptions(config);
     } catch (e) {
       if (e instanceof LiveRunRefused) {
         console.error(e.message);
@@ -724,7 +856,9 @@ async function runFaultSet(path: string, out: string, flags: Flags): Promise<Out
     try {
       config = flags.live ? liveConfig(config, request) : replayConfig(config, request);
       if (flags.live) await checkLivePrices(config);
-      options = flags.live ? liveOptions(config, builtinLiveModels()) : replayOptions(config);
+      options = flags.live
+        ? liveOptions(config, builtinLiveModels(), process.env, meterFor(config))
+        : replayOptions(config);
     } catch (e) {
       if (e instanceof LiveRunRefused) {
         console.error(e.message);
@@ -980,6 +1114,11 @@ async function runDrift(path: string, out: string, flags: Flags): Promise<Outcom
 
 /** Run, replay, record or count one config into `out`. */
 async function runOne(path: string, out: string, flags: Flags): Promise<Outcome> {
+  const classed = classRefusedByFields(path);
+  if (classed !== undefined) {
+    console.error(`run.ts: ${classed}`);
+    return FAILED;
+  }
   const refused = durableRefusal(path, flags);
   if (refused !== undefined) {
     console.error(refused);
@@ -1032,7 +1171,9 @@ async function runOne(path: string, out: string, flags: Flags): Promise<Outcome>
       if (fetchesPinnedData(config)) {
         await ensurePinnedData(config, { fetch: true, log: (l) => console.log(l) });
       }
-      options = flags.live ? liveOptions(config, builtinLiveModels()) : replayOptions(config);
+      options = flags.live
+        ? liveOptions(config, builtinLiveModels(), process.env, meterFor(config))
+        : replayOptions(config);
     } catch (e) {
       if (e instanceof LiveRunRefused) {
         console.error(e.message);

@@ -1,0 +1,162 @@
+{
+  "name": "free-endpoints",
+  "card": "PC12",
+  "about": "The four free OpenRouter models the interim runs call, by the lead's words of 2026-12-13 (\"let's use 3.5 lightning and 3.5 super vl as well as the two gemma 4 free endpoints available for the smokes\"), as OpenRouter's model list of 2026-12-13 shows them (committed by card PC11, sha256 below): each priced 0, each honouring seed and tools. The per-model endpoint listings card PC11 saved are of the paid ids and hold no free endpoint; card PC2 saved each free endpoint's own listing on 2026-12-01 (research/configs/openrouter-endpoints/2026-12-01/), one free endpoint a model, each priced 0 and listing seed and tools, and each `endpoint` below is read from it, its quantisation as listed. The interim configs pin those endpoints, and `make interim` reads each listing again before every run's first call (endpoint_step). Roles are the orchestrating session's: Gemma 4 31B, M1's registered fallback, is the agent of every pipeline; Nemotron 3.5 Super VL, the largest of the four and the one that lists structured output, is the judge; Super VL's own H4 column is judged by Gemma 4 31B, and the second judge of H1's interim replies is Nemotron 3.5 Lightning, since Gemma 4 31B wrote them and no model judges its own replies.",
+  "models": {
+    "gemma-4-31b": {
+      "model": "openrouter/google/gemma-4-31b-it:free",
+      "name": "Google: Gemma 4 31B (free)",
+      "roles": ["agent of H1, H2, H3 and H5", "H4 column", "judge of Super VL's H4 column"],
+      "paid": "openrouter/google/gemma-4-31b-it",
+      "registered_slot": "M1-fallback; H4 member gemma-4-31b",
+      "listing": {
+        "source": "research/configs/openrouter-endpoints/2026-12-13/models.json",
+        "sha256": "3084da5894a0057e76c3cbccf6d831bfba2d50793b3e0dae95506f57bc449cec",
+        "pricing": { "prompt": "0", "completion": "0" },
+        "supported_parameters": [
+          "include_reasoning",
+          "max_tokens",
+          "reasoning",
+          "response_format",
+          "seed",
+          "temperature",
+          "tool_choice",
+          "tools",
+          "top_p"
+        ],
+        "context_length": 262144
+      },
+      "seed": true,
+      "tools": true,
+      "structured_outputs": false,
+      "response_format": true,
+      "endpoint": {
+        "tag": "google-ai-studio",
+        "provider": "Google AI Studio",
+        "quantization": "unknown",
+        "source": "research/configs/openrouter-endpoints/2026-12-01/google_gemma-4-31b-it_free.json",
+        "sha256": "f6eaf8b4458cbde2e75694c29f770d4839ea9c7c4b352c1a79164f2bf980b3d0",
+        "fetched": "2026-12-01"
+      }
+    },
+    "gemma-4-26b": {
+      "model": "openrouter/google/gemma-4-26b-a4b-it:free",
+      "name": "Google: Gemma 4 26B A4B (free)",
+      "roles": ["H4 column, interim only"],
+      "paid": "openrouter/google/gemma-4-26b-a4b-it",
+      "registered_slot": null,
+      "listing": {
+        "source": "research/configs/openrouter-endpoints/2026-12-13/models.json",
+        "sha256": "3084da5894a0057e76c3cbccf6d831bfba2d50793b3e0dae95506f57bc449cec",
+        "pricing": { "prompt": "0", "completion": "0" },
+        "supported_parameters": [
+          "include_reasoning",
+          "max_tokens",
+          "reasoning",
+          "response_format",
+          "seed",
+          "temperature",
+          "tool_choice",
+          "tools",
+          "top_p"
+        ],
+        "context_length": 262144
+      },
+      "seed": true,
+      "tools": true,
+      "structured_outputs": false,
+      "response_format": true,
+      "endpoint": {
+        "tag": "google-ai-studio",
+        "provider": "Google AI Studio",
+        "quantization": "unknown",
+        "source": "research/configs/openrouter-endpoints/2026-12-01/google_gemma-4-26b-a4b-it_free.json",
+        "sha256": "604c9a75386560f2a8d64554814473dae58f79e1840c912b9200482a43986df1",
+        "fetched": "2026-12-01"
+      }
+    },
+    "nemotron-3-5-lightning": {
+      "model": "openrouter/nvidia/nemotron-3.5-lightning:free",
+      "name": "NVIDIA: Nemotron 3.5 Lightning (free)",
+      "roles": ["H4 column", "second judge of H1's interim replies"],
+      "paid": "openrouter/nvidia/nemotron-3.5-lightning",
+      "registered_slot": "H4 member nemotron-3-5-lightning",
+      "listing": {
+        "source": "research/configs/openrouter-endpoints/2026-12-13/models.json",
+        "sha256": "3084da5894a0057e76c3cbccf6d831bfba2d50793b3e0dae95506f57bc449cec",
+        "pricing": { "prompt": "0", "completion": "0" },
+        "supported_parameters": [
+          "include_reasoning",
+          "max_tokens",
+          "reasoning",
+          "seed",
+          "temperature",
+          "tool_choice",
+          "tools",
+          "top_p"
+        ],
+        "context_length": 1000000
+      },
+      "seed": true,
+      "tools": true,
+      "structured_outputs": false,
+      "response_format": false,
+      "endpoint": {
+        "tag": "nvidia/nvfp4",
+        "provider": "Nvidia",
+        "quantization": "nvfp4",
+        "source": "research/configs/openrouter-endpoints/2026-12-01/nvidia_nemotron-3.5-lightning_free.json",
+        "sha256": "332d9cad85e5939b84f2d8309f13da1d0dbe52337daab884ae0326302f8e6684",
+        "fetched": "2026-12-01"
+      }
+    },
+    "nemotron-3-5-super-vl": {
+      "model": "openrouter/nvidia/nemotron-3.5-super-vl:free",
+      "name": "NVIDIA: Nemotron 3.5 Super VL (free)",
+      "roles": ["judge of every interim run but its own H4 column", "H4 column"],
+      "paid": "openrouter/nvidia/nemotron-3.5-super-vl",
+      "registered_slot": "H4 member nemotron-3-5-super-vl",
+      "listing": {
+        "source": "research/configs/openrouter-endpoints/2026-12-13/models.json",
+        "sha256": "3084da5894a0057e76c3cbccf6d831bfba2d50793b3e0dae95506f57bc449cec",
+        "pricing": { "prompt": "0", "completion": "0" },
+        "supported_parameters": [
+          "include_reasoning",
+          "max_tokens",
+          "reasoning",
+          "response_format",
+          "seed",
+          "structured_outputs",
+          "temperature",
+          "tool_choice",
+          "tools",
+          "top_p"
+        ],
+        "context_length": 1000000
+      },
+      "seed": true,
+      "tools": true,
+      "structured_outputs": true,
+      "response_format": true,
+      "endpoint": {
+        "tag": "nvidia",
+        "provider": "Nvidia",
+        "quantization": "unknown",
+        "source": "research/configs/openrouter-endpoints/2026-12-01/nvidia_nemotron-3.5-super-vl_free.json",
+        "sha256": "1b9428ddf642cde4103669d1ac87729b980d61d1d4df361e5ab89c69a0ead030",
+        "fetched": "2026-12-01"
+      }
+    }
+  },
+  "not_free": [
+    {
+      "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
+      "why": "The registered judge. The model list of 2026-12-13 lists no free DeepSeek model (its DeepSeek ids are paid, :batch or :tee), so no interim run uses one and the registered judge is never called by an interim run."
+    },
+    {
+      "model": "openrouter/qwen/qwen4-35b-a3b",
+      "why": "M1. The model list of 2026-12-13 lists no free Qwen4-35B-A3B, so M1's registered fallback, Gemma 4 31B, is the interim agent."
+    }
+  ],
+  "endpoint_step": "Before every live interim run, `make interim` reads each free model's endpoint listing again (GET https://openrouter.ai/api/v1/models/<author>/<slug>:free/endpoints, no key) and refuses an endpoint gone from it, priced in any key, or no longer listing seed (or tools, for the agent), writing the endpoint as read that day into the run folder as the row's record. If a pinned endpoint is gone or has changed, the orchestrating session saves the new listing as served under research/configs/openrouter-endpoints/<date>/<author>_<slug>_free.json, records its tag, provider, quantisation, source, sha256 and date here, and reruns make interim-configs; a model with no free endpoint that qualifies is not run, and its rows are recorded as not shown with that reason."
+}

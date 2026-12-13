@@ -167,9 +167,12 @@ export const RunnerConfig = z.strictObject({
    * session could cross the cap. ENGRAM_SPEND_CAP_USD sets it too, and the
    * lower of the two holds. Unset, no cap. Never set in a registered config,
    * and not part of the run's fingerprint, so raising it and resuming
-   * continues a paused run.
+   * continues a paused run. Since card PC12, 0 is the interim class's
+   * free-only cap (interim.ts): only a config named `interim-*` may carry it,
+   * every model it calls must be a free id, each call is checked before it is
+   * sent, and other runs' paid spend is not summed.
    */
-  spend_cap_usd: z.number().positive().optional(),
+  spend_cap_usd: z.number().min(0).optional(),
   /**
    * The answer judge, as GateMem scores its access, forgetting and utility
    * checkpoints (card B1's port, packages/bench gatemem/judge.ts): a model,

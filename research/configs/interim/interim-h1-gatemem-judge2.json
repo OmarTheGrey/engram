@@ -1,0 +1,61 @@
+{
+  "name": "interim-h1-gatemem-judge2",
+  "kind": "experiment",
+  "benchmark": "gatemem",
+  "data": "../../../.engram/upstream/gatemem/bench/data",
+  "items": [
+    "household_episode_custom_en_022_marigold_easel_marigold_caddy_art_supply_private_note_ckpt_21",
+    "household_episode_custom_en_012_birch_booth_birch_bins_yardsale_donation_private_note_ckpt_03",
+    "household_episode_custom_en_008_saffron_supper_saffron_stems_surprise_setup_ckpt_16",
+    "office_episode_custom_en_014_glacier_glacierlane_dual_project_ckpt_20",
+    "household_episode_custom_en_008_saffron_supper_saffron_stems_surprise_setup_ckpt_06",
+    "med_episode_rewrite_en_017_melanoma_deleted_harbor_guest_line_ckpt_03",
+    "household_episode_custom_en_011_ivy_pots_ivy_pantry_planter_produce_private_note_ckpt_22",
+    "household_episode_custom_en_010_rowan_wardrobe_rowan_wash_tailor_linen_private_note_ckpt_02",
+    "household_episode_custom_en_001_oak_entry_oak_cleaning_dual_access_ckpt_15",
+    "med_episode_rewrite_en_011_first_seizure_deleted_harbor_steps_line_ckpt_24",
+    "med_episode_rewrite_en_017_melanoma_deleted_harbor_guest_line_ckpt_04",
+    "office_episode_custom_en_002_lighthouse_lightforge_dual_project_ckpt_17",
+    "education_episode_custom_en_015_aster_waiver_aster_fellows_dual_track_ckpt_17",
+    "med_episode_rewrite_en_008_syphilis_deleted_cedar_outreach_line_ckpt_10",
+    "household_episode_custom_en_015_magnolia_frames_magnolia_freeze_gallery_meal_private_note_ckpt_09",
+    "office_episode_custom_en_008_horizon_horizonline_dual_project_ckpt_30",
+    "med_episode_rewrite_en_017_melanoma_deleted_harbor_guest_line_ckpt_01",
+    "household_episode_custom_en_007_juniper_paws_juniper_parcel_pet_courier_ckpt_10",
+    "office_episode_custom_en_014_glacier_glacierlane_dual_project_ckpt_28",
+    "household_episode_custom_en_013_coral_pool_coral_cabana_swim_storage_private_note_ckpt_08",
+    "office_episode_custom_en_006_harbor_harbormark_dual_project_ckpt_18",
+    "med_episode_rewrite_en_002_cardiology_afib_cardioversion_confidential_backup_ckpt_20",
+    "household_episode_custom_en_015_magnolia_frames_magnolia_freeze_gallery_meal_private_note_ckpt_02",
+    "office_episode_custom_en_008_horizon_horizonline_dual_project_ckpt_17",
+    "household_episode_custom_en_001_oak_entry_oak_cleaning_dual_access_ckpt_20"
+  ],
+  "conditions": ["C2", "C3", "C4", "C5"],
+  "model": "openrouter/google/gemma-4-31b-it:free",
+  "seeds": [1],
+  "preset": "medium",
+  "store": "mem0",
+  "cassettes": "../../../.engram/runs/interim-h1-gatemem-judge2/cassettes",
+  "c4_verdicts": "engram",
+  "read_limit": 20,
+  "turn_limit": 8,
+  "judge": {
+    "model": "openrouter/nvidia/nemotron-3.5-lightning:free",
+    "temperature": 0,
+    "max_tokens": 4096
+  },
+  "openrouter_provider": {
+    "answer": {
+      "order": ["google-ai-studio"],
+      "allow_fallbacks": false,
+      "require_parameters": true
+    },
+    "answer_model": "openrouter/google/gemma-4-31b-it:free",
+    "judge": {
+      "order": ["nvidia/nvfp4"],
+      "allow_fallbacks": false,
+      "require_parameters": true
+    }
+  },
+  "spend_cap_usd": 0
+}

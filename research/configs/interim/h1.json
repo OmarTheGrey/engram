@@ -1,0 +1,5 @@
+{
+  "name": "interim-h1",
+  "kind": "pipeline",
+  "suite": ["interim-h1-gatemem.json", "interim-h1-mem-inv.json", "interim-h1-gatemem-judge2.json"]
+}

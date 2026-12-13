@@ -30,6 +30,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AnyRunnerConfig } from "./config.ts";
+import type { InterimWatch } from "./interim.ts";
 import {
   LOCK_FILE,
   lockedBy,
@@ -151,7 +152,9 @@ export function checkShards(out: string, count: number, identity: RunIdentity): 
           ? `shard ${index}/${count} paused at the programme's spend cap; raise the cap and resume it with SHARD=${index}/${count} RESUME=1`
           : stopped.reason === "price changed"
             ? `shard ${index}/${count} stopped when a pinned endpoint's price changed; update the record, or switch per the pre-registration, then resume it with SHARD=${index}/${count} RESUME=1`
-            : `shard ${index}/${count} stopped at the spend ceiling; raise spend_ceiling_usd and resume it with SHARD=${index}/${count} RESUME=1`,
+            : stopped.reason === "go or no-go" || stopped.reason === "request budget"
+              ? `shard ${index}/${count} is an interim run held at its ${String(stopped.reason)} stop; resume it with SHARD=${index}/${count} RESUME=1 once it may go on`
+              : `shard ${index}/${count} stopped at the spend ceiling; raise spend_ceiling_usd and resume it with SHARD=${index}/${count} RESUME=1`,
       );
     }
     dirs.push(dir);
@@ -172,6 +175,8 @@ export interface RunJournalOptions {
   cap?: SpendCap;
   /** A live run's mid-run price check (card PC10), checked before each session once an hour has passed. */
   prices?: PriceWatch;
+  /** A live interim run's go or no-go hold and request budget (card PC12), checked before each session. */
+  interim?: InterimWatch;
   /**
    * The config's items, in run order: with a shard, its slice is checked
    * before any folder is made, so a shard count above the item count leaves
@@ -195,6 +200,7 @@ export function openRunJournal(
     ...(options.sidecar === undefined ? {} : { sidecar: options.sidecar }),
     ...(options.cap === undefined ? {} : { cap: options.cap }),
     ...(options.prices === undefined ? {} : { prices: options.prices }),
+    ...(options.interim === undefined ? {} : { interim: options.interim }),
   };
   if (options.merge !== undefined) {
     const merge = checkShards(out, options.merge, unsharded);

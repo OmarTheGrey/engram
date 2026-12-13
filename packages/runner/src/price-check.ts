@@ -277,6 +277,27 @@ export function recordedEndpoint(
   return recorded.models[model]?.endpoints[tag];
 }
 
+/** A free id's price when none is recorded (card PC12): zero, with no other pricing key. */
+const FREE_PRICE: RecordedEndpoint = { price: { input: 0, output: 0, cache_read: 0 } };
+
+/**
+ * The record a pin is checked against (card PC12): the model's record at the
+ * pinned endpoint; or for a free id (`:free`, which OpenRouter serves from
+ * free endpoints only) with no record there, its `*` record, else price zero,
+ * as research/configs/interim/free-endpoints.json records it from the model
+ * list. A pinned free endpoint that has become priced is so refused as
+ * changed. A priced model's `*` record is never read for a pinned endpoint.
+ */
+export function recordedEndpointFor(
+  recorded: RecordedPrices,
+  model: string,
+  tag: string,
+): RecordedEndpoint | undefined {
+  const at = recordedEndpoint(recorded, model, tag);
+  if (at !== undefined || !(model.startsWith(PREFIX) && model.endsWith(":free"))) return at;
+  return recordedEndpoint(recorded, model, ANY) ?? FREE_PRICE;
+}
+
 /** One other pricing key whose live value is not the recorded one (undefined: absent). */
 export interface OtherDifference {
   key: string;
@@ -429,7 +450,7 @@ export async function checkPrices(
       listings.set(pin.model, listing);
     }
     const source = sourceOf(pin.model);
-    const record = recordedEndpoint(recorded, pin.model, pin.tag);
+    const record = recordedEndpointFor(recorded, pin.model, pin.tag);
     const problem = comparePrice(pin, record, listing, source);
     if (problem !== undefined || record === undefined) {
       if (problem !== undefined) result.problems.push(problem);

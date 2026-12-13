@@ -444,6 +444,11 @@ export interface SpendLine {
    * capped run refuses while it does not).
    */
   billed_usd: number | null;
+  /**
+   * When the call was recorded (ISO 8601, UTC; card PC12): the day's request budget of the
+   * interim runs counts the free calls of each UTC day by it. Absent on a line written before.
+   */
+  at?: string;
 }
 
 const usd = (x: number) => Math.round(x * 1e6) / 1e6;
@@ -485,7 +490,29 @@ export interface SpendCapOptions {
   ratios: Ratios;
   /** Where a run with no cap reports a spend record it could not write; console.warn when unset. */
   warn?: (message: string) => void;
+  /** The clock each spend line's time is read from (card PC12); the real one when unset. */
+  now?: () => Date;
 }
+
+/**
+ * Card PC12: a cap of 0 is the interim class's free-only cap. Under it every
+ * model must be a free id (`:free`); OpenRouter serves such an id from free
+ * endpoints only, so its bound over every endpoint it may reach is zero
+ * (FREE_BOUND; research/configs/interim/free-endpoints.json records each free
+ * model at price 0 from the model list, and custom-models.json prices it at
+ * 0). A ratio recorded for it here must be zero too. The run's own billed
+ * total must stay 0, and other runs' paid spend under the root is not summed,
+ * since a run that can bill nothing cannot cross a cap.
+ */
+const freeOnlyCap = (cap: CapSetting | undefined) => cap !== undefined && cap.usd === 0;
+const freeId = (model: string) => model.startsWith(`${OPENROUTER}/`) && model.endsWith(":free");
+const zeroRatio = (r: ModelRatio) =>
+  [r.ratio.input, r.ratio.output, r.ratio.cache_read].every((x) => x === 0);
+/** A free id's ratio when none is recorded (card PC12): zero at a zero catalogue price. */
+export const FREE_BOUND: ModelRatio = {
+  catalogue: { input: 0, output: 0, cache_read: 0 },
+  ratio: { input: 0, output: 0, cache_read: 0 },
+};
 
 /** The cap of one live run, and its spend ledger under the spend root (see the module comment). */
 export class SpendCap {
@@ -496,6 +523,7 @@ export class SpendCap {
   private readonly dir: string;
   private readonly ratios: Ratios;
   private readonly warn: (message: string) => void;
+  private readonly now: () => Date;
   private warned = false;
   /** Each model's endpoint key, and its ratio there when it has one. */
   private readonly endpoints = new Map<string, string>();
@@ -519,6 +547,7 @@ export class SpendCap {
     this.dir = resolve(options.dir);
     this.ratios = options.ratios;
     this.warn = options.warn ?? ((m) => console.warn(m));
+    this.now = options.now ?? (() => new Date());
     this.file = spendFile(this.root, options.config, options.dir);
     this.existed = existsSync(this.file);
   }
@@ -530,10 +559,24 @@ export class SpendCap {
    */
   static open(options: SpendCapOptions): SpendCap {
     const cap = new SpendCap(options);
+    const free = freeOnlyCap(cap.cap);
     for (const { model, routing } of options.models) {
       if (model === undefined || scripted(model)) continue;
       const endpoint = endpointFor(model, routing);
       cap.endpoints.set(model, endpoint);
+      if (free) {
+        // Card PC12: the free-only cap (see freeOnlyCap).
+        const recorded =
+          options.ratios.get(model)?.get(endpoint) ?? options.ratios.get(model)?.get(ANY);
+        const ratio = recorded ?? (freeId(model) ? FREE_BOUND : undefined);
+        if (!freeId(model) || ratio === undefined || !zeroRatio(ratio)) {
+          throw new SpendCapRefused(
+            `${model} at endpoint ${endpoint} is not a free model at a zero ratio (${RATIOS_FILE}), and this run carries the free-only cap (${cap.cap?.source} 0), under which no call may be billed`,
+          );
+        }
+        cap.rates.set(model, ratio);
+        continue;
+      }
       const ratio = options.ratios.get(model)?.get(endpoint);
       if (ratio !== undefined) {
         cap.rates.set(model, ratio);
@@ -543,7 +586,8 @@ export class SpendCap {
         );
       }
     }
-    cap.others();
+    // Under the free-only cap the root is not summed: a run that can bill nothing cannot cross it.
+    if (!free) cap.others();
     return cap;
   }
 
@@ -571,6 +615,7 @@ export class SpendCap {
       output_tokens: u.output_tokens,
       cost_usd: u.cost_usd,
       billed_usd: billed,
+      at: this.now().toISOString(),
     };
     try {
       this.fd ??= openSync(this.file, "a");
@@ -602,6 +647,18 @@ export class SpendCap {
       if (!this.existed) for (const u of own) this.record(u);
     }
     if (this.cap === undefined) return undefined;
+    if (freeOnlyCap(this.cap)) {
+      // Card PC12: only the run's own billed total is read, and it must stay 0.
+      const billed = this.own(own);
+      if (billed === 0) return undefined;
+      return {
+        reason: "spend cap",
+        billed_usd: usd(billed),
+        next_session_usd: 0,
+        cap_usd: 0,
+        source: this.cap.source,
+      };
+    }
     const mine = this.own(own);
     if (this.last !== undefined) this.largest = Math.max(this.largest, mine - this.last);
     else if (resumed > 0) this.largest = mine / resumed;
@@ -701,7 +758,7 @@ export class SpendCap {
       throw new SpendCapRefused(`cannot read ${path}: ${(e as Error).message}`);
     }
     if (billed !== undefined) return billed;
-    if (this.cap !== undefined) {
+    if (this.cap !== undefined && !freeOnlyCap(this.cap)) {
       throw new SpendCapRefused(
         `${path} records a call of ${line.model} at endpoint ${line.endpoint}, which has no recorded ratio (${RATIOS_FILE}), so the cap cannot count it; adding that model and endpoint's ratio there clears it, and the call is then counted at that ratio`,
       );

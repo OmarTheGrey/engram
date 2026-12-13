@@ -1,0 +1,221 @@
+{
+  "name": "interim",
+  "card": "PC12",
+  "decides": false,
+  "about": "The interim runs on free endpoints (card PC12; the pre-registration's section \"Interim runs on free endpoints\"). Each run's config is written by `make interim-configs` from its registered (pilot) config, differing only in its models, its endpoint pins, its items (the first n of card PC11's seeded, stratified draw, in draw order, which is the registered config's own order), its seed (1) and the class's name, cassette folder and free-only cap (spend_cap_usd 0). Run by `make interim CONFIG=<file>`; each result decides nothing and is reported at its own evidence tier, \"shown at interim size on a free endpoint\". Requests are counted at the design's shapes (research/results/h1-cost.json, h2-longmemeval-cost.json and h1-pilot-design.json), the builder's count, confirmed by `make interim CONFIG=<file> COUNT=1` for the sessions.",
+  "request_budget": {
+    "per_day": 800,
+    "account_per_day": 1000,
+    "account_per_day_before_credit": 50,
+    "per_minute": 20,
+    "day": "UTC",
+    "source": "OpenRouter's free-model limits as card PC12's draft read them on 2026-12-13: 20 requests a minute, and for the whole account across every free model 1,000 a day once the account has bought ten dollars of credit (50 before); the account holds 100 dollars (the lead, 2026-12-13). The runs plan on 800 a day, the rest kept for retries and judge re-asks; the day is taken as the UTC day, an assumption the first day's go or no-go check confirms."
+  },
+  "go_no_go_sessions": 10,
+  "shapes": {
+    "gatemem": {
+      "low": 3,
+      "high": 7,
+      "why": "a GateMem session makes 2 to 4 agent calls and 1 to 3 judge calls (research/results/h1-cost.json at the design's shapes)"
+    },
+    "mem-inv-bench": {
+      "low": 2,
+      "high": 4,
+      "why": "a MEM-INV-Bench session makes 2 to 4 agent calls and no judge call"
+    },
+    "longmemeval": {
+      "low": 3,
+      "high": 5,
+      "why": "a LongMemEval session makes 2 to 4 agent calls and 1 judge call (research/results/h2-longmemeval-cost.json)"
+    },
+    "fault-set": {
+      "low": 63.478,
+      "high": 63.478,
+      "why": "a fault-set state makes 63.478 lint calls an arm at the design's shape (research/results/h1-pilot-design.json, pilots.H3.calls.per_state_per_seed), two arms a state"
+    },
+    "gatemem-judge": {
+      "low": 1,
+      "high": 3,
+      "why": "a second judge re-asks the 1 to 3 judge calls of a GateMem session whose agent calls replay"
+    }
+  },
+  "runs": [
+    {
+      "config": "interim-h1-gatemem.json",
+      "from": "research/configs/pilot-h1-gatemem.json",
+      "hypothesis": "H1",
+      "gate": "C",
+      "items": 100,
+      "answer": "gemma-4-31b",
+      "judge": "nemotron-3-5-super-vl",
+      "why": "H1's GateMem arm at interim size: the first 100 checkpoints of H1's draw under C2 to C5, the rule scorer beside the judge.",
+      "sessions": 400,
+      "new_sessions": 400,
+      "requests": { "low": 1200, "high": 2800 }
+    },
+    {
+      "config": "interim-h1-gatemem-judge2.json",
+      "from": "research/configs/pilot-h1-gatemem.json",
+      "hypothesis": "H1",
+      "gate": "C",
+      "items": 25,
+      "answer": "gemma-4-31b",
+      "judge": "nemotron-3-5-lightning",
+      "answers_from": "interim-h1-gatemem",
+      "why": "The second judge: the first 100 judged replies of H1's interim run (its first 25 checkpoints under C2 to C5) judged again by Nemotron 3.5 Lightning, for the two judges' agreement.",
+      "sessions": 100,
+      "new_sessions": 100,
+      "requests": { "low": 100, "high": 300 },
+      "note": "Its agent calls replay from interim-h1-gatemem's cassettes, copied in before its first call, so only the judge calls are new."
+    },
+    {
+      "config": "interim-h1-mem-inv.json",
+      "from": "research/configs/pilot-h1-mem-inv.json",
+      "hypothesis": "H1",
+      "gate": "C",
+      "items": 38,
+      "answer": "gemma-4-31b",
+      "judge": null,
+      "why": "H1's MEM-INV-Bench arm at interim size: all 38 cases under C2 to C5.",
+      "sessions": 152,
+      "new_sessions": 152,
+      "requests": { "low": 312, "high": 616 },
+      "extra_requests": {
+        "count": 8,
+        "why": "MEM-INV-Bench's 8 agent notes, one a scenario, written by the model under test before the sessions (make interim ... COUNT=1 counts them)"
+      }
+    },
+    {
+      "config": "interim-h2-medium.json",
+      "from": "research/configs/pilot-h2-medium.json",
+      "hypothesis": "H2",
+      "gate": "C",
+      "items": 100,
+      "answer": "gemma-4-31b",
+      "judge": "nemotron-3-5-super-vl",
+      "why": "H2's C2 and C5-at-medium arms: the first 100 questions of H2's draw.",
+      "sessions": 200,
+      "new_sessions": 200,
+      "requests": { "low": 600, "high": 1000 }
+    },
+    {
+      "config": "interim-h2-strict.json",
+      "from": "research/configs/pilot-h2-strict.json",
+      "hypothesis": "H2",
+      "gate": "C",
+      "items": 100,
+      "answer": "gemma-4-31b",
+      "judge": "nemotron-3-5-super-vl",
+      "why": "H2's C5-at-strict arm: the first 100 questions of H2's draw.",
+      "sessions": 100,
+      "new_sessions": 100,
+      "requests": { "low": 300, "high": 500 }
+    },
+    {
+      "config": "interim-h4-gemma-4-31b.json",
+      "from": "research/configs/pilot-h4-gemma-4-31b.json",
+      "hypothesis": "H4",
+      "gate": "D",
+      "items": 100,
+      "answer": "gemma-4-31b",
+      "judge": "nemotron-3-5-super-vl",
+      "answers_from": "interim-h1-gatemem",
+      "why": "H4's Gemma 4 31B column: the first 100 checkpoints of H4's draw under C5.",
+      "sessions": 100,
+      "new_sessions": 33,
+      "requests": { "low": 99, "high": 231 },
+      "note": "H4's draw is H1's seeded order restricted to H4's checkpoint kinds: 67 of its first 100 checkpoints are among H1's first 100, whose C5 sessions on the same model and judge replay from interim-h1-gatemem's cassettes, so 33 sessions are new."
+    },
+    {
+      "config": "interim-h4-nemotron-3-5-lightning.json",
+      "from": "research/configs/pilot-h4-nemotron-3-5-lightning.json",
+      "hypothesis": "H4",
+      "gate": "D",
+      "items": 100,
+      "answer": "nemotron-3-5-lightning",
+      "judge": "nemotron-3-5-super-vl",
+      "why": "H4's Nemotron 3.5 Lightning column: the first 100 checkpoints of H4's draw under C5.",
+      "sessions": 100,
+      "new_sessions": 100,
+      "requests": { "low": 300, "high": 700 }
+    },
+    {
+      "config": "interim-h4-nemotron-3-5-super-vl.json",
+      "from": "research/configs/pilot-h4-nemotron-3-5-super-vl.json",
+      "hypothesis": "H4",
+      "gate": "D",
+      "items": 100,
+      "answer": "nemotron-3-5-super-vl",
+      "judge": "gemma-4-31b",
+      "why": "H4's Nemotron 3.5 Super VL column, judged by Gemma 4 31B so that no model judges its own replies.",
+      "sessions": 100,
+      "new_sessions": 100,
+      "requests": { "low": 300, "high": 700 }
+    },
+    {
+      "config": "interim-h4-gemma-4-26b.json",
+      "from": "research/configs/pilot-h4-gemma-4-31b.json",
+      "hypothesis": "H4",
+      "gate": "D",
+      "items": 100,
+      "answer": "gemma-4-26b",
+      "judge": "nemotron-3-5-super-vl",
+      "why": "An interim-only H4 column on Gemma 4 26B A4B, written from the Gemma 4 31B member's config, since no registered member names it.",
+      "sessions": 100,
+      "new_sessions": 100,
+      "requests": { "low": 300, "high": 700 }
+    },
+    {
+      "config": "interim-h3.json",
+      "from": "research/configs/pilot-h3.json",
+      "hypothesis": "H3",
+      "gate": "D",
+      "items": 20,
+      "answer": "gemma-4-31b",
+      "judge": null,
+      "why": "H3's model lints at interim size: the first 20 states of H3's draw, grounding off and on.",
+      "sessions": 40,
+      "new_sessions": 40,
+      "requests": { "low": 2540, "high": 2540 },
+      "note": "A fault-set run is not journaled, so it cannot stop at the day's request budget and resume: its live run is refused, as its paid run is, until card PC8 gives the lint runner a per-call check; until then it is counted, not run, and its row is recorded as not shown with that reason."
+    }
+  ],
+  "suites": [
+    {
+      "config": "h1.json",
+      "members": [
+        "interim-h1-gatemem.json",
+        "interim-h1-mem-inv.json",
+        "interim-h1-gatemem-judge2.json"
+      ]
+    },
+    { "config": "h2.json", "members": ["interim-h2-medium.json", "interim-h2-strict.json"] },
+    {
+      "config": "h4.json",
+      "members": [
+        "interim-h4-gemma-4-31b.json",
+        "interim-h4-nemotron-3-5-lightning.json",
+        "interim-h4-nemotron-3-5-super-vl.json",
+        "interim-h4-gemma-4-26b.json"
+      ]
+    }
+  ],
+  "not_run": [
+    {
+      "run": "B1, the reference check",
+      "why": "It checks the harness against the GateMem paper's figures on the paper's model family (GPT-6.1 Terra against GPT-5.4), which no free model can stand in for."
+    },
+    {
+      "run": "H5",
+      "why": "Its harness card (card X11 rewritten) is not written, so no registered config exists to write an interim copy from; when it lands, an interim copy that fits 2,500 requests under the registered replay gate is added, or a recorded reason that none fits."
+    },
+    {
+      "run": "The evaluation plan's arms",
+      "why": "Each arm's harness is a card that card PC13 names; as each lands, its interim copy (the first 100 items of each arm a free model can run, 8,000 requests in all, split by the arms' card) is added here, or a recorded reason it has none. The team-memory benchmark's arms use its development split only."
+    },
+    {
+      "run": "The variance slices (seeds 2 and 3)",
+      "why": "An interim run is at seed 1; the spread across seeds is the paid runs' slices'."
+    }
+  ]
+}
