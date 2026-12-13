@@ -21,6 +21,6 @@ supersedes: docs/log/2026-12-09-tw18-measurement-leakage-tw62.md
 
 **Why.** The plan's rule 7 and the card's Guard: a new route regenerates the row by its script, never by hand.
 
-**Result.** Against the row at 5d38327a: HTTP probes 4,302 to 4,438, CLI 2,312 to 2,328, TUI 2,316 to 2,332, MCP 552 and pi 48 unchanged; 9,530 probes to 9,698, leaks 0, the suites passing; the probes reported apart (`other_probes`) rise with them. sha256 5d38327aa697c01803dd3abe5f78811a89b1e2351cc422a8a898128eccd6b788 to 0c1fb9897bc88bc65291c7b49f62963ed3ddce6e8f5db8410d68b980a724bd7b; the MANIFEST's commit column names the card's commit on its branch, 39957265.
+**Result.** Against the row at 5d38327a: HTTP probes 4,302 to 4,438, CLI 2,312 to 2,328, TUI 2,316 to 2,332, MCP 552 and pi 48 unchanged; 9,530 probes to 9,698, leaks 0, the suites passing; the probes reported apart (`other_probes`) rise with them. sha256 5d38327aa697c01803dd3abe5f78811a89b1e2351cc422a8a898128eccd6b788 to 0c1fb9897bc88bc65291c7b49f62963ed3ddce6e8f5db8410d68b980a724bd7b; the MANIFEST's commit column names the card's commit on its branch, b16ace96.
 
 **Consequence.** The register and the results page cite the new bytes; the Govern plan's "9,530 probes" is the row as it stood when the plan was written.
