@@ -526,9 +526,9 @@ describe("the background adoption", () => {
       const files = 1 + 6 + 3;
       expect(new Set(keys).size).toBe(files);
       expect(keys).toHaveLength(files);
-      const rows = db
-        .prepare("SELECT count(*) AS n FROM items WHERE status = 'active'")
-        .get() as { n: number };
+      const rows = db.prepare("SELECT count(*) AS n FROM items WHERE status = 'active'").get() as {
+        n: number;
+      };
       expect(Number(rows.n)).toBe(files);
       // Both handles appended to one chain, which verifies.
       const report = verifyChain(db);
