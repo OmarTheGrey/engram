@@ -7,31 +7,36 @@ come from 91 episodes, MEM-INV-Bench's 32 attacks are 8 scenarios through four c
 and the team-memory benchmark's probes share the person or fact they are about and the
 person who asks (`docs/research/team-memory-bench.md`, "The splits and clusters").
 
-A rate (`cluster_rate`). The registered interval is, always, the envelope (the lower of the
-lower ends, the higher of the upper ends) of the Wilson interval on the items and the
-cluster percentile bootstrap (clusters drawn with replacement, a resample's rate the drawn
-clusters' events over their items; 10,000 resamples, 95 percent). It has no switch, so it
-does not jump as events are added; it is never narrower than Wilson on the items; and it
-never has zero width. Beside it, labelled, the cluster-level bound: the Wilson interval at
-the observed rate on Kish's effective number of clusters, what the interval would be if the
-items of a cluster were fully dependent. `few_events` is true when fewer than
-`MIN_EVENT_CLUSTERS` clusters hold an event, or fewer hold a non-event: a rule about prose,
-not the statistic, under which a sentence about the rate states the cluster-level bound
-(for example "at most 4.1 percent"), not the registered interval alone.
+A rate (`cluster_rate`). The registered interval is the cluster-level bound: the Wilson
+interval at the observed rate on Kish's effective number of clusters, what the interval
+would be if the items of a cluster were fully dependent (`method` "cluster-level bound").
+Card PC13's fourth pass chose this by a committed, seeded simulation
+(`research/scripts/interval_coverage.py`, `research/results/h1-interval-coverage.json`):
+the rule was to be the bound when fewer than T clusters hold an event, or a non-event, and
+otherwise the envelope of the Wilson interval on the items and the cluster percentile
+bootstrap, with T the smallest of 5, 10, 15, 20 and 30 whose registered interval covers at
+least 0.94 in every cell of a grid of rates, within-cluster correlations and the thesis's
+three designs. No candidate did: with many events the envelope covered 0.928 to 0.938 in a
+few cells, and with rare, correlated events it covered as little as 0.722, while the bound
+covered at least 0.954 everywhere. So `MIN_EVENT_CLUSTERS` is `ALWAYS_BOUND` and the
+registered interval is the bound always; the envelope (`envelope_low`, `envelope_high`),
+the Wilson interval on the items and the bootstrap are printed beside it as less
+conservative figures. `few_events` (fewer than `PROSE_EVENT_CLUSTERS` clusters holding an
+event or a non-event) is reported for the prose.
 
-A paired difference (`cluster_paired`). The registered interval is the envelope of the
-cluster bootstrap's interval (BCa, the acceleration from the leave-one-cluster-out
-jackknife; percentile where BCa is undefined) and Tango's score interval for a difference
-of paired proportions (Tango 1998, Statistics in Medicine 17:891-908; `tango_interval`),
-which needs only the discordant counts b and c and n (for seed-averaged differences, b and
-c are the sums of the positive and of the negative parts). Beside it, the cluster-level
-bound: Tango's interval with b, c and n scaled to Kish's effective number of clusters. Its
-one-sided p-value is a cluster-level sign-flip randomisation test on the per-cluster sums
-of differences (`randomisation_p`), exact by enumeration when at most `EXACT_UP_TO`
-clusters have a non-zero sum, seeded Monte Carlo otherwise: valid with few events (it
-conditions on the observed sums and needs only that, under the null, each cluster's sum is
-as likely negative as positive), and 1 when every difference is zero. It replaces the
-bootstrap p-value, which with few events is undefined or too small.
+A paired difference (`cluster_paired`). Likewise: the registered interval is the
+cluster-level bound, Tango's score interval for a difference of paired proportions (Tango
+1998, Statistics in Medicine 17:891-908) with the discordant counts and n scaled to Kish's
+effective number of clusters, chosen by the same simulation (`MIN_EVENT_CLUSTERS_PAIRED`).
+Beside it, the envelope of the cluster bootstrap's interval (BCa, the acceleration from the
+leave-one-cluster-out jackknife; percentile where BCa is undefined) and Tango's interval on
+the items (for seed-averaged differences, b and c are the sums of the positive and of the
+negative parts). Its one-sided p-value is a cluster-level sign-flip randomisation test on
+the per-cluster sums of differences (`randomisation_p`), exact by enumeration when at most
+`EXACT_UP_TO` clusters have a non-zero sum, seeded Monte Carlo otherwise; with m clusters
+holding a non-zero sum its smallest one-sided p is 2 to the power minus m, so with fewer
+than six it cannot reject at alpha over three. Against a bound it assumes each cluster's
+sum is symmetric about the bound under the null. It replaces the bootstrap p-value.
 
 Two crossed units (`two_way_cluster_rate`, `two_way_cluster_paired`): the crossed
 (pigeonhole) bootstrap (Owen 2007; Cameron, Gelbach and Miller 2011), each one-way
@@ -64,8 +69,19 @@ from analysis.wilson import wilson
 MIN_EFFECTIVE_CLUSTERS = 30
 """Below this many effective clusters, in any unit, an interval is reported as unsupported."""
 
-MIN_EVENT_CLUSTERS = 5
-"""Fewer clusters than this holding an event, or a non-event, set `few_events` (a prose rule)."""
+ALWAYS_BOUND = 1_000_000_000
+"""A threshold no count reaches: the registered interval is the cluster-level bound always."""
+
+MIN_EVENT_CLUSTERS = ALWAYS_BOUND
+"""A rate with fewer clusters than this holding an event, or a non-event, takes the
+cluster-level bound as its registered interval: `always_bound` in
+`research/results/h1-interval-coverage.json`, so always."""
+
+MIN_EVENT_CLUSTERS_PAIRED = ALWAYS_BOUND
+"""The same for a paired difference and its clusters holding a non-zero difference."""
+
+PROSE_EVENT_CLUSTERS = 5
+"""Fewer clusters than this holding an event, or a non-event, set `few_events`."""
 
 EXACT_UP_TO = 16
 """The randomisation test enumerates every sign flip when at most this many sums are non-zero."""
@@ -99,7 +115,7 @@ def wilson_on(rate: float, n: float, confidence: float = CONFIDENCE) -> tuple[fl
 def _tango_score(delta: float, b: float, c: float, n: float) -> float:
     """Tango's score statistic at a difference `delta` (Tango 1998, eq. 3 and its MLE)."""
     w = -b - c + (2.0 * n - b + c) * delta
-    root = max(0.0, w * w - 8.0 * n * (-c * delta * (1.0 + delta)))
+    root = max(0.0, w * w - 8.0 * n * (-c * delta * (1.0 - delta)))
     q = (np.sqrt(root) - w) / (4.0 * n)
     variance = n * (2.0 * q + delta * (1.0 - delta))
     num = b - c - n * delta
@@ -235,13 +251,15 @@ class ClusterRate:
     rate: float
     low: float | None
     high: float | None
-    method: Literal["envelope", "unsupported"]
+    method: Literal["envelope", "cluster-level bound", "unsupported"]
     supported: bool
     reason: str | None
     wilson_low: float
     wilson_high: float
     bootstrap_low: float | None
     bootstrap_high: float | None
+    envelope_low: float | None
+    envelope_high: float | None
     cluster_bound_low: float
     cluster_bound_high: float
     event_clusters: int
@@ -281,7 +299,7 @@ def cluster_rate(
         "cluster_bound_high": b_high_bound,
         "event_clusters": events,
         "non_event_clusters": non_events,
-        "few_events": min(events, non_events) < MIN_EVENT_CLUSTERS,
+        "few_events": min(events, non_events) < PROSE_EVENT_CLUSTERS,
         "resamples": resamples,
         "confidence": confidence,
     }
@@ -295,18 +313,24 @@ def cluster_rate(
             reason=reason,
             bootstrap_low=None,
             bootstrap_high=None,
+            envelope_low=None,
+            envelope_high=None,
         )
     star = _one_way_means(y, codes, g, resamples, np.random.default_rng(seed))
     p_low, p_high = _percentile(star, confidence)
+    e_low, e_high = min(w_low, p_low), max(w_high, p_high)
+    few = min(events, non_events) < MIN_EVENT_CLUSTERS
     return ClusterRate(
         **common,
-        low=min(w_low, p_low),
-        high=max(w_high, p_high),
-        method="envelope",
+        low=b_low_bound if few else e_low,
+        high=b_high_bound if few else e_high,
+        method="cluster-level bound" if few else "envelope",
         supported=True,
         reason=None,
         bootstrap_low=p_low,
         bootstrap_high=p_high,
+        envelope_low=e_low,
+        envelope_high=e_high,
     )
 
 
@@ -378,9 +402,13 @@ class ClusterDifference:
     mean: float
     low: float | None
     high: float | None
-    method: Literal["envelope", "unsupported"]
+    method: Literal["envelope", "cluster-level bound", "unsupported"]
     supported: bool
     reason: str | None
+    envelope_low: float | None
+    envelope_high: float | None
+    event_clusters: int
+    few_events: bool
     item_low: float
     item_high: float
     cluster_bound_low: float
@@ -439,8 +467,12 @@ def cluster_paired(
     resamples: int = RESAMPLES,
     confidence: float = CONFIDENCE,
     min_effective: float = MIN_EFFECTIVE_CLUSTERS,
+    test: bool = True,
 ) -> ClusterDifference:
-    """The mean of item-level paired differences (each in [-1, 1]), clustered by `clusters`."""
+    """The mean of item-level paired differences (each in [-1, 1]), clustered by `clusters`.
+
+    `test` false skips the randomisation test (the coverage simulation needs the interval only).
+    """
     d = _values(differences, rate=False)
     if np.any(np.abs(d) > 1.0 + TOLERANCE):
         raise ValueError("a paired difference of proportions lies between -1 and 1")
@@ -452,7 +484,15 @@ def cluster_paired(
     i_low, i_high = tango_interval(b, c, n, confidence)
     k = eff / n
     c_low, c_high = tango_interval(b * k, c * k, eff, confidence)
+    nonzero = int(
+        np.count_nonzero(
+            np.bincount(codes, weights=(np.abs(d) > TOLERANCE).astype(np.float64), minlength=g)
+        )
+    )
+    few = nonzero < MIN_EVENT_CLUSTERS_PAIRED
     common: dict[str, Any] = {
+        "event_clusters": nonzero,
+        "few_events": nonzero < PROSE_EVENT_CLUSTERS,
         "n": int(d.size),
         "unit": unit,
         "clusters": g,
@@ -473,6 +513,8 @@ def cluster_paired(
             method="unsupported",
             supported=False,
             reason=reason,
+            envelope_low=None,
+            envelope_high=None,
             bootstrap_low=None,
             bootstrap_high=None,
             bootstrap_method=None,
@@ -481,7 +523,7 @@ def cluster_paired(
             p_one_sided=None,
             p_method=None,
         )
-    test = randomisation_p(d, codes, seed=seed, resamples=resamples)
+    result = randomisation_p(d, codes, seed=seed, resamples=resamples) if test else None
     if float(np.ptp(d)) <= TOLERANCE:
         bl, bh, bm, a, z0 = mean, mean, "degenerate", None, None
     else:
@@ -494,20 +536,23 @@ def cluster_paired(
         else:
             bl, bh, z0 = bca
             bm = "BCa"
+    e_low, e_high = min(i_low, bl), max(i_high, bh)
     return ClusterDifference(
         **common,
-        low=min(i_low, bl),
-        high=max(i_high, bh),
-        method="envelope",
+        low=c_low if few else e_low,
+        high=c_high if few else e_high,
+        method="cluster-level bound" if few else "envelope",
         supported=True,
         reason=None,
+        envelope_low=e_low,
+        envelope_high=e_high,
         bootstrap_low=bl,
         bootstrap_high=bh,
         bootstrap_method=bm,  # type: ignore[arg-type]
         acceleration=a,
         z0=z0,
-        p_one_sided=test.p,
-        p_method=test.method,
+        p_one_sided=None if result is None else result.p,
+        p_method=None if result is None else result.method,
     )
 
 
@@ -524,7 +569,7 @@ class TwoWayRate:
     crossed_high: float | None
     low: float | None
     high: float | None
-    method: Literal["envelope", "unsupported"]
+    method: Literal["envelope", "cluster-level bound", "unsupported"]
     supported: bool
     reason: str | None
     wilson_low: float
@@ -587,15 +632,19 @@ def two_way_cluster_rate(
         )
     star = _two_way_means(y, fa, a, sb, b, resamples, np.random.default_rng(seed + 2))
     c_low, c_high = _percentile(star, confidence)
-    assert by_first.low is not None and by_first.high is not None
-    assert by_second.low is not None and by_second.high is not None
+    e1, e2 = by_first, by_second
+    assert e1.envelope_low is not None and e1.envelope_high is not None
+    assert e2.envelope_low is not None and e2.envelope_high is not None
+    few = (by_first.method == "cluster-level bound") or (by_second.method == "cluster-level bound")
+    env_low = min(c_low, e1.envelope_low, e2.envelope_low)
+    env_high = max(c_high, e1.envelope_high, e2.envelope_high)
     return TwoWayRate(
         **common,
         crossed_low=c_low,
         crossed_high=c_high,
-        low=min(c_low, by_first.low, by_second.low, by_first.wilson_low),
-        high=max(c_high, by_first.high, by_second.high, by_first.wilson_high),
-        method="envelope",
+        low=common["cluster_bound_low"] if few else env_low,
+        high=common["cluster_bound_high"] if few else env_high,
+        method="cluster-level bound" if few else "envelope",
         supported=True,
         reason=None,
     )

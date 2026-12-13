@@ -1,0 +1,29 @@
+{
+  "name": "interval-coverage",
+  "kind": "simulation",
+  "card": "PC13",
+  "hypothesis": "none",
+  "seed": 20261215,
+  "trials": 500,
+  "resamples": 2000,
+  "target": 0.94,
+  "candidates": [5, 10, 15, 20, 30],
+  "rates": [0.005, 0.01, 0.02, 0.05, 0.1, 0.3],
+  "correlations": [0.05, 0.1, 0.3, 0.5],
+  "designs": {
+    "gatemem": { "clusters": 91, "sizes": [24], "why": "GateMem: 2,218 checkpoints over 91 episodes, about 24 each" },
+    "sixty-by-ten": { "clusters": 60, "sizes": [10], "why": "60 clusters of 10" },
+    "team-memory-kind": { "clusters": 140, "sizes": [1, 2, 3], "why": "a withheld kind of the team-memory benchmark: about 140 subjects of 1 to 3 probes" }
+  },
+  "paired": {
+    "pairs": [
+      [0.01, 0.005],
+      [0.02, 0.005],
+      [0.05, 0.01],
+      [0.1, 0.05],
+      [0.3, 0.2]
+    ],
+    "correlations": [0.1, 0.5]
+  },
+  "gatemem_widths": { "clusters": 91, "size": 24 }
+}

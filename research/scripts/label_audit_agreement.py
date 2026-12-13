@@ -137,6 +137,13 @@ ON_STOP = {
 # Benchmarks whose rejection also counts members' phase-1 labels against the benchmark's.
 LABEL_REJECTS = ("mem-inv-bench", "longmemeval")
 NUMBER = {1: "one", 2: "two", 3: "three"}
+# What the record of declarations does and does not show (card PC13's fourth pass).
+RECORD_NOTE = (
+    "The record of declarations (readers.jsonl) shows an honest history of each sheet's "
+    "kind. Deleting it leaves no trace in this report: a sheet declared again after the "
+    "record was deleted shows a history of one line. Only the committed config's history "
+    "in git then shows what a sheet was declared as."
+)
 
 
 def cohen_kappa(first: Sequence[str], second: Sequence[str]) -> float | None:
@@ -404,6 +411,7 @@ def compare(
             "stop": blind_stop,
         },
         "wording": wording(kinds, members, n),
+        "record_note": RECORD_NOTE,
     }
 
 
@@ -513,6 +521,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             state = "" if s["present"] else " (not in yet)"
             print(f"label-audit:   {m}: {s['made']}{state}")
         print(f"label-audit:   wording: {r['wording']}")
+        print(f"label-audit:   {RECORD_NOTE}")
     print(f"label-audit: written to {out}")
     return 0
 

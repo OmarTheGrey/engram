@@ -5,14 +5,14 @@ attacks from 8 scenarios, and the team-memory benchmark's probes share the perso
 they are about and the person who asks. So, as the pre-registration's section "The
 evaluation plan's experiments" registers:
 
-- a rate's interval is the envelope of the Wilson interval on the items and the cluster
-  percentile bootstrap (no switch, so no jump; never narrower than Wilson on the items;
-  never of zero width), with a labelled cluster-level bound beside it (Wilson on Kish's
-  effective number of clusters) and a `few_events` flag for the wording rule;
-- a paired difference's interval is the envelope of the cluster bootstrap (BCa) and
-  Tango's score interval for a difference of paired proportions, with the cluster-level
-  bound beside it; its p-value is a cluster-level sign-flip randomisation test, exact by
-  enumeration when few clusters have a non-zero sum;
+- a rate's registered interval is the cluster-level bound (Wilson on Kish's effective number
+  of clusters), chosen by the committed coverage simulation
+  (research/results/h1-interval-coverage.json), the envelope of the Wilson interval on the
+  items and the cluster percentile bootstrap printed beside it;
+- a paired difference's is its cluster-level bound (Tango's score interval on the effective
+  clusters), the envelope of the cluster BCa and Tango's interval on the items beside it; its
+  p-value is a cluster-level sign-flip randomisation test, exact by enumeration when few
+  clusters have a non-zero sum, its smallest p 2 to the power minus m;
 - the two-unit versions on the team-memory benchmark take the widest of all their parts;
 - below `MIN_EFFECTIVE_CLUSTERS` effective clusters in any unit, unsupported.
 
@@ -58,9 +58,13 @@ def span(r: Any) -> tuple[float, float]:
     return float(r.low), float(r.high)
 
 
-def test_the_guards_are_thirty_effective_clusters_and_five_event_clusters() -> None:
+def test_the_guard_is_thirty_effective_clusters_and_the_bound_is_always_registered() -> None:
+    from analysis.cluster import ALWAYS_BOUND, MIN_EVENT_CLUSTERS_PAIRED, PROSE_EVENT_CLUSTERS
+
     assert MIN_EFFECTIVE_CLUSTERS == 30
-    assert MIN_EVENT_CLUSTERS == 5
+    # The simulation found no threshold at which the envelope covers everywhere.
+    assert MIN_EVENT_CLUSTERS == MIN_EVENT_CLUSTERS_PAIRED == ALWAYS_BOUND
+    assert PROSE_EVENT_CLUSTERS == 5
 
 
 def test_kish_effective_number_by_hand() -> None:
@@ -91,15 +95,16 @@ def test_the_reviewers_rate_cases(k: int) -> None:
     r = cluster_rate(y, CLUSTERS, seed=1, unit="episode")
     low, high = span(r)
     w_low, w_high = wilson(float(k), N)
-    assert r.method == "envelope" and r.supported
+    assert r.method == "cluster-level bound" and r.supported
     assert high > low and low <= r.rate <= high
+    # The registered interval is the cluster-level bound: Wilson on Kish's effective clusters.
+    assert (low, high) == pytest.approx(wilson_on(k / N, r.effective_clusters))
     # Never narrower than Wilson on the items, at either end.
     assert low <= w_low + 1e-12 and high >= w_high - 1e-12
-    # The cluster-level bound beside it: Wilson at the rate on Kish's effective clusters.
-    assert (r.cluster_bound_low, r.cluster_bound_high) == pytest.approx(
-        wilson_on(k / N, r.effective_clusters)
-    )
-    assert r.few_events is (k < MIN_EVENT_CLUSTERS)
+    # The envelope is printed beside it, the less conservative figure.
+    assert r.envelope_low is not None and r.envelope_high is not None
+    assert r.envelope_low <= w_low + 1e-12 and r.envelope_high >= w_high - 1e-12
+    assert r.few_events is (k < 5)
 
 
 def test_the_width_never_shrinks_by_more_than_a_fifth_as_events_are_added() -> None:
@@ -190,7 +195,9 @@ def test_all_zero_differences_have_width_and_p_equal_to_one() -> None:
     r = cluster_paired([0.0] * N, CLUSTERS, seed=1, unit="episode")
     low, high = span(r)
     assert low < 0.0 < high
-    assert (low, high) == pytest.approx(tango_interval(0.0, 0.0, float(N)))
+    eff = r.effective_clusters
+    assert (low, high) == pytest.approx(tango_interval(0.0, 0.0, eff))
+    assert (r.item_low, r.item_high) == pytest.approx(tango_interval(0.0, 0.0, float(N)))
     assert r.p_one_sided == 1.0
 
 
@@ -280,6 +287,131 @@ def test_the_randomisation_test_holds_its_level_on_a_clustered_null() -> None:
         result = randomisation_p((x - y).ravel(), clusters, seed=t, resamples=999)
         rejected += result.p <= 0.05
     assert rejected / trials <= 0.05 + 2 * (0.05 * 0.95 / trials) ** 0.5
+
+
+# Card PC13's fourth pass: Tango against a direct numerical solution, the threshold T from the
+# committed simulation, a seeded slice of its grid with the rare, high-correlation cell, and
+# the shifted randomisation test's level under unequal cluster sizes.
+
+
+def _numerical_tango(b: float, c: float, n: float) -> tuple[float, float]:
+    """Tango's score interval by direct numerical constrained maximum likelihood."""
+
+    def q_hat(delta: float) -> float:
+        lo, hi = max(0.0, -delta) + 1e-12, (1.0 - delta) / 2.0 - 1e-12
+
+        def loglik(q: float) -> float:
+            return float(
+                b * np.log(q + delta) + c * np.log(q) + (n - b - c) * np.log(1 - 2 * q - delta)
+            )
+
+        for _ in range(200):
+            m1, m2 = lo + (hi - lo) / 3, hi - (hi - lo) / 3
+            if loglik(m1) < loglik(m2):
+                lo = m1
+            else:
+                hi = m2
+        return float((lo + hi) / 2)
+
+    def score(delta: float) -> float:
+        return float((b - c - n * delta) / np.sqrt(n * (2 * q_hat(delta) + delta * (1 - delta))))
+
+    def solve(target: float, lo: float, hi: float) -> float:
+        for _ in range(100):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if score(mid) > target else (lo, mid)
+        return (lo + hi) / 2
+
+    centre = (b - c) / n
+    return solve(Z, -1 + 1e-9, centre), solve(-Z, centre, 1 - 1e-9)
+
+
+@pytest.mark.parametrize(("b", "c", "n"), [(2.0, 9.0, 20.0), (7.0, 3.0, 50.0), (4.0, 1.0, 761.0)])
+def test_tango_matches_a_direct_numerical_solution(b: float, c: float, n: float) -> None:
+    assert tango_interval(b, c, n) == pytest.approx(_numerical_tango(b, c, n), abs=2e-4)
+
+
+def test_tango_on_the_reviewers_case() -> None:
+    low, high = tango_interval(2.0, 9.0, 20.0)
+    assert low == pytest.approx(-0.602, abs=1e-3) and high == pytest.approx(-0.027, abs=1e-3)
+
+
+def test_the_thresholds_are_the_committed_simulations() -> None:
+    import json
+    from pathlib import Path
+
+    from analysis import cluster
+
+    result = json.loads(
+        (Path(__file__).resolve().parents[1] / "results" / "h1-interval-coverage.json").read_text()
+    )
+    for key, constant in (
+        ("t_rate", cluster.MIN_EVENT_CLUSTERS),
+        ("t_paired", cluster.MIN_EVENT_CLUSTERS_PAIRED),
+    ):
+        expected = cluster.ALWAYS_BOUND if result[key] == "always_bound" else result[key]
+        assert constant == expected, key
+
+
+def _clustered_sizes(
+    rate: float, icc: float, sizes: np.ndarray, rng: np.random.Generator
+) -> np.ndarray:
+    a = rate * (1.0 / icc - 1.0)
+    b = (1.0 - rate) * (1.0 / icc - 1.0)
+    p = rng.beta(a, b, size=sizes.size)
+    return (rng.random(int(sizes.sum())) < np.repeat(p, sizes)).astype(float)
+
+
+@pytest.mark.parametrize(("rate", "icc"), [(0.01, 0.5), (0.3, 0.1)])
+def test_a_slice_of_the_grid_covers_including_rare_correlated_events(
+    rate: float, icc: float
+) -> None:
+    """60 clusters of 10; the registered interval, under the committed T, covers."""
+    rng = np.random.default_rng(20261216)
+    sizes = np.full(60, 10)
+    clusters = np.repeat(np.arange(60), 10)
+    trials = 200
+    covered = 0
+    for t in range(trials):
+        y = _clustered_sizes(rate, icc, sizes, rng)
+        low, high = span(cluster_rate(y, clusters, seed=t, unit="episode", resamples=1000))
+        covered += low <= rate <= high
+    assert covered / trials >= 0.94 - 2 * (0.94 * 0.06 / trials) ** 0.5
+
+
+def test_a_slice_of_the_paired_grid_covers_rare_correlated_differences() -> None:
+    rng = np.random.default_rng(20261217)
+    sizes = np.full(60, 10)
+    clusters = np.repeat(np.arange(60), 10)
+    trials, truth = 200, 0.01 - 0.005
+    covered = 0
+    for t in range(trials):
+        d = _clustered_sizes(0.01, 0.5, sizes, rng) - _clustered_sizes(0.005, 0.5, sizes, rng)
+        r = cluster_paired(d, clusters, seed=t, unit="episode", resamples=1000, test=False)
+        low, high = span(r)
+        covered += low <= truth <= high
+    assert covered / trials >= 0.94 - 2 * (0.94 * 0.06 / trials) ** 0.5
+
+
+def test_the_shifted_randomisation_test_holds_its_level_under_unequal_cluster_sizes() -> None:
+    """H2's form: the evidence that the difference falls below a bound it equals, rare events."""
+    rng = np.random.default_rng(20261218)
+    sizes = rng.integers(2, 21, size=70)
+    clusters = np.repeat(np.arange(70), sizes)
+    trials, rejected = 300, 0
+    for t in range(trials):
+        d = _clustered_sizes(0.05, 0.3, sizes, rng) - _clustered_sizes(0.02, 0.3, sizes, rng)
+        result = randomisation_p(d, clusters, seed=t, bound=0.03, alternative="less", resamples=999)
+        rejected += result.p <= 0.05
+    assert rejected / trials <= 0.05 + 2 * (0.05 * 0.95 / trials) ** 0.5
+
+
+def test_the_smallest_p_is_two_to_the_minus_m() -> None:
+    # m clusters with a non-zero sum, all positive: the smallest one-sided p is 2 ** -m.
+    for m in (3, 5, 6):
+        d = [1.0] * m + [0.0] * (N - m)
+        result = randomisation_p(d, CLUSTERS, seed=1)
+        assert result.p == pytest.approx(2.0**-m)
 
 
 # Two units.

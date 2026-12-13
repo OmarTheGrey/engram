@@ -29,8 +29,10 @@ from analysis.bootstrap import (
     resample_means,
 )
 from analysis.cluster import (
+    ALWAYS_BOUND,
     MIN_EFFECTIVE_CLUSTERS,
     MIN_EVENT_CLUSTERS,
+    MIN_EVENT_CLUSTERS_PAIRED,
     ClusterDifference,
     ClusterRate,
     Randomisation,
@@ -51,9 +53,11 @@ from analysis.wilson import wilson
 
 __all__ = [
     "ALPHA",
+    "ALWAYS_BOUND",
     "CONFIDENCE",
     "MIN_EFFECTIVE_CLUSTERS",
     "MIN_EVENT_CLUSTERS",
+    "MIN_EVENT_CLUSTERS_PAIRED",
     "RESAMPLES",
     "THESIS_FAMILY",
     "BootstrapResult",

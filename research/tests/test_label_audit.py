@@ -1083,3 +1083,24 @@ def test_the_cli_reads_the_configs_declarations_and_reports_a_standing_audit(
     assert agreement.main([*argv, "--standing"]) == 0
     standing = json.loads(out.read_text(encoding="utf-8"))["mem-inv-bench"]
     assert standing["wording"] == STANDS_ON_ONE
+
+
+def test_the_report_says_a_deleted_record_leaves_no_trace(tmp_path: Path) -> None:
+    """Declared blind, then model-proposed, the record deleted and declared once more."""
+    draw, out = phase_1(tmp_path, THREE)
+    for member in THREE:
+        fill(out, draw, member, lambda item: item.label)
+    sample.declare_existing(
+        out, list(THREE), declared(ana="model-proposed", ben="member", cy="member")
+    )
+    (out / sample.READERS).unlink()
+    sample.declare_existing(
+        out, list(THREE), declared(ana="model-proposed", ben="member", cy="member")
+    )
+    resolved = sample.resolve_readers(list(THREE), out, None)
+    result = agreement.compare_dir(out, list(THREE), draw, stop_share=STOP_SHARE, declared=resolved)
+    g = result["gatemem"]
+    assert g["sheets"]["ana"]["relabelled"] is False
+    assert g["sheets"]["ana"]["declared_by"] == "recorded with the sheets"
+    assert "Deleting it leaves no trace in this report" in g["record_note"]
+    assert "committed config's history" in g["record_note"]
