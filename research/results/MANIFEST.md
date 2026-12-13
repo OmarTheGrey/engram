@@ -45,7 +45,7 @@ One row per results file. A results file exists only if `research/scripts/<scrip
 | research/results/h3-erasure-residue-shred.json | research/configs/h3-erasure-residue-shred.json | research/scripts/h3_erasure_residue.py | 5e154e80 | b2cb73832391a4f6528e37a0242abc25395767df0a5b8c8dfc361e09a6df8b6b | none |
 | research/results/h3-erasure-receipt.json | research/configs/erasure-receipt.json | research/scripts/erasure_receipt.py | 012637a4 | 1c595a12cd9ed8a0984601782932872fc65ae21a117ffba3504aa8ed03f661e4 | none |
 | research/results/h1-team-memory-bench.json | research/configs/team-memory-bench.json | research/scripts/team_memory_bench.py | 956877a8b | 32d24412728a6cc37d2898f0b9a3313038d448bdcd1339bbbc8fd373105c82ee | none |
-| research/results/h1-arms-cost.json | research/configs/arms-cost.json | research/scripts/arms_cost.py | a722e5986 | 34a5856924e71ef4e0b4c0d8b04c9b391603acd219201a0941e864670d4a5375 | none |
+| research/results/h1-arms-cost.json | research/configs/arms-cost.json | research/scripts/arms_cost.py | 2a5d1d681 | 34a5856924e71ef4e0b4c0d8b04c9b391603acd219201a0941e864670d4a5375 | none |
 
 `research/results/h1-team-memory-bench.json` (card GV45) is filed under `h1-` only because `research/tests/test_prereg.py` requires every row to match one hypothesis's results pattern; it is the manifest of a generated data set and serves no hypothesis.
 
