@@ -6,6 +6,7 @@
 // OTLP exporter reads its headers and certificates from them, as any OTel
 // exporter does. The spans carry no memory content (core's mapping and its
 // content-free test); what does leave is listed in ADR 0043.
+import { randomBytes } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import {
@@ -55,6 +56,82 @@ export interface DecisionExport {
   readonly sinks: readonly DecisionSink[];
   flush(): void;
   close(): Promise<void>;
+  /**
+   * Adds attributes to the span of the event `eventId` when it is flushed
+   * (card GV1's fix pass: a guard's stage timings, the operator's alone).
+   */
+  annotate(eventId: string, attributes: Readonly<Record<string, number>>): void;
+  /** Sends one span that no event maps to (a failed background adoption pass). */
+  note(span: DecisionSpan): void;
+}
+
+/**
+ * The span of a background adoption pass that failed (card GV1's fix pass,
+ * finding 7): no event records it, so the export says it. It carries the
+ * store's adapter name, the owner's scope, the error's class and the count
+ * of failed passes so far, never the error's message (a path, a record).
+ */
+export function adoptionFailureSpan(failure: {
+  at: string;
+  store: string;
+  scope: string;
+  error: unknown;
+  failures: number;
+}): DecisionSpan {
+  const hex = randomBytes(16).toString("hex");
+  return {
+    name: "engram.adoption.failed",
+    kind: "internal",
+    trace_id: hex,
+    span_id: hex.slice(16),
+    start_time: failure.at,
+    end_time: failure.at,
+    status: "error",
+    attributes: {
+      "engram.adoption.failures": failure.failures,
+      "engram.adoption.scope": failure.scope,
+      "engram.op": "adoption",
+      "error.type": failure.error instanceof Error ? failure.error.name : "unknown",
+      "gen_ai.memory.store.id": failure.store,
+      "gen_ai.operation.name": "engram.adoption",
+    },
+  };
+}
+
+/**
+ * What a long-running surface (engram serve, engram mcp) does with a failed
+ * background adoption pass (card GV1's fix pass, finding 7): prints it on
+ * the surface's error stream with how many have failed, and, when the
+ * decision export is on, sends adoptionFailureSpan. The loop counts it in
+ * its own stats() either way.
+ */
+export function adoptionFailureReporter(options: {
+  /** The surface's name, as its lines start: `engram serve`. */
+  label: string;
+  err: (text: string) => void;
+  now: () => string;
+  /** The export, once it is open; undefined when none is configured. */
+  decisions: () => DecisionExport | undefined;
+  store: () => { name: string; scope: string } | null | undefined;
+  failures: () => number;
+}): (e: unknown) => void {
+  return (e) => {
+    const failures = options.failures();
+    options.err(
+      `${options.label}: background adoption failed (${failures} so far): ${e instanceof Error ? e.message : String(e)}\n`,
+    );
+    const store = options.store();
+    if (store === null || store === undefined) return;
+    options.decisions()?.note(
+      adoptionFailureSpan({
+        at: options.now(),
+        store: store.name,
+        scope: store.scope,
+        error: e,
+        failures,
+      }),
+    );
+  };
 }
 
 /**
@@ -180,20 +257,43 @@ export function startExport(
   onError: (e: unknown) => void = () => undefined,
 ): DecisionExport {
   let cursor = lastSeq(db);
+  const extra = new Map<string, Readonly<Record<string, number>>>();
+  const send = (spans: readonly DecisionSpan[]) => {
+    for (const sink of sinks) {
+      try {
+        sink.send(spans);
+      } catch (e) {
+        onError(e);
+      }
+    }
+  };
+  /** A span with an event's annotations merged in, its attributes kept in name order. */
+  const annotated = (span: DecisionSpan): DecisionSpan => {
+    const more = extra.get(String(span.attributes["engram.event.id"]));
+    if (more === undefined) return span;
+    extra.delete(String(span.attributes["engram.event.id"]));
+    const attributes = Object.fromEntries(
+      Object.entries({ ...span.attributes, ...more }).sort(([x], [y]) =>
+        x < y ? -1 : x > y ? 1 : 0,
+      ),
+    );
+    return { ...span, attributes };
+  };
   return {
     sinks,
+    annotate(eventId, attributes) {
+      extra.set(eventId, attributes);
+    },
+    note(span) {
+      send([span]);
+    },
     flush() {
       const events = eventsAfter(db, cursor);
       if (events.length === 0) return;
       cursor = (events.at(-1) as (typeof events)[number]).seq;
-      const spans = events.map(decisionSpan);
-      for (const sink of sinks) {
-        try {
-          sink.send(spans);
-        } catch (e) {
-          onError(e);
-        }
-      }
+      send(events.map(decisionSpan).map(annotated));
+      // An annotation whose event was not in this flush is dropped, never held.
+      extra.clear();
     },
     async close() {
       await Promise.all(sinks.map((s) => s.close().catch(onError)));

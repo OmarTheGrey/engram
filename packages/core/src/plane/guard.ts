@@ -56,11 +56,22 @@ export interface GuardQuery {
 export type GuardTimings = Record<GuardStage, number>;
 
 /**
- * What a guard returns. `items`, `explanations` and `filtered` are a read's
- * (decision D5: they depend only on what the asker can reach). `event` is the
- * read event as its reader is shown it, for a surface that records it (pi's
- * session); the served response carries `decision_id` and no event, so no
- * counter of what others appended (ADR 0073, decision 3).
+ * What a guard returns. `items` and `explanations` are the first k of a
+ * read's. `filtered` is the read's count, not a count of what the guard
+ * returns: the items in the asker's reach (a scope it may read as a member,
+ * or a grant naming it) that match the question and that the read filter
+ * removed, being outside their validity window, not active, past their ttl
+ * before any sweep, or reached through a grant whose class or expiry fails.
+ * It never counts an item outside the asker's reach, nor one a withhold keeps
+ * from the asker (card TW11), nor the admitted items the cap cut (the log's
+ * record states those in its reason); so it can move with an item the asker
+ * reaches but is not returned, and never with one it cannot reach (card
+ * GV1's fix pass, finding 2). `event` is the read event as its reader is shown
+ * it, for a surface that records it (pi's session); the served response
+ * carries `decision_id` and no event, so no counter of what others appended
+ * (ADR 0073, decision 3). `timings` stay here, for the operator's in-process
+ * caller and the decision export's spans: no served answer carries them,
+ * since a resolve and a fetch scan the whole log (finding 1).
  */
 export interface GuardResult {
   items: ReadResult["items"];
@@ -71,8 +82,8 @@ export interface GuardResult {
   decision_id: string;
   /** The time spent in each stage; null when the plane has no timer. */
   timings: GuardTimings | null;
-  /** Whether the guard ran every stage in full; always true until card GV7's deadline. */
-  complete: true;
+  /** Whether the guard ran every stage in full; a boolean, always true until card GV7's deadline. */
+  complete: boolean;
 }
 
 /** The parts of a guard not yet built, each with its card, in the order they are checked. */

@@ -66,7 +66,7 @@ import {
   syncBeforeRead,
   useSealing,
 } from "@engram/core";
-import { attestingDb } from "./attest.ts";
+import { attested, attestingDb, backgroundAttestation, outsideRequest } from "./attest.ts";
 import { loadOperatorKey, OPERATOR_KEY_ENV, operatorKeyPath } from "./operator-key.ts";
 
 /** Bad input: printed with the command name, exit code 2. */
@@ -760,8 +760,30 @@ export interface AdoptionOptions {
   clock?: AdoptionClock;
   /** The time each pass runs at, ISO 8601 (the server's clock); default the real one. */
   now?: () => string;
-  /** A pass that failed: the loop goes on, and the age stays that of the last pass that ended. */
+  /**
+   * A pass that failed: the loop goes on, the age stays that of the last pass
+   * that ended, and the failure is counted in `stats()` whether or not this is
+   * given (card GV1's fix pass, finding 7). `engram serve` and `engram mcp`
+   * print it and send it as a span when the decision export is on.
+   */
   onError?: (e: unknown) => void;
+  /** How long `stop` waits for a running pass before giving up on it; default ADOPTION_STOP_TIMEOUT_MS. */
+  stop_timeout_ms?: number;
+}
+
+/** How long `stop` waits for a running pass: a hung store never hangs a shutdown. */
+export const ADOPTION_STOP_TIMEOUT_MS = 5_000;
+
+/** What the loop has done, for the operator (a later stats command; card GV23). */
+export interface AdoptionStats {
+  /** Passes that ended. */
+  passes: number;
+  /** Passes that failed. */
+  failures: number;
+  /** The last failure's error as text (its class and message), the operator's alone; null when none failed. */
+  last_error: string | null;
+  /** Whether `stop` gave up waiting on a pass that never ended. */
+  stopped_hung: boolean;
 }
 
 /**
@@ -770,7 +792,11 @@ export interface AdoptionOptions {
  * syncBeforeRead as the store's owner, at the server's own clock (its sweep
  * of the owner's scope, then the adoption, decision D8), exactly what the
  * owner's own read runs first. One pass at a time; a pass asked for while one
- * runs joins it.
+ * runs joins it. Each pass is the server's own act (card GV1's fix pass,
+ * finding 7; ADR 0066's amendment): its events are attested `server`,
+ * `background`, as the store's owner, never as a requester, and the loop is
+ * started outside any request's context, so a loop started from inside a
+ * request credits nothing to that request's caller.
  */
 export interface BackgroundAdoption {
   readonly interval_ms: number;
@@ -778,8 +804,13 @@ export interface BackgroundAdoption {
   start(): Promise<void>;
   /** One pass now, as the interval runs it (a running pass is joined). */
   tick(): Promise<void>;
-  /** No pass after this (the interval is stopped at once); resolves when a running pass has ended. */
+  /**
+   * No pass after this (the interval is stopped at once); resolves when a
+   * running pass has ended, or after `stop_timeout_ms` if it has not.
+   */
   stop(): Promise<void>;
+  /** What the loop has done: passes, failures, the last error. */
+  stats(): AdoptionStats;
   /** The pass running now, if one is. */
   pending(): Promise<void> | undefined;
   /** Milliseconds since the last pass ended, on the loop's clock; null before any has. */
@@ -810,23 +841,33 @@ export function backgroundAdoption(
     );
   const clock = options.clock ?? REAL_CLOCK;
   const now = options.now ?? (() => new Date().toISOString());
+  const stopTimeout = options.stop_timeout_ms ?? ADOPTION_STOP_TIMEOUT_MS;
   let running: Promise<void> | undefined;
   let last: number | undefined;
   let cancel: (() => void) | undefined;
   let stopped = false;
+  const stats: AdoptionStats = { passes: 0, failures: 0, last_error: null, stopped_hung: false };
+  const owner = storeOwner(store.owner);
   const pass = (): Promise<void> => {
     if (running !== undefined) return running;
     if (stopped) return Promise.resolve();
-    const owner = storeOwner(store.owner);
-    running = syncBeforeRead(workspace.plane, {
-      reader: owner,
-      now: now(),
-      store: { deps: workspace.deps, scope: store.scope, owner },
-    })
+    // The server's own act, whatever context asked for the pass.
+    running = attested(backgroundAttestation(owner.id), () =>
+      syncBeforeRead(workspace.plane, {
+        reader: owner,
+        now: now(),
+        store: { deps: workspace.deps, scope: store.scope, owner },
+      }),
+    )
       .then(() => {
+        stats.passes++;
         last = clock.now();
       })
-      .catch((e: unknown) => options.onError?.(e))
+      .catch((e: unknown) => {
+        stats.failures++;
+        stats.last_error = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+        options.onError?.(e);
+      })
       .finally(() => {
         running = undefined;
       });
@@ -834,20 +875,32 @@ export function backgroundAdoption(
   };
   return {
     interval_ms: interval,
-    start: () => {
-      if (cancel === undefined && !stopped)
-        cancel = clock.every(interval, () => {
-          void pass();
-        });
-      return pass();
-    },
-    tick: pass,
+    start: () =>
+      // Outside any request: the interval's callbacks inherit no caller's context.
+      outsideRequest(() => {
+        if (cancel === undefined && !stopped)
+          cancel = clock.every(interval, () => {
+            void pass();
+          });
+        return pass();
+      }),
+    tick: () => outsideRequest(pass),
     stop: async () => {
       stopped = true;
       cancel?.();
-      await running;
+      const pending = running;
+      if (pending === undefined) return;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<"late">((done) => {
+        timer = setTimeout(() => done("late"), stopTimeout);
+        timer.unref?.();
+      });
+      const ended = await Promise.race([pending.then(() => "ended" as const), late]);
+      if (timer !== undefined) clearTimeout(timer);
+      if (ended === "late") stats.stopped_hung = true;
     },
     pending: () => running,
+    stats: () => ({ ...stats }),
     age: () => (last === undefined ? null : Math.max(0, clock.now() - last)),
   };
 }
@@ -1118,12 +1171,13 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
     policyLabel: `${policy.id} v${policy.version}`,
     open,
     keyProvider: () => provider,
-    // A running background pass ends before the log it writes to is closed.
+    // A running background pass ends before the log it writes to is closed,
+    // or after the bounded wait: a hung store never keeps the log open.
     close: () => {
-      void adoption?.stop();
       const running = adoption?.pending();
-      if (running === undefined) log?.db.close();
-      else void running.finally(() => log?.db.close());
+      const stopping = adoption?.stop();
+      if (running === undefined || stopping === undefined) log?.db.close();
+      else void stopping.finally(() => log?.db.close());
     },
   };
 }

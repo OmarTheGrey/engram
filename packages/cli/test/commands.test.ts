@@ -106,8 +106,10 @@ read --item options:
 guard options:
   --k <1..100>                the most admitted items returned (default 10): the first k of
                               what engram read returns for the same words, each explained,
-                              with the id of the one read event recorded and each stage's
-                              time (card GV1); no sweep or adoption runs first
+                              with the id of the one read event recorded (card GV1); no sweep
+                              or adoption runs first
+  --timings                   in process only: each stage's time on this machine; no served
+                              answer carries them, since they grow with the whole log
   --purpose <words>  --deadline-ms <n>  refused (exit 2) until cards GV10 and GV7 land
 
 write options:

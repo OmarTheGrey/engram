@@ -31,6 +31,7 @@
 import type { Actor } from "@engram/core";
 import { type Authority, createMcpServer, serveHttp, serveStdio, toolsetsOf } from "@engram/mcp";
 import { createEngramClient, type EngramClient } from "@engram/sdk";
+import { adoptionFailureReporter, type LocalWorkspace } from "@engram/server";
 import { parse } from "./commands.ts";
 import { connect, serverOf, withToken } from "./connect.ts";
 import { mcpExtraTools } from "./mcp-tools.ts";
@@ -225,6 +226,7 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
     io.err(
       "engram mcp: over --http with credentials each session is its credential's actor with source model, so governance acts are made with source model (--authority model); serve over stdio, or --server with ENGRAM_AUTHORITY_TOKEN, to delegate them\n",
     );
+  let opened: LocalWorkspace | undefined;
   const conn = connect(
     io,
     values,
@@ -236,8 +238,25 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
       policy: values.policy,
       db: values.db,
       requireStore: false,
+      // Card GV1's fix pass, finding 6: a session over stdio or --http adopts
+      // its store in the background for as long as it lives, as engram serve
+      // does, the loop started here at open, outside any request.
+      adoption: {
+        now: io.now,
+        onError: adoptionFailureReporter({
+          label: "engram mcp",
+          err: io.err,
+          now: io.now,
+          decisions: () => undefined,
+          store: () => opened?.store,
+          failures: () => opened?.adoption?.stats().failures ?? 0,
+        }),
+      },
     }),
-    (ws) => ws.open(),
+    (ws) => {
+      opened = ws;
+      ws.open();
+    },
   );
   try {
     const named = serverOf(io, values);

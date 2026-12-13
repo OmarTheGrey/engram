@@ -274,20 +274,6 @@ export const GuardRequest = z.strictObject({
   }),
 });
 
-const stageMs = z.number().nonnegative();
-export const GuardTimings = z
-  .strictObject({
-    resolve: stageMs,
-    fetch: stageMs,
-    filter: stageMs,
-    rank: stageMs,
-    record: stageMs,
-  })
-  .meta({
-    description:
-      "The time a guard spent in each of its five stages, in milliseconds on the server's monotonic clock: resolve (the asker's reach), fetch (the candidates, the store's search and the log's lock included), filter (the read filter), rank (scores, order and the cap) and record (the read event and its explanation rows, committed).",
-  });
-
 export const GuardAdoption = z
   .strictObject({
     interval_ms: z.int().positive(),
@@ -298,10 +284,16 @@ export const GuardAdoption = z
       "The store's adoption, which the guard never runs itself (card GV1): the server adopts the store's own memories in the background every interval_ms; age_ms is the time since its last pass ended, null before the first. A record written into the store reaches a guard at most one interval and one pass later; POST /read adopts at once.",
   });
 
+// No stage timing (card GV1's fix pass, finding 1): a resolve and a fetch scan
+// the whole log, so their times grow with what the asker may not read; they
+// go to the operator's decision export (engram.guard.<stage>_ms) instead.
 export const GuardResponse = z.strictObject({
   items: z.array(MemoryItem),
   explanations: z.array(Explanation),
-  filtered: z.int().nonnegative(),
+  filtered: z.int().nonnegative().meta({
+    description:
+      "The read's own count, not a count of what the guard returned: the items in the asker's reach (a scope it may read as a member, or a grant naming it) that match the question and that the read filter removed: outside their validity window, not active, past their ttl, or reached through a grant whose class or expiry fails. Never an item outside the asker's reach, one a withhold keeps from it, or an admitted item the cap cut.",
+  }),
   decision_id: z.string().meta({
     description:
       "The id of the read event the guard appended, committed before this answer left; POST /explain/{readId} takes it.",
@@ -309,12 +301,9 @@ export const GuardResponse = z.strictObject({
   policy_id: z.string().meta({
     description: "The read rule the guard was decided under, as its read event records it.",
   }),
-  timings: GuardTimings.nullable().meta({
-    description: "Each stage's time; null when the server's plane has no timer.",
-  }),
-  complete: z.literal(true).meta({
+  complete: z.boolean().meta({
     description:
-      "Whether the guard ran every stage in full: always true until card GV7's deadline.",
+      "Whether the guard ran every stage in full: a boolean, always true until card GV7's deadline can cut a call short.",
   }),
   adoption: GuardAdoption.nullable().meta({
     description:
@@ -1825,13 +1814,13 @@ export const EventAttestation = z
       description:
         "attested: a served surface recorded how the actor was verified; unattested: no surface did (an act made in process, or an MCP content write over stdio), never a person's; withheld: an adoption a read made, shown only to the reader its row names.",
     }),
-    surface: z
-      .string()
-      .nullable()
-      .meta({ description: "http, mcp_http or mcp_stdio; null unless attested." }),
+    surface: z.string().nullable().meta({
+      description:
+        "http, mcp_http or mcp_stdio, or server (the serving process's own background adoption, no request behind it); null unless attested.",
+    }),
     method: z.string().nullable().meta({
       description:
-        "jwt, api_key, insecure_loopback (self-asserted under the waiver) or delegated (an agent's act under a person's authority); null unless attested.",
+        "jwt, api_key, insecure_loopback (self-asserted under the waiver), delegated (an agent's act under a person's authority) or background (the server's own adoption pass, verified by no credential); null unless attested.",
     }),
     delegated: z.boolean(),
     requester: z.string().nullable().meta({ description: "The actor the surface authenticated." }),
@@ -2557,7 +2546,6 @@ export const COMPONENTS = {
   ReadResponse,
   ReadByIdRequest,
   GuardRequest,
-  GuardTimings,
   GuardAdoption,
   GuardResponse,
   ScopesRequest,

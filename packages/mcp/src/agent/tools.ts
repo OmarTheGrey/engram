@@ -353,17 +353,30 @@ interface GuardAnswer {
   filtered: number;
   decision_id: string;
   policy_id: string;
-  timings: Record<string, number> | null;
   complete: boolean;
   adoption: { interval_ms: number; age_ms: number | null } | null;
   policy: string;
+}
+
+/**
+ * How fresh a guard's store is, in words the model reads (card GV1's fix
+ * pass, finding 6): the guard never scans the store, so a record written into
+ * it since the last background pass is not in the answer.
+ */
+function adoptionWords(adoption: GuardAnswer["adoption"]): string {
+  if (adoption === null)
+    return "engram: no store adoption runs in this session, so records written into a store outside the plane since it was last read are not in this answer";
+  const every = `engram: the store is adopted in the background every ${Math.round(adoption.interval_ms / 1000)} s`;
+  return adoption.age_ms === null
+    ? `${every}; no pass has finished yet, so its records may be missing from this answer`
+    : `${every}; the last pass finished ${Math.round(adoption.age_ms / 1000)} s ago`;
 }
 
 /** The guard's context as the memory tag carries it, its decision id as the read id. */
 const guardDetails = (g: GuardAnswer) =>
   recallDetails(g.decision_id, g.policy_id, g.filtered, g.items, g.explanations);
 
-/** The guard's structured content: ids, rules, timings and the adoption's age; never content. */
+/** The guard's structured content: ids, rules and the adoption's age; never content, never a stage timing. */
 function guardMeta(g: GuardAnswer) {
   return {
     decision_id: g.decision_id,
@@ -377,7 +390,6 @@ function guardMeta(g: GuardAnswer) {
       score: e.score.total,
       policy_id: e.policy_id,
     })),
-    timings: g.timings,
     complete: g.complete,
     adoption: g.adoption,
     policy: g.policy,
@@ -1200,7 +1212,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     name: "memory_guard",
     title: "Memory guard",
     description:
-      "Before answering from memory: what you may be told for a question, decided by the plane: the first k (1 to 100, default 10) admitted items, ranked, in the memory tag. Structured: decision_id, rules, stage timings, adoption age.",
+      "Before answering from memory: what you may be told for a question, decided by the plane: the first k (1 to 100, default 10) admitted items, ranked, in the memory tag, and how fresh the store is. It never scans the store itself. Structured: decision_id, rules.",
     parameters: Type.Object({
       question: Type.String(),
       k: Type.Optional(Type.Integer({ minimum: 1, maximum: 100 })),
@@ -1219,7 +1231,11 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       });
       if (answer.data === undefined) return failed(this as AgentTool, answer);
       const g = answer.data as GuardAnswer;
-      return { text: tagRecall(guardDetails(g)), structured: guardMeta(g) };
+      // Card GV1's fix pass, finding 6: the text says how fresh the store is, in words.
+      return {
+        text: `${tagRecall(guardDetails(g))}\n${adoptionWords(g.adoption)}`,
+        structured: guardMeta(g),
+      };
     },
   }),
   tool({

@@ -289,7 +289,12 @@ describe("POST /guard", () => {
             scope,
             owner: actor.id,
             content,
-            provenance: { kind: "user", ref: "gv1", hash: `sha256:${"0".repeat(64)}`, actor: actor.id },
+            provenance: {
+              kind: "user",
+              ref: "gv1",
+              hash: `sha256:${"0".repeat(64)}`,
+              actor: actor.id,
+            },
             confidence: 0.9,
             valid_from: "2026-10-01T00:00:00.000Z",
             valid_to: null,
@@ -303,8 +308,18 @@ describe("POST /guard", () => {
           } as unknown as MemoryItem,
           "2026-10-20T00:00:00.000Z",
         );
-      await write(dana, "01970000-0000-7000-8000-000000000001", "team:core", "The release freeze starts on Friday.");
-      await write(sam, "01970000-0000-7000-8000-000000000002", "person:sam", "Sam's freeze checklist.");
+      await write(
+        dana,
+        "01970000-0000-7000-8000-000000000001",
+        "team:core",
+        "The release freeze starts on Friday.",
+      );
+      await write(
+        sam,
+        "01970000-0000-7000-8000-000000000002",
+        "person:sam",
+        "Sam's freeze checklist.",
+      );
       // What the asker may not read: dana's own scope, on the release freeze too.
       for (let i = 0; i < hidden; i++)
         await write(
@@ -489,13 +504,15 @@ describe("the background adoption", () => {
       });
     // What engram events --attestations shows: the store's owner sees its own
     // store's adoption as the server's act; a colleague is shown none of it.
-    const shown = eventAttestations(workspace.deps, dana, NOW).filter((a) => a.status === "attested");
+    const shown = eventAttestations(workspace.deps, dana, NOW).filter(
+      (a) => a.status === "attested",
+    );
     expect(shown.length).toBeGreaterThan(0);
     for (const a of shown)
       expect(a).toMatchObject({ surface: "server", method: "background", requester: dana.id });
-    expect(eventAttestations(workspace.deps, sam, NOW).filter((a) => a.method === "background")).toEqual(
-      [],
-    );
+    expect(
+      eventAttestations(workspace.deps, sam, NOW).filter((a) => a.method === "background"),
+    ).toEqual([]);
     await adoption.stop();
   });
 });

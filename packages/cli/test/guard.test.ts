@@ -102,7 +102,11 @@ describe("engram guard", () => {
     );
     expect(g.out).toContain("Lantern release freezes merges");
     // Still one guard, one read event.
-    expect(logEvents(db).slice(before).map((e) => e.op)).toEqual(["read"]);
+    expect(
+      logEvents(db)
+        .slice(before)
+        .map((e) => e.op),
+    ).toEqual(["read"]);
     const json = await cli(guardArgs(db, "release", "--timings", "--json"));
     expect(Object.keys((JSON.parse(json.out) as { timings: object }).timings)).toEqual([
       "resolve",
@@ -219,7 +223,9 @@ describe("engram mcp runs the background adoption (fix pass, finding 6)", () => 
         () => undefined,
       );
       // No read has run: only the session's own loop can have adopted the folder.
-      let answer: { text: string; adoption: { interval_ms: number; age_ms: number | null } } | undefined;
+      let answer:
+        | { text: string; adoption: { interval_ms: number; age_ms: number | null } }
+        | undefined;
       for (let i = 0; i < 100; i++) {
         const r = await rpc(
           url,
@@ -235,7 +241,10 @@ describe("engram mcp runs the background adoption (fix pass, finding 6)", () => 
           content: { text: string }[];
           structuredContent: { adoption: { interval_ms: number; age_ms: number | null } };
         };
-        answer = { text: result.content[0]?.text ?? "", adoption: result.structuredContent.adoption };
+        answer = {
+          text: result.content[0]?.text ?? "",
+          adoption: result.structuredContent.adoption,
+        };
         if (answer.adoption.age_ms !== null) break;
         await new Promise((wait) => setTimeout(wait, 50));
       }

@@ -23,7 +23,6 @@ export type ReadRequest = Schemas["ReadRequest"];
 export type ReadResponse = Schemas["ReadResponse"];
 export type ReadByIdRequest = Schemas["ReadByIdRequest"];
 export type GuardRequest = Schemas["GuardRequest"];
-export type GuardTimings = Schemas["GuardTimings"];
 export type GuardAdoption = Schemas["GuardAdoption"];
 export type GuardResponse = Schemas["GuardResponse"];
 export type ScopesRequest = Schemas["ScopesRequest"];

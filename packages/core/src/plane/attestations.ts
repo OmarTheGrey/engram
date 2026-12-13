@@ -14,8 +14,9 @@
 // A hidden seq and an absent one are answered alike: with nothing.
 //
 // What of each row (ADR 0066):
-// - The method (`jwt`, `api_key`, `insecure_loopback`, `delegated`) and the
-//   surface (`http`, `mcp_http`, `mcp_stdio`) of every shown event's row,
+// - The method (`jwt`, `api_key`, `insecure_loopback`, `delegated`, and
+//   `background`, card GV1's fix pass) and the surface (`http`, `mcp_http`,
+//   `mcp_stdio`, and `server`) of every shown event's row,
 //   a moved-out view's included: they say how the mover the viewer is shown
 //   was verified, not where the item went or what it holds.
 // - The requester (the row's actor), which for every attested entry is the
@@ -32,7 +33,10 @@
 //   with or without a row, so the entry never tells another viewer whether, or
 //   how, someone read: reads are shown only to their maker (ADR 0009 D5, ADR
 //   0047 decision 4). Any row whose actor is neither the event's actor nor
-//   the viewer is withheld the same way.
+//   the viewer is withheld the same way. A background adoption pass (surface
+//   `server`, method `background`, ADR 0066's amendment of card GV1) names
+//   the store's owner as its requester: the owner sees it attested as the
+//   server's own act, anyone else withheld.
 // - An event with no row is `unattested`, never a person's: an act made in
 //   process (the CLI), and a content write by the MCP server's content actor
 //   over stdio, carry none (ADR 0060 decision 5). Its source is still shown
@@ -97,9 +101,9 @@ export interface EventAttestation {
   seq: number;
   event_id: string;
   status: AttestationStatus;
-  /** The served surface (`http`, `mcp_http`, `mcp_stdio`); null unless attested. */
+  /** The served surface (`http`, `mcp_http`, `mcp_stdio`, or `server` for a background pass); null unless attested. */
   surface: string | null;
-  /** How the requester was verified (`jwt`, `api_key`, `insecure_loopback`, `delegated`); null unless attested. */
+  /** How the requester was verified (`jwt`, `api_key`, `insecure_loopback`, `delegated`, `background`); null unless attested. */
   method: string | null;
   /** Whether the method is `delegated`: an agent's act under a person's authority. */
   delegated: boolean;

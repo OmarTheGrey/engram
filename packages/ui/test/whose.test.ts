@@ -159,6 +159,19 @@ describe("attestationBadge", () => {
     );
   });
 
+  it("card GV1's fix pass: shows a background adoption pass as the server's own act, verified by no credential", () => {
+    const pass = attestationBadge(
+      at({ method: "background", surface: "server", issuer: null, subject: null }),
+    );
+    expect(pass).toMatchObject({ kind: "server", label: "server" });
+    expect(pass?.title).toContain("The server's own act: its background adoption of your store");
+    expect(pass?.title).toContain("no request and no credential behind it");
+    expect(attestationFields(at({ method: "background", surface: "server" }))).toContainEqual([
+      "surface",
+      "the server itself, outside any request",
+    ]);
+  });
+
   it("shows a withheld adoption as withheld, and nothing loaded as nothing", () => {
     expect(
       attestationBadge(at({ status: "withheld", method: null, requester: null, source: null })),

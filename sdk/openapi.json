@@ -10653,40 +10653,6 @@
         ],
         "additionalProperties": false
       },
-      "GuardTimings": {
-        "type": "object",
-        "properties": {
-          "resolve": {
-            "type": "number",
-            "minimum": 0
-          },
-          "fetch": {
-            "type": "number",
-            "minimum": 0
-          },
-          "filter": {
-            "type": "number",
-            "minimum": 0
-          },
-          "rank": {
-            "type": "number",
-            "minimum": 0
-          },
-          "record": {
-            "type": "number",
-            "minimum": 0
-          }
-        },
-        "required": [
-          "resolve",
-          "fetch",
-          "filter",
-          "rank",
-          "record"
-        ],
-        "additionalProperties": false,
-        "description": "The time a guard spent in each of its five stages, in milliseconds on the server's monotonic clock: resolve (the asker's reach), fetch (the candidates, the store's search and the log's lock included), filter (the read filter), rank (scores, order and the cap) and record (the read event and its explanation rows, committed)."
-      },
       "GuardAdoption": {
         "type": "object",
         "properties": {
@@ -10732,7 +10698,8 @@
           "filtered": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "The read's own count, not a count of what the guard returned: the items in the asker's reach (a scope it may read as a member, or a grant naming it) that match the question and that the read filter removed: outside their validity window, not active, past their ttl, or reached through a grant whose class or expiry fails. Never an item outside the asker's reach, one a withhold keeps from it, or an admitted item the cap cut."
           },
           "decision_id": {
             "type": "string",
@@ -10742,21 +10709,9 @@
             "type": "string",
             "description": "The read rule the guard was decided under, as its read event records it."
           },
-          "timings": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/GuardTimings"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Each stage's time; null when the server's plane has no timer."
-          },
           "complete": {
             "type": "boolean",
-            "const": true,
-            "description": "Whether the guard ran every stage in full: always true until card GV7's deadline."
+            "description": "Whether the guard ran every stage in full: a boolean, always true until card GV7's deadline can cut a call short."
           },
           "adoption": {
             "anyOf": [
@@ -10780,7 +10735,6 @@
           "filtered",
           "decision_id",
           "policy_id",
-          "timings",
           "complete",
           "adoption",
           "policy"
@@ -21969,14 +21923,14 @@
             "description": "attested: a served surface recorded how the actor was verified; unattested: no surface did (an act made in process, or an MCP content write over stdio), never a person's; withheld: an adoption a read made, shown only to the reader its row names."
           },
           "surface": {
-            "description": "http, mcp_http or mcp_stdio; null unless attested.",
+            "description": "http, mcp_http or mcp_stdio, or server (the serving process's own background adoption, no request behind it); null unless attested.",
             "type": [
               "string",
               "null"
             ]
           },
           "method": {
-            "description": "jwt, api_key, insecure_loopback (self-asserted under the waiver) or delegated (an agent's act under a person's authority); null unless attested.",
+            "description": "jwt, api_key, insecure_loopback (self-asserted under the waiver), delegated (an agent's act under a person's authority) or background (the server's own adoption pass, verified by no credential); null unless attested.",
             "type": [
               "string",
               "null"

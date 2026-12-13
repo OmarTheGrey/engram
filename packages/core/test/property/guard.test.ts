@@ -81,9 +81,7 @@ interface Case {
 const GRANTS: Record<Seed["grant"], Grant[]> = {
   live: [{ to: SAM, class: "semantic", mode: "read", expires: "2027-03-01T00:00:00Z" }],
   ended: [{ to: SAM, class: "semantic", mode: "read", expires: "2026-12-01T00:00:00Z" }],
-  "other-class": [
-    { to: SAM, class: "procedural", mode: "read", expires: "2027-03-01T00:00:00Z" },
-  ],
+  "other-class": [{ to: SAM, class: "procedural", mode: "read", expires: "2027-03-01T00:00:00Z" }],
   none: [],
 };
 
@@ -91,7 +89,11 @@ const arbSeed: fc.Arbitrary<Seed> = fc.record({
   scope: fc.constantFrom(...SCOPES),
   status: fc.constantFrom<Seed["status"]>("active", "active", "active", "candidate", "retired"),
   words: fc.uniqueArray(fc.constantFrom(...WORDS), { minLength: 1, maxLength: 3 }),
-  validFrom: fc.constantFrom("2026-10-01T00:00:00Z", "2026-11-20T00:00:00Z", "2027-01-01T00:00:00Z"),
+  validFrom: fc.constantFrom(
+    "2026-10-01T00:00:00Z",
+    "2026-11-20T00:00:00Z",
+    "2027-01-01T00:00:00Z",
+  ),
   validTo: fc.constantFrom(null, null, "2026-12-01T00:00:00Z"),
   grant: fc.constantFrom<Seed["grant"]>("live", "live", "ended", "other-class", "none"),
   confidence: fc.constantFrom(0.4, 0.7, 0.95),
@@ -116,7 +118,12 @@ function itemOf(n: number, s: Seed): MemoryItem {
     scope: s.scope,
     owner,
     content: `note ${n}: ${s.words.join(" ")}`,
-    provenance: { kind: "user", ref: "gv1/property", hash: `sha256:${"0".repeat(64)}`, actor: owner },
+    provenance: {
+      kind: "user",
+      ref: "gv1/property",
+      hash: `sha256:${"0".repeat(64)}`,
+      actor: owner,
+    },
     confidence: s.confidence,
     valid_from: s.validFrom,
     valid_to: s.validTo,

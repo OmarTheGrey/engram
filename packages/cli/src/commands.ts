@@ -52,6 +52,7 @@ import {
   type MemoryEvent,
   type MemoryItem,
   mapLineage,
+  NotImplementedYet,
   type NotPortable,
   nextStepOf,
   PORTABILITY_CLASSES,
@@ -547,14 +548,18 @@ export const READ = plane({
   },
 });
 
-/** What POST /guard answers (card GV1): a read's items and explanations, and no event. */
+/**
+ * What POST /guard answers (card GV1): a read's items and explanations, and
+ * no event and no stage timing. `timings` is set only by `--timings`, which
+ * calls core in process on the operator's own machine (the fix pass, finding 1).
+ */
 interface GuardAnswer {
   items: MemoryItem[];
   explanations: ReadAnswer["explanations"];
   filtered: number;
   decision_id: string;
   policy_id: string;
-  timings: Record<string, number> | null;
+  timings?: Record<string, number> | null;
   complete: boolean;
   adoption: { interval_ms: number; age_ms: number | null } | null;
   policy: string;
@@ -564,33 +569,39 @@ interface GuardAnswer {
 const ms = (n: number) => `${n < 10 ? n.toFixed(2) : n.toFixed(1)} ms`;
 
 /**
- * The guard's timing and adoption lines (card GV1): each stage's time, and
- * how fresh the store's background adoption is, or that none runs here.
+ * The guard's adoption line (card GV1): how fresh the store's background
+ * adoption is, or that none runs here; and, with --timings in process only,
+ * each stage's time on this machine (the fix pass, finding 1: a served answer
+ * never carries them, since they grow with the whole log).
  */
 function guardLines(g: GuardAnswer): string[] {
-  const t = g.timings;
-  const timing =
-    t === null
-      ? "timings: none (the plane has no timer)"
-      : `timings: ${Object.entries(t)
-          .map(([stage, v]) => `${stage} ${ms(v)}`)
-          .join(", ")} (${ms(Object.values(t).reduce((a, b) => a + b, 0))} in all)`;
   const a = g.adoption;
   const adoption =
     a === null
       ? "store adoption: none runs here; engram read adopts a store folder at once"
       : `store adoption: every ${a.interval_ms / 1000} s in the background, ${a.age_ms === null ? "none finished yet" : `the last ${ms(a.age_ms)} ago`}`;
-  return [timing, adoption];
+  const t = g.timings;
+  if (t === undefined) return [adoption];
+  const timing =
+    t === null
+      ? "timings on this machine: none (the plane has no timer)"
+      : `timings on this machine (in process; never in a served answer): ${Object.entries(t)
+          .map(([stage, v]) => `${stage} ${ms(v)}`)
+          .join(", ")} (${ms(Object.values(t).reduce((x, y) => x + y, 0))} in all)`;
+  return [adoption, timing];
 }
 
 /**
  * `engram guard <question>` (card GV1, over POST /guard): what the actor may
  * be told for a question before a model is asked, as the plane decides it:
- * the first k (default 10) admitted items, ranked and explained, the id of
- * the read event recorded, and each stage's time. No sweep and no adoption
- * run first: in process no background adoption runs either, so a store
- * folder's records not yet in the log are not seen (engram read adopts them).
- * A purpose or a deadline is refused (exit 2) naming the card that builds it.
+ * the first k (default 10) admitted items, ranked and explained, and the id
+ * of the read event recorded. No sweep and no adoption run first: in process
+ * no background adoption runs either, so a store folder's records not yet in
+ * the log are not seen (engram read adopts them). A purpose or a deadline is
+ * refused (exit 2) naming the card that builds it. `--timings`, in process
+ * only, makes the one call to core's Plane.guard instead of the route, whose
+ * answer carries no stage timing, and prints each stage's time on this
+ * machine (the fix pass, finding 1); with --server it is refused.
  */
 export const GUARD = plane({
   options: OPTIONS.guard,
@@ -607,6 +618,11 @@ export const GUARD = plane({
     if (deadline !== undefined && !(Number.isFinite(deadlineMs) && (deadlineMs as number) > 0))
       throw new UsageError(`--deadline-ms ${deadline} is not a positive number of milliseconds`);
     const clock = callClock(values, io);
+    const timings = values.timings === true;
+    if (timings && serverOf(io, values) !== undefined)
+      throw new UsageError(
+        "--timings prints the stage times core measures in process, on this machine; a server never answers them (they grow with the whole log), so --timings takes no --server",
+      );
     return {
       io: clock.io,
       flags: values,
@@ -617,17 +633,53 @@ export const GUARD = plane({
       k,
       purpose: values.purpose,
       deadlineMs,
+      timings,
+      at: clock.at,
     };
   },
   request: (p, actor) => ({
-    actor: must(actor),
-    question: p.question,
-    ...(p.k === undefined ? {} : { k: p.k }),
-    ...(p.purpose === undefined ? {} : { purpose: p.purpose }),
-    ...(p.deadlineMs === undefined ? {} : { deadline_ms: p.deadlineMs }),
+    body: {
+      actor: must(actor),
+      question: p.question,
+      ...(p.k === undefined ? {} : { k: p.k }),
+      ...(p.purpose === undefined ? {} : { purpose: p.purpose }),
+      ...(p.deadlineMs === undefined ? {} : { deadline_ms: p.deadlineMs }),
+    },
+    timings: p.timings,
+    at: p.at,
   }),
-  call: async (conn, body) =>
-    result(await conn.client.POST("/api/v1/guard", { body })) as unknown as GuardAnswer,
+  call: async (conn, { body, timings, at }) => {
+    if (!timings)
+      return result(await conn.client.POST("/api/v1/guard", { body })) as unknown as GuardAnswer;
+    // In process only (prepare refused --server): core's guard, its timings kept.
+    const ws = conn.workspace;
+    if (ws === null) throw new UsageError("--timings runs in process only");
+    const r = await ws.plane
+      .guard(body.actor, {
+        question: body.question,
+        at,
+        ...(body.k === undefined ? {} : { k: body.k }),
+        ...(body.purpose === undefined ? {} : { purpose: body.purpose }),
+        ...(body.deadline_ms === undefined ? {} : { deadline_ms: body.deadline_ms }),
+      })
+      .catch((e: unknown) => {
+        // As the route's 501 is: a usage error naming the card.
+        if (e instanceof NotImplementedYet)
+          throw new UsageError(`not implemented yet (card ${e.card})`);
+        throw e;
+      });
+    return {
+      items: r.items,
+      explanations: r.explanations as GuardAnswer["explanations"],
+      filtered: r.filtered,
+      decision_id: r.decision_id,
+      policy_id: r.event.policy_id,
+      complete: r.complete,
+      adoption: null,
+      policy: ws.policyLabel,
+      timings: r.timings,
+    };
+  },
   print(p, actor, g, conn) {
     const a = must(actor);
     if (p.json)

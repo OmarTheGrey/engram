@@ -582,6 +582,14 @@ export const OPTIONS = {
       advanced: true,
       card: "GV1",
     }),
+    timings: flag({
+      type: "boolean",
+      label: "Stage timings (this machine)",
+      help: "in process only: print each stage's time on this machine, which no served answer carries",
+      control: "toggle",
+      advanced: true,
+      card: "GV1",
+    }),
     ...CLIENT_OPTIONS,
   },
   write: {
@@ -2288,8 +2296,10 @@ export const REGISTRY: readonly CommandSpec[] = [
       "guard options:",
       "  --k <1..100>                the most admitted items returned (default 10): the first k of",
       "                              what engram read returns for the same words, each explained,",
-      "                              with the id of the one read event recorded and each stage's",
-      "                              time (card GV1); no sweep or adoption runs first",
+      "                              with the id of the one read event recorded (card GV1); no sweep",
+      "                              or adoption runs first",
+      "  --timings                   in process only: each stage's time on this machine; no served",
+      "                              answer carries them, since they grow with the whole log",
       "  --purpose <words>  --deadline-ms <n>  refused (exit 2) until cards GV10 and GV7 land",
     ],
     // The shared headings keep main's lists (the registry test); the options block names them.

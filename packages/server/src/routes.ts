@@ -36,6 +36,7 @@ import {
   eventAttestations,
   eventById,
   grantFacet,
+  guardSpanAttributes,
   heldAnswers,
   InvalidCallError,
   itemById,
@@ -177,6 +178,12 @@ export interface RouteContext<Req> {
   viaKey?: string;
   /** The served key file's lookup by key id, on a server with API keys (card TW62's review, finding 7). */
   keyRecord?: KeyLookup;
+  /**
+   * Adds attributes to the decision export's span of one event this request
+   * appended (card GV1's fix pass: a guard's stage timings), when the server
+   * exports decisions; the operator's surface, never the asker's answer.
+   */
+  annotate?: (eventId: string, attributes: Readonly<Record<string, number>>) => void;
 }
 
 /**
@@ -511,7 +518,7 @@ export const ROUTES: readonly Route[] = [
     request: C.GuardRequest,
     response: C.GuardResponse,
     errors: [400, 501],
-    handler: async ({ workspace, body, now }) => {
+    handler: async ({ workspace, body, now, annotate }) => {
       const r = await workspace.plane.guard(body.actor, {
         question: body.question,
         at: now(),
@@ -521,6 +528,9 @@ export const ROUTES: readonly Route[] = [
         ...(body.deadline_ms === undefined ? {} : { deadline_ms: body.deadline_ms }),
       });
       const { adoption } = workspace;
+      // The stage timings go to the operator's decision export, never to the
+      // asker: they grow with the whole log (card GV1's fix pass, finding 1).
+      if (r.timings !== null) annotate?.(r.decision_id, guardSpanAttributes(r.timings));
       // The event stays in the log: the answer names it by id alone (ADR 0073, decision 3).
       return {
         items: r.items,
@@ -528,7 +538,6 @@ export const ROUTES: readonly Route[] = [
         filtered: r.filtered,
         decision_id: r.decision_id,
         policy_id: r.event.policy_id,
-        timings: r.timings,
         complete: r.complete,
         adoption:
           adoption === undefined

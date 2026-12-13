@@ -368,9 +368,9 @@ describe("the agent profile's tools, each through an MCP client", () => {
     expect(JSON.stringify(r.structured)).not.toMatch(/"timings"|resolve|fetch_ms|record_ms/);
     // Fix pass, finding 6: what the model reads says how fresh the store's adoption is.
     expect(r.text).toMatch(/\nengram: no store adoption runs in this session/);
-    expect(
-      agentTools().find((t) => t.name === "memory_guard")?.description,
-    ).toContain("never scans the store itself");
+    expect(agentTools().find((t) => t.name === "memory_guard")?.description).toContain(
+      "never scans the store itself",
+    );
     // The decision id is a read memory_explain takes, recorded as the guard's.
     const event = ws.workspace.plane.events().find((e) => e.id === decision);
     expect(event?.reason).toMatch(/; guard$/);

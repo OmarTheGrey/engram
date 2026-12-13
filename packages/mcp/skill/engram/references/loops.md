@@ -68,7 +68,7 @@ expect: ok
 
 ## Guard before answering from shared memory
 
-memory_guard (the govern toolset) answers what you may be told for a question before you compose an answer: the first k admitted items, ranked, in the memory tag, and a decision_id naming the read it recorded. Answer from what it returned and nothing else you recall; an empty context is the answer, not a gap to fill. It never adopts the store itself: its structured content states how old the last background adoption is.
+memory_guard (the govern toolset) answers what you may be told for a question before you compose an answer: the first k admitted items, ranked, in the memory tag, and a decision_id naming the read it recorded. Answer from what it returned and nothing else you recall; an empty context is the answer, not a gap to fill. It never scans the store itself: the line after the tag says how old the last background adoption is, or that none runs, so say so when it matters to the answer.
 
 ```engram-call
 tool: memory_guard

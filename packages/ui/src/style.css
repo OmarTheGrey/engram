@@ -426,6 +426,13 @@ tbody tr[data-testid$="timeline-row"] {
   border-style: dashed;
 }
 
+/* Card GV1's fix pass: the server's own background adoption pass. */
+.whose-server {
+  color: var(--muted);
+  background: transparent;
+  font-weight: 500;
+}
+
 .whose-unattested,
 .whose-withheld {
   color: var(--muted);

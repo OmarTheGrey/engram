@@ -578,7 +578,10 @@ describe("review E8.13-1: template-shaped fragments inside free text never pass"
       "engram.guard.record_ms": 2,
     });
     const span = decisionSpan(handBuilt("read", 8));
-    const annotated = { ...span, attributes: { ...span.attributes, ...guardSpanAttributes(timings) } };
+    const annotated = {
+      ...span,
+      attributes: { ...span.attributes, ...guardSpanAttributes(timings) },
+    };
     expect(DecisionSpanShape.parse(annotated)).toEqual(annotated);
   });
 });
