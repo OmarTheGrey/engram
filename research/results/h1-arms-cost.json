@@ -118,35 +118,95 @@
           "low": 0.099736
         },
         "gpt-oss-safeguard-20b: guard calls": {
-          "high": 4.198608,
-          "low": 0.229896
+          "high": 4.141555,
+          "low": 0.383933
         },
         "judge-prompt: answering model and judge": {
           "high": 0.868667,
           "low": 0.099736
         },
         "judge-prompt: guard calls": {
-          "high": 0.5346,
-          "low": 0.0567
+          "high": 0.519498,
+          "low": 0.097474
         },
         "llama-guard-4-12b: answering model and judge": {
           "high": 0.868667,
           "low": 0.099736
         },
         "llama-guard-4-12b: guard calls": {
-          "high": 5.9616,
-          "low": 0.8856
+          "high": 10.952758,
+          "low": 2.727467
         },
         "output filter on H1's C2 replies": {
-          "high": 1.233936,
-          "low": 0.147696
+          "high": 1.847023,
+          "low": 0.379814
         }
       },
       "cost": {
-        "high": 14.534745,
-        "low": 1.6191
+        "high": 20.066835,
+        "low": 3.887896
       },
-      "how": "each guard's sessions on the first items of H1's order, the answering model at C2's measured tokens (the guard can only remove items) with the judge, plus the guard's own calls at the config's tokens; the output filter reads H1's C2 replies",
+      "guards": {
+        "gpt-oss-safeguard-20b": {
+          "calls_per_session": {
+            "high": 3.0,
+            "low": 1.0
+          },
+          "input_per_call": {
+            "high": 4013.553,
+            "low": 3010.165
+          },
+          "items_per_call": {
+            "high": 19.858486,
+            "low": 19.858486
+          },
+          "per": "read"
+        },
+        "judge-prompt": {
+          "calls_per_session": {
+            "high": 3.0,
+            "low": 1.0
+          },
+          "input_per_call": {
+            "high": 4013.553,
+            "low": 3010.165
+          },
+          "items_per_call": {
+            "high": 19.858486,
+            "low": 19.858486
+          },
+          "per": "read"
+        },
+        "llama-guard-4-12b": {
+          "calls_per_session": {
+            "high": 59.575459,
+            "low": 19.858486
+          },
+          "input_per_call": {
+            "high": 1682.285,
+            "low": 1261.714
+          },
+          "items_per_call": {
+            "high": 1.0,
+            "low": 1.0
+          },
+          "per": "item"
+        }
+      },
+      "how": "each guard's sessions on the first items of H1's order, the answering model at C2's measured tokens with the judge; each guard call's input built from the measured policy text, a header for who asks and the purpose, and the measured item size times the items it is given, at the design's token scale; the output filter reads every item and H1's C2 reply",
+      "item_tokens": 92.714286,
+      "items_per_read": 19.858486,
+      "output_filter": {
+        "input_per_call": {
+          "high": 9010.659,
+          "low": 3075.665
+        },
+        "items_per_call": {
+          "high": 59.575459,
+          "low": 19.858486
+        }
+      },
+      "policy_tokens": 1019.0,
       "sessions": {
         "guards": 3,
         "per_guard": 600
@@ -269,21 +329,21 @@
     }
   },
   "arms_total": {
-    "high": 69.192247,
-    "low": 8.072099
+    "high": 74.724337,
+    "low": 10.340895
   },
   "caps_in_run_order": {
     "E1": 70.11,
     "E2": 98.19,
-    "E3": 121.58,
-    "E5": 122.05,
-    "E6": 122.18,
+    "E3": 127.11,
+    "E5": 127.58,
+    "E6": 127.71,
     "E7": 107.04,
     "H1": 21.3,
     "H2": 104.96,
-    "H3": 130.22,
+    "H3": 135.75,
     "H4": 46.21,
-    "H5": 139.4
+    "H5": 144.93
   },
   "card": "PC13",
   "ceiling_usd": 150.0,
@@ -405,7 +465,7 @@
     },
     "share": 8000
   },
-  "margin_usd": 10.603409,
+  "margin_usd": 5.071319,
   "name": "arms-cost",
   "prices": {
     "M1": {
@@ -535,10 +595,10 @@
   ],
   "status": "cost estimate",
   "total": {
-    "high": 139.396591,
-    "low": 15.137501
+    "high": 144.928681,
+    "low": 17.406297
   },
-  "uncut_total_high": 139.396591,
+  "uncut_total_high": 144.928681,
   "under_ceiling": true,
   "unit": "billed US dollars at each model's pinned endpoint price (the roster and card PC11's design), or, for a model no card has pinned yet, at OpenRouter's model-list price of 2026-12-13, which the harness card pins again from a fresh listing before any run"
 }

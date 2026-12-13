@@ -257,6 +257,8 @@ def _sheets(
             "present": m in present,
             "conflict": declared[m].conflict,
             "changed_since_declared": _changed(declared[m]),
+            "history": [dict(h) for h in declared[m].history],
+            "relabelled": declared[m].relabelled,
         }
         for m in members
     }

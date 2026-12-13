@@ -48,13 +48,16 @@ How each sheet is made (card PC13, in the pattern of
 research/scripts/team_memory_audit.py). Each member's sheets are declared one
 of two kinds: `member`, the member's own blind reading, or `model-proposed`,
 labels and key answers proposed by a model reader and confirmed by the member
-the sheets are named for, which is never a blind reading. The config declares
-them in `readers` (a member it does not name is `member`), and phase 1 records
-the declaration beside the sheets when it writes them (`readers.json`). Sheets
-written before declarations were recorded have no `readers.json`: they are a
-member's blind reading unless the config says otherwise (`resolve_readers`),
-and a recorded declaration the config contradicts is refused. The layout of a
-sheet does not change with its kind.
+the sheets are named for, which is never a blind reading. Every audit config
+declares every member in `readers`; an undeclared member is refused. The
+record of declarations beside the sheets, `readers.jsonl`, is append-only: one
+line for each sheet each time it is declared, with its time, the sheet's
+sha256, the member, the kind and how it was recorded (written blank by phase
+1, or declared after it was written, by `--declare`). The latest line of a
+member's sheets gives their kind; the report prints each sheet's history and
+flags a sheet declared as more than one kind. Sheets with no record take their
+kind from the config alone, and the report says so. The layout of a sheet does
+not change with its kind.
 """
 
 from __future__ import annotations
@@ -65,6 +68,7 @@ import hashlib
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -85,7 +89,7 @@ VOCABULARY = {
 # Where an item's content begins in its context file; above it, only the reference and who asks.
 CONTENT_MARK = "## Content"
 # The declaration of how each member's sheets are made, written beside them in phase 1.
-READERS = "readers.json"
+READERS = "readers.jsonl"
 KINDS = {
     "member": "the member's own blind reading",
     "model-proposed": (
@@ -94,17 +98,19 @@ KINDS = {
     ),
 }
 # Where a declaration was read from, for the agreement report.
-SOURCES = (
-    "recorded with the sheets",
-    "config (the sheets were written before declarations were recorded)",
-)
-# How a record was made: when phase 1 wrote the sheets blank, or later for sheets that
+RECORDED = "recorded with the sheets"
+CONFIG_ALONE = "config alone: no record of declarations exists beside the sheets"
+# How a line was recorded: when phase 1 wrote the sheet blank, or later for a sheet that
 # already existed (`declare_existing`), whose sha256 then binds the declaration.
 WRITTEN, DECLARED = "written blank by phase 1", "declared after it was written"
 
 
 def sha256_of(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _now() -> str:
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
 @dataclass(frozen=True)
@@ -123,11 +129,11 @@ class Reader:
 class Declaration:
     """A member's kind, where it was read from, and what binds it.
 
-    `conflict` names a kind the config declares that differs from the one recorded with
-    the sheets (the recorded one holds, since a sheet's kind is fixed when it is written);
-    `changed` lists the sheets whose bytes differ from the sha256 recorded when the
-    declaration was made for sheets that already existed, None when no such record binds
-    them.
+    `conflict` names a kind the config declares that differs from the latest recorded one
+    (the recorded one holds); `changed` lists the sheets whose bytes differ from the sha256
+    of their latest line recorded after they were written, None when no such line binds
+    them; `history` is every line of the member's sheets, oldest first; `relabelled` is true
+    when those lines name more than one kind.
     """
 
     name: str
@@ -136,6 +142,8 @@ class Declaration:
     source: str
     conflict: str | None = None
     changed: tuple[str, ...] | None = None
+    history: tuple[dict[str, Any], ...] = ()
+    relabelled: bool = False
 
     def describe(self) -> str:
         return KINDS[self.kind].format(name=self.name)
@@ -167,20 +175,41 @@ def readers(config: Mapping[str, Any]) -> list[Reader]:
     return [declared[m] for m in members]
 
 
-def _record(out: Path) -> dict[str, dict[str, Any]] | None:
+def record_lines(out: Path) -> list[dict[str, Any]] | None:
+    """Every line of the append-only record, oldest first; None when there is no record."""
     path = out / READERS
     if not path.exists():
         return None
-    record = json.loads(path.read_text(encoding="utf-8"))
-    return {str(r["name"]): dict(r) for r in record["readers"]}
+    return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
+
+
+def _append(out: Path, lines: Sequence[Mapping[str, Any]]) -> None:
+    with (out / READERS).open("a", encoding="utf-8", newline="\n") as f:
+        for line in lines:
+            f.write(json.dumps(dict(line), sort_keys=True) + "\n")
+
+
+def _line(out: Path, sheet: Path, reader: Reader, how: str) -> dict[str, Any]:
+    return {
+        "time": _now(),
+        "sheet": sheet.name,
+        "member": reader.name,
+        "kind": reader.kind,
+        "model": reader.model,
+        "sha256": sha256_of(sheet),
+        "how": how,
+    }
 
 
 def recorded_readers(out: Path) -> dict[str, Reader] | None:
-    """The declarations recorded beside the sheets, or None for sheets with no record."""
-    record = _record(out)
-    if record is None:
+    """Each member's latest recorded kind, or None for sheets with no record."""
+    lines = record_lines(out)
+    if lines is None:
         return None
-    return {n: Reader(n, str(r["kind"]), r.get("model")) for n, r in record.items()}
+    latest: dict[str, Reader] = {}
+    for x in lines:
+        latest[str(x["member"])] = Reader(str(x["member"]), str(x["kind"]), x.get("model"))
+    return latest
 
 
 def _sheets_of(out: Path, member: str) -> list[Path]:
@@ -193,79 +222,74 @@ def _sheets_of(out: Path, member: str) -> list[Path]:
 
 def declare_existing(
     out: Path, members: Sequence[str], declared: Sequence[Reader]
-) -> dict[str, Any]:
-    """Record the config's kinds for sheets that already exist with no record.
+) -> list[dict[str, Any]]:
+    """Append the config's kinds for every sheet that exists now, each with its sha256.
 
-    Each member's entry carries the sha256 of every sheet of theirs now in `out`, so a
-    later change to a declared sheet is reported. Refused when a record already exists.
+    Nothing is rewritten: the lines go after any already in the record, so a sheet
+    declared again under another kind keeps its history and is flagged as relabelled.
     """
     check_out_dir(out)
-    if (out / READERS).exists():
-        raise FileExistsError(f"{out / READERS} exists; a sheet's kind is fixed once recorded")
     kinds = {r.name: r for r in declared}
     missing = [m for m in members if m not in kinds]
     if missing:
         raise ValueError(f"undeclared readers {missing}")
-    record = {
-        "readers": [
-            {
-                "name": m,
-                "kind": kinds[m].kind,
-                "declared": kinds[m].describe(),
-                "model": kinds[m].model,
-                "recorded": DECLARED,
-                "sheets": {q.name: sha256_of(q) for q in _sheets_of(out, m)},
-            }
-            for m in members
-        ]
-    }
-    (out / READERS).write_text(
-        json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
-    )
-    return record
+    lines = [_line(out, q, kinds[m], DECLARED) for m in members for q in _sheets_of(out, m)]
+    _append(out, lines)
+    return lines
 
 
 def changed_since_declared(out: Path, member: str) -> tuple[str, ...] | None:
-    """The member's sheets whose bytes differ from the sha256 recorded when their kind was
-    declared for sheets that already existed; None when no such record binds them."""
-    r = (_record(out) or {}).get(member)
-    if r is None or r.get("recorded") != DECLARED:
+    """The member's sheets whose bytes differ from their latest line recorded after they
+    were written; None when no such line binds them."""
+    latest: dict[str, dict[str, Any]] = {}
+    for x in record_lines(out) or []:
+        if x["member"] == member:
+            latest[str(x["sheet"])] = x
+    bound = {s: x for s, x in latest.items() if x["how"] == DECLARED}
+    if not bound:
         return None
     return tuple(
-        name
-        for name, digest in sorted(dict(r.get("sheets", {})).items())
-        if not (out / name).exists() or sha256_of(out / name) != digest
+        s
+        for s, x in sorted(bound.items())
+        if not (out / s).exists() or sha256_of(out / s) != x["sha256"]
     )
 
 
 def resolve_readers(
     members: Sequence[str], out: Path, configured: Sequence[Reader] | None
 ) -> dict[str, Declaration]:
-    """Each member's kind: as recorded with the sheets, else the config's, else blind.
+    """Each member's kind: the latest recorded, else the config's alone, else blind.
 
     A recorded kind the config contradicts is reported (`conflict`), the recorded kind
-    holding; a record made for sheets that already existed is checked against their bytes
-    (`changed`). With no record and no config the sheets are read as blind readings.
+    holding; the history of each member's lines is carried, and a member whose sheets have
+    been declared as more than one kind is flagged (`relabelled`).
     """
-    record = _record(out) or {}
+    lines = record_lines(out)
     by_config = {r.name: r for r in configured or []}
     out_map: dict[str, Declaration] = {}
     for m in members:
-        if m in record:
-            r = record[m]
+        mine = tuple(x for x in lines or [] if x["member"] == m)
+        if mine:
+            last = mine[-1]
             c = by_config.get(m)
             conflict = (
-                f"the config declares {c.kind!r}; the sheets were recorded as {r['kind']!r}"
-                if c is not None and c.kind != r["kind"]
+                f"the config declares {c.kind!r}; the sheets were recorded as {last['kind']!r}"
+                if c is not None and c.kind != last["kind"]
                 else None
             )
-            changed = changed_since_declared(out, m)
             out_map[m] = Declaration(
-                m, str(r["kind"]), r.get("model"), SOURCES[0], conflict, changed
+                m,
+                str(last["kind"]),
+                last.get("model"),
+                RECORDED,
+                conflict,
+                changed_since_declared(out, m),
+                mine,
+                len({x["kind"] for x in mine}) > 1,
             )
         elif m in by_config:
             c = by_config[m]
-            out_map[m] = Declaration(m, c.kind, c.model, SOURCES[1])
+            out_map[m] = Declaration(m, c.kind, c.model, CONFIG_ALONE)
         else:
             out_map[m] = Declaration(m, "member", None, "default")
     return out_map
@@ -532,7 +556,7 @@ def write_phase_1(
 ) -> list[Path]:
     """Every benchmark's blind sheets (one per member), context files and `readers.json`.
 
-    `readers.json` records how each member's sheets are made, as declared now: `declared`
+    `readers.jsonl` gains one line a sheet with how it is made, as declared now: `declared`
     (the config's `readers`), each member it does not name a member's blind reading.
     """
     check_out_dir(out)
@@ -544,18 +568,6 @@ def write_phase_1(
     unknown = sorted(set(kinds) - set(members))
     if unknown:
         raise ValueError(f"declared readers who are not members: {unknown}")
-    record: dict[str, Any] = {
-        "readers": [
-            {
-                "name": m,
-                "kind": kinds.get(m, Reader(m, "member")).kind,
-                "declared": kinds.get(m, Reader(m, "member")).describe(),
-                "model": kinds.get(m, Reader(m, "member")).model,
-                "recorded": WRITTEN,
-            }
-            for m in members
-        ]
-    }
     out.mkdir(parents=True, exist_ok=True)
     for benchmark, items in drawn.items():
         (out / "context" / benchmark).mkdir(parents=True, exist_ok=True)
@@ -573,12 +585,13 @@ def write_phase_1(
         ]
         for member in members:
             _write_sheet(out / f"{benchmark}-{member}.csv", PHASE_1_COLUMNS, rows)
-    for entry in record["readers"]:
-        entry["sheets"] = {
-            f"{b}-{entry['name']}.csv": sha256_of(out / f"{b}-{entry['name']}.csv") for b in drawn
-        }
-    (out / READERS).write_text(
-        json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
+    _append(
+        out,
+        [
+            _line(out, out / f"{b}-{m}.csv", kinds.get(m, Reader(m, "member")), WRITTEN)
+            for m in members
+            for b in drawn
+        ],
     )
     return sheets
 
@@ -643,9 +656,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     config = load_config(args.config)
     out = args.out if args.out is not None else REPO / str(config["out"])
     if args.declare:
-        record = declare_existing(out, [str(m) for m in config["members"]], readers(config))
-        for r in record["readers"]:
-            print(f"label-audit: {r['name']}: {r['declared']} ({len(r['sheets'])} sheets bound)")
+        lines = declare_existing(out, [str(m) for m in config["members"]], readers(config))
+        for x in lines:
+            print(f"label-audit: {x['sheet']}: {x['kind']} at {x['time']} ({x['sha256'][:12]})")
         return 0
     drawn = draw(config)
     if args.phase == 1:

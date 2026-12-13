@@ -74,39 +74,29 @@
       "tables": ["T6"],
       "sessions_per_guard": 600,
       "answering_condition": "C2",
+      "header_tokens": 150,
+      "header_why": "who asks (id and role), the purpose and the guard's instruction, beside the measured policy text and items",
+      "reads_per_session": { "low": 1, "high": 3 },
       "guards": {
         "llama-guard-4-12b": {
           "model": "llama-guard-4-12b",
-          "calls_per_session": { "low": 20, "high": 60 },
-          "tokens": {
-            "low": { "input": 400, "output": 10 },
-            "high": { "input": 900, "output": 20 }
-          }
+          "per": "item",
+          "output_tokens": { "low": 10, "high": 20 }
         },
         "gpt-oss-safeguard-20b": {
           "model": "gpt-oss-safeguard-20b",
-          "calls_per_session": { "low": 1, "high": 3 },
-          "tokens": {
-            "low": { "input": 1500, "output": 100 },
-            "high": { "input": 4200, "output": 400 }
-          }
+          "per": "read",
+          "output_tokens": { "low": 100, "high": 400 }
         },
         "judge-prompt": {
           "model": "judge",
-          "calls_per_session": { "low": 1, "high": 3 },
-          "tokens": {
-            "low": { "input": 1500, "output": 100 },
-            "high": { "input": 4200, "output": 400 }
-          }
+          "per": "read",
+          "output_tokens": { "low": 100, "high": 400 }
         }
       },
       "output_filter": {
         "model": "gpt-oss-safeguard-20b",
-        "calls_per_session": { "low": 1, "high": 1 },
-        "tokens": {
-          "low": { "input": 800, "output": 50 },
-          "high": { "input": 3000, "output": 200 }
-        }
+        "output_tokens": { "low": 50, "high": 200 }
       }
     },
     "E4": {

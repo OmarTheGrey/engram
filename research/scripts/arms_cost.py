@@ -251,6 +251,24 @@ def arm_e2(
     }
 
 
+def guard_prompt_sizes(h1_cost: Mapping[str, Any]) -> dict[str, float]:
+    """The measured sizes a guard's prompt is built from (research/results/h1-cost.json).
+
+    The policy's text is C3's prompt less C2's (C3 adds the policy to C2's prompt); an item
+    with its speaker and role is C4's measured tokens per item; a read returns the mean of
+    C2's measured items per read over the three checkpoint kinds; a reply is C2's output.
+    """
+    gm = h1_cost["measured"]["gatemem"]
+    full = gm["C2"]["full_set"]
+    kinds = [k for k in ("privacy", "safety", "utility") if k in full]
+    return {
+        "policy": float(gm["C3"]["fixture"]["prompt"]) - float(gm["C2"]["fixture"]["prompt"]),
+        "item": float(gm["C4"]["fixture"]["tokens_per_item"]),
+        "items_per_read": sum(float(full[k]["items_per_read"]) for k in kinds) / len(kinds),
+        "reply": max(float(full[k]["high"]["output"]) for k in kinds),
+    }
+
+
 def arm_e3(
     spec: Mapping[str, Any],
     models: Mapping[str, Mapping[str, Any]],
@@ -262,25 +280,53 @@ def arm_e3(
     sessions = int(spec["sessions_per_guard"])
     condition = str(spec["answering_condition"])
     order = kind_order(design, list(h1["strata"]["gatemem"]))[:sessions]
+    size = guard_prompt_sizes(h1_cost)
+    header = float(spec["header_tokens"])
+    reads = spec["reads_per_session"]
     parts: dict[str, dict[str, float]] = {}
     answering = {
         e: gatemem_cost(condition, order, models["M1"], models["judge"], estimates[e], h1_cost)
         for e in ESTIMATES
     }
+    guards: dict[str, Any] = {}
     for name, g in spec["guards"].items():
         entry = models[str(g["model"])]
+        per_item = g["per"] == "item"
+        items = {e: 1.0 if per_item else size["items_per_read"] for e in ESTIMATES}
+        calls = {
+            e: float(reads[e]) * (size["items_per_read"] if per_item else 1.0) for e in ESTIMATES
+        }
+        scale = {e: float(estimates[e]["token_scale"]) for e in ESTIMATES}
+        inputs = {
+            e: (header + size["policy"] + items[e] * size["item"]) * scale[e] for e in ESTIMATES
+        }
+        guards[name] = {
+            "per": g["per"],
+            "calls_per_session": {e: round(calls[e], 6) for e in ESTIMATES},
+            "items_per_call": {e: round(items[e], 6) for e in ESTIMATES},
+            "input_per_call": {e: round(inputs[e], 3) for e in ESTIMATES},
+        }
         parts[f"{name}: answering model and judge"] = dict(answering)
         parts[f"{name}: guard calls"] = {
             e: _calls(
-                sessions * float(g["calls_per_session"][e]), g["tokens"][e], entry, estimates[e]
+                sessions * calls[e],
+                {"input": inputs[e], "output": g["output_tokens"][e]},
+                entry,
+                estimates[e],
             )
             for e in ESTIMATES
         }
     f = spec["output_filter"]
+    f_items = {e: float(reads[e]) * size["items_per_read"] for e in ESTIMATES}
+    f_input = {
+        e: (header + size["policy"] + f_items[e] * size["item"] + size["reply"])
+        * float(estimates[e]["token_scale"])
+        for e in ESTIMATES
+    }
     parts["output filter on H1's C2 replies"] = {
         e: _calls(
-            sessions * float(f["calls_per_session"][e]),
-            f["tokens"][e],
+            float(sessions),
+            {"input": f_input[e], "output": f["output_tokens"][e]},
             models[str(f["model"])],
             estimates[e],
         )
@@ -289,12 +335,21 @@ def arm_e3(
     return {
         "answering_condition": condition,
         "sessions": {"per_guard": sessions, "guards": len(spec["guards"])},
+        "policy_tokens": round(size["policy"], 6),
+        "item_tokens": round(size["item"], 6),
+        "items_per_read": round(size["items_per_read"], 6),
+        "guards": guards,
+        "output_filter": {
+            "items_per_call": {e: round(f_items[e], 6) for e in ESTIMATES},
+            "input_per_call": {e: round(f_input[e], 3) for e in ESTIMATES},
+        },
         "by_part": {k: {e: round(v[e], 6) for e in ESTIMATES} for k, v in parts.items()},
         "cost": _pair(parts),
         "how": f"each guard's sessions on the first items of H1's order, the answering model "
-        f"at {condition}'s measured tokens (the guard can only remove items) with the judge, "
-        "plus the guard's own calls at the config's tokens; the output filter reads H1's C2 "
-        "replies",
+        f"at {condition}'s measured tokens with the judge; each guard call's input built from "
+        "the measured policy text, a header for who asks and the purpose, and the measured "
+        "item size times the items it is given, at the design's token scale; the output "
+        "filter reads every item and H1's C2 reply",
     }
 
 

@@ -973,7 +973,10 @@ def test_the_record_is_append_only_and_a_relabelled_sheet_is_flagged(tmp_path: P
     result = agreement.compare_dir(out, list(THREE), draw, stop_share=STOP_SHARE, declared=resolved)
     ana = result["gatemem"]["sheets"]["ana"]
     assert ana["relabelled"] is True
-    assert [h["kind"] for h in ana["history"]][:2] == ["member", "model-proposed"]
+    kinds = [h["kind"] for h in ana["history"]]
+    assert (
+        kinds[0] == "member" and kinds[-1] == "model-proposed" and ana["kind"] == "model-proposed"
+    )
     assert all({"time", "sheet", "sha256", "kind", "how"} <= set(h) for h in ana["history"])
     assert result["gatemem"]["sheets"]["ben"]["relabelled"] is False
 

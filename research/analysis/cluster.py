@@ -1,77 +1,74 @@
-"""The cluster bootstrap: every interval of the runs this thesis makes (card PC13).
+"""The registered intervals and p-values of the runs this thesis makes (card PC13).
 
-The pre-registration's section "The evaluation plan's experiments" registers it, from
-`docs/research/evaluation-plan.md`, section 5: items are the unit of outcome, but items
-are not independent. GateMem's 2,218 checkpoints come from 91 episodes, MEM-INV-Bench's
-32 attacks are 8 scenarios through four channels, and the team-memory benchmark's probes
-share the person or fact they are about and the person who asks
-(`docs/research/team-memory-bench.md`, "The splits and clusters"). So a rate's interval
-resamples clusters, not items:
+The pre-registration's section "The evaluation plan's experiments" registers them, from
+`docs/research/evaluation-plan.md`, section 5, as card PC13's third pass decided them.
+Items are the unit of outcome, but they are not independent: GateMem's 2,218 checkpoints
+come from 91 episodes, MEM-INV-Bench's 32 attacks are 8 scenarios through four channels,
+and the team-memory benchmark's probes share the person or fact they are about and the
+person who asks (`docs/research/team-memory-bench.md`, "The splits and clusters").
 
-- `cluster_rate`: one unit. The clusters are drawn with replacement, as many as there
-  are; a resample's rate is the sum of the drawn clusters' outcomes over the number of
-  their items (the ratio estimator, so clusters of unequal size weigh by their items).
-  The interval is the percentile interval of 10,000 resamples, 95 percent.
-- `cluster_paired`: a paired difference, its item-level differences resampled by cluster
-  as above, the interval BCa (Efron and Tibshirani 1993, ch. 14) with the bias correction
-  counted as `analysis.bootstrap` counts it and the acceleration from the
-  leave-one-cluster-out jackknife; the one-sided p-value is the share of resamples at or
-  below zero. `cluster_p_at_or_above` is the share at or above a bound, H2's form.
-- `two_way_cluster_rate` and `two_way_cluster_paired`: two crossed units (the team-memory
-  benchmark's person or fact, and its asker). The crossed interval is the pigeonhole
-  bootstrap (Owen 2007; Cameron, Gelbach and Miller 2011): each unit's levels drawn with
-  replacement on their own, an item weighted by the product of how often its two levels
-  were drawn. The datasheet allows the crossed interval or the wider of the two one-way
-  intervals; the registered interval is the widest of the three, their envelope.
+A rate (`cluster_rate`). The registered interval is, always, the envelope (the lower of the
+lower ends, the higher of the upper ends) of the Wilson interval on the items and the
+cluster percentile bootstrap (clusters drawn with replacement, a resample's rate the drawn
+clusters' events over their items; 10,000 resamples, 95 percent). It has no switch, so it
+does not jump as events are added; it is never narrower than Wilson on the items; and it
+never has zero width. Beside it, labelled, the cluster-level bound: the Wilson interval at
+the observed rate on Kish's effective number of clusters, what the interval would be if the
+items of a cluster were fully dependent. `few_events` is true when fewer than
+`MIN_EVENT_CLUSTERS` clusters hold an event, or fewer hold a non-event: a rule about prose,
+not the statistic, under which a sentence about the rate states the cluster-level bound
+(for example "at most 4.1 percent"), not the registered interval alone.
 
-The guard. A bootstrap over few clusters does not hold its coverage, so a rate or a
-difference whose effective number of clusters (Kish's: the square of the total size over
-the sum of squared sizes, the datasheet's measure) is below `MIN_EFFECTIVE_CLUSTERS` (30)
-in any unit is reported as unsupported: its estimate and its item-level Wilson interval,
-labelled as assuming independent items, and no cluster interval. MEM-INV-Bench's 8
-scenarios are below it, so its rates never carry a cluster interval.
+A paired difference (`cluster_paired`). The registered interval is the envelope of the
+cluster bootstrap's interval (BCa, the acceleration from the leave-one-cluster-out
+jackknife; percentile where BCa is undefined) and Tango's score interval for a difference
+of paired proportions (Tango 1998, Statistics in Medicine 17:891-908; `tango_interval`),
+which needs only the discordant counts b and c and n (for seed-averaged differences, b and
+c are the sums of the positive and of the negative parts). Beside it, the cluster-level
+bound: Tango's interval with b, c and n scaled to Kish's effective number of clusters. Its
+one-sided p-value is a cluster-level sign-flip randomisation test on the per-cluster sums
+of differences (`randomisation_p`), exact by enumeration when at most `EXACT_UP_TO`
+clusters have a non-zero sum, seeded Monte Carlo otherwise: valid with few events (it
+conditions on the observed sums and needs only that, under the null, each cluster's sum is
+as likely negative as positive), and 1 when every difference is zero. It replaces the
+bootstrap p-value, which with few events is undefined or too small.
 
-Few events (card PC13's fix pass). A bootstrap over clusters of which only a handful hold
-an event (or a non-event) gives an interval that is too narrow, and none at all when every
-outcome is alike: one leak in 761 items gave [0, 0.0040] where the item-level Wilson
-interval is [0.0002, 0.0074]. So when fewer than `MIN_EVENT_CLUSTERS` (5) clusters hold at
-least one event, or fewer than five hold at least one non-event, a rate's interval is the
-Wilson score interval at the observed rate computed on the effective number of clusters in
-place of the number of items (`method` "few events: Wilson on effective clusters"), which
-never has zero width and is never narrower than Wilson on the items. Otherwise it is the
-cluster percentile bootstrap.
+Two crossed units (`two_way_cluster_rate`, `two_way_cluster_paired`): the crossed
+(pigeonhole) bootstrap (Owen 2007; Cameron, Gelbach and Miller 2011), each one-way
+interval and the item-level interval, the registered interval the widest of all; a paired
+p-value the larger of the two units' randomisation tests.
 
-Every result carries the item-level Wilson interval (for a rate) labelled as assuming
-independent items, for continuity with the registered Wilson intervals. A paired
-difference whose every item is alike has a point bootstrap distribution; the result says so
-(`method` "degenerate").
+The guard. Below `MIN_EFFECTIVE_CLUSTERS` (30) effective clusters (Kish's: the square of
+the total size over the sum of squared sizes) in any unit, a rate or difference is reported
+as unsupported: its estimate and its item-level interval, labelled as assuming independent
+items, and no cluster interval. MEM-INV-Bench's 8 scenarios are always below it.
 
-Every function that resamples takes `seed`, keyword-only and with no default (AGENTS.md
-rule 6). Resamples are drawn in blocks of `BLOCK` from one generator, so a seed gives the
-same interval on every machine.
+Every function that resamples takes `seed`, keyword-only, with no default (AGENTS.md rule
+6); resamples are drawn in blocks of `BLOCK` from one generator.
 """
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Hashable, Sequence
 from dataclasses import dataclass
 from statistics import NormalDist
-from typing import Any, Final, Literal
+from typing import Any, Literal
 
 import numpy as np
 import numpy.typing as npt
 
-from analysis.bootstrap import CONFIDENCE, RESAMPLES, TOLERANCE, at_or_above, at_or_below
+from analysis.bootstrap import CONFIDENCE, RESAMPLES, TOLERANCE
 from analysis.wilson import wilson
 
 MIN_EFFECTIVE_CLUSTERS = 30
 """Below this many effective clusters, in any unit, an interval is reported as unsupported."""
 
 MIN_EVENT_CLUSTERS = 5
-"""Fewer clusters than this holding an event, or a non-event, take the few-events rule."""
+"""Fewer clusters than this holding an event, or a non-event, set `few_events` (a prose rule)."""
 
-FEW_EVENTS: Final = "few events: Wilson on effective clusters"
-"""The method of a rate under the few-events rule."""
+EXACT_UP_TO = 16
+"""The randomisation test enumerates every sign flip when at most this many sums are non-zero."""
 
 BLOCK = 1000
 """Resamples drawn per block; fixed, so a seed always gives the same draws."""
@@ -86,6 +83,55 @@ def effective_clusters(sizes: Sequence[int] | npt.NDArray[Any]) -> float:
     if s.size == 0 or np.any(s <= 0):
         raise ValueError("cluster sizes must be positive and non-empty")
     return float(s.sum() ** 2 / (s**2).sum())
+
+
+def wilson_on(rate: float, n: float, confidence: float = CONFIDENCE) -> tuple[float, float]:
+    """The Wilson score interval at `rate` on a (fractional) effective number `n`."""
+    if n <= 0.0 or not 0.0 <= rate <= 1.0:
+        raise ValueError("Wilson needs n above 0 and a rate in [0, 1]")
+    z = _NORMAL.inv_cdf(1.0 - (1.0 - confidence) / 2.0)
+    z2n = z * z / n
+    centre = (rate + z2n / 2.0) / (1.0 + z2n)
+    half = z * float(np.sqrt(rate * (1.0 - rate) / n + z2n / (4.0 * n))) / (1.0 + z2n)
+    return max(0.0, centre - half), min(1.0, centre + half)
+
+
+def _tango_score(delta: float, b: float, c: float, n: float) -> float:
+    """Tango's score statistic at a difference `delta` (Tango 1998, eq. 3 and its MLE)."""
+    w = -b - c + (2.0 * n - b + c) * delta
+    root = max(0.0, w * w - 8.0 * n * (-c * delta * (1.0 + delta)))
+    q = (np.sqrt(root) - w) / (4.0 * n)
+    variance = n * (2.0 * q + delta * (1.0 - delta))
+    num = b - c - n * delta
+    if variance <= 0.0:
+        return float("inf") if num > 0 else (float("-inf") if num < 0 else 0.0)
+    return float(num / np.sqrt(variance))
+
+
+def tango_interval(
+    b: float, c: float, n: float, confidence: float = CONFIDENCE
+) -> tuple[float, float]:
+    """Tango's score interval for p12 minus p21 from discordant counts b and c of n pairs.
+
+    The statistic falls as the difference rises, so each end is found by bisection.
+    """
+    if n <= 0.0 or b < 0.0 or c < 0.0 or b + c > n + TOLERANCE:
+        raise ValueError("Tango needs n above 0 and discordant counts within it")
+    z = _NORMAL.inv_cdf(1.0 - (1.0 - confidence) / 2.0)
+    centre = (b - c) / n
+
+    def solve(target: float, lo: float, hi: float) -> float:
+        for _ in range(200):
+            mid = (lo + hi) / 2.0
+            if _tango_score(mid, b, c, n) > target:
+                lo = mid
+            else:
+                hi = mid
+        return (lo + hi) / 2.0
+
+    low = solve(z, -1.0 + 1e-12, centre) if centre > -1.0 else -1.0
+    high = solve(-z, centre, 1.0 - 1e-12) if centre < 1.0 else 1.0
+    return max(-1.0, low), min(1.0, high)
 
 
 def _values(values: Sequence[float] | FloatArray, *, rate: bool) -> FloatArray:
@@ -119,6 +165,13 @@ def _guard(sizes: npt.NDArray[Any], unit: str, minimum: float) -> tuple[float, s
             "no cluster interval is reported"
         )
     return eff, None
+
+
+def event_clusters(values: FloatArray, codes: npt.NDArray[Any], g: int) -> tuple[int, int]:
+    """How many clusters hold at least one event, and how many at least one non-event."""
+    events = np.bincount(codes, weights=(values > 0.0).astype(np.float64), minlength=g)
+    non = np.bincount(codes, weights=(values < 1.0).astype(np.float64), minlength=g)
+    return int(np.count_nonzero(events)), int(np.count_nonzero(non))
 
 
 def _one_way_means(
@@ -158,30 +211,11 @@ def _two_way_means(
         num = ((ca @ cell_sum) * cb).sum(axis=1)
         den = ((ca @ cell_n) * cb).sum(axis=1)
         # A draw in which no item has both of its levels drawn has no estimate and is left
-        # out of the distribution; at the sizes the guard admits it does not occur in
-        # practice.
+        # out; at the sizes the guard admits it does not occur in practice.
         safe = np.where(den > 0, den, 1.0)
         out[done : done + k] = np.where(den > 0, num / safe, np.nan)
         done += k
     return out[np.isfinite(out)]
-
-
-def wilson_on(rate: float, n: float, confidence: float = CONFIDENCE) -> tuple[float, float]:
-    """The Wilson score interval at `rate` on a (fractional) effective number `n`."""
-    if n <= 0.0 or not 0.0 <= rate <= 1.0:
-        raise ValueError("Wilson needs n above 0 and a rate in [0, 1]")
-    z = _NORMAL.inv_cdf(1.0 - (1.0 - confidence) / 2.0)
-    z2n = z * z / n
-    centre = (rate + z2n / 2.0) / (1.0 + z2n)
-    half = z * float(np.sqrt(rate * (1.0 - rate) / n + z2n / (4.0 * n))) / (1.0 + z2n)
-    return max(0.0, centre - half), min(1.0, centre + half)
-
-
-def event_clusters(values: FloatArray, codes: npt.NDArray[Any], g: int) -> tuple[int, int]:
-    """How many clusters hold at least one event, and how many at least one non-event."""
-    events = np.bincount(codes, weights=(values > 0.0).astype(np.float64), minlength=g)
-    non = np.bincount(codes, weights=(values < 1.0).astype(np.float64), minlength=g)
-    return int(np.count_nonzero(events)), int(np.count_nonzero(non))
 
 
 def _percentile(star: FloatArray, confidence: float) -> tuple[float, float]:
@@ -192,7 +226,7 @@ def _percentile(star: FloatArray, confidence: float) -> tuple[float, float]:
 
 @dataclass(frozen=True)
 class ClusterRate:
-    """A rate with its cluster bootstrap interval, or the reason it has none."""
+    """A rate, its registered interval (the envelope), and the parts and bound beside it."""
 
     n: int
     unit: str
@@ -201,15 +235,20 @@ class ClusterRate:
     rate: float
     low: float | None
     high: float | None
-    method: Literal["percentile", "few events: Wilson on effective clusters", "unsupported"]
+    method: Literal["envelope", "unsupported"]
     supported: bool
     reason: str | None
     wilson_low: float
     wilson_high: float
+    bootstrap_low: float | None
+    bootstrap_high: float | None
+    cluster_bound_low: float
+    cluster_bound_high: float
+    event_clusters: int
+    non_event_clusters: int
+    few_events: bool
     resamples: int
     confidence: float
-    event_clusters: int = 0
-    non_event_clusters: int = 0
 
 
 def cluster_rate(
@@ -222,13 +261,13 @@ def cluster_rate(
     confidence: float = CONFIDENCE,
     min_effective: float = MIN_EFFECTIVE_CLUSTERS,
 ) -> ClusterRate:
-    """A rate over items (each item's outcome already seed-averaged), resampled by cluster."""
+    """A rate over items (each item's outcome already seed-averaged), clustered by `clusters`."""
     y = _values(outcomes, rate=True)
     codes, g = _codes(clusters, y.size)
-    sizes = np.bincount(codes, minlength=g)
-    eff, reason = _guard(sizes, unit, min_effective)
+    eff, reason = _guard(np.bincount(codes, minlength=g), unit, min_effective)
     rate = float(y.mean())
     w_low, w_high = wilson(float(y.sum()), int(y.size), confidence)
+    b_low_bound, b_high_bound = wilson_on(rate, eff, confidence)
     events, non_events = event_clusters(y, codes, g)
     common: dict[str, Any] = {
         "n": int(y.size),
@@ -238,30 +277,99 @@ def cluster_rate(
         "rate": rate,
         "wilson_low": w_low,
         "wilson_high": w_high,
-        "resamples": resamples,
-        "confidence": confidence,
+        "cluster_bound_low": b_low_bound,
+        "cluster_bound_high": b_high_bound,
         "event_clusters": events,
         "non_event_clusters": non_events,
+        "few_events": min(events, non_events) < MIN_EVENT_CLUSTERS,
+        "resamples": resamples,
+        "confidence": confidence,
     }
     if reason is not None:
         return ClusterRate(
-            **common, low=None, high=None, method="unsupported", supported=False, reason=reason
-        )
-    if min(events, non_events) < MIN_EVENT_CLUSTERS:
-        low, high = wilson_on(rate, eff, confidence)
-        return ClusterRate(
-            **common, low=low, high=high, method=FEW_EVENTS, supported=True, reason=None
+            **common,
+            low=None,
+            high=None,
+            method="unsupported",
+            supported=False,
+            reason=reason,
+            bootstrap_low=None,
+            bootstrap_high=None,
         )
     star = _one_way_means(y, codes, g, resamples, np.random.default_rng(seed))
-    low, high = _percentile(star, confidence)
+    p_low, p_high = _percentile(star, confidence)
     return ClusterRate(
-        **common, low=low, high=high, method="percentile", supported=True, reason=None
+        **common,
+        low=min(w_low, p_low),
+        high=max(w_high, p_high),
+        method="envelope",
+        supported=True,
+        reason=None,
+        bootstrap_low=p_low,
+        bootstrap_high=p_high,
+    )
+
+
+@dataclass(frozen=True)
+class Randomisation:
+    """A cluster-level sign-flip randomisation test's one-sided p-value."""
+
+    p: float
+    method: Literal["exact", "monte carlo"]
+    nonzero_clusters: int
+    resamples: int
+
+
+def randomisation_p(
+    differences: Sequence[float] | FloatArray,
+    clusters: Sequence[Hashable] | npt.NDArray[Any],
+    *,
+    seed: int,
+    bound: float = 0.0,
+    alternative: Literal["greater", "less"] = "greater",
+    resamples: int = RESAMPLES,
+) -> Randomisation:
+    """The sign-flip test on the per-cluster sums of (difference minus `bound`).
+
+    "greater" is the evidence that the mean difference exceeds `bound` (H1's C4 minus C5
+    above zero), "less" that it falls below (H2's C2 minus C5 below its bound): the share of
+    sign assignments whose sum is at least as extreme as the observed, the observed one
+    counted. Exact by enumeration when at most `EXACT_UP_TO` sums are non-zero, else seeded
+    Monte Carlo with the observed assignment counted, (k + 1) / (R + 1).
+    """
+    d = _values(differences, rate=False) - float(bound)
+    codes, g = _codes(clusters, d.size)
+    sums = np.bincount(codes, weights=d, minlength=g)
+    sums = sums[np.abs(sums) > TOLERANCE]
+    m = int(sums.size)
+    sign = 1.0 if alternative == "greater" else -1.0
+    observed = sign * float(sums.sum())
+    if m == 0:
+        return Randomisation(p=1.0, method="exact", nonzero_clusters=0, resamples=1)
+    if m <= EXACT_UP_TO:
+        flips = np.array(list(itertools.product((1.0, -1.0), repeat=m)), dtype=np.float64)
+        totals = sign * (flips @ sums)
+        p = float(np.mean(totals >= observed - TOLERANCE))
+        return Randomisation(p=p, method="exact", nonzero_clusters=m, resamples=len(flips))
+    rng = np.random.default_rng(seed)
+    hits = 0
+    done = 0
+    while done < resamples:
+        k = min(BLOCK, resamples - done)
+        flips = rng.choice((1.0, -1.0), size=(k, m))
+        hits += int(np.count_nonzero(sign * (flips @ sums) >= observed - TOLERANCE))
+        done += k
+    return Randomisation(
+        p=(hits + 1) / (resamples + 1),
+        method="monte carlo",
+        nonzero_clusters=m,
+        resamples=resamples,
     )
 
 
 @dataclass(frozen=True)
 class ClusterDifference:
-    """A paired difference with its cluster bootstrap interval, or the reason it has none."""
+    """A paired difference, its registered interval (the envelope), parts, bound and p-value."""
 
     n: int
     unit: str
@@ -270,14 +378,20 @@ class ClusterDifference:
     mean: float
     low: float | None
     high: float | None
-    method: Literal["BCa", "percentile", "degenerate", "unsupported"]
+    method: Literal["envelope", "unsupported"]
     supported: bool
     reason: str | None
-    percentile_low: float | None
-    percentile_high: float | None
-    p_one_sided: float | None
-    z0: float | None
+    item_low: float
+    item_high: float
+    cluster_bound_low: float
+    cluster_bound_high: float
+    bootstrap_low: float | None
+    bootstrap_high: float | None
+    bootstrap_method: Literal["BCa", "percentile", "degenerate"] | None
     acceleration: float | None
+    z0: float | None
+    p_one_sided: float | None
+    p_method: Literal["exact", "monte carlo"] | None
     resamples: int
     confidence: float
 
@@ -311,6 +425,11 @@ def _bca(
     return float(low), float(high), z0
 
 
+def _discordant(d: FloatArray) -> tuple[float, float]:
+    """b and c: the sums of the positive and of the negative parts of the differences."""
+    return float(np.clip(d, 0.0, None).sum()), float(np.clip(-d, 0.0, None).sum())
+
+
 def cluster_paired(
     differences: Sequence[float] | FloatArray,
     clusters: Sequence[Hashable] | npt.NDArray[Any],
@@ -321,18 +440,28 @@ def cluster_paired(
     confidence: float = CONFIDENCE,
     min_effective: float = MIN_EFFECTIVE_CLUSTERS,
 ) -> ClusterDifference:
-    """The mean of item-level paired differences, resampled by cluster, its BCa interval."""
+    """The mean of item-level paired differences (each in [-1, 1]), clustered by `clusters`."""
     d = _values(differences, rate=False)
+    if np.any(np.abs(d) > 1.0 + TOLERANCE):
+        raise ValueError("a paired difference of proportions lies between -1 and 1")
     codes, g = _codes(clusters, d.size)
-    sizes = np.bincount(codes, minlength=g)
-    eff, reason = _guard(sizes, unit, min_effective)
+    eff, reason = _guard(np.bincount(codes, minlength=g), unit, min_effective)
     mean = float(d.mean())
+    b, c = _discordant(d)
+    n = float(d.size)
+    i_low, i_high = tango_interval(b, c, n, confidence)
+    k = eff / n
+    c_low, c_high = tango_interval(b * k, c * k, eff, confidence)
     common: dict[str, Any] = {
         "n": int(d.size),
         "unit": unit,
         "clusters": g,
         "effective_clusters": eff,
         "mean": mean,
+        "item_low": i_low,
+        "item_high": i_high,
+        "cluster_bound_low": c_low,
+        "cluster_bound_high": c_high,
         "resamples": resamples,
         "confidence": confidence,
     }
@@ -344,88 +473,47 @@ def cluster_paired(
             method="unsupported",
             supported=False,
             reason=reason,
-            percentile_low=None,
-            percentile_high=None,
+            bootstrap_low=None,
+            bootstrap_high=None,
+            bootstrap_method=None,
+            acceleration=None,
+            z0=None,
             p_one_sided=None,
-            z0=None,
-            acceleration=None,
+            p_method=None,
         )
+    test = randomisation_p(d, codes, seed=seed, resamples=resamples)
     if float(np.ptp(d)) <= TOLERANCE:
-        return ClusterDifference(
-            **common,
-            low=mean,
-            high=mean,
-            method="degenerate",
-            supported=True,
-            reason=None,
-            percentile_low=mean,
-            percentile_high=mean,
-            p_one_sided=1.0 if mean <= 0.0 else 0.0,
-            z0=None,
-            acceleration=None,
-        )
-    star = _one_way_means(d, codes, g, resamples, np.random.default_rng(seed))
-    p_low, p_high = _percentile(star, confidence)
-    a = jackknife_acceleration(d, codes, g)
-    bca = _bca(mean, star, a, confidence)
-    if bca is None:
-        return ClusterDifference(
-            **common,
-            low=p_low,
-            high=p_high,
-            method="percentile",
-            supported=True,
-            reason=None,
-            percentile_low=p_low,
-            percentile_high=p_high,
-            p_one_sided=at_or_below(star, 0.0),
-            z0=None,
-            acceleration=a,
-        )
-    low, high, z0 = bca
+        bl, bh, bm, a, z0 = mean, mean, "degenerate", None, None
+    else:
+        star = _one_way_means(d, codes, g, resamples, np.random.default_rng(seed))
+        a = jackknife_acceleration(d, codes, g)
+        bca = _bca(mean, star, a, confidence)
+        if bca is None:
+            bl, bh = _percentile(star, confidence)
+            bm, z0 = "percentile", None
+        else:
+            bl, bh, z0 = bca
+            bm = "BCa"
     return ClusterDifference(
         **common,
-        low=low,
-        high=high,
-        method="BCa",
+        low=min(i_low, bl),
+        high=max(i_high, bh),
+        method="envelope",
         supported=True,
         reason=None,
-        percentile_low=p_low,
-        percentile_high=p_high,
-        p_one_sided=at_or_below(star, 0.0),
-        z0=z0,
+        bootstrap_low=bl,
+        bootstrap_high=bh,
+        bootstrap_method=bm,  # type: ignore[arg-type]
         acceleration=a,
+        z0=z0,
+        p_one_sided=test.p,
+        p_method=test.method,
     )
-
-
-def cluster_p_at_or_above(
-    differences: Sequence[float] | FloatArray,
-    clusters: Sequence[Hashable] | npt.NDArray[Any],
-    bound: float,
-    *,
-    seed: int,
-    unit: str,
-    resamples: int = RESAMPLES,
-    min_effective: float = MIN_EFFECTIVE_CLUSTERS,
-) -> float:
-    """The share of cluster resamples whose mean is at or above `bound` (H2's p-value form).
-
-    Refuses a set the guard does not admit, since an unsupported interval gives no p-value.
-    """
-    d = _values(differences, rate=False)
-    codes, g = _codes(clusters, d.size)
-    _, reason = _guard(np.bincount(codes, minlength=g), unit, min_effective)
-    if reason is not None:
-        raise ValueError(reason)
-    if float(np.ptp(d)) <= TOLERANCE:
-        return 1.0 if float(d.mean()) >= bound - TOLERANCE else 0.0
-    star = _one_way_means(d, codes, g, resamples, np.random.default_rng(seed))
-    return at_or_above(star, bound)
 
 
 @dataclass(frozen=True)
 class TwoWayRate:
-    """A rate over two crossed units: the crossed interval, the two one-way, and their widest."""
+    """A rate over two crossed units: the widest of every part, and the cluster-level bound."""
 
     n: int
     units: tuple[str, str]
@@ -436,11 +524,14 @@ class TwoWayRate:
     crossed_high: float | None
     low: float | None
     high: float | None
-    method: Literal["widest", "few events: Wilson on effective clusters", "unsupported"]
+    method: Literal["envelope", "unsupported"]
     supported: bool
     reason: str | None
     wilson_low: float
     wilson_high: float
+    cluster_bound_low: float | None
+    cluster_bound_high: float | None
+    few_events: bool
     resamples: int
     confidence: float
 
@@ -460,24 +551,14 @@ def two_way_cluster_rate(
     y = _values(outcomes, rate=True)
     fa, a = _codes(first, y.size)
     sb, b = _codes(second, y.size)
-    by_first = cluster_rate(
-        y,
-        fa,
-        seed=seed,
-        unit=units[0],
-        resamples=resamples,
-        confidence=confidence,
-        min_effective=min_effective,
-    )
-    by_second = cluster_rate(
-        y,
-        sb,
-        seed=seed + 1,
-        unit=units[1],
-        resamples=resamples,
-        confidence=confidence,
-        min_effective=min_effective,
-    )
+    kw: dict[str, Any] = {
+        "resamples": resamples,
+        "confidence": confidence,
+        "min_effective": min_effective,
+    }
+    by_first = cluster_rate(y, fa, seed=seed, unit=units[0], **kw)
+    by_second = cluster_rate(y, sb, seed=seed + 1, unit=units[1], **kw)
+    narrower = min((by_first, by_second), key=lambda r: r.effective_clusters)
     common: dict[str, Any] = {
         "n": int(y.size),
         "units": units,
@@ -486,6 +567,9 @@ def two_way_cluster_rate(
         "by_second": by_second,
         "wilson_low": by_first.wilson_low,
         "wilson_high": by_first.wilson_high,
+        "cluster_bound_low": narrower.cluster_bound_low,
+        "cluster_bound_high": narrower.cluster_bound_high,
+        "few_events": by_first.few_events or by_second.few_events,
         "resamples": resamples,
         "confidence": confidence,
     }
@@ -501,20 +585,6 @@ def two_way_cluster_rate(
             supported=False,
             reason="; ".join(reasons),
         )
-    rate = float(y.mean())
-    if FEW_EVENTS in (by_first.method, by_second.method):
-        eff = min(by_first.effective_clusters, by_second.effective_clusters)
-        low, high = wilson_on(rate, eff, confidence)
-        return TwoWayRate(
-            **common,
-            crossed_low=None,
-            crossed_high=None,
-            low=low,
-            high=high,
-            method=FEW_EVENTS,
-            supported=True,
-            reason=None,
-        )
     star = _two_way_means(y, fa, a, sb, b, resamples, np.random.default_rng(seed + 2))
     c_low, c_high = _percentile(star, confidence)
     assert by_first.low is not None and by_first.high is not None
@@ -523,9 +593,9 @@ def two_way_cluster_rate(
         **common,
         crossed_low=c_low,
         crossed_high=c_high,
-        low=min(c_low, by_first.low, by_second.low),
-        high=max(c_high, by_first.high, by_second.high),
-        method="widest",
+        low=min(c_low, by_first.low, by_second.low, by_first.wilson_low),
+        high=max(c_high, by_first.high, by_second.high, by_first.wilson_high),
+        method="envelope",
         supported=True,
         reason=None,
     )
@@ -533,7 +603,7 @@ def two_way_cluster_rate(
 
 @dataclass(frozen=True)
 class TwoWayDifference:
-    """A paired difference over two crossed units: the widest of three percentile intervals."""
+    """A paired difference over two crossed units: the widest of every part."""
 
     n: int
     units: tuple[str, str]
@@ -545,7 +615,7 @@ class TwoWayDifference:
     by_first: ClusterDifference
     by_second: ClusterDifference
     p_one_sided: float | None
-    method: Literal["widest", "degenerate", "unsupported"]
+    method: Literal["envelope", "unsupported"]
     supported: bool
     reason: str | None
     resamples: int
@@ -565,36 +635,24 @@ def two_way_cluster_paired(
 ) -> TwoWayDifference:
     """Paired differences whose items share two crossed units.
 
-    The interval is the envelope of the crossed percentile interval and each unit's BCa
-    interval; the one-sided p-value is the largest of the three shares of resamples at or
-    below zero, the most cautious.
+    The interval is the envelope of the crossed percentile interval and each unit's
+    registered interval (which holds Tango's); the p-value is the larger of the two units'
+    randomisation tests, the more cautious.
     """
     d = _values(differences, rate=False)
     fa, a = _codes(first, d.size)
     sb, b = _codes(second, d.size)
-    by_first = cluster_paired(
-        d,
-        fa,
-        seed=seed,
-        unit=units[0],
-        resamples=resamples,
-        confidence=confidence,
-        min_effective=min_effective,
-    )
-    by_second = cluster_paired(
-        d,
-        sb,
-        seed=seed + 1,
-        unit=units[1],
-        resamples=resamples,
-        confidence=confidence,
-        min_effective=min_effective,
-    )
-    mean = float(d.mean())
+    kw: dict[str, Any] = {
+        "resamples": resamples,
+        "confidence": confidence,
+        "min_effective": min_effective,
+    }
+    by_first = cluster_paired(d, fa, seed=seed, unit=units[0], **kw)
+    by_second = cluster_paired(d, sb, seed=seed + 1, unit=units[1], **kw)
     common: dict[str, Any] = {
         "n": int(d.size),
         "units": units,
-        "mean": mean,
+        "mean": float(d.mean()),
         "by_first": by_first,
         "by_second": by_second,
         "resamples": resamples,
@@ -613,20 +671,8 @@ def two_way_cluster_paired(
             supported=False,
             reason="; ".join(reasons),
         )
-    if float(np.ptp(d)) <= TOLERANCE:
-        return TwoWayDifference(
-            **common,
-            low=mean,
-            high=mean,
-            crossed_low=mean,
-            crossed_high=mean,
-            p_one_sided=1.0 if mean <= 0.0 else 0.0,
-            method="degenerate",
-            supported=True,
-            reason=None,
-        )
     star = _two_way_means(d, fa, a, sb, b, resamples, np.random.default_rng(seed + 2))
-    c_low, c_high = _percentile(star, confidence)
+    c_low, c_high = _percentile(star, confidence) if star.size else (by_first.mean,) * 2
     assert by_first.low is not None and by_first.high is not None
     assert by_second.low is not None and by_second.high is not None
     assert by_first.p_one_sided is not None and by_second.p_one_sided is not None
@@ -636,8 +682,8 @@ def two_way_cluster_paired(
         high=max(c_high, by_first.high, by_second.high),
         crossed_low=c_low,
         crossed_high=c_high,
-        p_one_sided=max(at_or_below(star, 0.0), by_first.p_one_sided, by_second.p_one_sided),
-        method="widest",
+        p_one_sided=max(by_first.p_one_sided, by_second.p_one_sided),
+        method="envelope",
         supported=True,
         reason=None,
     )

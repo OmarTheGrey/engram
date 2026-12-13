@@ -319,7 +319,7 @@ def test_two_unit_paired_difference_has_a_one_sided_p_value() -> None:
     rng = np.random.default_rng(10)
     n = 500
     r = two_way_cluster_paired(
-        rng.normal(0.2, 0.3, n),
+        np.clip(rng.normal(0.2, 0.3, n), -1.0, 1.0),
         rng.integers(0, 250, size=n),
         rng.integers(0, 50, size=n),
         seed=4,
