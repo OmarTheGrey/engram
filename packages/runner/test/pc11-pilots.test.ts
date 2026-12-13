@@ -137,12 +137,11 @@ describe("card PC11: the cap counts every pilot pin at its listed price of 2026-
       const floor = listed(file, tag);
       // What the cap meters: the record's metered price where it lifts the list (a catalogue
       // with price tiers needs one ratio for all three parts), never below the bill's floor.
-      const record = (
-        RECORDED.models[model]?.endpoints as Record<
-          string,
-          { price: typeof floor; metered?: typeof floor }
-        >
-      )[tag];
+      const endpoints = (RECORDED.models[model]?.endpoints ?? {}) as Record<
+        string,
+        { price: typeof floor; metered?: typeof floor }
+      >;
+      const record = endpoints[tag];
       const price = record?.metered ?? floor;
       for (const part of ["input", "output", "cache_read"] as const) {
         expect(price[part], `${model}: ${part}`).toBeGreaterThanOrEqual(floor[part] - 1e-12);
