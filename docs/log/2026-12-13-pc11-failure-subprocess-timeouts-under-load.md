@@ -14,7 +14,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** In the first full run of the runner, model, bench and scripts projects, ten tests that start `run.ts` as a subprocess timed out at 30 seconds.
+**What.** In the first full run of the runner, model, bench and scripts projects, ten tests in seven files, each starting `run.ts` as a subprocess, timed out at 30 seconds (two in `b6`, three in `lint-faults`, one in each other file named below).
 
 **Why.** Machine load: the four projects ran together, and each such test spawns a Node process.
 

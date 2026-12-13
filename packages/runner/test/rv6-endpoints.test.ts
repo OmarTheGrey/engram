@@ -199,7 +199,7 @@ function overridesOf(entry: Snapshot["models"][string], e: Endpoint): Record<str
  * price (no time-window override, no prompt-size tier from at most
  * `prompt_tier_floor` tokens), those at a quantisation in
  * `eight_bits_or_better` where any exists, else all of them; within that
- * pool the maker's own endpoint first, else the cheapest at `price_weights`.
+ * pool the cheapest at `price_weights`, with no maker-first step.
  * A tie is refused.
  */
 function eightBitTag(
@@ -236,16 +236,10 @@ function eightBitTag(
   if (ok.length === 0) throw new Error(`${model}: no endpoint qualifies`);
   const atEight = ok.filter((e) => eight.has(e.quantization ?? ""));
   const pool = atEight.length > 0 ? atEight : ok;
-  const own = pool.filter((e) => e.provider === entry.maker);
-  if (own.length > 0 && !own.some((e) => e.tag === chosen.tag)) {
-    throw new Error(
-      `${model}: the maker lists a qualifying endpoint, and ${chosen.tag} is not one`,
-    );
-  }
-  // The maker's own where it lists one that qualifies (the cheapest of several), else any.
+  // No maker-first step: the lead's rule does not state one (card PC11's review).
   const w = snap.price_weights;
   const cost = (e: Endpoint) => e.input * w.input + e.output * w.output;
-  const [first, second] = [...(own.length > 0 ? own : pool)].sort((a, b) => cost(a) - cost(b));
+  const [first, second] = [...pool].sort((a, b) => cost(a) - cost(b));
   if (first === undefined) throw new Error(`${model}: no endpoint qualifies`);
   if (second !== undefined && cost(second) === cost(first)) {
     throw new Error(`${model}: two qualifying endpoints tie on price; a decision names the pin`);
@@ -660,9 +654,10 @@ describe("card R6: the endpoint snapshot", () => {
     );
     snap.pins["openrouter/a/m"] = { tag: "q/fp4", by: "cheapest-8bit", roles: ["answer"] };
     expect(() => ruleTag("openrouter/a/m", snap)).toThrow(/is d\/fp8\/flex/);
-    // The maker's own qualifying endpoint first, as the registered rule has it.
+    // No maker-first step (card PC11's review): the maker's own dear endpoint does not win.
+    snap.pins["openrouter/a/m"] = { tag: "d/fp8/flex", by: "cheapest-8bit", roles: ["answer"] };
     snap.models["openrouter/a/m"]?.endpoints.push(ep("a/fp8", 9, { provider: "A" }));
-    expect(() => ruleTag("openrouter/a/m", snap)).toThrow(/maker lists a qualifying endpoint/);
+    expect(ruleTag("openrouter/a/m", snap)).toBe("d/fp8/flex");
   });
 
   test("card PC11: every pilot pin is the amended rule's answer on the listing of 2026-12-13", () => {

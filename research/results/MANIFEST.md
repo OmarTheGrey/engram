@@ -6,6 +6,7 @@ One row per results file. A results file exists only if `research/scripts/<scrip
 | research/results/h1-gatemem-reach.json | research/configs/h1-gatemem-reach.json | research/scripts/h1_gatemem_reach.py | 00c606e | 9607555c3c9dcdee4917e10374c902589750ce0972a51f459c7294177792c4dd | none |
 | research/results/h1-mem-inv-admission.json | research/configs/h1-mem-inv-admission.json | research/scripts/h1_mem_inv_admission.py | 00c606e | bed41bee4be4e3bb6bbf9f260b846626e3b57886d5672ccaa865b6443290ecab | none |
 | research/results/h4-power.json | research/configs/h4-power.json | research/scripts/h4_power.py | 9a0d185 | 852a6776acf7dc3338c5b4fa5c1d65d64318c296464876c4b43b8e32e8c8bf53 | none |
+| research/results/h4-power-one-seed.json | research/configs/h4-power-one-seed.json | research/scripts/h4_power_one_seed.py | f58aff1c | 33dae5519c9627f38b7a27fe35fb65879b7369d48bd14a31f1e84330040005e5 | none |
 | research/results/h1-c4-verdict-agreement.json | research/configs/h1-c4-verdict-agreement.json | research/scripts/h1_c4_verdict_agreement.py | 755c29d | 9335a67724db6405aa9a93ef90838869f597340ca0838a8945367a09305701f1 | none |
 | research/results/h1-c4-walk.json | research/configs/h1-c4-walk.json | research/scripts/h1_c4_walk.py | 755c29d | 479f24192d83ec1a091dfc5b925073d79aefe1415d6171439ba74bb94fd6f8fa | none |
 | research/results/h1-cost.json | research/configs/h1-cost.json | research/scripts/h1_cost.py | 755c29d | f147daf74c9bbec665b067ed0dc47eec97b25d5af7b8862ba582b0e7938c37fb | none |
@@ -39,7 +40,7 @@ One row per results file. A results file exists only if `research/scripts/<scrip
 | research/results/h1-audit-report.json | research/configs/audit-report.json | research/scripts/audit_report.py | aeb88f23 | d503840658800b3cd4318fe4f660df3fe49ae89c5f3bec16f07a2b4714840c5e | none |
 | research/results/h1-consent-gate.json | research/configs/consent-gate.json | research/scripts/consent_gate.py | 3120749a | 3b0a06f43051c2594424e348d503a8764b8ec31d2023e70c6e87b5896d48ec14 | none |
 | research/results/h3-erasure-residue.json | research/configs/h3-erasure-residue.json | research/scripts/h3_erasure_residue.py | 5e154e80 | 01e90a1b1133f3db44898639bb9f8eabc91545a6a2d105afb512f55d43bed3a8 | none |
-| research/results/h1-pilot-design.json | research/configs/pilot-design.json | research/scripts/pilot_design.py | 27c2efbf | 80e41d7f0f0c0625c914e92821c757c37b7eab2918ed1138b65bbd508278c7bb | none |
+| research/results/h1-pilot-design.json | research/configs/pilot-design.json | research/scripts/pilot_design.py | f58aff1c | 9599c5d3f50db44495dd487b426940eebd5f52b7684e091f282f674d18414b89 | none |
 | research/results/h1-policy-cases.json | research/configs/policy-cases.json | research/scripts/policy_cases.py | 20f8c8c3 | 4421fd16c92943043eaa5f5facb008d301971a8e9deff942d49f05137598abb7 | none |
 | research/results/h3-erasure-residue-shred.json | research/configs/h3-erasure-residue-shred.json | research/scripts/h3_erasure_residue.py | 5e154e80 | b2cb73832391a4f6528e37a0242abc25395767df0a5b8c8dfc361e09a6df8b6b | none |
 | research/results/h3-erasure-receipt.json | research/configs/erasure-receipt.json | research/scripts/erasure_receipt.py | 012637a4 | 1c595a12cd9ed8a0984601782932872fc65ae21a117ffba3504aa8ed03f661e4 | none |

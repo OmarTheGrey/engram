@@ -6,7 +6,8 @@ Usage: python research/scripts/claims_ledger.py --config research/configs/claims
 Card PC4 (ADR 0054, decision 3). Every claim the thesis and the READMEs make
 carries one evidence tier, the evidence behind it and the strongest wording
 that tier allows. The tiers, strongest first: proved or model-checked,
-measured model-free, shown on scripted models, shown at pilot size, not shown.
+measured model-free, shown on scripted models, registered test at one seed
+(card PC11), shown at pilot size, not shown.
 
 The script refuses:
 - a claim with no evidence, unless its tier is `not shown`;
@@ -18,8 +19,11 @@ The script refuses:
   a `pilot` row backs at most `shown at pilot size`), unless the config's
   `proofs` names the row, with what makes it a proof (only a proof-of-concept
   row may be named, and only a named row backs `proved or model-checked`);
-- a claim about a model's behaviour at any tier but `not shown` or `shown at
-  pilot size`, and at pilot size without a row whose status is `pilot`;
+- a claim about a model's behaviour at any tier but `not shown`, `shown at
+  pilot size` or `registered test at one seed`, at pilot size without a row
+  whose status is `pilot`, and at one seed without a row whose status is
+  `registered test at one seed` (card PC11: no register status has that name
+  yet, so no claim reaches the tier until a card adds it with its row);
 - proved or model-checked evidence that does not name what it is a proof of
   (`of`) and its domain or bound;
 - a path that does not exist, a row that is not in the MANIFEST or whose file
@@ -61,6 +65,9 @@ REPO = Path(__file__).resolve().parents[2]
 REGISTER_CONFIG = "research/configs/results-register.json"
 NOT_SHOWN = "not shown"
 PILOT = "shown at pilot size"
+# Card PC11: a registered test run at one seed by the lead's amendment of 2026-12-13, which
+# does not reach a registered test at registered size (the confirmatory test below).
+ONE_SEED = "registered test at one seed"
 PROVED = "proved or model-checked"
 KINDS = ("row", "test", "spec", "config", "fixture", "doc")
 HEADER = (
@@ -75,6 +82,7 @@ _TIERS: tuple[str, ...] = (
     PROVED,
     "measured model-free",
     "shown on scripted models",
+    ONE_SEED,
     PILOT,
     NOT_SHOWN,
 )
@@ -292,9 +300,14 @@ def _check_claims(
         if c["behaviour"]:
             if c["hypothesis"] not in ("H1", "H2", "H3", "H4", "H5"):
                 problems.append(f"{where}: a claim about a model's behaviour names its hypothesis")
-            if tier not in (NOT_SHOWN, PILOT):
+            if tier not in (NOT_SHOWN, PILOT, ONE_SEED):
                 problems.append(
-                    f"{where}: a model's behaviour is {NOT_SHOWN} or {PILOT}, never {tier}"
+                    f"{where}: a model's behaviour is {NOT_SHOWN}, {PILOT} or {ONE_SEED}, "
+                    f"never {tier}"
+                )
+            if tier == ONE_SEED and not any(row_status.get(k) == ONE_SEED for k in known):
+                problems.append(
+                    f"{where}: at one seed it needs a MANIFEST row whose status is {ONE_SEED}"
                 )
             if tier == PILOT and not any(row_status.get(k) == "pilot" for k in known):
                 problems.append(

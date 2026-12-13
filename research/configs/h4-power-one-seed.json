@@ -1,0 +1,23 @@
+{
+  "name": "h4-power-one-seed",
+  "kind": "measurement",
+  "hypothesis": "H4",
+  "status": "power computation",
+  "card": "PC11",
+  "purpose": "H4's registered equivalence test as card PC11 runs it: one seed, 761 items per arm, six models (M1 and the five members at that size), margin 0.05. The exact one-seed composite-null level at each alpha, and the simulated power at the registered size and larger, so the amendment's rule decides whether H4's result carries decides true.",
+  "seed": 20261213,
+  "arms": 6,
+  "seeds_per_item": 1,
+  "margin": 0.05,
+  "items": 761,
+  "sizes": [761, 1076, 1522, 2153, 3044],
+  "rates": [0.02, 0.05, 0.1, 0.2],
+  "kappas": [1.0, 0.25],
+  "alphas": [0.05, 0.01],
+  "decision_alpha": 0.01,
+  "decision_alpha_why": "the registered size was taken from research/results/h4-power.json's alpha 0.01 column, the least Holm may test H4 at",
+  "rate_bound": 0.1,
+  "rate_bound_why": "the registered Stopping rule claims 80 percent power wherever C5's violation rate is at most 0.1",
+  "target_power": 0.8,
+  "simulations": 4000
+}

@@ -662,8 +662,11 @@ def test_h5_is_funded_by_the_leads_answer_and_still_conditional() -> None:
     assert CONFIG["pilots"]["H5"]["funded"] is True
     assert h5["conditional"] is True and h5["funded"] is True and h5["planned"] is True
     assert h5["items"] >= h5["minimum_units"]
-    # The simulator is the roster's judge slot (the lead's answer of 2026-12-01), not gpt-4.1.
-    assert h5["models"]["user_simulator"]["model"] == "openrouter/openai/gpt-6.1-terra"
+    # The simulator is the roster's judge slot: terra by the lead's answer of 2026-12-01, not
+    # gpt-4.1; since card PC11's review DeepSeek V4.1 Flash, the judge, under the lead's word of
+    # 2026-12-13 ("close all the open questions using your best judgement").
+    assert CONFIG["pilots"]["H5"]["user_simulator"]["slot"] == "judge"
+    assert h5["models"]["user_simulator"]["model"] == "openrouter/deepseek/deepseek-v4.1-flash-1017"
     assert not any("gpt-4.1" in c for c in h5["conditional_on"])
 
 
@@ -919,9 +922,47 @@ def test_the_leads_sizes_and_one_seed_with_h1s_variance_slice() -> None:
         assert slice_config[key] == whole[key], key
     assert runner_config("research/configs/pilot-h1.json")["suite"] == [
         "pilot-h1-gatemem.json",
-        "pilot-h1-gatemem-seeds.json",
         "pilot-h1-mem-inv.json",
+        "pilot-h1-gatemem-seeds.json",
     ]
+
+
+def test_no_variance_slice_precedes_a_registered_arm_in_any_suite() -> None:
+    # Card PC11's review: a slice spends its run's cap, so it runs after every registered arm.
+    slices = {
+        Path(r["path"]).name
+        for pilot in CONFIG["pilots"].values()
+        for r in pilot["runner_configs"]
+        if r.get("variance_slice")
+    }
+    assert slices == {
+        "pilot-h1-gatemem-seeds.json",
+        "pilot-h2-medium-seeds.json",
+        "pilot-h2-strict-seeds.json",
+    }
+    for pilot in CONFIG["pilots"].values():
+        for r in pilot["runner_configs"]:
+            if "suite" not in r:
+                continue
+            seen_slice = False
+            for member in r["suite"]:
+                if member in slices:
+                    seen_slice = True
+                else:
+                    assert not seen_slice, (r["path"], member)
+            assert runner_config(r["path"])["suite"] == r["suite"]
+        order = [Path(r["path"]).name for r in pilot["runner_configs"] if "suite" not in r]
+        firsts = [i for i, n in enumerate(order) if n in slices]
+        if firsts:
+            assert all(n in slices for n in order[firsts[0] :]), order
+
+
+@needs_result
+def test_the_judge_ignoring_reasoning_off_is_a_sensitivity() -> None:
+    assert RESULT is not None
+    sens = RESULT["sensitivities"]["judge_reasoning_ignored"]
+    assert sens["total_high"] > RESULT["total"]["high"]
+    assert "H1 would end incomplete" in sens["why"]
 
 
 @needs_result

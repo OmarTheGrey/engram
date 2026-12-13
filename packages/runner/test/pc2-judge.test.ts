@@ -85,7 +85,7 @@ describe("the pilots' judge is reachable (card PC2)", () => {
     expect(entry?.cost.input).toBe(1);
     expect(entry?.cost.output).toBe(5);
     const slots = roster.roster.filter((e) => e.model === `openrouter/${TERRA}`);
-    expect(slots.map((e) => e.slot).sort()).toEqual(["B1", "simulator"]);
+    expect(slots.map((e) => e.slot).sort()).toEqual(["B1"]);
     for (const e of slots) {
       expect(e.endpoint.tag).toBe("openai/flex");
       expect(e.price).toMatchObject({ input: 0.5, output: 2.5 });

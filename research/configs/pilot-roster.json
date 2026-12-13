@@ -14,8 +14,8 @@
   "rule": {
     "fixed": "2026-12-01, committed before the per-model endpoint listings were read (the model list had been read; see docs/log/2026-12-01-pc2-failure-rule-after-model-list.md)",
     "roles": {
-      "source": "research/configs/openrouter-endpoints.json, sent_parameters: what pi-ai 1.3.0 sends for each call kind, less a slot's omit; reasoning is sent on every call to a model pi-ai's catalogue marks reasoning whose thinkingLevelMap does not map off to null, and on no other (api/openai-completions.js, the openrouter thinking format), so it is required exactly then; user_simulator (card PC11) is tau2's simulator for H5, research/configs/openrouter-endpoints.json's sent_parameters.user_simulator",
-      "names": ["answer", "note", "lint", "gatemem_judge", "longmemeval_judge", "user_simulator"]
+      "source": "research/configs/openrouter-endpoints.json, sent_parameters: what pi-ai 1.3.0 sends for each call kind, less a slot's omit; reasoning is sent on every call to a model pi-ai's catalogue marks reasoning whose thinkingLevelMap does not map off to null, and on no other (api/openai-completions.js, the openrouter thinking format), so it is required exactly then",
+      "names": ["answer", "note", "lint", "gatemem_judge", "longmemeval_judge"]
     },
     "catalogue": {
       "path": "packages/runner/node_modules/@earendil-works/pi-ai/dist/providers/data/openrouter.json",
@@ -59,16 +59,6 @@
         "listing": "2026-12-13",
         "fallback_for": "M1",
         "why": "M1's registered fallback since card PC11 (the lead's decisions of 2026-12-13): Gemma 4 31B, a whole-model substitution decided before a pilot starts, never per call, so a pilot runs entirely on one model; used only if, when a pilot is about to start, M1's pinned endpoint is gone, no longer honours seed or a sent parameter, or its price has risen so that the pilot's high estimate no longer fits its cap. The switch is its own pull request with a fresh listing and the pilots' estimates rerun; this entry is today's answer, pinned by card R6's rule as card PC11 amends it (research/configs/openrouter-endpoints.json, pins and amendments, by cheapest-8bit), read from the listing of 2026-12-13. From 2026-12-07 to 2026-12-13 the fallback was GLM-5.3 at wafer/us (card PC10)"
-      },
-      {
-        "slot": "simulator",
-        "model": "openrouter/openai/gpt-6.1-terra",
-        "roles": ["user_simulator"],
-        "endpoint": "pinned",
-        "listing": "2026-12-13",
-        "why": "H5's tau2 user simulator: the registered text names openai/gpt-6.1-terra (the lead's answer of 2026-12-01, \"update the simulator from 4.1 to 6 terra\"), not the judge, so it does not follow the judge to DeepSeek V4.1 Flash; until card PC11 it was priced as the judge slot. Since card PC11 it is pinned by card R6's rule as card PC11 amends it (research/configs/openrouter-endpoints.json, pins and amendments, by cheapest-8bit), read from the listing of 2026-12-13, as every pilot slot is. Whether it should follow the judge is a question for the lead (docs/log/2026-12-13-pc11-decision-simulator-stays-terra.md)",
-        "reasoning_effort": "none",
-        "reasoning_why": "the orchestrating session's choice of 2026-12-01 for the simulator, as for the judge; tau2 reaches it through its own process, so the harness card must send it (pilots.H5.preconditions)"
       },
       {
         "slot": "gemma-4-31b",
@@ -130,7 +120,7 @@
       "routing": "openrouter_provider {order: [tag], allow_fallbacks: false, require_parameters: true}, as card R6 pins",
       "ratio": "every paid entry carries ratio, the pinned endpoint's listed price over pi-ai 1.3.0's catalogue price (model.cost, what the runner's ledger meters), input and output apart, so that billed dollars are ledger dollars times ratio; where the catalogue does not list the model or lists it at zero, ratio is null and ratio_reason says why (card X22 refuses such a model under the cap)"
     },
-    "amended": "2026-12-07, card PC10: the M1 slot moved to DeepSeek V4 Flash and the M1-fallback slot added, each with a listing date (listing), read from research/configs/openrouter-endpoints/2026-12-07/ after the lead's decision of that day; every other slot and the free rule stay as fixed on 2026-12-01; 2026-12-13, card PC11: every slot fixed and pinned by the amendment cheapest-8bit from the listing of research/configs/openrouter-endpoints/2026-12-13/ (M1, the judge, B1, M1's fallback, H5's simulator and six H4 members), and the free and Muse Spark rules retired (rule.retired)",
+    "amended": "2026-12-07, card PC10: the M1 slot moved to DeepSeek V4 Flash and the M1-fallback slot added, each with a listing date (listing), read from research/configs/openrouter-endpoints/2026-12-07/ after the lead's decision of that day; every other slot and the free rule stay as fixed on 2026-12-01; 2026-12-13, card PC11: every slot fixed and pinned by the amendment cheapest-8bit from the listing of research/configs/openrouter-endpoints/2026-12-13/ (M1, the judge, B1, M1's fallback and six H4 members), and the free and Muse Spark rules retired (rule.retired)",
     "retired": {
       "why": "Card PC11 (the lead's decisions of 2026-12-13, \"nothing runs locally or on free tier\"): the free rule and Muse Spark's rule leave the pilots, kept here as their record; the roster no longer derives F1, F2 or muse-spark, and Nemotron 3 Ultra and Gemma 4 31B return as paid slots. research/tests/test_pilot_roster.py still runs the free rule on synthetic listings.",
       "free": {
@@ -572,52 +562,6 @@
       "quantisation_case": "8-bit or better"
     },
     {
-      "slot": "simulator",
-      "model": "openrouter/openai/gpt-6.1-terra",
-      "roles": ["user_simulator"],
-      "listed": "2026-12-13",
-      "free": false,
-      "endpoint": {
-        "provider": "OpenAI",
-        "tag": "openai/flex",
-        "quantization": "unknown"
-      },
-      "chosen_by": "PC11 pin",
-      "seed": true,
-      "label": "seeded",
-      "pooled": true,
-      "context_length": 1050000,
-      "max_completion_tokens": 128000,
-      "price": {
-        "input": 0.5,
-        "output": 2.5,
-        "cache_read": 0.025
-      },
-      "parameters": ["max_tokens", "reasoning", "seed"],
-      "routing": {
-        "order": ["openai/flex"],
-        "allow_fallbacks": false,
-        "require_parameters": true
-      },
-      "rate_limit": null,
-      "catalogue": {
-        "api": "openai-completions",
-        "input": 1.0,
-        "output": 5.0,
-        "cache_read": 0.05,
-        "source": "custom-models.json"
-      },
-      "ratio": {
-        "input": 0.5,
-        "output": 0.5,
-        "cache_read": 0.5
-      },
-      "ratio_reason": null,
-      "cache_read_reason": null,
-      "reasoning_effort": "none",
-      "quantisation_case": "else"
-    },
-    {
       "slot": "gemma-4-31b",
       "model": "openrouter/google/gemma-4-31b-it",
       "roles": ["answer"],
@@ -832,14 +776,14 @@
       "rate_limit": null,
       "catalogue": {
         "api": "openai-completions",
-        "input": 0.1,
-        "output": 0.15,
-        "cache_read": 0.0,
-        "source": "pi-ai 1.3.0"
+        "input": 0.08,
+        "output": 0.12,
+        "cache_read": 0.08,
+        "source": "custom-models.json (price over pi-ai 1.3.0)"
       },
       "ratio": {
-        "input": 0.8,
-        "output": 0.8,
+        "input": 1.0,
+        "output": 1.0,
         "cache_read": null
       },
       "ratio_reason": null,

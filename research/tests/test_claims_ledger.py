@@ -48,6 +48,7 @@ def test_the_tiers_are_adr_0054s_in_its_order_and_wording() -> None:
         "proved or model-checked",
         "measured model-free",
         "shown on scripted models",
+        "registered test at one seed",
         "shown at pilot size",
         "not shown",
     ]
@@ -56,6 +57,11 @@ def test_the_tiers_are_adr_0054s_in_its_order_and_wording() -> None:
         assert f"{tier['name']} ({tier['means']})" in adr, tier["name"]
     assert "not shown. Card PC4" in adr
     assert rank("proved or model-checked") > rank("shown at pilot size") > rank("not shown")
+    # Card PC11: a registered test at one seed sits above pilot size and below every
+    # model-free tier, and below a confirmatory test, which no claim reaches.
+    assert rank("shown on scripted models") > rank("registered test at one seed")
+    assert rank("registered test at one seed") > rank("shown at pilot size")
+    assert rank("confirmatory test") > rank("registered test at one seed")
 
 
 def test_every_register_status_has_a_ceiling_and_only_named_proofs_back_a_proof() -> None:

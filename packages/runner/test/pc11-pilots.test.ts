@@ -65,22 +65,35 @@ const PINS = [
 
 const served = (file: string) => JSON.parse(readFileSync(join(LISTING, file), "utf8")) as unknown;
 
-/** The endpoint's listed price per million tokens; a cache-read price it does not list reads 0. */
+/**
+ * What the cap must count per million tokens at an endpoint: its listed price, never below the
+ * bill (card PC11's review). A cache-read price the endpoint does not list is metered at its
+ * input price, and a cache-write price above the input price lifts the input price to it, since
+ * the ledger has no cache-write term.
+ */
 const listed = (file: string, tag: string) => {
   const data = served(file) as {
     data: {
       endpoints: {
         tag: string;
-        pricing: { prompt: string; completion: string; input_cache_read?: string };
+        pricing: {
+          prompt: string;
+          completion: string;
+          input_cache_read?: string;
+          input_cache_write?: string;
+        };
       }[];
     };
   };
   const e = data.data.endpoints.find((x) => x.tag === tag);
   if (e === undefined) throw new Error(`${tag} is not listed in ${file}`);
+  const input = Number(e.pricing.prompt) * 1e6;
+  const write = Number(e.pricing.input_cache_write ?? "0") * 1e6;
   return {
-    input: Number(e.pricing.prompt) * 1e6,
+    input: Math.max(input, write),
     output: Number(e.pricing.completion) * 1e6,
-    cache_read: Number(e.pricing.input_cache_read ?? "0") * 1e6,
+    cache_read:
+      e.pricing.input_cache_read === undefined ? input : Number(e.pricing.input_cache_read) * 1e6,
   };
 };
 
@@ -121,12 +134,26 @@ describe("card PC11: the cap counts every pilot pin at its listed price of 2026-
       const r = RATIOS.get(model)?.get(tag);
       expect(r, `${model} at ${tag}`).toBeDefined();
       const ratio = r as ModelRatio;
-      const price = listed(file, tag);
+      const floor = listed(file, tag);
+      // What the cap meters: the record's metered price where it lifts the list (a catalogue
+      // with price tiers needs one ratio for all three parts), never below the bill's floor.
+      const record = (
+        RECORDED.models[model]?.endpoints as Record<
+          string,
+          { price: typeof floor; metered?: typeof floor }
+        >
+      )[tag];
+      const price = record?.metered ?? floor;
+      for (const part of ["input", "output", "cache_read"] as const) {
+        expect(price[part], `${model}: ${part}`).toBeGreaterThanOrEqual(floor[part] - 1e-12);
+      }
       const parts = [
         [1e6, 0, 0, price.input],
         [0, 1e6, 0, price.output],
-        ...(ratio.catalogue.cache_read > 0 ? [[0, 0, 1e6, price.cache_read] as const] : []),
+        [0, 0, 1e6, price.cache_read],
       ] as const;
+      // Every pin's catalogue meters cache reads, so none of them goes uncounted.
+      expect(ratio.catalogue.cache_read, `${model}: cache reads metered`).toBeGreaterThan(0);
       for (const [input, output, cached, want] of parts) {
         const billed = billedUsd(call(model, ratio, input, output, cached), ratio);
         expect(billed).toBeGreaterThanOrEqual(want - 1e-12);

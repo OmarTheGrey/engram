@@ -129,7 +129,7 @@
         "openai/flex": {
           "price": { "input": 0.5, "output": 2.5, "cache_read": 0.025 },
           "source": "research/configs/openrouter-endpoints/2026-12-13/openai_gpt-6.1-terra.json (2026-12-13)",
-          "ratio": { "input": 0.5, "output": 0.5, "cache_read": 0.5 },
+          "ratio": { "input": 0.625, "output": 0.625, "cache_read": 0.625 },
           "pricing_other": {
             "web_search": "0.01",
             "input_cache_write": "0.000000625",
@@ -142,10 +142,12 @@
                 "input_cache_write": "0.00000125"
               }
             ]
-          }
+          },
+          "metered": { "input": 0.625, "output": 3.125, "cache_read": 0.03125 },
+          "metering": "Card PC11's review: the endpoint lists a cache-write price (0.625) above its input price and the ledger has no cache-write term, so input is metered at the cache-write price; and its catalogue has price tiers, which need one ratio for all three parts, so every part is metered at the highest, so the ledger cannot fall below the bill (ratio is metered over catalogue)."
         }
       },
-      "note": "B1's reference agent and H5's user simulator for the pilots since card PC11 (the lead's decisions of 2026-12-13), card PC2's roster slots B1 and simulator: pinned by the amended rule to OpenAI's flex tier openai/flex, at half the standard price. pi-ai 1.3.0's catalogue has no entry for it; the runner calls it through custom-models.json, whose price, OpenAI's standard endpoint's of 2026-12-01, the ledger meters. From 2026-12-01 to 2026-12-13 it was the pilots' judge at openai, whose entry stays as the record."
+      "note": "B1's reference agent for the pilots since card PC11 (the lead's decisions of 2026-12-13), card PC2's roster slot B1: pinned by the amended rule to OpenAI's flex tier openai/flex, at half the standard price. pi-ai 1.3.0's catalogue has no entry for it; the runner calls it through custom-models.json, whose price, OpenAI's standard endpoint's of 2026-12-01, the ledger meters. From 2026-12-01 to 2026-12-13 it was the pilots' judge at openai, whose entry stays as the record."
     },
     "openrouter/openai/gpt-5.4": {
       "catalogue": { "input": 2.5, "output": 15.0, "cache_read": 0.25 },
@@ -273,15 +275,18 @@
       "note": "An H4 member since card PC11: Nemotron 3.5 Lightning on CoreWeave's bf16 endpoint."
     },
     "openrouter/qwen/qwen3.5-9b": {
-      "catalogue": { "input": 0.1, "output": 0.15, "cache_read": 0 },
+      "catalogue": { "input": 0.08, "output": 0.12, "cache_read": 0.08 },
+      "catalogue_source": "packages/runner/src/model/custom-models.json",
       "endpoints": {
         "deepinfra/bf16/flex": {
           "price": { "input": 0.08, "output": 0.12, "cache_read": 0.0 },
           "source": "research/configs/openrouter-endpoints/2026-12-13/qwen_qwen3.5-9b.json (2026-12-13)",
-          "ratio": { "input": 0.8, "output": 0.8, "cache_read": 0.0 }
+          "ratio": { "input": 1.0, "output": 1.0, "cache_read": 1.0 },
+          "metered": { "input": 0.08, "output": 0.12, "cache_read": 0.08 },
+          "metering": "Card PC11's review: the endpoint lists no cache-read price, so cache reads are metered at its input price, so the ledger cannot fall below the bill (ratio is metered over catalogue)."
         }
       },
-      "note": "An H4 member since card PC11: Qwen3.5 9B on DeepInfra's bf16 flex tier, which lists no cache-read price (billed 0 here, as the catalogue meters none)."
+      "note": "An H4 member since card PC11: Qwen3.5 9B on DeepInfra's bf16 flex tier, which lists no cache-read price; pi-ai prices it with none either, so custom-models.json replaces its price and its cache reads are metered at the input price."
     },
     "openrouter/nvidia/nemotron-3.5-super-vl": {
       "catalogue": { "input": 0.15, "output": 0.5, "cache_read": 0.02 },

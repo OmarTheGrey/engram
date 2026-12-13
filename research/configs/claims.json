@@ -22,6 +22,11 @@
       "wording": "Shown end to end on scripted models, replayed from cassettes: the pipeline runs and records what it should. It says nothing about how a real model behaves."
     },
     {
+      "name": "registered test at one seed",
+      "means": "a registered test run on a real model at one seed by the lead's amendment of 2026-12-13, below a registered test at registered size",
+      "wording": "Tested at one seed: the registered test and its decision, the model, the sample size and that it ran at one seed where the registration names three; never worded as a registered test at registered size, nor as a confirmatory result."
+    },
+    {
       "name": "shown at pilot size",
       "means": "a real model, a seeded subsample",
       "wording": "Estimated at pilot size: the model, the sample size and the interval the pre-registration names, and that the pilot decides nothing; never worded as a test of a hypothesis."
@@ -34,7 +39,7 @@
   ],
   "confirmatory": {
     "name": "confirmatory test",
-    "means": "a registered test at registered size that decides a hypothesis. Under ADR 0054 (decisions 1 and 4) a pilot decides nothing; since its amendment of 2026-12-13 H1, H2 and H4 are run as registered tests at one seed, none has run yet, so no claim reaches it, and a phrasing that implies one is always refused until a card cites its row."
+    "means": "a registered test at registered size that decides a hypothesis. Under ADR 0054 (decisions 1 and 4) none is run and a pilot decides nothing; since its amendment of 2026-12-13 H1 and H2 run as registered tests at one seed, a tier of their own below this one, so no claim reaches it, and a phrasing that implies one is always refused."
   },
   "ceilings": {
     "support artefact": "measured model-free",
@@ -434,6 +439,11 @@
       "paths": ["research/results/h4-request-identity.json"],
       "tier": "shown on scripted models",
       "note": "Each session is a pi SDK session driven end to end by a scripted model replayed from cassettes (fixtures/cassettes/h4-request-identity): the memory_write content that lands in every store and the memory_read query that selects what reaches the request both come from the script, so the strict tier is scripted (PC4's rule, as for row-erasure-residue), though the comparison itself calls no model"
+    },
+    "row-power-one-seed": {
+      "kind": "row",
+      "paths": ["research/results/h4-power-one-seed.json"],
+      "tier": "measured model-free"
     }
   },
   "claims": [
@@ -758,10 +768,10 @@
       "tier": "measured model-free",
       "behaviour": false,
       "hypothesis": "H4",
-      "evidence": ["row-power", "row-holm-levels"],
+      "evidence": ["row-power", "row-holm-levels", "row-power-one-seed"],
       "sources": ["docs/research/results.md"],
-      "wording": "Measured by simulating the registered test with no model; it sizes a confirmatory design that ADR 0054 does not execute.",
-      "limits": "Since the lead's amendment of 2026-12-13 H4 runs its test at 761 items but at one seed and over six models; the simulation assumed three seeds and three arms (`seeds_per_item`, `arms`), so its power does not carry over until it is rerun."
+      "wording": "Measured by simulating the registered test with no model, at three seeds and three arms; it sizes a confirmatory design that ADR 0054 does not execute. Amended on 2026-12-13 (card PC11): H4's run at one seed over six models is checked by research/results/h4-power-one-seed.json, whose level holds and whose power at 761 items falls short of 0.8, so H4's run decides nothing.",
+      "limits": "The one-seed rerun simulates H4's six models at one seed; its power is a simulation over the registered rate range, not a measurement of a model."
     },
     {
       "id": "h1-pipeline",

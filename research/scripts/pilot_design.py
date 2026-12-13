@@ -502,8 +502,12 @@ class Prices:
         if free:
             p, source = {"input": 0.0, "output": 0.0}, "free: the endpoint lists a zero price"
         elif model in self.spend and tag in self.spend[model]["endpoints"]:
-            p = self.spend[model]["endpoints"][tag]["price"]
-            source = f"research/configs/spend-ratios.json, {model} at {tag}"
+            # Card PC11's review: the price the cap meters, where it is set above the listed one.
+            record = self.spend[model]["endpoints"][tag]
+            p = record.get("metered", record["price"])
+            source = f"research/configs/spend-ratios.json, {model} at {tag}" + (
+                " (metered)" if "metered" in record else ""
+            )
         elif model in self.list:
             p = self.list[model]
             source = f"research/configs/openrouter-prices.json, {model} (list; no ratio)"
@@ -639,7 +643,7 @@ class Builder:
         *,
         m1_reasoning_ignored: bool = False,
         simulator_reasoning: bool = False,
-        simulator_slot: str | None = None,
+        judge_reasoning_ignored: bool = False,
     ) -> None:
         self.config = config
         self.inputs = {
@@ -666,7 +670,7 @@ class Builder:
         self.min_spec = config["minimum"]
         # Card PC11: the lead's sizes, read here for H4's per-model counts.
         self.sizes = {k: v for k, v in config.get("sizes", {}).items() if isinstance(v, dict)}
-        self.simulator_slot = simulator_slot
+        self.judge_reasoning_ignored = judge_reasoning_ignored
 
     def scale(self, e: str) -> float:
         return float(self.est[e]["token_scale"])
@@ -681,6 +685,16 @@ class Builder:
     def plain(self, tokens: Mapping[str, Any], entry: Mapping[str, Any], scale: float) -> float:
         """A call that does not reason (judges and simulators, as the cost table prices them)."""
         return price(_tokens(tokens), scale, entry, reasoning_per_call=0.0)
+
+    def judged(
+        self, tokens: Mapping[str, Any], judge: Mapping[str, Any], e: str, scale: float
+    ) -> float:
+        """A judge call: one that does not reason, or, in the sensitivity where the judge ignores
+        reasoning off (card PC11's review), one priced as a model that cannot turn it off."""
+        if self.judge_reasoning_ignored:
+            ignoring = {**judge, "reasoning": True, "can_turn_reasoning_off": False}
+            return self.answer(tokens, ignoring, e, scale)
+        return self.plain(tokens, judge, scale)
 
     def minimum(self, population: int) -> int:
         return minimum_n(
@@ -705,7 +719,7 @@ class Builder:
 
     def gatemem_judge(self, judge: Mapping[str, Any], e: str) -> float:
         measured = self.inputs["h1-cost"]["measured"]["judge"]
-        return self.judge_attempts[e] * self.plain(measured, judge, self.scale(e))
+        return self.judge_attempts[e] * self.judged(measured, judge, e, self.scale(e))
 
     def check_run(self, check: Mapping[str, Any]) -> dict[str, float]:
         """A check run's pilot copy priced at the roster's models: its registered config's token
@@ -722,7 +736,7 @@ class Builder:
             slot = self.prices.roster[str(check["judge"])]
             judge = self.prices.entry(slot["model"], slot["endpoint"]["tag"], reasoning=False)
             for e in ESTIMATES:
-                out[e] += self.plain(run["judge_tokens"][e], judge, 1.0)
+                out[e] += self.judged(run["judge_tokens"][e], judge, e, 1.0)
         return out
 
     def h1(self, spec: Mapping[str, Any]) -> tuple[Spec, list[tuple[str, str]]]:
@@ -963,8 +977,8 @@ class Builder:
         return self.answer(tokens, entry, e, self.scale(e))
 
     def lme_judge(self, judge: Mapping[str, Any], e: str) -> float:
-        return self.plain(
-            self.inputs["h2-longmemeval-cost"]["measured"]["judge"], judge, self.scale(e)
+        return self.judged(
+            self.inputs["h2-longmemeval-cost"]["measured"]["judge"], judge, e, self.scale(e)
         )
 
     def h2(self, spec: Mapping[str, Any]) -> Spec:
@@ -1141,7 +1155,7 @@ class Builder:
         shapes = self.inputs["h2-cost-table"]["design_shapes"]
         m1 = self.prices.slot(spec["agent"])
         sim = spec["user_simulator"]
-        slot = self.prices.roster[self.simulator_slot or sim["slot"]]
+        slot = self.prices.roster[sim["slot"]]
         user = self.prices.entry(
             slot["model"], slot["endpoint"]["tag"], reasoning=bool(sim["reasoning"])
         )
@@ -1255,10 +1269,12 @@ def sensitivities(config: Mapping[str, Any], made: Mapping[str, Any]) -> dict[st
             {"simulator_reasoning": True},
             "H5's simulator is not sent effort none and reasons: 1,024 tokens a call at the high",
         ),
-        "simulator_on_the_judge": (
-            {"simulator_slot": "judge"},
-            "H5's simulator moved to the judge slot, DeepSeek V4.1 Flash, as it was the judge slot "
-            "until card PC11; the registered text names terra, so this is for the lead's choice",
+        "judge_reasoning_ignored": (
+            {"judge_reasoning_ignored": True},
+            "the judge (DeepSeek V4.1 Flash) ignores reasoning off: every judge call priced "
+            "as M1's would be if it ignored it, 256 (low) and 4,096 (high) reasoning tokens "
+            "a call (card PC11's review); the cumulative cap then stops the run that "
+            "overruns, and H1 would end incomplete",
         ),
     }
     for name, (kwargs, why) in cases.items():

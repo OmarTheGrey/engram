@@ -119,6 +119,14 @@ export const RatiosFile = z.object({
            * `otherPricing`); absent means none.
            */
           pricing_other: z.record(z.string(), z.unknown()).optional(),
+          /**
+           * Card PC11: the price the cap meters where it is set above `price` so the ledger
+           * cannot fall below the bill (an endpoint that lists no cache-read price metered at
+           * its input price; one whose cache-write price is above its input price metered at
+           * that), with `metering` saying why; `ratio` is this over the catalogue.
+           */
+          metered: Rate.optional(),
+          metering: z.string().min(1).optional(),
         }),
       ),
       /** Where the catalogue price was read when pi-ai's catalogue does not list the model (custom-models.json, card PC2). */

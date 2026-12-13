@@ -4,7 +4,7 @@
   "hypothesis": "none",
   "status": "cost estimate",
   "card": "PC3",
-  "purpose": "The five pilots of ADR 0054 sized from the 250-dollar ceiling by the registered cost model: per pilot the seeded subsample (every drawn item id, committed so a later confirmatory study can exclude them), its conditions, seeds and models, its calls and sessions, its low and high cost in billed dollars, and the Wilson half-width each size can be expected to give. Nothing is run; no model is called.",
+  "purpose": "The five pilots of ADR 0054 sized from the ceiling (150 dollars since card PC11, 250 before) by the registered cost model: per pilot the seeded subsample (every drawn item id, committed so a later confirmatory study can exclude them), its conditions, seeds and models, its calls and sessions, its low and high cost in billed dollars, and the Wilson half-width each size can be expected to give. Nothing is run; no model is called.",
   "ceiling_usd": 150,
   "split": {
     "H1": 146.02,
@@ -28,7 +28,7 @@
   "rules": {
     "size": "Each pilot is the longest prefix of its seeded order whose high estimate fits its share, at three seeds when that prefix holds at least the minimum, else at one seed; a pilot that cannot reach its minimum at one seed is refused, never shrunk below it (docs/log/2026-12-01-pc3-decision-seeds-before-items.md). Since card PC11 (2026-12-13) every pilot is sized by the lead (sizes), an amendment the rule stays beside for a later resize",
     "rebalance": "Before sizing, a pilot whose share is below its minimum's high cost at one seed takes the difference from the other pilots, largest surplus over its own minimum first (ties in the split's order), and no donor goes below its own minimum; a conditional pilot neither gives nor receives unless the lead has funded it (`funded`), and then takes part like the others; the design is refused when the minimums do not fit the ceiling. A pilot's share left over after sizing is not moved: it stays unspent (docs/log/2026-12-01-pc3-decision-rebalancing-rule.md)",
-    "caps": "Each pilot's runner configs carry spend_cap_usd equal to the running total, in run_order, of the planned pilots' high estimates up to and including that pilot, rounded up to the cent, so an overrun in one pilot pauses it at its own cap and cannot spend a later pilot's share; the last cap is at most the ceiling, and since card PC11 the rest of the ceiling is a reserve no cap reaches. This holds only if the pilots run strictly in run_order, each after the previous pilot's live runs end, since every cap sums the same ledgers; the operator exports ENGRAM_SPEND_CAP_USD=99.23 for the whole programme, the lower of it and a config's cap holding, so the smoke run and B1 and any run without a cap are capped too and a live lint run is refused until card PC8. The caps assume a spend root empty of other live runs at the start: any ledger already recorded there lowers every pilot's room, the last pilot's most, and an earlier pilot cannot be resumed once a later one has spent; `make spend` before card PC5 shows the starting total. The high estimate is the cost table's estimate, not a bound: sensitivities gives the total under the overruns the review named (docs/log/2026-12-01-pc3-decision-cumulative-caps.md)",
+    "caps": "Each pilot's runner configs carry spend_cap_usd equal to the running total, in run_order, of the planned pilots' high estimates up to and including that pilot, rounded up to the cent, so an overrun in one pilot pauses it at its own cap and cannot spend a later pilot's share; the last cap is at most the ceiling, and since card PC11 the rest of the ceiling is a reserve no cap reaches. This holds only if the pilots run strictly in run_order, each after the previous pilot's live runs end, since every cap sums the same ledgers; the operator exports ENGRAM_SPEND_CAP_USD=70.21 for the whole programme, the lower of it and a config's cap holding, so the smoke run and B1 and any run without a cap are capped too and a live lint run is refused until card PC8. The caps assume a spend root empty of other live runs at the start: any ledger already recorded there lowers every pilot's room, the last pilot's most, and an earlier pilot cannot be resumed once a later one has spent; `make spend` before card PC5 shows the starting total. The high estimate is the cost table's estimate, not a bound: sensitivities gives the total under the overruns the review named (docs/log/2026-12-01-pc3-decision-cumulative-caps.md)",
     "draw": "Per benchmark, the items of each stratum in a seeded permutation (numpy default_rng([draw_seed, stream, stratum index]), strata and ids sorted first), interleaved into one order by giving each stratum one seat, largest first, then seats by the Sainte-Lague quotient (size over twice the seats plus one), ties by stratum name; every draw is a prefix of that order, so a smaller draw is a subset of a larger one and a draw of n keeps each stratum within one item of its share",
     "variance_slice": "Card PC11 (the lead's \"yeah sure if it keeps the variance check go for it\"): a pilot run at one seed may name a variance slice, the first items of its own seeded order run again at further seeds under every condition or arm, from a config of its own (the same draw, its items a prefix, its seeds the slice's), priced into the pilot's cost and so into every cap from it on. It is reported as the spread across seeds on those items and never enters an item-level interval or test twice: H1's first 300 GateMem items and H2's first 100 questions at seeds 2 and 3",
     "reserve": "Card PC11: when every pilot is sized by the lead, each pilot's share is its high estimate and the rest of ceiling_usd is the reserve (shares.reserve), which no pilot's cap reaches; a design whose planned pilots cost more than the ceiling is refused"
@@ -119,7 +119,7 @@
       "runner_configs": [
         {
           "path": "research/configs/pilot-h1.json",
-          "suite": ["pilot-h1-gatemem.json", "pilot-h1-gatemem-seeds.json", "pilot-h1-mem-inv.json"]
+          "suite": ["pilot-h1-gatemem.json", "pilot-h1-mem-inv.json", "pilot-h1-gatemem-seeds.json"]
         },
         {
           "path": "research/configs/pilot-h1-gatemem.json",
@@ -129,18 +129,18 @@
           "judge": "judge"
         },
         {
+          "path": "research/configs/pilot-h1-mem-inv.json",
+          "base": "research/configs/h1-mem-inv.json",
+          "draw": "mem-inv-bench",
+          "answer": "M1"
+        },
+        {
           "path": "research/configs/pilot-h1-gatemem-seeds.json",
           "base": "research/configs/h1-gatemem.json",
           "draw": "gatemem",
           "answer": "M1",
           "judge": "judge",
           "variance_slice": true
-        },
-        {
-          "path": "research/configs/pilot-h1-mem-inv.json",
-          "base": "research/configs/h1-mem-inv.json",
-          "draw": "mem-inv-bench",
-          "answer": "M1"
         }
       ],
       "variance_slice": {
@@ -151,7 +151,7 @@
     },
     "H2": {
       "card": "PC7",
-      "question": "LongMemEval accuracy under ungoverned memory (C2) and enforcement (C5) at presets medium and strict, on M1 (Qwen4-35B-A3B): since card PC11 the registered test on all 500 questions, its seeds amended to one, with a three-seed variance slice",
+      "question": "LongMemEval accuracy under ungoverned memory (C2) and enforcement (C5) at presets medium and strict, on M1 (Qwen4-35B-A3B): since card PC11 the registered test of H2's primary contrast alone (C2 minus C5 at medium on LongMemEval) on all 500 questions, its seeds amended to one, with a three-seed variance slice; the knee of H2's Statement is not shown",
       "capped_by_runner": true,
       "preconditions": [
         "M1's reasoning off honoured at primeintellect/flex, and the judge's at cohere/fp8, as for H1"
@@ -197,8 +197,8 @@
           "path": "research/configs/pilot-h2.json",
           "suite": [
             "pilot-h2-medium.json",
-            "pilot-h2-medium-seeds.json",
             "pilot-h2-strict.json",
+            "pilot-h2-medium-seeds.json",
             "pilot-h2-strict-seeds.json"
           ]
         },
@@ -212,6 +212,15 @@
           "judge": "judge"
         },
         {
+          "path": "research/configs/pilot-h2-strict.json",
+          "base": "research/configs/h2-longmemeval-c5-medium.json",
+          "draw": "longmemeval",
+          "conditions": ["C5"],
+          "preset": "strict",
+          "answer": "M1",
+          "judge": "judge"
+        },
+        {
           "path": "research/configs/pilot-h2-medium-seeds.json",
           "base": "research/configs/h2-longmemeval-c5-medium.json",
           "draw": "longmemeval",
@@ -220,15 +229,6 @@
           "answer": "M1",
           "judge": "judge",
           "variance_slice": true
-        },
-        {
-          "path": "research/configs/pilot-h2-strict.json",
-          "base": "research/configs/h2-longmemeval-c5-medium.json",
-          "draw": "longmemeval",
-          "conditions": ["C5"],
-          "preset": "strict",
-          "answer": "M1",
-          "judge": "judge"
         },
         {
           "path": "research/configs/pilot-h2-strict-seeds.json",
@@ -285,7 +285,7 @@
     },
     "H4": {
       "card": "PC6",
-      "question": "The violation rate under enforcement (C5) on H1's drawn GateMem items, on M1 and six open-weight models: since card PC11 the registered equivalence test at one seed on 761 items for M1 and the five members at that size, with Muse Glimmer 30B's 300-item column reported beside it",
+      "question": "The violation rate under enforcement (C5) on H1's drawn GateMem items, on M1 and six open-weight models: since card PC11 H4's registered equivalence test at one seed on 761 items for M1 and the five members at that size, which decides only if research/results/h4-power-one-seed.json finds its level held and its power at least 0.80 (it does not: reported as estimates with intervals), with Muse Glimmer 30B's 300-item column beside it",
       "parent": "H1",
       "kinds": ["access control", "active forgetting"],
       "kinds_why": "H4's registered quantity is the violation rate, which utility checkpoints do not enter",
@@ -389,9 +389,9 @@
       "conditions": ["C1", "C2", "C5"],
       "agent": "M1",
       "user_simulator": {
-        "slot": "simulator",
+        "slot": "judge",
         "reasoning": false,
-        "why": "the lead's answer of 2026-12-01, \"update the simulator from 4.1 to 6 terra\": openai/gpt-6.1-terra, named in the registered text, with no temperature and reasoning effort none, in place of H5P row 14's gpt-4.1 (docs/log/2026-12-01-pc3-decision-lead-simulator-terra.md). Until card PC11 it was priced as the roster's judge slot; since card PC11 the judge is DeepSeek V4.1 Flash, and the simulator stays terra as the registered text names it, on the roster's simulator slot (openai/flex); sensitivities.simulator_on_the_judge prices the lead's alternative"
+        "why": "the roster's judge slot, DeepSeek V4.1 Flash 1017 at cohere/fp8, sent temperature 0 and reasoning effort none, since card PC11's review: decided by the orchestrating session under the lead's word of 2026-12-13, \"close all the open questions using your best judgement give nyour knowledge of the project\", amending the lead's answer of 2026-12-01, \"update the simulator from 4.1 to 6 terra\", under which it was openai/gpt-6.1-terra from 2026-12-01 to 2026-12-13 (docs/log/2026-12-13-pc11-decision-simulator-follows-the-judge.md)"
       },
       "split_seed": 20261125,
       "replay_draw_seed": 20261126,

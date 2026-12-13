@@ -14,12 +14,12 @@ Since ADR 0054 the thesis runs five pilots, one per hypothesis, and no row here 
 | fixture-size measurement | 3 | a measurement on a fixed corpus or fixture, model-free or on a scripted model, not on a live model |
 | reach measurement | 5 | what the plane lets a reader reach on a benchmark's own data, with no model called |
 | cost estimate | 5 | dollars and calls estimated from token counts and prices; no model called |
-| power computation | 2 | a simulation of the registered test that sets or checks a sample size |
+| power computation | 3 | a simulation of the registered test that sets or checks a sample size |
 | engineering check | 5 | a check of a component's behaviour or speed that decides no hypothesis |
 | proof of concept | 14 | the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis |
 | pilot | 0 | a real model on a seeded subsample fixed before the run, reported as an estimate with its registered interval and its sample size; decides no hypothesis (ADR 0054, decision 4) |
 
-40 results in all, one per MANIFEST row.
+41 results in all, one per MANIFEST row.
 
 ## What each hypothesis still needs
 
@@ -380,6 +380,23 @@ Recorded by [`docs/log/2026-11-03-pr4a-measurement-h4-power.md`](../log/2026-11-
 
 Recorded by [`docs/log/2026-11-03-pr4a-measurement-h4-holm-levels.md`](../log/2026-11-03-pr4a-measurement-h4-holm-levels.md), [`docs/log/2026-12-05-tw40-measurement-rows-fix-pass.md`](../log/2026-12-05-tw40-measurement-rows-fix-pass.md).
 
+### `research/results/h4-power-one-seed.json`
+
+- **Question.** At one seed and over H4's six models (card PC11), does the score TOST hold its level and reach 80 percent power at 761 items per arm, so that H4's run may decide?
+- **Status.** power computation: a simulation of the registered test that sets or checks a sample size.
+- **Serves.** H4; pre-registration section "H4. The plane is store-, model- and harness-agnostic".
+- **Made by.** `research/scripts/h4_power_one_seed.py` from `research/configs/h4-power-one-seed.json`, MANIFEST commit `f58aff1c`, sha256 `33dae5519c9627f38b7a27fe35fb65879b7369d48bd14a31f1e84330040005e5`.
+
+| value | reads | key path |
+|---|---|---|
+| decides | false | `decides` |
+| composite-null level at alpha 0.01 | 0.008285 | `level.0.01.level` |
+| power at 761 items, the worst cell up to a rate of 0.1 | 0.01525 | `worst_claimed.power` |
+| that cell's rate | 0.1 | `worst_claimed.rate` |
+| seed | 20,261,213 | `seed` |
+
+Recorded by [`docs/log/2026-12-13-pc11-measurement-h4-power-one-seed.md`](../log/2026-12-13-pc11-measurement-h4-power-one-seed.md).
+
 ### `research/results/h4-request-identity.json`
 
 - **Question.** Replayed on the files, Mem0, Letta and MCP memory stores, does any model request of one GateMem configuration (three fixture checkpoints, C2 to C5, seeds 1 to 3, preset medium, a scripted model) differ between stores?
@@ -493,24 +510,24 @@ Recorded by [`docs/log/2026-12-01-l10-measurement-h2-cost-table.md`](../log/2026
 
 ### `research/results/h1-pilot-design.json`
 
-- **Question.** How large can each of the five pilots of ADR 0054 be under the 250-dollar ceiling, which items does each draw, and how wide an interval can each size give?
+- **Question.** How large can each of the five pilots of ADR 0054 be under its ceiling (250 dollars until card PC11, 150 since, with the sizes the lead's), which items does each draw, and how wide an interval can each size give?
 - **Status.** cost estimate: dollars and calls estimated from token counts and prices; no model called.
 - **Serves.** no hypothesis; pre-registration section "Models". Card PC3: the seeded subsamples and their cost in billed dollars from the registered cost model and the roster's prices; no model called. It spans H1 to H5 and is filed under `h1-` for the results glob only. H5's pilot is funded from H1's share by the lead's answer of 2026-12-01 and stays conditional on the H5 harness card; card H5P's values were approved by card LD3 on 2026-12-03 (`docs/log/2026-12-03-ld3-measurement-pilot-design.md`). Card PC10 reran it on 2026-12-07 with M1 on DeepSeek V4 Flash at `deepinfra/fp8`: the unchanged size rule draws longer prefixes, the lead choosing the larger pilots (`docs/log/2026-12-07-pc10-measurement-pilot-design-fix-pass.md`). Each pilot's configs are capped at the running total of the planned high estimates in run order; H3 and H5 run live only once their runners count against the cap (`docs/log/2026-12-01-pc3b-measurement-pilot-design-split.md`).
-- **Made by.** `research/scripts/pilot_design.py` from `research/configs/pilot-design.json`, MANIFEST commit `27c2efbf`, sha256 `80e41d7f0f0c0625c914e92821c757c37b7eab2918ed1138b65bbd508278c7bb`.
+- **Made by.** `research/scripts/pilot_design.py` from `research/configs/pilot-design.json`, MANIFEST commit `f58aff1c`, sha256 `9599c5d3f50db44495dd487b426940eebd5f52b7684e091f282f674d18414b89`.
 
 | value | reads | key path |
 |---|---|---|
-| all pilots, dollars, high | 99.223485 | `total.high` |
-| all pilots, dollars, low | 9.724733 | `total.low` |
+| all pilots, dollars, high | 70.204343 | `total.high` |
+| all pilots, dollars, low | 7.065403 | `total.low` |
 | H1 GateMem items | 2,218 | `pilots.H1.items` |
-| H1 dollars, high | 21.091339 | `pilots.H1.cost.high` |
+| H1 dollars, high | 21.29859 | `pilots.H1.cost.high` |
 | H2 LongMemEval questions | 500 | `pilots.H2.items` |
 | H3 fault-set states | 238 | `pilots.H3.items` |
 | H4 GateMem items per model | 761 | `pilots.H4.items` |
 | H5 airline test tasks | 20 | `pilots.H5.items` |
-| H5 dollars, high | 38.405244 | `pilots.H5.cost.high` |
+| H5 dollars, high | 9.178851 | `pilots.H5.cost.high` |
 
-Recorded by [`docs/log/2026-12-13-pc11-measurement-pilot-design.md`](../log/2026-12-13-pc11-measurement-pilot-design.md).
+Recorded by [`docs/log/2026-12-13-pc11-measurement-pilot-design-fix-pass.md`](../log/2026-12-13-pc11-measurement-pilot-design-fix-pass.md).
 
 ### `research/results/h2-perf-budget.json`
 

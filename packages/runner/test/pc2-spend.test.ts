@@ -30,8 +30,8 @@ describe("the pilot roster is priced under the cap (card PC2)", () => {
       // Card PC10 (2026-12-07): M1's registered fallback, priced so a switch needs no new ratio;
       // Gemma 4 31B since card PC11.
       "M1-fallback",
-      // Card PC11 (2026-12-13): H5's simulator, and H4's six members; no free slot is left.
-      "simulator",
+      // Card PC11 (2026-12-13): H4's six members; no free slot is left, and H5's simulator is
+      // the judge slot (card PC11's review).
       "gemma-4-31b",
       "muse-glimmer-30b",
       "lfm-2-5-24b",

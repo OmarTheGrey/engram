@@ -60,7 +60,7 @@ PC11_PINS = {
         ["answer", "gatemem_judge", "longmemeval_judge"],
         "8-bit or better",
     ),
-    "openrouter/openai/gpt-6.1-terra": ("openai/flex", ["answer", "user_simulator"], "else"),
+    "openrouter/openai/gpt-6.1-terra": ("openai/flex", ["answer"], "else"),
 }
 for _model, (_tag, _roles, _case) in PC11_PINS.items():
     R6_PINS[_model] = {"tag": _tag, "by": "cheapest-8bit", "roles": _roles, "case": _case}
@@ -292,7 +292,7 @@ def test_each_h4_member_is_its_slot_pinned_by_the_amended_rule() -> None:
 
 def test_the_slots_are_card_pc11s_and_none_is_free_or_local() -> None:
     slots = [e["slot"] for e in CONFIG["roster"]]
-    assert slots == ["M1", "judge", "B1", "M1-fallback", "simulator", *H4_SLOTS]
+    assert slots == ["M1", "judge", "B1", "M1-fallback", *H4_SLOTS]
     for e in CONFIG["roster"]:
         assert e["free"] is False and ":free" not in e["model"], e["slot"]
         assert not e["model"].startswith("local/"), e["slot"]
@@ -336,15 +336,14 @@ def test_b1_is_terra_on_openai_flex_judged_by_the_judge() -> None:
     assert b1["price"] == {"input": 0.5, "output": 2.5, "cache_read": 0.025}
 
 
-def test_the_simulator_stays_terra_as_registered() -> None:
-    # The registered text names terra as H5's simulator (the lead's answer of 2026-12-01), so it
-    # does not follow the judge; it is pinned by the same amended rule as every pilot slot.
-    (sim,) = [e for e in CONFIG["roster"] if e["slot"] == "simulator"]
-    assert sim["model"] == "openrouter/openai/gpt-6.1-terra"
-    assert sim["roles"] == ["user_simulator"]
-    assert sim["endpoint"]["tag"] == "openai/flex"
-    assert sim["reasoning_effort"] == "none"
-    assert "temperature" not in sim["parameters"]
+def test_h5s_simulator_is_the_judge_slot_and_terra_serves_b1_only() -> None:
+    # Card PC11's review: H5's simulator follows the judge (the orchestrating session's decision
+    # under the lead's word of 2026-12-13); the roster holds no simulator slot of its own.
+    assert not [e for e in CONFIG["roster"] if e["slot"] == "simulator"]
+    terra = [e["slot"] for e in CONFIG["roster"] if e["model"] == "openrouter/openai/gpt-6.1-terra"]
+    assert terra == ["B1"]
+    design = load_config(REPO / "research" / "configs" / "pilot-design.json")
+    assert design["pilots"]["H5"]["user_simulator"]["slot"] == "judge"
 
 
 def test_the_judge_is_v4_1_flash_on_cohere_fp8_and_sent_temperature() -> None:
@@ -695,12 +694,16 @@ def check_no_drift(roster: list[dict[str, Any]]) -> None:
         for part in ("input", "output", "cache_read"):
             mine = e["ratio"][part]
             if mine is None and part == "cache_read" and e["cache_read_reason"]:
-                # The endpoint lists no cache-read price (Qwen3.5 9B's, card PC11): X22 bills 0.
+                # The endpoint lists no cache-read price (Qwen3.5 9B's, card PC11): X22 meters
+                # its cache reads at the input price (card PC11's review).
                 assert e["price"]["cache_read"] is None, e["model"]
-                assert spend["price"]["cache_read"] == 0, e["model"]
+                assert spend["metered"]["cache_read"] == spend["price"]["input"], e["model"]
                 continue
             assert mine is not None, f"{e['model']}: {part}"
             assert mine <= spend["ratio"][part], f"{e['model']}: {part} {mine} above X22's"
+            if "metered" in spend:
+                # Metered above the list so the ledger cannot fall below the bill (card PC11).
+                continue
             # Card PC10's review: one figure in both files, each rounded up to six decimals.
             assert mine == spend["ratio"][part], f"{e['model']}: {part} {mine} differs from X22's"
 

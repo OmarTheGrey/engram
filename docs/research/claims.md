@@ -15,10 +15,11 @@ The novelty sentence of `docs/research/positioning.md` is a claim of its own, `n
 | proved or model-checked | 2 | a solver over all requests in a stated domain, or a model checker to a stated bound, each naming what it is a proof of | Proved of what the proof is of, over its stated domain, or model-checked on the model to its stated bound, with the object and the domain or bound named in the same sentence; never said of code the proof was not run on. |
 | measured model-free | 27 | a script, a property test or a trace replay over a benchmark's own data, a fixture or the real plane, no model | Measured with no model, on the data, fixture or plane named, with the row or test that produced the number. A claim of never or always holds only for what the tests, traces or data reached. |
 | shown on scripted models | 12 | the pipeline end to end, from cassettes | Shown end to end on scripted models, replayed from cassettes: the pipeline runs and records what it should. It says nothing about how a real model behaves. |
+| registered test at one seed | 0 | a registered test run on a real model at one seed by the lead's amendment of 2026-12-13, below a registered test at registered size | Tested at one seed: the registered test and its decision, the model, the sample size and that it ran at one seed where the registration names three; never worded as a registered test at registered size, nor as a confirmatory result. |
 | shown at pilot size | 0 | a real model, a seeded subsample | Estimated at pilot size: the model, the sample size and the interval the pre-registration names, and that the pilot decides nothing; never worded as a test of a hypothesis. |
 | not shown | 12 | stated as a limit | Not shown: stated as a design, an open question or a limit, never as a finding. |
 
-Above every tier, a confirmatory test: a registered test at registered size that decides a hypothesis. Under ADR 0054 (decisions 1 and 4) a pilot decides nothing; since its amendment of 2026-12-13 H1, H2 and H4 are run as registered tests at one seed, none has run yet, so no claim reaches it, and a phrasing that implies one is always refused until a card cites its row.
+Above every tier, a confirmatory test: a registered test at registered size that decides a hypothesis. Under ADR 0054 (decisions 1 and 4) none is run and a pilot decides nothing; since its amendment of 2026-12-13 H1 and H2 run as registered tests at one seed, a tier of their own below this one, so no claim reaches it, and a phrasing that implies one is always refused.
 
 53 claims in all.
 
@@ -319,12 +320,13 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 
 - **Tier.** measured model-free
 - **About.** the system; H4.
-- **Say it as.** Measured by simulating the registered test with no model; it sizes a confirmatory design that ADR 0054 does not execute.
+- **Say it as.** Measured by simulating the registered test with no model, at three seeds and three arms; it sizes a confirmatory design that ADR 0054 does not execute. Amended on 2026-12-13 (card PC11): H4's run at one seed over six models is checked by research/results/h4-power-one-seed.json, whose level holds and whose power at 761 items falls short of 0.8, so H4's run decides nothing.
 - **Evidence.**
   - `research/results/h4-power.json` (MANIFEST row, status power computation; measured model-free).
   - `research/results/h4-holm-levels.json` (MANIFEST row, status power computation; measured model-free).
+  - `research/results/h4-power-one-seed.json` (MANIFEST row, status power computation; measured model-free).
 - **Claimed in.** `docs/research/results.md`.
-- **Limits.** Since the lead's amendment of 2026-12-13 H4 runs its test at 761 items but at one seed and over six models; the simulation assumed three seeds and three arms (`seeds_per_item`, `arms`), so its power does not carry over until it is rerun.
+- **Limits.** The one-seed rerun simulates H4's six models at one seed; its power is a simulation over the registered rate range, not a measurement of a model.
 
 ### `erasure-receipt`: A signed, content-free receipt of an offboarding verifies valid against the log, the log's own bytes and the store it binds, answers unchecked where the erasure cannot be proved (another store, or the store moved, among them), and answers invalid on each tampering of the receipt, the log or the bound store.
 
@@ -474,6 +476,10 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
   - `research/results/h4-request-identity.json` (MANIFEST row, status proof of concept; shown on scripted models). Each session is a pi SDK session driven end to end by a scripted model replayed from cassettes (fixtures/cassettes/h4-request-identity): the memory_write content that lands in every store and the memory_read query that selects what reaches the request both come from the script, so the strict tier is scripted (PC4's rule, as for row-erasure-residue), though the comparison itself calls no model.
 - **Claimed in.** `docs/research/positioning.md`.
 - **Limits.** Only the requests after a read can depend on a store (the row's store_dependent count); C5's rows and the calls before a read agree by construction, and the seeds do not vary the reads. A fixed script of three calls per session, conditions C2 to C5: C1 opens no store, and C6 and C7 are not built in the runner. A condition that let a store's own search reach the model would reopen ADR 0035 (decision 4). What the provider adds on the wire is not compared.
+
+## Registered test at one seed
+
+No claim has this tier yet.
 
 ## Shown at pilot size
 
