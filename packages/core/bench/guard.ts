@@ -552,7 +552,11 @@ const withDatabase = (url: string, name: string) => {
 async function postgresHost(given: string | undefined): Promise<BackendHost> {
   const server = given === undefined ? await startEmbeddedPostgres() : undefined;
   const url = given ?? (server?.url as string);
-  const admin = openPostgres(url);
+  // CREATE DATABASE ... TEMPLATE and DROP DATABASE wait for a checkpoint,
+  // which on a server shared with a test suite can pass the Db's default
+  // 30-second statement timeout (POSTGRES_TIMEOUT_MS); the admin handle
+  // allows five minutes.
+  const admin = openPostgres(url, { timeoutMs: 300_000 });
   const show = (name: string) => String(admin.prepare(`SHOW ${name}`).get()?.[name]);
   const info = {
     server_version: show("server_version"),
