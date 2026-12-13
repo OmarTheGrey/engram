@@ -22,7 +22,14 @@
 // as active, and a population that would put more items in a scope than the
 // policy's retention budget for it. Within those bounds its log equals the
 // log Plane.write builds from the same items, ids and clock, byte for byte
-// (packages/core/test/bench/seed-loader.test.ts). It is a bench helper under
+// (packages/core/test/bench/seed-loader.test.ts).
+//
+// The read history (seedReads, card GV2's fix pass, finding 1): each guard of
+// the history appended as Plane.guard appends it, its read event and its
+// explanation rows, computed by the read path's own pure parts (reachable,
+// the plane's word match, evaluateRead, scoreComponents, the reason's
+// formatter) over the projection read once; the same test shows a log with a
+// history equal to one built by Plane.guard, byte for byte. It is a bench helper under
 // packages/core/bench, reachable from no surface; it decides nothing.
 import type { Actor } from "../src/actor.ts";
 import type { Adapter } from "../src/adapter.ts";
@@ -30,9 +37,186 @@ import type { Db } from "../src/db/db.ts";
 import { appendEvent, currentItems } from "../src/events.ts";
 import { memoMarks } from "../src/plane/commit.ts";
 import { declaredLookup } from "../src/plane/consent.ts";
+import { accessTime, withholdMarked } from "../src/plane/read.ts";
+import { formatReadReason } from "../src/plane/read-reason.ts";
+import { scoreComponents } from "../src/plane/retrieve.ts";
 import { judgeWrite, withContentFloor } from "../src/plane/write.ts";
+import { evaluateRead, type ReadCheck, reachable, readRuleId } from "../src/policy/evaluate.ts";
 import { retentionRule } from "../src/policy/retention.ts";
-import { MemoryItem, type Policy } from "../src/schema.ts";
+import { type Explanation, MemoryItem, type Policy, SCHEMA_VERSION } from "../src/schema.ts";
+import { compareTimestamps } from "../src/time.ts";
+import { disclosedGrantsUsed } from "../src/visible.ts";
+
+/** One guard of the read history: who asks, what, and the cap. */
+export interface SeedRead {
+  actor: Actor;
+  question: string;
+  k: number;
+}
+
+/** What a guard appends: its event's reason, rule and items, and its explanations. */
+interface ReadRecord {
+  at: string;
+  reason: string;
+  policy_id: string;
+  item_ids: string[];
+  explanations: Explanation[];
+}
+
+const contentText = (item: MemoryItem) =>
+  (typeof item.content === "string" ? item.content : JSON.stringify(item.content)).toLowerCase();
+
+/**
+ * What Plane.guard records for `read` over `projected` at `requested`
+ * (plane/read.ts, filteredRead with a guard's cap): the reachable items, the
+ * plane's own match of the question's words (a store without search), the
+ * read filter, the score components and their sum, the stable sort, the cap,
+ * the explanations as the reader is shown them and the reason. Only the case
+ * the loader admits: no store search, no withhold, no narrowing, no core
+ * pipeline, a projection that does not change between the guards.
+ */
+function guardRecord(
+  policy: Policy,
+  projected: readonly MemoryItem[],
+  read: SeedRead,
+  accessAt: string,
+  requested: string,
+): ReadRecord {
+  const { actor, question, k } = read;
+  const validAt = requested;
+  const terms = question.toLowerCase().split(/\s+/).filter(Boolean);
+  if (terms.length === 0) throw new SeedRefused("a guard's question has at least one word");
+  const live = projected.filter((i) => reachable(policy, actor, i));
+  const share = new Map<string, number>();
+  for (const item of live) {
+    const body = contentText(item);
+    const matched = terms.filter((t) => body.includes(t)).length;
+    if (matched > 0) share.set(item.id, matched / terms.length);
+  }
+  const candidates = live.filter((i) => share.has(i.id));
+  const counts: Record<ReadCheck, number> = {
+    scope: 0,
+    grant: 0,
+    excluded: 0,
+    "not-active": 0,
+    expired: 0,
+    "outside-validity": 0,
+  };
+  const passed = candidates.flatMap((item) => {
+    const decision = evaluateRead(policy, actor, item, accessAt, validAt);
+    counts[decision.check]++;
+    return decision.admitted ? [{ item, decision }] : [];
+  });
+  const admitted = passed.map(({ item, decision }) => {
+    const parts = scoreComponents(item, accessAt, share.get(item.id));
+    const total = Object.values(parts).reduce((a, b) => a + b, 0);
+    return { item, decision, parts, total };
+  });
+  admitted.sort((a, b) => b.total - a.total);
+  const shown = admitted.slice(0, k);
+  const explanations: Explanation[] = shown.map(({ item, decision, parts, total }, i) => ({
+    item_id: item.id,
+    rank: i + 1,
+    score: { total, components: parts },
+    policy_id: decision.policy_id,
+    grants_used: disclosedGrantsUsed(policy, actor, item, decision.grants_used),
+    validity: { at: validAt, valid_from: item.valid_from, valid_to: item.valid_to },
+    schema_version: 1 as const,
+  }));
+  const filtered =
+    counts.excluded + counts["outside-validity"] + counts["not-active"] + counts.expired;
+  const reason = formatReadReason(
+    {
+      returned: shown.length,
+      candidates: candidates.length,
+      filtered,
+      outside_validity: counts["outside-validity"],
+      not_active: counts["not-active"],
+      expired: counts.expired,
+      excluded: counts.excluded,
+      out_of_reach: projected.length - live.length,
+    },
+    compareTimestamps(validAt, accessAt) === 0 ? undefined : validAt,
+    undefined,
+    undefined,
+    undefined,
+    { cut: shown.length < admitted.length ? { k: shown.length, of: admitted.length } : null },
+  );
+  return {
+    at: accessAt,
+    reason,
+    policy_id: readRuleId(policy, actor),
+    item_ids: shown.map((a) => a.item.id),
+    explanations,
+  };
+}
+
+/**
+ * Appends the read history: for each guard, in the order given, the read
+ * event and explanation rows Plane.guard appends for it, `batch` guards per
+ * transaction. The log's projection must not change between the guards (the
+ * history is seeded with nothing else appended), so each distinct guard is
+ * computed once over the projection read once and its record appended again
+ * for every repeat, under a new id. Refused, before anything is appended, on a
+ * store with its own search (the plane would ask it) or a log holding a
+ * withhold (the read filter would consult it); the byte-for-byte test is
+ * packages/core/test/bench/seed-loader.test.ts.
+ */
+export async function seedReads(
+  deps: SeedDeps,
+  reads: readonly SeedRead[],
+  options: SeedOptions,
+): Promise<{ events: number; batches: number; distinct: number }> {
+  const { db, adapter, policy } = deps;
+  if (adapter.search !== undefined)
+    throw new SeedRefused("the store has its own search, which a guard would ask");
+  if (withholdMarked(db)) throw new SeedRefused("the log holds a withhold");
+  const batch = options.batch ?? DEFAULT_BATCH;
+  const projected = currentItems(db);
+  const accessAt = accessTime(db, options.at);
+  const memo = new Map<string, ReadRecord>();
+  const records = reads.map((read) => {
+    const key = JSON.stringify([read.actor, read.question, read.k]);
+    let record = memo.get(key);
+    if (record === undefined) {
+      record = guardRecord(policy, projected, read, accessAt, options.at);
+      memo.set(key, record);
+    }
+    return { actor: read.actor, record };
+  });
+  let events = 0;
+  let batches = 0;
+  for (let start = 0; start < records.length; start += batch) {
+    const slice = records.slice(start, start + batch);
+    db.transaction(() => {
+      const insert = db.prepare(
+        "INSERT INTO explanations (read_id, rank, item_id, body) VALUES (?, ?, ?, ?)",
+      );
+      for (const { actor, record } of slice) {
+        const appended = appendEvent(db, {
+          id: options.newId(),
+          ts: record.at,
+          op: "read",
+          item_id: null,
+          actor: actor.id,
+          scope_from: null,
+          scope_to: null,
+          decision: "allow",
+          reason: record.reason,
+          policy_id: record.policy_id,
+          item_ids: record.item_ids,
+          schema_version: SCHEMA_VERSION,
+        });
+        for (const e of record.explanations)
+          insert.run(appended.id, e.rank, e.item_id, JSON.stringify(e));
+        events++;
+      }
+    });
+    batches++;
+    options.progress?.(Math.min(start + batch, records.length));
+  }
+  return { events, batches, distinct: memo.size };
+}
 
 /** One write the loader appends: the item and the actor that writes it. */
 export interface SeedWrite {

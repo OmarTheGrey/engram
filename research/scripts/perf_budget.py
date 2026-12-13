@@ -237,23 +237,25 @@ def measure(config_path: Path, out: Path) -> None:
 # Card GV2: the guard's latency table (ADR 0073, decision 14). The harness,
 # packages/core/bench/guard.ts, serves the seeded workload of the config's
 # workload file through `engram serve`'s app on loopback, drives it open-loop
-# and writes every sample to the guard samples file; what follows computes
-# the table from that file. A cell is (backend, size, rate); each run of a
-# cell is one fresh copy of the seeded log. A guard's latency is its
-# response's arrival minus its intended send time, never minus its actual
-# send, so a queue is counted. A cell's p50 and p99, overall, per stage and
-# for the work alone, are reported only from at least `min_samples` guards
-# over at least `min_runs` runs, none overloaded; otherwise the cell says
-# insufficient (or overloaded) and carries no percentile at all. Each
-# percentile has a hierarchical bootstrap interval: runs drawn with
-# replacement, then each drawn run's guards with replacement, the same draw
-# for every statistic of the cell, from the config's seed and the cell's
-# position. The service level's verdict is given for one cell per backend,
-# its stated size and rate, and only on a quiet machine.
+# and writes every request to the guard samples file; what follows computes
+# the table from that file. A cell is (backend, size, read history, rate);
+# each run of a cell is one fresh copy of the seeded log. A guard's latency is
+# its response's arrival minus its intended send time, never minus its actual
+# send, so a queue is counted. Every planned request carries its outcome
+# (completed, errored, abandoned): a cell with any errored guard or write is
+# errored, one with an overloaded run is overloaded, and neither reports a
+# percentile. Otherwise a cell's p50 and p99, overall, per stage and for the
+# work alone, are reported only from at least `min_samples` guards over at
+# least `min_runs` runs, else it says insufficient. Each percentile has a
+# hierarchical bootstrap interval: runs drawn with replacement, then each drawn
+# run's guards with replacement, the same draw for every statistic of the
+# cell, from the config's seed and the cell's position. The service level's
+# verdict is given for one cell per backend (its stated size, history and
+# rate) by the workload file's rule (`verdict_of`).
 
 GUARD_ENTRY = "packages/core/bench/guard.ts"
 GUARD_STAGES = ("resolve", "fetch", "filter", "rank", "record")
-GuardKey = tuple[str, int, float]
+GuardKey = tuple[str, int, int, float]
 
 
 def read_guard_samples(path: Path) -> dict[str, Any]:
@@ -261,61 +263,71 @@ def read_guard_samples(path: Path) -> dict[str, Any]:
     lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
     if not lines or lines[0].get("record") != "guard-header":
         raise ValueError(f"{path}: the first line is not the guard harness's header")
-    out: dict[str, Any] = {
-        "header": lines[0],
-        "seed": [],
-        "probe": [],
-        "run": [],
-        "skip": [],
-        "part": [],
-    }
+    kinds = ("seed", "probe", "run", "skip", "part")
+    out: dict[str, Any] = {"header": lines[0], **{k: [] for k in kinds}}
     for r in lines[1:]:
         kind = str(r.get("record", "")).removeprefix("guard-")
-        if kind not in ("seed", "probe", "run", "skip", "part"):
+        if kind not in kinds:
             raise ValueError(f"{path}: a record of unknown kind {r.get('record')!r}")
         out[kind].append(r)
     return out
 
 
-def check_workload(config: Mapping[str, Any], header: Mapping[str, Any]) -> None:
-    """The workload file must hash to the config's sha256, and the samples must name the same."""
+def load_workload(config: Mapping[str, Any]) -> dict[str, Any]:
+    """The workload file the config names; refuses one whose sha256 is not the config's."""
     named = config["guard"]["workload"]
     path = Path(str(named["path"]))
-    actual = sha256_file(path if path.is_absolute() else REPO / path)
+    path = path if path.is_absolute() else REPO / path
+    actual = sha256_file(path)
     if actual != named["sha256"]:
         raise ValueError(
             f"the workload file's sha256 is {actual}, not the config's {named['sha256']}: "
             "a changed workload needs a new measurement (and the config's hash updated)"
         )
-    if header["workload_sha256"] != named["sha256"]:
+    workload: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    return workload
+
+
+def check_workload(config: Mapping[str, Any], header: Mapping[str, Any]) -> dict[str, Any]:
+    """The samples must name the config's workload, protocol and the workload's quiet limits."""
+    workload = load_workload(config)
+    if header["workload_sha256"] != config["guard"]["workload"]["sha256"]:
         raise ValueError(
             "the guard samples were measured on another workload than the config names; "
             "rerun the harness (MEASURE=guard)"
         )
-    for field in ("protocol", "quiet"):
-        if header[field] != config["guard"][field]:
-            raise ValueError(
-                f"the guard samples were measured under another {field} block than the config's"
-            )
+    if header["protocol"] != config["guard"]["protocol"]:
+        raise ValueError("the guard samples were measured under another protocol than the config's")
+    if header["quiet"] != workload["quiet"]:
+        raise ValueError(
+            "the guard samples were measured under other quiet limits than the workload's"
+        )
+    return workload
 
 
-def _arrays(runs: Sequence[Mapping[str, Any]]) -> dict[str, list[np.ndarray]]:
-    """Per metric, one array per run of its answered guards (status 200), aligned across metrics."""
-    out: dict[str, list[np.ndarray]] = {
-        k: [] for k in ("latency", "service", "send_lag", "rows", *GUARD_STAGES)
-    }
+Arrays = dict[str, list[np.ndarray]]
+
+
+def _floats(values: Sequence[Any], keep: np.ndarray) -> np.ndarray:
+    out: np.ndarray = np.asarray([np.nan if v is None else float(v) for v in values], dtype=float)
+    kept: np.ndarray = out[keep]
+    return kept
+
+
+def _arrays(runs: Sequence[Mapping[str, Any]]) -> Arrays:
+    """Per metric, one array per run of its completed guards, aligned across metrics."""
+    out: Arrays = {k: [] for k in ("latency", "service", "send_lag", "rows", *GUARD_STAGES)}
     for run in runs:
         g = run["guards"]
-        ok = np.asarray(g["status"]) == 200
-        arrived = np.asarray(g["arrived_ms"], dtype=float)[ok]
-        intended = np.asarray(g["intended_ms"], dtype=float)[ok]
-        sent = np.asarray(g["sent_ms"], dtype=float)[ok]
+        ok = np.asarray(g["outcome"]) == "completed"
+        arrived = _floats(g["arrived_ms"], ok)
+        intended = _floats(g["intended_ms"], ok)
         out["latency"].append(arrived - intended)
-        out["send_lag"].append(sent - intended)
-        out["service"].append(np.asarray(g["service_ms"], dtype=float)[ok])
-        out["rows"].append(np.asarray(g["rows"], dtype=float)[ok])
+        out["send_lag"].append(_floats(g["sent_ms"], ok) - intended)
+        out["service"].append(_floats(g["service_ms"], ok))
+        out["rows"].append(_floats(g["rows"], ok))
         for s in GUARD_STAGES:
-            out[s].append(np.asarray(g[f"{s}_ms"], dtype=float)[ok])
+            out[s].append(_floats(g[f"{s}_ms"], ok))
     return out
 
 
@@ -324,7 +336,7 @@ def _quantiles(values: np.ndarray, qs: Sequence[float]) -> list[float]:
 
 
 def bootstrap_intervals(
-    per_run: Mapping[str, list[np.ndarray]],
+    per_run: Arrays,
     qs: Sequence[float],
     resamples: int,
     level: float,
@@ -332,14 +344,12 @@ def bootstrap_intervals(
 ) -> dict[str, list[tuple[float, float]]]:
     """Per metric and percentile, the hierarchical bootstrap's percentile interval."""
     metrics = list(per_run)
-    n_runs = len(per_run[metrics[0]])
+    first = per_run[metrics[0]]
+    n_runs = len(first)
     draws: dict[str, list[list[float]]] = {m: [] for m in metrics}
     for _ in range(resamples):
         picked = rng.integers(0, n_runs, n_runs)
-        idx = [
-            rng.integers(0, len(per_run[metrics[0]][r]), len(per_run[metrics[0]][r]))
-            for r in picked
-        ]
+        idx = [rng.integers(0, len(first[r]), len(first[r])) for r in picked]
         for m in metrics:
             pooled = np.concatenate([per_run[m][r][i] for r, i in zip(picked, idx, strict=True)])
             draws[m].append(_quantiles(pooled, qs))
@@ -357,22 +367,29 @@ def bootstrap_intervals(
     return out
 
 
+def _overlaps(t0: float, t1: float, windows: Sequence[tuple[float, float]]) -> bool:
+    return any(a < t1 and b > t0 for a, b in windows)
+
+
+def _completed_windows(run: Mapping[str, Any]) -> list[tuple[float, float]]:
+    g = run["guards"]
+    return [
+        (float(t0), float(t1))
+        for t0, t1, o in zip(g["intended_ms"], g["arrived_ms"], g["outcome"], strict=True)
+        if o == "completed"
+    ]
+
+
 def _gc(runs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
-    pauses = [p for r in runs for p in r["gc"]["pauses"]]
-    durations = [float(p[1]) for p in pauses]
-    overlapped = 0
-    answered = 0
+    durations = [float(p[1]) for r in runs for p in r["gc"]["pauses"]]
+    overlapped = answered = 0
     for r in runs:
-        g = r["guards"]
         windows = [(float(p[0]), float(p[0]) + float(p[1])) for p in r["gc"]["pauses"]]
-        for t0, t1, status in zip(g["intended_ms"], g["arrived_ms"], g["status"], strict=True):
-            if status != 200:
-                continue
+        for t0, t1 in _completed_windows(r):
             answered += 1
-            if any(a < t1 and b > t0 for a, b in windows):
-                overlapped += 1
+            overlapped += _overlaps(t0, t1, windows)
     return {
-        "pauses": len(pauses),
+        "pauses": len(durations),
         "total_ms": sum(durations),
         "max_ms": max(durations, default=0.0),
         "guards_overlapping_a_pause": overlapped,
@@ -380,13 +397,79 @@ def _gc(runs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _adoption(runs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """The background adoption's passes during the runs, and the guards that overlapped one."""
+    durations = [float(p[1]) for r in runs for p in r["adoption"]["passes"]]
+    overlapping: list[float] = []
+    for r in runs:
+        windows = [(float(p[0]), float(p[0]) + float(p[1])) for p in r["adoption"]["passes"]]
+        overlapping += [t1 - t0 for t0, t1 in _completed_windows(r) if _overlaps(t0, t1, windows)]
+    return {
+        "passes": len(durations),
+        "pass_max_ms": max(durations, default=0.0),
+        "pass_median_ms": float(np.median(durations)) if durations else None,
+        "guards_overlapping_a_pass": len(overlapping),
+        "latency_max_overlapping_ms": max(overlapping, default=None),
+    }
+
+
+def _load(runs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """The cell's load in cores: the worst run's others, before and during; the harness's."""
+
+    def worst(phase: str, field: str) -> float:
+        return max(float(r["quiet"][phase][field]) for r in runs)
+
+    return {
+        "before_other_mean_cores": worst("before", "other_mean"),
+        "before_other_worst_second_cores": worst("before", "other_worst"),
+        "during_other_mean_cores": worst("during", "other_mean"),
+        "during_other_worst_second_cores": worst("during", "other_worst"),
+        "harness_mean_cores": float(
+            np.mean([float(r["quiet"]["during"]["harness_mean"]) for r in runs])
+        ),
+        "children_measured": all(bool(r["quiet"]["during"]["children_measured"]) for r in runs),
+    }
+
+
+def verdict_of(
+    level: Mapping[str, Any],
+    cell: Mapping[str, Any],
+    probe_breaks: str | None,
+) -> str:
+    """The workload file's verdict rule for a judged cell (see its `verdict`)."""
+    if cell["status"] == "errored":
+        return "missed: a request errored"
+    if cell["status"] == "overloaded":
+        return "missed: overloaded"
+    if probe_breaks is not None:
+        return f"missed: {probe_breaks}"
+    if not cell["quiet"]:
+        return "not judged: the machine was not quiet"
+    if cell["status"] == "insufficient":
+        return "insufficient"
+    lat = cell["latency"]
+    p50_lo, p50_hi = lat["p50_interval_ms"]
+    p99_lo, p99_hi = lat["p99_interval_ms"]
+    if p50_lo > float(level["p50_ms"]) or p99_lo > float(level["p99_ms"]):
+        return "missed"
+    if p50_hi <= float(level["p50_ms"]) and p99_hi <= float(level["p99_ms"]):
+        return "met"
+    return "inconclusive"
+
+
 def guard_cell(
-    config: Mapping[str, Any], key: GuardKey, runs: Sequence[Mapping[str, Any]], position: int
+    config: Mapping[str, Any],
+    key: GuardKey,
+    runs: Sequence[Mapping[str, Any]],
+    position: int,
+    probe: Mapping[str, Any] | None,
 ) -> dict[str, Any]:
     g = config["guard"]
     protocol = g["protocol"]
     level = g["level"]
-    backend, size, rate = key
+    backend, size, history, rate = key
+    outcomes = [o for r in runs for part in ("guards", "writes") for o in r[part]["outcome"]]
+    errored = sum(1 for o in outcomes if o == "errored")
     overloaded = any(r["status"] == "overloaded" for r in runs)
     quiet = all(bool(r["quiet"]["ok"]) for r in runs)
     per_run = _arrays(runs)
@@ -394,27 +477,31 @@ def guard_cell(
     cell: dict[str, Any] = {
         "backend": backend,
         "size": size,
+        "history": history,
         "rate": rate,
         "runs": len(runs),
         "n": n,
-        "writes": sum(len(r["writes"]["status"]) for r in runs),
-        "write_errors": sum(sum(1 for s in r["writes"]["status"] if s != 200) for r in runs),
-        "guard_errors": sum(sum(1 for s in r["guards"]["status"] if s != 200) for r in runs),
+        "writes": sum(len(r["writes"]["outcome"]) for r in runs),
+        "errored": errored,
+        "abandoned": sum(1 for o in outcomes if o == "abandoned"),
         "quiet": quiet,
+        "load": _load(runs),
         "gc": _gc(runs),
-        "returned_mean": (
-            float(np.mean(np.concatenate([np.asarray(r["guards"]["returned"]) for r in runs])))
-            if n
-            else None
-        ),
+        "adoption": _adoption(runs),
+        "distinct_askers_mean": float(np.mean([r["distinct"]["askers"] for r in runs])),
+        "distinct_questions_mean": float(np.mean([r["distinct"]["questions"] for r in runs])),
     }
-    if overloaded:
+    if errored:
+        cell["status"] = "errored"
+        cell["first_errors"] = [e for r in runs for e in r["errors"]][:3]
+        print(
+            f"perf-budget: guard cell {backend} {size} history {history} at {rate}/s errored: "
+            f"{errored} requests; first: {cell['first_errors'][:1]}"
+        )
+    elif overloaded:
         cell["status"] = "overloaded"
-        cell["holds_p99"] = False
-        cell["overloaded_runs"] = sum(1 for r in runs if r["status"] == "overloaded")
     elif n < int(protocol["min_samples"]) or len(runs) < int(protocol["min_runs"]):
         cell["status"] = "insufficient"
-        cell["holds_p99"] = None
     else:
         cell["status"] = "measured"
         qs = (50.0, 99.0)
@@ -426,13 +513,11 @@ def guard_cell(
         )
 
         def block(metric: str) -> dict[str, Any]:
-            pooled = np.concatenate(per_run[metric])
-            points = _quantiles(pooled, qs)
+            points = _quantiles(np.concatenate(per_run[metric]), qs)
             out: dict[str, Any] = {}
             for j, q in enumerate(qs):
-                name = pname(q)
-                out[f"{name}_ms"] = points[j]
-                out[f"{name}_interval_ms"] = list(intervals[metric][j])
+                out[f"{pname(q)}_ms"] = points[j]
+                out[f"{pname(q)}_interval_ms"] = list(intervals[metric][j])
             return out
 
         cell["latency"] = block("latency")
@@ -440,44 +525,58 @@ def guard_cell(
         cell["send_lag"] = block("send_lag")
         cell["stages"] = {s: block(s) for s in GUARD_STAGES}
         cell["rows_mean"] = float(np.mean(np.concatenate(per_run["rows"])))
-        cell["holds_p99"] = bool(cell["latency"]["p99_ms"] <= float(level["p99_ms"]))
-    judged = size == int(level["items"]) and rate == float(level["guards_per_second"])
-    if not judged:
-        cell["verdict"] = "no target"
-    elif not quiet:
-        cell["verdict"] = "not judged: the machine was not quiet"
-    elif cell["status"] == "overloaded":
-        cell["verdict"] = "missed"
+    # Whether p99 holds at this rate, by the same interval rule as the verdict.
+    if cell["status"] in ("errored", "overloaded"):
+        cell["holds_p99"] = "no"
     elif cell["status"] == "insufficient":
-        cell["verdict"] = "insufficient"
+        cell["holds_p99"] = None
     else:
-        met = cell["latency"]["p99_ms"] <= float(level["p99_ms"]) and cell["latency"][
-            "p50_ms"
-        ] <= float(level["p50_ms"])
-        cell["verdict"] = "met" if met else "missed"
+        lo, hi = cell["latency"]["p99_interval_ms"]
+        limit = float(level["p99_ms"])
+        cell["holds_p99"] = "yes" if hi <= limit else "no" if lo > limit else "inconclusive"
+    judged = (
+        size == int(level["items"])
+        and history == int(level["history"])
+        and rate == float(level["guards_per_second"])
+    )
+    breaks: str | None = None
+    if probe is not None:
+        work = _median(probe["guards"]["service_ms"])
+        capacity = probe.get("capacity")
+        if work is not None and work > float(level["p50_ms"]):
+            breaks = (
+                f"the probe's median work per guard, {work:.1f} ms, is above the median's limit"
+            )
+        elif capacity is not None and float(capacity) < rate:
+            breaks = (
+                f"the probe's capacity, {float(capacity):.2f} guards a second, is below the rate"
+            )
+    cell["probe_breaks_level"] = breaks
+    cell["verdict"] = verdict_of(level, cell, breaks) if judged else "no target"
     return cell
 
 
 def highest_rates(cells: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """Per backend and size, the highest rate whose p99 held, and the next rate tried above it."""
+    """Per backend, size and history: the highest rate whose p99 interval lay under the limit."""
     rows = []
-    for backend, size in sorted({(c["backend"], c["size"]) for c in cells}):
-        mine = sorted(
-            (c for c in cells if (c["backend"], c["size"]) == (backend, size)),
-            key=lambda c: c["rate"],
-        )
-        held = [c["rate"] for c in mine if c["holds_p99"] is True]
+    for backend, size, history in sorted({(c["backend"], c["size"], c["history"]) for c in cells}):
+        mine = [
+            c for c in cells if (c["backend"], c["size"], c["history"]) == (backend, size, history)
+        ]
+        held = [c["rate"] for c in mine if c["holds_p99"] == "yes"]
         best = max(held, default=None)
         above = [c["rate"] for c in mine if best is None or c["rate"] > best]
-        rows.append(
-            {
-                "backend": backend,
-                "size": size,
-                "guards_per_second": _number(best),
-                "next_tried": _number(min(above, default=None)) if best is not None else None,
-                **({} if best is not None else {"lowest_tried": _number(min(above, default=None))}),
-            }
-        )
+        row: dict[str, Any] = {
+            "backend": backend,
+            "size": size,
+            "history": history,
+            "guards_per_second": _number(best),
+        }
+        if best is None:
+            row["lowest_tried"] = _number(min(above, default=None))
+        else:
+            row["next_tried"] = _number(min(above, default=None))
+        rows.append(row)
     return rows
 
 
@@ -488,39 +587,62 @@ def _number(x: float | None) -> float | int | None:
     return int(x) if float(x).is_integer() else float(x)
 
 
-def _median(values: Sequence[float | None]) -> float | None:
-    """The median of the values present; None when none is."""
-    kept = [float(v) for v in values if v is not None]
+def _median(values: Sequence[Any]) -> float | None:
+    """The median of the numbers present; None when none is."""
+    kept = [float(v) for v in values if isinstance(v, int | float) and not isinstance(v, bool)]
     return float(np.median(np.asarray(kept))) if kept else None
+
+
+def _paired(on: Sequence[float], off: Sequence[float], seed: int) -> dict[str, Any]:
+    """The export's paired cost: the median of on minus off, with a bootstrap interval."""
+    d = np.asarray(on, dtype=float) - np.asarray(off, dtype=float)
+    if d.size == 0:
+        return {"pairs": 0}
+    rng = np.random.default_rng([seed, 99])
+    boots = [float(np.median(d[rng.integers(0, d.size, d.size)])) for _ in range(2000)]
+    return {
+        "pairs": int(d.size),
+        "on_median_ms": float(np.median(on)),
+        "off_median_ms": float(np.median(off)),
+        "cost_median_ms": float(np.median(d)),
+        "cost_interval_ms": [float(np.percentile(boots, 2.5)), float(np.percentile(boots, 97.5))],
+    }
 
 
 def work_rows(
     config: Mapping[str, Any], probes: Sequence[Mapping[str, Any]]
 ) -> list[dict[str, Any]]:
-    """Per backend and size, the work of one guard alone (the probe): each stage's median and share.
+    """Per backend, size and history, the work of one call alone (the probe).
 
-    Medians only: the probe's guards are hundreds, not the 10,000 a p99 needs.
-    The capacity is one over the median work (the plane call's own duration),
-    as the harness computed it to skip a rate it cannot serve.
+    Medians only: the probe's calls are hundreds, not the 10,000 a p99 needs.
+    The capacity is the mix's: 0.9 over the mean work per call at one write in ten.
     """
     proposed = config["guard"]["stages_ms"]
+    seed = int(config["guard"]["protocol"]["bootstrap"]["seed"])
     rows = []
-    for p in sorted(probes, key=lambda p: (p["backend"], p["size"])):
-        medians = {s: _median(p[f"{s}_ms"]) or 0.0 for s in GUARD_STAGES}
+    for p in sorted(probes, key=lambda p: (p["backend"], p["size"], p["history"])):
+        g = p["guards"]
+        medians = {s: _median(g[f"{s}_ms"]) or 0.0 for s in GUARD_STAGES}
         total = sum(medians.values())
-        service = _median(p["service_ms"])
         rows.append(
             {
                 "backend": p["backend"],
                 "size": p["size"],
+                "history": p["history"],
                 "calls": p["calls"],
-                "quiet": bool(p.get("quiet", {}).get("ok", False)),
-                "service_p50_ms": service,
-                "route_p50_ms": _median(p.get("route_ms", [])),
+                "quiet": bool(p["quiet"]["ok"]),
+                "load_other_mean_cores": float(p["quiet"]["during"]["other_mean"]),
+                "guard_work_p50_ms": _median(g["service_ms"]),
+                "write_work_p50_ms": _median(p["writes"]["service_ms"]),
+                "writes": len(p["writes"]["outcome"]),
+                "route_p50_ms": _median(p["route_ms"]),
                 "stage_median_sum_ms": total,
-                "rows_median": _median(p["rows"]),
-                "statements_median": _median(p["statements"]),
-                "capacity_per_second": 1000 / service if service else None,
+                "rows_median": _median(g["rows"]),
+                "statements_median": _median(g["statements"]),
+                "capacity_per_second": p["capacity"],
+                "export": _paired(p["export"]["on_ms"], p["export"]["off_ms"], seed),
+                "adoption": p["adoption"],
+                "errors": p["errors"],
                 "stages": {
                     s: {
                         "p50_ms": medians[s],
@@ -539,13 +661,15 @@ def work_rows(
 def build_guard(config: Mapping[str, Any], path: Path) -> dict[str, Any]:
     records = read_guard_samples(path)
     header = records["header"]
-    check_workload(config, header)
+    workload = check_workload(config, header)
     g = config["guard"]
     by_cell: dict[GuardKey, list[Mapping[str, Any]]] = {}
     for r in records["run"]:
-        by_cell.setdefault((str(r["backend"]), int(r["size"]), float(r["rate"])), []).append(r)
+        k = (str(r["backend"]), int(r["size"]), int(r["history"]), float(r["rate"]))
+        by_cell.setdefault(k, []).append(r)
+    probes = {(str(p["backend"]), int(p["size"]), int(p["history"])): p for p in records["probe"]}
     cells = [
-        guard_cell(config, k, sorted(by_cell[k], key=lambda r: int(r["run"])), i)
+        guard_cell(config, k, sorted(by_cell[k], key=lambda r: int(r["run"])), i, probes.get(k[:3]))
         for i, k in enumerate(sorted(by_cell))
     ]
     for c in cells:
@@ -556,26 +680,34 @@ def build_guard(config: Mapping[str, Any], path: Path) -> dict[str, Any]:
         for c in cells
         if c["verdict"] != "no target"
     ]
+    parts = [p["overrides"] for p in records["part"]]
+    # What narrowed the protocol itself; a table taken in parts by backend,
+    # size and history is not narrowed, one with fewer runs or guards (a smoke) is.
+    narrowed = sorted(
+        {
+            k
+            for o in [header["overrides"], *parts]
+            for k in o
+            if k not in ("sizes", "backends", "histories")
+        }
+    )
     return {
         "card": "GV2",
+        "status": (
+            "measured under the protocol"
+            if not narrowed
+            else f"smoke: the protocol was narrowed ({', '.join(narrowed)}); not a result"
+        ),
         "workload": g["workload"],
+        "verdict_rule": workload["verdict"]["rule"],
+        "quiet_limits": workload["quiet"],
         "samples": g["samples"],
         "samples_sha256": sha256_file(path),
         "level": level,
         "protocol": header["protocol"],
-        "quiet": header["quiet"],
         "overrides": header["overrides"],
-        "parts": [p["overrides"] for p in records["part"]],
-        # What narrowed the protocol itself; a table taken in parts by backend
-        # and size is not narrowed, one with fewer runs or guards (a smoke) is.
-        "narrowed": sorted(
-            {
-                k
-                for o in [header["overrides"], *(p["overrides"] for p in records["part"])]
-                for k in o
-                if k not in ("sizes", "backends")
-            }
-        ),
+        "parts": parts,
+        "narrowed": narrowed,
         "node": header["node"],
         "machine": header["machine"],
         "backends": {
@@ -585,7 +717,7 @@ def build_guard(config: Mapping[str, Any], path: Path) -> dict[str, Any]:
         },
         "seeding": [
             {k: s[k] for k in sorted(s) if k != "record"}
-            for s in sorted(records["seed"], key=lambda s: (s["backend"], s["size"]))
+            for s in sorted(records["seed"], key=lambda s: (s["backend"], s["size"], s["history"]))
         ],
         "work": work_rows(config, records["probe"]),
         "cells": cells,
@@ -593,10 +725,13 @@ def build_guard(config: Mapping[str, Any], path: Path) -> dict[str, Any]:
             {
                 "backend": s["backend"],
                 "size": s["size"],
+                "history": s["history"],
                 "rate": _number(s["rate"]),
                 "why": s["why"],
             }
-            for s in sorted(records["skip"], key=lambda s: (s["backend"], s["size"], s["rate"]))
+            for s in sorted(
+                records["skip"], key=lambda s: (s["backend"], s["size"], s["history"], s["rate"])
+            )
         ],
         "highest_rate": highest_rates(cells),
         "percentile_method": "linear interpolation between closest ranks (numpy default, type 7)",
@@ -699,9 +834,9 @@ def guard_rerun_check(config: Mapping[str, Any], committed: Path, fresh: Path) -
         "p99": float(config["guard"]["tolerance"]["p99_band"]),
     }
 
-    def measured(result: Mapping[str, Any]) -> dict[tuple[str, int, Any], Mapping[str, Any]]:
+    def measured(result: Mapping[str, Any]) -> dict[tuple[str, int, int, Any], Mapping[str, Any]]:
         return {
-            (c["backend"], c["size"], c["rate"]): c
+            (c["backend"], c["size"], c["history"], c["rate"]): c
             for c in result["cells"]
             if c["status"] == "measured"
         }
@@ -797,7 +932,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.guard_only:
         if present is None:
             raise ValueError(f"no guard samples at {guard_samples}")
-        write_result(args.out, build_guard(config, present))
+        # A smoke's table: its status first, so no reader takes it for a result.
+        table = build_guard(config, present)
+        ordered = {"status": table.pop("status"), **table}
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(
+            json.dumps(ordered, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
         return 0
     write_result(args.out, build(config, samples, present))
     return 0

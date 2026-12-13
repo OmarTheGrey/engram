@@ -8,7 +8,6 @@ pillar: govern
 hypothesis: none
 evidence:
   - biome.json
-  - research/smoke/gv2-guard-smoke.json
 supersedes: none
 ---
 

@@ -6,24 +6,38 @@
 // intended send time, so time spent queued behind a slow call, at the client
 // or at the server, is counted, which a closed loop (send, wait, send) hides
 // (coordinated omission). The actual send time is kept beside it, so the
-// client's own lag is visible and checked.
+// client's own lag is visible and checked (packages/core/test/bench/
+// guard-harness.test.ts plants a 200 ms stall in a stub server).
 //
 // The client runs on its own thread (a worker), so the server's synchronous
 // plane calls on the main thread never delay a send. It waits on a timer
-// until about 3 ms before a send, then yields with setImmediate until the
-// intended time, which keeps sends within a fraction of a millisecond of
-// their time on a system whose timers tick at 15.6 ms (Windows), while its
-// sockets' answers are still read between yields. Every time it records is
+// until 17 ms before a send, then yields with setImmediate until the intended
+// time, which keeps sends within a fraction of a millisecond of their time on
+// a system whose timers can fire 15.6 ms late (Windows), while its sockets'
+// answers are still read between yields. Every time it records is
 // performance.timeOrigin plus performance.now(), the same clock on every
-// thread of the process. Connections are HTTP/1.1 keep-alive, with no limit
-// on how many are open, so the client never queues a request for a socket.
+// thread of the process.
 //
-// The run is stopped as overloaded, its remaining arrivals not sent, when the
-// oldest request still unanswered has waited past a stated age or too many
-// are unanswered at once: a queue that grows without bound. It sets a flag in
-// shared memory the main thread reads before each plane call, so the queued
-// requests are refused at once instead of served in turn (a message to the
-// main thread would wait behind the very backlog it reports).
+// Requests go through a transport (`Transport`): HTTP/1.1 keep-alive on
+// loopback, with no limit on open connections, so the client never queues a
+// request for a socket; the in-process and MCP transports are card GV23's.
+// Every planned request comes back with its outcome: completed (200),
+// errored (another status, or no answer) or abandoned (never sent, or refused
+// after an overload stop). When the oldest unanswered request has waited
+// past a stated age or too many are unanswered at once (a queue that grows
+// without bound), the run is overloaded, and the overload policy says what
+// follows: `stop` sends nothing more and sets a flag in shared memory the main
+// thread reads before each plane call, so the queued requests are refused at
+// once (a message would wait behind the very backlog it reports); `shed`
+// keeps sending but never past a stated ceiling of unanswered requests,
+// abandoning and counting what it sheds (cards GV22 and GV7).
+//
+// The client thread also samples the CPU each second for the quiet-machine
+// protocol: the whole machine's busy time (os.cpus), the process's own
+// (process.cpuUsage) and its descendants' (their processor time, read by one
+// PowerShell process on Windows or from /proc on Linux), in cores.
+import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { Agent, request } from "node:http";
 import { cpus } from "node:os";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
@@ -121,50 +135,91 @@ export function cpuBusyShare(
   return total > 0 ? busy / total : 0;
 }
 
+/** How a request ended: answered 200, answered otherwise or failed, or never sent (or refused after the stop). */
+export type Outcome = "completed" | "errored" | "abandoned";
+
 /** What the client records of one request; times are absolute (timeOrigin plus now), in ms. */
 export interface Sample {
+  kind: "guard" | "write";
   intended: number;
-  sent: number;
-  arrived: number;
+  /** When it was sent; null when it was abandoned unsent. */
+  sent: number | null;
+  /** When its answer's last byte arrived (or it failed); null when it was never sent. */
+  arrived: number | null;
+  /** The HTTP status; 0 when no answer came. */
   status: number;
+  outcome: Outcome;
+  /** Why an errored request failed: its status and the first part of its answer, or the socket's error. */
+  error: string | null;
   /** A guard's decision id, or a write's event id; null when the answer named none. */
   id: string | null;
   /** A guard's returned item count; a write's 1 when allowed, 0 otherwise. */
   returned: number;
 }
 
-export interface OpenResult {
-  origin: number;
-  samples: (Sample & { kind: "guard" | "write" })[];
-  overloaded: boolean;
-  /** Arrivals planned and sent before the run ended. */
-  planned: number;
-  sent: number;
-  /** CPU busy share sampled each second during the run. */
-  cpu: number[];
+/**
+ * Where requests go: the transport seam. HTTP on loopback is built here;
+ * card GV23 adds the in-process and MCP-over-stdio transports beside it, so a
+ * request names its path and its JSON body, never a URL.
+ */
+export type Transport = { kind: "http"; url: string; prefix: string };
+
+/**
+ * What the client does when the queue grows past what it stated: `stop`
+ * (stop sending, refuse what is queued at the server, as the latency table
+ * needs) or `shed` (keep sending, but never more than `ceiling` unanswered:
+ * an arrival past it is abandoned and counted as shed, as cards GV22 and GV7
+ * need). Both declare the run overloaded when the oldest unanswered request
+ * has waited `oldest_ms` or `outstanding` are unanswered at once.
+ */
+export type OverloadPolicy =
+  | { policy: "stop"; oldest_ms: number; outstanding: number }
+  | { policy: "shed"; oldest_ms: number; outstanding: number; ceiling: number };
+
+/** One second of CPU, in cores: the whole machine's busy time, the harness's own, its children's. */
+export interface LoadSecond {
+  t: number;
+  total: number;
+  self: number;
+  /** The harness's descendants' (its Postgres, its sampler); null where the platform gives no way to read it. */
+  children: number | null;
 }
 
-export interface Overload {
-  /** The oldest unanswered request's age that stops the run. */
-  oldest_ms: number;
-  /** The unanswered requests that stop the run. */
-  outstanding: number;
+export interface OpenResult {
+  origin: number;
+  samples: Sample[];
+  overloaded: boolean;
+  /** Arrivals planned, sent, and abandoned unsent (shed or after the stop). */
+  planned: number;
+  sent: number;
+  shed: number;
 }
 
 type ToWorker =
-  | { op: "sequential"; url: string; requests: { path: string; body: string }[]; maxMs: number }
+  | { op: "sequential"; transport: Transport; requests: Request[]; maxMs: number }
   | {
       op: "open";
-      url: string;
+      transport: Transport;
       schedule: Planned[];
-      overload: Overload;
+      overload: OverloadPolicy;
       leadMs: number;
       maxMs: number;
-    };
+    }
+  | { op: "load-start"; children: number[] }
+  | { op: "load-read" }
+  | { op: "load-stop" };
 
 type FromWorker =
   | { op: "sequential-done"; samples: Sample[] }
-  | { op: "open-done"; result: OpenResult };
+  | { op: "open-done"; result: OpenResult }
+  | { op: "load"; series: LoadSecond[] };
+
+/** A request without a time: a sequential call's. */
+export interface Request {
+  kind: "guard" | "write";
+  path: string;
+  body: string;
+}
 
 /** The main thread's handle on the client thread. */
 export class OpenLoopClient {
@@ -185,8 +240,8 @@ export class OpenLoopClient {
     });
   }
 
-  private wait<T>(take: (m: FromWorker) => T | undefined): Promise<T> {
-    return new Promise((resolve, reject) => {
+  private ask<T>(message: ToWorker, take: (m: FromWorker) => T | undefined): Promise<T> {
+    const done = new Promise<T>((resolve, reject) => {
       if (this.error !== undefined) {
         reject(this.error);
         return;
@@ -197,17 +252,15 @@ export class OpenLoopClient {
         if (value !== undefined) resolve(value);
       };
     });
+    this.worker.postMessage(message);
+    return done;
   }
 
   /** Sends each request after the previous one answered, until all are sent or `maxMs` has passed. */
-  sequential(
-    url: string,
-    requests: { path: string; body: string }[],
-    maxMs: number,
-  ): Promise<Sample[]> {
-    const done = this.wait((m) => (m.op === "sequential-done" ? m.samples : undefined));
-    this.worker.postMessage({ op: "sequential", url, requests, maxMs } satisfies ToWorker);
-    return done;
+  sequential(transport: Transport, requests: Request[], maxMs: number): Promise<Sample[]> {
+    return this.ask({ op: "sequential", transport, requests, maxMs }, (m) =>
+      m.op === "sequential-done" ? m.samples : undefined,
+    );
   }
 
   /**
@@ -220,19 +273,34 @@ export class OpenLoopClient {
     return Atomics.load(this.stop, 0) === 1;
   }
 
-  /** Runs the schedule open-loop. */
-  open(url: string, schedule: Planned[], overload: Overload, maxMs: number): Promise<OpenResult> {
+  /** Runs the schedule open-loop; every planned request comes back with its outcome. */
+  open(
+    transport: Transport,
+    schedule: Planned[],
+    overload: OverloadPolicy,
+    maxMs: number,
+  ): Promise<OpenResult> {
     Atomics.store(this.stop, 0, 0);
-    const done = this.wait((m) => (m.op === "open-done" ? m.result : undefined));
-    this.worker.postMessage({
-      op: "open",
-      url,
-      schedule,
-      overload,
-      leadMs: 100,
-      maxMs,
-    } satisfies ToWorker);
-    return done;
+    return this.ask({ op: "open", transport, schedule, overload, leadMs: 100, maxMs }, (m) =>
+      m.op === "open-done" ? m.result : undefined,
+    );
+  }
+
+  /** Starts sampling CPU each second on the client thread; `children` are the harness's descendants. */
+  loadStart(children: number[]): Promise<LoadSecond[]> {
+    return this.ask({ op: "load-start", children }, (m) =>
+      m.op === "load" ? m.series : undefined,
+    );
+  }
+
+  /** The seconds sampled so far. */
+  loadRead(): Promise<LoadSecond[]> {
+    return this.ask({ op: "load-read" }, (m) => (m.op === "load" ? m.series : undefined));
+  }
+
+  /** Stops sampling; the seconds sampled. */
+  loadStop(): Promise<LoadSecond[]> {
+    return this.ask({ op: "load-stop" }, (m) => (m.op === "load" ? m.series : undefined));
   }
 
   close(): Promise<number> {
@@ -250,29 +318,17 @@ const SPIN_MS = 17;
 // The client thread.
 const now = () => performance.timeOrigin + performance.now();
 
-function client() {
-  const port = parentPort;
-  if (port === null) return;
-  const stopFlag = new Int32Array((workerData as { stop: SharedArrayBuffer }).stop);
-  // An idle socket is closed by the client before the server's keep-alive
-  // timeout (5 s in Node) closes it, so no request is sent on a socket the
-  // server is closing.
-  const agent = new Agent({
-    keepAlive: true,
-    maxSockets: Number.POSITIVE_INFINITY,
-    timeout: 4000,
-  });
+type Answer = Pick<Sample, "arrived" | "status" | "id" | "returned" | "error">;
+type Send = (r: Request) => Promise<Answer>;
 
-  const send = (
-    url: string,
-    path: string,
-    body: string,
-    kind: "guard" | "write",
-  ): Promise<Omit<Sample, "intended" | "sent">> =>
+/** The transports this client has; card GV23 adds the others. */
+function transportOf(t: Transport, agent: Agent): Send {
+  if (t.kind !== "http")
+    throw new Error(`no ${String((t as { kind: unknown }).kind)} transport yet (card GV23)`);
+  return ({ kind, path, body }) =>
     new Promise((resolve) => {
-      const target = new URL(`/api/v1${path}`, url);
       const req = request(
-        target,
+        new URL(`${t.prefix}${path}`, t.url),
         {
           method: "POST",
           agent,
@@ -287,97 +343,275 @@ function client() {
           res.on("end", () => {
             const arrived = now();
             const status = res.statusCode ?? 0;
-            let id: string | null = null;
-            let returned = 0;
-            if (status === 200) {
-              const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
-                decision_id?: string;
-                items?: unknown[];
-                event?: { id?: string; decision?: string };
-              };
-              if (kind === "guard") {
-                id = parsed.decision_id ?? null;
-                returned = parsed.items?.length ?? 0;
-              } else {
-                id = parsed.event?.id ?? null;
-                returned = parsed.event?.decision === "allow" ? 1 : 0;
-              }
+            const text = Buffer.concat(chunks).toString("utf8");
+            if (status !== 200) {
+              resolve({
+                arrived,
+                status,
+                id: null,
+                returned: 0,
+                error: `${status} ${text.slice(0, 200)}`,
+              });
+              return;
             }
-            resolve({ arrived, status, id, returned });
+            const parsed = JSON.parse(text) as {
+              decision_id?: string;
+              items?: unknown[];
+              event?: { id?: string; decision?: string };
+            };
+            resolve(
+              kind === "guard"
+                ? {
+                    arrived,
+                    status,
+                    id: parsed.decision_id ?? null,
+                    returned: parsed.items?.length ?? 0,
+                    error: null,
+                  }
+                : {
+                    arrived,
+                    status,
+                    id: parsed.event?.id ?? null,
+                    returned: parsed.event?.decision === "allow" ? 1 : 0,
+                    error: null,
+                  },
+            );
           });
         },
       );
-      req.on("error", () => resolve({ arrived: now(), status: 0, id: null, returned: 0 }));
+      req.on("error", (e) =>
+        resolve({ arrived: now(), status: 0, id: null, returned: 0, error: e.message }),
+      );
       req.end(body);
     });
+}
+
+/** The cumulative CPU milliseconds of `pids` (and the reader itself), read where the platform allows. */
+function childrenReader(pids: readonly number[]): { read(): number | null; close(): void } {
+  if (process.platform === "win32") {
+    // One PowerShell process for the window, printing every 500 ms the epoch
+    // time and the processor time of the pids and of itself; a pid that has
+    // exited drops out of the sum.
+    const list = pids.length > 0 ? pids.join(",") : "0";
+    const script = `$ids=@(${list}); while ($true) { $s=0; foreach ($p in (Get-Process -Id $ids -ErrorAction SilentlyContinue)) { $s += $p.TotalProcessorTime.TotalMilliseconds }; $s += (Get-Process -Id $PID).TotalProcessorTime.TotalMilliseconds; [Console]::Out.WriteLine([string]$s); [Console]::Out.Flush(); Start-Sleep -Milliseconds 500 }`;
+    const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
+      stdio: ["ignore", "pipe", "ignore"],
+      windowsHide: true,
+    });
+    let last: number | null = null;
+    let buffer = "";
+    child.stdout.on("data", (c: Buffer) => {
+      buffer += c.toString("utf8");
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() ?? "";
+      for (const line of lines) if (/^[\d.]+$/.test(line.trim())) last = Number(line.trim());
+    });
+    return { read: () => last, close: () => child.kill() };
+  }
+  if (process.platform === "linux") {
+    const ticks = 100;
+    return {
+      read: () => {
+        let ms = 0;
+        for (const pid of pids) {
+          try {
+            const fields =
+              readFileSync(`/proc/${pid}/stat`, "utf8").split(") ")[1]?.split(" ") ?? [];
+            ms += ((Number(fields[11]) + Number(fields[12])) * 1000) / ticks;
+          } catch {
+            // exited
+          }
+        }
+        return ms;
+      },
+      close: () => undefined,
+    };
+  }
+  return { read: () => null, close: () => undefined };
+}
+
+/** The sampler: each second, the machine's, the process's and the children's CPU, in cores. */
+function loadSampler(pids: readonly number[]) {
+  const series: LoadSecond[] = [];
+  const children = childrenReader(pids);
+  let cpu = cpus();
+  let self = process.cpuUsage();
+  let at = now();
+  let kids = children.read();
+  const timer = setInterval(() => {
+    const t = now();
+    const cpuNow = cpus();
+    const selfNow = process.cpuUsage();
+    const kidsNow = children.read();
+    const seconds = (t - at) / 1000;
+    let busy = 0;
+    cpuNow.forEach((c, i) => {
+      const b = cpu[i];
+      if (b === undefined) return;
+      busy +=
+        c.times.user -
+        b.times.user +
+        c.times.nice -
+        b.times.nice +
+        c.times.sys -
+        b.times.sys +
+        c.times.irq -
+        b.times.irq;
+    });
+    const used = (selfNow.user - self.user + selfNow.system - self.system) / 1000;
+    series.push({
+      t,
+      total: busy / 1000 / seconds,
+      self: used / 1000 / seconds,
+      children:
+        kids === null || kidsNow === null ? null : Math.max(0, kidsNow - kids) / 1000 / seconds,
+    });
+    cpu = cpuNow;
+    self = selfNow;
+    kids = kidsNow;
+    at = t;
+  }, 1000);
+  return {
+    series,
+    stop: () => {
+      clearInterval(timer);
+      children.close();
+    },
+  };
+}
+
+function client() {
+  const port = parentPort;
+  if (port === null) return;
+  const stopFlag = new Int32Array((workerData as { stop: SharedArrayBuffer }).stop);
+  // An idle socket is closed by the client before the server's keep-alive
+  // timeout (5 s in Node) closes it, so no request is sent on a socket the
+  // server is closing.
+  const agent = new Agent({
+    keepAlive: true,
+    maxSockets: Number.POSITIVE_INFINITY,
+    timeout: 4000,
+  });
+  let load: ReturnType<typeof loadSampler> | undefined;
 
   port.on("message", async (m: ToWorker) => {
+    if (m.op === "load-start") {
+      load?.stop();
+      load = loadSampler(m.children);
+      port.postMessage({ op: "load", series: [] } satisfies FromWorker);
+      return;
+    }
+    if (m.op === "load-read" || m.op === "load-stop") {
+      const series = load === undefined ? [] : [...load.series];
+      if (m.op === "load-stop") {
+        load?.stop();
+        load = undefined;
+      }
+      port.postMessage({ op: "load", series } satisfies FromWorker);
+      return;
+    }
+    const send = transportOf(m.transport, agent);
     if (m.op === "sequential") {
       const samples: Sample[] = [];
       const stop = now() + m.maxMs;
       for (const r of m.requests) {
         if (now() > stop) break;
         const sent = now();
-        const answer = await send(m.url, r.path, r.body, "guard");
-        samples.push({ intended: sent, sent, ...answer });
+        const answer = await send(r);
+        samples.push({
+          kind: r.kind,
+          intended: sent,
+          sent,
+          ...answer,
+          outcome: answer.status === 200 ? "completed" : "errored",
+        });
       }
       port.postMessage({ op: "sequential-done", samples } satisfies FromWorker);
       return;
     }
     const origin = now() + m.leadMs;
-    const samples: OpenResult["samples"] = [];
+    const samples: Sample[] = [];
     const inFlight = new Map<number, number>();
     let next = 0;
+    let sent = 0;
+    let shed = 0;
     let stopped = false;
+    let refusingSince = Number.POSITIVE_INFINITY;
     let overloaded = false;
     let done = false;
     let timer: NodeJS.Timeout | undefined;
-    const cpu: number[] = [];
-    let snapshot = cpus();
-    const sampler = setInterval(() => {
-      const after = cpus();
-      cpu.push(cpuBusyShare(snapshot, after));
-      snapshot = after;
-    }, 1000);
+    const abandon = (k: number) => {
+      const p = m.schedule[k] as Planned;
+      samples.push({
+        kind: p.kind,
+        intended: origin + p.t,
+        sent: null,
+        arrived: null,
+        status: 0,
+        outcome: "abandoned",
+        error: null,
+        id: null,
+        returned: 0,
+      });
+    };
     const finish = () => {
       if (done || !stopped || inFlight.size > 0) return;
       done = true;
-      clearInterval(sampler);
       clearInterval(watch);
       if (timer) clearTimeout(timer);
+      // What the stop left unsent is abandoned.
+      while (next < m.schedule.length) abandon(next++);
+      samples.sort((a, b) => a.intended - b.intended);
       port.postMessage({
         op: "open-done",
-        result: { origin, samples, overloaded, planned: m.schedule.length, sent: next, cpu },
+        result: { origin, samples, overloaded, planned: m.schedule.length, sent, shed },
       } satisfies FromWorker);
     };
-    const stop = (asOverload: boolean) => {
+    const stop = () => {
       if (stopped) return;
       stopped = true;
-      if (asOverload) {
-        overloaded = true;
-        Atomics.store(stopFlag, 0, 1);
-      }
       finish();
     };
     const check = () => {
       if (stopped) return;
       const oldest = inFlight.values().next();
+      const late = now() - origin > m.maxMs;
       if (
         inFlight.size >= m.overload.outstanding ||
         (!oldest.done && now() - oldest.value > m.overload.oldest_ms) ||
-        now() - origin > m.maxMs
-      )
-        stop(true);
+        late
+      ) {
+        overloaded = true;
+        if (m.overload.policy === "stop" || late) {
+          refusingSince = now();
+          Atomics.store(stopFlag, 0, 1);
+          stop();
+        }
+      }
     };
     const watch = setInterval(check, 20);
     const fire = (k: number) => {
       const p = m.schedule[k] as Planned;
+      if (m.overload.policy === "shed" && inFlight.size >= m.overload.ceiling) {
+        shed++;
+        abandon(k);
+        return;
+      }
       const intended = origin + p.t;
-      const sent = now();
+      const at = now();
+      sent++;
       inFlight.set(k, intended);
-      void send(m.url, p.path, p.body, p.kind).then((answer) => {
+      void send(p).then((answer) => {
         inFlight.delete(k);
-        samples.push({ kind: p.kind, intended, sent, ...answer });
+        // An error answered after an overload stop is the harness's own
+        // refusal of a queued request: abandoned, not an error of the guard.
+        const outcome: Outcome =
+          answer.status === 200
+            ? "completed"
+            : (answer.arrived ?? 0) >= refusingSince
+              ? "abandoned"
+              : "errored";
+        samples.push({ kind: p.kind, intended, sent: at, ...answer, outcome });
         check();
         finish();
       });
@@ -396,7 +630,7 @@ function client() {
         else setImmediate(pump);
         return;
       }
-      if (next >= m.schedule.length) stop(false);
+      if (next >= m.schedule.length) stop();
     };
     pump();
   });

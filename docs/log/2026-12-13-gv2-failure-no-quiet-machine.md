@@ -7,7 +7,6 @@ chapter: evaluation
 pillar: govern
 hypothesis: none
 evidence:
-  - research/smoke/gv2-guard-smoke.json
   - research/configs/perf-budget.json
   - docs/tasks/GV2.md
 supersedes: none

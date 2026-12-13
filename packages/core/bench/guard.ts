@@ -1,8 +1,9 @@
 // The guard latency harness (card GV2; ADR 0073, decision 14).
 //
 //   node packages/core/bench/guard.ts --config research/configs/perf-budget.json --out <samples.jsonl>
-//     [--sizes 1000,10000] [--backends sqlite] [--runs 5] [--samples 2000] [--rates 20,40]
-//     [--probe-calls 200] [--warmup-calls 50] [--allow-loaded] [--pg-url postgres://...] [--append]
+//     [--sizes 1000,10000] [--histories 0,10000] [--backends sqlite] [--runs 10] [--samples 1200]
+//     [--rates 20,40] [--probe-calls 200] [--warmup-calls 50] [--allow-loaded]
+//     [--pg-url postgres://...] [--append]
 //
 // It reads the config's guard block and the workload file it names (checking
 // the file's sha256), and for each backend and size:
@@ -11,9 +12,14 @@
 //    loader (seed-loader.ts: the events Plane.write would append, in batches,
 //    the hash chain kept), on a log opened as the opener opens one (migrated,
 //    the chain and the log's digest key kept), and verifies its chain.
-// 2. Probes the work of one guard alone: guards one at a time through the
-//    served route, each stage's time recorded (the share of each stage).
-// 3. Sweeps the arrival rate as the workload file states (from 20 guards a
+// 2. For each read history of the workload file (none, 10,000, 100,000 read
+//    events), extends the template's history to it (seed-loader.ts seedReads:
+//    the read events Plane.guard appends for the population's guards), then:
+// 3. Probes the work of one call alone on a fresh copy: guards one at a time
+//    (each stage's share), writes one at a time (what the history costs a
+//    write), and pairs of guards with the decision export on and off (its own
+//    cost, since the table's stage times need it on).
+// 4. Sweeps the arrival rate as the workload file states (from 20 guards a
 //    second, doubling while p99 holds, halving while it does not), and runs
 //    each rate `runs` times, each run on a fresh copy of the template: the
 //    quiet-machine check, a warm-up, then `samples` guards (and the writes the
@@ -23,18 +29,20 @@
 // The app is the server package's own (createApp under listen(), the waiver
 // --insecure-loopback, the decision export on with an in-process sink), over
 // a workspace built as the opener builds one (workspaceOf with the attesting
-// handle, the chain, the digest key and the performance.now timer), on a store
-// without search, so the fetch stage is the plane's own match. Each guard's
-// five stage times come from the export's span of its read event
-// (engram.guard.<stage>_ms), never from the served response, which carries
-// none (card GV1's fix pass); its statements and rows read from a counting
-// handle under the log's own, attributed to the call through an
-// AsyncLocalStorage; its work alone from the plane call's own duration. The
-// main thread's garbage-collection pauses come from a PerformanceObserver on
-// `gc`. Every record goes to the samples file as it is made (to a .partial
-// file renamed at the end), and research/scripts/perf_budget.py computes the
-// table from it (AGENTS.md rule 9). Timings are not byte-stable, so the
-// samples are the measurement.
+// handle, the chain, the digest key and the performance.now timer) with a
+// store without search, so the fetch stage is the plane's own match, and with
+// the background adoption running every 60 seconds on the main thread, as
+// `engram serve` runs it. Each guard's five stage times come from the
+// export's span of its read event (engram.guard.<stage>_ms), never from the
+// served response, which carries none (card GV1's fix pass); its statements
+// and rows read from a counting handle under the log's own, attributed to the
+// call through an AsyncLocalStorage; its work alone from the plane call's own
+// duration. The CPU of every other process is sampled each second (the
+// quiet-machine protocol), and the main thread's garbage-collection pauses
+// come from a PerformanceObserver on `gc`. Every record goes to the samples
+// file as it is made (to a .partial file renamed at the end), and
+// research/scripts/perf_budget.py computes the table from it (AGENTS.md rule
+// 9). Timings are not byte-stable, so the samples are the measurement.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -55,9 +63,15 @@ import { PerformanceObserver, constants as perf } from "node:perf_hooks";
 import { parseArgs, promisify } from "node:util";
 import { createFakeAdapter } from "@engram/adapters";
 import { attestingDb } from "../../server/src/attest.ts";
-import { type DecisionSink, startExport } from "../../server/src/export.ts";
+import { type DecisionExport, type DecisionSink, startExport } from "../../server/src/export.ts";
 import { listen } from "../../server/src/listen.ts";
-import { keepLogChain, keepLogDigestKey, workspaceOf } from "../../server/src/workspace.ts";
+import {
+  type AdoptionClock,
+  type BackgroundAdoption,
+  keepLogChain,
+  keepLogDigestKey,
+  workspaceOf,
+} from "../../server/src/workspace.ts";
 import type { Actor } from "../src/actor.ts";
 import type { Adapter } from "../src/adapter.ts";
 import type { Db, Statement } from "../src/db/db.ts";
@@ -71,24 +85,31 @@ import { loadPreset } from "../src/policy/load.ts";
 import type { MemoryItem } from "../src/schema.ts";
 import { startEmbeddedPostgres } from "../test/db/embedded-postgres.ts";
 import {
-  cpuBusyShare,
+  type LoadSecond,
   OpenLoopClient,
   type OpenResult,
+  type OverloadPolicy,
   type Planned,
   percentile,
   poissonSchedule,
+  type Request,
   type Sample,
+  type Transport,
 } from "./open-loop.ts";
-import { seedItems } from "./seed-loader.ts";
+import { seedItems, seedReads } from "./seed-loader.ts";
 import {
+  type Asked,
+  askedBy,
+  askerChooser,
   draw,
   GUARD_EVENT_RANGE,
   GUARD_SEED_EVENT_RANGE,
   GUARD_WRITE_RANGE,
   type GuardWorkload,
   generator,
-  guardAsker,
+  guardAskers,
   guardContent,
+  guardHistory,
   guardPopulation,
   guardWorkloadOf,
   guardWriter,
@@ -104,7 +125,13 @@ export type Backend = "sqlite" | "postgres";
 export interface GuardBlock {
   workload: { path: string; sha256: string };
   samples: string;
-  level: { p99_ms: number; p50_ms: number; items: number; guards_per_second: number };
+  level: {
+    p99_ms: number;
+    p50_ms: number;
+    items: number;
+    history: number;
+    guards_per_second: number;
+  };
   protocol: {
     backends: Backend[];
     runs: number;
@@ -113,23 +140,16 @@ export interface GuardBlock {
     min_runs: number;
     seed_batch: number;
     warmup: { calls: number; seconds: number };
-    probe: { calls: number; seconds: number };
-    overload: { oldest_ms: number; outstanding: number };
+    probe: { calls: number; writes: number; export_pairs: number; seconds: number };
+    overload: OverloadPolicy;
     bootstrap: { resamples: number; seed: number; level: number };
-  };
-  quiet: {
-    cpu_busy_max: number;
-    sample_seconds: number;
-    other_node_max: number;
-    during_cpu_busy_max: number;
-    wait_seconds: number;
-    recheck_seconds: number;
   };
 }
 
 /** What a measurement may narrow, each recorded in the header; the script judges by the config. */
 export interface Overrides {
   sizes?: number[];
+  histories?: number[];
   backends?: Backend[];
   runs?: number;
   samples?: number;
@@ -158,7 +178,8 @@ export function loadGuard(configPath: string): { block: GuardBlock; workload: Gu
   return { block, workload: guardWorkloadOf(JSON.parse(bytes.toString("utf8"))) };
 }
 
-// The quiet-machine protocol.
+// The quiet-machine protocol (the workload file's `quiet`): the CPU used by
+// every process but the harness and its descendants, in cores, each second.
 
 export interface ProcessRow {
   pid: number;
@@ -166,13 +187,24 @@ export interface ProcessRow {
   name: string;
 }
 
-/** Node processes in the table that are neither `self` nor one of its ancestors. */
-export function otherNodeProcesses(table: readonly ProcessRow[], self: number): number {
-  const byPid = new Map(table.map((r) => [r.pid, r]));
-  const mine = new Set<number>();
-  for (let p: number | undefined = self; p !== undefined && !mine.has(p); p = byPid.get(p)?.ppid)
-    mine.add(p);
-  return table.filter((r) => /^node(\.exe)?$/i.test(r.name) && !mine.has(r.pid)).length;
+/** The descendants of `self` in the table (its Postgres, its sampler), not `self`. */
+export function descendants(table: readonly ProcessRow[], self: number): number[] {
+  const children = new Map<number, number[]>();
+  for (const r of table) {
+    if (r.pid === r.ppid) continue;
+    children.set(r.ppid, [...(children.get(r.ppid) ?? []), r.pid]);
+  }
+  const out: number[] = [];
+  const stack = [...(children.get(self) ?? [])];
+  const seen = new Set<number>([self]);
+  while (stack.length > 0) {
+    const p = stack.pop() as number;
+    if (seen.has(p)) continue;
+    seen.add(p);
+    out.push(p);
+    stack.push(...(children.get(p) ?? []));
+  }
+  return out.sort((a, b) => a - b);
 }
 
 const run = promisify(execFile);
@@ -190,7 +222,7 @@ export async function processTable(): Promise<ProcessRow[]> {
               "-Command",
               'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId),$($_.ParentProcessId),$($_.Name)" }',
             ],
-            { maxBuffer: 1 << 24 },
+            { maxBuffer: 1 << 24, windowsHide: true },
           )
         ).stdout
       : (await run("ps", ["-A", "-o", "pid=,ppid=,comm="], { maxBuffer: 1 << 24 })).stdout.replace(
@@ -210,33 +242,65 @@ export async function processTable(): Promise<ProcessRow[]> {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** CPU busy share over `seconds`, and the other node processes at the end. */
-async function sampleQuiet(seconds: number): Promise<{ cpu_busy: number; other_node: number }> {
-  const before = cpus();
-  await sleep(seconds * 1000);
-  const cpu_busy = cpuBusyShare(before, cpus());
-  const other_node = otherNodeProcesses(await processTable(), process.pid);
-  return { cpu_busy, other_node };
+/** What a window of sampled seconds says, in cores: others' CPU (mean, worst second) and the harness's own. */
+export interface LoadFigures {
+  seconds: number;
+  other_mean: number;
+  other_worst: number;
+  harness_mean: number;
+  /** Whether the harness's descendants' CPU could be read (and so subtracted). */
+  children_measured: boolean;
 }
 
-export interface QuietBefore {
-  cpu_busy: number;
-  other_node: number;
-  waited_s: number;
-  ok: boolean;
+/** The figures of the seconds in [from, to]: others are the machine's busy CPU less the harness's. */
+export function loadFigures(series: readonly LoadSecond[], from: number, to: number): LoadFigures {
+  const window = series.filter((s) => s.t >= from && s.t <= to);
+  const other = window.map((s) => Math.max(0, s.total - s.self - (s.children ?? 0)));
+  const harness = window.map((s) => s.self + (s.children ?? 0));
+  const mean = (xs: number[]) => (xs.length === 0 ? 0 : xs.reduce((a, b) => a + b, 0) / xs.length);
+  return {
+    seconds: window.length,
+    other_mean: mean(other),
+    other_worst: Math.max(0, ...other),
+    harness_mean: mean(harness),
+    children_measured: window.length > 0 && window.every((s) => s.children !== null),
+  };
 }
 
-/** Waits for a quiet machine up to the protocol's limit; never refuses, says what it found. */
-async function waitQuiet(q: GuardBlock["quiet"], allowLoaded: boolean, say: (s: string) => void) {
+/** Whether a window is quiet by the workload file's limits. */
+export function quietBy(q: GuardWorkload["quiet"], f: LoadFigures): boolean {
+  return (
+    f.seconds > 0 &&
+    f.other_mean <= q.other_cores_mean_max &&
+    f.other_worst <= q.other_cores_worst_second_max
+  );
+}
+
+const abs = () => performance.timeOrigin + performance.now();
+
+/**
+ * Waits for a quiet machine, the client sampling each second, up to the
+ * protocol's limit; never refuses, says what it found. The sampling goes on
+ * after it returns, through the run, until the caller stops it.
+ */
+async function waitQuiet(
+  client: OpenLoopClient,
+  children: number[],
+  q: GuardWorkload["quiet"],
+  allowLoaded: boolean,
+  say: (s: string) => void,
+) {
+  await client.loadStart(children);
   const started = Date.now();
   for (;;) {
-    const s = await sampleQuiet(q.sample_seconds);
-    const ok = s.cpu_busy <= q.cpu_busy_max && s.other_node <= q.other_node_max;
+    const end = abs();
+    await sleep(q.sample_seconds * 1000 + 200);
+    const figures = loadFigures(await client.loadRead(), end, abs());
+    const ok = quietBy(q, figures);
     const waited_s = (Date.now() - started) / 1000;
-    if (ok || allowLoaded || waited_s >= q.wait_seconds)
-      return { ...s, waited_s, ok } as QuietBefore;
+    if (ok || allowLoaded || waited_s >= q.wait_seconds) return { ...figures, waited_s, ok };
     say(
-      `not quiet (CPU busy ${(100 * s.cpu_busy).toFixed(1)} percent, ${s.other_node} other node processes); waiting`,
+      `not quiet (others' CPU ${figures.other_mean.toFixed(2)} cores on average, ${figures.other_worst.toFixed(2)} at worst); waiting`,
     );
     await sleep(q.recheck_seconds * 1000);
   }
@@ -271,6 +335,17 @@ export function nextRate(
     down /= a.factor;
   }
   return { rate: down >= a.min ? down : null, skipped };
+}
+
+/** Guards a second the mix can serve, one call at a time: 0.9 over the mean work per call. */
+export function mixCapacity(
+  guardMs: number | null,
+  writeMs: number | null,
+  writeShare: number,
+): number | null {
+  if (guardMs === null || writeMs === null) return null;
+  const perCall = (1 - writeShare) * guardMs + writeShare * writeMs;
+  return perCall > 0 ? ((1 - writeShare) * 1000) / perCall : null;
 }
 
 // The served workspace.
@@ -335,7 +410,27 @@ interface Served {
   calls: Map<string, CallRecord>;
   stages: Map<string, Record<GuardStage, number>>;
   errors: string[];
+  /** Each background adoption pass: when it began and ended (absolute ms), and the events it appended. */
+  passes: { start: number; end: number }[];
+  firstPass: { ms: number; events: number };
+  /** Turns the decision export on or off between calls (the paired probe). */
+  exporting(on: boolean): void;
   close(): Promise<void>;
+}
+
+/** The store's owner's own records, which the first background pass adopts. */
+function storeRecords(workload: GuardWorkload): MemoryItem[] {
+  const owner = `person:${workload.store.owner}`;
+  const next = generator([workload.seed, 9]);
+  return Array.from({ length: workload.store.records }, (_, n) => {
+    const it = item(
+      itemId(0x40, n + 1),
+      owner,
+      owner,
+      guardContent(next, topicWord(workload, n % workload.questions.topics.length), 2_000_000 + n),
+    );
+    return { ...it, valid_from: workload.valid_from } as MemoryItem;
+  });
 }
 
 /** Serves the workspace over `db` and `adapter` on loopback, instrumented as the module comment says. */
@@ -349,13 +444,41 @@ async function serve(
 ): Promise<Served> {
   const { db, deps } = openedLog(raw);
   let ids = firstId;
-  const ws = workspaceOf({
-    ...deps,
-    adapter,
-    policy: loadPreset(workload.policy),
-    newId: () => itemId(GUARD_EVENT_RANGE, ++ids),
-    timer: () => performance.now(),
-  });
+  const passes: { start: number; end: number }[] = [];
+  let adoption: BackgroundAdoption | undefined;
+  // engram serve's clock (performance.now and an unref'd setInterval), each pass timed.
+  const clock: AdoptionClock = {
+    now: () => performance.now(),
+    every: (ms, tick) => {
+      const handle = setInterval(() => {
+        const start = abs();
+        tick();
+        void adoption?.pending()?.then(() => passes.push({ start, end: abs() }));
+      }, ms);
+      handle.unref?.();
+      return () => clearInterval(handle);
+    },
+  };
+  const ws = workspaceOf(
+    {
+      ...deps,
+      adapter,
+      policy: loadPreset(workload.policy),
+      newId: () => itemId(GUARD_EVENT_RANGE, ++ids),
+      timer: () => performance.now(),
+    },
+    {
+      store: {
+        name: "fake",
+        root: "(memory)",
+        adapter,
+        owner: workload.store.owner,
+        scope: `person:${workload.store.owner}`,
+      },
+      adoption: { clock, now: () => workload.at },
+    },
+  );
+  adoption = ws.adoption;
   const calls = new Map<string, CallRecord>();
   const timed = async <T>(fn: () => Promise<T>, idOf: (r: T) => string): Promise<T> => {
     if (stopped()) throw new Error("the harness stopped this run as overloaded");
@@ -400,7 +523,25 @@ async function serve(
     close: async () => undefined,
   };
   const errors: string[] = [];
-  const decisions = startExport(db, [sink], (e) => errors.push(String(e)));
+  const onError = (e: unknown) => errors.push(String(e));
+  // The export as the app sees it: on, or off as engram serve has it by
+  // default. Turned on again, it starts at the log's head (a fresh export),
+  // so no call pays for the events appended while it was off.
+  let current = startExport(db, [sink], onError);
+  let on = true;
+  const decisions: DecisionExport = {
+    get sinks() {
+      return current.sinks;
+    },
+    flush: () => {
+      if (on) current.flush();
+    },
+    annotate: (id, attributes) => {
+      if (on) current.annotate(id, attributes);
+    },
+    note: (span) => current.note(span),
+    close: () => current.close(),
+  };
   const listening = await listen(
     { ...ws, plane },
     {
@@ -415,12 +556,28 @@ async function serve(
       },
     },
   );
+  // The first pass, as engram serve's opener starts it when the log opens.
+  const before = Number(raw.prepare("SELECT count(*) AS n FROM events").get()?.n ?? 0);
+  const t0 = abs();
+  await adoption?.start();
+  const firstMs = abs() - t0;
+  const after = Number(raw.prepare("SELECT count(*) AS n FROM events").get()?.n ?? 0);
+  const stats = adoption?.stats();
+  if (stats !== undefined && stats.failures > 0)
+    errors.push(`the first adoption pass failed: ${stats.last_error}`);
   return {
     url: listening.url,
     calls,
     stages,
     errors,
+    passes,
+    firstPass: { ms: firstMs, events: after - before },
+    exporting: (value) => {
+      if (value && !on) current = startExport(db, [sink], onError);
+      on = value;
+    },
     close: async () => {
+      await adoption?.stop();
       await listening.close();
       await decisions.close();
       db.close();
@@ -428,13 +585,14 @@ async function serve(
   };
 }
 
-// The backends: a template per size, a fresh copy per run.
+// The backends: a template per size, its history extended in place, a fresh copy per run.
 
 interface Template {
   open(): Promise<{ raw: Db; drop(): Promise<void> }>;
+  /** Appends the history's next guards to the template itself. */
+  extend(reads: readonly Asked[]): Promise<{ events: number; distinct: number; ms: number }>;
+  verify(): { verdict: string; intact: boolean; events: number; ms: number };
   records: MemoryItem[];
-  /** The last event id the template's log used. */
-  lastId: number;
   drop(): Promise<void>;
 }
 
@@ -450,50 +608,79 @@ interface BackendHost {
   close(): Promise<void>;
 }
 
-async function seedInto(
-  raw: Db,
+/** Seeding and history on one template, through `openRaw` (a fresh handle each time). */
+async function templateOver(
+  openRaw: () => Db,
   workload: GuardWorkload,
   size: number,
   batch: number,
   say: (s: string) => void,
 ) {
-  migrate(raw);
-  const db = raw;
-  keepLogChain(db);
-  keepLogDigestKey(db);
-  const adapter = createFakeAdapter({ search: false });
+  const policy = loadPreset(workload.policy);
+  const askers = guardAskers(workload);
   let ids = 0;
-  const population = guardPopulation(workload, size);
+  const newId = () => itemId(GUARD_SEED_EVENT_RANGE, ++ids);
+  const raw = openRaw();
+  let records: MemoryItem[];
+  let report: Awaited<ReturnType<typeof seedItems>>;
   const t0 = performance.now();
-  const report = await seedItems({ db, adapter, policy: loadPreset(workload.policy) }, population, {
-    at: workload.at,
-    newId: () => itemId(GUARD_SEED_EVENT_RANGE, ++ids),
-    batch,
-    progress: (n) => {
-      if (n % 20_000 === 0) say(`seeded ${n} of ${size}`);
-    },
-  });
+  try {
+    migrate(raw);
+    keepLogChain(raw);
+    keepLogDigestKey(raw);
+    const adapter = createFakeAdapter({ search: false });
+    report = await seedItems({ db: raw, adapter, policy }, guardPopulation(workload, size), {
+      at: workload.at,
+      newId,
+      batch,
+      progress: (n) => {
+        if (n % 20_000 === 0) say(`seeded ${n} of ${size}`);
+      },
+    });
+    const scopes = Array.from({ length: workload.organisation.team_scopes }, (_, s) => orgScope(s));
+    records = (await Promise.all(scopes.map((s) => adapter.list(s)))).flat();
+  } finally {
+    // Closing checkpoints a SQLite WAL into the file, so a copy of the file is the whole log.
+    raw.close();
+  }
   const ms = performance.now() - t0;
-  const v0 = performance.now();
-  const chain = verifyChain(db);
-  const verifyMs = performance.now() - v0;
-  const scopes = Array.from({ length: workload.organisation.team_scopes }, (_, s) => orgScope(s));
-  const records = (await Promise.all(scopes.map((s) => adapter.list(s)))).flat();
   return {
     records,
-    lastId: ids,
-    seed: {
-      items: report.items,
-      events: report.events,
-      batches: report.batches,
-      batch,
-      ms,
-      chain: {
-        verdict: chain.verdict,
-        intact: chain.first_break === null,
-        events: chain.counts.events,
-        ms: verifyMs,
-      },
+    seed: { items: report.items, events: report.events, batches: report.batches, batch, ms },
+    async extend(reads: readonly Asked[]) {
+      const db = openRaw();
+      const t1 = performance.now();
+      try {
+        keepLogChain(db);
+        keepLogDigestKey(db);
+        const r = await seedReads(
+          { db, adapter: createFakeAdapter({ search: false }), policy },
+          reads.map((a) => ({
+            actor: askers[a.asker] as Actor,
+            question: topicWord(workload, a.topic),
+            k: workload.questions.k,
+          })),
+          { at: workload.at, newId, batch },
+        );
+        return { events: r.events, distinct: r.distinct, ms: performance.now() - t1 };
+      } finally {
+        db.close();
+      }
+    },
+    verify() {
+      const db = openRaw();
+      try {
+        const v0 = performance.now();
+        const chain = verifyChain(db);
+        return {
+          verdict: chain.verdict,
+          intact: chain.first_break === null,
+          events: chain.counts.events,
+          ms: performance.now() - v0,
+        };
+      } finally {
+        db.close();
+      }
     },
   };
 }
@@ -514,16 +701,9 @@ async function sqliteHost(): Promise<BackendHost> {
     info,
     async template(workload, size, batch, say) {
       const path = join(dir, `seed-${size}.db`);
-      const raw = openSqlite(path);
-      let seeded: Awaited<ReturnType<typeof seedInto>>;
-      try {
-        seeded = await seedInto(raw, workload, size, batch, say);
-      } finally {
-        // Closing checkpoints the WAL into the file, so a copy of the file is the whole log.
-        raw.close();
-      }
+      const t = await templateOver(() => openSqlite(path), workload, size, batch, say);
       return {
-        ...seeded,
+        ...t,
         async open() {
           const copy = join(dir, `run-${++runs}.db`);
           copyFileSync(path, copy);
@@ -575,15 +755,15 @@ async function postgresHost(given: string | undefined): Promise<BackendHost> {
       const name = `${tag}_seed_${size}`;
       admin.exec(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
       admin.exec(`CREATE DATABASE ${name}`);
-      const raw = openPostgres(withDatabase(url, name));
-      let seeded: Awaited<ReturnType<typeof seedInto>>;
-      try {
-        seeded = await seedInto(raw, workload, size, batch, say);
-      } finally {
-        raw.close();
-      }
+      const t = await templateOver(
+        () => openPostgres(withDatabase(url, name), { timeoutMs: 300_000 }),
+        workload,
+        size,
+        batch,
+        say,
+      );
       return {
-        ...seeded,
+        ...t,
         async open() {
           const copy = `${tag}_run_${++runs}`;
           admin.exec(`CREATE DATABASE ${copy} TEMPLATE ${name}`);
@@ -606,53 +786,72 @@ async function postgresHost(given: string | undefined): Promise<BackendHost> {
 
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
 
-function guardBody(workload: GuardWorkload, next: () => number): string {
-  const asker = guardAsker(workload, draw(next, workload.askers.count));
-  return JSON.stringify({
-    actor: asker,
-    question: topicWord(draw(next, workload.questions.topics)),
-    k: workload.questions.k,
-  });
+function guardRequest(workload: GuardWorkload, askers: Actor[], asked: Asked): Request {
+  return {
+    kind: "guard",
+    path: "/guard",
+    body: JSON.stringify({
+      actor: askers[asked.asker],
+      question: topicWord(workload, asked.topic),
+      k: workload.questions.k,
+    }),
+  };
 }
 
-function writeBody(workload: GuardWorkload, n: number, next: () => number): string {
+function writeRequest(workload: GuardWorkload, n: number, next: () => number): Request {
   const { team_scopes, writers_per_scope } = workload.organisation;
   const s = draw(next, team_scopes);
   const writer = guardWriter(s, draw(next, writers_per_scope));
-  const topic = draw(next, workload.questions.topics);
+  const topic = draw(next, workload.questions.topics.length);
   const base = item(
     itemId(GUARD_WRITE_RANGE, n + 1),
     orgScope(s),
     writer.id,
-    guardContent(next, topic, 1_000_000 + n),
+    guardContent(next, topicWord(workload, topic), 1_000_000 + n),
   );
-  return JSON.stringify({
-    actor: writer,
-    item: {
-      ...base,
-      confidence: workload.organisation.confidence,
-      valid_from: workload.valid_from,
-      provenance: { ...base.provenance, ref: "bench/gv2", actor: writer.id },
-    },
-  });
+  return {
+    kind: "write",
+    path: "/items",
+    body: JSON.stringify({
+      actor: writer,
+      item: {
+        ...base,
+        confidence: workload.organisation.confidence,
+        valid_from: workload.valid_from,
+        provenance: { ...base.provenance, ref: "bench/gv2", actor: writer.id },
+      },
+    }),
+  };
 }
 
 interface Session {
   served: Served;
   client: OpenLoopClient;
+  transport: Transport;
+  /** The harness's descendants now (its Postgres connections, nothing else on SQLite). */
+  children: number[];
   done(): Promise<void>;
 }
 
-async function session(template: Template, workload: GuardWorkload): Promise<Session> {
+async function session(
+  template: Template,
+  workload: GuardWorkload,
+  lastId: number,
+): Promise<Session> {
   const copy = await template.open();
   const adapter = createFakeAdapter({ search: false });
   for (const record of template.records) await adapter.write(record);
+  for (const record of storeRecords(workload)) await adapter.write(record);
   const client = new OpenLoopClient();
-  const served = await serve(copy.raw, adapter, workload, template.lastId, () => client.stopped());
+  const served = await serve(copy.raw, adapter, workload, lastId, () => client.stopped());
+  const children = descendants(await processTable(), process.pid);
   return {
     served,
     client,
+    transport: { kind: "http", url: served.url, prefix: "/api/v1" },
+    children,
     async done() {
+      await client.loadStop();
       await client.close();
       await served.close();
       await copy.drop();
@@ -660,15 +859,21 @@ async function session(template: Template, workload: GuardWorkload): Promise<Ses
   };
 }
 
-/** The stage times, counts and work of each answered guard, in the order given. */
-function joined(served: Served, samples: readonly Sample[]) {
-  const col = (f: (s: Sample) => number | null) => samples.map(f);
+/** Per request: the stage times, counts and work of each answered call, in the order given. */
+function joined(served: Served, samples: readonly Sample[], origin: number) {
+  const col = (f: (s: Sample) => number | string | null) => samples.map(f);
   const call = (s: Sample) => (s.id === null ? undefined : served.calls.get(s.id));
   const stage = (s: Sample, g: GuardStage) => {
     const t = s.id === null ? undefined : served.stages.get(s.id)?.[g];
     return t === undefined ? null : r3(t);
   };
+  const rel = (t: number | null) => (t === null ? null : r3(t - origin));
   return {
+    intended_ms: col((s) => rel(s.intended)),
+    sent_ms: col((s) => rel(s.sent)),
+    arrived_ms: col((s) => rel(s.arrived)),
+    status: col((s) => s.status),
+    outcome: col((s) => s.outcome),
     service_ms: col((s) => {
       const c = call(s);
       return c === undefined ? null : r3(c.service);
@@ -677,7 +882,6 @@ function joined(served: Served, samples: readonly Sample[]) {
     rows: col((s) => call(s)?.rows ?? null),
     statements: col((s) => call(s)?.statements ?? null),
     returned: col((s) => s.returned),
-    status: col((s) => s.status),
   };
 }
 
@@ -728,6 +932,13 @@ function machine() {
   };
 }
 
+/** The first few errors of a set of samples and of the server, for the record. */
+const firstErrors = (samples: readonly Sample[], served: Served) =>
+  [
+    ...samples.filter((s) => s.outcome === "errored").map((s) => s.error ?? `status ${s.status}`),
+    ...served.errors,
+  ].slice(0, 5);
+
 /** Runs the harness; yields each record as it is made. */
 export async function* runGuardBench(options: BenchOptions): AsyncGenerator<GuardRecord> {
   const say = options.say ?? (() => {});
@@ -735,10 +946,10 @@ export async function* runGuardBench(options: BenchOptions): AsyncGenerator<Guar
   const o = options.overrides ?? {};
   const p = block.protocol;
   const sizes = o.sizes ?? workload.items;
+  const histories = [...(o.histories ?? workload.history)].sort((a, b) => a - b);
   const backends = o.backends ?? p.backends;
-  const runs = o.runs ?? p.runs;
-  const perRun = o.samples ?? p.samples_per_run;
   const allowLoaded = o.allowLoaded === true;
+  const history = guardHistory(workload, Math.max(0, ...histories));
   watchGc();
   const hosts: BackendHost[] = [];
   try {
@@ -749,7 +960,7 @@ export async function* runGuardBench(options: BenchOptions): AsyncGenerator<Guar
       record: "guard-header",
       workload_sha256: block.workload.sha256,
       protocol: block.protocol,
-      quiet: block.quiet,
+      quiet: workload.quiet,
       overrides,
       node: process.version,
       machine: machine(),
@@ -760,71 +971,34 @@ export async function* runGuardBench(options: BenchOptions): AsyncGenerator<Guar
         say(`${host.name} ${size}: seeding`);
         const template = await host.template(workload, size, p.seed_batch, say);
         try {
-          yield { record: "guard-seed", backend: host.name, size, ...template.seed };
-          say(`${host.name} ${size}: seeded in ${Math.round(Number(template.seed.ms))} ms`);
-          const probe = yield* probeWork(
-            host.name,
-            size,
-            template,
-            workload,
-            block,
-            o,
-            allowLoaded,
-            say,
-          );
-          const capacity = probe;
-          const tried: { rate: number; holds: boolean }[] = [];
-          const queue = o.rates === undefined ? undefined : [...o.rates];
-          for (;;) {
-            let rate: number | null;
-            if (queue !== undefined) rate = queue.shift() ?? null;
-            else {
-              const step = nextRate(workload.arrivals, tried, capacity);
-              for (const skipped of step.skipped)
-                yield {
-                  record: "guard-skip",
-                  backend: host.name,
-                  size,
-                  rate: skipped,
-                  why: `above the measured capacity of ${capacity?.toFixed(2)} guards a second (one over the median work per guard)`,
-                };
-              rate = step.rate;
-            }
-            if (rate === null) break;
-            const latencies: number[] = [];
-            let overloaded = false;
-            for (let r = 0; r < runs && !overloaded; r++) {
-              const record = await oneRun(
-                host.name,
-                size,
-                rate,
-                r,
-                template,
-                workload,
-                block,
-                perRun,
-                allowLoaded,
-                o,
-                say,
-              );
-              overloaded = record.status === "overloaded";
-              const g = record.guards as {
-                intended_ms: number[];
-                arrived_ms: number[];
-                status: number[];
-              };
-              g.status.forEach((s, i) => {
-                if (s === 200)
-                  latencies.push((g.arrived_ms[i] as number) - (g.intended_ms[i] as number));
-              });
-              yield record;
-            }
-            const p99 = latencies.length > 0 ? percentile(latencies, 99) : Number.POSITIVE_INFINITY;
-            const holds = !overloaded && p99 <= block.level.p99_ms;
-            say(
-              `${host.name} ${size} at ${rate}/s: p99 ${p99.toFixed(1)} ms, ${holds ? "holds" : "does not hold"}${overloaded ? " (overloaded)" : ""}`,
+          let seeded = 0;
+          let lastId = 0;
+          for (const h of histories) {
+            const added = h > seeded ? await template.extend(history.slice(seeded, h)) : null;
+            seeded = h;
+            lastId = Number(template.seed.events) + h;
+            yield {
+              record: "guard-seed",
+              backend: host.name,
+              size,
+              history: h,
+              ...(h === histories[0] ? template.seed : { items: size }),
+              history_added: added,
+              chain: template.verify(),
+            };
+            say(`${host.name} ${size} with ${h} read events: seeded`);
+            yield* cellsAt(
+              host.name,
+              size,
+              h,
+              template,
+              lastId,
+              workload,
+              block,
+              o,
+              allowLoaded,
+              say,
             );
-            tried.push({ rate, holds });
           }
         } finally {
           await template.drop();
@@ -836,55 +1010,201 @@ export async function* runGuardBench(options: BenchOptions): AsyncGenerator<Guar
   }
 }
 
-/** The probe: guards one at a time on a fresh copy; yields its record and returns the capacity. */
+/** The probe, then the sweep, at one backend, size and history. */
+async function* cellsAt(
+  backend: Backend,
+  size: number,
+  history: number,
+  template: Template,
+  lastId: number,
+  workload: GuardWorkload,
+  block: GuardBlock,
+  o: Overrides,
+  allowLoaded: boolean,
+  say: (s: string) => void,
+): AsyncGenerator<GuardRecord> {
+  const probe = yield* probeWork(
+    backend,
+    size,
+    history,
+    template,
+    lastId,
+    workload,
+    block,
+    o,
+    allowLoaded,
+    say,
+  );
+  const runs = o.runs ?? block.protocol.runs;
+  const perRun = o.samples ?? block.protocol.samples_per_run;
+  const tried: { rate: number; holds: boolean }[] = [];
+  const queue = o.rates === undefined ? undefined : [...o.rates];
+  for (;;) {
+    let rate: number | null;
+    if (queue !== undefined) rate = queue.shift() ?? null;
+    else {
+      const step = nextRate(workload.arrivals, tried, probe);
+      for (const skipped of step.skipped)
+        yield {
+          record: "guard-skip",
+          backend,
+          size,
+          history,
+          rate: skipped,
+          why: `above the probe's capacity of ${probe?.toFixed(2)} guards a second (0.9 over the mix's median work per call)`,
+        };
+      rate = step.rate;
+    }
+    if (rate === null) break;
+    const latencies: number[] = [];
+    let failed = false;
+    for (let r = 0; r < runs && !failed; r++) {
+      const record = await oneRun(
+        backend,
+        size,
+        history,
+        rate,
+        r,
+        template,
+        lastId,
+        workload,
+        block,
+        perRun,
+        allowLoaded,
+        o,
+        say,
+      );
+      const g = record.guards as {
+        intended_ms: number[];
+        arrived_ms: (number | null)[];
+        outcome: string[];
+      };
+      g.outcome.forEach((outcome, i) => {
+        if (outcome === "completed")
+          latencies.push((g.arrived_ms[i] as number) - (g.intended_ms[i] as number));
+      });
+      const w = record.writes as { outcome: string[] };
+      failed =
+        record.status === "overloaded" ||
+        g.outcome.some((x) => x !== "completed") ||
+        w.outcome.some((x) => x !== "completed");
+      yield record;
+    }
+    const p99 = latencies.length > 0 ? percentile(latencies, 99) : Number.POSITIVE_INFINITY;
+    const holds = !failed && p99 <= block.level.p99_ms;
+    say(
+      `${backend} ${size} h${history} at ${rate}/s: p99 ${p99.toFixed(1)} ms, ${holds ? "holds" : "does not hold"}${failed ? " (overloaded or errored)" : ""}`,
+    );
+    tried.push({ rate, holds });
+  }
+}
+
+/** The probe: one call at a time on a fresh copy; yields its record and returns the mix's capacity. */
 async function* probeWork(
   backend: Backend,
   size: number,
+  history: number,
   template: Template,
+  lastId: number,
   workload: GuardWorkload,
   block: GuardBlock,
   o: Overrides,
   allowLoaded: boolean,
   say: (s: string) => void,
 ): AsyncGenerator<GuardRecord, number | null> {
-  const s = await session(template, workload);
+  const s = await session(template, workload, lastId);
   try {
-    const quiet = await waitQuiet(block.quiet, allowLoaded, say);
-    const next = generator([workload.seed, 3, size]);
-    const calls = o.probeCalls ?? block.protocol.probe.calls;
-    const warm = Array.from(
-      { length: Math.min(calls, o.warmupCalls ?? block.protocol.warmup.calls) },
-      () => ({
-        path: "/guard",
-        body: guardBody(workload, next),
-      }),
+    const quiet = await waitQuiet(s.client, s.children, workload.quiet, allowLoaded, say);
+    const askers = guardAskers(workload);
+    const choose = askerChooser(workload);
+    const next = generator([workload.seed, 3, size, history]);
+    const pr = block.protocol.probe;
+    const calls = o.probeCalls ?? pr.calls;
+    const warm = askedBy(
+      workload,
+      choose,
+      next,
+      Math.min(calls, o.warmupCalls ?? block.protocol.warmup.calls),
     );
-    await s.client.sequential(s.served.url, warm, block.protocol.warmup.seconds * 1000);
-    const requests = Array.from({ length: calls }, () => ({
-      path: "/guard",
-      body: guardBody(workload, next),
-    }));
-    const samples = (
-      await s.client.sequential(s.served.url, requests, block.protocol.probe.seconds * 1000)
-    ).filter((x) => x.status === 200);
-    const cols = joined(s.served, samples);
-    const service = (cols.service_ms as (number | null)[]).filter((x): x is number => x !== null);
-    const median = service.length > 0 ? percentile(service, 50) : null;
-    const { status: _s, returned: _r, ...kept } = cols;
+    await s.client.sequential(
+      s.transport,
+      warm.map((a) => guardRequest(workload, askers, a)),
+      block.protocol.warmup.seconds * 1000,
+    );
+    const from = abs();
+    const guards = await s.client.sequential(
+      s.transport,
+      askedBy(workload, choose, next, calls).map((a) => guardRequest(workload, askers, a)),
+      pr.seconds * 1000,
+    );
+    const writeNext = generator([workload.seed, 10, size, history]);
+    const writes = await s.client.sequential(
+      s.transport,
+      Array.from(
+        { length: o.probeCalls === undefined ? pr.writes : Math.min(pr.writes, calls) },
+        (_, n) => writeRequest(workload, 900_000 + n, writeNext),
+      ),
+      pr.seconds * 1000,
+    );
+    // Pairs of guards, the export on for one and off for the other, the order alternating.
+    const pairs = o.probeCalls === undefined ? pr.export_pairs : Math.min(pr.export_pairs, calls);
+    const on: number[] = [];
+    const off: number[] = [];
+    for (const [i, a] of askedBy(workload, choose, next, pairs).entries()) {
+      for (const exportOn of i % 2 === 0 ? [true, false] : [false, true]) {
+        s.served.exporting(exportOn);
+        const [x] = await s.client.sequential(
+          s.transport,
+          [guardRequest(workload, askers, a)],
+          60_000,
+        );
+        if (x !== undefined && x.outcome === "completed" && x.arrived !== null && x.sent !== null)
+          (exportOn ? on : off).push(r3(x.arrived - x.sent));
+      }
+    }
+    s.served.exporting(true);
+    const to = abs();
+    const load = loadFigures(await s.client.loadStop(), from, to);
+    const cols = joined(s.served, guards, from);
+    const median = (xs: (number | string | null)[]) => {
+      const kept = xs.filter((x): x is number => typeof x === "number");
+      return kept.length > 0 ? percentile(kept, 50) : null;
+    };
+    const writeCols = joined(s.served, writes, from);
+    const capacity = mixCapacity(
+      median(cols.service_ms),
+      median(writeCols.service_ms),
+      workload.writes.share,
+    );
     yield {
       record: "guard-probe",
       backend,
       size,
-      calls: samples.length,
-      quiet,
-      route_ms: samples.map((x) => r3(x.arrived - x.sent)),
-      ...kept,
-      errors: s.served.errors.slice(0, 5),
+      history,
+      calls: guards.length,
+      quiet: { ok: quiet.ok && quietBy(workload.quiet, load), before: quiet, during: load },
+      route_ms: guards.map((x) =>
+        x.arrived === null || x.sent === null ? null : r3(x.arrived - x.sent),
+      ),
+      guards: cols,
+      writes: {
+        service_ms: writeCols.service_ms,
+        outcome: writeCols.outcome,
+        status: writeCols.status,
+      },
+      export: { on_ms: on, off_ms: off },
+      adoption: {
+        first_pass_ms: r3(s.served.firstPass.ms),
+        first_pass_events: s.served.firstPass.events,
+        passes: s.served.passes.map((x) => [r3(x.start - from), r3(x.end - x.start)]),
+      },
+      capacity,
+      errors: firstErrors([...guards, ...writes], s.served),
     };
     say(
-      `${backend} ${size}: probe, ${samples.length} guards, median work ${median?.toFixed(2)} ms`,
+      `${backend} ${size} h${history}: probe, guard ${median(cols.service_ms)?.toFixed(2)} ms, write ${median(writeCols.service_ms)?.toFixed(2)} ms, capacity ${capacity?.toFixed(2)}/s`,
     );
-    return median === null || median <= 0 ? null : 1000 / median;
+    return capacity;
   } finally {
     await s.done();
   }
@@ -893,9 +1213,11 @@ async function* probeWork(
 async function oneRun(
   backend: Backend,
   size: number,
+  history: number,
   rate: number,
   index: number,
   template: Template,
+  lastId: number,
   workload: GuardWorkload,
   block: GuardBlock,
   perRun: number,
@@ -903,69 +1225,62 @@ async function oneRun(
   o: Overrides,
   say: (s: string) => void,
 ): Promise<GuardRecord> {
-  const s = await session(template, workload);
+  const s = await session(template, workload, lastId);
   try {
-    const before = await waitQuiet(block.quiet, allowLoaded, say);
-    const warmNext = generator([workload.seed, 4, size, rate * 1000, index]);
-    const warm = Array.from({ length: o.warmupCalls ?? block.protocol.warmup.calls }, () => ({
-      path: "/guard",
-      body: guardBody(workload, warmNext),
-    }));
-    await s.client.sequential(s.served.url, warm, block.protocol.warmup.seconds * 1000);
+    const before = await waitQuiet(s.client, s.children, workload.quiet, allowLoaded, say);
+    const askers = guardAskers(workload);
+    const choose = askerChooser(workload);
+    const warmNext = generator([workload.seed, 4, size, history, rate * 1000, index]);
+    await s.client.sequential(
+      s.transport,
+      askedBy(workload, choose, warmNext, o.warmupCalls ?? block.protocol.warmup.calls).map((a) =>
+        guardRequest(workload, askers, a),
+      ),
+      block.protocol.warmup.seconds * 1000,
+    );
     const share = workload.writes.share;
+    const asked: Asked[] = [];
     const schedule: Planned[] = poissonSchedule(
-      [workload.seed, 5, size, rate * 1000, index],
+      [workload.seed, 5, size, history, rate * 1000, index],
       rate / (1 - share),
       share,
       perRun,
-      (kind, n, next) =>
-        kind === "guard"
-          ? { path: "/guard", body: guardBody(workload, next) }
-          : { path: "/items", body: writeBody(workload, n, next) },
+      (kind, n, next) => {
+        if (kind === "write") return writeRequest(workload, n, next);
+        const [a] = askedBy(workload, choose, next, 1);
+        asked.push(a as Asked);
+        return guardRequest(workload, askers, a as Asked);
+      },
     );
     const span = (schedule.at(-1)?.t ?? 0) + 60_000;
     const gcFrom = gcSeen.length;
     const result: OpenResult = await s.client.open(
-      s.served.url,
+      s.transport,
       schedule,
       block.protocol.overload,
       span,
     );
-    const end = performance.timeOrigin + performance.now();
+    const end = abs();
+    const series = await s.client.loadStop();
+    const during = loadFigures(series, result.origin, end);
     const pauses = gcSeen
       .slice(gcFrom)
       .filter((g) => g.start >= result.origin && g.start <= end)
       .map((g) => [r3(g.start - result.origin), r3(g.duration), g.kind]);
-    const after = otherNodeProcesses(await processTable(), process.pid);
-    const meanCpu =
-      result.cpu.length > 0 ? result.cpu.reduce((a, b) => a + b, 0) / result.cpu.length : 0;
-    const quietOk =
-      before.ok &&
-      after <= block.quiet.other_node_max &&
-      meanCpu <= block.quiet.during_cpu_busy_max;
-    const byKind = (k: "guard" | "write") =>
-      result.samples.filter((x) => x.kind === k).sort((a, b) => a.intended - b.intended);
-    const rel = (xs: readonly Sample[], f: (x: Sample) => number) =>
-      xs.map((x) => r3(f(x) - result.origin));
-    const guards = byKind("guard");
-    const writes = byKind("write");
+    const quietOk = before.ok && quietBy(workload.quiet, during);
+    const guards = result.samples.filter((x) => x.kind === "guard");
+    const writes = result.samples.filter((x) => x.kind === "write");
     const durations = pauses.map((x) => x[1] as number);
+    const wcols = joined(s.served, writes, result.origin);
     const record: GuardRecord = {
       record: "guard-run",
       backend,
       size,
+      history,
       rate,
       run: index,
       status: result.overloaded ? "overloaded" : "complete",
-      quiet: {
-        ok: quietOk,
-        before,
-        during: {
-          cpu_busy_mean: meanCpu,
-          cpu_busy_max: Math.max(0, ...result.cpu),
-          other_node_after: after,
-        },
-      },
+      quiet: { ok: quietOk, before, during },
       gc: {
         count: pauses.length,
         total_ms: r3(durations.reduce((a, b) => a + b, 0)),
@@ -974,29 +1289,31 @@ async function oneRun(
       },
       planned: result.planned,
       sent: result.sent,
-      completed: result.samples.length,
+      shed: result.shed,
       duration_ms: r3(end - result.origin),
-      guards: {
-        intended_ms: rel(guards, (x) => x.intended),
-        sent_ms: rel(guards, (x) => x.sent),
-        arrived_ms: rel(guards, (x) => x.arrived),
-        ...joined(s.served, guards),
+      distinct: {
+        askers: new Set(asked.map((a) => a.asker)).size,
+        questions: new Set(asked.map((a) => `${a.asker}/${a.topic}`)).size,
       },
+      adoption: {
+        passes: s.served.passes
+          .filter((x) => x.end >= result.origin && x.start <= end)
+          .map((x) => [r3(x.start - result.origin), r3(x.end - x.start)]),
+      },
+      guards: joined(s.served, guards, result.origin),
       writes: {
-        intended_ms: rel(writes, (x) => x.intended),
-        sent_ms: rel(writes, (x) => x.sent),
-        arrived_ms: rel(writes, (x) => x.arrived),
-        service_ms: writes.map((x) => {
-          const c = x.id === null ? undefined : s.served.calls.get(x.id);
-          return c === undefined ? null : r3(c.service);
-        }),
-        allowed: writes.map((x) => x.returned),
-        status: writes.map((x) => x.status),
+        intended_ms: wcols.intended_ms,
+        sent_ms: wcols.sent_ms,
+        arrived_ms: wcols.arrived_ms,
+        service_ms: wcols.service_ms,
+        status: wcols.status,
+        outcome: wcols.outcome,
+        allowed: wcols.returned,
       },
-      errors: s.served.errors.slice(0, 5),
+      errors: firstErrors(result.samples, s.served),
     };
     say(
-      `${backend} ${size} at ${rate}/s run ${index}: ${guards.length} guards, ${writes.length} writes, ${record.status}, quiet ${quietOk}`,
+      `${backend} ${size} h${history} at ${rate}/s run ${index}: ${guards.length} guards, ${writes.length} writes, ${record.status}, quiet ${quietOk}`,
     );
     return record;
   } finally {
@@ -1045,6 +1362,7 @@ async function main() {
       config: { type: "string" },
       out: { type: "string" },
       sizes: { type: "string" },
+      histories: { type: "string" },
       backends: { type: "string" },
       runs: { type: "string" },
       samples: { type: "string" },
@@ -1067,6 +1385,7 @@ async function main() {
   const int = (v: string | undefined) => (v === undefined ? undefined : Number(v));
   const overrides: Overrides = {
     ...(values.sizes === undefined ? {} : { sizes: list(values.sizes) }),
+    ...(values.histories === undefined ? {} : { histories: list(values.histories) }),
     ...(values.backends === undefined ? {} : { backends: values.backends.split(",") as Backend[] }),
     ...(values.runs === undefined ? {} : { runs: int(values.runs) }),
     ...(values.samples === undefined ? {} : { samples: int(values.samples) }),
