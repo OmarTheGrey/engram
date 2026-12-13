@@ -102,7 +102,9 @@ describe("card PC10: the cap counts M1 and its fallback at their pinned endpoint
     expect(billedUsd(mix, r) / mix.cost_usd).toBeGreaterThan(3);
   });
 
-  test("every config that pins M1 pins Flash to deepinfra/fp8, where the cap has a ratio", () => {
+  // Since card PC11 (2026-12-13) the pilot configs pin the roster's M1, Qwen4-35B-A3B
+  // (pc11-pilots.test.ts); the registered configs keep the confirmatory design's M1, Flash.
+  test("every registered config that pins M1 pins Flash to deepinfra/fp8, where the cap has a ratio", () => {
     const files = [
       "h1-gatemem.json",
       "h1-mem-inv.json",
@@ -112,13 +114,6 @@ describe("card PC10: the cap counts M1 and its fallback at their pinned endpoint
       "l3-pilot.json",
       "smoke-h1-gatemem.json",
       "smoke-h1-mem-inv.json",
-      "pilot-h1-gatemem.json",
-      "pilot-h1-mem-inv.json",
-      "pilot-h1-smoke-gatemem.json",
-      "pilot-h1-smoke-mem-inv.json",
-      "pilot-h2-medium.json",
-      "pilot-h2-strict.json",
-      "pilot-h3.json",
     ];
     for (const name of files) {
       const config = JSON.parse(readFileSync(join(CONFIGS, name), "utf8")) as Record<

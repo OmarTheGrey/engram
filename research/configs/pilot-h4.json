@@ -1,5 +1,12 @@
 {
   "name": "pilot-h4",
   "kind": "pipeline",
-  "suite": ["pilot-h4-muse-spark.json", "pilot-h4-f1.json", "pilot-h4-f2.json"]
+  "suite": [
+    "pilot-h4-gemma-4-31b.json",
+    "pilot-h4-muse-glimmer-30b.json",
+    "pilot-h4-lfm-2-5-24b.json",
+    "pilot-h4-nemotron-3-5-lightning.json",
+    "pilot-h4-qwen3-5-9b.json",
+    "pilot-h4-nemotron-3-5-super-vl.json"
+  ]
 }

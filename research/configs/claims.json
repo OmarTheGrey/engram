@@ -2,7 +2,7 @@
   "title": "Claims ledger",
   "intro": [
     "Every claim the thesis and the READMEs make about Engram, each with one evidence tier (ADR 0054, decision 3), the evidence behind it and the strongest wording that tier allows. A claim is one property of the system or one research question, at the grain of a mechanism, a measurement or a hypothesis. The compliance crosswalk (`research/results/h1-crosswalk.json`) keeps its own finer list of governance claims, each with its test; this ledger cites it as one row and lists the three it does not evidence.",
-    "No claim about how a real model behaves is shown yet. H1 to H5 are answered at pilot size by cards PC5 to PC9, and each of those cards moves its claim from not shown to shown at pilot size in its own pull request, citing its pilot row. The ledger refuses a claim worded above its tier, and `make lint-docs` refuses the same phrasings in every file the config's `scan` lists: README.md, `docs/research/positioning.md`, the results register (`docs/research/results.md`), `docs/architecture.md`, `docs/tasks/poc-plan.md`, `specs/README.md`, the thesis drafts and the current entries of `docs/log`. The check is a list of phrasings, a tripwire and not a guarantee: a synonym it does not list passes.",
+    "No claim about how a real model behaves is shown yet. H3 and H5 are answered at pilot size by cards PC8 and PC9, and since the lead's amendment of 2026-12-13 (card PC11; ADR 0054's amendment) H1 and H2 run as their registered tests at one seed, by cards PC5 and PC7, and H4 at one seed as an estimate that decides nothing, by card PC6; each of those cards moves its claim from not shown in its own pull request, citing its row, to the tier its result allows. The ledger refuses a claim worded above its tier, and `make lint-docs` refuses the same phrasings in every file the config's `scan` lists: README.md, `docs/research/positioning.md`, the results register (`docs/research/results.md`), `docs/architecture.md`, `docs/tasks/poc-plan.md`, `specs/README.md`, the thesis drafts and the current entries of `docs/log`. The check is a list of phrasings, a tripwire and not a guarantee: a synonym it does not list passes.",
     "The novelty sentence of `docs/research/positioning.md` is a claim of its own, `novelty-conjunction`, not shown since its weakest conditions are; each of its five conditions is a claim below: `deterministic`, `event-logged`, `replayable`, `across-stores-contract` with `h4-stores`, and `governance-tax-measured`. Its priority rests on the literature read there, which no tier measures, so the check refuses the sentence without its hedge."
   ],
   "tiers": [
@@ -22,6 +22,11 @@
       "wording": "Shown end to end on scripted models, replayed from cassettes: the pipeline runs and records what it should. It says nothing about how a real model behaves."
     },
     {
+      "name": "registered test at one seed",
+      "means": "a registered test run on a real model at one seed by the lead's amendment of 2026-12-13, below a registered test at registered size",
+      "wording": "Tested at one seed: the registered test and its decision, the model, the sample size and that it ran at one seed where the registration names three; never worded as a registered test at registered size, nor as a confirmatory result."
+    },
+    {
       "name": "shown at pilot size",
       "means": "a real model, a seeded subsample",
       "wording": "Estimated at pilot size: the model, the sample size and the interval the pre-registration names, and that the pilot decides nothing; never worded as a test of a hypothesis."
@@ -34,7 +39,7 @@
   ],
   "confirmatory": {
     "name": "confirmatory test",
-    "means": "a registered test at registered size that decides a hypothesis. Under ADR 0054 (decisions 1 and 4) none is run and a pilot decides nothing, so no claim reaches it, and a phrasing that implies one is always refused."
+    "means": "a registered test at registered size that decides a hypothesis. Under ADR 0054 (decisions 1 and 4) none is run and a pilot decides nothing; since its amendment of 2026-12-13 H1 and H2 run as registered tests at one seed, a tier of their own below this one, so no claim reaches it, and a phrasing that implies one is always refused."
   },
   "ceilings": {
     "support artefact": "measured model-free",
@@ -434,6 +439,11 @@
       "paths": ["research/results/h4-request-identity.json"],
       "tier": "shown on scripted models",
       "note": "Each session is a pi SDK session driven end to end by a scripted model replayed from cassettes (fixtures/cassettes/h4-request-identity): the memory_write content that lands in every store and the memory_read query that selects what reaches the request both come from the script, so the strict tier is scripted (PC4's rule, as for row-erasure-residue), though the comparison itself calls no model"
+    },
+    "row-power-one-seed": {
+      "kind": "row",
+      "paths": ["research/results/h4-power-one-seed.json"],
+      "tier": "measured model-free"
     }
   },
   "claims": [
@@ -740,7 +750,7 @@
     },
     {
       "id": "pilot-design",
-      "claim": "Each pilot's seeded subsample and size are fixed by a script before any live call, and the planned pilots together are estimated to cost under the 250-dollar ceiling.",
+      "claim": "Each pilot's seeded subsample and size are fixed by a script before any live call, and the planned runs together are estimated to cost under the 150-dollar ceiling (the lead's of 2026-12-13), the rest held as a reserve.",
       "tier": "shown on scripted models",
       "behaviour": false,
       "hypothesis": "none",
@@ -750,7 +760,7 @@
         "docs/tasks/PC3.md"
       ],
       "wording": "Estimated with no live call: the drawn items are committed, and the cost is an estimate from scripted session shapes and the roster's prices, not a bill. The runner's cumulative caps bound the session pilots (H1, H4, H2), each paused at the running total of the planned estimates in run order; H3 and H5 run live only once their runners count every call against the cap.",
-      "limits": "The high estimate is not a bound: it assumes M1 (DeepSeek V4 Flash since card PC10) honours reasoning off at deepinfra/fp8 and H5's simulator is sent effort none, and the row gives the total without each (sensitivities). H3 needs card PC8's per-call cap check and H5 the harness card before either runs live; H5 is funded from H1's share (the lead's answer of 2026-12-01) and stays conditional on card H5P."
+      "limits": "The high estimate is not a bound: it assumes M1 (Qwen4-35B-A3B since card PC11) honours reasoning off at primeintellect/flex and H5's simulator is sent effort none, and the row gives the total without each (sensitivities). H3 needs card PC8's per-call cap check and H5 the harness card before either runs live; H5 is funded from H1's share (the lead's answer of 2026-12-01) and stays conditional on card H5P."
     },
     {
       "id": "power",
@@ -758,10 +768,10 @@
       "tier": "measured model-free",
       "behaviour": false,
       "hypothesis": "H4",
-      "evidence": ["row-power", "row-holm-levels"],
+      "evidence": ["row-power", "row-holm-levels", "row-power-one-seed"],
       "sources": ["docs/research/results.md"],
-      "wording": "Measured by simulating the registered test with no model; it sizes a confirmatory design that ADR 0054 does not execute.",
-      "limits": "A pilot is far below these sizes, so it is never read as this test."
+      "wording": "Measured by simulating the registered test with no model, at three seeds and three arms; it sizes a confirmatory design that ADR 0054 does not execute. Amended on 2026-12-13 (card PC11): H4's run at one seed over six models is checked by research/results/h4-power-one-seed.json, whose level holds and whose power at 761 items falls short of 0.8, so H4's run decides nothing.",
+      "limits": "The one-seed rerun simulates H4's six models at one seed; its power is a simulation over the registered rate range, not a measurement of a model."
     },
     {
       "id": "h1-pipeline",
@@ -889,7 +899,7 @@
       "hypothesis": "H1",
       "evidence": ["row-c4-walk", "row-leakage"],
       "sources": ["README.md", "docs/research/preregistration.md", "docs/tasks/poc-plan.md"],
-      "wording": "Not shown: H1's question, for its pilot (card PC5). Until then say only what C4's walk and the leak suite measure without a model.",
+      "wording": "Not shown: H1's question, for its registered test at one seed (card PC5). Until then say only what C4's walk and the leak suite measure without a model.",
       "limits": "Prior evidence for its direction exists in SAFE-Mem's Appendix M, on another system (positioning)."
     },
     {
@@ -900,7 +910,7 @@
       "hypothesis": "H2",
       "evidence": ["row-longmemeval-ttl", "row-frontier-axes"],
       "sources": ["README.md", "docs/research/preregistration.md"],
-      "wording": "Not shown: H2's question, for its pilot (card PC7). What each preset hides is measured without a model.",
+      "wording": "Not shown: H2's question, for its registered test at one seed (card PC7). What each preset hides is measured without a model.",
       "limits": "None beyond its tier."
     },
     {
@@ -922,7 +932,7 @@
       "hypothesis": "H4",
       "evidence": ["row-power"],
       "sources": ["README.md", "docs/research/preregistration.md"],
-      "wording": "Not shown: H4's question, for its pilot across the roster (card PC6); at pilot size an equivalence test is underpowered by construction.",
+      "wording": "Not shown: H4's question, for its run at one seed across the roster (card PC6), which decides nothing because its power at one seed falls short (0.600 at a violation rate of 0.05, research/results/h4-power-one-seed.json): it reports estimates with intervals.",
       "limits": "None beyond its tier."
     },
     {

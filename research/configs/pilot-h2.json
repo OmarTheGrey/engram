@@ -1,5 +1,10 @@
 {
   "name": "pilot-h2",
   "kind": "pipeline",
-  "suite": ["pilot-h2-medium.json", "pilot-h2-strict.json"]
+  "suite": [
+    "pilot-h2-medium.json",
+    "pilot-h2-strict.json",
+    "pilot-h2-medium-seeds.json",
+    "pilot-h2-strict-seeds.json"
+  ]
 }

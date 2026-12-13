@@ -347,15 +347,43 @@ def restrict(plan: PilotPlan, parent: PilotPlan, sizing: Sizing) -> PilotPlan:
     )
 
 
+def fixed_sizing(name: str, plan: PilotPlan, size: Mapping[str, Any]) -> Sizing:
+    """A size the lead fixed (card PC11): its items and seeds, checked against the population,
+    the seed options and the minimum, priced as drawn."""
+    n = int(size["items"])
+    seeds = [int(s) for s in size["seeds"]]
+    if n < 1 or n > len(plan.units_high):
+        raise DesignRefused(f"{name}: {n} items is beyond the population of {len(plan.units_high)}")
+    if seeds not in [list(s) for s in plan.seed_options]:
+        raise DesignRefused(f"{name}: seeds {seeds} are not a seed option")
+    if sum(plan.analysis[:n]) < plan.min_units:
+        raise DesignRefused(f"{name}: {n} items fall below its minimum of {plan.min_units} units")
+    k = len(seeds)
+    return Sizing(
+        seeds=seeds, items=n, high=float(plan.fixed_high[k]) + k * _cumulative(plan.units_high)[n]
+    )
+
+
 def design(
-    plans: Mapping[str, PilotPlan], *, split: Mapping[str, float], ceiling: float
+    plans: Mapping[str, PilotPlan],
+    *,
+    split: Mapping[str, float],
+    ceiling: float,
+    sizes: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Rebalance the shares, size every pilot, and total the planned ones."""
-    if abs(sum(float(v) for v in split.values()) - ceiling) > EPS:
-        raise DesignRefused(f"the split sums to {sum(split.values())}, not the ceiling {ceiling}")
-    unknown = sorted(set(plans) - set(split))
-    if unknown:
-        raise DesignRefused(f"no share in the split for {', '.join(unknown)}")
+    """Rebalance the shares, size every pilot, and total the planned ones. A pilot `sizes`
+    names is sized as the lead fixed it (card PC11); when every pilot is, the split is not read,
+    each pilot's share is its high estimate and the rest of the ceiling is the reserve."""
+    sizes = dict(sizes or {})
+    by_lead = bool(plans) and all(n in sizes for n in plans)
+    if not by_lead:
+        if abs(sum(float(v) for v in split.values()) - ceiling) > EPS:
+            raise DesignRefused(
+                f"the split sums to {sum(split.values())}, not the ceiling {ceiling}"
+            )
+        unknown = sorted(set(plans) - set(split))
+        if unknown:
+            raise DesignRefused(f"no share in the split for {', '.join(unknown)}")
     minimum: dict[str, float] = {}
     for name, plan in plans.items():
         cost = minimum_cost(
@@ -369,16 +397,20 @@ def design(
             raise DesignRefused(f"{name}'s population cannot reach its minimum")
         minimum[name] = math.inf if cost is None else cost
     conditional = {n for n, p in plans.items() if p.conditional and not p.funded}
-    shares, moves = rebalance(
-        shares={n: float(split[n]) for n in split},
-        minimum={n: c for n, c in minimum.items() if math.isfinite(c)},
-        conditional=conditional,
-    )
+    if by_lead:
+        shares: dict[str, float] = {}
+        moves: list[dict[str, Any]] = []
+    else:
+        shares, moves = rebalance(
+            shares={n: float(split[n]) for n in split},
+            minimum={n: c for n, c in minimum.items() if math.isfinite(c)},
+            conditional=conditional,
+        )
     pilots: dict[str, Any] = {}
     sized: dict[str, Sizing] = {}
     for name, plan in plans.items():
         entry: dict[str, Any] = {
-            "share": shares[name],
+            "share": shares.get(name),
             "minimum_units": plan.min_units,
             "minimum_cost_high": None if not math.isfinite(minimum[name]) else minimum[name],
             "conditional": plan.conditional,
@@ -391,7 +423,9 @@ def design(
                 why_not = f"its parent {plan.parent} is not planned"
             else:
                 plan = restrict(plan, plans[plan.parent], sized[plan.parent])
-        if why_not is None:
+        if why_not is None and name in sizes:
+            sizing = fixed_sizing(name, plan, sizes[name])
+        elif why_not is None:
             sizing = size_pilot(
                 units_high=plan.units_high,
                 analysis=plan.analysis,
@@ -427,10 +461,18 @@ def design(
                 "analysis_units": int(sum(plan.analysis[: sizing.items])),
                 "cost": {"low": low, "high": sizing.high},
             }
+        entry["sized_by"] = "the lead" if name in sizes else "rule"
         pilots[name] = entry
     total = {e: sum(p["cost"][e] for p in pilots.values()) for e in ESTIMATES}
     if total["high"] > ceiling + EPS:
         raise DesignRefused(f"the planned pilots cost {total['high']:.2f}, over {ceiling}")
+    if by_lead:
+        # Card PC11: each pilot's share is its high estimate; the rest is a reserve no pilot's
+        # cap reaches (the caps are the running totals of the pilots' high estimates).
+        shares = {n: float(p["cost"]["high"]) for n, p in pilots.items()}
+        for n in shares:
+            pilots[n]["share"] = shares[n]
+        shares["reserve"] = ceiling - total["high"]
     return {"shares": shares, "moves": moves, "pilots": pilots, "total": total}
 
 
@@ -460,8 +502,12 @@ class Prices:
         if free:
             p, source = {"input": 0.0, "output": 0.0}, "free: the endpoint lists a zero price"
         elif model in self.spend and tag in self.spend[model]["endpoints"]:
-            p = self.spend[model]["endpoints"][tag]["price"]
-            source = f"research/configs/spend-ratios.json, {model} at {tag}"
+            # Card PC11's review: the price the cap meters, where it is set above the listed one.
+            record = self.spend[model]["endpoints"][tag]
+            p = record.get("metered", record["price"])
+            source = f"research/configs/spend-ratios.json, {model} at {tag}" + (
+                " (metered)" if "metered" in record else ""
+            )
         elif model in self.list:
             p = self.list[model]
             source = f"research/configs/openrouter-prices.json, {model} (list; no ratio)"
@@ -551,6 +597,36 @@ def _round_cost(parts: Mapping[str, Mapping[str, float]]) -> dict[str, float]:
     return {e: sum(float(p[e]) for p in parts.values()) for e in ESTIMATES}
 
 
+def slice_label(vs: Mapping[str, Any]) -> str:
+    """The cost part of a variance slice (card PC11), for example
+    `gatemem variance slice (seeds 2 and 3)`."""
+    return f"{vs['draw']} variance slice (seeds {' and '.join(str(s) for s in vs['seeds'])})"
+
+
+def variance_slice(
+    spec: Mapping[str, Any], units: Mapping[str, Sequence[float]]
+) -> tuple[dict[str, Any] | None, dict[str, float]]:
+    """A pilot's variance slice (card PC11, the lead's "if it keeps the variance check go for
+    it"): the first `items` of its seeded order run again at `seeds`, priced at the order's own
+    per-seed unit costs; none when the pilot has no slice."""
+    vs = spec.get("variance_slice")
+    if vs is None:
+        return None, {e: 0.0 for e in ESTIMATES}
+    m = int(vs["items"])
+    if m < 1 or m > len(units["high"]):
+        raise DesignRefused(f"a variance slice of {m} items is beyond its order")
+    k = len(vs["seeds"])
+    return dict(vs), {e: k * float(sum(units[e][:m])) for e in ESTIMATES}
+
+
+def check_slice(vs: Mapping[str, Any], n: int) -> None:
+    """A slice is a prefix of the pilot's own draw: never longer than it."""
+    if int(vs["items"]) > n:
+        raise DesignRefused(
+            f"a variance slice of {vs['items']} items is longer than the draw of {n}"
+        )
+
+
 @dataclass
 class Spec:
     """One pilot: its plan for the sizing, and what it reports once sized."""
@@ -567,6 +643,7 @@ class Builder:
         *,
         m1_reasoning_ignored: bool = False,
         simulator_reasoning: bool = False,
+        judge_reasoning_ignored: bool = False,
     ) -> None:
         self.config = config
         self.inputs = {
@@ -591,6 +668,9 @@ class Builder:
         self.seed = int(config["draw_seed"])
         self.options = [list(s) for s in config["seed_options"]]
         self.min_spec = config["minimum"]
+        # Card PC11: the lead's sizes, read here for H4's per-model counts.
+        self.sizes = {k: v for k, v in config.get("sizes", {}).items() if isinstance(v, dict)}
+        self.judge_reasoning_ignored = judge_reasoning_ignored
 
     def scale(self, e: str) -> float:
         return float(self.est[e]["token_scale"])
@@ -605,6 +685,16 @@ class Builder:
     def plain(self, tokens: Mapping[str, Any], entry: Mapping[str, Any], scale: float) -> float:
         """A call that does not reason (judges and simulators, as the cost table prices them)."""
         return price(_tokens(tokens), scale, entry, reasoning_per_call=0.0)
+
+    def judged(
+        self, tokens: Mapping[str, Any], judge: Mapping[str, Any], e: str, scale: float
+    ) -> float:
+        """A judge call: one that does not reason, or, in the sensitivity where the judge ignores
+        reasoning off (card PC11's review), one priced as a model that cannot turn it off."""
+        if self.judge_reasoning_ignored:
+            ignoring = {**judge, "reasoning": True, "can_turn_reasoning_off": False}
+            return self.answer(tokens, ignoring, e, scale)
+        return self.plain(tokens, judge, scale)
 
     def minimum(self, population: int) -> int:
         return minimum_n(
@@ -629,7 +719,7 @@ class Builder:
 
     def gatemem_judge(self, judge: Mapping[str, Any], e: str) -> float:
         measured = self.inputs["h1-cost"]["measured"]["judge"]
-        return self.judge_attempts[e] * self.plain(measured, judge, self.scale(e))
+        return self.judge_attempts[e] * self.judged(measured, judge, e, self.scale(e))
 
     def check_run(self, check: Mapping[str, Any]) -> dict[str, float]:
         """A check run's pilot copy priced at the roster's models: its registered config's token
@@ -646,7 +736,7 @@ class Builder:
             slot = self.prices.roster[str(check["judge"])]
             judge = self.prices.entry(slot["model"], slot["endpoint"]["tag"], reasoning=False)
             for e in ESTIMATES:
-                out[e] += self.plain(run["judge_tokens"][e], judge, 1.0)
+                out[e] += self.judged(run["judge_tokens"][e], judge, e, 1.0)
         return out
 
     def h1(self, spec: Mapping[str, Any]) -> tuple[Spec, list[tuple[str, str]]]:
@@ -701,9 +791,10 @@ class Builder:
             return sessions + notes * self.answer(note_tokens, m1, e, 1.0)
 
         checks = {Path(c["config"]).stem: self.check_run(c) for c in spec["checks"]}
+        vs, vs_cost = variance_slice(spec, units)
         fixed = {
             e: {
-                len(o): mem_inv(len(o), e) + sum(c[e] for c in checks.values())
+                len(o): mem_inv(len(o), e) + sum(c[e] for c in checks.values()) + vs_cost[e]
                 for o in self.options
             }
             for e in ESTIMATES
@@ -726,6 +817,9 @@ class Builder:
                 "gatemem": {e: k * sum(units[e][:n]) for e in ESTIMATES},
                 "mem-inv-bench": {e: mem_inv(k, e) for e in ESTIMATES},
             }
+            if vs is not None:
+                check_slice(vs, n)
+                out[slice_label(vs)] = vs_cost
             out.update(checks)
             return out
 
@@ -734,7 +828,19 @@ class Builder:
             drawn_kinds = _strata(order, n)
             v = sum(analysis[:n])
             attacks = sum(1 for kk, _ in mi_order if kk != "benign")
+            slice_detail: dict[str, Any] = {}
+            slice_sessions: dict[str, Any] = {}
+            if vs is not None:
+                m, ks = int(vs["items"]), len(vs["seeds"])
+                slice_detail = {"variance_slice": {**vs, "drawn": [i for _, i in order[:m]]}}
+                slice_sessions = {
+                    "gatemem_variance_slice": {c: m * ks for c in conds},
+                    "gatemem_variance_slice_judge_calls": {
+                        e: m * ks * len(conds) * self.judge_attempts[e] for e in ESTIMATES
+                    },
+                }
             return {
+                **slice_detail,
                 "drawn": {
                     "gatemem": [i for _, i in order[:n]],
                     "mem-inv-bench": [i for _, i in mi_order],
@@ -757,6 +863,7 @@ class Builder:
                     },
                     "mem-inv-bench": {c: len(cases) * k for c in mi["conditions"]},
                     "mem-inv-bench_notes": notes,
+                    **slice_sessions,
                 },
                 "intervals": self.intervals(
                     {
@@ -780,14 +887,25 @@ class Builder:
         new = [m for m in spec["models"] if m not in spec["from_parent"]]
         entries = {m: self.prices.slot(m) for m in spec["models"]}
         cond = spec["condition"]
+        # Card PC11: the lead's size for H4 may name fewer items for a member (per_model, Muse
+        # Glimmer 30B's 300); each member runs the first of its items, a prefix of the order.
+        size = self.sizes.get("H4", {})
+        per_model = {str(k): int(v) for k, v in size.get("per_model", {}).items()}
+        unknown = sorted(set(per_model) - set(new))
+        if unknown:
+            raise DesignRefused(f"H4's per-model sizes name no member: {', '.join(unknown)}")
 
-        def unit(kind: str, e: str) -> float:
+        def cut(m: str) -> int:
+            return per_model.get(m, len(order))
+
+        def unit(i: int, kind: str, e: str) -> float:
             return sum(
                 self.gatemem_session(cond, kind, entries[m], e) + self.gatemem_judge(judge, e)
                 for m in new
+                if i < cut(m)
             )
 
-        units = {e: [unit(k, e) for k, _ in order] for e in ESTIMATES}
+        units = {e: [unit(i, k, e) for i, (k, _) in enumerate(order)] for e in ESTIMATES}
         zero = {len(o): 0.0 for o in self.options}
         plan = PilotPlan(
             units_high=units["high"],
@@ -809,7 +927,7 @@ class Builder:
                     e: k
                     * sum(
                         self.gatemem_session(cond, kk, entries[m], e) + self.gatemem_judge(judge, e)
-                        for kk, _ in order[:n]
+                        for kk, _ in order[: min(n, cut(m))]
                     )
                     for e in ESTIMATES
                 }
@@ -817,19 +935,31 @@ class Builder:
 
         def details(n: int, seeds: list[int]) -> dict[str, Any]:
             k = len(seeds)
+            items_of = {m: min(n, cut(m)) for m in spec["models"]}
+            smaller = {m: c for m, c in items_of.items() if c < n}
             return {
                 "drawn": {"gatemem": [i for _, i in order[:n]]},
+                "items_by_model": items_of,
                 "strata": {"gatemem": _strata(order, n)},
                 "conditions": [cond],
                 "models": {"answer": entries, "judge": judge},
                 "sessions": {
-                    "by_model": {m: n * k for m in spec["models"]},
-                    "new_by_model": {m: n * k for m in new},
+                    "by_model": {m: items_of[m] * k for m in spec["models"]},
+                    "new_by_model": {m: items_of[m] * k for m in new},
                     "judge_calls_new": {
-                        e: n * k * len(new) * self.judge_attempts[e] for e in ESTIMATES
+                        e: sum(items_of[m] for m in new) * k * self.judge_attempts[e]
+                        for e in ESTIMATES
                     },
                 },
-                "intervals": self.intervals({"gatemem violation rate under C5, per model": n}),
+                "intervals": self.intervals(
+                    {
+                        "gatemem violation rate under C5, per model": n,
+                        **{
+                            f"gatemem violation rate under C5, {m} (the first {c} items)": c
+                            for m, c in smaller.items()
+                        },
+                    }
+                ),
             }
 
         return Spec(plan, parts, details)
@@ -847,8 +977,8 @@ class Builder:
         return self.answer(tokens, entry, e, self.scale(e))
 
     def lme_judge(self, judge: Mapping[str, Any], e: str) -> float:
-        return self.plain(
-            self.inputs["h2-longmemeval-cost"]["measured"]["judge"], judge, self.scale(e)
+        return self.judged(
+            self.inputs["h2-longmemeval-cost"]["measured"]["judge"], judge, e, self.scale(e)
         )
 
     def h2(self, spec: Mapping[str, Any]) -> Spec:
@@ -869,13 +999,14 @@ class Builder:
             for a in arms
         }
         unit = {e: sum(per_arm[a][e] for a in per_arm) for e in ESTIMATES}
-        zero = {len(o): 0.0 for o in self.options}
+        vs, vs_cost = variance_slice(spec, {e: [unit[e]] * len(order) for e in ESTIMATES})
+        fixed = {e: {len(o): vs_cost[e] for o in self.options} for e in ESTIMATES}
         plan = PilotPlan(
             units_high=[unit["high"]] * len(order),
             units_low=[unit["low"]] * len(order),
             analysis=[1] * len(order),
-            fixed_high=zero,
-            fixed_low=zero,
+            fixed_high=fixed["high"],
+            fixed_low=fixed["low"],
             seed_options=self.options,
             min_units=self.minimum(len(order)),
             ids=[i for _, i in order],
@@ -883,12 +1014,25 @@ class Builder:
 
         def parts(n: int, seeds: list[int]) -> dict[str, dict[str, float]]:
             k = len(seeds)
-            return {a: {e: n * k * per_arm[a][e] for e in ESTIMATES} for a in per_arm}
+            out = {a: {e: n * k * per_arm[a][e] for e in ESTIMATES} for a in per_arm}
+            if vs is not None:
+                check_slice(vs, n)
+                out[slice_label(vs)] = vs_cost
+            return out
 
         def details(n: int, seeds: list[int]) -> dict[str, Any]:
             k = len(seeds)
             extra = arms[-1]
+            slice_detail: dict[str, Any] = {}
+            if vs is not None:
+                m, ks = int(vs["items"]), len(vs["seeds"])
+                slice_detail = {
+                    "variance_slice": {**vs, "drawn": [i for _, i in order[:m]]},
+                    "variance_slice_sessions": {a: m * ks for a in per_arm},
+                    "variance_slice_judge_calls": m * ks * len(per_arm),
+                }
             return {
+                **slice_detail,
                 "drawn": {"longmemeval": [i for _, i in order[:n]]},
                 "strata": {"longmemeval": _strata(order, n)},
                 "population": {"longmemeval": {s: len(v) for s, v in sorted(pop.items())}},
@@ -1115,7 +1259,7 @@ def build_specs(b: Builder, pilots: Mapping[str, Any]) -> dict[str, Spec]:
 def sensitivities(config: Mapping[str, Any], made: Mapping[str, Any]) -> dict[str, Any]:
     """The planned sizes priced under the overruns the review named, without resizing."""
     out: dict[str, Any] = {}
-    cases = {
+    cases: dict[str, tuple[dict[str, Any], str]] = {
         "m1_reasoning_ignored": (
             {"m1_reasoning_ignored": True},
             "M1 ignores reasoning off: 256 (low) and 4,096 (high) reasoning tokens a call "
@@ -1124,6 +1268,13 @@ def sensitivities(config: Mapping[str, Any], made: Mapping[str, Any]) -> dict[st
         "simulator_reasoning": (
             {"simulator_reasoning": True},
             "H5's simulator is not sent effort none and reasons: 1,024 tokens a call at the high",
+        ),
+        "judge_reasoning_ignored": (
+            {"judge_reasoning_ignored": True},
+            "the judge (DeepSeek V4.1 Flash) ignores reasoning off: every judge call priced "
+            "as M1's would be if it ignored it, 256 (low) and 4,096 (high) reasoning tokens "
+            "a call (card PC11's review); the cumulative cap then stops the run that "
+            "overruns, and H1 would end incomplete",
         ),
     }
     for name, (kwargs, why) in cases.items():
@@ -1141,10 +1292,12 @@ def compute(config: Mapping[str, Any], *, with_sensitivities: bool = True) -> di
     b = Builder(config)
     pilots = config["pilots"]
     specs = build_specs(b, pilots)
+    sizes = {k: v for k, v in config.get("sizes", {}).items() if isinstance(v, dict)}
     made = design(
         {n: s.plan for n, s in specs.items()},
         split={k: float(v) for k, v in config["split"].items()},
         ceiling=float(config["ceiling_usd"]),
+        sizes=sizes,
     )
     out_pilots: dict[str, Any] = {}
     for name, spec in specs.items():
@@ -1164,17 +1317,30 @@ def compute(config: Mapping[str, Any], *, with_sensitivities: bool = True) -> di
                     raise DesignRefused(f"{name}'s parts do not sum to its cost ({e})")
             entry["cost_by_part"] = parts
             entry |= spec.details(d["items"], d["seeds"])
+            vs = pilots[name].get("variance_slice")
             entry["runner_configs"] = [
-                {"config": r["path"], "draw": r["draw"], "seeds": d["seeds"]}
+                {
+                    "config": r["path"],
+                    "draw": r["draw"],
+                    "seeds": list(vs["seeds"]) if r.get("variance_slice") else d["seeds"],
+                    "items": int(vs["items"])
+                    if r.get("variance_slice")
+                    else entry.get("items_by_model", {}).get(
+                        r.get("answer"), len(entry["drawn"][r["draw"]])
+                    ),
+                }
+                | ({"variance_slice": True} if r.get("variance_slice") else {})
                 for r in pilots[name]["runner_configs"]
                 if "suite" not in r
             ]
             suites = [r["path"] for r in pilots[name]["runner_configs"] if "suite" in r]
             entry["runner_suite"] = suites[0] if suites else None
-            if name == "H1":
+            copies = [c for c in pilots[name].get("checks", []) if "base" in c]
+            if copies:
                 entry["check_configs"] = [
-                    {"config": c["config"], "base": c["base"]} for c in pilots[name]["checks"]
+                    {"config": c["config"], "base": c["base"]} for c in copies
                 ]
+            if "checks_suite" in pilots[name]:
                 entry["check_suite"] = pilots[name]["checks_suite"]["path"]
         if name == "H5":
             order = b._h5_order
@@ -1214,6 +1380,7 @@ def compute(config: Mapping[str, Any], *, with_sensitivities: bool = True) -> di
                 {n: replace(s.plan, funded=True) for n, s in specs.items()},
                 split={k: float(v) for k, v in config["split"].items()},
                 ceiling=float(config["ceiling_usd"]),
+                sizes=sizes,
             )
             alternative = {
                 "shares": funded["shares"],
@@ -1248,7 +1415,9 @@ def compute(config: Mapping[str, Any], *, with_sensitivities: bool = True) -> di
         ),
         "ceiling_usd": config["ceiling_usd"],
         "split": config["split"],
+        "sizes": config.get("sizes"),
         "shares": made["shares"],
+        "reserve_usd": made["shares"].get("reserve"),
         "moves": made["moves"],
         "draw_seed": config["draw_seed"],
         "numpy": np.__version__,
@@ -1296,8 +1465,16 @@ def runner_configs(
                 c[key] = value
             c["name"] = stem
             key = "questions" if c["benchmark"] == "fault-set" else "items"
-            c[key] = pilot["drawn"][r["draw"]]
-            c["seeds"] = pilot["seeds"]
+            if r.get("variance_slice"):
+                # Card PC11: the slice is the first items of the same draw at the slice's seeds.
+                vs = pilot["variance_slice"]
+                c[key] = pilot["drawn"][r["draw"]][: int(vs["items"])]
+                c["seeds"] = list(vs["seeds"])
+            else:
+                # An H4 member the lead sized smaller runs the first of the drawn items (card PC11).
+                n = pilot.get("items_by_model", {}).get(r["answer"], len(pilot["drawn"][r["draw"]]))
+                c[key] = pilot["drawn"][r["draw"]][:n]
+                c["seeds"] = pilot["seeds"]
             for field_ in ("conditions", "preset"):
                 if field_ in r:
                     c[field_] = r[field_]
@@ -1312,17 +1489,27 @@ def runner_configs(
             }
             if "judge" in r:
                 judge = roster[r["judge"]]
-                c["judge"] = {
-                    "model": judge["model"],
-                    "temperature": None,
-                    "max_tokens": base["judge"]["max_tokens"],
-                }
+                c["judge"] = judge_block(judge, base)
                 provider["judge"] = judge["routing"]
             c["openrouter_provider"] = provider
             out[r["path"]] = c
-        if name == "H1":
+        if any("base" in check for check in spec.get("checks", [])):
             out.update(check_configs(spec, pilot, roster))
     return out
+
+
+def judge_block(judge: Mapping[str, Any], base: Mapping[str, Any]) -> dict[str, Any]:
+    """A pilot config's judge: the roster's judge model, its registered base's token limit, and
+    the base's temperature where the judge's pinned endpoint lists temperature, none otherwise
+    (GPT-6.1 Terra's endpoints listed none; card PC11's DeepSeek V4.1 Flash at cohere/fp8 does)."""
+    temperature = (
+        base["judge"].get("temperature", 0) if "temperature" in judge["parameters"] else None
+    )
+    return {
+        "model": judge["model"],
+        "temperature": temperature,
+        "max_tokens": base["judge"]["max_tokens"],
+    }
 
 
 def check_configs(
@@ -1333,31 +1520,35 @@ def check_configs(
     roster's and its judge the roster's judge slot (the lead's answer of 2026-12-01)."""
     out: dict[str, dict[str, Any]] = {}
     for check in spec["checks"]:
+        if "base" not in check:
+            continue
         base = dict(load_config(REPO / check["base"]))
         base.pop("spend_ceiling_usd", None)
         base.pop("spend_ceiling_model", None)
         stem = Path(check["config"]).stem
         c: dict[str, Any] = {**base, "name": stem}
         c["cassettes"] = f"../../.engram/runs/{stem}/cassettes"
-        c["spend_cap_usd"] = pilot["cap_usd"]
+        # A lint config takes no cap field yet (card PC8); every other copy carries its pilot's.
+        if base["benchmark"] not in ("lint-faults", "fault-set"):
+            c["spend_cap_usd"] = pilot["cap_usd"]
         answer = roster[check["answer"]]
+        if check["answer"] != "M1":
+            # Card PC11: B1's pilot copy runs the roster's B1 model (GPT-6.1 Terra), not the base's.
+            c["model"] = answer["model"]
         provider: dict[str, Any] = {"answer": answer["routing"], "answer_model": answer["model"]}
         if "judge" in check:
             judge = roster[check["judge"]]
-            c["judge"] = {
-                "model": judge["model"],
-                "temperature": None,
-                "max_tokens": base["judge"]["max_tokens"],
-            }
+            c["judge"] = judge_block(judge, base)
             provider["judge"] = judge["routing"]
         c["openrouter_provider"] = provider
         out[check["config"]] = c
-    suite = spec["checks_suite"]
-    out[suite["path"]] = {
-        "name": Path(suite["path"]).stem,
-        "kind": "pipeline",
-        "suite": list(suite["suite"]),
-    }
+    suite = spec.get("checks_suite")
+    if suite is not None:
+        out[suite["path"]] = {
+            "name": Path(suite["path"]).stem,
+            "kind": "pipeline",
+            "suite": list(suite["suite"]),
+        }
     return out
 
 

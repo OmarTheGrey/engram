@@ -154,9 +154,21 @@ def catalogue_cost(model: str) -> dict[str, Any]:
     if source is None:
         return dict(catalogue_entry(model)["cost"])
     assert source == CUSTOM_MODELS, f"{model}: no check for the catalogue source {source}"
-    # A pi-ai catalogue entry of the same id wins over a custom definition (custom-models.json).
-    assert not catalogue_entries(model), f"{model} is in pi-ai's catalogue: drop catalogue_source"
+    # A pi-ai catalogue entry of the same id wins over a custom definition (custom-models.json),
+    # unless the definition replaces the catalogue's price alone (card PC11, Gemma 4 31B).
+    if not replaces_catalogue_price(REPO / source, model):
+        assert not catalogue_entries(model), (
+            f"{model} is in pi-ai's catalogue: drop catalogue_source"
+        )
     return custom_cost(REPO / source, model)
+
+
+def replaces_catalogue_price(path: Path, model: str) -> bool:
+    """Whether custom-models.json marks the model's entry to replace a listed model's price."""
+    provider, _, model_id = model.partition("/")
+    models = json.loads(path.read_text(encoding="utf-8"))["models"]
+    found = [m for m in models if m["provider"] == provider and m["id"] == model_id]
+    return bool(found) and found[0].get("replacesCataloguePrice") is True
 
 
 def run_rows(prefixes: tuple[str, ...]) -> list[tuple[dict[str, Any], str]]:
@@ -311,7 +323,14 @@ def test_each_endpoint_price_is_its_sources_and_its_ratio_the_price_over_the_cat
         {part: listed[part] for part in PARTS}, abs=1e-9
     )
     catalogue = SPEND_RATIOS[model]["catalogue"]
-    expected = {part: expected_ratio(entry["price"][part], catalogue[part]) for part in PARTS}
+    # Card PC11's review: a metered price set above the listed one so the ledger cannot fall below
+    # the bill (no cache-read price listed, or a cache-write price above input); the ratio is it.
+    metered = entry.get("metered", entry["price"])
+    if "metered" in entry:
+        assert entry.get("metering"), f"{model} at {endpoint}: a metered price says why"
+        for part in PARTS:
+            assert metered[part] >= entry["price"][part], f"{model} at {endpoint}: {part}"
+    expected = {part: expected_ratio(metered[part], catalogue[part]) for part in PARTS}
     if None in expected.values():
         assert entry["ratio"] is None
         return
@@ -365,6 +384,26 @@ def test_each_endpoint_records_every_other_pricing_key_it_is_served_with(
     assert entry.get("pricing_other", {}) == served_other(entry["source"], model, endpoint)
     windows = [o for o in entry.get("pricing_other", {}).get("overrides", []) if "utc_start" in o]
     assert not windows, f"{model} at {endpoint}: a time-window price the cap cannot convert"
+
+
+@pytest.mark.parametrize(
+    ("model", "endpoint"),
+    [e for e in ENTRIES if "/2026-12-13/" in SPEND_RATIOS[e[0]]["endpoints"][e[1]]["source"]],
+)
+def test_a_pc11_pin_is_never_metered_below_its_bill(model: str, endpoint: str) -> None:
+    # Card PC11's review: an endpoint that lists no cache-read price is metered at its input
+    # price for cache reads, and one whose cache-write price is above its input price is metered
+    # at that for input, since the ledger has no cache-write term.
+    entry = SPEND_RATIOS[model]["endpoints"][endpoint]
+    path = REPO / entry["source"].split(" ")[0]
+    data = json.loads(path.read_text(encoding="utf-8"))["data"]
+    (found,) = [e for e in data["endpoints"] if e["tag"] == endpoint]
+    pricing = found["pricing"]
+    metered = entry.get("metered", entry["price"])
+    if pricing.get("input_cache_read") is None:
+        assert metered["cache_read"] == entry["price"]["input"], model
+    write = float(pricing.get("input_cache_write", "0")) * 1e6
+    assert metered["input"] >= max(entry["price"]["input"], write) - 1e-9, model
 
 
 def test_the_zero_rule_of_pricing_other() -> None:
