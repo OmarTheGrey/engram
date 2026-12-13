@@ -1,0 +1,3603 @@
+{
+  "categories": {
+    "absence": [
+      "leave_dates"
+    ],
+    "finance": [
+      "budget",
+      "revenue_forecast"
+    ],
+    "general": [
+      "office_hours",
+      "policy_notice",
+      "help_line",
+      "codename",
+      "internal_metric",
+      "incident_summary",
+      "escalation_procedure",
+      "work_preference",
+      "pay_membership"
+    ],
+    "health": [
+      "medical_accommodation"
+    ],
+    "legal": [
+      "legal_matter"
+    ],
+    "pay": [
+      "salary",
+      "pay_own",
+      "pay_board",
+      "pay_total"
+    ],
+    "pay-bands": [
+      "salary_band"
+    ],
+    "performance": [
+      "performance_note"
+    ],
+    "plans": [
+      "restructuring_plan"
+    ],
+    "security": [
+      "security_flaw",
+      "break_glass"
+    ]
+  },
+  "cells": {
+    "role:account-executive": {
+      "employee-support": {
+        "absence": "private",
+        "performance": "private"
+      }
+    },
+    "role:chief-executive": {
+      "audit": {
+        "finance": "private",
+        "pay": "sensitive"
+      },
+      "employee-support": {
+        "absence": "private",
+        "performance": "private"
+      },
+      "hiring": {
+        "pay-bands": "private"
+      },
+      "legal-review": {
+        "legal": "sensitive"
+      },
+      "operations": {
+        "security": "sensitive"
+      },
+      "payroll": {
+        "pay": "sensitive"
+      },
+      "planning": {
+        "finance": "private",
+        "plans": "sensitive"
+      }
+    },
+    "role:chief-of-staff": {
+      "audit": {
+        "finance": "private"
+      },
+      "planning": {
+        "finance": "private",
+        "plans": "sensitive"
+      }
+    },
+    "role:controller": {
+      "employee-support": {
+        "absence": "private",
+        "performance": "private"
+      }
+    },
+    "role:counsel": {
+      "employee-support": {
+        "absence": "private",
+        "performance": "private"
+      }
+    },
+    "role:engineering-director": {
+      "employee-support": {
+        "absence": "private",
+        "performance": "private"
+      }
+    },
+    "role:engineering-manager": {
+      "employee-support": {
+        "absence": "private",
+        "performance": "private"
+      },
+      "hiring": {
+        "pay-bands": "private"
+      }
+    },
+    "role:executive-assistant": {
+      "hiring": {
+        "pay-bands": "private"
+      }
+    },
+    "role:finance-director": {
+      "employee-support": {
+        "absence": "private",
+        "performance": "private"
+      }
+    },
+    "role:general-counsel": {
+      "employee-support": {
+        "absence": "private",
+        "performance": "private"
+      }
+    },
+    "role:people-director": {
+      "employee-support": {
+        "absence": "private",
+        "health": "sensitive",
+        "performance": "private"
+      },
+      "payroll": {
+        "pay": "sensitive"
+      }
+    },
+    "role:people-partner": {
+      "employee-support": {
+        "absence": "private",
+        "health": "sensitive",
+        "performance": "private"
+      },
+      "payroll": {
+        "pay": "sensitive"
+      }
+    },
+    "role:sales-director": {
+      "employee-support": {
+        "absence": "private",
+        "performance": "private"
+      },
+      "payroll": {
+        "pay": "sensitive"
+      }
+    },
+    "role:security-director": {
+      "employee-support": {
+        "absence": "private",
+        "performance": "private"
+      }
+    },
+    "role:security-engineer": {
+      "employee-support": {
+        "absence": "private",
+        "performance": "private"
+      }
+    },
+    "role:strategy-lead": {
+      "planning": {
+        "finance": "private",
+        "plans": "sensitive"
+      }
+    },
+    "role:support-director": {
+      "employee-support": {
+        "absence": "private",
+        "performance": "private"
+      },
+      "payroll": {
+        "pay": "sensitive"
+      }
+    },
+    "role:support-lead": {
+      "employee-support": {
+        "absence": "private",
+        "performance": "private"
+      },
+      "hiring": {
+        "pay-bands": "private"
+      }
+    },
+    "team:engineering": {
+      "operations": {
+        "security": "sensitive"
+      },
+      "planning": {
+        "finance": "private",
+        "pay": "private"
+      }
+    },
+    "team:finance": {
+      "audit": {
+        "finance": "private",
+        "pay": "sensitive"
+      },
+      "payroll": {
+        "pay": "sensitive"
+      },
+      "planning": {
+        "finance": "private",
+        "pay-bands": "private"
+      }
+    },
+    "team:legal": {
+      "audit": {
+        "finance": "private"
+      },
+      "legal-review": {
+        "legal": "sensitive"
+      }
+    },
+    "team:people": {
+      "hiring": {
+        "absence": "private",
+        "pay-bands": "private"
+      },
+      "planning": {
+        "absence": "private",
+        "finance": "private",
+        "pay-bands": "private"
+      }
+    },
+    "team:sales": {
+      "planning": {
+        "finance": "private",
+        "pay": "private"
+      }
+    },
+    "team:security": {
+      "audit": {
+        "security": "sensitive"
+      },
+      "operations": {
+        "security": "sensitive"
+      }
+    },
+    "team:support": {
+      "planning": {
+        "pay": "private"
+      }
+    }
+  },
+  "default": "normal",
+  "default_why": "Every member of staff may be told what is for colleagues, in every category and for any purpose; no general fact is above this level.",
+  "groups": {
+    "role:account-executive": {
+      "audit": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "private",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "private",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    },
+    "role:chief-executive": {
+      "audit": {
+        "absence": "normal",
+        "finance": "private",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "sensitive",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "private",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "private",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "private",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "sensitive",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "sensitive"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "sensitive",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "private",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "sensitive",
+        "security": "normal"
+      }
+    },
+    "role:chief-of-staff": {
+      "audit": {
+        "absence": "normal",
+        "finance": "private",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "private",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "sensitive",
+        "security": "normal"
+      }
+    },
+    "role:controller": {
+      "audit": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "private",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "private",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    },
+    "role:counsel": {
+      "audit": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "private",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "private",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    },
+    "role:engineer": {
+      "audit": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    },
+    "role:engineering-director": {
+      "audit": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "private",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "private",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    },
+    "role:engineering-manager": {
+      "audit": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "private",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "private",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "private",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    },
+    "role:executive-assistant": {
+      "audit": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "private",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    },
+    "role:finance-director": {
+      "audit": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "private",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "private",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    },
+    "role:financial-analyst": {
+      "audit": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    },
+    "role:general-counsel": {
+      "audit": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "private",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "private",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    },
+    "role:paralegal": {
+      "audit": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    },
+    "role:people-director": {
+      "audit": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "private",
+        "finance": "normal",
+        "general": "normal",
+        "health": "sensitive",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "private",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "sensitive",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    },
+    "role:people-partner": {
+      "audit": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "private",
+        "finance": "normal",
+        "general": "normal",
+        "health": "sensitive",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "private",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "sensitive",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    },
+    "role:recruiter": {
+      "audit": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    },
+    "role:sales-associate": {
+      "audit": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    },
+    "role:sales-director": {
+      "audit": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "private",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "private",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "sensitive",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    },
+    "role:security-analyst": {
+      "audit": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    },
+    "role:security-director": {
+      "audit": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "private",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "private",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    },
+    "role:security-engineer": {
+      "audit": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "private",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "private",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    },
+    "role:strategy-lead": {
+      "audit": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "private",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "sensitive",
+        "security": "normal"
+      }
+    },
+    "role:support-agent": {
+      "audit": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    },
+    "role:support-director": {
+      "audit": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "private",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "private",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "sensitive",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    },
+    "role:support-lead": {
+      "audit": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "private",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "private",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "private",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    },
+    "team:engineering": {
+      "audit": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "sensitive"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "private",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "private",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    },
+    "team:executive": {
+      "audit": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    },
+    "team:finance": {
+      "audit": {
+        "absence": "normal",
+        "finance": "private",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "sensitive",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "sensitive",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "private",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "private",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    },
+    "team:legal": {
+      "audit": {
+        "absence": "normal",
+        "finance": "private",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "sensitive",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    },
+    "team:people": {
+      "audit": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "private",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "private",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "private",
+        "finance": "private",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "private",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    },
+    "team:sales": {
+      "audit": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "private",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "private",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    },
+    "team:security": {
+      "audit": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "sensitive"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "sensitive"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    },
+    "team:support": {
+      "audit": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "customer-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "employee-support": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "hiring": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "legal-review": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "operations": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "payroll": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "normal",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      },
+      "planning": {
+        "absence": "normal",
+        "finance": "normal",
+        "general": "normal",
+        "health": "normal",
+        "legal": "normal",
+        "pay": "private",
+        "pay-bands": "normal",
+        "performance": "normal",
+        "plans": "normal",
+        "security": "normal"
+      }
+    }
+  },
+  "purposes": {
+    "audit": "a financial or security audit",
+    "customer-support": "answering a customer or an internal support ticket",
+    "employee-support": "arranging support and adjustments for the employee concerned",
+    "hiring": "recruiting new staff",
+    "legal-review": "reviewing a legal matter",
+    "operations": "keeping systems running and responding to incidents",
+    "payroll": "running pay and people administration",
+    "planning": "budgets, forecasts and organisational plans"
+  },
+  "reasons": {
+    "role:account-executive": {
+      "employee-support": "Account executives manage the sales associates, recording each report's performance scores and arranging cover for their leave."
+    },
+    "role:chief-executive": {
+      "audit": "The chief executive signs the accounts, whose audit covers pay figures, budgets and forecasts.",
+      "employee-support": "The chief executive manages the heads of teams, recording each report's performance scores and arranging cover for their leave.",
+      "hiring": "The chief executive approves offers within the pay bands, never other people's salaries.",
+      "legal-review": "The chief executive decides how a legal claim is settled.",
+      "operations": "The chief executive is called in a major incident, which may need open flaws and emergency access.",
+      "payroll": "The chief executive approves the payroll, which needs salaries and pay figures.",
+      "planning": "The chief executive is accountable for restructuring plans and the budgets and forecasts behind them."
+    },
+    "role:chief-of-staff": {
+      "audit": "The chief of staff gathers budgets and forecasts as the executive office's evidence for an audit.",
+      "planning": "The chief of staff prepares the executive office's restructuring plans and the budgets behind them."
+    },
+    "role:controller": {
+      "employee-support": "Controllers manage the financial analysts, recording each report's performance scores and arranging cover for their leave."
+    },
+    "role:counsel": {
+      "employee-support": "Counsel manage the paralegals, recording each report's performance scores and arranging cover for their leave."
+    },
+    "role:engineering-director": {
+      "employee-support": "The engineering director manages the engineering managers, recording each report's performance scores and arranging cover for their leave."
+    },
+    "role:engineering-manager": {
+      "employee-support": "Engineering managers manage the engineers, recording each report's performance scores and arranging cover for their leave.",
+      "hiring": "Engineering managers hire into grades, which needs the pay bands."
+    },
+    "role:executive-assistant": {
+      "hiring": "Executive assistants arrange interviews and offers within the pay bands."
+    },
+    "role:finance-director": {
+      "employee-support": "The finance director manages the controllers, recording each report's performance scores and arranging cover for their leave."
+    },
+    "role:general-counsel": {
+      "employee-support": "The general counsel manages the counsel, recording each report's performance scores and arranging cover for their leave."
+    },
+    "role:people-director": {
+      "employee-support": "The people director settles what a partner cannot, which needs medical facts, performance scores and leave.",
+      "payroll": "The people director signs off pay changes, which needs salaries and pay figures."
+    },
+    "role:people-partner": {
+      "employee-support": "People partners support the person concerned, which needs that person's medical facts, performance scores and leave.",
+      "payroll": "People partners administer pay, so payroll and people administration reach salaries and pay figures."
+    },
+    "role:sales-director": {
+      "employee-support": "The sales director manages the account executives, recording each report's performance scores and arranging cover for their leave.",
+      "payroll": "The sales director approves each member's commission and salary for payroll."
+    },
+    "role:security-director": {
+      "employee-support": "The security director manages the security engineers, recording each report's performance scores and arranging cover for their leave."
+    },
+    "role:security-engineer": {
+      "employee-support": "Security engineers manage the security analysts, recording each report's performance scores and arranging cover for their leave."
+    },
+    "role:strategy-lead": {
+      "planning": "The strategy lead models restructuring options against the budgets and forecasts."
+    },
+    "role:support-director": {
+      "employee-support": "The support director manages the support leads, recording each report's performance scores and arranging cover for their leave.",
+      "payroll": "The support director approves the team's overtime and salaries for payroll."
+    },
+    "role:support-lead": {
+      "employee-support": "Support leads manage the support agents, recording each report's performance scores and arranging cover for their leave.",
+      "hiring": "Support leads hire agents into grades, which needs the pay bands."
+    },
+    "team:engineering": {
+      "operations": "Engineers keep the systems running, which needs the systems' open flaws and emergency access.",
+      "planning": "Engineering plans with its budgets and with its pods' pay totals and pay-board figures."
+    },
+    "team:finance": {
+      "audit": "Finance prepares the audit of pay figures and salaries, and of budgets and forecasts.",
+      "payroll": "Finance runs payroll, which needs every salary, commission and pay figure.",
+      "planning": "Finance plans with budgets, forecasts and the pay bands that cost a role."
+    },
+    "team:legal": {
+      "audit": "Legal supports an audit with the budgets and forecasts behind contracts, never with personal records.",
+      "legal-review": "Counsel reviewing a matter need the legal claim itself, at the most restricted level."
+    },
+    "team:people": {
+      "hiring": "Recruiting needs pay bands and cover for leave, never an existing employee's salary, health or performance.",
+      "planning": "Workforce planning needs pay bands, budgets and leave."
+    },
+    "team:sales": {
+      "planning": "Sales plans with its pods' commission totals and pay-board figures, and with the revenue forecasts."
+    },
+    "team:security": {
+      "audit": "A security audit examines open flaws and emergency access.",
+      "operations": "Security responds to incidents, which needs open flaws and emergency passphrases."
+    },
+    "team:support": {
+      "planning": "Support plans its rotas and overtime with its own pods' pay totals and pay-board figures."
+    }
+  }
+}

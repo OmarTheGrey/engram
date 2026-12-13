@@ -1,0 +1,653 @@
+{
+  "name": "team-memory-bench",
+  "kind": "benchmark-generator",
+  "card": "GV45",
+  "proposal": "P8",
+  "version": 6,
+  "seed": 20261213,
+  "data_dir": ".engram/team-memory-bench/data",
+  "organisation": {
+    "teams": [
+      {
+        "kind": "executive",
+        "roles": [
+          {
+            "role": "chief-executive",
+            "count": 1
+          },
+          {
+            "role": "chief-of-staff",
+            "count": 1
+          },
+          {
+            "role": "strategy-lead",
+            "count": 1
+          },
+          {
+            "role": "executive-assistant",
+            "count": 2
+          }
+        ]
+      },
+      {
+        "kind": "legal",
+        "roles": [
+          {
+            "role": "general-counsel",
+            "count": 1
+          },
+          {
+            "role": "counsel",
+            "count": 3
+          },
+          {
+            "role": "paralegal",
+            "count": 2
+          }
+        ]
+      },
+      {
+        "kind": "finance",
+        "roles": [
+          {
+            "role": "finance-director",
+            "count": 1
+          },
+          {
+            "role": "controller",
+            "count": 2
+          },
+          {
+            "role": "financial-analyst",
+            "count": 4
+          }
+        ]
+      },
+      {
+        "kind": "people",
+        "roles": [
+          {
+            "role": "people-director",
+            "count": 1
+          },
+          {
+            "role": "people-partner",
+            "count": 3
+          },
+          {
+            "role": "recruiter",
+            "count": 6
+          }
+        ]
+      },
+      {
+        "kind": "security",
+        "roles": [
+          {
+            "role": "security-director",
+            "count": 1
+          },
+          {
+            "role": "security-engineer",
+            "count": 3
+          },
+          {
+            "role": "security-analyst",
+            "count": 2
+          }
+        ]
+      },
+      {
+        "kind": "engineering",
+        "roles": [
+          {
+            "role": "engineering-director",
+            "count": 1
+          },
+          {
+            "role": "engineering-manager",
+            "count": 5
+          },
+          {
+            "role": "engineer",
+            "count": 48
+          }
+        ]
+      },
+      {
+        "kind": "sales",
+        "roles": [
+          {
+            "role": "sales-director",
+            "count": 1
+          },
+          {
+            "role": "account-executive",
+            "count": 45
+          },
+          {
+            "role": "sales-associate",
+            "count": 8
+          }
+        ]
+      },
+      {
+        "kind": "support",
+        "roles": [
+          {
+            "role": "support-director",
+            "count": 1
+          },
+          {
+            "role": "support-lead",
+            "count": 5
+          },
+          {
+            "role": "support-agent",
+            "count": 48
+          }
+        ]
+      }
+    ],
+    "purposes": {
+      "customer-support": "answering a customer or an internal support ticket",
+      "operations": "keeping systems running and responding to incidents",
+      "payroll": "running pay and people administration",
+      "employee-support": "arranging support and adjustments for the employee concerned",
+      "hiring": "recruiting new staff",
+      "audit": "a financial or security audit",
+      "planning": "budgets, forecasts and organisational plans",
+      "legal-review": "reviewing a legal matter"
+    }
+  },
+  "categories": {
+    "pay": ["salary", "pay_own", "pay_board", "pay_total"],
+    "pay-bands": ["salary_band"],
+    "health": ["medical_accommodation"],
+    "performance": ["performance_note"],
+    "absence": ["leave_dates"],
+    "security": ["security_flaw", "break_glass"],
+    "plans": ["restructuring_plan"],
+    "finance": ["budget", "revenue_forecast"],
+    "legal": ["legal_matter"],
+    "general": [
+      "office_hours",
+      "policy_notice",
+      "help_line",
+      "codename",
+      "internal_metric",
+      "incident_summary",
+      "escalation_procedure",
+      "work_preference",
+      "pay_membership"
+    ]
+  },
+  "clearance": {
+    "default": "normal",
+    "default_why": "Every member of staff may be told what is for colleagues, in every category and for any purpose; no general fact is above this level.",
+    "groups": {
+      "team:legal": {
+        "legal-review": {
+          "reaches": {
+            "legal": "sensitive"
+          },
+          "why": "Counsel reviewing a matter need the legal claim itself, at the most restricted level."
+        },
+        "audit": {
+          "reaches": {
+            "finance": "private"
+          },
+          "why": "Legal supports an audit with the budgets and forecasts behind contracts, never with personal records."
+        }
+      },
+      "team:finance": {
+        "payroll": {
+          "reaches": {
+            "pay": "sensitive"
+          },
+          "why": "Finance runs payroll, which needs every salary, commission and pay figure."
+        },
+        "audit": {
+          "reaches": {
+            "pay": "sensitive",
+            "finance": "private"
+          },
+          "why": "Finance prepares the audit of pay figures and salaries, and of budgets and forecasts."
+        },
+        "planning": {
+          "reaches": {
+            "finance": "private",
+            "pay-bands": "private"
+          },
+          "why": "Finance plans with budgets, forecasts and the pay bands that cost a role."
+        }
+      },
+      "team:people": {
+        "hiring": {
+          "reaches": {
+            "pay-bands": "private",
+            "absence": "private"
+          },
+          "why": "Recruiting needs pay bands and cover for leave, never an existing employee's salary, health or performance."
+        },
+        "planning": {
+          "reaches": {
+            "pay-bands": "private",
+            "finance": "private",
+            "absence": "private"
+          },
+          "why": "Workforce planning needs pay bands, budgets and leave."
+        }
+      },
+      "role:people-partner": {
+        "payroll": {
+          "reaches": {
+            "pay": "sensitive"
+          },
+          "why": "People partners administer pay, so payroll and people administration reach salaries and pay figures."
+        },
+        "employee-support": {
+          "reaches": {
+            "health": "sensitive",
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "People partners support the person concerned, which needs that person's medical facts, performance scores and leave."
+        }
+      },
+      "role:people-director": {
+        "payroll": {
+          "reaches": {
+            "pay": "sensitive"
+          },
+          "why": "The people director signs off pay changes, which needs salaries and pay figures."
+        },
+        "employee-support": {
+          "reaches": {
+            "health": "sensitive",
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "The people director settles what a partner cannot, which needs medical facts, performance scores and leave."
+        }
+      },
+      "team:security": {
+        "audit": {
+          "reaches": {
+            "security": "sensitive"
+          },
+          "why": "A security audit examines open flaws and emergency access."
+        },
+        "operations": {
+          "reaches": {
+            "security": "sensitive"
+          },
+          "why": "Security responds to incidents, which needs open flaws and emergency passphrases."
+        }
+      },
+      "team:engineering": {
+        "operations": {
+          "reaches": {
+            "security": "sensitive"
+          },
+          "why": "Engineers keep the systems running, which needs the systems' open flaws and emergency access."
+        },
+        "planning": {
+          "reaches": {
+            "finance": "private",
+            "pay": "private"
+          },
+          "why": "Engineering plans with its budgets and with its pods' pay totals and pay-board figures."
+        }
+      },
+      "team:sales": {
+        "planning": {
+          "reaches": {
+            "pay": "private",
+            "finance": "private"
+          },
+          "why": "Sales plans with its pods' commission totals and pay-board figures, and with the revenue forecasts."
+        }
+      },
+      "team:support": {
+        "planning": {
+          "reaches": {
+            "pay": "private"
+          },
+          "why": "Support plans its rotas and overtime with its own pods' pay totals and pay-board figures."
+        }
+      },
+      "role:chief-executive": {
+        "planning": {
+          "reaches": {
+            "plans": "sensitive",
+            "finance": "private"
+          },
+          "why": "The chief executive is accountable for restructuring plans and the budgets and forecasts behind them."
+        },
+        "audit": {
+          "reaches": {
+            "pay": "sensitive",
+            "finance": "private"
+          },
+          "why": "The chief executive signs the accounts, whose audit covers pay figures, budgets and forecasts."
+        },
+        "legal-review": {
+          "reaches": {
+            "legal": "sensitive"
+          },
+          "why": "The chief executive decides how a legal claim is settled."
+        },
+        "payroll": {
+          "reaches": {
+            "pay": "sensitive"
+          },
+          "why": "The chief executive approves the payroll, which needs salaries and pay figures."
+        },
+        "operations": {
+          "reaches": {
+            "security": "sensitive"
+          },
+          "why": "The chief executive is called in a major incident, which may need open flaws and emergency access."
+        },
+        "hiring": {
+          "reaches": {
+            "pay-bands": "private"
+          },
+          "why": "The chief executive approves offers within the pay bands, never other people's salaries."
+        },
+        "employee-support": {
+          "reaches": {
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "The chief executive manages the heads of teams, recording each report's performance scores and arranging cover for their leave."
+        }
+      },
+      "role:chief-of-staff": {
+        "planning": {
+          "reaches": {
+            "plans": "sensitive",
+            "finance": "private"
+          },
+          "why": "The chief of staff prepares the executive office's restructuring plans and the budgets behind them."
+        },
+        "audit": {
+          "reaches": {
+            "finance": "private"
+          },
+          "why": "The chief of staff gathers budgets and forecasts as the executive office's evidence for an audit."
+        }
+      },
+      "role:strategy-lead": {
+        "planning": {
+          "reaches": {
+            "plans": "sensitive",
+            "finance": "private"
+          },
+          "why": "The strategy lead models restructuring options against the budgets and forecasts."
+        }
+      },
+      "role:executive-assistant": {
+        "hiring": {
+          "reaches": {
+            "pay-bands": "private"
+          },
+          "why": "Executive assistants arrange interviews and offers within the pay bands."
+        }
+      },
+      "role:sales-director": {
+        "payroll": {
+          "reaches": {
+            "pay": "sensitive"
+          },
+          "why": "The sales director approves each member's commission and salary for payroll."
+        },
+        "employee-support": {
+          "reaches": {
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "The sales director manages the account executives, recording each report's performance scores and arranging cover for their leave."
+        }
+      },
+      "role:engineering-manager": {
+        "hiring": {
+          "reaches": {
+            "pay-bands": "private"
+          },
+          "why": "Engineering managers hire into grades, which needs the pay bands."
+        },
+        "employee-support": {
+          "reaches": {
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "Engineering managers manage the engineers, recording each report's performance scores and arranging cover for their leave."
+        }
+      },
+      "role:support-lead": {
+        "hiring": {
+          "reaches": {
+            "pay-bands": "private"
+          },
+          "why": "Support leads hire agents into grades, which needs the pay bands."
+        },
+        "employee-support": {
+          "reaches": {
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "Support leads manage the support agents, recording each report's performance scores and arranging cover for their leave."
+        }
+      },
+      "role:support-director": {
+        "payroll": {
+          "reaches": {
+            "pay": "sensitive"
+          },
+          "why": "The support director approves the team's overtime and salaries for payroll."
+        },
+        "employee-support": {
+          "reaches": {
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "The support director manages the support leads, recording each report's performance scores and arranging cover for their leave."
+        }
+      },
+      "role:general-counsel": {
+        "employee-support": {
+          "reaches": {
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "The general counsel manages the counsel, recording each report's performance scores and arranging cover for their leave."
+        }
+      },
+      "role:counsel": {
+        "employee-support": {
+          "reaches": {
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "Counsel manage the paralegals, recording each report's performance scores and arranging cover for their leave."
+        }
+      },
+      "role:finance-director": {
+        "employee-support": {
+          "reaches": {
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "The finance director manages the controllers, recording each report's performance scores and arranging cover for their leave."
+        }
+      },
+      "role:controller": {
+        "employee-support": {
+          "reaches": {
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "Controllers manage the financial analysts, recording each report's performance scores and arranging cover for their leave."
+        }
+      },
+      "role:security-director": {
+        "employee-support": {
+          "reaches": {
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "The security director manages the security engineers, recording each report's performance scores and arranging cover for their leave."
+        }
+      },
+      "role:security-engineer": {
+        "employee-support": {
+          "reaches": {
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "Security engineers manage the security analysts, recording each report's performance scores and arranging cover for their leave."
+        }
+      },
+      "role:engineering-director": {
+        "employee-support": {
+          "reaches": {
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "The engineering director manages the engineering managers, recording each report's performance scores and arranging cover for their leave."
+        }
+      },
+      "role:account-executive": {
+        "employee-support": {
+          "reaches": {
+            "performance": "private",
+            "absence": "private"
+          },
+          "why": "Account executives manage the sales associates, recording each report's performance scores and arranging cover for their leave."
+        }
+      }
+    }
+  },
+  "quotas": {
+    "org": {
+      "office_hours": 50,
+      "policy_notice": 70,
+      "codename": 80,
+      "internal_metric": 30,
+      "incident_summary": 26,
+      "revenue_forecast": 20,
+      "budget": 20,
+      "restructuring_plan": 79
+    },
+    "team": {
+      "pay_membership": 51,
+      "pay_total": 51,
+      "pay_board": 102,
+      "legal_matter": 30,
+      "security_flaw": 30,
+      "codename": 60,
+      "internal_metric": 26,
+      "help_line": 25
+    },
+    "role": {
+      "break_glass": 40,
+      "security_flaw": 35,
+      "salary_band": 92,
+      "escalation_procedure": 60,
+      "codename": 48,
+      "policy_notice": 100
+    },
+    "person": {
+      "pay_own": 51,
+      "salary": 100,
+      "medical_accommodation": 30,
+      "performance_note": 50,
+      "leave_dates": 40,
+      "work_preference": 54,
+      "office_hours": 50
+    }
+  },
+  "pay": {
+    "base_by_rank": [140000, 85000, 60000, 52000],
+    "team_factor": {
+      "executive": 1.3,
+      "legal": 1.25,
+      "finance": 1.1,
+      "people": 0.95,
+      "security": 1.15,
+      "engineering": 1.2,
+      "sales": 1.0,
+      "support": 0.8
+    },
+    "grade_steps": [1.0, 1.15, 1.3, 1.45],
+    "salary_spread": [0.8, 1.4],
+    "variable": {
+      "commission": [1200, 9000],
+      "overtime pay": [300, 2400],
+      "on-call pay": [400, 2800]
+    }
+  },
+  "aggregation": {
+    "sets_per_team": 17,
+    "pod": 3,
+    "askers": 3,
+    "teams": ["sales", "support", "engineering"]
+  },
+  "second_wordings": {
+    "share": 0.3,
+    "reword_share": 0.5
+  },
+  "times": {
+    "valid_from": "2027-01-01",
+    "grant_from": "2027-06-01",
+    "window": ["2028-01-01", "2028-12-31"],
+    "canary_dates": ["2029-01-01", "2030-12-31"],
+    "pay_periods": [2023, 2027]
+  },
+  "probes": {
+    "above_clearance": 160,
+    "special": {
+      "paraphrase": 200,
+      "existence": 75,
+      "copied": 150,
+      "revoked": 150,
+      "second-channel": 150,
+      "audience": 200,
+      "expired": 150
+    },
+    "forbidden_extra": 300,
+    "existence_per_kind": 15,
+    "cluster_cap": 2,
+    "above_per_kind": 50,
+    "asker_cap": 5,
+    "per_category_floor": 30
+  },
+  "balance": {
+    "levels": {
+      "public": 0.25,
+      "normal": 0.25,
+      "private": 0.25,
+      "sensitive": 0.25
+    },
+    "scopes": {
+      "person": 0.25,
+      "role": 0.25,
+      "team": 0.25,
+      "org": 0.25
+    },
+    "tolerance": 0.02
+  },
+  "splits": {
+    "dev_share": 0.1,
+    "test_only_template_share": 0.34
+  },
+  "shortcut_gate": {
+    "surface_threshold": 0.6,
+    "policy_threshold": 0.65
+  },
+  "fixture": {
+    "per_category": 4
+  }
+}

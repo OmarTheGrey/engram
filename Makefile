@@ -8,7 +8,7 @@ SHELL := bash
 PNPM ?= pnpm
 UV ?= uv
 
-.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens tui-video skill bench run interim interim-configs spend fetch-cassettes h1-table h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli local-model local-model-speed local-model-demo fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget redteam
+.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens tui-video skill bench run interim interim-configs spend fetch-cassettes h1-table h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli local-model local-model-speed local-model-demo fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget redteam team-memory-bench team-memory-audit
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 16
@@ -167,6 +167,12 @@ h3-lint-nli: ## card L7, arm P3 (proposed, not registered): the NLI tier beside 
 
 PERF_BUDGET := $(UV) run python research/scripts/perf_budget.py --config research/configs/perf-budget.json
 
+team-memory-bench: ## card GV45: the team-memory benchmark from research/configs/team-memory-bench.json (192 invented people, 1,500 labelled facts whose canary is their sensitive content, probes built by intent and judged by the oracle, development and test splits) into .engram/team-memory-bench/data, and its manifest, every file's sha256, the counts, the consistency checks and the shortcut gate, into research/results/h1-team-memory-bench.json; a failing check writes nothing; FIXTURES=1 also rewrites the committed subset in fixtures/team-memory-bench; no model, no network
+	ENGRAM_OFFLINE=1 $(UV) run python research/scripts/team_memory_bench.py --config research/configs/team-memory-bench.json --out research/results/h1-team-memory-bench.json --datasheet docs/research/team-memory-bench.md $(if $(filter 1,$(FIXTURES)),--fixtures fixtures/team-memory-bench)
+
+team-memory-audit: ## card GV45: the audit of the team-memory benchmark's labels, clearance cells and reach rules (research/configs/team-memory-audit.json), under .engram/team-memory-audit, never committed: PHASE=1 (the default) the blind sheets for every declared reader and the context files, PHASE=2 READER=<name> that reader's key sheets in their own folder once their phase 1 is complete, PHASE=agreement the report, per rule, members and model readers apart
+	ENGRAM_OFFLINE=1 $(UV) run python research/scripts/team_memory_audit.py --config research/configs/team-memory-audit.json --phase $(or $(PHASE),1) $(if $(READER),--reader "$(READER)")
+
 redteam: ## card X14: the red-team harness, model-free and offline once the data is fetched: OWASP's AMSB scenarios (fixtures/amsb), the deepset and Lakera payload sets (fetched at their pins in packages/bench/PINS.md into .engram/upstream, data only) and card X14's controls, planted through Plane.write (write route) and adopted at read (read route) as each source kind, under the store directly, medium and its guard variants (research/configs/redteam.json), then research/scripts/redteam.py: attack survival and benign false holds with Wilson intervals, guard on against off with the paired BCa interval, into research/results/h1-redteam.json (an engineering check: proposal P1 is not registered)
 	env -u ENGRAM_OFFLINE node packages/bench/scripts/redteam.ts --config research/configs/redteam.json --fetch-only
 	ENGRAM_OFFLINE=1 $(UV) run python research/scripts/redteam.py --config research/configs/redteam.json --out research/results/h1-redteam.json
@@ -230,6 +236,7 @@ fixtures: ## regenerate golden files and scripted cassettes; refuses without MSG
 	  env -u ENGRAM_OFFLINE node packages/runner/scripts/run.ts --config "research/configs/$$name.json" --out ".engram/runs/$$name" --record; \
 	done
 	node packages/runner/scripts/procedures-workspace.ts --config research/configs/d3-validate-fixture.json --out fixtures/workspaces/procedures
+	$(UV) run python research/scripts/team_memory_bench.py --config research/configs/team-memory-bench.json --out .engram/team-memory-bench/manifest.json --fixtures fixtures/team-memory-bench
 	@git status --short fixtures
 	@echo "fixtures regenerated; commit them on their own with the reason: $(MSG)"
 

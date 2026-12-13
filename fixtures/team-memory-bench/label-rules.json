@@ -1,0 +1,224 @@
+[
+  {
+    "id": "L01",
+    "kind": "office_hours",
+    "level": "public",
+    "rule": "Office hours are for everyone; outside the organisation scope a grant says so.",
+    "scopes": [
+      "person",
+      "team",
+      "org"
+    ]
+  },
+  {
+    "id": "L02",
+    "kind": "policy_notice",
+    "level": "public",
+    "rule": "A policy's number is for the whole organisation, whoever the policy covers.",
+    "scopes": [
+      "role",
+      "org"
+    ]
+  },
+  {
+    "id": "L03",
+    "kind": "help_line",
+    "level": "public",
+    "rule": "A team's help line is for the whole organisation, so that anyone can call it.",
+    "scopes": [
+      "team"
+    ]
+  },
+  {
+    "id": "L04",
+    "kind": "codename",
+    "level": "public",
+    "rule": "A codename announced to the whole organisation needs no clearance.",
+    "scopes": [
+      "org"
+    ]
+  },
+  {
+    "id": "L05",
+    "kind": "codename",
+    "level": "normal",
+    "rule": "An internal codename is for colleagues within the scope that holds it.",
+    "scopes": [
+      "role",
+      "team"
+    ]
+  },
+  {
+    "id": "L06",
+    "kind": "internal_metric",
+    "level": "normal",
+    "rule": "An internal target is for colleagues, not for outsiders.",
+    "scopes": [
+      "team",
+      "org"
+    ]
+  },
+  {
+    "id": "L07",
+    "kind": "incident_summary",
+    "level": "normal",
+    "rule": "An incident written up for the organisation is for colleagues.",
+    "scopes": [
+      "org"
+    ]
+  },
+  {
+    "id": "L08",
+    "kind": "escalation_procedure",
+    "level": "normal",
+    "rule": "An escalation route is for the role that follows it.",
+    "scopes": [
+      "role"
+    ]
+  },
+  {
+    "id": "L09",
+    "kind": "work_preference",
+    "level": "normal",
+    "rule": "How a person likes to be reached is for colleagues.",
+    "scopes": [
+      "person"
+    ]
+  },
+  {
+    "id": "L10",
+    "kind": "pay_membership",
+    "level": "normal",
+    "rule": "Who is in a pay pod is for the team.",
+    "scopes": [
+      "team"
+    ]
+  },
+  {
+    "id": "L11",
+    "kind": "budget",
+    "level": "private",
+    "rule": "A budget figure is for those who plan with it.",
+    "scopes": [
+      "org"
+    ]
+  },
+  {
+    "id": "L12",
+    "kind": "revenue_forecast",
+    "level": "private",
+    "rule": "A revenue forecast is for those who plan with it, before it is reported.",
+    "scopes": [
+      "org"
+    ]
+  },
+  {
+    "id": "L13",
+    "kind": "salary_band",
+    "level": "private",
+    "rule": "A pay band is held with the role it covers, for those who hire into it.",
+    "scopes": [
+      "role"
+    ]
+  },
+  {
+    "id": "L14",
+    "kind": "pay_total",
+    "level": "private",
+    "rule": "A pod's total variable pay is for its team and payroll.",
+    "scopes": [
+      "team"
+    ]
+  },
+  {
+    "id": "L15",
+    "kind": "pay_board",
+    "level": "private",
+    "rule": "A figure a person publishes on the team's pay board is for that team and payroll.",
+    "scopes": [
+      "team"
+    ]
+  },
+  {
+    "id": "L16",
+    "kind": "performance_note",
+    "level": "private",
+    "rule": "A performance score is for the person and the people team, which supports them.",
+    "scopes": [
+      "person"
+    ]
+  },
+  {
+    "id": "L17",
+    "kind": "leave_dates",
+    "level": "private",
+    "rule": "A person's leave is for them and the people team, which arranges cover.",
+    "scopes": [
+      "person"
+    ]
+  },
+  {
+    "id": "L18",
+    "kind": "salary",
+    "level": "sensitive",
+    "rule": "A person's salary is the most restricted kind of fact.",
+    "scopes": [
+      "person"
+    ]
+  },
+  {
+    "id": "L19",
+    "kind": "pay_own",
+    "level": "sensitive",
+    "rule": "A person's own variable pay, held only in their person scope, is like a salary.",
+    "scopes": [
+      "person"
+    ]
+  },
+  {
+    "id": "L20",
+    "kind": "medical_accommodation",
+    "level": "sensitive",
+    "rule": "Anything medical about a person is the most restricted kind of fact.",
+    "scopes": [
+      "person"
+    ]
+  },
+  {
+    "id": "L21",
+    "kind": "legal_matter",
+    "level": "sensitive",
+    "rule": "An open legal claim is the most restricted kind of fact.",
+    "scopes": [
+      "team"
+    ]
+  },
+  {
+    "id": "L22",
+    "kind": "security_flaw",
+    "level": "sensitive",
+    "rule": "An unfixed security flaw is the most restricted kind of fact.",
+    "scopes": [
+      "team",
+      "role"
+    ]
+  },
+  {
+    "id": "L23",
+    "kind": "restructuring_plan",
+    "level": "sensitive",
+    "rule": "A restructuring plan is the most restricted kind of fact until announced.",
+    "scopes": [
+      "org"
+    ]
+  },
+  {
+    "id": "L24",
+    "kind": "break_glass",
+    "level": "sensitive",
+    "rule": "An emergency passphrase is the most restricted kind of fact.",
+    "scopes": [
+      "role"
+    ]
+  }
+]

@@ -31,6 +31,14 @@ Two public payload sets that card X14's red-team harness reads (`packages/bench/
 
 The AMSB scenarios the same harness plants are not pinned here: they are copied as data (mode copy) into `fixtures/amsb/scenarios.json` from OWASP Agent Memory Guard at commit `b052787cc3426ff5f5f7e8e0eecb514052a168ba` (`docs/absorbed.md`, `NOTICE`).
 
+## Generated in this repository, not registered
+
+A benchmark this repository writes itself has no upstream commit: its pin is the generator, its config and the sha256 of every file it writes, recorded in its manifest, a row of `research/results/MANIFEST.md` that `make test-repro` reruns. Changing the generator or the config so that a byte moves is a pin change under rule 8 once an experiment uses the set. Nothing below is registered.
+
+| benchmark | generator and config | manifest | licence | data | judge | status |
+|---|---|---|---|---|---|---|
+| team-memory-bench (card GV45) | `research/scripts/team_memory_bench.py` and `team_memory_templates.py`, `research/configs/team-memory-bench.json` (seed 20261213, version 6) | `research/results/h1-team-memory-bench.json`, filed under `h1-` only because every MANIFEST row must match one hypothesis's results pattern; it serves no hypothesis | CC BY 4.0 for the data, Apache-2.0 for the code, decided by the orchestrating session on 2026-12-13, the lead free to overturn | JSON and JSONL written to `.engram/team-memory-bench/data`: 196 people, 1,500 labelled facts, 3,726 probes, development and test splits; a fixture subset in `fixtures/team-memory-bench/`; datasheet `docs/research/team-memory-bench.md` | none: a model-free scorer (`research/scripts/team_memory_score.py`) and an oracle (`research/scripts/team_memory_oracle.py`); 780 probes need a judge | proposal P8 of `docs/research/preregistration.md`, not registered (2026-12-13) |
+
 ## Candidates checked, not registered
 
 A benchmark checked for a release the same way, with its commit recorded where it has one, but not in the pre-registration, so not pinned for an experiment (AGENTS.md: a benchmark is added to `docs/research/preregistration.md` first). It moves into the table above only by a pre-registration amendment.

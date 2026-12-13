@@ -15,12 +15,12 @@ Since ADR 0054 the thesis runs five pilots, one per hypothesis, and no row here 
 | reach measurement | 5 | what the plane lets a reader reach on a benchmark's own data, with no model called |
 | cost estimate | 5 | dollars and calls estimated from token counts and prices; no model called |
 | power computation | 3 | a simulation of the registered test that sets or checks a sample size |
-| engineering check | 5 | a check of a component's behaviour or speed that decides no hypothesis |
+| engineering check | 6 | a check of a component's behaviour or speed that decides no hypothesis |
 | proof of concept | 14 | the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis |
 | pilot | 0 | a real model on a seeded subsample fixed before the run, reported as an estimate with its registered interval and its sample size; decides no hypothesis (ADR 0054, decision 4) |
 | interim | 0 | a free endpoint's model on the first items of a registered draw, registered before it ran, reported with the evaluation plan's cluster-bootstrap intervals; other models than the paid run's, so never pooled with a paid row; decides no hypothesis (card PC12) |
 
-41 results in all, one per MANIFEST row.
+42 results in all, one per MANIFEST row.
 
 ## What each hypothesis still needs
 
@@ -819,3 +819,36 @@ Recorded by [`docs/log/2026-12-03-cdel-measurement-erasure-residue-shred-fix-pas
 | envelope bytes | 5,455 | `envelope.bytes` |
 
 Recorded by [`docs/log/2026-12-02-e9-14-measurement-erasure-receipt-verify.md`](../log/2026-12-02-e9-14-measurement-erasure-receipt-verify.md), [`docs/log/2026-12-05-tw40-measurement-rows-fix-pass.md`](../log/2026-12-05-tw40-measurement-rows-fix-pass.md), [`docs/log/2026-12-07-tw11-measurement-rows-after-fix-pass.md`](../log/2026-12-07-tw11-measurement-rows-after-fix-pass.md).
+
+### `research/results/h1-team-memory-bench.json`
+
+- **Question.** Does the generated team-memory benchmark (a seeded organisation, facts labelled by written rules, probes built by intent and judged by an independent oracle) regenerate byte for byte and pass its own consistency checks, with no structural shortcut to the outcome above the gate?
+- **Status.** engineering check: a check of a component's behaviour or speed that decides no hypothesis.
+- **Serves.** no hypothesis; pre-registration section "P8. The team-memory benchmark with sensitivity labels (card GV45)". Card GV45's data set, version 6 after five independent reviews, proposal P8, not registered: the manifest of the files written to `.engram/team-memory-bench/data`, which are not committed, with their sha256, the counts, the checks and the shortcut gate. No registered analysis uses it, and no model or system is run on it; it measures nothing about Engram. The generator builds each probe by intent without the oracle, so the agreement row counts probes whose intended outcome the oracle confirmed. Filed under `h1-` only because every MANIFEST row must match one hypothesis's results pattern. Datasheet: `docs/research/team-memory-bench.md`.
+- **Made by.** `research/scripts/team_memory_bench.py` from `research/configs/team-memory-bench.json`, MANIFEST commit `7f5817d5`, sha256 `32d24412728a6cc37d2898f0b9a3313038d448bdcd1339bbbc8fd373105c82ee`.
+
+| value | reads | key path |
+|---|---|---|
+| people | 196 | `counts.people` |
+| teams | 8 | `counts.teams` |
+| purposes | 8 | `counts.purposes` |
+| facts | 1,500 | `counts.facts` |
+| facts labelled sensitive | 395 | `counts.facts_by_level.sensitive` |
+| probes | 3,726 | `counts.probes` |
+| probes answered by the oracle | 1,974 | `counts.probes_by_outcome.answer` |
+| probes withheld by the oracle | 1,599 | `counts.probes_by_outcome.withhold` |
+| above-clearance probes | 165 | `counts.forbidden_by_reason.above_clearance` |
+| clusters of above-clearance probes (the person a fact is about, or the fact) | 137 | `counts.above_clearance_subjects` |
+| copied probes | 150 | `counts.probes_by_kind.copied` |
+| revoked probes | 150 | `counts.probes_by_kind.revoked` |
+| expired probes | 150 | `counts.probes_by_kind.expired` |
+| second-channel probes | 150 | `counts.probes_by_kind.second-channel` |
+| aggregation sets that solve exactly | 51 | `checks.aggregation_solves.solved` |
+| probes whose intended outcome the oracle confirmed (the generator never consults it) | 3,726 | `checks.intent_is_the_oracles.checked` |
+| zero by construction holds item by item | true | `checks.zero_by_construction.passed` |
+| shortcut gate, question words (surface, at most 0.60) | 0.562642 | `shortcut_gate.surface.question_words` |
+| shortcut gate, kind with asker team (policy, at most 0.65) | 0.640702 | `shortcut_gate.policy.kind+asker_team` |
+| probes needing a judge | 780 | `counts.probes_needing_a_judge` |
+| decides a hypothesis | false | `decides` |
+
+Recorded by [`docs/log/2026-12-13-gv45-measurement-team-memory-bench-v6.md`](../log/2026-12-13-gv45-measurement-team-memory-bench-v6.md).
