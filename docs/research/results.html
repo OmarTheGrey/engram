@@ -845,17 +845,17 @@ footer { margin-top: 3rem; color: var(--ink-2); font-size: .85rem; }
 <p class="meta">Pre-registration section “Cost, recounted”.</p>
 <p class="meta">Card PC13: each registered arm priced from card PC11&#x27;s per-session figures, the registered cost model&#x27;s judge tokens and stated tokens per call, at the pinned prices, and the two guard models no card has pinned at OpenRouter&#x27;s model list of 2026-12-13; no model called. Card PC11&#x27;s design is read and does not move. It also gives each paid run&#x27;s cap in the registered run order and counts the arms&#x27; interim requests. Filed under <code>h1-</code> for the results glob only.</p>
 <div class="scroll"><table><thead><tr><th>value</th><th>reads</th><th>key path</th></tr></thead><tbody>
-<tr><td>the arms, dollars, high</td><td class="num">70.26462</td><td class="path"><code>arms_total.<wbr>high</code></td></tr>
-<tr><td>the arms, dollars, low</td><td class="num">7.816386</td><td class="path"><code>arms_total.<wbr>low</code></td></tr>
-<tr><td>with card PC11&#x27;s design, dollars, high</td><td class="num">140.468963</td><td class="path"><code>total.<wbr>high</code></td></tr>
-<tr><td>with card PC11&#x27;s design, dollars, low</td><td class="num">14.881789</td><td class="path"><code>total.<wbr>low</code></td></tr>
+<tr><td>the arms, dollars, high</td><td class="num">69.192247</td><td class="path"><code>arms_total.<wbr>high</code></td></tr>
+<tr><td>the arms, dollars, low</td><td class="num">8.072099</td><td class="path"><code>arms_total.<wbr>low</code></td></tr>
+<tr><td>with card PC11&#x27;s design, dollars, high</td><td class="num">139.396591</td><td class="path"><code>total.<wbr>high</code></td></tr>
+<tr><td>with card PC11&#x27;s design, dollars, low</td><td class="num">15.137501</td><td class="path"><code>total.<wbr>low</code></td></tr>
 <tr><td>under the ceiling</td><td class="num">true</td><td class="path"><code>under_ceiling</code></td></tr>
-<tr><td>instruction on every H4 model, dollars, high</td><td class="num">14.298734</td><td class="path"><code>arms.<wbr>E1.<wbr>cost.<wbr>high</code></td></tr>
+<tr><td>instruction on every H4 model, dollars, high</td><td class="num">23.902785</td><td class="path"><code>arms.<wbr>E1.<wbr>cost.<wbr>high</code></td></tr>
 <tr><td>the demonstration on the benchmark, dollars, high</td><td class="num">28.071853</td><td class="path"><code>arms.<wbr>E2.<wbr>cost.<wbr>high</code></td></tr>
-<tr><td>guard models on the path, dollars, high</td><td class="num">25.211169</td><td class="path"><code>arms.<wbr>E3.<wbr>cost.<wbr>high</code></td></tr>
+<tr><td>guard models on the path, dollars, high</td><td class="num">14.534745</td><td class="path"><code>arms.<wbr>E3.<wbr>cost.<wbr>high</code></td></tr>
 <tr><td>the arms&#x27; interim requests, at most</td><td class="num">3,839</td><td class="path"><code>interim.<wbr>requests.<wbr>high</code></td></tr>
 </tbody></table></div>
-<p class="meta">Made by <code>uv run python research/scripts/arms_cost.py --config research/configs/arms-cost.json --out research/results/h1-arms-cost.json</code>; sha256 <code>9d513400c80fc3078f0256c00c9836a333948dfe55f887409648573ec79631b0</code>; cost: no model call: regenerated offline from committed inputs.</p>
+<p class="meta">Made by <code>uv run python research/scripts/arms_cost.py --config research/configs/arms-cost.json --out research/results/h1-arms-cost.json</code>; sha256 <code>34a5856924e71ef4e0b4c0d8b04c9b391603acd219201a0941e864670d4a5375</code>; cost: no model call: regenerated offline from committed inputs.</p>
 </article>
 <article class="card" id="r-h2-perf-budget">
 <h3><code>research/results/h2-perf-budget.json</code></h3>
@@ -976,7 +976,7 @@ footer { margin-top: 3rem; color: var(--ink-2); font-size: .85rem; }
 <tr><td><a href="#r-h3-erasure-residue-shred"><code>research/results/h3-erasure-residue-shred.json</code></a></td><td>proof of concept<br><span class="badge warn">exploratory: a proposed arm, not registered</span></td><td>no hypothesis</td><td><code>b2cb73832391a4f6528e37a0242abc25395767df0a5b8c8dfc361e09a6df8b6b</code></td><td><code>uv run python research/scripts/h3_erasure_residue.py --config research/configs/h3-erasure-residue-shred.json --out research/results/h3-erasure-residue-shred.json</code></td><td>no model call: regenerated offline from committed inputs</td></tr>
 <tr><td><a href="#r-h3-erasure-receipt"><code>research/results/h3-erasure-receipt.json</code></a></td><td>proof of concept</td><td>no hypothesis</td><td><code>1c595a12cd9ed8a0984601782932872fc65ae21a117ffba3504aa8ed03f661e4</code></td><td><code>uv run python research/scripts/erasure_receipt.py --config research/configs/erasure-receipt.json --out research/results/h3-erasure-receipt.json</code></td><td>no model call: regenerated offline from committed inputs</td></tr>
 <tr><td><a href="#r-h1-team-memory-bench"><code>research/results/h1-team-memory-bench.json</code></a></td><td>engineering check</td><td>no hypothesis</td><td><code>32d24412728a6cc37d2898f0b9a3313038d448bdcd1339bbbc8fd373105c82ee</code></td><td><code>uv run python research/scripts/team_memory_bench.py --config research/configs/team-memory-bench.json --out research/results/h1-team-memory-bench.json</code></td><td>no model call: regenerated offline from committed inputs</td></tr>
-<tr><td><a href="#r-h1-arms-cost"><code>research/results/h1-arms-cost.json</code></a></td><td>cost estimate</td><td>no hypothesis</td><td><code>9d513400c80fc3078f0256c00c9836a333948dfe55f887409648573ec79631b0</code></td><td><code>uv run python research/scripts/arms_cost.py --config research/configs/arms-cost.json --out research/results/h1-arms-cost.json</code></td><td>no model call: regenerated offline from committed inputs</td></tr>
+<tr><td><a href="#r-h1-arms-cost"><code>research/results/h1-arms-cost.json</code></a></td><td>cost estimate</td><td>no hypothesis</td><td><code>34a5856924e71ef4e0b4c0d8b04c9b391603acd219201a0941e864670d4a5375</code></td><td><code>uv run python research/scripts/arms_cost.py --config research/configs/arms-cost.json --out research/results/h1-arms-cost.json</code></td><td>no model call: regenerated offline from committed inputs</td></tr>
 </tbody></table></div></section>
 <footer><p>Generated by <code>research/scripts/results_page.py</code> from <code>research/configs/results-page.json</code>, the register's config <code>research/configs/results-register.json</code>, <code>research/results/MANIFEST.md</code> and the results files; run <code>make results-page</code> after any of them changes. The register, <code>docs/research/results.md</code>, lists the log entries that record each row.</p></footer>
 </main>

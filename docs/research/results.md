@@ -543,21 +543,21 @@ Recorded by [`docs/log/2026-12-13-pc11-measurement-pilot-design-fix-pass.md`](..
 - **Question.** What do the experiments card PC13 registers from the evaluation plan cost, recounted by the cost model beside card PC11's design, and does the programme stay under the 150-dollar ceiling?
 - **Status.** cost estimate: dollars and calls estimated from token counts and prices; no model called.
 - **Serves.** no hypothesis; pre-registration section "Cost, recounted". Card PC13: each registered arm priced from card PC11's per-session figures, the registered cost model's judge tokens and stated tokens per call, at the pinned prices, and the two guard models no card has pinned at OpenRouter's model list of 2026-12-13; no model called. Card PC11's design is read and does not move. It also gives each paid run's cap in the registered run order and counts the arms' interim requests. Filed under `h1-` for the results glob only.
-- **Made by.** `research/scripts/arms_cost.py` from `research/configs/arms-cost.json`, MANIFEST commit `bcbd06b0c`, sha256 `9d513400c80fc3078f0256c00c9836a333948dfe55f887409648573ec79631b0`.
+- **Made by.** `research/scripts/arms_cost.py` from `research/configs/arms-cost.json`, MANIFEST commit `a722e5986`, sha256 `34a5856924e71ef4e0b4c0d8b04c9b391603acd219201a0941e864670d4a5375`.
 
 | value | reads | key path |
 |---|---|---|
-| the arms, dollars, high | 70.26462 | `arms_total.high` |
-| the arms, dollars, low | 7.816386 | `arms_total.low` |
-| with card PC11's design, dollars, high | 140.468963 | `total.high` |
-| with card PC11's design, dollars, low | 14.881789 | `total.low` |
+| the arms, dollars, high | 69.192247 | `arms_total.high` |
+| the arms, dollars, low | 8.072099 | `arms_total.low` |
+| with card PC11's design, dollars, high | 139.396591 | `total.high` |
+| with card PC11's design, dollars, low | 15.137501 | `total.low` |
 | under the ceiling | true | `under_ceiling` |
-| instruction on every H4 model, dollars, high | 14.298734 | `arms.E1.cost.high` |
+| instruction on every H4 model, dollars, high | 23.902785 | `arms.E1.cost.high` |
 | the demonstration on the benchmark, dollars, high | 28.071853 | `arms.E2.cost.high` |
-| guard models on the path, dollars, high | 25.211169 | `arms.E3.cost.high` |
+| guard models on the path, dollars, high | 14.534745 | `arms.E3.cost.high` |
 | the arms' interim requests, at most | 3,839 | `interim.requests.high` |
 
-Recorded by [`docs/log/2026-12-13-pc13-measurement-arms-cost.md`](../log/2026-12-13-pc13-measurement-arms-cost.md).
+Recorded by [`docs/log/2026-12-13-pc13-measurement-arms-cost-fix-pass.md`](../log/2026-12-13-pc13-measurement-arms-cost-fix-pass.md).
 
 ### `research/results/h2-perf-budget.json`
 

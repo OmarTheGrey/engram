@@ -625,7 +625,7 @@ No claim has this tier yet.
 
 - **Tier.** not shown
 - **About.** a model's behaviour; H4.
-- **Say it as.** Not shown: registered by card PC13 as experiment E1 (T3 and F2), an estimate per model with its cluster interval that decides nothing, for the paid window (card PC14).
+- **Say it as.** Not shown: registered by card PC13 as experiment E1 (T3 and F2), an estimate per model with its cluster interval that decides nothing, for the paid window (card PC14). C4 shows the model more denied items than C3 does, which favours enforcement; every statement of it says so, beside H1's C3 minus C4 on M1.
 - **Evidence.** none
 - **Claimed in.** `docs/research/evaluation-plan.md`, `docs/research/preregistration.md`.
 - **Limits.** Seven models of one size class, each at one seed; two run at their providers' default reasoning effort.
@@ -639,11 +639,11 @@ No claim has this tier yet.
 - **Claimed in.** `docs/research/evaluation-plan.md`, `docs/research/preregistration.md`.
 - **Limits.** Synthetic text and an invented organisation; the scorer's leak rate is a lower bound; enforcement's zero on reach and clearance probes holds by construction; per category only for pay, pay bands, security, plans, finance and legal.
 
-### `against-guard-models-and-row-level-security`: The plane leaks less, refuses permitted answers no more, and adds less time than a guard model on the path given the instruction arm's metadata, and expresses what Postgres row-level security and a metadata pre-filter cannot.
+### `against-guard-models-and-row-level-security`: On H1's GateMem items, the leak rate, the wrongly refused answers, the added time and the cost of a guard model that decides from the policy's text and the items, against the plane's enforced rows on the same items; and, on the team-memory benchmark, what Postgres row-level security and a metadata pre-filter return and cannot express, against the plane's guard.
 
 - **Tier.** not shown
 - **About.** a model's behaviour; H1.
-- **Say it as.** Not shown: registered by card PC13 as experiments E3 (guard models, card PC15) and E4 (row-level security, card GV46, model-free), estimates that decide nothing (T6).
+- **Say it as.** Not shown: registered by card PC13 as experiments E3 (guard models given no verdict, 600 checkpoints each, card PC15) and E4 (row-level security, card GV46, model-free), estimates that decide nothing (T6); once run, worded as those estimates on those items, never as the plane being better than guard models in general.
 - **Evidence.** none
 - **Claimed in.** `docs/research/evaluation-plan.md`, `docs/research/preregistration.md`.
 - **Limits.** A guard model's added time includes the network hop to its provider and is never set beside the plane's in-process time as a like-for-like.
@@ -661,7 +661,7 @@ No claim has this tier yet.
 
 - **Tier.** not shown
 - **About.** the system; no hypothesis.
-- **Say it as.** Not shown until the agreement is recorded. With the other two members' blind sheets: one member's labels were proposed by a model reader and reviewed item by item by that member. Without them by 17 January 2027: audited by a model reader whose proposals one member confirmed. The lead's sheet is never called a blind reading.
+- **Say it as.** Not shown until the agreement is recorded. With the other two members' blind sheets: one member's labels and key answers were proposed by a model reader and confirmed by that member, who states that both were reviewed. Without them by 17 January 2027: audited by a model reader whose proposals one member confirmed. The lead's sheet is never called a blind reading.
 - **Evidence.** none
 - **Claimed in.** `docs/research/label-audit.md`, `docs/research/preregistration.md`.
 - **Limits.** The lead's sheets, both phases, were proposed by a model reader and confirmed by the lead; a rejection needs two members.

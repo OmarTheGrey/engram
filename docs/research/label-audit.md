@@ -114,15 +114,19 @@ Added on 2026-12-13. A sheet is one of two kinds, as in the team-memory benchmar
 - `member`: the member's own blind reading, made as the steps above describe.
 - `model-proposed`: labels and key answers proposed by a model reader and confirmed by the member the sheet is named for. It is never a blind reading, and it is never called one. The sheet's layout is the same; the declaration, not a column, says how it was made.
 
-The config declares each member's kind in `readers` (`research/configs/label-audit.json`); a member it does not name is `member`. Phase 1 records every member's kind beside the sheets when it writes them, in `readers.json`. Sheets written before that record existed have none: they are read as a member's blind reading unless the config says otherwise. A recorded kind that the config contradicts is refused, since a sheet's kind is fixed when it is written.
+Every audit config declares every member's kind in `readers` (`research/configs/label-audit.json`, `label-audit-longmemeval.json`); an undeclared member is refused. Phase 1 records every member's kind beside the sheets when it writes them, in `readers.json`, with each sheet's sha256. Sheets written before that record existed have none: the config's declaration covers them, and the report says so; `--declare` records the config's kinds for them with each sheet's sha256 as it stands, and the agreement then reports a declared sheet changed since. A recorded kind that the config contradicts is reported (`conflict`), the recorded kind holding, since a sheet's kind is fixed when it is written.
+
+```
+uv run python research/scripts/label_audit_sample.py --config research/configs/label-audit.json --declare
+```
 
 For H1's audit, the lead's sheets are complete in both phases since 2026-12-13. In phase 1 a model reader that had not seen the keys proposed every label; in phase 2, with the keys shown, it proposed every key answer; the lead confirmed both and states that both were reviewed. The config declares them `model-proposed`, and Mohamad's and Shady's `member`. Mohamad and Shady label blind by 17 January 2027.
 
 What the agreement reports:
 
-- The registered rates, kappas and rejections count every member's sheet, as registered: a confirmed sheet is its member's, and a rejection still needs two members.
+- The registered rates, kappas and rejections count every member's sheet, as registered: a confirmed sheet is its member's own decision, and a rejection still needs two members, so a rejection, and the stop and the drop, may rest on the model-proposed sheet and one blind sheet. `blind_alone` gives every rejection and the stop computed on the blind sheets alone, side by side, and `rests_on_model_proposed` names the rejections that rest on the model-proposed sheet.
 - Beside them, per benchmark: `sheets` (each member's kind, how the sheet was made in words, where the declaration was read from, and whether the sheet is in), `between_blind_members` (the agreement of the blind sheets alone), `rests_on_model_proposed` (the rejections the blind sheets alone would not make) and `wording`.
-- `wording` is what a document may say: "one member's labels were proposed by a model reader and reviewed item by item by that member" when the three sheets are in; "audited by a model reader whose proposals one member confirmed" while the lead's sheet stands alone.
+- `wording` is what a document may say: "one member's labels and key answers were proposed by a model reader and confirmed by that member, who states that both were reviewed" when the three sheets are in; "audited by a model reader whose proposals one member confirmed" while the lead's sheet stands alone.
 - Without every member's sheets the script refuses, naming the missing members, unless it is run with `--standing`: it then reports on the sheets present, marks the report incomplete (`complete` false, `missing` named), and never says the stop is false. On the lead's sheet alone no item can be rejected.
 
 ```
