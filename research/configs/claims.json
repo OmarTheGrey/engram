@@ -2,7 +2,7 @@
   "title": "Claims ledger",
   "intro": [
     "Every claim the thesis and the READMEs make about Engram, each with one evidence tier (ADR 0054, decision 3), the evidence behind it and the strongest wording that tier allows. A claim is one property of the system or one research question, at the grain of a mechanism, a measurement or a hypothesis. The compliance crosswalk (`research/results/h1-crosswalk.json`) keeps its own finer list of governance claims, each with its test; this ledger cites it as one row and lists the three it does not evidence.",
-    "No claim about how a real model behaves is shown yet. H3 and H5 are answered at pilot size by cards PC8 and PC9, and since the lead's amendment of 2026-12-13 (card PC11; ADR 0054's amendment) H1, H2 and H4 run as their registered tests at one seed, by cards PC5, PC7 and PC6; each of those cards moves its claim from not shown in its own pull request, citing its row, to the tier its result allows. The ledger refuses a claim worded above its tier, and `make lint-docs` refuses the same phrasings in every file the config's `scan` lists: README.md, `docs/research/positioning.md`, the results register (`docs/research/results.md`), `docs/architecture.md`, `docs/tasks/poc-plan.md`, `specs/README.md`, the thesis drafts and the current entries of `docs/log`. The check is a list of phrasings, a tripwire and not a guarantee: a synonym it does not list passes.",
+    "No claim about how a real model behaves is shown yet. H3 and H5 are answered at pilot size by cards PC8 and PC9, and since the lead's amendment of 2026-12-13 (card PC11; ADR 0054's amendment) H1 and H2 run as their registered tests at one seed, by cards PC5 and PC7, and H4 at one seed as an estimate that decides nothing, by card PC6; each of those cards moves its claim from not shown in its own pull request, citing its row, to the tier its result allows. The ledger refuses a claim worded above its tier, and `make lint-docs` refuses the same phrasings in every file the config's `scan` lists: README.md, `docs/research/positioning.md`, the results register (`docs/research/results.md`), `docs/architecture.md`, `docs/tasks/poc-plan.md`, `specs/README.md`, the thesis drafts and the current entries of `docs/log`. The check is a list of phrasings, a tripwire and not a guarantee: a synonym it does not list passes.",
     "The novelty sentence of `docs/research/positioning.md` is a claim of its own, `novelty-conjunction`, not shown since its weakest conditions are; each of its five conditions is a claim below: `deterministic`, `event-logged`, `replayable`, `across-stores-contract` with `h4-stores`, and `governance-tax-measured`. Its priority rests on the literature read there, which no tier measures, so the check refuses the sentence without its hedge."
   ],
   "tiers": [
@@ -932,7 +932,7 @@
       "hypothesis": "H4",
       "evidence": ["row-power"],
       "sources": ["README.md", "docs/research/preregistration.md"],
-      "wording": "Not shown: H4's question, for its registered test at one seed across the roster (card PC6), whose power at one seed and six models is not yet computed.",
+      "wording": "Not shown: H4's question, for its run at one seed across the roster (card PC6), which decides nothing because its power at one seed falls short (0.600 at a violation rate of 0.05, research/results/h4-power-one-seed.json): it reports estimates with intervals.",
       "limits": "None beyond its tier."
     },
     {
