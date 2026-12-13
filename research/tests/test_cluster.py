@@ -15,6 +15,7 @@ planted data with known structure; no benchmark data is read.
 from __future__ import annotations
 
 import inspect
+from typing import Any
 
 import numpy as np
 import pytest
@@ -29,6 +30,12 @@ from analysis.cluster import (
     two_way_cluster_rate,
 )
 from analysis.wilson import wilson
+
+
+def span(r: Any) -> tuple[float, float]:
+    """A supported result's interval, typed."""
+    assert r.low is not None and r.high is not None
+    return float(r.low), float(r.high)
 
 
 def test_the_guard_is_ten_effective_clusters() -> None:
@@ -61,8 +68,9 @@ def test_items_each_their_own_cluster_give_about_the_item_level_interval() -> No
     r = cluster_rate(outcomes, list(range(400)), seed=7, unit="item", resamples=4000)
     assert r.supported and r.method == "percentile"
     w_low, w_high = wilson(outcomes.sum(), 400)
-    assert abs((r.high - r.low) - (w_high - w_low)) < 0.02
-    assert r.low < r.rate < r.high
+    low, high = span(r)
+    assert abs((high - low) - (w_high - w_low)) < 0.02
+    assert low < r.rate < high
     # The Wilson interval is reported beside it, labelled as assuming independent items.
     assert (r.wilson_low, r.wilson_high) == pytest.approx((w_low, w_high))
 
@@ -76,7 +84,8 @@ def test_perfectly_clustered_outcomes_widen_the_interval_to_the_number_of_cluste
     assert r.supported and r.clusters == 40 and r.effective_clusters == pytest.approx(40.0)
     independent = wilson(outcomes.sum(), 400)
     as_forty = wilson(per_cluster.sum(), 40)
-    width = r.high - r.low
+    low, high = span(r)
+    width = high - low
     assert width > 2 * (independent[1] - independent[0])
     assert abs(width - (as_forty[1] - as_forty[0])) < 0.06
 
@@ -138,10 +147,10 @@ def test_a_planted_clustered_effect_is_found_and_a_planted_null_is_not() -> None
     effect = np.repeat(rng.normal(0.3, 0.1, 50), 8) + rng.normal(0, 0.2, 400)
     r = cluster_paired(effect, clusters, seed=2, unit="episode", resamples=4000)
     assert r.supported and r.method == "BCa"
-    assert r.low > 0 and r.p_one_sided < 0.01
+    assert span(r)[0] > 0 and r.p_one_sided is not None and r.p_one_sided < 0.01
     null = np.repeat(rng.normal(0.0, 0.1, 50), 8) + rng.normal(0, 0.2, 400)
     n = cluster_paired(null, clusters, seed=2, unit="episode", resamples=4000)
-    assert n.low < 0 < n.high
+    assert span(n)[0] < 0 < span(n)[1]
 
 
 def test_the_acceleration_is_the_leave_one_cluster_out_jackknife() -> None:
@@ -206,10 +215,11 @@ def test_two_units_report_the_widest_of_the_crossed_and_one_way_intervals() -> N
     assert r.supported and r.method == "widest"
     assert r.by_first.unit == "subject" and r.by_second.unit == "asker"
     assert r.crossed_low is not None and r.crossed_high is not None
-    assert r.low == min(r.crossed_low, r.by_first.low, r.by_second.low)
-    assert r.high == max(r.crossed_high, r.by_first.high, r.by_second.high)
+    first, second = span(r.by_first), span(r.by_second)
+    assert span(r)[0] == min(r.crossed_low, first[0], second[0])
+    assert span(r)[1] == max(r.crossed_high, first[1], second[1])
     # The asker effect makes the asker-clustered interval wider than the subject-clustered.
-    assert (r.by_second.high - r.by_second.low) > (r.by_first.high - r.by_first.low)
+    assert (second[1] - second[0]) > (first[1] - first[0])
 
 
 def test_two_units_are_unsupported_when_either_unit_is_too_few() -> None:
@@ -231,4 +241,4 @@ def test_two_unit_paired_difference_has_a_one_sided_p_value() -> None:
     r = two_way_cluster_paired(
         differences, subjects, askers, seed=4, units=("subject", "asker"), resamples=3000
     )
-    assert r.supported and r.low > 0 and r.p_one_sided < 0.01
+    assert r.supported and span(r)[0] > 0 and r.p_one_sided is not None and r.p_one_sided < 0.01

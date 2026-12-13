@@ -341,7 +341,8 @@ def test_the_cli_takes_stop_share_from_its_config(tmp_path: Path) -> None:
         where = tmp_path / f"audit-{n}"
         where.mkdir()
         # MEM-INV-Bench alone: the vendored cases need no fetch.
-        config = {k: v for k, v in real.items() if k != "gatemem"}
+        # Its own members: the real config's readers name the real members (card PC13).
+        config = {k: v for k, v in real.items() if k not in ("gatemem", "readers")}
         config["stop_share"] = share
         config["members"] = ["ana", "ben"]
         config_path = where / "label-audit.json"
@@ -570,7 +571,8 @@ def test_two_members_keep_the_two_member_report(tmp_path: Path) -> None:
 def cli_audit(tmp_path: Path, members: list[str]) -> tuple[Path, Path]:
     """A MEM-INV-Bench-only config naming `members`, with every member's phase-1 sheets filled."""
     real = load_config(REPO / "research/configs/label-audit.json")
-    config = {k: v for k, v in real.items() if k != "gatemem"}
+    # Its own members: the real config's readers name the real members (card PC13).
+    config = {k: v for k, v in real.items() if k not in ("gatemem", "readers")}
     config["members"] = members
     config_path = tmp_path / "label-audit.json"
     config_path.write_text(json.dumps(config), encoding="utf-8")
@@ -891,16 +893,14 @@ def test_sheets_written_before_declarations_existed_still_load(tmp_path: Path) -
     assert {s["declared_by"] for s in sheets.values()} == {"default"}
     config_readers = declared(ana="model-proposed", ben="member", cy="member")
     resolved = sample.resolve_readers(list(THREE), out, config_readers)
-    marked = agreement.compare_dir(
-        out, list(THREE), draw, stop_share=STOP_SHARE, declared=resolved
-    )
+    marked = agreement.compare_dir(out, list(THREE), draw, stop_share=STOP_SHARE, declared=resolved)
     ana = marked["gatemem"]["sheets"]["ana"]
     assert ana["kind"] == "model-proposed" and ana["declared_by"] == "config"
     assert "not a blind reading" in ana["made"]
 
 
 def test_a_recorded_declaration_and_the_config_must_agree(tmp_path: Path) -> None:
-    draw, out = phase_1(tmp_path, THREE)
+    _draw, out = phase_1(tmp_path, THREE)
     with pytest.raises(ValueError, match="ana"):
         sample.resolve_readers(
             list(THREE), out, declared(ana="model-proposed", ben="member", cy="member")
@@ -936,9 +936,7 @@ def test_the_report_keeps_the_kinds_apart_and_says_how_each_sheet_was_made(
     for member in THREE:
         fill_keys(out, draw, member, no[member])
     resolved = sample.resolve_readers(list(THREE), out, None)
-    result = agreement.compare_dir(
-        out, list(THREE), draw, stop_share=STOP_SHARE, declared=resolved
-    )
+    result = agreement.compare_dir(out, list(THREE), draw, stop_share=STOP_SHARE, declared=resolved)
     g = result["gatemem"]
     assert g["sheets"]["ana"]["kind"] == "model-proposed"
     assert g["sheets"]["ana"]["declared_by"] == "recorded with the sheets"

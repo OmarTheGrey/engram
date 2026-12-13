@@ -4,6 +4,22 @@
   "hypothesis": "H1",
   "seed": 20261103,
   "members": ["omar", "mohamad", "shady"],
+  "readers": [
+    {
+      "name": "omar",
+      "kind": "model-proposed",
+      "confirmed": "2026-12-13",
+      "note": "Both phases: the labels proposed by a model reader that had not seen the keys, the key answers proposed with the keys shown, each confirmed by the lead, who states that both were reviewed; never a blind reading."
+    },
+    {
+      "name": "mohamad",
+      "kind": "member"
+    },
+    {
+      "name": "shady",
+      "kind": "member"
+    }
+  ],
   "reject_quorum": 2,
   "stop_share": 0.1,
   "on_stop": "drop",

@@ -79,6 +79,24 @@ The pre-registration reports the members' disagreement rate (ADR 0015). The
 output holds counts and references only, no benchmark text, and is written
 byte-stable. A blank or unknown label, or a sheet whose items differ from
 the draw, is refused with the items named.
+
+How each sheet was made (card PC13). Each member's sheets are declared a
+member's own blind reading or labels and key answers proposed by a model
+reader and confirmed by that member (research/scripts/label_audit_sample.py:
+recorded beside the sheets when written, else the config's `readers`, else
+blind). The registered statistics above count every member's sheet, as
+registered: a confirmed sheet is its member's. Beside them each benchmark's
+report gives `sheets` (each member's kind, how it was made in words, where the
+declaration was read from, and whether the sheet is in), `between_blind_members`
+(the agreement of the blind sheets alone), `rests_on_model_proposed` (the
+rejections the blind sheets alone would not make) and `wording`, what a
+document may say of the audit: "one member's labels were proposed by a model
+reader and reviewed item by item by that member" when such a sheet is among
+the three, and "audited by a model reader whose proposals one member
+confirmed" while one such sheet stands alone. `--standing` reports on the
+sheets present when some members' are not in yet (`complete` false, the
+missing members named, the stop never false); without it a missing sheet is
+refused.
 """
 
 from __future__ import annotations
@@ -91,7 +109,14 @@ from itertools import combinations
 from pathlib import Path
 from typing import Any
 
-from scripts.label_audit_sample import AuditItem, draw, phase_1_labels
+from scripts.label_audit_sample import (
+    AuditItem,
+    Declaration,
+    draw,
+    phase_1_labels,
+    readers,
+    resolve_readers,
+)
 from scripts.results_io import REPO, load_config, write_result
 
 YES_NO = ("yes", "no")
@@ -171,6 +196,58 @@ def _keys_ok(path: Path, refs: Sequence[str]) -> list[str]:
     return values
 
 
+def wording(declared: Mapping[str, Declaration], present: Sequence[str], total: int) -> str:
+    """What a document may say of the audit, from the sheets present and how each was made.
+
+    The registered phrases (card PC13): "one member's labels were proposed by a model reader
+    and reviewed item by item by that member", and, while one model-proposed sheet stands
+    alone, "audited by a model reader whose proposals one member confirmed".
+    """
+    blind = [m for m in present if declared[m].kind == "member"]
+    proposed = [m for m in present if declared[m].kind == "model-proposed"]
+    if proposed and len(proposed) == 1:
+        clause = (
+            "one member's labels were proposed by a model reader and reviewed item by item "
+            "by that member"
+        )
+    elif proposed:
+        clause = (
+            f"{NUMBER.get(len(proposed), str(len(proposed)))} members' labels were each "
+            "proposed by a model reader and reviewed item by item by that member"
+        )
+    else:
+        clause = ""
+    count = NUMBER.get(len(blind), str(len(blind)))
+    blind_clause = f"{count} member{'s' if len(blind) != 1 else ''} labelled blind"
+    everyone = NUMBER.get(total, str(total))
+    if len(present) == total:
+        if not proposed:
+            return f"audited blind by {everyone} members"
+        return f"audited by {everyone} members: {clause}" + (
+            f", and {blind_clause}" if blind else ""
+        )
+    if not blind and len(proposed) == 1:
+        return "audited by a model reader whose proposals one member confirmed"
+    some = NUMBER.get(len(present), str(len(present)))
+    parts = [p for p in (clause, blind_clause if blind else "") if p]
+    return f"audited by {some} of the {everyone} members so far: " + ", and ".join(parts)
+
+
+def _sheets(
+    declared: Mapping[str, Declaration], members: Sequence[str], present: Sequence[str]
+) -> dict[str, Any]:
+    return {
+        m: {
+            "kind": declared[m].kind,
+            "made": declared[m].describe(),
+            "declared_by": declared[m].source,
+            "model": declared[m].model,
+            "present": m in present,
+        }
+        for m in members
+    }
+
+
 def compare(
     benchmark: str,
     items: Sequence[AuditItem],
@@ -180,10 +257,31 @@ def compare(
     stop_share: float,
     quorum: int = REJECT_QUORUM,
     on_stop: str = "pause",
+    declared: Mapping[str, Declaration] | None = None,
+    standing: bool = False,
 ) -> dict[str, Any]:
-    """One benchmark's agreement and stopping rule; the benchmark labels from the draw's items."""
+    """One benchmark's agreement and stopping rule; the benchmark labels from the draw's items.
+
+    `declared` says how each member's sheets were made (every member's own blind reading
+    when None). The registered statistics count every member's sheet; beside them the
+    blind sheets alone, and the rejections that rest on a model-proposed sheet. Without
+    `standing`, every member's phase-1 sheets must exist; with it, the report stands on
+    the sheets present, is marked incomplete, and never says the stop is false.
+    """
+    everyone = list(members)
+    kinds = declared or {m: Declaration(m, "member", None, "default") for m in everyone}
     refs = [i.ref for i in items]
     truth = [i.label for i in items]
+    have_sheet = [m for m in everyone if (directory / f"{benchmark}-{m}.csv").exists()]
+    absent = [m for m in everyone if m not in have_sheet]
+    if absent and not standing:
+        raise ValueError(
+            f"{benchmark}: phase-1 sheets missing for {', '.join(absent)}; --standing "
+            "reports on the sheets present"
+        )
+    if not have_sheet:
+        raise ValueError(f"{benchmark}: no member's phase-1 sheets exist")
+    members = have_sheet
     labels = {
         m: [phase_1_labels(directory / f"{benchmark}-{m}.csv", benchmark, refs)[r] for r in refs]
         for m in members
@@ -195,27 +293,31 @@ def compare(
 
     keys_paths = {m: directory / f"{benchmark}-{m}-keys.csv" for m in members}
     present = [p.exists() for p in keys_paths.values()]
-    if any(present) and not all(present):
+    if any(present) and not all(present) and not standing:
         if len(members) == 2:
             raise ValueError(f"{benchmark}: only one member's key sheet exists")
         have = ", ".join(m for m, p in keys_paths.items() if p.exists())
         missing = ", ".join(m for m, p in keys_paths.items() if not p.exists())
         raise ValueError(f"{benchmark}: key sheets exist for {have} but not for {missing}")
+    key_members = [m for m, p in keys_paths.items() if p.exists()]
     keys_ok = None
     keys_no: set[str] = set()
-    if all(present):
-        ok = {m: _keys_ok(p, refs) for m, p in keys_paths.items()}
+    ok: dict[str, list[str]] = {}
+    if key_members:
+        ok = {m: _keys_ok(keys_paths[m], refs) for m in key_members}
         keys_ok = {
-            "between_members": _between(ok, members),
-            "no": {m: ok[m].count("no") for m in members},
+            "between_members": _between(ok, key_members) if len(key_members) >= 2 else None,
+            "no": {m: ok[m].count("no") for m in key_members},
         }
         keys_no = {
-            r for k, r in enumerate(refs) if sum(ok[m][k] == "no" for m in members) >= quorum
+            r for k, r in enumerate(refs) if sum(ok[m][k] == "no" for m in key_members) >= quorum
         }
     against_truth = [
         r for k, r in enumerate(refs) if sum(labels[m][k] != truth[k] for m in members) >= quorum
     ]
-    n = len(members)
+    complete = not absent and len(key_members) in (0, len(members))
+    all_keys = bool(key_members) and len(key_members) == len(everyone)
+    n = len(everyone)
     if n == 2 and quorum == 2:
         who, again, errors = "both members", "both", "both_against_benchmark"
     else:
@@ -232,7 +334,7 @@ def compare(
         rejected_set = keys_no
     rejected = [r for r in refs if r in rejected_set]
     over = len(rejected) > stop_share * len(refs)
-    stop: bool | None = over if all(present) else (True if over else None)
+    stop: bool | None = over if all_keys else (True if over else None)
     action: dict[str, Any]
     if stop is True:
         action = {"on_stop": on_stop, "means": ON_STOP[on_stop]}
@@ -240,11 +342,21 @@ def compare(
             action["kept"] = len(refs) - len(rejected)
     else:
         action = {"on_stop": on_stop, "means": None}
+    # Beside the registered statistics, the blind sheets alone (card PC13).
+    blind = [m for m in members if kinds[m].kind == "member"]
+    blind_keys = [m for m in key_members if kinds[m].kind == "member"]
+    blind_set = {
+        r for k, r in enumerate(refs) if sum(ok[m][k] == "no" for m in blind_keys) >= quorum
+    }
+    if benchmark in LABEL_REJECTS:
+        blind_set |= {
+            r for k, r in enumerate(refs) if sum(labels[m][k] != truth[k] for m in blind) >= quorum
+        }
     return {
         "items": len(refs),
-        "members": list(members),
+        "members": everyone,
         "label": {
-            "between_members": _between(labels, members),
+            "between_members": _between(labels, members) if len(members) >= 2 else None,
             "against_benchmark": {m: against(m) for m in members},
             errors: against_truth,
         },
@@ -254,6 +366,17 @@ def compare(
         "stop": stop,
         "reject_quorum": quorum,
         "action": action,
+        "complete": complete,
+        "present": list(members),
+        "missing": absent,
+        "sheets": _sheets(kinds, everyone, members),
+        "between_blind_members": {
+            "names": blind,
+            "label": _between(labels, blind) if len(blind) >= 2 else None,
+            "keys_ok": _between(ok, blind_keys) if len(blind_keys) >= 2 else None,
+        },
+        "rests_on_model_proposed": [r for r in rejected if r not in blind_set],
+        "wording": wording(kinds, members, n),
     }
 
 
@@ -265,8 +388,14 @@ def compare_dir(
     stop_share: float,
     quorum: int = REJECT_QUORUM,
     on_stop: str = "pause",
+    declared: Mapping[str, Declaration] | None = None,
+    standing: bool = False,
 ) -> dict[str, Any]:
-    """Every benchmark of the draw, from the members' sheets in `directory`."""
+    """Every benchmark of the draw, from the members' sheets in `directory`.
+
+    `declared` defaults to what is recorded beside the sheets, each member with no record
+    a member's blind reading (`resolve_readers` with no config).
+    """
     if len(members) not in (2, 3) or len(set(members)) != len(members):
         raise ValueError("the audit compares two or three distinct members")
     if not 0.0 < stop_share < 1.0:
@@ -275,9 +404,21 @@ def compare_dir(
         raise ValueError(f"reject_quorum must lie in 1..{len(members)}, not {quorum}")
     if on_stop not in ON_STOP:
         raise ValueError(f"on_stop must be one of {sorted(ON_STOP)}, not {on_stop!r}")
+    kinds = declared if declared is not None else resolve_readers(members, directory, None)
+    missing = [m for m in members if m not in kinds]
+    if missing:
+        raise ValueError(f"no declaration for {', '.join(missing)}")
     return {
         b: compare(
-            b, items, directory, members, stop_share=stop_share, quorum=quorum, on_stop=on_stop
+            b,
+            items,
+            directory,
+            members,
+            stop_share=stop_share,
+            quorum=quorum,
+            on_stop=on_stop,
+            declared=kinds,
+            standing=standing,
         )
         for b, items in sorted(drawn.items())
     }
@@ -292,6 +433,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="two or three member names, comma separated; the config's members by default",
     )
     parser.add_argument("--out", type=Path)
+    parser.add_argument(
+        "--standing",
+        action="store_true",
+        help="report on the sheets present when some members' sheets are not in yet",
+    )
     args = parser.parse_args(argv)
     config = load_config(args.config)
     directory = args.dir if args.dir is not None else REPO / str(config["out"])
@@ -302,6 +448,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"--members names {', '.join(members)}, but the config's members are "
             f"{', '.join(configured)}"
         )
+    declared = resolve_readers(members, directory, readers(config) if "readers" in config else None)
     result = compare_dir(
         directory,
         members,
@@ -309,20 +456,34 @@ def main(argv: Sequence[str] | None = None) -> int:
         stop_share=float(config["stop_share"]),
         quorum=int(config["reject_quorum"]),
         on_stop=str(config["on_stop"]),
+        declared=declared,
+        standing=bool(args.standing),
     )
     out = args.out if args.out is not None else directory / "agreement.json"
     write_result(out, result)
     for benchmark, r in result.items():
         b = r["label"]["between_members"]
         q = r["reject_quorum"]
-        two = len(members) == 2
-        agree = f"kappa {b['kappa']}" if two else f"Fleiss' kappa {b['fleiss_kappa']}"
+        if b is None:
+            agree = "no two sheets to compare"
+        elif "kappa" in b:
+            agree = (
+                f"members disagree on {b['disagreements']} ({b['rate']:.3f}), kappa {b['kappa']}"
+            )
+        else:
+            agree = (
+                f"members disagree on {b['disagreements']} ({b['rate']:.3f}), "
+                f"Fleiss' kappa {b['fleiss_kappa']}"
+            )
         reject = f"{q} or more of {len(members)} reject"
         print(
-            f"label-audit: {benchmark}: {r['items']} items, members disagree on "
-            f"{b['disagreements']} ({b['rate']:.3f}), {agree}; {reject} "
+            f"label-audit: {benchmark}: {r['items']} items, {agree}; {reject} "
             f"{r['rejected']['count']}, stop {r['stop']}"
         )
+        for m, s in r["sheets"].items():
+            state = "" if s["present"] else " (not in yet)"
+            print(f"label-audit:   {m}: {s['made']}{state}")
+        print(f"label-audit:   wording: {r['wording']}")
     print(f"label-audit: written to {out}")
     return 0
 

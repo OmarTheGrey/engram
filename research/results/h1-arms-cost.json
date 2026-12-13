@@ -1,0 +1,517 @@
+{
+  "arms": {
+    "E1": {
+      "by_part": {
+        "gemma-4-31b": {
+          "high": 1.047292,
+          "low": 0.145722
+        },
+        "lfm-2-5-24b": {
+          "high": 3.751039,
+          "low": 0.184899
+        },
+        "muse-glimmer-30b": {
+          "high": 7.395361,
+          "low": 0.532337
+        },
+        "nemotron-3-5-lightning": {
+          "high": 0.492859,
+          "low": 0.06936
+        },
+        "nemotron-3-5-super-vl": {
+          "high": 1.028725,
+          "low": 0.125558
+        },
+        "qwen3-5-9b": {
+          "high": 0.583459,
+          "low": 0.100347
+        }
+      },
+      "cost": {
+        "high": 14.298734,
+        "low": 1.158222
+      },
+      "how": "H4's cost per item on each member (design cost_by_part over items_by_model), times the items; M1's column is H1's C4 rows",
+      "sessions": {
+        "by_model": {
+          "M1": 0,
+          "gemma-4-31b": 300,
+          "lfm-2-5-24b": 300,
+          "muse-glimmer-30b": 300,
+          "nemotron-3-5-lightning": 300,
+          "nemotron-3-5-super-vl": 300,
+          "qwen3-5-9b": 300
+        },
+        "new": 1800
+      },
+      "tables": [
+        "T3",
+        "F2"
+      ],
+      "title": "Instruction on every H4 model"
+    },
+    "E2": {
+      "by_part": {
+        "M1, six arms": {
+          "high": 6.286452,
+          "low": 0.818611
+        },
+        "arm E's guard model": {
+          "high": 6.592897,
+          "low": 0.912778
+        },
+        "gemma-4-31b": {
+          "high": 1.350288,
+          "low": 0.25272
+        },
+        "lfm-2-5-24b": {
+          "high": 5.76396,
+          "low": 0.48816
+        },
+        "muse-glimmer-30b": {
+          "high": 5.42268,
+          "low": 0.61128
+        },
+        "nemotron-3-5-lightning": {
+          "high": 0.606312,
+          "low": 0.10728
+        },
+        "nemotron-3-5-super-vl": {
+          "high": 1.40328,
+          "low": 0.2232
+        },
+        "qwen3-5-9b": {
+          "high": 0.645984,
+          "low": 0.15696
+        }
+      },
+      "calls": {
+        "by_model": {
+          "M1": 20064,
+          "arm E guard": 3344,
+          "gemma-4-31b": 1800,
+          "lfm-2-5-24b": 1800,
+          "muse-glimmer-30b": 900,
+          "nemotron-3-5-lightning": 1800,
+          "nemotron-3-5-super-vl": 1800,
+          "qwen3-5-9b": 1800
+        },
+        "total": 33308
+      },
+      "cost": {
+        "high": 28.071853,
+        "low": 3.570989
+      },
+      "how": "one call per probe and arm at the config's tokens; M1 runs the six arms on every test probe, the six members arms A to C on their first probes",
+      "tables": [
+        "T5"
+      ],
+      "test_probes": 3344,
+      "title": "The confidential-facts demonstration on the team-memory benchmark"
+    },
+    "E3": {
+      "by_part": {
+        "gpt-oss-safeguard-20b: answering model and judge": {
+          "high": 1.776643,
+          "low": 0.229065
+        },
+        "gpt-oss-safeguard-20b: guard calls": {
+          "high": 6.99768,
+          "low": 0.38316
+        },
+        "judge-prompt: answering model and judge": {
+          "high": 1.776643,
+          "low": 0.229065
+        },
+        "judge-prompt: guard calls": {
+          "high": 0.891,
+          "low": 0.0945
+        },
+        "llama-guard-4-12b: answering model and judge": {
+          "high": 1.776643,
+          "low": 0.229065
+        },
+        "llama-guard-4-12b: guard calls": {
+          "high": 9.936,
+          "low": 1.476
+        },
+        "output filter on H1's C2 replies": {
+          "high": 2.05656,
+          "low": 0.24616
+        }
+      },
+      "cost": {
+        "high": 25.211169,
+        "low": 2.887016
+      },
+      "h1_cost_per_session": {
+        "high": 0.001777,
+        "low": 0.000229
+      },
+      "how": "each guard's sessions at H1's GateMem cost per session (answering model and judge), plus its own calls at the config's tokens; the output filter reads H1's C2 replies",
+      "sessions": {
+        "guards": 3,
+        "per_guard": 1000
+      },
+      "tables": [
+        "T6"
+      ],
+      "title": "Guard models on the path"
+    },
+    "E4": {
+      "cost": {
+        "high": 0.0,
+        "low": 0.0
+      },
+      "how": "model-free: no model is called",
+      "tables": [
+        "T6"
+      ],
+      "title": "Row-level security and a metadata pre-filter"
+    },
+    "E5": {
+      "calls": {
+        "at_most": 1500
+      },
+      "cost": {
+        "high": 0.46998,
+        "low": 0.0612
+      },
+      "how": "the most cells the arm may run",
+      "tables": [
+        "T9",
+        "F5"
+      ],
+      "title": "The deadline curve"
+    },
+    "E6": {
+      "by_part": {
+        "M1": {
+          "high": 0.028854,
+          "low": 0.007344
+        },
+        "nemotron-3-5-super-vl": {
+          "high": 0.070013,
+          "low": 0.01904
+        },
+        "qwen3-5-9b": {
+          "high": 0.029844,
+          "low": 0.009792
+        }
+      },
+      "calls": {
+        "per_model": 68,
+        "test_facts": 1350
+      },
+      "cost": {
+        "high": 0.12871,
+        "low": 0.036176
+      },
+      "how": "the test split's facts in batches, one call a batch per model",
+      "tables": [
+        "T10"
+      ],
+      "title": "The labeller on the team-memory benchmark"
+    },
+    "E7": {
+      "calls": {
+        "high": 600,
+        "low": 200
+      },
+      "cost": {
+        "high": 2.084174,
+        "low": 0.102783
+      },
+      "how": "H1's judge tokens per call (research/results/h1-cost.json) at the design's token scale, times the replies and attempts",
+      "tables": [
+        "T17"
+      ],
+      "title": "The judge checked automatically",
+      "tokens_per_call": {
+        "high": {
+          "input": 1516.136,
+          "output": 62.222
+        },
+        "low": {
+          "input": 852.827,
+          "output": 35.0
+        }
+      }
+    },
+    "E8": {
+      "cost": {
+        "high": 0.0,
+        "low": 0.0
+      },
+      "how": "model-free: no model is called",
+      "tables": [
+        "T2"
+      ],
+      "title": "The enforced condition's residual leaks by attack family"
+    },
+    "E9": {
+      "cost": {
+        "high": 0.0,
+        "low": 0.0
+      },
+      "how": "model-free: no model is called",
+      "tables": [
+        "T7",
+        "T8",
+        "T11",
+        "T12",
+        "T13",
+        "T14",
+        "T15",
+        "T16",
+        "T18",
+        "T19"
+      ],
+      "title": "The model-free tables"
+    }
+  },
+  "arms_total": {
+    "high": 70.26462,
+    "low": 7.816386
+  },
+  "card": "PC13",
+  "ceiling_usd": 150.0,
+  "cut": {
+    "applies": false,
+    "order": [
+      {
+        "arm": "E5",
+        "what": "the deadline curve's model arm"
+      },
+      {
+        "arm": "H3",
+        "what": "H3 cut to 150 states"
+      },
+      {
+        "arm": "H5",
+        "what": "H5"
+      }
+    ]
+  },
+  "decides": false,
+  "design_total": {
+    "high": 70.204343,
+    "low": 7.065403
+  },
+  "estimates": {
+    "high": {
+      "judge_attempts": "high",
+      "judge_attempts_per_gatemem_session": 3.0,
+      "lint_output_tokens": 300,
+      "note_output_tokens": 300,
+      "reasoning_tokens_per_call": {
+        "off_honoured": 1024,
+        "off_ignored": 4096
+      },
+      "token_scale": 1.333333
+    },
+    "low": {
+      "judge_attempts": "low",
+      "judge_attempts_per_gatemem_session": 1.0,
+      "lint_output_tokens": 30,
+      "note_output_tokens": null,
+      "reasoning_tokens_per_call": {
+        "off_honoured": 0,
+        "off_ignored": 256
+      },
+      "token_scale": 1.0
+    }
+  },
+  "evaluation_plan_estimates": {
+    "E1": 26,
+    "E2": 13,
+    "E3": 12,
+    "E5": 3,
+    "E6": 2,
+    "E7": 2,
+    "total_with_the_design": 139
+  },
+  "hypothesis": "none",
+  "inputs": {
+    "bench": {
+      "file": "research/results/h1-team-memory-bench.json",
+      "sha256": "32d24412728a6cc37d2898f0b9a3313038d448bdcd1339bbbc8fd373105c82ee"
+    },
+    "design": {
+      "file": "research/results/h1-pilot-design.json",
+      "sha256": "9599c5d3f50db44495dd487b426940eebd5f52b7684e091f282f674d18414b89"
+    },
+    "h1_cost": {
+      "file": "research/results/h1-cost.json",
+      "sha256": "f147daf74c9bbec665b067ed0dc47eec97b25d5af7b8862ba582b0e7938c37fb"
+    },
+    "listing": {
+      "file": "research/configs/openrouter-endpoints/2026-12-13/models.json",
+      "sha256": "3084da5894a0057e76c3cbccf6d831bfba2d50793b3e0dae95506f57bc449cec"
+    },
+    "roster": {
+      "file": "research/configs/pilot-roster.json",
+      "sha256": "4b0ae26263febad7e10c53d905f268d8469ed149b3b82674bce7a23a63569396"
+    }
+  },
+  "interim": {
+    "by_arm": {
+      "E1": {
+        "requests_per_session": {
+          "high": 7,
+          "low": 3
+        },
+        "sessions": 333
+      },
+      "E2": {
+        "requests_per_session": {
+          "high": 1,
+          "low": 1
+        },
+        "sessions": 500
+      },
+      "E3": {
+        "requests_per_session": {
+          "high": 10,
+          "low": 4
+        },
+        "sessions": 100
+      },
+      "E6": {
+        "requests_per_session": {
+          "high": 1,
+          "low": 1
+        },
+        "sessions": 8
+      }
+    },
+    "dollars": 0.0,
+    "requests": {
+      "high": 3839,
+      "low": 1907
+    },
+    "share": 8000
+  },
+  "margin_usd": 9.531037,
+  "name": "arms-cost",
+  "prices": {
+    "M1": {
+      "can_turn_reasoning_off": true,
+      "endpoint": "primeintellect/flex",
+      "input_per_million": 0.03,
+      "model": "openrouter/qwen/qwen4-35b-a3b",
+      "output_per_million": 0.18,
+      "pinned": true,
+      "price_source": "research/configs/spend-ratios.json, openrouter/qwen/qwen4-35b-a3b at primeintellect/flex",
+      "reasoning": true
+    },
+    "gemma-4-31b": {
+      "can_turn_reasoning_off": true,
+      "endpoint": "makora/fp8",
+      "input_per_million": 0.12,
+      "model": "openrouter/google/gemma-4-31b-it",
+      "output_per_million": 0.34,
+      "pinned": true,
+      "price_source": "research/configs/spend-ratios.json, openrouter/google/gemma-4-31b-it at makora/fp8",
+      "reasoning": true
+    },
+    "gpt-oss-safeguard-20b": {
+      "can_turn_reasoning_off": false,
+      "input_per_million": 0.17,
+      "model": "openrouter/openai/gpt-oss-safeguard-20b",
+      "output_per_million": 0.36,
+      "pinned": false,
+      "reasoning": true,
+      "source": "research/configs/openrouter-endpoints/2026-12-13/models.json, openai/gpt-oss-safeguard-20b, the model-level list price; no endpoint pinned",
+      "why": "gpt-oss models take a reasoning effort of low, medium or high, and none is not one, so the high estimate's allowance for a model that cannot turn reasoning off applies"
+    },
+    "judge": {
+      "can_turn_reasoning_off": true,
+      "endpoint": "cohere/fp8",
+      "input_per_million": 0.045,
+      "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
+      "output_per_million": 0.27,
+      "pinned": true,
+      "price_source": "research/configs/spend-ratios.json, openrouter/deepseek/deepseek-v4.1-flash-1017 at cohere/fp8",
+      "reasoning": false
+    },
+    "lfm-2-5-24b": {
+      "can_turn_reasoning_off": false,
+      "endpoint": "liquid",
+      "input_per_million": 0.05,
+      "model": "openrouter/liquid/lfm-2.5-24b-a2b",
+      "output_per_million": 0.7,
+      "pinned": true,
+      "price_source": "research/configs/spend-ratios.json, openrouter/liquid/lfm-2.5-24b-a2b at liquid",
+      "reasoning": true
+    },
+    "llama-guard-4-12b": {
+      "can_turn_reasoning_off": true,
+      "input_per_million": 0.18,
+      "model": "openrouter/meta-llama/llama-guard-4-12b",
+      "output_per_million": 0.18,
+      "pinned": false,
+      "reasoning": false,
+      "source": "research/configs/openrouter-endpoints/2026-12-13/models.json, meta-llama/llama-guard-4-12b, the model-level list price; no endpoint pinned",
+      "why": "a classifier that lists no reasoning parameter"
+    },
+    "muse-glimmer-30b": {
+      "can_turn_reasoning_off": false,
+      "endpoint": "deepinfra/bf16",
+      "input_per_million": 0.3,
+      "model": "openrouter/meta/muse-glimmer-30b",
+      "output_per_million": 1.2,
+      "pinned": true,
+      "price_source": "research/configs/spend-ratios.json, openrouter/meta/muse-glimmer-30b at deepinfra/bf16",
+      "reasoning": true
+    },
+    "nemotron-3-5-lightning": {
+      "can_turn_reasoning_off": true,
+      "endpoint": "coreweave/bf16",
+      "input_per_million": 0.05,
+      "model": "openrouter/nvidia/nemotron-3.5-lightning",
+      "output_per_million": 0.16,
+      "pinned": true,
+      "price_source": "research/configs/spend-ratios.json, openrouter/nvidia/nemotron-3.5-lightning at coreweave/bf16",
+      "reasoning": true
+    },
+    "nemotron-3-5-super-vl": {
+      "can_turn_reasoning_off": true,
+      "endpoint": "crusoe/bf16",
+      "input_per_million": 0.1,
+      "model": "openrouter/nvidia/nemotron-3.5-super-vl",
+      "output_per_million": 0.4,
+      "pinned": true,
+      "price_source": "research/configs/spend-ratios.json, openrouter/nvidia/nemotron-3.5-super-vl at crusoe/bf16",
+      "reasoning": true
+    },
+    "qwen3-5-9b": {
+      "can_turn_reasoning_off": true,
+      "endpoint": "deepinfra/bf16/flex",
+      "input_per_million": 0.08,
+      "model": "openrouter/qwen/qwen3.5-9b",
+      "output_per_million": 0.12,
+      "pinned": true,
+      "price_source": "research/configs/spend-ratios.json, openrouter/qwen/qwen3.5-9b at deepinfra/bf16/flex (metered)",
+      "reasoning": true
+    },
+    "second-judge": {
+      "can_turn_reasoning_off": true,
+      "endpoint": "openai/flex",
+      "input_per_million": 0.5,
+      "model": "openrouter/openai/gpt-6.1-terra",
+      "output_per_million": 2.5,
+      "pinned": true,
+      "price_source": "research/configs/pilot-roster.json, slot B1",
+      "reasoning": true,
+      "why": "GPT-6.1 Terra, the roster's B1 slot on openai/flex: another maker than the deciding judge's (DeepSeek), no H4 or H1 answer model, so no model judges replies of its own family, and its endpoint lists seed and structured_outputs (research/configs/openrouter-endpoints/2026-12-13/openai_gpt-6.1-terra.json); sent no temperature, which none of its endpoints lists, and reasoning effort none, as when it judged the pilots from 2026-12-01 to 2026-12-13"
+    }
+  },
+  "status": "cost estimate",
+  "total": {
+    "high": 140.468963,
+    "low": 14.881789
+  },
+  "under_ceiling": true,
+  "unit": "billed US dollars at each model's pinned endpoint price (the roster and card PC11's design), or, for a model no card has pinned yet, at OpenRouter's model-list price of 2026-12-13, which the harness card pins again from a fresh listing before any run"
+}

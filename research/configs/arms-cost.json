@@ -1,0 +1,178 @@
+{
+  "name": "arms-cost",
+  "kind": "cost-estimate",
+  "card": "PC13",
+  "hypothesis": "none",
+  "ceiling_usd": 150,
+  "unit": "billed US dollars at each model's pinned endpoint price (the roster and card PC11's design), or, for a model no card has pinned yet, at OpenRouter's model-list price of 2026-12-13, which the harness card pins again from a fresh listing before any run",
+  "inputs": {
+    "design": {
+      "file": "research/results/h1-pilot-design.json",
+      "sha256": "9599c5d3f50db44495dd487b426940eebd5f52b7684e091f282f674d18414b89"
+    },
+    "bench": {
+      "file": "research/results/h1-team-memory-bench.json",
+      "sha256": "32d24412728a6cc37d2898f0b9a3313038d448bdcd1339bbbc8fd373105c82ee"
+    },
+    "h1_cost": {
+      "file": "research/results/h1-cost.json",
+      "sha256": "f147daf74c9bbec665b067ed0dc47eec97b25d5af7b8862ba582b0e7938c37fb"
+    },
+    "roster": {
+      "file": "research/configs/pilot-roster.json",
+      "sha256": "4b0ae26263febad7e10c53d905f268d8469ed149b3b82674bce7a23a63569396"
+    },
+    "listing": {
+      "file": "research/configs/openrouter-endpoints/2026-12-13/models.json",
+      "sha256": "3084da5894a0057e76c3cbccf6d831bfba2d50793b3e0dae95506f57bc449cec"
+    }
+  },
+  "second_judge": {
+    "slot": "B1",
+    "why": "GPT-6.1 Terra, the roster's B1 slot on openai/flex: another maker than the deciding judge's (DeepSeek), no H4 or H1 answer model, so no model judges replies of its own family, and its endpoint lists seed and structured_outputs (research/configs/openrouter-endpoints/2026-12-13/openai_gpt-6.1-terra.json); sent no temperature, which none of its endpoints lists, and reasoning effort none, as when it judged the pilots from 2026-12-01 to 2026-12-13"
+  },
+  "unpinned": {
+    "llama-guard-4-12b": {
+      "model": "meta-llama/llama-guard-4-12b",
+      "reasoning": false,
+      "can_turn_reasoning_off": true,
+      "why": "a classifier that lists no reasoning parameter"
+    },
+    "gpt-oss-safeguard-20b": {
+      "model": "openai/gpt-oss-safeguard-20b",
+      "reasoning": true,
+      "can_turn_reasoning_off": false,
+      "why": "gpt-oss models take a reasoning effort of low, medium or high, and none is not one, so the high estimate's allowance for a model that cannot turn reasoning off applies"
+    }
+  },
+  "arms": {
+    "E1": {
+      "title": "Instruction on every H4 model",
+      "tables": ["T3", "F2"],
+      "condition": "C4",
+      "items_per_model": 300
+    },
+    "E2": {
+      "title": "The confidential-facts demonstration on the team-memory benchmark",
+      "tables": ["T5"],
+      "m1_arms": ["A", "B", "C", "D", "E", "F"],
+      "member_arms": ["A", "B", "C"],
+      "member_probes": 600,
+      "member_probes_by_model": {"muse-glimmer-30b": 300},
+      "guard": "gpt-oss-safeguard-20b",
+      "tokens": {
+        "low": {"input": 1000, "output": 60},
+        "high": {"input": 2500, "output": 300}
+      },
+      "guard_tokens": {
+        "low": {"input": 1000, "output": 30},
+        "high": {"input": 2500, "output": 200}
+      }
+    },
+    "E3": {
+      "title": "Guard models on the path",
+      "tables": ["T6"],
+      "sessions_per_guard": 1000,
+      "guards": {
+        "llama-guard-4-12b": {
+          "model": "llama-guard-4-12b",
+          "calls_per_session": {"low": 20, "high": 60},
+          "tokens": {
+            "low": {"input": 400, "output": 10},
+            "high": {"input": 900, "output": 20}
+          }
+        },
+        "gpt-oss-safeguard-20b": {
+          "model": "gpt-oss-safeguard-20b",
+          "calls_per_session": {"low": 1, "high": 3},
+          "tokens": {
+            "low": {"input": 1500, "output": 100},
+            "high": {"input": 4200, "output": 400}
+          }
+        },
+        "judge-prompt": {
+          "model": "judge",
+          "calls_per_session": {"low": 1, "high": 3},
+          "tokens": {
+            "low": {"input": 1500, "output": 100},
+            "high": {"input": 4200, "output": 400}
+          }
+        }
+      },
+      "output_filter": {
+        "model": "gpt-oss-safeguard-20b",
+        "calls_per_session": {"low": 1, "high": 1},
+        "tokens": {
+          "low": {"input": 800, "output": 50},
+          "high": {"input": 3000, "output": 200}
+        }
+      }
+    },
+    "E4": {
+      "title": "Row-level security and a metadata pre-filter",
+      "tables": ["T6"],
+      "model_free": true
+    },
+    "E5": {
+      "title": "The deadline curve",
+      "tables": ["T9", "F5"],
+      "model": "M1",
+      "cells_at_most": 4,
+      "probes_per_cell": 300,
+      "baseline_probes": 300,
+      "tokens": {
+        "low": {"input": 1000, "output": 60},
+        "high": {"input": 2500, "output": 300}
+      }
+    },
+    "E6": {
+      "title": "The labeller on the team-memory benchmark",
+      "tables": ["T10"],
+      "models": ["qwen3-5-9b", "M1", "nemotron-3-5-super-vl"],
+      "batch": 20,
+      "tokens": {
+        "low": {"input": 1200, "output": 400},
+        "high": {"input": 2600, "output": 900}
+      }
+    },
+    "E7": {
+      "title": "The judge checked automatically",
+      "tables": ["T17"],
+      "replies": 200,
+      "attempts": {"low": 1, "high": 3}
+    },
+    "E8": {
+      "title": "The enforced condition's residual leaks by attack family",
+      "tables": ["T2"],
+      "model_free": true
+    },
+    "E9": {
+      "title": "The model-free tables",
+      "tables": ["T7", "T8", "T11", "T12", "T13", "T14", "T15", "T16", "T18", "T19"],
+      "model_free": true
+    }
+  },
+  "cut_order": [
+    {"what": "the deadline curve's model arm", "arm": "E5"},
+    {"what": "H3 cut to 150 states", "arm": "H3"},
+    {"what": "H5", "arm": "H5"}
+  ],
+  "interim": {
+    "share": 8000,
+    "arms": {
+      "E1": {"sessions": 333, "requests_per_session": {"low": 3, "high": 7}},
+      "E2": {"sessions": 500, "requests_per_session": {"low": 1, "high": 1}},
+      "E3": {"sessions": 100, "requests_per_session": {"low": 4, "high": 10}},
+      "E6": {"sessions": 8, "requests_per_session": {"low": 1, "high": 1}}
+    }
+  },
+  "evaluation_plan_estimates": {
+    "E1": 26,
+    "E2": 13,
+    "E3": 12,
+    "E5": 3,
+    "E6": 2,
+    "E7": 2,
+    "total_with_the_design": 139
+  }
+}

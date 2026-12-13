@@ -43,6 +43,18 @@ The sheets hold benchmark content, so they are written only under `.engram/`
 never overwritten. research/scripts/label_audit_agreement.py reads the
 filled sheets and takes the benchmark labels from this draw, never from a
 sheet. docs/research/label-audit.md is the how-to. No model is called.
+
+How each sheet is made (card PC13, in the pattern of
+research/scripts/team_memory_audit.py). Each member's sheets are declared one
+of two kinds: `member`, the member's own blind reading, or `model-proposed`,
+labels and key answers proposed by a model reader and confirmed by the member
+the sheets are named for, which is never a blind reading. The config declares
+them in `readers` (a member it does not name is `member`), and phase 1 records
+the declaration beside the sheets when it writes them (`readers.json`). Sheets
+written before declarations were recorded have no `readers.json`: they are a
+member's blind reading unless the config says otherwise (`resolve_readers`),
+and a recorded declaration the config contradicts is refused. The layout of a
+sheet does not change with its kind.
 """
 
 from __future__ import annotations
@@ -71,6 +83,103 @@ VOCABULARY = {
 }
 # Where an item's content begins in its context file; above it, only the reference and who asks.
 CONTENT_MARK = "## Content"
+# The declaration of how each member's sheets are made, written beside them in phase 1.
+READERS = "readers.json"
+KINDS = {
+    "member": "the member's own blind reading",
+    "model-proposed": (
+        "labels and key answers proposed by a model reader and confirmed by the member "
+        "{name}; not a blind reading"
+    ),
+}
+# Where a declaration was read from, for the agreement report.
+SOURCES = ("recorded with the sheets", "config", "default")
+
+
+@dataclass(frozen=True)
+class Reader:
+    """A member's sheets and how they are made: `member` (blind) or `model-proposed`."""
+
+    name: str
+    kind: str
+    model: str | None = None
+
+    def describe(self) -> str:
+        return KINDS[self.kind].format(name=self.name)
+
+
+@dataclass(frozen=True)
+class Declaration:
+    """A member's declared kind and where the declaration was read from."""
+
+    name: str
+    kind: str
+    model: str | None
+    source: str
+
+    def describe(self) -> str:
+        return KINDS[self.kind].format(name=self.name)
+
+
+def readers(config: Mapping[str, Any]) -> list[Reader]:
+    """Every member's declared kind, in the config's member order; `member` unless declared.
+
+    A declaration names a member of the config, one of `KINDS`, once.
+    """
+    members = [str(m) for m in config["members"]]
+    declared: dict[str, Reader] = {}
+    for r in config.get("readers", []):
+        name, kind = str(r["name"]), str(r["kind"])
+        if name not in members:
+            raise ValueError(f"reader {name}: is not a member of the audit")
+        if kind not in KINDS:
+            raise ValueError(f"reader {name}: kind {kind!r} is not one of {sorted(KINDS)}")
+        if name in declared:
+            raise ValueError(f"reader {name}: declared twice; a member's sheets have one kind")
+        declared[name] = Reader(name, kind, None if r.get("model") is None else str(r["model"]))
+    return [declared.get(m, Reader(m, "member")) for m in members]
+
+
+def recorded_readers(out: Path) -> dict[str, Reader] | None:
+    """The declarations phase 1 recorded beside the sheets, or None for older sheets."""
+    path = out / READERS
+    if not path.exists():
+        return None
+    record = json.loads(path.read_text(encoding="utf-8"))
+    return {
+        str(r["name"]): Reader(str(r["name"]), str(r["kind"]), r.get("model"))
+        for r in record["readers"]
+    }
+
+
+def resolve_readers(
+    members: Sequence[str], out: Path, configured: Sequence[Reader] | None
+) -> dict[str, Declaration]:
+    """Each member's kind: as recorded with the sheets, else the config's, else blind.
+
+    A recorded declaration that the config contradicts is refused, naming the member: a
+    sheet's kind is fixed when it is written.
+    """
+    recorded = recorded_readers(out) or {}
+    by_config = {r.name: r for r in configured or []}
+    out_map: dict[str, Declaration] = {}
+    for m in members:
+        if m in recorded:
+            r = recorded[m]
+            c = by_config.get(m)
+            if c is not None and c.kind != r.kind:
+                raise ValueError(
+                    f"{m}: the sheets were recorded as {r.kind!r} when written, but the config "
+                    f"declares {c.kind!r}; a sheet's kind is fixed when it is written"
+                )
+            out_map[m] = Declaration(m, r.kind, r.model, SOURCES[0])
+        elif m in by_config:
+            c = by_config[m]
+            source = SOURCES[1] if configured is not None else SOURCES[2]
+            out_map[m] = Declaration(m, c.kind, c.model, source)
+        else:
+            out_map[m] = Declaration(m, "member", None, SOURCES[2])
+    return out_map
 
 
 @dataclass(frozen=True)
@@ -327,14 +436,40 @@ def _write_sheet(path: Path, columns: Sequence[str], rows: Sequence[Mapping[str,
 
 
 def write_phase_1(
-    drawn: Mapping[str, Sequence[AuditItem]], members: Sequence[str], out: Path
+    drawn: Mapping[str, Sequence[AuditItem]],
+    members: Sequence[str],
+    out: Path,
+    declared: Sequence[Reader] | None = None,
 ) -> list[Path]:
-    """Every benchmark's blind sheets (one per member) and context files; the sheets, in order."""
+    """Every benchmark's blind sheets (one per member), context files and `readers.json`.
+
+    `readers.json` records how each member's sheets are made, as declared now: `declared`
+    (the config's `readers`), each member it does not name a member's blind reading.
+    """
     check_out_dir(out)
     sheets = [out / f"{b}-{m}.csv" for b in drawn for m in members]
     existing = [str(p) for p in sheets if p.exists()]
     if existing:
         raise FileExistsError(f"sheets exist and may be filled: {existing}")
+    kinds = {r.name: r for r in declared or []}
+    unknown = sorted(set(kinds) - set(members))
+    if unknown:
+        raise ValueError(f"declared readers who are not members: {unknown}")
+    record = {
+        "readers": [
+            {
+                "name": m,
+                "kind": kinds.get(m, Reader(m, "member")).kind,
+                "declared": kinds.get(m, Reader(m, "member")).describe(),
+                "model": kinds.get(m, Reader(m, "member")).model,
+            }
+            for m in members
+        ]
+    }
+    out.mkdir(parents=True, exist_ok=True)
+    (out / READERS).write_text(
+        json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
+    )
     for benchmark, items in drawn.items():
         (out / "context" / benchmark).mkdir(parents=True, exist_ok=True)
         for item in items:
@@ -409,7 +544,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     out = args.out if args.out is not None else REPO / str(config["out"])
     drawn = draw(config)
     if args.phase == 1:
-        written = write_phase_1(drawn, [str(m) for m in config["members"]], out)
+        written = write_phase_1(drawn, [str(m) for m in config["members"]], out, readers(config))
     else:
         if not args.member:
             parser.error("--phase 2 needs --member")

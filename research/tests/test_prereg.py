@@ -214,7 +214,7 @@ def test_the_registered_experiments_fill_the_evaluation_plans_tables() -> None:
         assert tables, f"{name} names no table"
         assert tables <= plan_tables, f"{name} names {tables - plan_tables}"
         filled |= tables
-    assert REGISTERED_TABLES <= filled, REGISTERED_TABLES - filled
+    assert filled >= REGISTERED_TABLES, REGISTERED_TABLES - filled
 
 
 def test_every_registered_experiment_is_estimation_only() -> None:
