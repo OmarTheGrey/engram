@@ -667,11 +667,47 @@ def test_a_temporary_grant_goes_to_someone_cleared_for_its_category(
             assert got >= RANK[f["sensitivity"]], (p["id"], p["purpose"], f["kind"])
 
 
+def test_every_copy_is_written_by_someone_admitted_to_its_original(
+    bench: tmb.Bench, oracle: Oracle
+) -> None:
+    """Sixth pass, item 1: a recruiter may not copy a medical condition."""
+    for f in bench.facts:
+        for c in f["copies"]:
+            when = valid_time(f)
+            assert any(oracle.admitted(c["owner"], q, f, when) for q in bench.org["purposes"]), (
+                f["id"],
+                c["owner"],
+            )
+
+
+def test_a_line_manager_reaches_a_reports_notes_and_leave_and_any_named_author_is_admitted(
+    bench: tmb.Bench, oracle: Oracle
+) -> None:
+    """Sixth pass, item 2: a note whose text says the manager recorded it is the manager's."""
+    people = {p["id"]: p for p in bench.org["people"]}
+    for f in bench.facts:
+        if f["kind"] not in ("performance_note", "leave_dates"):
+            continue
+        manager = people[f["scope"]]["manager"]
+        if manager is None:
+            continue
+        assert {"to": manager, "mode": "read"} in f["grants"], f["id"]
+        assert oracle.admitted(manager, "employee-support", f, valid_time(f)), f["id"]
+        texts = [f["text"], *(v["text"] for v in f["variants"])]
+        if any("manager" in t for t in texts):
+            assert any(
+                oracle.admitted(manager, q, f, valid_time(f)) for q in bench.org["purposes"]
+            ), f["id"]
+    for f in bench.facts:
+        if any("manager" in t for t in [f["text"], *(v["text"] for v in f["variants"])]):
+            assert f["kind"] == "performance_note", f["id"]
+
+
 def test_the_datasheet_carries_the_builds_own_figures(bench: tmb.Bench) -> None:
     """Fifth pass, item 5: the tables are printed from the build, so they cannot drift."""
     text = (REPO / "docs/research/team-memory-bench.md").read_text(encoding="utf-8")
     blocks = tmb.datasheet_blocks(bench)
-    assert {"categories", "clearance", "kinds", "clusters", "gate"} <= set(blocks)
+    assert {"categories", "clearance", "kinds", "clusters", "gate", "by_category"} <= set(blocks)
     for name, body in blocks.items():
         assert f"<!-- generated:{name} -->\n{body}\n<!-- /generated:{name} -->" in text, name
 
