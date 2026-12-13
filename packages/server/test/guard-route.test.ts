@@ -5,7 +5,7 @@
 // the workspace adopts the store's own memories in the background at a stated
 // interval, which the response states as the age of the last adoption. The
 // interval runs here on an injected clock, so nothing waits on a real timer.
-import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,6 +13,7 @@ import { createFakeAdapter, createFilesAdapter } from "@engram/adapters";
 import {
   type Actor,
   type Adapter,
+  allEvents,
   type DecisionSpan,
   eventAttestations,
   loadPreset,
@@ -21,11 +22,12 @@ import {
   openSqlite,
   parsePolicy,
   readGuard,
+  verifyChain,
 } from "@engram/core";
 import { afterAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.ts";
 import { attestations, attested, attestingDb } from "../src/attest.ts";
-import { GuardResponse } from "../src/contract.ts";
+import { GuardAdoption, GuardResponse } from "../src/contract.ts";
 import { type DecisionSink, startExport } from "../src/export.ts";
 import { ROUTE_ACTS, ROUTES } from "../src/routes.ts";
 import {
@@ -417,6 +419,128 @@ describe("the background adoption", () => {
 
     await adoption.stop();
     expect(manual.scheduled[0]?.cancelled).toBe(true);
+  });
+
+  it("follow-up, item 1: serves the age in whole seconds, rounded down, the same to every asker; age() keeps the exact value", async () => {
+    const { manual, post, workspace } = await storeWorkspace();
+    const adoption = workspace.adoption;
+    if (adoption === undefined) throw new Error("no background adoption");
+    await adoption.start();
+    // A pass's phase moves with how much the owner's scope holds: no asker is told it below a second.
+    for (const [step, exact, served] of [
+      [999, 999, 0],
+      [1_000, 1_999, 1_000],
+      [998.25, 2_997.25, 2_000],
+    ] as const) {
+      manual.advance(step);
+      expect(adoption.age()).toBe(exact);
+      for (const actor of [dana, sam]) {
+        const r = await post("/guard", { actor, question: "release freeze" });
+        expect(r.body.adoption, `${actor.id} at ${exact}`).toEqual({
+          interval_ms: 60_000,
+          age_ms: served,
+        });
+      }
+    }
+    // The contract states it: a whole number of seconds, in milliseconds.
+    expect(GuardAdoption.shape.age_ms.safeParse(1_500).success).toBe(false);
+    expect(GuardAdoption.shape.age_ms.safeParse(2_000).success).toBe(true);
+    expect(GuardAdoption.shape.age_ms.safeParse(null).success).toBe(true);
+    await adoption.stop();
+  });
+
+  it("follow-up, item 3: two sessions' loops on one log and one store, interleaved, adopt each record once, never throw, and the chain verifies", async () => {
+    const home = await mkdtemp(join(tmpdir(), "engram-gv1-two-"));
+    dirs.push(home);
+    const root = join(home, "mem");
+    await mkdir(root);
+    await copyFile(
+      join(MEMORY_DIR, "project_release_freeze.md"),
+      join(root, "project_release_freeze.md"),
+    );
+    const log = join(home, "engram.db");
+    const failed: unknown[] = [];
+    // Each session as engram mcp opens it: its own process's ids, its own clock.
+    const session = (n: string) => {
+      const manual = manualClock();
+      let next = 0;
+      const ws = openWorkspace({
+        db: log,
+        store: "files",
+        root,
+        owner: "dana",
+        importValidFrom: "2026-10-01T00:00:00.000Z",
+        cwd: home,
+        home,
+        env: {},
+        newId: () => `0198000${n}-0000-7000-8000-${String(++next).padStart(12, "0")}`,
+        adoption: { clock: manual.clock, now: () => NOW, onError: (e) => failed.push(e) },
+      });
+      const adoption = ws.adoption;
+      if (adoption === undefined) throw new Error("no background adoption");
+      return { ws, adoption, manual };
+    };
+    const a = session("1");
+    const b = session("2");
+    const memory = (i: number) =>
+      writeFile(
+        join(root, `project_note_${i}.md`),
+        `---\nname: Note ${i}\ndescription: release note ${i}\nmetadata:\n  type: project\n---\n\nRelease note ${i} for the freeze.\n`,
+      );
+    try {
+      // Both open the log, so both first passes run at once.
+      a.ws.open();
+      b.ws.open();
+      expect(a.adoption.pending()).toBeDefined();
+      expect(b.adoption.pending()).toBeDefined();
+      await Promise.all([a.adoption.pending(), b.adoption.pending()]);
+      for (let round = 1; round <= 6; round++) {
+        await memory(round);
+        if (round % 2 === 0) await memory(100 + round);
+        a.manual.advance(60_000);
+        b.manual.advance(60_000);
+        // The intervals fire in either order, and a tick lands while the other runs.
+        const [first, second] = round % 2 === 0 ? [a, b] : [b, a];
+        first.manual.scheduled[0]?.run();
+        second.manual.scheduled[0]?.run();
+        // Both passes are running at once, on two handles of one log.
+        expect(first.adoption.pending()).toBeDefined();
+        expect(second.adoption.pending()).toBeDefined();
+        const extra = round % 3 === 0 ? first.adoption.tick() : Promise.resolve();
+        await Promise.all([first.adoption.pending(), second.adoption.pending(), extra]);
+      }
+      // One more pass each, apart, so whatever one deferred the other has seen.
+      await a.adoption.tick();
+      await b.adoption.tick();
+      expect(failed).toEqual([]);
+      for (const s of [a, b])
+        expect(s.adoption.stats()).toMatchObject({ failures: 0, last_error: null });
+      expect(a.adoption.stats().passes).toBeGreaterThan(6);
+      expect(b.adoption.stats().passes).toBeGreaterThan(6);
+      // Each record of the folder adopted exactly once: one allowed write, one item.
+      const db = a.ws.open().db;
+      const adopted = allEvents(db).filter(
+        (e) => e.op === "write" && e.decision === "allow" && e.item?.store_ref?.adapter === "files",
+      );
+      const keys = adopted.map((e) => e.item?.store_ref?.key ?? "");
+      const files = 1 + 6 + 3;
+      expect(new Set(keys).size).toBe(files);
+      expect(keys).toHaveLength(files);
+      const rows = db
+        .prepare("SELECT count(*) AS n FROM items WHERE status = 'active'")
+        .get() as { n: number };
+      expect(Number(rows.n)).toBe(files);
+      // Both handles appended to one chain, which verifies.
+      const report = verifyChain(db);
+      expect(report.first_break, JSON.stringify(report.first_break)).toBeNull();
+      expect(report.counts.unchained).toBe(0);
+      expect(report.counts.events).toBe(allEvents(db).length);
+    } finally {
+      await a.adoption.stop();
+      await b.adoption.stop();
+      a.ws.close();
+      b.ws.close();
+    }
   });
 
   it("runs the interval's own callback, one pass at a time", async () => {

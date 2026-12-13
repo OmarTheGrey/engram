@@ -17,7 +17,15 @@ import { agentToolList, agentTools } from "../src/agent/profile.ts";
 import { ROUTE_TOOLS, ROUTES_LEFT_OUT, ROUTES_TO_CLI_TOOLS, TOOLSETS } from "../src/agent/tools.ts";
 import { INSTRUCTIONS_BUDGET, instructionsFor } from "../src/instructions.ts";
 import { toolList } from "../src/server.ts";
-import { agentClient, agentWorkspace, DANA_X, SAM, TEAM_ITEM, userItem } from "./agent-helpers.ts";
+import {
+  agentClient,
+  agentWorkspace,
+  DANA_X,
+  SAM,
+  storeAgentWorkspace,
+  TEAM_ITEM,
+  userItem,
+} from "./agent-helpers.ts";
 import { DANA, FIXTURE, id, NOW, readIdOf, testWorkspace } from "./helpers.ts";
 
 const SNAPSHOT = JSON.parse(
@@ -366,8 +374,9 @@ describe("the agent profile's tools, each through an MCP client", () => {
     // Fix pass, finding 1: no stage timing reaches the model, in either part of the answer.
     expect(r.structured).not.toHaveProperty("timings");
     expect(JSON.stringify(r.structured)).not.toMatch(/"timings"|resolve|fetch_ms|record_ms/);
-    // Fix pass, finding 6: what the model reads says how fresh the store's adoption is.
-    expect(r.text).toMatch(/\nengram: no store adoption runs in this session/);
+    // Follow-up, item 2: with no store there is nothing to adopt, and nothing is said of one.
+    expect(r.text).toMatch(/<\/engram:memory>$/);
+    expect(r.structured.adoption).toBeNull();
     expect(agentTools().find((t) => t.name === "memory_guard")?.description).toContain(
       "never scans the store itself",
     );
@@ -380,6 +389,37 @@ describe("the agent profile's tools, each through an MCP client", () => {
     const wide = await call("memory_guard", { question: "release freeze", k: 500 });
     expect(wide.isError).toBe(true);
     expect(nextOf(wide.text)).toHaveLength(1);
+  });
+
+  it("follow-up, items 1 and 2: memory_guard words the store by case, no store, no pass yet, a pass of a stated age in whole seconds rounded down", async () => {
+    // No store at all: nothing to adopt, so no sentence of a store's records.
+    const bare = await agentClient(await agentWorkspace());
+    const none = await bare.call("memory_guard", { question: "release freeze" });
+    expect(none.isError).toBe(false);
+    expect(none.text).toMatch(/<\/engram:memory>$/);
+    expect(none.text).not.toMatch(/adopt|outside the plane|not in this answer/);
+    expect(none.structured.adoption).toBeNull();
+    // A store whose loop has finished no pass yet.
+    const { ws, advance } = await storeAgentWorkspace();
+    const { call } = await agentClient(ws);
+    const cold = await call("memory_guard", { question: "release freeze" });
+    expect(cold.isError).toBe(false);
+    expect(cold.text.split("\n").at(-1)).toBe(
+      "engram: the store is adopted in the background every 60 s; no pass has finished yet, so its records may be missing from this answer",
+    );
+    expect(cold.structured.adoption).toEqual({ interval_ms: 60_000, age_ms: null });
+    // A store whose last pass ended 1.999 s ago: told 1 s, in the text and the structured content.
+    const adoption = ws.workspace.adoption;
+    if (adoption === undefined) throw new Error("no background adoption");
+    await adoption.start();
+    advance(1_999);
+    expect(adoption.age()).toBe(1_999);
+    const warm = await call("memory_guard", { question: "release freeze" });
+    expect(warm.text.split("\n").at(-1)).toBe(
+      "engram: the store is adopted in the background every 60 s; the last pass finished 1 s ago, so a record written into the store since then is not in this answer",
+    );
+    expect(warm.structured.adoption).toEqual({ interval_ms: 60_000, age_ms: 1_000 });
+    await adoption.stop();
   });
 
   it("memory_get shows one item tagged; an id it may not read answers as unknown", async () => {
