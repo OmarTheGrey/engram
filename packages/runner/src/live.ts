@@ -62,7 +62,7 @@ import {
 } from "@engram/model";
 import type { LiveModels } from "./answers.ts";
 import { configJudge } from "./config.ts";
-import { classRefusal, freeOnly, isInterim } from "./interim.ts";
+import { classRefusal, freeOnly, isInterim, type RequestMeter } from "./interim.ts";
 import { longMemEvalJudge } from "./longmemeval-probe.ts";
 import { withCustomModels } from "./model/custom.ts";
 import {
@@ -398,15 +398,23 @@ export function liveOptions(
   config: LiveRunConfig,
   live: LiveModels,
   env: NodeJS.ProcessEnv = process.env,
+  meter?: RequestMeter,
 ): LiveRunOptions {
   if (offline(env) && !allLocal(config)) {
     throw new LiveRunRefused("ENGRAM_OFFLINE=1 is set, and a live run reaches a model");
   }
-  // Card PC12: under the interim class every call is checked before it is sent (interim.ts).
+  // Card PC12: under the interim class every call is checked before it is sent, and (its
+  // review) counted and paced by the run's request meter, without which it does not run.
+  if (isInterim(config) && meter === undefined) {
+    throw new LiveRunRefused(
+      `${config.name} is an interim config, and an interim run counts and paces every request it sends; it runs only with its request meter (make interim)`,
+    );
+  }
   const guarded = isInterim(config)
     ? freeOnly(
         live,
         new Set(spendModels(config).flatMap((m) => (m.model === undefined ? [] : [m.model]))),
+        meter,
       )
     : live;
   return {

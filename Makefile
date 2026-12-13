@@ -119,7 +119,7 @@ fetch-cassettes: ## card DEPOSIT, ADR 0036: a live run's cassettes from its Zeno
 
 interim: ## card PC12: an interim run on OpenRouter's free endpoints from research/configs/interim/ (the generator's configs only; no MODEL): make interim CONFIG=research/configs/interim/h1.json; COUNT=1 counts and REPLAY=1 replays offline with no key; live, refused under ENGRAM_OFFLINE=1, without OPENROUTER_API_KEY, or with a free endpoint not yet recorded; the free-only cap checks every call before it is sent; holds after ten sessions (exit 7) until RESUME=1 GO=1, and stops at the day's free-request budget (exit 6), resumable
 	@[ -n "$(CONFIG)" ] || { echo "usage: make interim CONFIG=research/configs/interim/<file>"; exit 2; }
-	node packages/runner/scripts/interim.ts --config "$(CONFIG)" $(if $(INTERIM_OUT),--out "$(INTERIM_OUT)") $(if $(filter 1,$(REPLAY)),--replay) $(if $(filter 1,$(COUNT)),--count) $(if $(filter 1,$(RESUME)),--resume) $(if $(filter 1,$(GO)),--go)
+	node packages/runner/scripts/interim.ts --config "$(CONFIG)" $(if $(INTERIM_OUT),--out "$(INTERIM_OUT)") $(if $(MODEL),--model "$(MODEL)") $(if $(filter 1,$(REPLAY)),--replay) $(if $(filter 1,$(COUNT)),--count) $(if $(filter 1,$(RESUME)),--resume) $(if $(filter 1,$(GO)),--go)
 
 interim-configs: ## card PC12: write research/configs/interim/ from its manifest and each run's registered config, equal to it but for models, endpoint pins, items and seeds; CHECK=1 fails on a config that drifted
 	node packages/runner/scripts/interim.ts $(if $(filter 1,$(CHECK)),--check-configs,--write-configs)

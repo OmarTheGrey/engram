@@ -124,7 +124,7 @@
       "sessions": 100,
       "new_sessions": 33,
       "requests": { "low": 99, "high": 231 },
-      "note": "H4's draw is its own stream: 67 of its first 100 checkpoints are among H1's first 100, whose C5 sessions on the same model and judge replay from interim-h1-gatemem's cassettes, so 33 sessions are new."
+      "note": "H4's draw is H1's seeded order restricted to H4's checkpoint kinds: 67 of its first 100 checkpoints are among H1's first 100, whose C5 sessions on the same model and judge replay from interim-h1-gatemem's cassettes, so 33 sessions are new."
     },
     {
       "config": "interim-h4-nemotron-3-5-lightning.json",

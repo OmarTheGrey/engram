@@ -356,18 +356,24 @@ async function main(): Promise<number> {
           `${m.raw.name} is not pinned to its free endpoint: ${unpinned.map((f) => f.model).join(", ") || "its config has no pin"} has no endpoint recorded in ${INTERIM_DIR}/free-endpoints.json; read each free model's endpoint listing on the day, record its tag there (its endpoint_step), then make interim-configs`,
         );
       }
-      if (values.resume && goStatus(m.out) === "held") {
-        if (values.go) setGo(m.out);
-        else {
-          refuse(
-            `${m.raw.name} is held for its go or no-go check (${join(m.out, GO_FILE)}): read its first sessions, then RESUME=1 GO=1, or stop and log a failure entry`,
-          );
-        }
+      if (goStatus(m.out) === "failed") {
+        refuse(
+          `${m.raw.name} failed its go or no-go check (${join(m.out, GO_FILE)}): fewer than nine of its first ten verdicts parsed, so it does not continue; log the failure entry, change the judge's settings by a logged change, and start the run afresh without RESUME=1`,
+        );
+      }
+      if (values.resume && goStatus(m.out) === "held" && !values.go) {
+        refuse(
+          `${m.raw.name} is held for its go or no-go check (${join(m.out, GO_FILE)}): read its first sessions, then RESUME=1 GO=1, or stop and log a failure entry`,
+        );
       }
     }
     // Every member's free endpoints are read and checked before any member runs or any folder is made.
     const records: string[] = [];
     for (const m of members) records.push(await checkFreeEndpoints(m));
+    // The operator's go is recorded only once every check has passed (card PC12's review).
+    if (values.resume && values.go) {
+      for (const m of members) if (goStatus(m.out) === "held") setGo(m.out);
+    }
     for (const [i, m] of members.entries()) {
       mkdirSync(m.out, { recursive: true });
       // A run started afresh holds for its own go or no-go check, whatever an earlier run said.

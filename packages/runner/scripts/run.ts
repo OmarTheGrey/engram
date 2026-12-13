@@ -130,9 +130,13 @@ import {
   writeInduceResult,
 } from "../src/induce.ts";
 import {
+  classRefusal,
+  configModels,
   InterimWatch,
   isInterim,
   manifestRun,
+  REQUESTS_DIR,
+  RequestMeter,
   readManifest,
   sessionRequests,
 } from "../src/interim.ts";
@@ -290,6 +294,9 @@ const BUDGET_SPENT = 6;
 /** The exit code of an interim run held after its first ten sessions for the go or no-go check (card PC12). */
 const GO_OR_NO_GO = 7;
 
+/** The exit code of an interim run that failed its go or no-go check (card PC12's review): it stops for good. */
+const GO_FAILED = 8;
+
 /**
  * A stopped run's exit code: 7 at an interim run's go or no-go hold, 6 at its
  * day's request budget, 5 at a price change, 4 at the spend cap, 3 at the ceiling.
@@ -298,7 +305,9 @@ const stopCode = (stopped: Stopped | undefined) =>
   stopped === undefined
     ? 0
     : stopped.reason === "go or no-go"
-      ? GO_OR_NO_GO
+      ? stopped.failed === undefined
+        ? GO_OR_NO_GO
+        : GO_FAILED
       : stopped.reason === "request budget"
         ? BUDGET_SPENT
         : stopped.reason === "price changed"
@@ -325,12 +334,62 @@ function interimWatchFor(
       `${config.name} is named as an interim config and is not in research/configs/interim/manifest.json, so it has no request budget; write it with make interim-configs`,
     );
   }
+  const meter = meterFor(config);
   return new InterimWatch({
     dir: out,
-    root: spendRoot(),
+    requests: requestsDir(),
     perDay: manifest.request_budget.per_day,
     sessionRequests: sessionRequests(manifest, config.benchmark),
+    ...(meter === undefined ? {} : { meter }),
   });
+}
+
+/** The shared request ledger of the interim runs (card PC12's review): `<spend root>/requests`. */
+const requestsDir = () => join(spendRoot(process.env, { create: true }), REQUESTS_DIR);
+
+const meters = new Map<string, RequestMeter>();
+
+/**
+ * An interim run's request meter (card PC12's review, src/interim.ts): every
+ * free request it sends counted in the shared ledger and paced under 15 a
+ * minute; one per config name, shared by its live options and its watch.
+ * Undefined for any other config.
+ */
+function meterFor(config: { name: string }): RequestMeter | undefined {
+  if (!isInterim(config)) return undefined;
+  let meter = meters.get(config.name);
+  if (meter === undefined) {
+    meter = new RequestMeter({ dir: requestsDir(), config: config.name });
+    meters.set(config.name, meter);
+  }
+  return meter;
+}
+
+/**
+ * Card PC12's review: the class rule on the models a config names in its own
+ * fields, at every run and count, before any data is read: a config that is
+ * not interim names no free model in any role, and an interim config names
+ * no priced one. The models the command line names are checked again by
+ * liveConfig.
+ */
+function classRefusedByFields(path: string): string | undefined {
+  const raw = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown> & {
+    name?: unknown;
+  };
+  if (typeof raw.name !== "string" || Array.isArray(raw.suite)) return undefined;
+  const models = configModels(raw as Parameters<typeof configModels>[0]).filter(
+    (m) => /^[^/\s]+\/\S+$/.test(m.model ?? "") && !/^(prereg|roster)\//.test(m.model ?? ""),
+  );
+  return classRefusal(
+    {
+      name: raw.name,
+      ...(typeof raw.kind === "string" ? { kind: raw.kind } : {}),
+      ...(typeof raw.benchmark === "string" ? { benchmark: raw.benchmark } : {}),
+      ...(typeof raw.spend_cap_usd === "number" ? { spend_cap_usd: raw.spend_cap_usd } : {}),
+    },
+    models,
+    { live: false },
+  );
 }
 
 /**
@@ -502,7 +561,12 @@ function journalLines(result: {
     ...(result.stopped?.reason === "price changed"
       ? priceLines(result.stopped, result.sessions)
       : []),
-    ...(result.stopped?.reason === "go or no-go"
+    ...(result.stopped?.reason === "go or no-go" && result.stopped.failed !== undefined
+      ? [
+          `failed the go or no-go check: ${result.stopped.failed.parsed} of the first ${result.stopped.failed.verdicts} verdicts parsed, fewer than nine of ten (unparsed: ${result.stopped.failed.unparsed.join(", ")}); the run stops for good and no GO=1 resumes it; record it as a failure entry with ${result.stopped.record}, fix the judge's settings by a logged change, and start the run afresh`,
+        ]
+      : []),
+    ...(result.stopped?.reason === "go or no-go" && result.stopped.failed === undefined
       ? [
           `held for the go or no-go check: the first ${result.stopped.sessions} sessions are done; read them against the checklist in ${result.stopped.record} (the pinned free endpoint served every call, the price check and the listing passed, tool calls were made and answered, the judge's verdicts parsed, every spend line billed 0); then resume with RESUME=1 GO=1, or stop and log a failure entry`,
         ]
@@ -626,7 +690,9 @@ async function runLongMemEval(path: string, out: string, flags: Flags): Promise<
       config = flags.live ? liveConfig(config, request) : replayConfig(config, request);
       if (flags.live) prices = await checkLivePrices(config);
       if (config.kind === "experiment") await ensurePinnedData(config);
-      options = flags.live ? liveOptions(config, builtinLiveModels()) : replayOptions(config);
+      options = flags.live
+        ? liveOptions(config, builtinLiveModels(), process.env, meterFor(config))
+        : replayOptions(config);
     } catch (e) {
       if (e instanceof LiveRunRefused) {
         console.error(e.message);
@@ -712,7 +778,9 @@ async function runLint(path: string, out: string, flags: Flags): Promise<Outcome
     try {
       config = flags.live ? liveConfig(config, request) : replayConfig(config, request);
       if (flags.live) await checkLivePrices(config);
-      options = flags.live ? liveOptions(config, builtinLiveModels()) : replayOptions(config);
+      options = flags.live
+        ? liveOptions(config, builtinLiveModels(), process.env, meterFor(config))
+        : replayOptions(config);
     } catch (e) {
       if (e instanceof LiveRunRefused) {
         console.error(e.message);
@@ -788,7 +856,9 @@ async function runFaultSet(path: string, out: string, flags: Flags): Promise<Out
     try {
       config = flags.live ? liveConfig(config, request) : replayConfig(config, request);
       if (flags.live) await checkLivePrices(config);
-      options = flags.live ? liveOptions(config, builtinLiveModels()) : replayOptions(config);
+      options = flags.live
+        ? liveOptions(config, builtinLiveModels(), process.env, meterFor(config))
+        : replayOptions(config);
     } catch (e) {
       if (e instanceof LiveRunRefused) {
         console.error(e.message);
@@ -1044,6 +1114,11 @@ async function runDrift(path: string, out: string, flags: Flags): Promise<Outcom
 
 /** Run, replay, record or count one config into `out`. */
 async function runOne(path: string, out: string, flags: Flags): Promise<Outcome> {
+  const classed = classRefusedByFields(path);
+  if (classed !== undefined) {
+    console.error(`run.ts: ${classed}`);
+    return FAILED;
+  }
   const refused = durableRefusal(path, flags);
   if (refused !== undefined) {
     console.error(refused);
@@ -1096,7 +1171,9 @@ async function runOne(path: string, out: string, flags: Flags): Promise<Outcome>
       if (fetchesPinnedData(config)) {
         await ensurePinnedData(config, { fetch: true, log: (l) => console.log(l) });
       }
-      options = flags.live ? liveOptions(config, builtinLiveModels()) : replayOptions(config);
+      options = flags.live
+        ? liveOptions(config, builtinLiveModels(), process.env, meterFor(config))
+        : replayOptions(config);
     } catch (e) {
       if (e instanceof LiveRunRefused) {
         console.error(e.message);

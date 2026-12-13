@@ -12,7 +12,7 @@ import type { Api, Context, Model } from "@earendil-works/pi-ai";
 import type { UsageRecord } from "@engram/model";
 import { afterAll, describe, expect, test } from "vitest";
 import type { LiveModels } from "../src/answers.ts";
-import { readRunnerConfig } from "../src/config.ts";
+import { type RunnerConfig, readRunnerConfig } from "../src/config.ts";
 import {
   classRefusal,
   freeOnly,
@@ -26,8 +26,17 @@ import {
   requestsOn,
   setGo,
 } from "../src/interim.ts";
-import { builtinLiveModels, liveConfig, liveOptions } from "../src/live.ts";
+import { builtinLiveModels, liveConfig } from "../src/live.ts";
+import { readMemInvConfig } from "../src/mem-inv-probe.ts";
 import { catalogueEntry } from "../src/research/cost-shapes.ts";
+
+/** A GateMem or MEM-INV-Bench config, read as the runner reads it. */
+const readAny = (path: string): RunnerConfig => {
+  const raw = JSON.parse(readFileSync(path, "utf8")) as { benchmark?: string };
+  return (
+    raw.benchmark === "mem-inv-bench" ? readMemInvConfig(path) : readRunnerConfig(path)
+  ) as RunnerConfig;
+};
 
 const REPO = resolve(import.meta.dirname, "../../..");
 const CONFIGS = join(REPO, "research/configs");
@@ -53,7 +62,7 @@ describe("finding 3: every config that is not interim refuses a free model", () 
     ["pilot-h1-b1.json"],
     ["h1-gatemem.json"],
   ])("%s refuses a free answer model and a free judge at run time", (name) => {
-    const config = readRunnerConfig(join(CONFIGS, name));
+    const config = readAny(join(CONFIGS, name));
     const answerModel = config.openrouter_provider?.answer_model;
     const answer = {
       ...config,
@@ -68,9 +77,9 @@ describe("finding 3: every config that is not interim refuses a free model", () 
       ...config,
       judge: { ...(config.judge ?? { temperature: 0, max_tokens: 4096 }), model: SUPER_VL },
     } as typeof config;
-    expect(() =>
-      liveConfig(judged, { model: answerModel ?? M1, repo: REPO, env: {} }),
-    ).toThrow(/free endpoint: judge/);
+    expect(() => liveConfig(judged, { model: answerModel ?? M1, repo: REPO, env: {} })).toThrow(
+      /free endpoint: judge/,
+    );
   });
 
   test("the rule reads the kind of no config: a pipeline names a free model and is refused", () => {
@@ -147,9 +156,9 @@ describe("finding 4: every request sent is counted and paced", () => {
       },
     };
     const guarded = freeOnly(live, new Set([GEMMA]), meter);
-    await expect(guarded.completeSimple(model("google/gemma-4-31b-it:free"), context)).rejects.toThrow(
-      /429/,
-    );
+    await expect(
+      guarded.completeSimple(model("google/gemma-4-31b-it:free"), context),
+    ).rejects.toThrow(/429/);
     expect(requestsOn(dir, "2026-12-28")).toBe(1);
     expect(meter.sent).toBe(1);
   });
@@ -331,7 +340,10 @@ describe("finding 6: the interim command's exits", () => {
 
   test("the Makefile forwards MODEL=, so the script refuses it rather than ignoring it", () => {
     const makefile = readFileSync(join(REPO, "Makefile"), "utf8");
-    const recipe = makefile.slice(makefile.indexOf("\ninterim:"), makefile.indexOf("\ninterim-configs:"));
+    const recipe = makefile.slice(
+      makefile.indexOf("\ninterim:"),
+      makefile.indexOf("\ninterim-configs:"),
+    );
     expect(recipe).toContain('$(if $(MODEL),--model "$(MODEL)")');
     expect(dirname(REPO)).toBeTruthy();
   });

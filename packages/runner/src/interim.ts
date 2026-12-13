@@ -38,7 +38,15 @@
 //   free models, counted over every spend ledger under the spend root (each
 //   line carries its time since this card), stops the run, resumable, never
 //   failed, when the next session could pass it.
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { hostname } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { Api, Context, Model } from "@earendil-works/pi-ai";
 import type { UsageRecord } from "@engram/model";
@@ -86,13 +94,15 @@ export interface ClassedConfig {
 export function classRefusal(
   config: ClassedConfig,
   models: readonly { role: string; model: string | undefined }[],
+  options: { live?: boolean } = {},
 ): string | undefined {
+  const live = options.live ?? true;
   const called = models.filter((m): m is { role: string; model: string } => m.model !== undefined);
   if (isInterim(config)) {
-    if (!(SESSION_BENCHMARKS as readonly string[]).includes(config.benchmark ?? "")) {
+    if (live && !(SESSION_BENCHMARKS as readonly string[]).includes(config.benchmark ?? "")) {
       return `${config.name} is an interim config of benchmark ${config.benchmark}, whose runner is not journaled: it cannot stop at the day's request budget for free models and resume, so it does not run live (card PC8 gives a lint run that check before its paid run too)`;
     }
-    if (config.spend_cap_usd !== FREE_CAP) {
+    if (live && config.spend_cap_usd !== FREE_CAP) {
       return `${config.name} is an interim config, and an interim config carries the free-only cap, spend_cap_usd ${FREE_CAP}; it has ${config.spend_cap_usd ?? "none"}`;
     }
     const priced = called.filter((m) => !isFreeModel(m.model));
@@ -109,13 +119,33 @@ export function classRefusal(
   if (config.spend_cap_usd === FREE_CAP) {
     return `${config.name} carries spend_cap_usd ${FREE_CAP}, the interim class's free-only cap, and is not an interim config (its name does not start with ${INTERIM_PREFIX}); a registered or pilot config carries a positive cap or none`;
   }
-  if (config.kind === "experiment") {
-    const free = called.filter((m) => isFreeModel(m.model));
-    if (free.length > 0) {
-      return `${config.name} is a registered or pilot config, and it would call a free endpoint: ${free.map((m) => `${m.role} ${m.model}`).join(", ")}; nothing registered runs on a free endpoint (card PC11's rule), which only an interim config (card PC12) may call`;
-    }
+  // Card PC12's review: whatever its kind (an experiment, or a pipeline pilot copy such as the
+  // smoke run's and B1's), a config that is not interim calls no free model in any role.
+  const free = called.filter((m) => isFreeModel(m.model));
+  if (free.length > 0) {
+    return `${config.name} is not an interim config, and it would call a free endpoint: ${free.map((m) => `${m.role} ${m.model}`).join(", ")}; nothing registered or piloted runs on a free endpoint (card PC11's rule), which only an interim config (card PC12) may call`;
   }
   return undefined;
+}
+
+/**
+ * The models a config names in its own fields, by role: its `model`, its
+ * judge and the model its answer pin was chosen for. The class rule reads
+ * them at every run and count (scripts/run.ts), before any data is read, so
+ * a config whose fields name a free model is refused even where the command
+ * line would name another.
+ */
+export function configModels(config: {
+  model?: unknown;
+  judge?: { model?: unknown } | undefined;
+  openrouter_provider?: { answer_model?: unknown } | undefined;
+}): { role: string; model: string | undefined }[] {
+  const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+  return [
+    { role: "answer", model: str(config.model) },
+    { role: "answer", model: str(config.openrouter_provider?.answer_model) },
+    { role: "judge", model: str(config.judge?.model) },
+  ];
 }
 
 /** A price is zero when every rate of it is, its tiers' included. */
@@ -145,9 +175,15 @@ export class PricedCallRefused extends Error {
  * `live` under the interim class: each call is checked before it is sent,
  * and refused (PricedCallRefused, thrown before the inner call, so nothing
  * reaches the network) unless its model is one of `allowed`, a free id, and
- * priced zero in the model record pi-ai resolved (custom-models.json).
+ * priced zero in the model record pi-ai resolved (custom-models.json). With
+ * a `meter` (card PC12's review), every request that passes is paced and
+ * recorded before it is sent, so a request that fails or is retried counts.
  */
-export function freeOnly(live: LiveModels, allowed: ReadonlySet<string>): LiveModels {
+export function freeOnly(
+  live: LiveModels,
+  allowed: ReadonlySet<string>,
+  meter?: RequestMeter,
+): LiveModels {
   return {
     getModel: (provider, id) => live.getModel(provider, id),
     async completeSimple(model: Model<Api>, context: Context, options?: object) {
@@ -167,9 +203,96 @@ export function freeOnly(live: LiveModels, allowed: ReadonlySet<string>): LiveMo
           `a call to ${name}, which the runner's model record prices above zero (${JSON.stringify(model.cost)}), was refused before it was sent`,
         );
       }
+      await meter?.before(name);
       return live.completeSimple(model, context, options);
     },
   };
+}
+
+/** The pace an interim run keeps, under OpenRouter's 20 free requests a minute. */
+export const REQUESTS_PER_MINUTE = 15;
+/** The extension of a request ledger's files: not `.jsonl`, so no spend reader takes them. */
+export const REQUEST_FILE_EXT = ".requests";
+/** The request ledger's folder under the spend root. */
+export const REQUESTS_DIR = "requests";
+
+export interface RequestMeterOptions {
+  /** The shared request ledger (`<spend root>/requests`), every interim run's on this machine. */
+  dir: string;
+  config: string;
+  perMinute?: number;
+  now?: () => Date;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+/**
+ * Card PC12's review: every free request an interim run sends, counted and
+ * paced. Before each request it reads the shared ledger's requests of the
+ * last minute (every interim run's on this machine, so two runs at once share
+ * one pace and one day's budget), waits until fewer than 15 remain in the
+ * window, then appends the request, time and model, to this process's file
+ * for the day, before the request is sent: a request that fails, is refused
+ * or is retried counts as the provider counts it. Two processes checking at
+ * the same moment can each send one request past the pace, never more.
+ */
+export class RequestMeter {
+  /** Requests this meter has sent. */
+  sent = 0;
+  private readonly o: RequestMeterOptions;
+  private readonly now: () => Date;
+  private readonly sleep: (ms: number) => Promise<void>;
+
+  constructor(options: RequestMeterOptions) {
+    this.o = options;
+    this.now = options.now ?? (() => new Date());
+    this.sleep =
+      options.sleep ?? ((ms) => new Promise<void>((done) => setTimeout(done, Math.max(0, ms))));
+    mkdirSync(options.dir, { recursive: true });
+  }
+
+  async before(model: string): Promise<void> {
+    const perMinute = this.o.perMinute ?? REQUESTS_PER_MINUTE;
+    for (;;) {
+      const now = this.now().getTime();
+      const recent = requestTimes(this.o.dir, now - 60_000, now);
+      if (recent.length < perMinute) break;
+      await this.sleep(Math.min(...recent) + 60_000 - now + 1);
+    }
+    const at = this.now();
+    const file = join(this.o.dir, `${utcDay(at)}-${hostname()}-${process.pid}${REQUEST_FILE_EXT}`);
+    appendFileSync(
+      file,
+      `${JSON.stringify({ at: at.toISOString(), model, config: this.o.config })}\n`,
+    );
+    this.sent++;
+  }
+}
+
+/** Every request line of the ledger's files of `day` (YYYY-MM-DD), parsed. */
+function requestLines(dir: string, day: string): { at: string; model: string }[] {
+  if (!existsSync(dir)) return [];
+  const out: { at: string; model: string }[] = [];
+  for (const name of readdirSync(dir)) {
+    if (!name.startsWith(day) || !name.endsWith(REQUEST_FILE_EXT)) continue;
+    const text = readFileSync(join(dir, name), "utf8");
+    for (const line of text.slice(0, text.lastIndexOf("\n") + 1).split("\n")) {
+      if (line.trim() === "") continue;
+      const parsed = JSON.parse(line) as { at?: unknown; model?: unknown };
+      if (typeof parsed.at === "string" && typeof parsed.model === "string") {
+        out.push({ at: parsed.at, model: parsed.model });
+      }
+    }
+  }
+  return out;
+}
+
+/** The times (ms) of the ledger's requests in (from, to], the day's and the previous day's files read. */
+function requestTimes(dir: string, from: number, to: number): number[] {
+  const days = new Set([utcDay(new Date(from)), utcDay(new Date(to))]);
+  return [...days]
+    .flatMap((d) => requestLines(dir, d))
+    .map((r) => Date.parse(r.at))
+    .filter((t) => t > from && t <= to);
 }
 
 // ---------------------------------------------------------------------------
@@ -298,6 +421,14 @@ export function readFreeEndpoints(repo: string): FreeEndpoints {
 // ---------------------------------------------------------------------------
 // The generator.
 
+/**
+ * Card PC12's review: the least output an interim judge is given. pi-ai sends every free model
+ * reasoning off (`{effort: "none"}`, each endpoint listing `reasoning`), but a free endpoint may
+ * reason anyway, and LongMemEval's registered limit of 10 tokens would then leave no room for
+ * the verdict; the interim copies keep the registered limit where it is larger.
+ */
+export const INTERIM_JUDGE_MIN_TOKENS = 1024;
+
 /** The keys an interim config may differ in from its registered config (paths compared resolved). */
 export const DIFFERS_IN = [
   "name",
@@ -307,6 +438,7 @@ export const DIFFERS_IN = [
   "seeds",
   "model",
   "judge.model",
+  "judge.max_tokens",
   "openrouter_provider",
   "spend_cap_usd",
 ] as const;
@@ -377,8 +509,14 @@ export function interimConfig(
     else if (k === key) out[k] = items.slice(0, run.items);
     else if (k === "seeds") out[k] = [1];
     else if (k === "model") out[k] = answer.model;
-    else if (k === "judge") out[k] = { ...(v as object), model: (judge as FreeModel).model };
-    else if (k === "openrouter_provider") {
+    else if (k === "judge") {
+      const registeredJudge = v as { max_tokens?: number };
+      out[k] = {
+        ...registeredJudge,
+        model: (judge as FreeModel).model,
+        max_tokens: Math.max(registeredJudge.max_tokens ?? 0, INTERIM_JUDGE_MIN_TOKENS),
+      };
+    } else if (k === "openrouter_provider") {
       if (pinned !== undefined) out[k] = pinned;
     } else if (k === "spend_cap_usd") out[k] = FREE_CAP;
     else if ((PATH_KEYS as readonly string[]).includes(k) && typeof v === "string") {
@@ -484,7 +622,7 @@ export function comparable(config: Record<string, unknown>, file: string): Recor
   for (const [k, v] of Object.entries(config)) {
     if ((DIFFERS_IN as readonly string[]).includes(k)) continue;
     if (k === "judge" && typeof v === "object" && v !== null) {
-      const { model: _model, ...rest } = v as Record<string, unknown>;
+      const { model: _model, max_tokens: _max, ...rest } = v as Record<string, unknown>;
       out[k] = rest;
     } else if ((PATH_KEYS as readonly string[]).includes(k) && typeof v === "string") {
       out[k] = resolve(dirname(file), v);
@@ -496,7 +634,7 @@ export function comparable(config: Record<string, unknown>, file: string): Recor
 // ---------------------------------------------------------------------------
 // The watch: the go or no-go check and the day's request budget.
 
-/** Why an interim run stopped before a session; resumable either way. */
+/** Why an interim run stopped before a session; resumable, but for a failed go or no-go check. */
 export type InterimStop =
   | {
       reason: "go or no-go";
@@ -504,13 +642,18 @@ export type InterimStop =
       sessions: number;
       /** The run folder's record of the check. */
       record: string;
+      /**
+       * Card PC12's review: set when fewer than nine of the first ten verdicts parsed. The run
+       * stops for good: no GO=1 resumes it, and the record holds a failure entry's detail.
+       */
+      failed?: { verdicts: number; parsed: number; unparsed: string[] };
       checkpointed_rows?: number;
     }
   | {
       reason: "request budget";
       /** The UTC day counted (YYYY-MM-DD). */
       day: string;
-      /** Free-model requests recorded under the spend root that day, every interim run's. */
+      /** Free-model requests sent that day, every interim run's on this machine (the request ledger). */
       requests_today: number;
       /** The next session's estimate. */
       next_session_requests: number;
@@ -530,45 +673,20 @@ export function nextUtcMidnight(t: Date): string {
 }
 
 /**
- * Free-model requests recorded under the spend root on UTC day `day`: every
- * spend line whose model is a free id and whose time (`at`, card PC12) falls
- * on that day, in every ledger, subfolders included. A line with no time (a
- * ledger written before this card) is not counted; hits are never recorded.
+ * Free-model requests sent on UTC day `day`, every interim run's on this
+ * machine: the lines of the request ledger (`dir`, RequestMeter's), each
+ * written before its request was sent, so failed and retried requests count.
  */
-export function requestsOn(root: string, day: string): number {
-  if (!existsSync(root)) return 0;
-  let n = 0;
-  const walk = (dir: string) => {
-    for (const e of readdirSync(dir, { withFileTypes: true })) {
-      const path = join(dir, e.name);
-      if (e.isDirectory()) walk(path);
-      else if (e.isFile() && e.name.endsWith(".jsonl")) {
-        const text = readFileSync(path, "utf8");
-        for (const line of text.slice(0, text.lastIndexOf("\n") + 1).split("\n")) {
-          if (line.trim() === "") continue;
-          const parsed = JSON.parse(line) as { model?: unknown; at?: unknown };
-          if (
-            typeof parsed.at === "string" &&
-            parsed.at.startsWith(day) &&
-            typeof parsed.model === "string" &&
-            isFreeModel(parsed.model)
-          ) {
-            n++;
-          }
-        }
-      }
-    }
-  };
-  if (statSync(root).isDirectory()) walk(root);
-  return n;
+export function requestsOn(dir: string, day: string): number {
+  return requestLines(dir, day).filter((r) => r.at.startsWith(day) && isFreeModel(r.model)).length;
 }
 
-/** The go or no-go record of a run folder: absent, held for the operator's look, or go. */
-export function goStatus(dir: string): "absent" | "held" | "go" {
+/** The go or no-go record of a run folder: absent, held for the operator's look, go, or failed. */
+export function goStatus(dir: string): "absent" | "held" | "go" | "failed" {
   const path = join(dir, GO_FILE);
   if (!existsSync(path)) return "absent";
   const status = (JSON.parse(readFileSync(path, "utf8")) as { status?: unknown }).status;
-  return status === "go" ? "go" : "held";
+  return status === "go" ? "go" : status === "failed" ? "failed" : "held";
 }
 
 /** The operator's go after reading the first sessions (`make interim ... RESUME=1 GO=1`). */
@@ -578,23 +696,52 @@ export function setGo(dir: string, now: Date = new Date()): void {
   writeFileSync(path, configText({ ...prior, status: "go", go_at: now.toISOString() }));
 }
 
+/**
+ * Whether a session row holds a judge's verdict, and whether it parsed: a
+ * GateMem row's judge object says `parse_ok`; a LongMemEval row's verdict
+ * parsed when its reply is not empty (upstream reads "yes" in it, so an
+ * empty reply, as a reasoning judge cut off by its limit gives, is unread).
+ * Undefined for a row with no verdict (no judge, or an excluded session).
+ */
+export function verdictParsed(row: unknown): boolean | undefined {
+  const judge = (row as { judge?: unknown } | null)?.judge;
+  if (judge === undefined || judge === null || typeof judge !== "object") return undefined;
+  const inner = (judge as { judge?: { parse_ok?: unknown } }).judge;
+  if (inner !== undefined && typeof inner === "object" && inner !== null) {
+    return inner.parse_ok === true;
+  }
+  const reply = (judge as { reply?: unknown }).reply;
+  if (typeof reply === "string") return reply.trim() !== "";
+  return undefined;
+}
+
 export interface InterimWatchOptions {
   /** The run folder. */
   dir: string;
-  /** The spend root every live run records into (spend-cap.ts). */
-  root: string;
+  /** The shared request ledger (`<spend root>/requests`, RequestMeter's). */
+  requests: string;
   /** The planned free-model requests a day (the manifest's `request_budget.per_day`). */
   perDay: number;
   /** The design's high requests for one session, before any session is seen. */
   sessionRequests: number;
+  /** This run's meter: its requests per session give the next session's estimate. */
+  meter?: RequestMeter;
   goNoGo?: number;
   clock?: () => Date;
 }
 
+/** What the watch reads of a run's journal. */
+export interface WatchedJournal {
+  ledger: readonly UsageRecord[];
+  sessions: number;
+  forEachRow?: (fn: (row: unknown) => void) => void;
+}
+
 /**
  * The checks a live interim run makes before each session (see the module
- * comment): the go or no-go hold once the folder holds the first ten
- * sessions and the operator has not said go, then the day's request budget.
+ * comment): the go or no-go check once the folder holds the first ten
+ * sessions and the operator has not said go (failed for good when fewer
+ * than nine of their verdicts parsed), then the day's request budget.
  */
 export class InterimWatch {
   private readonly o: InterimWatchOptions;
@@ -607,37 +754,67 @@ export class InterimWatch {
     this.clock = options.clock ?? (() => new Date());
   }
 
-  check(journal: { ledger: readonly UsageRecord[]; sessions: number }): InterimStop | undefined {
+  check(journal: WatchedJournal): InterimStop | undefined {
     const goNoGo = this.o.goNoGo ?? GO_NO_GO_SESSIONS;
-    if (journal.sessions >= goNoGo && goStatus(this.o.dir) !== "go") {
+    const status = goStatus(this.o.dir);
+    if (journal.sessions >= goNoGo && status !== "go") {
       const record = join(this.o.dir, GO_FILE);
-      if (!existsSync(record)) {
+      const verdicts: { id: string; parsed: boolean }[] = [];
+      let seen = 0;
+      journal.forEachRow?.((row) => {
+        if (seen++ >= goNoGo) return;
+        const parsed = verdictParsed(row);
+        const r = row as { item?: unknown; condition?: unknown };
+        if (parsed !== undefined) {
+          verdicts.push({ id: `${String(r.item)}@${String(r.condition)}`, parsed });
+        }
+      });
+      const unparsed = verdicts.filter((v) => !v.parsed).map((v) => v.id);
+      const failed =
+        unparsed.length > 1
+          ? { verdicts: verdicts.length, parsed: verdicts.length - unparsed.length, unparsed }
+          : undefined;
+      if (status === "absent" || (failed !== undefined && status !== "failed")) {
         writeFileSync(
           record,
           configText({
-            status: "held",
+            status: failed === undefined ? "held" : "failed",
             sessions: journal.sessions,
             held_at: this.clock().toISOString(),
+            verdicts: verdicts.length,
+            parsed: verdicts.length - unparsed.length,
+            unparsed,
+            ...(failed === undefined
+              ? {}
+              : {
+                  failed_because: `fewer than nine of the first ${goNoGo} verdicts parsed (${verdicts.length - unparsed.length} of ${verdicts.length}); the run stops for good, and the failure entry names the unparsed sessions`,
+                }),
             check: [
               "every call served by the pinned free endpoint (usage.jsonl's upstream)",
               "the price check and the free endpoints' listing read before the first call",
               "tool calls made and answered",
-              "the judge's verdicts parsed (no judge-parse exclusion)",
+              "at least nine of the first ten verdicts parsed (checked: the run fails otherwise)",
               "every spend line billed 0",
               "a resume continues the folder",
             ],
           }),
         );
       }
-      return { reason: "go or no-go", sessions: journal.sessions, record };
+      const stored = goStatus(this.o.dir) === "failed" ? (failed ?? storedFailure(record)) : failed;
+      return {
+        reason: "go or no-go",
+        sessions: journal.sessions,
+        record,
+        ...(stored === undefined ? {} : { failed: stored }),
+      };
     }
-    const own = journal.ledger.filter((u) => !u.hit).length;
+    const own = this.o.meter?.sent ?? journal.ledger.filter((u) => !u.hit).length;
     if (this.last !== undefined) this.largest = Math.max(this.largest, own - this.last);
     this.last = own;
     const next = this.largest > 0 ? Math.ceil(this.largest * 1.1) : this.o.sessionRequests;
     const now = this.clock();
     const day = utcDay(now);
-    const used = requestsOn(this.o.root, day);
+    const used = requestsOn(this.o.requests, day);
     if (used + next <= this.o.perDay) return undefined;
     return {
       reason: "request budget",
@@ -648,6 +825,16 @@ export class InterimWatch {
       resumes_after: nextUtcMidnight(now),
     };
   }
+}
+
+/** A failed check's detail as its record holds it. */
+function storedFailure(record: string): { verdicts: number; parsed: number; unparsed: string[] } {
+  const r = JSON.parse(readFileSync(record, "utf8")) as {
+    verdicts?: number;
+    parsed?: number;
+    unparsed?: string[];
+  };
+  return { verdicts: r.verdicts ?? 0, parsed: r.parsed ?? 0, unparsed: r.unparsed ?? [] };
 }
 
 /** The manifest's run of an interim config, by its name. */

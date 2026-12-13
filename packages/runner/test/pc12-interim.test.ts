@@ -41,6 +41,7 @@ import {
   isInterim,
   nextUtcMidnight,
   PricedCallRefused,
+  RequestMeter,
   readFreeEndpoints,
   readManifest,
   requestsOn,
@@ -252,7 +253,10 @@ describe("the per-call guard: a priced call is refused before it is sent", () =>
   test("liveOptions of an interim config guards every call it makes", async () => {
     const config = readRunnerConfig(join(INTERIM, "interim-h1-gatemem.json"));
     const { live, sent } = inner();
-    const options = liveOptions({ ...config, cassettes: fresh() }, live, {});
+    // Without its request meter an interim run does not start (card PC12's review).
+    expect(() => liveOptions({ ...config, cassettes: fresh() }, live, {})).toThrow(/request meter/);
+    const meter = new RequestMeter({ dir: fresh(), config: config.name });
+    const options = liveOptions({ ...config, cassettes: fresh() }, live, {}, meter);
     const guarded = options.live as LiveModels;
     await expect(
       guarded.completeSimple(model("qwen/qwen4-35b-a3b", { input: 0.03 }), context),
@@ -315,7 +319,7 @@ describe("the class: interim configs call free endpoints only, and nothing regis
       openrouter_provider: { ...p.openrouter_provider, answer_model: GEMMA },
     } as typeof p;
     expect(() => liveConfig(answer, { model: GEMMA, repo: REPO, env: {} })).toThrow(
-      /registered or pilot config, and it would call a free endpoint/,
+      /not an interim config, and it would call a free endpoint/,
     );
     const judged = { ...p, judge: { ...(p.judge as object), model: SUPER_VL } } as typeof p;
     expect(() => liveConfig(judged, { model: M1, repo: REPO, env: {} })).toThrow(
@@ -528,14 +532,15 @@ describe("the price check reads a pinned free endpoint at its zero bound", () =>
 describe("the watch: the go or no-go check and the day's request budget", () => {
   const ledger = (n: number) => Array.from({ length: n }, () => usage(GEMMA));
   const noon = () => new Date("2026-12-28T12:00:00.000Z");
+  // A line of the request ledger (RequestMeter's), written before each request is sent.
   const line = (model: string, at: string) =>
-    `${JSON.stringify({ config: "interim-h1-gatemem", host: "h", dir: "/d", model, endpoint: "*", key: "k", input_tokens: 1, output_tokens: 1, cost_usd: 0, billed_usd: 0, at })}\n`;
+    `${JSON.stringify({ at, model, config: "interim-h1-gatemem" })}\n`;
 
   test("holds the run once its first ten sessions are done, until the operator says go", () => {
     const dir = fresh();
     const watch = new InterimWatch({
       dir,
-      root: fresh(),
+      requests: fresh(),
       perDay: 800,
       sessionRequests: 7,
       clock: noon,
@@ -554,20 +559,28 @@ describe("the watch: the go or no-go check and the day's request budget", () => 
   test("stops before a session that could pass the day's budget, resumable after UTC midnight", () => {
     const root = fresh();
     const today = "2026-12-28T09:00:00.000Z";
-    appendFileSync(join(root, "a.jsonl"), line(GEMMA, today).repeat(790));
-    // Yesterday's, a paid model's and a line with no time are not counted.
-    appendFileSync(join(root, "a.jsonl"), line(GEMMA, "2026-12-27T23:59:00.000Z").repeat(50));
-    appendFileSync(join(root, "b.jsonl"), line(M1, today).repeat(50));
-    mkdirSync(join(root, "elsewhere"));
-    appendFileSync(join(root, "elsewhere", "c.jsonl"), line(SUPER_VL, today).repeat(3));
+    appendFileSync(join(root, "2026-12-28-h-1.requests"), line(GEMMA, today).repeat(790));
+    // Yesterday's file and a paid model's line are not counted; another run's file is.
+    appendFileSync(
+      join(root, "2026-12-27-h-1.requests"),
+      line(GEMMA, "2026-12-27T23:59:00.000Z").repeat(50),
+    );
+    appendFileSync(join(root, "2026-12-28-h-1.requests"), line(M1, today).repeat(50));
+    appendFileSync(join(root, "2026-12-28-h-2.requests"), line(SUPER_VL, today).repeat(3));
     expect(requestsOn(root, "2026-12-28")).toBe(793);
     const dir = fresh();
     setGo(dir);
-    const watch = new InterimWatch({ dir, root, perDay: 800, sessionRequests: 7, clock: noon });
+    const watch = new InterimWatch({
+      dir,
+      requests: root,
+      perDay: 800,
+      sessionRequests: 7,
+      clock: noon,
+    });
     expect(watch.check({ ledger: [], sessions: 11 })).toBeUndefined();
     // 793 and the design's 7 make 800, within the day's 800; two more, and the next session's
     // estimate (the largest seen, 5, times 1.1, rounded up: 6) would pass it.
-    appendFileSync(join(root, "a.jsonl"), line(GEMMA, today).repeat(2));
+    appendFileSync(join(root, "2026-12-28-h-1.requests"), line(GEMMA, today).repeat(2));
     const stop = watch.check({ ledger: ledger(5), sessions: 12 });
     expect(stop).toEqual({
       reason: "request budget",
