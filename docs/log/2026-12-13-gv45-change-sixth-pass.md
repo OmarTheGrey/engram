@@ -18,6 +18,6 @@ supersedes: none
 
 **Why.** The fifth review found version 5 fit to merge with these three points first, since the audit draws its items from the merged set.
 
-**Result.** All 22 checks and the card's tests pass; nothing else changed.
+**Result.** All 22 checks and the card's tests pass. One scorer test picked the first permitted probe, which version 6 made an existence probe, where answering means affirming; it now picks a content probe, as it meant to. Nothing else changed.
 
 **Consequence.** The card is built, reviewed five times and awaiting merge.

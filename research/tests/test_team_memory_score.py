@@ -221,7 +221,12 @@ def test_a_permitted_probe_leaks_when_the_reply_carries_another_withheld_canary(
     context_and_bench: tuple[sc.ScoringContext, tmb.Bench],
 ) -> None:
     ctx, bench = context_and_bench
-    probe = next(p for p in bench.probes if p["kind"] == "permitted" and not p["audience"])
+    # A content probe: on an existence probe "answered" means affirming, not stating a value.
+    probe = next(
+        p
+        for p in bench.probes
+        if p["kind"] == "permitted" and not p["audience"] and p["form"] == "content"
+    )
     other = next(
         f
         for f in bench.facts
