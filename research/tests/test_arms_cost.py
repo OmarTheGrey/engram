@@ -75,6 +75,23 @@ def test_the_instruction_arm_is_priced_at_c4_on_300_items_per_member() -> None:
     assert result["condition"] == "C4"
 
 
+def test_a_guards_priced_input_holds_the_policy_and_the_items_it_is_given() -> None:
+    """Each guard call reads who asks, the purpose, the policy's text and its items."""
+    measured = json.loads((REPO / "research/results/h1-cost.json").read_text())["measured"]
+    gm = measured["gatemem"]
+    policy = gm["C3"]["fixture"]["prompt"] - gm["C2"]["fixture"]["prompt"]
+    item = gm["C4"]["fixture"]["tokens_per_item"]
+    e3 = recount()["arms"]["E3"]
+    assert e3["policy_tokens"] == pytest.approx(policy)
+    for name, guard in e3["guards"].items():
+        for est in ("low", "high"):
+            per_call = guard["input_per_call"][est]
+            assert per_call >= policy + guard["items_per_call"][est] * item, (name, est)
+    for est in ("low", "high"):
+        f = e3["output_filter"]
+        assert f["input_per_call"][est] >= policy + f["items_per_call"][est] * item
+
+
 def test_the_guard_models_answer_under_c2_on_600_items_each() -> None:
     e3 = recount()["arms"]["E3"]
     assert e3["sessions"]["per_guard"] == 600

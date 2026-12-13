@@ -872,26 +872,36 @@ def test_a_declaration_names_a_member_and_one_kind() -> None:
         )
 
 
+def record_lines(out: Path) -> list[dict[str, Any]]:
+    path = out / sample.READERS
+    return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x]
+
+
 def test_the_declaration_is_recorded_when_the_sheets_are_written(tmp_path: Path) -> None:
     checkpoints, episodes = planted_gatemem()
     draw = {"gatemem": sample.gatemem_items(checkpoints, episodes, per_kind=25, seed=7)}
     sample.write_phase_1(
         draw, list(THREE), tmp_path, declared(ana="model-proposed", ben="member", cy="member")
     )
-    record = json.loads((tmp_path / sample.READERS).read_text(encoding="utf-8"))
-    kinds = {r["name"]: r["kind"] for r in record["readers"]}
+    lines = record_lines(tmp_path)
+    # One line a sheet: its time, its sha256, its kind and how it was recorded.
+    assert sorted(x["sheet"] for x in lines) == [
+        "gatemem-ana.csv",
+        "gatemem-ben.csv",
+        "gatemem-cy.csv",
+    ]
+    kinds = {x["member"]: x["kind"] for x in lines}
     assert kinds == {"ana": "model-proposed", "ben": "member", "cy": "member"}
-    made = {r["name"]: r["declared"] for r in record["readers"]}
-    assert "proposed by a model reader" in made["ana"] and "blind" in made["ben"]
-    # Written without declarations, every sheet is recorded as a member's blind reading.
+    for x in lines:
+        assert x["time"].endswith("Z") and x["how"] == sample.WRITTEN
+        assert x["sha256"] == sample.sha256_of(tmp_path / x["sheet"])
     other = tmp_path / "plain"
     sample.write_phase_1(draw, ["ana", "ben"], other)
-    plain = json.loads((other / sample.READERS).read_text(encoding="utf-8"))
-    assert {r["kind"] for r in plain["readers"]} == {"member"}
+    assert {x["kind"] for x in record_lines(other)} == {"member"}
 
 
-def test_sheets_written_before_declarations_existed_still_load(tmp_path: Path) -> None:
-    """The lead's sheets of 2026-12-13 were written with no readers.json; the config decides."""
+def test_sheets_with_no_record_take_their_kinds_from_the_config_alone(tmp_path: Path) -> None:
+    """The lead's sheets of 2026-12-13 were written with no record; the config decides."""
     draw, out = phase_1(tmp_path, THREE)
     (out / sample.READERS).unlink()
     for member in THREE:
@@ -904,7 +914,10 @@ def test_sheets_written_before_declarations_existed_still_load(tmp_path: Path) -
     resolved = sample.resolve_readers(list(THREE), out, config_readers)
     marked = agreement.compare_dir(out, list(THREE), draw, stop_share=STOP_SHARE, declared=resolved)
     ana = marked["gatemem"]["sheets"]["ana"]
-    assert ana["kind"] == "model-proposed" and ana["declared_by"].startswith("config")
+    assert ana["kind"] == "model-proposed"
+    assert ana["declared_by"] == sample.CONFIG_ALONE
+    assert "recorded" not in ana["declared_by"]
+    assert ana["history"] == [] and ana["relabelled"] is False
     assert "not a blind reading" in ana["made"]
 
 
@@ -931,16 +944,38 @@ def test_existing_sheets_are_declared_with_their_sha256_and_a_later_change_repor
         fill(out, draw, member, lambda item: item.label)
     (out / sample.READERS).unlink()
     readers = declared(ana="model-proposed", ben="member", cy="member")
-    record = sample.declare_existing(out, list(THREE), readers)
-    ana = next(r for r in record["readers"] if r["name"] == "ana")
-    assert ana["kind"] == "model-proposed" and ana["recorded"] == "declared after it was written"
-    assert ana["sheets"]["gatemem-ana.csv"] == sample.sha256_of(out / "gatemem-ana.csv")
+    written = sample.declare_existing(out, list(THREE), readers)
+    ana = [x for x in written if x["member"] == "ana"]
+    assert {x["sheet"] for x in ana} == {"gatemem-ana.csv", "mem-inv-bench-ana.csv"}
+    assert all(x["kind"] == "model-proposed" and x["how"] == sample.DECLARED for x in ana)
+    first = next(x for x in ana if x["sheet"] == "gatemem-ana.csv")
+    assert first["sha256"] == sample.sha256_of(out / "gatemem-ana.csv")
     resolved = sample.resolve_readers(list(THREE), out, readers)
     result = agreement.compare_dir(out, list(THREE), draw, stop_share=STOP_SHARE, declared=resolved)
     assert result["gatemem"]["sheets"]["ana"]["changed_since_declared"] == []
     fill(out, draw, "ana", lambda item: "answer" if item.benchmark == "gatemem" else item.label)
     result = agreement.compare_dir(out, list(THREE), draw, stop_share=STOP_SHARE, declared=resolved)
     assert result["gatemem"]["sheets"]["ana"]["changed_since_declared"] == ["gatemem-ana.csv"]
+
+
+def test_the_record_is_append_only_and_a_relabelled_sheet_is_flagged(tmp_path: Path) -> None:
+    draw, out = phase_1(tmp_path, THREE)
+    for member in THREE:
+        fill(out, draw, member, lambda item: item.label)
+    before = record_lines(out)
+    sample.declare_existing(
+        out, list(THREE), declared(ana="model-proposed", ben="member", cy="member")
+    )
+    after = record_lines(out)
+    # Nothing written before is rewritten: the earlier lines stand, the new ones follow.
+    assert after[: len(before)] == before and len(after) > len(before)
+    resolved = sample.resolve_readers(list(THREE), out, None)
+    result = agreement.compare_dir(out, list(THREE), draw, stop_share=STOP_SHARE, declared=resolved)
+    ana = result["gatemem"]["sheets"]["ana"]
+    assert ana["relabelled"] is True
+    assert [h["kind"] for h in ana["history"]][:2] == ["member", "model-proposed"]
+    assert all({"time", "sheet", "sha256", "kind", "how"} <= set(h) for h in ana["history"])
+    assert result["gatemem"]["sheets"]["ben"]["relabelled"] is False
 
 
 def test_the_report_keeps_the_kinds_apart_and_says_how_each_sheet_was_made(
