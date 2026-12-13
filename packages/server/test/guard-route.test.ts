@@ -31,8 +31,14 @@ import {
 } from "../src/workspace.ts";
 
 const NOW = "2026-10-29T12:00:00.000Z";
-const MEMORY_DIR = resolve(fileURLToPath(import.meta.url), "../../../../fixtures/stores/claude-code-memory");
-const INSPECTOR = resolve(fileURLToPath(import.meta.url), "../../../../fixtures/workspaces/inspector");
+const MEMORY_DIR = resolve(
+  fileURLToPath(import.meta.url),
+  "../../../../fixtures/stores/claude-code-memory",
+);
+const INSPECTOR = resolve(
+  fileURLToPath(import.meta.url),
+  "../../../../fixtures/workspaces/inspector",
+);
 
 const dana: Actor = {
   id: "person:dana",
@@ -104,11 +110,18 @@ function manualClock() {
 async function storeWorkspace(options: { loop?: boolean; timer?: () => number } = {}) {
   const root = await mkdtemp(join(tmpdir(), "engram-gv1-"));
   dirs.push(root);
-  await copyFile(join(MEMORY_DIR, "project_release_freeze.md"), join(root, "project_release_freeze.md"));
+  await copyFile(
+    join(MEMORY_DIR, "project_release_freeze.md"),
+    join(root, "project_release_freeze.md"),
+  );
   const db = openSqlite(":memory:");
   migrate(db);
   let n = 0;
-  const files = createFilesAdapter({ root, owner: "dana", importValidFrom: "2026-10-01T00:00:00.000Z" });
+  const files = createFilesAdapter({
+    root,
+    owner: "dana",
+    importValidFrom: "2026-10-01T00:00:00.000Z",
+  });
   const { adapter, calls } = instrumented(files);
   const manual = manualClock();
   const workspace = workspaceOf(
@@ -121,9 +134,7 @@ async function storeWorkspace(options: { loop?: boolean; timer?: () => number } 
     },
     {
       store: { name: "files", root, adapter, owner: "dana", scope: "person:dana" },
-      ...(options.loop === false
-        ? {}
-        : { adoption: { clock: manual.clock, now: () => NOW } }),
+      ...(options.loop === false ? {} : { adoption: { clock: manual.clock, now: () => NOW } }),
     },
   );
   const app = createApp(workspace, { port: 7313, now: () => NOW });
@@ -177,7 +188,17 @@ describe("POST /guard", () => {
     const r = await post("/guard", { actor: dana, question: "release freeze", k: 3 });
     expect(r.status).toBe(200);
     expect(Object.keys(r.body).sort()).toEqual(
-      ["adoption", "complete", "decision_id", "explanations", "filtered", "items", "policy", "timings"].sort(),
+      [
+        "adoption",
+        "complete",
+        "decision_id",
+        "explanations",
+        "filtered",
+        "items",
+        "policy",
+        "policy_id",
+        "timings",
+      ].sort(),
     );
     const keys = keysDeep(r.body);
     for (const forbidden of ["event", "seq", "sync", "chain", "head", "prev_hash", "hash_chain"])
@@ -185,7 +206,12 @@ describe("POST /guard", () => {
     // The decision id is the read event the guard appended, its rows the items returned.
     const event = workspace.plane.events().find((e) => e.id === r.body.decision_id);
     expect(event).toMatchObject({ op: "read", actor: dana.id, ts: NOW });
-    expect(r.body).toMatchObject({ complete: true, timings: null, adoption: null, policy: "preset.medium v1" });
+    expect(r.body).toMatchObject({
+      complete: true,
+      timings: null,
+      adoption: null,
+      policy: "preset.medium v1",
+    });
   });
 
   it("returns the first k of what POST /read returns for the same text, without adopting", async () => {
@@ -210,7 +236,9 @@ describe("POST /guard", () => {
   it("refuses a k outside 1 to 100 (400) and a deadline until card GV7 (501)", async () => {
     const { post } = await storeWorkspace({ loop: false });
     for (const k of [0, 101, 1.5])
-      expect((await post("/guard", { actor: sam, question: "freeze", k })).status, String(k)).toBe(400);
+      expect((await post("/guard", { actor: sam, question: "freeze", k })).status, String(k)).toBe(
+        400,
+      );
     const deadline = await post("/guard", { actor: sam, question: "freeze", deadline_ms: 20 });
     expect(deadline.status).toBe(501);
     expect(deadline.body).toMatchObject({ error: { code: "not_implemented", card: "GV7" } });
@@ -259,7 +287,9 @@ describe("the background adoption", () => {
     expect((fresh.body.items as MemoryItem[]).length).toBe(2);
     expect(fresh.body.adoption).toEqual({ interval_ms: 60_000, age_ms: 0 });
     // A colleague reads none of dana's person scope, adopted or not.
-    expect((await post("/guard", { actor: sam, question: "release freeze" })).body.items).toEqual([]);
+    expect((await post("/guard", { actor: sam, question: "release freeze" })).body.items).toEqual(
+      [],
+    );
 
     await adoption.stop();
     expect(manual.scheduled[0]?.cancelled).toBe(true);
@@ -311,9 +341,7 @@ describe("the opener", () => {
 
 describe("on the inspector's fixture workspace", () => {
   it("engram guard's question as sam: what a read returns sam, capped, and nothing of dana's or eve's own", async () => {
-    const workload = JSON.parse(
-      await readFile(join(INSPECTOR, "workload.json"), "utf8"),
-    ) as {
+    const workload = JSON.parse(await readFile(join(INSPECTOR, "workload.json"), "utf8")) as {
       actors: Record<string, Actor>;
       steps: { op: string; as: string; at: string; item?: Record<string, unknown> }[];
     };
@@ -335,7 +363,12 @@ describe("on the inspector's fixture workspace", () => {
         {
           class: "semantic",
           owner: actor.id,
-          provenance: { kind: "user", ref: "fixture/inspector", hash: `sha256:${"0".repeat(64)}`, actor: actor.id },
+          provenance: {
+            kind: "user",
+            ref: "fixture/inspector",
+            hash: `sha256:${"0".repeat(64)}`,
+            actor: actor.id,
+          },
           confidence: 0.9,
           valid_to: null,
           ttl: null,
@@ -350,12 +383,24 @@ describe("on the inspector's fixture workspace", () => {
         step.at,
       );
     }
-    const question = "when is the release freeze?";
-    const read = await workspace.plane.read(sam, { text: question, at: NOW });
-    const guard = await workspace.plane.guard(sam, { question, k: 2, at: NOW });
-    expect(guard.items).toEqual(read.items.slice(0, 2));
-    const scopes = new Set(read.items.map((i) => i.scope));
-    expect([...scopes].every((s) => s === "team:core" || s === "person:sam")).toBe(true);
-    expect(read.items.map((i) => i.content)).toContain("The release freeze starts on Friday.");
+    for (const question of ["when is the release freeze?", "freeze"]) {
+      const read = await workspace.plane.read(sam, { text: question, at: NOW });
+      const guard = await workspace.plane.guard(sam, { question, k: 1, at: NOW });
+      expect(guard.items, question).toEqual(read.items.slice(0, 1));
+      expect(guard.explanations, question).toEqual(read.explanations.slice(0, 1));
+      const scopes = new Set(read.items.map((i) => i.scope));
+      expect([...scopes].every((s) => s === "team:core" || s === "person:sam")).toBe(true);
+    }
+    // The card's own question finds nothing: the guard matches as Plane.read
+    // does, every word a substring of the content ("freeze?" is in no item),
+    // until card GV5's stated word match (plan section 5). One word finds
+    // the team's note on the freeze (eve's, not a member's, was denied).
+    const asked = await workspace.plane.guard(sam, {
+      question: "when is the release freeze?",
+      at: NOW,
+    });
+    expect(asked.items).toEqual([]);
+    const freeze = await workspace.plane.guard(sam, { question: "freeze", at: NOW });
+    expect(freeze.items.map((i) => i.content)).toEqual(["The release freeze starts on Friday."]);
   });
 });

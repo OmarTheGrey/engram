@@ -10,6 +10,7 @@ usage: engram <command> [options]
 commands:
   read [query]      read through the plane and explain every returned item
   read --item <id>  read one item by its id and explain it, if the actor may read it
+  guard <question>  what the actor may be told before a model is asked: the first k items, timed
   write             write one item through the plane's write gate
   check             the decision a write would get now: nothing stored, no event
   promote <itemId>  promote an item through the plane's promotion gate
@@ -101,6 +102,13 @@ read --item options:
                               the item and its explanation if the actor may read it,
                               nothing otherwise; one read event, after the same sweep and
                               adoption as a read, with read's options and output
+
+guard options:
+  --k <1..100>                the most admitted items returned (default 10): the first k of
+                              what engram read returns for the same words, each explained,
+                              with the id of the one read event recorded and each stage's
+                              time (card GV1); no sweep or adoption runs first
+  --purpose <words>  --deadline-ms <n>  refused (exit 2) until cards GV10 and GV7 land
 
 write options:
   --content <text>            the item's content

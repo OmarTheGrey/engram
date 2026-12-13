@@ -66,6 +66,23 @@ args: {"item_id": "$first"}
 expect: ok
 ```
 
+## Guard before answering from shared memory
+
+memory_guard (the govern toolset) answers what you may be told for a question before you compose an answer: the first k admitted items, ranked, in the memory tag, and a decision_id naming the read it recorded. Answer from what it returned and nothing else you recall; an empty context is the answer, not a gap to fill. It never adopts the store itself: its structured content states how old the last background adoption is.
+
+```engram-call
+tool: memory_guard
+args: {"question": "pull requests", "k": 3}
+expect: ok
+save: decision=decision_id
+```
+
+```engram-call
+tool: memory_explain
+args: {"read_id": "$decision"}
+expect: ok
+```
+
 ## Correct a fact
 
 Find the stored fact, write its new version with `supersedes`, then accept the close of the old one: two calls, the plan and then its token. (`memory_supersede` with the new id alone shows the plan without acting.)

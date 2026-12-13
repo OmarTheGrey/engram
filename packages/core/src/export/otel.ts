@@ -189,6 +189,9 @@ const READ_TEMPLATES = compile([
   `${N} cut by the read limit`,
   `${N} projected (?:item|items) outside the reader's reach were not candidates`,
   `validity windows judged at ${TIME}`,
+  // A guard's read (card GV1): its name and its cap's cut, counts only.
+  "guard",
+  `cut to ${N} of ${N}`,
 ]);
 
 /** The bypass record (plane/bypass.ts); its `attempted:` clause is never a template. */

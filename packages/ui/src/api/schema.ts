@@ -68,6 +68,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/guard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The guard (card GV1): what the actor may be told for a question before the model is asked, at the server's clock: the first k (default 10) of the admitted, ranked items /read returns for the same text, each explained, the id of the read event recorded, each stage's time and whether the call ran in full. Runs no sweep and no adoption (the server adopts its store in the background and states the age of its last pass); its answer carries no event, so no seq, sync report or chain head. */
+        post: operations["guard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/scopes": {
         parameters: {
             query?: never;
@@ -1757,6 +1774,52 @@ export interface components {
              * @description The time validity windows are judged at, UTC ISO 8601, when the reader asks what was true at another time. The read itself happens at the server's clock: its event's ts, and the time status, ttl and grant expiry are judged at. It sweeps nothing, and the read event's reason records it.
              */
             at?: string;
+        };
+        GuardRequest: {
+            actor: components["schemas"]["Actor"];
+            /** @description The question the model is about to be asked, matched as POST /read matches its text; refused (400) without a word in it. */
+            question: string;
+            /** @description How many of the admitted, ranked items to return: 1 to 100, default 10. */
+            k?: number;
+            /** @description Why the context is wanted. Refused (501, card GV10) until card GV10 lands. */
+            purpose?: string;
+            /** @description Who will see or hear the answer. Refused (501, card GV34) until card GV34 lands. */
+            audience?: string[];
+            /** @description The time the whole call may take. Refused (501, card GV7) until card GV7 lands. */
+            deadline_ms?: number;
+        };
+        /** @description The time a guard spent in each of its five stages, in milliseconds on the server's monotonic clock: resolve (the asker's reach), fetch (the candidates, the store's search and the log's lock included), filter (the read filter), rank (scores, order and the cap) and record (the read event and its explanation rows, committed). */
+        GuardTimings: {
+            resolve: number;
+            fetch: number;
+            filter: number;
+            rank: number;
+            record: number;
+        };
+        /** @description The store's adoption, which the guard never runs itself (card GV1): the server adopts the store's own memories in the background every interval_ms; age_ms is the time since its last pass ended, null before the first. A record written into the store reaches a guard at most one interval and one pass later; POST /read adopts at once. */
+        GuardAdoption: {
+            interval_ms: number;
+            age_ms: number | null;
+        };
+        GuardResponse: {
+            items: components["schemas"]["MemoryItem"][];
+            explanations: components["schemas"]["Explanation"][];
+            filtered: number;
+            /** @description The id of the read event the guard appended, committed before this answer left; POST /explain/{readId} takes it. */
+            decision_id: string;
+            /** @description The read rule the guard was decided under, as its read event records it. */
+            policy_id: string;
+            /** @description Each stage's time; null when the server's plane has no timer. */
+            timings: components["schemas"]["GuardTimings"] | null;
+            /**
+             * @description Whether the guard ran every stage in full: always true until card GV7's deadline.
+             * @constant
+             */
+            complete: true;
+            /** @description The background adoption's interval and age; null when this server runs none (no store, or a one-shot command in process). */
+            adoption: components["schemas"]["GuardAdoption"] | null;
+            /** @description The policy the guard was decided under: <id> v<version>. */
+            policy: string;
         };
         ScopesRequest: {
             actor: components["schemas"]["Actor"];
@@ -5524,6 +5587,102 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    guard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuardRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuardResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Plane method's card has not landed; the body names it */
+            501: {
                 headers: {
                     [name: string]: unknown;
                 };

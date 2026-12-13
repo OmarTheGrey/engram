@@ -63,6 +63,7 @@ import {
   parsePolicy,
   type Row,
   shredding,
+  syncBeforeRead,
   useSealing,
 } from "@engram/core";
 import { attestingDb } from "./attest.ts";
@@ -725,19 +726,149 @@ export interface Workspace {
    * opened (`workspaceOf`), which has no cache.
    */
   ingestRoot?: string;
+  /**
+   * The store's adoption in the background (card GV1): present when the
+   * workspace has a store and its opener was asked for the loop. POST /guard
+   * runs no adoption of its own and states this loop's interval and the age
+   * of its last pass; absent, it states none.
+   */
+  adoption?: BackgroundAdoption;
+}
+
+/**
+ * How often the background adoption runs (card GV1; proposed, a decision
+ * entry of 2026-12-13): a store's record written outside the plane reaches a
+ * guard at most this long after it was written, plus one pass's time.
+ */
+export const ADOPTION_INTERVAL_MS = 60_000;
+
+/**
+ * The clock the background adoption runs on: `now` in milliseconds (a
+ * monotonic clock; performance.now by default), and `every`, which calls
+ * `run` each `ms` and returns what stops it. A test injects its own.
+ */
+export interface AdoptionClock {
+  now(): number;
+  every(ms: number, run: () => void): () => void;
+}
+
+/** What the background adoption is built with; every field has a default. */
+export interface AdoptionOptions {
+  /** Default ADOPTION_INTERVAL_MS. */
+  interval_ms?: number;
+  /** Default: performance.now, and an unref'd setInterval, so it never keeps a process alive. */
+  clock?: AdoptionClock;
+  /** The time each pass runs at, ISO 8601 (the server's clock); default the real one. */
+  now?: () => string;
+  /** A pass that failed: the loop goes on, and the age stays that of the last pass that ended. */
+  onError?: (e: unknown) => void;
+}
+
+/**
+ * The store's own memories adopted in the background (card GV1; ADR 0073,
+ * decision 7), so no guard runs an adoption on its route: each pass is core's
+ * syncBeforeRead as the store's owner, at the server's own clock (its sweep
+ * of the owner's scope, then the adoption, decision D8), exactly what the
+ * owner's own read runs first. One pass at a time; a pass asked for while one
+ * runs joins it.
+ */
+export interface BackgroundAdoption {
+  readonly interval_ms: number;
+  /** Runs a pass now and then one each interval; resolves when the first pass has ended. Idempotent. */
+  start(): Promise<void>;
+  /** One pass now, as the interval runs it (a running pass is joined). */
+  tick(): Promise<void>;
+  /** No pass after this (the interval is stopped at once); resolves when a running pass has ended. */
+  stop(): Promise<void>;
+  /** The pass running now, if one is. */
+  pending(): Promise<void> | undefined;
+  /** Milliseconds since the last pass ended, on the loop's clock; null before any has. */
+  age(): number | null;
+}
+
+/** The default clock: performance.now, and a setInterval that never holds the process open. */
+const REAL_CLOCK: AdoptionClock = {
+  now: () => performance.now(),
+  every: (ms, run) => {
+    const handle = setInterval(run, ms);
+    handle.unref?.();
+    return () => clearInterval(handle);
+  },
+};
+
+/** The background adoption of `workspace`'s store (BackgroundAdoption), or undefined with no store. */
+export function backgroundAdoption(
+  workspace: Pick<Workspace, "deps" | "plane" | "store">,
+  options: AdoptionOptions = {},
+): BackgroundAdoption | undefined {
+  const { store } = workspace;
+  if (store === null) return undefined;
+  const interval = options.interval_ms ?? ADOPTION_INTERVAL_MS;
+  if (!Number.isInteger(interval) || interval < 1)
+    throw new UsageError(
+      `the adoption interval must be a whole number of milliseconds, not ${interval}`,
+    );
+  const clock = options.clock ?? REAL_CLOCK;
+  const now = options.now ?? (() => new Date().toISOString());
+  let running: Promise<void> | undefined;
+  let last: number | undefined;
+  let cancel: (() => void) | undefined;
+  let stopped = false;
+  const pass = (): Promise<void> => {
+    if (running !== undefined) return running;
+    if (stopped) return Promise.resolve();
+    const owner = storeOwner(store.owner);
+    running = syncBeforeRead(workspace.plane, {
+      reader: owner,
+      now: now(),
+      store: { deps: workspace.deps, scope: store.scope, owner },
+    })
+      .then(() => {
+        last = clock.now();
+      })
+      .catch((e: unknown) => options.onError?.(e))
+      .finally(() => {
+        running = undefined;
+      });
+    return running;
+  };
+  return {
+    interval_ms: interval,
+    start: () => {
+      if (cancel === undefined && !stopped)
+        cancel = clock.every(interval, () => {
+          void pass();
+        });
+      return pass();
+    },
+    tick: pass,
+    stop: async () => {
+      stopped = true;
+      cancel?.();
+      await running;
+    },
+    pending: () => running,
+    age: () => (last === undefined ? null : Math.max(0, clock.now() - last)),
+  };
 }
 
 /** A workspace over deps already open, such as a test's fake store and in-memory log. */
 export function workspaceOf(
   deps: PlaneDeps,
-  extra: { store?: Store | null; viewer?: Actor | null; ingestRoot?: string } = {},
+  extra: {
+    store?: Store | null;
+    viewer?: Actor | null;
+    ingestRoot?: string;
+    /** Build the store's background adoption (card GV1), not started: the caller starts it. */
+    adoption?: AdoptionOptions;
+  } = {},
 ): Workspace {
   // The log handle is used as given: a caller that serves this workspace and
   // wants its events attested passes `attestingDb(db)` (attest.ts, card
   // E8.12), as openWorkspace does. A library caller's handle is never
   // replaced, so its write queue (keyed by handle) is the one it shares with
   // its own Planes over the same log.
-  return {
+  const workspace: Workspace = {
     deps,
     plane: createPlane(deps),
     policy: deps.policy,
@@ -745,6 +876,9 @@ export function workspaceOf(
     viewer: extra.viewer ?? null,
     ...(extra.ingestRoot === undefined ? {} : { ingestRoot: extra.ingestRoot }),
   };
+  const adoption =
+    extra.adoption === undefined ? undefined : backgroundAdoption(workspace, extra.adoption);
+  return adoption === undefined ? workspace : { ...workspace, adoption };
 }
 
 export interface WorkspaceOptions extends StoreFlags {
@@ -765,6 +899,14 @@ export interface WorkspaceOptions extends StoreFlags {
   home: string;
   env: Readonly<Record<string, string | undefined>>;
   newId: () => string;
+  /**
+   * Adopt the store's own memories in the background (card GV1): with a
+   * store open, the loop starts when the log is first opened, its first pass
+   * at once and then one each interval, and `close` stops it. For a server
+   * that runs a while (engram serve); a one-shot command leaves it out, and
+   * its guard then states no adoption.
+   */
+  adoption?: AdoptionOptions;
 }
 
 /** A workspace on this machine: its log is opened on first use, or by `open`. */
@@ -870,6 +1012,8 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
   let provider: KeyProvider | undefined =
     shred && keyPath !== undefined ? loadOperatorKey(keyPath, place) : undefined;
   let log: Log | undefined;
+  // Card GV1: the store's background adoption, built below once the plane is.
+  let adoption: BackgroundAdoption | undefined;
   // Every user of the workspace gets the one attesting handle (attest.ts,
   // card E8.12), so the write queue, keyed by handle, stays one queue.
   const open = (mustExist = false) => {
@@ -914,6 +1058,8 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
         throw e;
       }
       log = { ...raw, db };
+      // Card GV1: the store's adoption, in the background from here on.
+      if (adoption !== undefined) void adoption.start();
     }
     return log;
   };
@@ -944,13 +1090,24 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
     adapter: store?.adapter ?? NO_STORE,
     policy,
     newId: options.newId,
+    // Card GV1: the guard's stage timings, on the process's monotonic clock.
+    timer: () => performance.now(),
   };
+  const plane = createPlane(deps);
+  adoption =
+    options.adoption === undefined
+      ? undefined
+      : backgroundAdoption({ deps, plane, store }, options.adoption);
+  // Under shred createPlane has opened the log already: start the loop now.
+  const logOpen = (): boolean => log !== undefined;
+  if (adoption !== undefined && logOpen()) void adoption.start();
   return {
     deps,
-    plane: createPlane(deps),
+    plane,
     policy,
     store,
     viewer: options.viewer ?? null,
+    ...(adoption === undefined ? {} : { adoption }),
     // Card TW21: the source cache sits in the log's .engram folder (or the
     // home's), so the offboarding that erases the log's person erases it too.
     ingestRoot: ingestRoot(
@@ -961,6 +1118,12 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
     policyLabel: `${policy.id} v${policy.version}`,
     open,
     keyProvider: () => provider,
-    close: () => log?.db.close(),
+    // A running background pass ends before the log it writes to is closed.
+    close: () => {
+      void adoption?.stop();
+      const running = adoption?.pending();
+      if (running === undefined) log?.db.close();
+      else void running.finally(() => log?.db.close());
+    },
   };
 }

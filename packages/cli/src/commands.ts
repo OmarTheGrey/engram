@@ -547,6 +547,115 @@ export const READ = plane({
   },
 });
 
+/** What POST /guard answers (card GV1): a read's items and explanations, and no event. */
+interface GuardAnswer {
+  items: MemoryItem[];
+  explanations: ReadAnswer["explanations"];
+  filtered: number;
+  decision_id: string;
+  policy_id: string;
+  timings: Record<string, number> | null;
+  complete: boolean;
+  adoption: { interval_ms: number; age_ms: number | null } | null;
+  policy: string;
+}
+
+/** A time in milliseconds as the guard's lines print it. */
+const ms = (n: number) => `${n < 10 ? n.toFixed(2) : n.toFixed(1)} ms`;
+
+/**
+ * The guard's timing and adoption lines (card GV1): each stage's time, and
+ * how fresh the store's background adoption is, or that none runs here.
+ */
+function guardLines(g: GuardAnswer): string[] {
+  const t = g.timings;
+  const timing =
+    t === null
+      ? "timings: none (the plane has no timer)"
+      : `timings: ${Object.entries(t)
+          .map(([stage, v]) => `${stage} ${ms(v)}`)
+          .join(", ")} (${ms(Object.values(t).reduce((a, b) => a + b, 0))} in all)`;
+  const a = g.adoption;
+  const adoption =
+    a === null
+      ? "store adoption: none runs here; engram read adopts a store folder at once"
+      : `store adoption: every ${a.interval_ms / 1000} s in the background, ${a.age_ms === null ? "none finished yet" : `the last ${ms(a.age_ms)} ago`}`;
+  return [timing, adoption];
+}
+
+/**
+ * `engram guard <question>` (card GV1, over POST /guard): what the actor may
+ * be told for a question before a model is asked, as the plane decides it:
+ * the first k (default 10) admitted items, ranked and explained, the id of
+ * the read event recorded, and each stage's time. No sweep and no adoption
+ * run first: in process no background adoption runs either, so a store
+ * folder's records not yet in the log are not seen (engram read adopts them).
+ * A purpose or a deadline is refused (exit 2) naming the card that builds it.
+ */
+export const GUARD = plane({
+  options: OPTIONS.guard,
+  allowPositionals: true,
+  prepare(values, positionals, io) {
+    const question = positionals.join(" ");
+    if (question.trim() === "") throw new UsageError("give the question: engram guard <question>");
+    const kText = values.k;
+    const k = kText === undefined ? undefined : Number(kText);
+    if (kText !== undefined && (!/^\d+$/.test(kText) || (k as number) < 1 || (k as number) > 100))
+      throw new UsageError(`--k ${kText} is not a whole number from 1 to 100`);
+    const deadline = values["deadline-ms"];
+    const deadlineMs = deadline === undefined ? undefined : Number(deadline);
+    if (deadline !== undefined && !(Number.isFinite(deadlineMs) && (deadlineMs as number) > 0))
+      throw new UsageError(`--deadline-ms ${deadline} is not a positive number of milliseconds`);
+    const clock = callClock(values, io);
+    return {
+      io: clock.io,
+      flags: values,
+      session: { requireStore: false, readOnlyStore: true },
+      actor: () => buildActor(values, values.owner),
+      json: values.json === true,
+      question,
+      k,
+      purpose: values.purpose,
+      deadlineMs,
+    };
+  },
+  request: (p, actor) => ({
+    actor: must(actor),
+    question: p.question,
+    ...(p.k === undefined ? {} : { k: p.k }),
+    ...(p.purpose === undefined ? {} : { purpose: p.purpose }),
+    ...(p.deadlineMs === undefined ? {} : { deadline_ms: p.deadlineMs }),
+  }),
+  call: async (conn, body) =>
+    result(await conn.client.POST("/api/v1/guard", { body })) as unknown as GuardAnswer,
+  print(p, actor, g, conn) {
+    const a = must(actor);
+    if (p.json)
+      return {
+        code: 0,
+        out: json({ actor: a, question: p.question, ...g, log: logLabel(conn) }),
+      };
+    const lines = [
+      `guard ${g.decision_id} as ${a.id} (${a.level}) under ${g.policy}, rule ${g.policy_id}`,
+      `${plural(g.items.length, "item")} returned${p.k === undefined ? "" : ` (k ${p.k})`}, ${g.filtered} filtered${g.complete ? "" : ", cut short"}`,
+      ...guardLines(g),
+    ];
+    const rows = g.items.map((item, i) => ({ item, explanation: g.explanations[i] }));
+    for (const { item, explanation } of rows) {
+      if (!explanation) continue;
+      lines.push(
+        "",
+        `${explanation.rank}. ${item.id}  ${item.class}  ${item.scope}`,
+        ...explanationLines(explanation).map((l) => `   ${l}`),
+        `   source ${item.provenance.kind} ${item.provenance.ref}`,
+        `   > ${preview(item)}`,
+      );
+    }
+    lines.push("", logHint(conn, g.decision_id));
+    return { code: 0, out: text(lines) };
+  },
+});
+
 const sha256 = (text: string) => `sha256:${createHash("sha256").update(text).digest("hex")}`;
 
 /** The item `engram write` assembles from its flags, and the actor it writes as. */
@@ -3713,6 +3822,9 @@ export const TWIN_VOICE: PlaneCommand<
 
 export function readCommand(args: string[], io: Io): Promise<number> {
   return runPlane(READ, args, io);
+}
+export function guardCommand(args: string[], io: Io): Promise<number> {
+  return runPlane(GUARD, args, io);
 }
 export function writeCommand(args: string[], io: Io): Promise<number> {
   return runPlane(WRITE, args, io);

@@ -79,6 +79,18 @@ import type { BundleOptions } from "./portable.ts";
 
 export { accessTime } from "./plane/read.ts";
 
+import { type GuardQuery, type GuardResult, guard } from "./plane/guard.ts";
+
+export {
+  GUARD_K_DEFAULT,
+  GUARD_K_MAX,
+  GUARD_STAGES,
+  type GuardQuery,
+  type GuardResult,
+  type GuardStage,
+  type GuardTimings,
+} from "./plane/guard.ts";
+
 import { listNotices, type NoticeList, type NoticeSeen, seeNotice } from "./plane/notices.ts";
 import {
   importAsPerson,
@@ -269,6 +281,7 @@ export { PROMOTE_CONFLICT_ID } from "./plane/promote.ts";
 export { inWriteQueue, NestedWriteQueueError } from "./plane/queue.ts";
 export {
   formatReadReason,
+  type GuardMark,
   OUT_OF_REACH_WITHHELD,
   parseReadReason,
   ReadCounts,
@@ -276,6 +289,7 @@ export {
   readByIdTarget,
   readCounts,
   readerCounts,
+  readGuard,
   readNarrowedBy,
   readValidAt,
   shownReadReason,
@@ -622,6 +636,18 @@ export interface Plane {
    * InvalidCallError before the log is touched.
    */
   readById(actor: Actor, itemId: string, query: Omit<ReadQuery, "text">): Promise<ReadResult>;
+  /**
+   * The guard call (card GV1, plane/guard.ts): Plane.read with a name, a cap
+   * and a clock. The first `k` (default 10, 1 to 100) of the admitted,
+   * ranked items a read with the same text and time returns, their
+   * explanations (rows written for those only), the id of the one read event
+   * it appended, the time spent in each of the five stages (null with no
+   * PlaneDeps.timer) and `complete`, always true until card GV7. Runs no
+   * adoption and no sweep. A malformed actor, time, question or cap is
+   * refused with InvalidCallError, and a purpose, audience or deadline with
+   * NotImplementedYet naming card GV10, GV34 or GV7, before the log is touched.
+   */
+  guard(actor: Actor, query: GuardQuery): Promise<GuardResult>;
   /**
    * The scopes the actor can see at `at` (card E8.14): its member scopes the
    * read matrix lets its level read, and the scope of every item a read now
@@ -1111,6 +1137,14 @@ export interface PlaneDeps {
   /** UUIDv7 generator for event ids, injected so core stays free of clocks and randomness. */
   newId: () => string;
   /**
+   * A monotonic timer, in milliseconds, injected at the boundary as `newId`
+   * is (card GV1): Plane.guard reads it at its start and at the end of each
+   * of its five stages to report their times. Unset, a guard's timings are
+   * null; no other call reads it. The server's opener injects
+   * `performance.now`; research handles inject none.
+   */
+  timer?: () => number;
+  /**
    * How `read` finds and orders what it returns. Unset: the store's search in
    * the reader's member scopes and the plane's match for granted items (ADR
    * 0009 as accepted). `{ pipeline: "core" }`: the core retrieval pipeline
@@ -1167,6 +1201,7 @@ export function createPlane(deps: PlaneDeps): Plane {
     checkWrite: async (actor, item, at) => checkWrite(deps, actor, item, at),
     read: (actor, query) => filteredRead(deps, actor, query),
     readById: (actor, itemId, query) => readOne(deps, actor, itemId, query),
+    guard: (actor, query) => guard(deps, actor, query),
     listScopes: (actor, at) => listScopes(deps, actor, at),
     explain: async (actor, readId) => storedExplanations(deps, actor, readId),
     explainAbsent: (actor, itemId, query) => explainAbsent(deps, actor, itemId, query),

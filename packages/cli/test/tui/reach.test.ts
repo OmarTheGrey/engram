@@ -448,6 +448,16 @@ const PATHS: Readonly<
       await pressOn(h, "facet");
     },
   },
+  // Card GV1: the guard, on the read screen's question.
+  guard: {
+    from: "the read screen, G",
+    drive: async (h) => {
+      await h.press("r", SAVE);
+      if (h.overlay() === "confirm") await h.press("y");
+      await h.text();
+      await h.press("G");
+    },
+  },
   "twin profile": {
     from: "the read screen, T on a selected item (and the Who can read screen's button)",
     drive: async (h) => {

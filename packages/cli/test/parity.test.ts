@@ -614,6 +614,11 @@ const SCOPES = ["person:dana", "team:x", "person:fred"];
 const PROBES: Record<string, (a: Actor) => string[][]> = {
   read: () => [["read", "canary"], ["read"]],
   "read --item": () => ids.map((id) => ["read", "--item", id]),
+  // Card GV1: the guard, by the canaries' word, capped and not.
+  guard: () => [
+    ["guard", "canary"],
+    ["guard", "canary", "--k", "1"],
+  ],
   write: (a) => [
     ...[...SCOPES, a.memberships[0] as string].map((scope, i) => [
       ...["write", "--content", "a probe's note", "--scope", scope],

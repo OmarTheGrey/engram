@@ -218,6 +218,14 @@ export class ReadScreen extends RichScreen {
         ctx.openCommand(spec, owner.startsWith("person:") ? { person: owner } : {});
         return true;
       }
+      case "guard": {
+        // Card GV1: the guard with this screen's question, its form filled.
+        const query = String(this.form.get("pos:query"));
+        const spec = command("guard");
+        if (spec === undefined) return true;
+        ctx.openCommand(spec, {}, query === "" ? [] : [query]);
+        return true;
+      }
       case "why-not": {
         // Card E2.17: an item the read left out is not in the lanes, so the
         // screen opens with this read's query and time; the item is typed.

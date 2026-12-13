@@ -252,11 +252,31 @@ function byIdCandidate(
   );
 }
 
+/** The five stages of a read a guard times (card GV1, plan section 5), in order. */
+export const READ_STAGES = ["resolve", "fetch", "filter", "rank", "record"] as const;
+export type ReadStage = (typeof READ_STAGES)[number];
+
+/**
+ * What Plane.guard (card GV1, plane/guard.ts) asks of the read below; a plain
+ * read passes none, and then runs exactly the statements it ran before the
+ * card. `mark` is called at the end of each stage, in READ_STAGES order: the
+ * reader's reach resolved, the candidates fetched, the read filter run, the
+ * admitted items ranked and capped, and the read event and its explanation
+ * rows committed. `cap`, when given, keeps the first `cap` ranked admitted
+ * items, before the explanation rows are written, and the event's reason
+ * then names the guard (formatReadReason's `guard`).
+ */
+export interface ReadHooks {
+  mark?: (stage: ReadStage) => void;
+  cap?: number;
+}
+
 export async function filteredRead(
   deps: PlaneDeps,
   actor: Actor,
   query: ReadQuery,
   only?: string,
+  hooks?: ReadHooks,
 ): Promise<ReadResult> {
   const { db, policy, newId } = deps;
   checkCall(actor, query?.at, only === undefined ? "read" : "readById");
@@ -281,6 +301,7 @@ export async function filteredRead(
   const scopes = [
     ...new Set(actor.memberships.filter((s) => readableScope(policy, actor, s))),
   ].sort();
+  hooks?.mark?.("resolve");
   // A by-id read neither searches the store nor runs the core pipeline.
   const core = only === undefined && deps.retrieval?.pipeline === "core";
   const terms = queryTerms(query.text);
@@ -354,6 +375,7 @@ export async function filteredRead(
           : match
             ? pool.filter((i) => hitRank.has(i.id))
             : pool;
+    hooks?.mark?.("fetch");
 
     const counts: Record<ReadCheck, number> = {
       scope: 0,
@@ -368,6 +390,7 @@ export async function filteredRead(
       counts[decision.check]++;
       return decision.admitted ? [{ item, decision }] : [];
     });
+    hooks?.mark?.("filter");
     // Relevance from the store's order ranks among the admitted store hits
     // only, so hits the reader may not see cannot lower it (finding R5-1); an
     // item the plane matched itself scores its share of the query terms.
@@ -400,6 +423,12 @@ export async function filteredRead(
     // Candidates arrive ordered by id and the sort is stable, so ties keep id
     // order; the core pipeline's list is already in its order.
     if (!core) admitted.sort((a, b) => b.total - a.total);
+    // A guard's cap (card GV1): its first `cap` ranked admitted items, cut
+    // before any explanation row is written. A plain read has no cap, and
+    // `shown` is `admitted` itself.
+    const cap = hooks?.cap;
+    const shown = cap === undefined ? admitted : admitted.slice(0, cap);
+    hooks?.mark?.("rank");
 
     // What the reader is shown of each item (card RD1, visible.ts): every
     // grant to its owner and only its own to anyone else, the grants used
@@ -413,7 +442,7 @@ export async function filteredRead(
       current: (itemId: string) => byId.get(itemId),
       ...(withheld === undefined ? {} : { withheld }),
     };
-    const explanations: Explanation[] = admitted.map(({ item, decision, parts, total }, i) => ({
+    const explanations: Explanation[] = shown.map(({ item, decision, parts, total }, i) => ({
       item_id: item.id,
       rank: i + 1,
       score: { total, components: parts },
@@ -431,7 +460,7 @@ export async function filteredRead(
     const limited = core && deps.retrieval?.limit !== undefined;
     const reason = formatReadReason(
       {
-        returned: admitted.length,
+        returned: shown.length,
         candidates: candidates.length,
         filtered,
         outside_validity: counts["outside-validity"],
@@ -445,6 +474,11 @@ export async function filteredRead(
       only,
       within === undefined ? undefined : withinWords(within),
       within?.logOwner === true ? within.owner : undefined,
+      cap === undefined
+        ? undefined
+        : {
+            cut: shown.length < admitted.length ? { k: shown.length, of: admitted.length } : null,
+          },
     );
     const appended = appendEvent(db, {
       id: newId(),
@@ -457,7 +491,7 @@ export async function filteredRead(
       decision: "allow",
       reason,
       policy_id: readRuleId(policy, actor),
-      item_ids: admitted.map((a) => a.item.id),
+      item_ids: shown.map((a) => a.item.id),
       schema_version: SCHEMA_VERSION,
     });
     const insert = db.prepare(
@@ -467,7 +501,7 @@ export async function filteredRead(
     // The reader is shown its read event without the out-of-reach count
     // (card RD2, read-reason.ts); the log keeps it.
     const result: ReadResult = {
-      items: admitted.map((a) => disclosedItem(actor, a.item, view)),
+      items: shown.map((a) => disclosedItem(actor, a.item, view)),
       explanations,
       filtered,
       event: { ...appended, reason: shownReadReason(appended.reason) },
@@ -490,10 +524,12 @@ export async function filteredRead(
           )
         : [];
     if (within?.origins === true)
-      result.origins = itemOrigins(db, [...admitted.map((a) => a.item), ...held]);
+      result.origins = itemOrigins(db, [...shown.map((a) => a.item), ...held]);
     if (within?.held === true) result.held = held.map((i) => disclosedItem(actor, i, view));
     return result;
   });
+  // The record stage ends when the transaction has committed (plan rule 5).
+  hooks?.mark?.("record");
   return result;
 }
 

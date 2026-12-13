@@ -60,6 +60,8 @@ import {
   FindingAction,
   FORMALITIES,
   Grant,
+  GUARD_K_DEFAULT,
+  GUARD_K_MAX,
   InterviewAnswer,
   InterviewGuess,
   InterviewKnows,
@@ -242,6 +244,85 @@ export const ReadResponse = z.strictObject({
   policy: z
     .string()
     .meta({ description: "The policy the read was decided under: <id> v<version>." }),
+});
+
+// The guard call (card GV1; ADR 0073, decisions 3, 6 and 7): one governed
+// call ahead of the model. Its response carries no event, so no counter of
+// what others appended: no dense seq, no sync report and no chain head.
+export const GuardRequest = z.strictObject({
+  actor: Actor,
+  question: z.string().min(1).meta({
+    description:
+      "The question the model is about to be asked, matched as POST /read matches its text; refused (400) without a word in it.",
+  }),
+  k: z
+    .int()
+    .min(1)
+    .max(GUARD_K_MAX)
+    .optional()
+    .meta({
+      description: `How many of the admitted, ranked items to return: 1 to ${GUARD_K_MAX}, default ${GUARD_K_DEFAULT}.`,
+    }),
+  purpose: z.string().optional().meta({
+    description: "Why the context is wanted. Refused (501, card GV10) until card GV10 lands.",
+  }),
+  audience: z.array(z.string()).optional().meta({
+    description: "Who will see or hear the answer. Refused (501, card GV34) until card GV34 lands.",
+  }),
+  deadline_ms: z.number().positive().optional().meta({
+    description: "The time the whole call may take. Refused (501, card GV7) until card GV7 lands.",
+  }),
+});
+
+const stageMs = z.number().nonnegative();
+export const GuardTimings = z
+  .strictObject({
+    resolve: stageMs,
+    fetch: stageMs,
+    filter: stageMs,
+    rank: stageMs,
+    record: stageMs,
+  })
+  .meta({
+    description:
+      "The time a guard spent in each of its five stages, in milliseconds on the server's monotonic clock: resolve (the asker's reach), fetch (the candidates, the store's search and the log's lock included), filter (the read filter), rank (scores, order and the cap) and record (the read event and its explanation rows, committed).",
+  });
+
+export const GuardAdoption = z
+  .strictObject({
+    interval_ms: z.int().positive(),
+    age_ms: z.number().nonnegative().nullable(),
+  })
+  .meta({
+    description:
+      "The store's adoption, which the guard never runs itself (card GV1): the server adopts the store's own memories in the background every interval_ms; age_ms is the time since its last pass ended, null before the first. A record written into the store reaches a guard at most one interval and one pass later; POST /read adopts at once.",
+  });
+
+export const GuardResponse = z.strictObject({
+  items: z.array(MemoryItem),
+  explanations: z.array(Explanation),
+  filtered: z.int().nonnegative(),
+  decision_id: z.string().meta({
+    description:
+      "The id of the read event the guard appended, committed before this answer left; POST /explain/{readId} takes it.",
+  }),
+  policy_id: z.string().meta({
+    description: "The read rule the guard was decided under, as its read event records it.",
+  }),
+  timings: GuardTimings.nullable().meta({
+    description: "Each stage's time; null when the server's plane has no timer.",
+  }),
+  complete: z.literal(true).meta({
+    description:
+      "Whether the guard ran every stage in full: always true until card GV7's deadline.",
+  }),
+  adoption: GuardAdoption.nullable().meta({
+    description:
+      "The background adoption's interval and age; null when this server runs none (no store, or a one-shot command in process).",
+  }),
+  policy: z
+    .string()
+    .meta({ description: "The policy the guard was decided under: <id> v<version>." }),
 });
 
 export const ExplainRequest = z.strictObject({ actor: Actor });
@@ -2475,6 +2556,10 @@ export const COMPONENTS = {
   ReadRequest,
   ReadResponse,
   ReadByIdRequest,
+  GuardRequest,
+  GuardTimings,
+  GuardAdoption,
+  GuardResponse,
   ScopesRequest,
   VisibleScope,
   ScopesResponse,

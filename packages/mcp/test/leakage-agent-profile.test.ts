@@ -201,6 +201,12 @@ const PROBES: Record<string, (ctx: { actor: Actor; danaReadId: string; own: Own 
     ...CANARIES.map((c) => ({ args: { query: c.nonce } })),
   ],
   memory_get: naming((id) => ({ item_id: id })),
+  // Card GV1: the guard, by every canary's words, capped and not.
+  memory_guard: () => [
+    { args: { question: "canary" } },
+    { args: { question: "canary", k: 1 } },
+    ...CANARIES.map((c) => ({ args: { question: c.nonce } })),
+  ],
   memory_check: ({ actor }) =>
     [...SCOPES, actor.memberships[0] as string].map((scope) => ({
       args: { scope, content: `a probe's check in ${scope}` },

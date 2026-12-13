@@ -441,6 +441,14 @@ export const KEYS: readonly KeyAction[] = [
     where: ["read", "who"],
   },
   {
+    // Card GV1: the guard on the read screen's question.
+    action: "guard",
+    keys: ["shift+g"],
+    label: "G",
+    description: "guard: the same question as the guard answers it, capped and timed",
+    where: ["read"],
+  },
+  {
     // Card E2.17.
     action: "why-not",
     keys: ["n"],

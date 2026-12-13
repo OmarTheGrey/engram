@@ -72,12 +72,12 @@ const PLANES: [string, () => Promise<Env>][] = [
     async () => {
       const env = await seeded(fresh());
       let n = 0;
-      const deps: PlaneDeps = {
+      const deps = {
         ...env.deps,
         newId: () => id(700_000 + ++n),
-        retrieval: { pipeline: "core" },
+        retrieval: { pipeline: "core" as const },
       };
-      return { ...env, deps, plane: createPlane(deps) };
+      return { ...env, deps, plane: createPlane(deps satisfies PlaneDeps) };
     },
   ],
 ];

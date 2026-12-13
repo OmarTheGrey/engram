@@ -97,6 +97,14 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
     home: io.home,
     env: io.env,
     newId: io.newId,
+    // Card GV1: the store's memories adopted in the background, so POST /guard runs no adoption.
+    adoption: {
+      now: io.now,
+      onError: (e) =>
+        io.err(
+          `engram serve: background adoption failed: ${e instanceof Error ? e.message : String(e)}\n`,
+        ),
+    },
   });
   try {
     workspace.open();
@@ -137,6 +145,8 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
       else io.stop.addEventListener("abort", () => done(), { once: true });
     });
     await server.close();
+    // A background adoption pass still running ends before the log closes.
+    await workspace.adoption?.stop();
     await decisions?.close();
     io.out("engram serve: stopped\n");
     return 0;

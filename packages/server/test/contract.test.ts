@@ -118,6 +118,28 @@ describe("the routes, through the generated client, on the fake store", () => {
     expect(C.ReadResponse.parse(other.data).sync).toBeNull();
   });
 
+  it("guard: the first k of the read's items, the decision id, and no event (card GV1)", async () => {
+    const { client } = testWorkspace({ store: true });
+    for (const n of [1, 2, 3])
+      await client.POST("/api/v1/items", {
+        body: { actor: { ...dana, source: "user" }, item: itemFor(n) },
+      });
+    const read = C.ReadResponse.parse(
+      (await client.POST("/api/v1/read", { body: { actor: dana, text: "fact" } })).data,
+    );
+    const { data, response } = await client.POST("/api/v1/guard", {
+      body: { actor: dana, question: "fact", k: 2 },
+    });
+    hit.add("guard");
+    expect(response.status).toBe(200);
+    const body = C.GuardResponse.parse(data);
+    expect(body.items).toEqual(read.items.slice(0, 2));
+    expect(body.explanations).toEqual(read.explanations.slice(0, 2));
+    expect(body).toMatchObject({ filtered: read.filtered, complete: true, adoption: null });
+    expect(body).not.toHaveProperty("event");
+    expect(body).not.toHaveProperty("sync");
+  });
+
   it("events: an event in a scope the read matrix keeps from the viewer is not shown (R3-4, RV-CORE-4)", async () => {
     const { client } = testWorkspace();
     await client.POST("/api/v1/items", {

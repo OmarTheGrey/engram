@@ -554,6 +554,36 @@ const MCP_INSTALL_OWN = {
 /** The parse config of each command's handler (keyed by its first word for key and hook). */
 export const OPTIONS = {
   read: READ_OPTIONS,
+  // Card GV1: the guard. No store is adopted on its way; the store flags name the workspace.
+  guard: {
+    ...STORE_OPTIONS,
+    ...ACTOR_OPTIONS,
+    k: flag({
+      type: "string",
+      label: "How many items (k)",
+      help: "the most admitted items returned, 1 to 100",
+      control: "text",
+      defaultText: "10",
+      card: "GV1",
+    }),
+    purpose: flag({
+      type: "string",
+      label: "Purpose",
+      help: "why the context is wanted; refused until card GV10 lands",
+      control: "text",
+      advanced: true,
+      card: "GV1",
+    }),
+    "deadline-ms": flag({
+      type: "string",
+      label: "Deadline (ms)",
+      help: "the time the whole call may take; refused until card GV7 lands",
+      control: "text",
+      advanced: true,
+      card: "GV1",
+    }),
+    ...CLIENT_OPTIONS,
+  },
   write: {
     ...STORE_OPTIONS,
     ...ACTOR_OPTIONS,
@@ -2090,6 +2120,7 @@ const handler =
 // One handler per first word, so the specs that share a word share it.
 const H = {
   read: handler(async () => (await import("./commands.ts")).readCommand),
+  guard: handler(async () => (await import("./commands.ts")).guardCommand),
   write: handler(async () => (await import("./commands.ts")).writeCommand),
   check: handler(async () => (await import("./commands.ts")).checkCommand),
   promote: handler(async () => (await import("./commands.ts")).promoteCommand),
@@ -2240,6 +2271,34 @@ export const REGISTRY: readonly CommandSpec[] = [
     writes: (v, ws) => (touchesStore(v, ws) ? "state" : "audit"),
     env: PLANE_ENV,
     handler: H.read,
+  },
+  {
+    // Card GV1: the guard call, reached from the read screen (G), since Home is full.
+    name: "guard",
+    title: "Guard a question",
+    usage: "guard <question>",
+    summary: "what the actor may be told before a model is asked: the first k items, timed",
+    listed: true,
+    home: false,
+    group: "memory",
+    positionals: [{ name: "question", label: "Question", required: true, variadic: true }],
+    options: OPTIONS.guard,
+    allowPositionals: true,
+    helpSection: [
+      "guard options:",
+      "  --k <1..100>                the most admitted items returned (default 10): the first k of",
+      "                              what engram read returns for the same words, each explained,",
+      "                              with the id of the one read event recorded and each stage's",
+      "                              time (card GV1); no sweep or adoption runs first",
+      "  --purpose <words>  --deadline-ms <n>  refused (exit 2) until cards GV10 and GV7 land",
+    ],
+    // The shared headings keep main's lists (the registry test); the options block names them.
+    listedIn: [],
+    exitCodes: [{ code: 0, when: "done" }, PLANE_EXITS.error, PLANE_EXITS.usage],
+    // A guard appends one read event and adopts nothing, whatever the store flags.
+    writes: () => "audit",
+    env: PLANE_ENV,
+    handler: H.guard,
   },
   {
     name: "write",

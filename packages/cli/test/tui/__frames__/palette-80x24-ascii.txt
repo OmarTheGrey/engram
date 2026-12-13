@@ -13,9 +13,9 @@
 |   |   Ask a twin                  engram twin ask <person> <question>    |   |
 |   |   Write a memory              engram write                           |t, |
 | 2 |   Your voice                  engram twin voice [act]                |   |
+|   |   Guard a question            engram guard <question>                |   |
 |   |   Resume your twin            engram resume                          |   |
 |   |   Grants on an item           engram grants <itemId>                 |   |
-|   |   Your questions              engram twin asks                       |   |
 |   |                                                                      |   |
 |   | enter open   tab fill   esc close                                    |   |
 +---+----------------------------------------------------------------------+---+

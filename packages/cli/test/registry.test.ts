@@ -147,6 +147,8 @@ const ADDED = [
   "twin held edit",
   "twin held decline",
   "twin delivered",
+  // Card GV1.
+  "guard",
 ];
 
 describe("HELP from the registry", () => {
@@ -290,6 +292,9 @@ describe("the registry's entries", () => {
       ["supersede", { accept: [] }, {}, "none"],
       ["supersede", { accept: ["x"] }, {}, "state"],
       ["grants", {}, {}, "state"],
+      // Card GV1: a guard appends one read event and adopts nothing, store folder or not.
+      ["guard", {}, {}, "audit"],
+      ["guard", ROOT, SERVER, "audit"],
       // Card TW12: the plan alone writes nothing; the confirmed act changes grants.
       ["grants --facet", {}, {}, "none"],
       ["grants --facet", { confirm: "0123456789abcdef" }, {}, "state"],
