@@ -310,6 +310,12 @@
       "tier": "shown on scripted models",
       "note": "Card PC13: the registered arms priced from card PC11's per-session figures, the cost model's judge tokens and stated tokens per call, at pinned or listed prices; no model called"
     },
+    "row-interval-coverage": {
+      "kind": "row",
+      "paths": ["research/results/h1-interval-coverage.json"],
+      "tier": "measured model-free",
+      "note": "Card PC13: a seeded simulation of the registered intervals' coverage on planted clustered data; no model called"
+    },
     "row-label-audit": {
       "kind": "row",
       "paths": ["research/results/h1-label-audit.json"],
@@ -1131,6 +1137,17 @@
       "sources": ["docs/research/label-audit.md", "docs/research/preregistration.md"],
       "wording": "Not shown until the agreement is recorded. With the other two members' blind sheets: one member's labels and key answers were proposed by a model reader and confirmed by that member, who states that both were reviewed. Without them by 17 January 2027: audited by a model reader whose proposals one member confirmed. The lead's sheet is never called a blind reading.",
       "limits": "The lead's sheets, both phases, were proposed by a model reader and confirmed by the lead; a rejection needs two members."
+    },
+    {
+      "id": "registered-intervals-cover",
+      "claim": "The registered interval of a rate or a paired difference, the cluster-level bound, covers the true value at least 0.94 of the time in every cell of a simulated grid of rates, within-cluster correlations and the thesis's three designs, where the envelope of the item-level Wilson interval and the cluster bootstrap does not.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["row-interval-coverage"],
+      "sources": ["docs/research/preregistration.md"],
+      "wording": "Measured with no model, on planted beta-binomial data over the grid the row names, 500 seeded trials a cell; said of that grid only.",
+      "limits": "Beta-binomial clustering is one model of dependence; the bound is conservative, several times the envelope's width where items within a cluster are nearly independent."
     }
   ],
   "phrasings": [

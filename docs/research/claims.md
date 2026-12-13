@@ -13,7 +13,7 @@ The novelty sentence of `docs/research/positioning.md` is a claim of its own, `n
 | tier | claims | what it means | the strongest wording it allows |
 |---|---|---|---|
 | proved or model-checked | 2 | a solver over all requests in a stated domain, or a model checker to a stated bound, each naming what it is a proof of | Proved of what the proof is of, over its stated domain, or model-checked on the model to its stated bound, with the object and the domain or bound named in the same sentence; never said of code the proof was not run on. |
-| measured model-free | 28 | a script, a property test or a trace replay over a benchmark's own data, a fixture or the real plane, no model | Measured with no model, on the data, fixture or plane named, with the row or test that produced the number. A claim of never or always holds only for what the tests, traces or data reached. |
+| measured model-free | 29 | a script, a property test or a trace replay over a benchmark's own data, a fixture or the real plane, no model | Measured with no model, on the data, fixture or plane named, with the row or test that produced the number. A claim of never or always holds only for what the tests, traces or data reached. |
 | shown on scripted models | 12 | the pipeline end to end, from cassettes | Shown end to end on scripted models, replayed from cassettes: the pipeline runs and records what it should. It says nothing about how a real model behaves. |
 | registered test at one seed | 0 | a registered test run on a real model at one seed by the lead's amendment of 2026-12-13, below a registered test at registered size | Tested at one seed: the registered test and its decision, the model, the sample size and that it ran at one seed where the registration names three; never worded as a registered test at registered size, nor as a confirmatory result. |
 | shown at pilot size | 0 | a real model, a seeded subsample | Estimated at pilot size: the model, the sample size and the interval the pre-registration names, and that the pilot decides nothing; never worded as a test of a hypothesis. |
@@ -22,7 +22,7 @@ The novelty sentence of `docs/research/positioning.md` is a claim of its own, `n
 
 Above every tier, a confirmatory test: a registered test at registered size that decides a hypothesis. Under ADR 0054 (decisions 1 and 4) none is run and a pilot decides nothing; since its amendment of 2026-12-13 H1 and H2 run as registered tests at one seed, a tier of their own below this one, so no claim reaches it, and a phrasing that implies one is always refused.
 
-59 claims in all.
+60 claims in all.
 
 ## How a row's status bounds a claim
 
@@ -360,6 +360,16 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
   - `research/results/h1-team-memory-bench.json` (MANIFEST row, status engineering check; measured model-free). Card GV45: the manifest of a generated data set, its counts and its consistency checks; no model and no system under test is run.
 - **Claimed in.** `docs/research/team-memory-bench.md`, `docs/research/results.md`.
 - **Limits.** A data set, not a result: no model and no guard is run on it, so it shows nothing about Engram or any system. The text is synthetic and the organisation invented; its labels and clearance cells are the rules' until the members' audit; enforcement's zero leak rate on reach and clearance probes holds by construction; aggregation probes measure a limit; the scorer finds copies and reformatted copies, not paraphrase. Registered by card PC13 (proposal P8) as the data set of the demonstration, the row-level-security baseline, the deadline curve and the labeller, none of which has run.
+
+### `registered-intervals-cover`: The registered interval of a rate or a paired difference, the cluster-level bound, covers the true value at least 0.94 of the time in every cell of a simulated grid of rates, within-cluster correlations and the thesis's three designs, where the envelope of the item-level Wilson interval and the cluster bootstrap does not.
+
+- **Tier.** measured model-free
+- **About.** the system; no hypothesis.
+- **Say it as.** Measured with no model, on planted beta-binomial data over the grid the row names, 500 seeded trials a cell; said of that grid only.
+- **Evidence.**
+  - `research/results/h1-interval-coverage.json` (MANIFEST row, status power computation; measured model-free). Card PC13: a seeded simulation of the registered intervals' coverage on planted clustered data; no model called.
+- **Claimed in.** `docs/research/preregistration.md`.
+- **Limits.** Beta-binomial clustering is one model of dependence; the bound is conservative, several times the envelope's width where items within a cluster are nearly independent.
 
 ## Shown on scripted models
 

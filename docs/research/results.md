@@ -14,13 +14,13 @@ Since ADR 0054 the thesis runs five pilots, one per hypothesis, and no row here 
 | fixture-size measurement | 3 | a measurement on a fixed corpus or fixture, model-free or on a scripted model, not on a live model |
 | reach measurement | 5 | what the plane lets a reader reach on a benchmark's own data, with no model called |
 | cost estimate | 6 | dollars and calls estimated from token counts and prices; no model called |
-| power computation | 3 | a simulation of the registered test that sets or checks a sample size |
+| power computation | 4 | a simulation of the registered test that sets or checks a sample size |
 | engineering check | 6 | a check of a component's behaviour or speed that decides no hypothesis |
 | proof of concept | 14 | the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis |
 | pilot | 0 | a real model on a seeded subsample fixed before the run, reported as an estimate with its registered interval and its sample size; decides no hypothesis (ADR 0054, decision 4) |
 | interim | 0 | a free endpoint's model on the first items of a registered draw, registered before it ran, reported with the evaluation plan's cluster-bootstrap intervals; other models than the paid run's, so never pooled with a paid row; decides no hypothesis (card PC12) |
 
-43 results in all, one per MANIFEST row.
+44 results in all, one per MANIFEST row.
 
 ## What each hypothesis still needs
 
@@ -537,6 +537,23 @@ Recorded by [`docs/log/2026-12-01-l10-measurement-h2-cost-table.md`](../log/2026
 | H5 dollars, high | 9.178851 | `pilots.H5.cost.high` |
 
 Recorded by [`docs/log/2026-12-13-pc11-measurement-pilot-design-fix-pass.md`](../log/2026-12-13-pc11-measurement-pilot-design-fix-pass.md).
+
+### `research/results/h1-interval-coverage.json`
+
+- **Question.** Over the thesis's designs, rates and within-cluster correlations, which interval covers a rate or a paired difference at least 0.94 of the time, and below how many clusters holding an event must the cluster-level bound replace the envelope?
+- **Status.** power computation: a simulation of the registered test that sets or checks a sample size.
+- **Serves.** no hypothesis; pre-registration section "What holds for every experiment, and for H1, H2 and H4". Card PC13, fourth pass: 500 seeded beta-binomial trials a cell over rates 0.005 to 0.3, correlations 0.05 to 0.5 and three designs (91 clusters of 24, 60 of 10, 140 of 1 to 3), and paired rare events; no model called. No threshold held 0.94 in every cell, so the registered interval is the cluster-level bound always, the envelope printed beside it. Filed under `h1-` for the results glob only.
+- **Made by.** `research/scripts/interval_coverage.py` from `research/configs/interval-coverage.json`, MANIFEST commit `5d0273078`, sha256 `49b9f9e9644d8d74e14f03817a8ac1decf5632e7f33f7922e4eea512d43b05ed`.
+
+| value | reads | key path |
+|---|---|---|
+| threshold for rates | `always_bound` | `t_rate` |
+| threshold for paired differences | `always_bound` | `t_paired` |
+| trials a cell | 500 | `trials` |
+| the bound's worst coverage over the rate cells | 0.954 | `worst_bound_rate_cell.coverage.bound` |
+| simulation standard error at 0.95 | 0.009747 | `simulation_se_at_0_95` |
+
+Recorded by [`docs/log/2026-12-13-pc13-measurement-interval-coverage.md`](../log/2026-12-13-pc13-measurement-interval-coverage.md).
 
 ### `research/results/h1-arms-cost.json`
 

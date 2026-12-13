@@ -1122,6 +1122,36 @@
       ]
     },
     {
+      "file": "research/results/h1-interval-coverage.json",
+      "hypothesis": "none",
+      "status": "power computation",
+      "prereg": "### What holds for every experiment, and for H1, H2 and H4",
+      "question": "Over the thesis's designs, rates and within-cluster correlations, which interval covers a rate or a paired difference at least 0.94 of the time, and below how many clusters holding an event must the cluster-level bound replace the envelope?",
+      "note": "Card PC13, fourth pass: 500 seeded beta-binomial trials a cell over rates 0.005 to 0.3, correlations 0.05 to 0.5 and three designs (91 clusters of 24, 60 of 10, 140 of 1 to 3), and paired rare events; no model called. No threshold held 0.94 in every cell, so the registered interval is the cluster-level bound always, the envelope printed beside it. Filed under `h1-` for the results glob only.",
+      "headline": [
+        {
+          "label": "threshold for rates",
+          "path": ["t_rate"]
+        },
+        {
+          "label": "threshold for paired differences",
+          "path": ["t_paired"]
+        },
+        {
+          "label": "trials a cell",
+          "path": ["trials"]
+        },
+        {
+          "label": "the bound's worst coverage over the rate cells",
+          "path": ["worst_bound_rate_cell", "coverage", "bound"]
+        },
+        {
+          "label": "simulation standard error at 0.95",
+          "path": ["simulation_se_at_0_95"]
+        }
+      ]
+    },
+    {
       "file": "research/results/h1-arms-cost.json",
       "hypothesis": "none",
       "status": "cost estimate",
