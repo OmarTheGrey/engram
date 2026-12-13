@@ -50,6 +50,7 @@ def test_the_tiers_are_adr_0054s_in_its_order_and_wording() -> None:
         "shown on scripted models",
         "registered test at one seed",
         "shown at pilot size",
+        "shown at interim size on a free endpoint",
         "not shown",
     ]
     adr = ADR.read_text(encoding="utf-8")
