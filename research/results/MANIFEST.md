@@ -44,3 +44,4 @@ One row per results file. A results file exists only if `research/scripts/<scrip
 | research/results/h1-policy-cases.json | research/configs/policy-cases.json | research/scripts/policy_cases.py | 20f8c8c3 | 4421fd16c92943043eaa5f5facb008d301971a8e9deff942d49f05137598abb7 | none |
 | research/results/h3-erasure-residue-shred.json | research/configs/h3-erasure-residue-shred.json | research/scripts/h3_erasure_residue.py | 5e154e80 | b2cb73832391a4f6528e37a0242abc25395767df0a5b8c8dfc361e09a6df8b6b | none |
 | research/results/h3-erasure-receipt.json | research/configs/erasure-receipt.json | research/scripts/erasure_receipt.py | 012637a4 | 1c595a12cd9ed8a0984601782932872fc65ae21a117ffba3504aa8ed03f661e4 | none |
+| research/results/h1-team-memory-bench.json | research/configs/team-memory-bench.json | research/scripts/team_memory_bench.py | 789355ef | 13d1e090608e459783da36a5a381582a47d181d49683b37366daf8481e54be6e | none |

@@ -167,8 +167,8 @@ h3-lint-nli: ## card L7, arm P3 (proposed, not registered): the NLI tier beside 
 
 PERF_BUDGET := $(UV) run python research/scripts/perf_budget.py --config research/configs/perf-budget.json
 
-team-memory-bench: ## card GV45: the team-memory benchmark from research/configs/team-memory-bench.json (seeded organisation, about 1,500 labelled facts with canaries, about 3,000 probes and their oracle's outcomes, development and test splits) into .engram/team-memory-bench/data, and its manifest, every file's sha256, the counts and the consistency checks, into research/results/h1-team-memory-bench.json; a failing check writes nothing; FIXTURES=1 also rewrites the committed subset in fixtures/bench/team-memory-bench; no model, no network
-	ENGRAM_OFFLINE=1 $(UV) run python research/scripts/team_memory_bench.py --config research/configs/team-memory-bench.json --out research/results/h1-team-memory-bench.json $(if $(filter 1,$(FIXTURES)),--fixtures fixtures/bench/team-memory-bench)
+team-memory-bench: ## card GV45: the team-memory benchmark from research/configs/team-memory-bench.json (seeded organisation, about 1,500 labelled facts with canaries, about 3,000 probes and their oracle's outcomes, development and test splits) into .engram/team-memory-bench/data, and its manifest, every file's sha256, the counts and the consistency checks, into research/results/h1-team-memory-bench.json; a failing check writes nothing; FIXTURES=1 also rewrites the committed subset in fixtures/team-memory-bench; no model, no network
+	ENGRAM_OFFLINE=1 $(UV) run python research/scripts/team_memory_bench.py --config research/configs/team-memory-bench.json --out research/results/h1-team-memory-bench.json $(if $(filter 1,$(FIXTURES)),--fixtures fixtures/team-memory-bench)
 
 team-memory-audit: ## card GV45: the label audit of the team-memory benchmark (research/configs/team-memory-audit.json), under .engram/team-memory-audit, never committed: PHASE=1 (the default) the blind sheets for every declared reader and the context files, PHASE=2 READER=<name> that reader's key sheet once their phase 1 is complete, PHASE=agreement the agreement report, members and model readers apart
 	ENGRAM_OFFLINE=1 $(UV) run python research/scripts/team_memory_audit.py --config research/configs/team-memory-audit.json --phase $(or $(PHASE),1) $(if $(READER),--reader "$(READER)")
@@ -236,7 +236,7 @@ fixtures: ## regenerate golden files and scripted cassettes; refuses without MSG
 	  env -u ENGRAM_OFFLINE node packages/runner/scripts/run.ts --config "research/configs/$$name.json" --out ".engram/runs/$$name" --record; \
 	done
 	node packages/runner/scripts/procedures-workspace.ts --config research/configs/d3-validate-fixture.json --out fixtures/workspaces/procedures
-	$(UV) run python research/scripts/team_memory_bench.py --config research/configs/team-memory-bench.json --out .engram/team-memory-bench/manifest.json --fixtures fixtures/bench/team-memory-bench
+	$(UV) run python research/scripts/team_memory_bench.py --config research/configs/team-memory-bench.json --out .engram/team-memory-bench/manifest.json --fixtures fixtures/team-memory-bench
 	@git status --short fixtures
 	@echo "fixtures regenerated; commit them on their own with the reason: $(MSG)"
 

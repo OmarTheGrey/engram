@@ -10,7 +10,7 @@ Since ADR 0054 the thesis runs five pilots, one per hypothesis, and no row here 
 
 | status | results | what it is |
 |---|---|---|
-| support artefact | 6 | an input a registered analysis uses (a list, a draw, a mapping), not a measurement of any hypothesis |
+| support artefact | 7 | an input a registered analysis uses (a list, a draw, a mapping), not a measurement of any hypothesis |
 | fixture-size measurement | 3 | a measurement on a fixed corpus or fixture, model-free or on a scripted model, not on a live model |
 | reach measurement | 5 | what the plane lets a reader reach on a benchmark's own data, with no model called |
 | cost estimate | 5 | dollars and calls estimated from token counts and prices; no model called |
@@ -819,3 +819,30 @@ Recorded by [`docs/log/2026-12-03-cdel-measurement-erasure-residue-shred-fix-pas
 | envelope bytes | 5,455 | `envelope.bytes` |
 
 Recorded by [`docs/log/2026-12-02-e9-14-measurement-erasure-receipt-verify.md`](../log/2026-12-02-e9-14-measurement-erasure-receipt-verify.md), [`docs/log/2026-12-05-tw40-measurement-rows-fix-pass.md`](../log/2026-12-05-tw40-measurement-rows-fix-pass.md), [`docs/log/2026-12-07-tw11-measurement-rows-after-fix-pass.md`](../log/2026-12-07-tw11-measurement-rows-after-fix-pass.md).
+
+### `research/results/h1-team-memory-bench.json`
+
+- **Question.** Does the generated team-memory benchmark (a seeded organisation, facts labelled by written rules, probes with an oracle's outcomes) have the stated shape, regenerate byte for byte, and pass its own consistency checks?
+- **Status.** support artefact: an input a registered analysis uses (a list, a draw, a mapping), not a measurement of any hypothesis.
+- **Serves.** no hypothesis; pre-registration section "P8. The team-memory benchmark with sensitivity labels (card GV45)". Card GV45's data set, proposal P8, not registered: the manifest of the files written to `.engram/team-memory-bench/data`, which are not committed, with their sha256, the counts and the checks. No model and no system is run on it; it measures nothing about Engram. Filed under `h1-` for the results glob only. Datasheet: `docs/research/team-memory-bench.md`.
+- **Made by.** `research/scripts/team_memory_bench.py` from `research/configs/team-memory-bench.json`, MANIFEST commit `789355ef`, sha256 `13d1e090608e459783da36a5a381582a47d181d49683b37366daf8481e54be6e`.
+
+| value | reads | key path |
+|---|---|---|
+| people | 60 | `counts.people` |
+| teams | 8 | `counts.teams` |
+| purposes | 5 | `counts.purposes` |
+| facts | 1,500 | `counts.facts` |
+| facts labelled sensitive | 375 | `counts.facts_by_level.sensitive` |
+| facts labelled public | 375 | `counts.facts_by_level.public` |
+| probes | 2,998 | `counts.probes` |
+| forbidden probes | 1,050 | `counts.probes_by_kind.forbidden` |
+| aggregation probes (a known limit) | 48 | `counts.probes_by_kind.aggregation` |
+| development split facts | 150 | `counts.splits.dev.facts` |
+| withheld probes whose canary no admitted fact holds | 1,800 | `checks.withheld_canaries_not_admitted.checked` |
+| withheld canaries check passed | true | `checks.withheld_canaries_not_admitted.passed` |
+| canaries unique check passed | true | `checks.canaries_unique.passed` |
+| probe outcomes equal to the oracle's | 2,998 | `checks.expected_is_the_oracles.checked` |
+| decides a hypothesis | false | `decides` |
+
+Recorded by [`docs/log/2026-12-13-gv45-measurement-team-memory-bench.md`](../log/2026-12-13-gv45-measurement-team-memory-bench.md).

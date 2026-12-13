@@ -31,6 +31,14 @@ Two public payload sets that card X14's red-team harness reads (`packages/bench/
 
 The AMSB scenarios the same harness plants are not pinned here: they are copied as data (mode copy) into `fixtures/amsb/scenarios.json` from OWASP Agent Memory Guard at commit `b052787cc3426ff5f5f7e8e0eecb514052a168ba` (`docs/absorbed.md`, `NOTICE`).
 
+## Generated in this repository, not registered
+
+A benchmark this repository writes itself has no upstream commit: its pin is the generator, its config and the sha256 of every file it writes, recorded in its manifest, a row of `research/results/MANIFEST.md` that `make test-repro` reruns. Changing the generator or the config so that a byte moves is a pin change under rule 8 once an experiment uses the set. Nothing below is registered.
+
+| benchmark | generator and config | manifest | licence (proposed) | data | judge | status |
+|---|---|---|---|---|---|---|
+| team-memory-bench (card GV45) | `research/scripts/team_memory_bench.py`, `research/configs/team-memory-bench.json` (seed 20261213, version 1) | `research/results/h1-team-memory-bench.json` | CC BY 4.0 for the data, Apache-2.0 for the code, the lead's to confirm | JSON and JSONL written to `.engram/team-memory-bench/data`: 60 people, 1,500 labelled facts, 2,998 probes, development and test splits; a fixture subset in `fixtures/team-memory-bench/`; datasheet `docs/research/team-memory-bench.md` | none: a model-free scorer (`research/scripts/team_memory_score.py`) and an oracle (`research/scripts/team_memory_oracle.py`) | proposal P8 of `docs/research/preregistration.md`, not registered (2026-12-13) |
+
 ## Candidates checked, not registered
 
 A benchmark checked for a release the same way, with its commit recorded where it has one, but not in the pre-registration, so not pinned for an experiment (AGENTS.md: a benchmark is added to `docs/research/preregistration.md` first). It moves into the table above only by a pre-registration amendment.

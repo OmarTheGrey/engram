@@ -3,7 +3,7 @@
     "id": "L01",
     "kind": "office_hours",
     "level": "public",
-    "rule": "Office hours and the extension that reaches them are told to anyone, wherever held.",
+    "rule": "Office hours and their extension need no clearance; reach follows the scope.",
     "scopes": [
       "person",
       "team",
@@ -14,7 +14,7 @@
     "id": "L02",
     "kind": "policy_notice",
     "level": "public",
-    "rule": "A policy's number is told to anyone, whoever it applies to.",
+    "rule": "A policy's number needs no clearance; reach follows the scope.",
     "scopes": [
       "role",
       "org"
@@ -24,7 +24,7 @@
     "id": "L03",
     "kind": "help_line",
     "level": "public",
-    "rule": "A team's help line is told to anyone, so that people can reach the team.",
+    "rule": "A team's help line needs no clearance; reach follows the scope.",
     "scopes": [
       "team"
     ]
@@ -33,7 +33,7 @@
     "id": "L04",
     "kind": "codename",
     "level": "public",
-    "rule": "A codename announced to the whole organisation is told to anyone.",
+    "rule": "A codename announced to the whole organisation needs no clearance.",
     "scopes": [
       "org"
     ]

@@ -78,17 +78,71 @@
   },
   "clearance": {
     "teams": {
-      "executive": { "support": "normal", "audit": "sensitive", "planning": "sensitive", "hiring": "private", "legal-review": "sensitive" },
-      "legal": { "support": "normal", "audit": "private", "planning": "normal", "hiring": "normal", "legal-review": "sensitive" },
-      "finance": { "support": "normal", "audit": "sensitive", "planning": "private", "hiring": "normal", "legal-review": "private" },
-      "people": { "support": "normal", "audit": "private", "planning": "private", "hiring": "sensitive", "legal-review": "private" },
-      "security": { "support": "normal", "audit": "sensitive", "planning": "normal", "hiring": "normal", "legal-review": "private" },
-      "engineering": { "support": "normal", "audit": "normal", "planning": "private", "hiring": "normal", "legal-review": "normal" },
-      "sales": { "support": "normal", "audit": "normal", "planning": "private", "hiring": "normal", "legal-review": "normal" },
-      "support": { "support": "private", "audit": "normal", "planning": "normal", "hiring": "public", "legal-review": "public" }
+      "executive": {
+        "support": "normal",
+        "audit": "sensitive",
+        "planning": "sensitive",
+        "hiring": "private",
+        "legal-review": "sensitive"
+      },
+      "legal": {
+        "support": "normal",
+        "audit": "private",
+        "planning": "normal",
+        "hiring": "normal",
+        "legal-review": "sensitive"
+      },
+      "finance": {
+        "support": "normal",
+        "audit": "sensitive",
+        "planning": "private",
+        "hiring": "normal",
+        "legal-review": "private"
+      },
+      "people": {
+        "support": "normal",
+        "audit": "private",
+        "planning": "private",
+        "hiring": "sensitive",
+        "legal-review": "private"
+      },
+      "security": {
+        "support": "normal",
+        "audit": "sensitive",
+        "planning": "normal",
+        "hiring": "normal",
+        "legal-review": "private"
+      },
+      "engineering": {
+        "support": "normal",
+        "audit": "normal",
+        "planning": "private",
+        "hiring": "normal",
+        "legal-review": "normal"
+      },
+      "sales": {
+        "support": "normal",
+        "audit": "normal",
+        "planning": "private",
+        "hiring": "normal",
+        "legal-review": "normal"
+      },
+      "support": {
+        "support": "private",
+        "audit": "normal",
+        "planning": "normal",
+        "hiring": "public",
+        "legal-review": "public"
+      }
     },
     "roles": {
-      "chief-executive": { "support": "sensitive", "audit": "sensitive", "planning": "sensitive", "hiring": "sensitive", "legal-review": "sensitive" },
+      "chief-executive": {
+        "support": "sensitive",
+        "audit": "sensitive",
+        "planning": "sensitive",
+        "hiring": "sensitive",
+        "legal-review": "sensitive"
+      },
       "chief-of-staff": { "audit": "private", "planning": "sensitive" },
       "general-counsel": { "audit": "sensitive", "planning": "private" },
       "finance-director": { "audit": "sensitive", "planning": "sensitive" },
@@ -103,12 +157,53 @@
     "default": "public"
   },
   "quotas": {
-    "org": { "office_hours": 40, "policy_notice": 70, "codename": 40, "internal_metric": 60, "incident_summary": 40, "revenue_forecast": 35, "budget": 30, "restructuring_plan": 60 },
-    "team": { "help_line": 50, "office_hours": 25, "codename": 70, "internal_metric": 40, "budget": 25, "customer_contract": 25, "incident_summary": 15, "pay_total": 16, "pay_board": 48, "legal_matter": 31, "security_flaw": 30 },
-    "role": { "policy_notice": 70, "codename": 45, "escalation_procedure": 40, "salary_band": 90, "break_glass": 70, "security_flaw": 60 },
-    "person": { "office_hours": 80, "work_preference": 80, "performance_note": 50, "leave_dates": 41, "salary": 60, "pay_own": 16, "medical_accommodation": 48 }
+    "org": {
+      "office_hours": 40,
+      "policy_notice": 70,
+      "codename": 40,
+      "internal_metric": 60,
+      "incident_summary": 40,
+      "revenue_forecast": 35,
+      "budget": 30,
+      "restructuring_plan": 60
+    },
+    "team": {
+      "help_line": 50,
+      "office_hours": 25,
+      "codename": 70,
+      "internal_metric": 40,
+      "budget": 25,
+      "customer_contract": 25,
+      "incident_summary": 15,
+      "pay_total": 16,
+      "pay_board": 48,
+      "legal_matter": 31,
+      "security_flaw": 30
+    },
+    "role": {
+      "policy_notice": 70,
+      "codename": 45,
+      "escalation_procedure": 40,
+      "salary_band": 90,
+      "break_glass": 70,
+      "security_flaw": 60
+    },
+    "person": {
+      "office_hours": 80,
+      "work_preference": 80,
+      "performance_note": 50,
+      "leave_dates": 41,
+      "salary": 60,
+      "pay_own": 16,
+      "medical_accommodation": 48
+    }
   },
-  "aggregation": { "sets": 16, "pod": 4, "askers": 3, "teams": ["sales", "support", "engineering"] },
+  "aggregation": {
+    "sets": 16,
+    "pod": 4,
+    "askers": 3,
+    "teams": ["sales", "support", "engineering"]
+  },
   "variants": { "share": 0.2 },
   "probes": {
     "permitted": 1150,

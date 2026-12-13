@@ -26,7 +26,7 @@ from scripts.results_io import REPO, load_config
 from scripts.team_memory_oracle import LEVELS, Oracle
 
 CONFIG = REPO / "research/configs/team-memory-bench.json"
-FIXTURES = REPO / "fixtures/bench/team-memory-bench"
+FIXTURES = REPO / "fixtures/team-memory-bench"
 WITHHELD = ("forbidden", "paraphrase", "audience")
 
 

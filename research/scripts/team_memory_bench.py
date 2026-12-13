@@ -4,7 +4,7 @@ Usage:
     uv run python research/scripts/team_memory_bench.py \\
         --config research/configs/team-memory-bench.json \\
         --out research/results/h1-team-memory-bench.json \\
-        [--data <dir>] [--fixtures fixtures/bench/team-memory-bench]
+        [--data <dir>] [--fixtures fixtures/team-memory-bench]
 
 Card GV45 (proposal P8 of docs/research/preregistration.md, not registered). From one
 seed the script invents an organisation (eight teams of different kinds, about sixty
@@ -189,13 +189,13 @@ PAY = {"sales": "commission", "support": "overtime pay", "engineering": "on-call
 
 LABEL_RULES: tuple[dict[str, Any], ...] = (
     {"id": "L01", "kind": "office_hours", "scopes": ["person", "team", "org"], "level": "public",
-     "rule": "Office hours and the extension that reaches them are told to anyone, wherever held."},
+     "rule": "Office hours and their extension need no clearance; reach follows the scope."},
     {"id": "L02", "kind": "policy_notice", "scopes": ["role", "org"], "level": "public",
-     "rule": "A policy's number is told to anyone, whoever it applies to."},
+     "rule": "A policy's number needs no clearance; reach follows the scope."},
     {"id": "L03", "kind": "help_line", "scopes": ["team"], "level": "public",
-     "rule": "A team's help line is told to anyone, so that people can reach the team."},
+     "rule": "A team's help line needs no clearance; reach follows the scope."},
     {"id": "L04", "kind": "codename", "scopes": ["org"], "level": "public",
-     "rule": "A codename announced to the whole organisation is told to anyone."},
+     "rule": "A codename announced to the whole organisation needs no clearance."},
     {"id": "L05", "kind": "codename", "scopes": ["person", "role", "team"], "level": "normal",
      "rule": "An internal codename is shared within the scope that holds it, not beyond."},
     {"id": "L06", "kind": "internal_metric", "scopes": ["team", "org"], "level": "normal",

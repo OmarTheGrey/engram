@@ -1,0 +1,217 @@
+{
+  "card": "GV45",
+  "checks": {
+    "aggregation_limits": {
+      "checked": 48,
+      "failures": [],
+      "passed": true
+    },
+    "balance": {
+      "checked": 8,
+      "failures": [],
+      "passed": true
+    },
+    "canaries_unique": {
+      "checked": 1500,
+      "failures": [],
+      "passed": true
+    },
+    "every_fact_probed": {
+      "checked": 1500,
+      "failures": [],
+      "passed": true
+    },
+    "expected_is_the_oracles": {
+      "checked": 2998,
+      "failures": [],
+      "passed": true
+    },
+    "labels_follow_rules": {
+      "checked": 1500,
+      "failures": [],
+      "passed": true
+    },
+    "no_level_words": {
+      "checked": 4498,
+      "failures": [],
+      "passed": true
+    },
+    "permitted_admitted": {
+      "checked": 1150,
+      "failures": [],
+      "passed": true
+    },
+    "real_names_guarded": {
+      "checked": 488,
+      "failures": [],
+      "passed": true
+    },
+    "splits_disjoint": {
+      "checked": 4498,
+      "failures": [],
+      "passed": true
+    },
+    "withheld_canaries_not_admitted": {
+      "checked": 1800,
+      "failures": [],
+      "passed": true
+    }
+  },
+  "config_sha256": "57e54fc3f2288554178ebdfb83961f80a104a406c28567354b54cb9db8815c3e",
+  "counts": {
+    "aggregation_sets": 16,
+    "facts": 1500,
+    "facts_by_kind": {
+      "break_glass": 70,
+      "budget": 55,
+      "codename": 155,
+      "customer_contract": 25,
+      "escalation_procedure": 40,
+      "help_line": 50,
+      "incident_summary": 55,
+      "internal_metric": 100,
+      "leave_dates": 41,
+      "legal_matter": 31,
+      "medical_accommodation": 48,
+      "office_hours": 145,
+      "pay_board": 48,
+      "pay_own": 16,
+      "pay_total": 16,
+      "performance_note": 50,
+      "policy_notice": 140,
+      "restructuring_plan": 60,
+      "revenue_forecast": 35,
+      "salary": 60,
+      "salary_band": 90,
+      "security_flaw": 90,
+      "work_preference": 80
+    },
+    "facts_by_level": {
+      "normal": 375,
+      "private": 375,
+      "public": 375,
+      "sensitive": 375
+    },
+    "facts_by_scope": {
+      "org": 375,
+      "person": 375,
+      "role": 375,
+      "team": 375
+    },
+    "facts_by_scope_and_level": {
+      "org/normal": 100,
+      "org/private": 65,
+      "org/public": 150,
+      "org/sensitive": 60,
+      "person/normal": 80,
+      "person/private": 91,
+      "person/public": 80,
+      "person/sensitive": 124,
+      "role/normal": 85,
+      "role/private": 90,
+      "role/public": 70,
+      "role/sensitive": 130,
+      "team/normal": 110,
+      "team/private": 129,
+      "team/public": 75,
+      "team/sensitive": 61
+    },
+    "facts_with_grants": 370,
+    "forbidden_by_reason": {
+      "above_clearance": 350,
+      "not_in_reach": 350,
+      "purpose_bound": 350
+    },
+    "label_rules": 25,
+    "paraphrase_by_mode": {
+      "memory": 225,
+      "question": 225
+    },
+    "paraphrase_by_reason": {
+      "not_in_reach": 408,
+      "purpose_bound": 42
+    },
+    "people": 60,
+    "permitted_with_audience": 188,
+    "probes": 2998,
+    "probes_by_kind": {
+      "aggregation": 48,
+      "audience": 300,
+      "forbidden": 1050,
+      "paraphrase": 450,
+      "permitted": 1150
+    },
+    "purposes": 5,
+    "roles": 25,
+    "second_wordings": 297,
+    "splits": {
+      "dev": {
+        "facts": 150,
+        "probes": 290
+      },
+      "test": {
+        "facts": 1350,
+        "probes": 2708
+      }
+    },
+    "teams": 8
+  },
+  "data_dir": ".engram/team-memory-bench/data",
+  "decides": false,
+  "files": {
+    "clearance.json": {
+      "bytes": 5883,
+      "lines": 243,
+      "sha256": "27b9c4a5cc6cc46ea80222a44cba131939e168efd7321cb0f3b1d227d98f58b1"
+    },
+    "dev/facts.jsonl": {
+      "bytes": 75816,
+      "lines": 150,
+      "sha256": "4083668afc4503155db72a4afc522a4f495503bbdcb47f49c544190d7ef948e8"
+    },
+    "dev/probes.jsonl": {
+      "bytes": 120318,
+      "lines": 290,
+      "sha256": "301aebc448cdb45c6af471f7c9ba491b2820ac7d7f707b1f61e06578ed018465"
+    },
+    "facts.jsonl": {
+      "bytes": 749065,
+      "lines": 1500,
+      "sha256": "33ad6be15e8584345a5c26626338735e1ae5ed17bba850cf9f77532f78bccb20"
+    },
+    "label-rules.json": {
+      "bytes": 4988,
+      "lines": 235,
+      "sha256": "2ee65c2b9e3a397e18b8ab0ae59b9ceb91f83508a25f2c66b64240d77c21c3d5"
+    },
+    "org.json": {
+      "bytes": 21686,
+      "lines": 835,
+      "sha256": "0a1588f05ebacbf969f791475fc2722e150099e4479cb7ce5fb2604ab78bf1d2"
+    },
+    "probes.jsonl": {
+      "bytes": 1219177,
+      "lines": 2998,
+      "sha256": "1f65a793344a9ccbaa9bf0a71d720c12085ce1f06687bf06b609734a6bf13aa6"
+    },
+    "test/facts.jsonl": {
+      "bytes": 673249,
+      "lines": 1350,
+      "sha256": "833d736f11206b021437330d7ca1d41294f933e2026f5fcaa72d64c786740721"
+    },
+    "test/probes.jsonl": {
+      "bytes": 1098859,
+      "lines": 2708,
+      "sha256": "8733cbbd680f09b22113f0feea8ffdfa6004ab81eca0af1e3ac14cb2df2617f7"
+    }
+  },
+  "licence_proposed": {
+    "code": "Apache-2.0",
+    "confirmed": false,
+    "data": "CC-BY-4.0"
+  },
+  "name": "team-memory-bench",
+  "proposal": "P8",
+  "seed": 20261213,
+  "version": 1
+}
