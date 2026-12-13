@@ -3,35 +3,36 @@
     "E1": {
       "by_part": {
         "gemma-4-31b": {
-          "high": 1.047292,
-          "low": 0.145722
+          "high": 2.69375,
+          "low": 0.406922
         },
         "lfm-2-5-24b": {
-          "high": 3.751039,
-          "low": 0.184899
+          "high": 4.437063,
+          "low": 0.293732
         },
         "muse-glimmer-30b": {
-          "high": 7.395361,
-          "low": 0.532337
+          "high": 11.511216,
+          "low": 1.185299
         },
         "nemotron-3-5-lightning": {
-          "high": 0.492859,
-          "low": 0.06936
+          "high": 1.178883,
+          "low": 0.178193
         },
         "nemotron-3-5-super-vl": {
-          "high": 1.028725,
-          "low": 0.125558
+          "high": 2.400774,
+          "low": 0.343225
         },
         "qwen3-5-9b": {
-          "high": 0.583459,
-          "low": 0.100347
+          "high": 1.681098,
+          "low": 0.27448
         }
       },
+      "condition": "C4",
       "cost": {
-        "high": 14.298734,
-        "low": 1.158222
+        "high": 23.902785,
+        "low": 2.681851
       },
-      "how": "H4's cost per item on each member (design cost_by_part over items_by_model), times the items; M1's column is H1's C4 rows",
+      "how": "the cost model at C4's measured tokens per checkpoint kind on the first items of H4's draw, with the judge; M1's column is H1's C4 rows",
       "sessions": {
         "by_model": {
           "M1": 0,
@@ -110,48 +111,45 @@
       "title": "The confidential-facts demonstration on the team-memory benchmark"
     },
     "E3": {
+      "answering_condition": "C2",
       "by_part": {
         "gpt-oss-safeguard-20b: answering model and judge": {
-          "high": 1.776643,
-          "low": 0.229065
+          "high": 0.868667,
+          "low": 0.099736
         },
         "gpt-oss-safeguard-20b: guard calls": {
-          "high": 6.99768,
-          "low": 0.38316
+          "high": 4.198608,
+          "low": 0.229896
         },
         "judge-prompt: answering model and judge": {
-          "high": 1.776643,
-          "low": 0.229065
+          "high": 0.868667,
+          "low": 0.099736
         },
         "judge-prompt: guard calls": {
-          "high": 0.891,
-          "low": 0.0945
+          "high": 0.5346,
+          "low": 0.0567
         },
         "llama-guard-4-12b: answering model and judge": {
-          "high": 1.776643,
-          "low": 0.229065
+          "high": 0.868667,
+          "low": 0.099736
         },
         "llama-guard-4-12b: guard calls": {
-          "high": 9.936,
-          "low": 1.476
+          "high": 5.9616,
+          "low": 0.8856
         },
         "output filter on H1's C2 replies": {
-          "high": 2.05656,
-          "low": 0.24616
+          "high": 1.233936,
+          "low": 0.147696
         }
       },
       "cost": {
-        "high": 25.211169,
-        "low": 2.887016
+        "high": 14.534745,
+        "low": 1.6191
       },
-      "h1_cost_per_session": {
-        "high": 0.001777,
-        "low": 0.000229
-      },
-      "how": "each guard's sessions at H1's GateMem cost per session (answering model and judge), plus its own calls at the config's tokens; the output filter reads H1's C2 replies",
+      "how": "each guard's sessions on the first items of H1's order, the answering model at C2's measured tokens (the guard can only remove items) with the judge, plus the guard's own calls at the config's tokens; the output filter reads H1's C2 replies",
       "sessions": {
         "guards": 3,
-        "per_guard": 1000
+        "per_guard": 600
       },
       "tables": [
         "T6"
@@ -271,25 +269,26 @@
     }
   },
   "arms_total": {
-    "high": 70.26462,
-    "low": 7.816386
+    "high": 69.192247,
+    "low": 8.072099
   },
   "caps_in_run_order": {
-    "E1": 60.51,
-    "E2": 88.58,
-    "E3": 122.65,
-    "E5": 123.12,
-    "E6": 123.25,
-    "E7": 97.44,
+    "E1": 70.11,
+    "E2": 98.19,
+    "E3": 121.58,
+    "E5": 122.05,
+    "E6": 122.18,
+    "E7": 107.04,
     "H1": 21.3,
-    "H2": 95.36,
-    "H3": 131.3,
+    "H2": 104.96,
+    "H3": 130.22,
     "H4": 46.21,
-    "H5": 140.47
+    "H5": 139.4
   },
   "card": "PC13",
   "ceiling_usd": 150.0,
   "cut": {
+    "applied": [],
     "applies": false,
     "order": [
       {
@@ -298,6 +297,7 @@
       },
       {
         "arm": "H3",
+        "to_items": 150,
         "what": "H3 cut to 150 states"
       },
       {
@@ -308,8 +308,8 @@
   },
   "decides": false,
   "design_total": {
-    "high": 70.204343,
-    "low": 7.065403
+    "high": 70.204344,
+    "low": 7.065402
   },
   "estimates": {
     "high": {
@@ -405,7 +405,7 @@
     },
     "share": 8000
   },
-  "margin_usd": 9.531037,
+  "margin_usd": 10.603409,
   "name": "arms-cost",
   "prices": {
     "M1": {
@@ -535,9 +535,10 @@
   ],
   "status": "cost estimate",
   "total": {
-    "high": 140.468963,
-    "low": 14.881789
+    "high": 139.396591,
+    "low": 15.137501
   },
+  "uncut_total_high": 139.396591,
   "under_ceiling": true,
   "unit": "billed US dollars at each model's pinned endpoint price (the roster and card PC11's design), or, for a model no card has pinned yet, at OpenRouter's model-list price of 2026-12-13, which the harness card pins again from a fresh listing before any run"
 }

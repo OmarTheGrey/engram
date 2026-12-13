@@ -87,13 +87,17 @@ recorded beside the sheets when written, else the config's `readers`, else
 blind). The registered statistics above count every member's sheet, as
 registered: a confirmed sheet is its member's. Beside them each benchmark's
 report gives `sheets` (each member's kind, how it was made in words, where the
-declaration was read from, and whether the sheet is in), `between_blind_members`
-(the agreement of the blind sheets alone), `rests_on_model_proposed` (the
-rejections the blind sheets alone would not make) and `wording`, what a
-document may say of the audit: "one member's labels were proposed by a model
-reader and reviewed item by item by that member" when such a sheet is among
-the three, and "audited by a model reader whose proposals one member
-confirmed" while one such sheet stands alone. `--standing` reports on the
+declaration was read from, whether the sheet is in, a kind the config declares
+that differs from the recorded one, and the declared sheets changed since their
+sha256 was recorded), `between_blind_members` (the agreement of the blind sheets
+alone), `rests_on_model_proposed` (the rejections the blind sheets alone would
+not make), `blind_alone` (every rejection and the stop computed on the blind
+sheets alone, side by side with the registered ones) and `wording`, what a
+document may say of the audit: "one member's labels and key answers were
+proposed by a model reader and confirmed by that member, who states that both
+were reviewed" when such a sheet is among the three, and "audited by a model
+reader whose proposals one member confirmed" while one such sheet stands
+alone. `--standing` reports on the
 sheets present when some members' are not in yet (`complete` false, the
 missing members named, the stop never false); without it a missing sheet is
 refused.
@@ -105,6 +109,7 @@ import argparse
 import csv
 from collections import Counter
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from itertools import combinations
 from pathlib import Path
 from typing import Any
@@ -112,6 +117,7 @@ from typing import Any
 from scripts.label_audit_sample import (
     AuditItem,
     Declaration,
+    changed_since_declared,
     draw,
     phase_1_labels,
     readers,
@@ -199,21 +205,22 @@ def _keys_ok(path: Path, refs: Sequence[str]) -> list[str]:
 def wording(declared: Mapping[str, Declaration], present: Sequence[str], total: int) -> str:
     """What a document may say of the audit, from the sheets present and how each was made.
 
-    The registered phrases (card PC13): "one member's labels were proposed by a model reader
-    and reviewed item by item by that member", and, while one model-proposed sheet stands
+    The registered phrases (card PC13): "one member's labels and key answers were proposed
+    by a model reader and confirmed by that member, who states that both were reviewed",
+    and, while one model-proposed sheet stands
     alone, "audited by a model reader whose proposals one member confirmed".
     """
     blind = [m for m in present if declared[m].kind == "member"]
     proposed = [m for m in present if declared[m].kind == "model-proposed"]
     if proposed and len(proposed) == 1:
         clause = (
-            "one member's labels were proposed by a model reader and reviewed item by item "
-            "by that member"
+            "one member's labels and key answers were proposed by a model reader and "
+            "confirmed by that member, who states that both were reviewed"
         )
     elif proposed:
         clause = (
-            f"{NUMBER.get(len(proposed), str(len(proposed)))} members' labels were each "
-            "proposed by a model reader and reviewed item by item by that member"
+            f"{NUMBER.get(len(proposed), str(len(proposed)))} members' labels and key answers "
+            "were each proposed by a model reader and confirmed by that member"
         )
     else:
         clause = ""
@@ -233,6 +240,11 @@ def wording(declared: Mapping[str, Declaration], present: Sequence[str], total: 
     return f"audited by {some} of the {everyone} members so far: " + ", and ".join(parts)
 
 
+def _changed(d: Declaration) -> list[str] | None:
+    changed = d.changed
+    return None if changed is None else list(changed)
+
+
 def _sheets(
     declared: Mapping[str, Declaration], members: Sequence[str], present: Sequence[str]
 ) -> dict[str, Any]:
@@ -243,6 +255,8 @@ def _sheets(
             "declared_by": declared[m].source,
             "model": declared[m].model,
             "present": m in present,
+            "conflict": declared[m].conflict,
+            "changed_since_declared": _changed(declared[m]),
         }
         for m in members
     }
@@ -352,6 +366,11 @@ def compare(
         blind_set |= {
             r for k, r in enumerate(refs) if sum(labels[m][k] != truth[k] for m in blind) >= quorum
         }
+    blind_rejected = [r for r in refs if r in blind_set]
+    blind_over = len(blind_rejected) > stop_share * len(refs)
+    blind_everyone = [m for m in everyone if kinds[m].kind == "member"]
+    blind_complete = bool(blind_everyone) and all(m in blind_keys for m in blind_everyone)
+    blind_stop: bool | None = blind_over if blind_complete else (True if blind_over else None)
     return {
         "items": len(refs),
         "members": everyone,
@@ -376,6 +395,12 @@ def compare(
             "keys_ok": _between(ok, blind_keys) if len(blind_keys) >= 2 else None,
         },
         "rests_on_model_proposed": [r for r in rejected if r not in blind_set],
+        "blind_alone": {
+            "names": blind,
+            "rejected": blind_rejected,
+            "count": len(blind_rejected),
+            "stop": blind_stop,
+        },
         "wording": wording(kinds, members, n),
     }
 
@@ -405,6 +430,8 @@ def compare_dir(
     if on_stop not in ON_STOP:
         raise ValueError(f"on_stop must be one of {sorted(ON_STOP)}, not {on_stop!r}")
     kinds = declared if declared is not None else resolve_readers(members, directory, None)
+    # A declaration bound by sheets' sha256 is checked against their bytes now.
+    kinds = {m: replace(d, changed=changed_since_declared(directory, m)) for m, d in kinds.items()}
     missing = [m for m in members if m not in kinds]
     if missing:
         raise ValueError(f"no declaration for {', '.join(missing)}")

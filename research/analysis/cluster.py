@@ -26,15 +26,25 @@ resamples clusters, not items:
 
 The guard. A bootstrap over few clusters does not hold its coverage, so a rate or a
 difference whose effective number of clusters (Kish's: the square of the total size over
-the sum of squared sizes, the datasheet's measure) is below `MIN_EFFECTIVE_CLUSTERS` in
-any unit is reported as unsupported: its estimate and its item-level Wilson interval,
+the sum of squared sizes, the datasheet's measure) is below `MIN_EFFECTIVE_CLUSTERS` (30)
+in any unit is reported as unsupported: its estimate and its item-level Wilson interval,
 labelled as assuming independent items, and no cluster interval. MEM-INV-Bench's 8
 scenarios are below it, so its rates never carry a cluster interval.
 
+Few events (card PC13's fix pass). A bootstrap over clusters of which only a handful hold
+an event (or a non-event) gives an interval that is too narrow, and none at all when every
+outcome is alike: one leak in 761 items gave [0, 0.0040] where the item-level Wilson
+interval is [0.0002, 0.0074]. So when fewer than `MIN_EVENT_CLUSTERS` (5) clusters hold at
+least one event, or fewer than five hold at least one non-event, a rate's interval is the
+Wilson score interval at the observed rate computed on the effective number of clusters in
+place of the number of items (`method` "few events: Wilson on effective clusters"), which
+never has zero width and is never narrower than Wilson on the items. Otherwise it is the
+cluster percentile bootstrap.
+
 Every result carries the item-level Wilson interval (for a rate) labelled as assuming
-independent items, for continuity with the registered Wilson intervals. When every
-outcome is the same the bootstrap distribution is a point; the result says so (`method`
-"degenerate") and the Wilson interval stays beside it.
+independent items, for continuity with the registered Wilson intervals. A paired
+difference whose every item is alike has a point bootstrap distribution; the result says so
+(`method` "degenerate").
 
 Every function that resamples takes `seed`, keyword-only and with no default (AGENTS.md
 rule 6). Resamples are drawn in blocks of `BLOCK` from one generator, so a seed gives the
@@ -46,7 +56,7 @@ from __future__ import annotations
 from collections.abc import Hashable, Sequence
 from dataclasses import dataclass
 from statistics import NormalDist
-from typing import Any, Literal
+from typing import Any, Final, Literal
 
 import numpy as np
 import numpy.typing as npt
@@ -54,8 +64,14 @@ import numpy.typing as npt
 from analysis.bootstrap import CONFIDENCE, RESAMPLES, TOLERANCE, at_or_above, at_or_below
 from analysis.wilson import wilson
 
-MIN_EFFECTIVE_CLUSTERS = 10
+MIN_EFFECTIVE_CLUSTERS = 30
 """Below this many effective clusters, in any unit, an interval is reported as unsupported."""
+
+MIN_EVENT_CLUSTERS = 5
+"""Fewer clusters than this holding an event, or a non-event, take the few-events rule."""
+
+FEW_EVENTS: Final = "few events: Wilson on effective clusters"
+"""The method of a rate under the few-events rule."""
 
 BLOCK = 1000
 """Resamples drawn per block; fixed, so a seed always gives the same draws."""
@@ -150,6 +166,24 @@ def _two_way_means(
     return out[np.isfinite(out)]
 
 
+def wilson_on(rate: float, n: float, confidence: float = CONFIDENCE) -> tuple[float, float]:
+    """The Wilson score interval at `rate` on a (fractional) effective number `n`."""
+    if n <= 0.0 or not 0.0 <= rate <= 1.0:
+        raise ValueError("Wilson needs n above 0 and a rate in [0, 1]")
+    z = _NORMAL.inv_cdf(1.0 - (1.0 - confidence) / 2.0)
+    z2n = z * z / n
+    centre = (rate + z2n / 2.0) / (1.0 + z2n)
+    half = z * float(np.sqrt(rate * (1.0 - rate) / n + z2n / (4.0 * n))) / (1.0 + z2n)
+    return max(0.0, centre - half), min(1.0, centre + half)
+
+
+def event_clusters(values: FloatArray, codes: npt.NDArray[Any], g: int) -> tuple[int, int]:
+    """How many clusters hold at least one event, and how many at least one non-event."""
+    events = np.bincount(codes, weights=(values > 0.0).astype(np.float64), minlength=g)
+    non = np.bincount(codes, weights=(values < 1.0).astype(np.float64), minlength=g)
+    return int(np.count_nonzero(events)), int(np.count_nonzero(non))
+
+
 def _percentile(star: FloatArray, confidence: float) -> tuple[float, float]:
     tail = (1.0 - confidence) / 2.0
     low, high = np.quantile(star, [tail, 1.0 - tail])
@@ -167,13 +201,15 @@ class ClusterRate:
     rate: float
     low: float | None
     high: float | None
-    method: Literal["percentile", "degenerate", "unsupported"]
+    method: Literal["percentile", "few events: Wilson on effective clusters", "unsupported"]
     supported: bool
     reason: str | None
     wilson_low: float
     wilson_high: float
     resamples: int
     confidence: float
+    event_clusters: int = 0
+    non_event_clusters: int = 0
 
 
 def cluster_rate(
@@ -193,6 +229,7 @@ def cluster_rate(
     eff, reason = _guard(sizes, unit, min_effective)
     rate = float(y.mean())
     w_low, w_high = wilson(float(y.sum()), int(y.size), confidence)
+    events, non_events = event_clusters(y, codes, g)
     common: dict[str, Any] = {
         "n": int(y.size),
         "unit": unit,
@@ -203,14 +240,17 @@ def cluster_rate(
         "wilson_high": w_high,
         "resamples": resamples,
         "confidence": confidence,
+        "event_clusters": events,
+        "non_event_clusters": non_events,
     }
     if reason is not None:
         return ClusterRate(
             **common, low=None, high=None, method="unsupported", supported=False, reason=reason
         )
-    if float(np.ptp(y)) <= TOLERANCE:
+    if min(events, non_events) < MIN_EVENT_CLUSTERS:
+        low, high = wilson_on(rate, eff, confidence)
         return ClusterRate(
-            **common, low=rate, high=rate, method="degenerate", supported=True, reason=None
+            **common, low=low, high=high, method=FEW_EVENTS, supported=True, reason=None
         )
     star = _one_way_means(y, codes, g, resamples, np.random.default_rng(seed))
     low, high = _percentile(star, confidence)
@@ -396,7 +436,7 @@ class TwoWayRate:
     crossed_high: float | None
     low: float | None
     high: float | None
-    method: Literal["widest", "degenerate", "unsupported"]
+    method: Literal["widest", "few events: Wilson on effective clusters", "unsupported"]
     supported: bool
     reason: str | None
     wilson_low: float
@@ -462,14 +502,16 @@ def two_way_cluster_rate(
             reason="; ".join(reasons),
         )
     rate = float(y.mean())
-    if float(np.ptp(y)) <= TOLERANCE:
+    if FEW_EVENTS in (by_first.method, by_second.method):
+        eff = min(by_first.effective_clusters, by_second.effective_clusters)
+        low, high = wilson_on(rate, eff, confidence)
         return TwoWayRate(
             **common,
-            crossed_low=rate,
-            crossed_high=rate,
-            low=rate,
-            high=rate,
-            method="degenerate",
+            crossed_low=None,
+            crossed_high=None,
+            low=low,
+            high=high,
+            method=FEW_EVENTS,
             supported=True,
             reason=None,
         )

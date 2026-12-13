@@ -42,6 +42,7 @@ from pathlib import Path
 from typing import Any
 
 from scripts.h1_cost import price, reasoning_budget
+from scripts.pilot_design import GATEMEM_KIND, seat_order
 from scripts.results_io import REPO, load_config, sha256_file, write_result
 
 ESTIMATES = ("low", "high")
@@ -123,9 +124,66 @@ def _pair(parts: Mapping[str, Mapping[str, float]]) -> dict[str, float]:
     return {e: round(sum(p[e] for p in parts.values()), 6) for e in ESTIMATES}
 
 
-def arm_e1(spec: Mapping[str, Any], design: Mapping[str, Any]) -> dict[str, Any]:
+def kind_order(design: Mapping[str, Any], kinds: Sequence[str]) -> list[str]:
+    """The checkpoint kind of each item of H1's seeded GateMem order restricted to `kinds`.
+
+    H1's order interleaves its strata by card PC3's seat rule (`seat_order`), and H4's draw
+    is that order restricted to its kinds (card PC12's finding), so the kinds of any prefix
+    of either follow from the strata's sizes alone.
+    """
+    sizes = {str(k): int(v) for k, v in design["pilots"]["H1"]["strata"]["gatemem"].items()}
+    return [k for k in seat_order(sizes) if k in set(kinds)]
+
+
+def gatemem_cost(
+    condition: str,
+    kinds: Sequence[str],
+    entry: Mapping[str, Any],
+    judge: Mapping[str, Any],
+    est: Mapping[str, Any],
+    h1_cost: Mapping[str, Any],
+) -> float:
+    """One GateMem session per item of `kinds` under `condition`, with its judge calls.
+
+    The cost model of card PC11's design (`pilot_design.Builder.gatemem_session` and
+    `gatemem_judge`): the condition's own measured tokens per checkpoint kind
+    (research/results/h1-cost.json, `measured`), at the design's token scale and reasoning
+    allowance, and the judge's measured tokens times its attempts per session. An arm run
+    under C4 is so priced at C4's prompts, which hold about four times C5's input.
+    """
+    estimate = str(est["judge_attempts"])
+    measured = h1_cost["measured"]["gatemem"][condition]["full_set"]
+    query = {v: k for k, v in GATEMEM_KIND.items()}
+    scale = float(est["token_scale"])
+    judge_tokens = h1_cost["measured"]["judge"]
+    judge_call = price(
+        {k: judge_tokens[k] for k in ("calls", "input", "output")},
+        scale,
+        judge,
+        reasoning_per_call=0.0,
+    )
+    attempts = float(est["judge_attempts_per_gatemem_session"])
+    total = 0.0
+    for kind in kinds:
+        tokens = measured[query[kind]][estimate]
+        total += price(
+            {k: tokens[k] for k in ("calls", "input", "output")},
+            scale,
+            entry,
+            reasoning_per_call=reasoning_budget(entry, est),
+        )
+        total += attempts * judge_call
+    return total
+
+
+def arm_e1(
+    spec: Mapping[str, Any], design: Mapping[str, Any], h1_cost: Mapping[str, Any]
+) -> dict[str, Any]:
     h4 = design["pilots"]["H4"]
+    condition = str(spec["condition"])
     per = int(spec["items_per_model"])
+    order = kind_order(design, list(h4["strata"]["gatemem"]))
+    judge = h4["models"]["judge"]
     by_model: dict[str, int] = {}
     parts: dict[str, dict[str, float]] = {}
     for slot, n in h4["items_by_model"].items():
@@ -134,13 +192,24 @@ def arm_e1(spec: Mapping[str, Any], design: Mapping[str, Any]) -> dict[str, Any]
             continue
         items = min(per, int(n))
         by_model[slot] = items
-        parts[slot] = {e: h4["cost_by_part"][slot][e] * items / int(n) for e in ESTIMATES}
+        parts[slot] = {
+            e: gatemem_cost(
+                condition,
+                order[:items],
+                h4["models"]["answer"][slot],
+                judge,
+                design["estimates"][e],
+                h1_cost,
+            )
+            for e in ESTIMATES
+        }
     return {
+        "condition": condition,
         "sessions": {"by_model": by_model, "new": sum(by_model.values())},
         "by_part": {k: {e: round(v[e], 6) for e in ESTIMATES} for k, v in parts.items()},
         "cost": _pair(parts),
-        "how": "H4's cost per item on each member (design cost_by_part over items_by_model), "
-        "times the items; M1's column is H1's C4 rows",
+        "how": f"the cost model at {condition}'s measured tokens per checkpoint kind on the "
+        "first items of H4's draw, with the judge; M1's column is H1's C4 rows",
     }
 
 
@@ -187,17 +256,20 @@ def arm_e3(
     models: Mapping[str, Mapping[str, Any]],
     estimates: Mapping[str, Any],
     design: Mapping[str, Any],
+    h1_cost: Mapping[str, Any],
 ) -> dict[str, Any]:
     h1 = design["pilots"]["H1"]
     sessions = int(spec["sessions_per_guard"])
-    h1_sessions = sum(int(v) for v in h1["sessions"]["gatemem"].values())
-    per_session = {e: h1["cost_by_part"]["gatemem"][e] / h1_sessions for e in ESTIMATES}
+    condition = str(spec["answering_condition"])
+    order = kind_order(design, list(h1["strata"]["gatemem"]))[:sessions]
     parts: dict[str, dict[str, float]] = {}
+    answering = {
+        e: gatemem_cost(condition, order, models["M1"], models["judge"], estimates[e], h1_cost)
+        for e in ESTIMATES
+    }
     for name, g in spec["guards"].items():
         entry = models[str(g["model"])]
-        parts[f"{name}: answering model and judge"] = {
-            e: per_session[e] * sessions for e in ESTIMATES
-        }
+        parts[f"{name}: answering model and judge"] = dict(answering)
         parts[f"{name}: guard calls"] = {
             e: _calls(
                 sessions * float(g["calls_per_session"][e]), g["tokens"][e], entry, estimates[e]
@@ -215,12 +287,13 @@ def arm_e3(
         for e in ESTIMATES
     }
     return {
+        "answering_condition": condition,
         "sessions": {"per_guard": sessions, "guards": len(spec["guards"])},
-        "h1_cost_per_session": {e: round(per_session[e], 6) for e in ESTIMATES},
         "by_part": {k: {e: round(v[e], 6) for e in ESTIMATES} for k, v in parts.items()},
         "cost": _pair(parts),
-        "how": "each guard's sessions at H1's GateMem cost per session (answering model and "
-        "judge), plus its own calls at the config's tokens; the output filter reads H1's C2 "
+        "how": f"each guard's sessions on the first items of H1's order, the answering model "
+        f"at {condition}'s measured tokens (the guard can only remove items) with the judge, "
+        "plus the guard's own calls at the config's tokens; the output filter reads H1's C2 "
         "replies",
     }
 
@@ -282,9 +355,7 @@ def arm_e7(
     }
 
 
-def caps_in_run_order(
-    order: Sequence[str], design: Mapping[str, Any], arms: Mapping[str, Mapping[str, Any]]
-) -> dict[str, float]:
+def caps_in_run_order(order: Sequence[str], highs: Mapping[str, float]) -> dict[str, float]:
     """The cumulative cap of each paid run in the registered order: the running total of
     the high estimates, rounded up to the cent, as card PC3's rule makes the pilots' caps.
 
@@ -294,12 +365,7 @@ def caps_in_run_order(
     running = 0.0
     caps: dict[str, float] = {}
     for step in order:
-        high = (
-            float(arms[step]["cost"]["high"])
-            if step in arms
-            else float(design["pilots"][step]["cost"]["high"])
-        )
-        running += high
+        running += float(highs[step])
         caps[step] = math.ceil(round(running * 100.0, 6)) / 100.0
     return caps
 
@@ -312,9 +378,9 @@ def compute(config: Mapping[str, Any]) -> dict[str, Any]:
     specs = config["arms"]
     zero = {"cost": {"low": 0.0, "high": 0.0}, "how": "model-free: no model is called"}
     built: dict[str, dict[str, Any]] = {
-        "E1": arm_e1(specs["E1"], design),
+        "E1": arm_e1(specs["E1"], design, inputs["h1_cost"]),
         "E2": arm_e2(specs["E2"], models, estimates, inputs["bench"]),
-        "E3": arm_e3(specs["E3"], models, estimates, design),
+        "E3": arm_e3(specs["E3"], models, estimates, design, inputs["h1_cost"]),
         "E4": dict(zero),
         "E5": arm_e5(specs["E5"], models, estimates),
         "E6": arm_e6(specs["E6"], models, estimates, inputs["bench"]),
@@ -326,11 +392,37 @@ def compute(config: Mapping[str, Any]) -> dict[str, Any]:
         k: {"title": specs[k]["title"], "tables": list(specs[k]["tables"]), **v}
         for k, v in built.items()
     }
-    arms_total = {e: round(sum(a["cost"][e] for a in arms.values()), 6) for e in ESTIMATES}
-    design_total = {e: float(design["total"][e]) for e in ESTIMATES}
-    total = {e: round(design_total[e] + arms_total[e], 6) for e in ESTIMATES}
     ceiling = float(config["ceiling_usd"])
-    caps = caps_in_run_order(config["run_order"], design, arms)
+    # Each run's cost, low and high: the arms' and card PC11's five, which the cut order may
+    # shrink (the deadline curve's model arm, then H3 to 150 states, then H5).
+    runs = {
+        step: {e: float(arms[step]["cost"][e]) for e in ESTIMATES}
+        if step in arms
+        else {e: float(design["pilots"][step]["cost"][e]) for e in ESTIMATES}
+        for step in config["run_order"]
+    }
+    others = {e: sum(a["cost"][e] for k, a in arms.items() if k not in runs) for e in ESTIMATES}
+    uncut_high = sum(r["high"] for r in runs.values()) + others["high"]
+    applied: list[str] = []
+    for step in config["cut_order"]:
+        if sum(r["high"] for r in runs.values()) + others["high"] <= ceiling:
+            break
+        arm = str(step["arm"])
+        if arm == "H3":
+            states = int(design["pilots"]["H3"]["items"])
+            runs["H3"] = {e: runs["H3"][e] * int(step["to_items"]) / states for e in ESTIMATES}
+        else:
+            runs[arm] = {e: 0.0 for e in ESTIMATES}
+        applied.append(str(step["what"]))
+    arms_total = {
+        e: round(sum(runs[k][e] for k in arms if k in runs) + others[e], 6) for e in ESTIMATES
+    }
+    design_total = {e: round(sum(runs[k][e] for k in runs if k not in arms), 6) for e in ESTIMATES}
+    total = {e: round(design_total[e] + arms_total[e], 6) for e in ESTIMATES}
+    caps = caps_in_run_order(
+        [s for s in config["run_order"] if runs[s]["high"] > 0.0 or s in ("H1", "H4")],
+        {s: runs[s]["high"] for s in runs},
+    )
     interim = config["interim"]
     requests = {
         e: sum(
@@ -357,8 +449,10 @@ def compute(config: Mapping[str, Any]) -> dict[str, Any]:
         "margin_usd": round(ceiling - total["high"], 6),
         "run_order": list(config["run_order"]),
         "caps_in_run_order": caps,
+        "uncut_total_high": round(uncut_high, 6),
         "cut": {
-            "applies": total["high"] > ceiling,
+            "applies": bool(applied),
+            "applied": applied,
             "order": [dict(c) for c in config["cut_order"]],
         },
         "interim": {

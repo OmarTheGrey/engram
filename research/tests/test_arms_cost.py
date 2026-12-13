@@ -55,7 +55,7 @@ def test_an_arm_under_a_condition_is_priced_from_that_conditions_measured_tokens
             continue
         for est in ("low", "high"):
             c5 = _session_cost("C5", n, slot, est)
-            assert c5 == pytest.approx(h4["cost_by_part"][slot][est], rel=1e-6), (slot, est)
+            assert c5 == pytest.approx(h4["cost_by_part"][slot][est], abs=1e-6), (slot, est)
             assert _session_cost("C4", n, slot, est) > c5
 
 

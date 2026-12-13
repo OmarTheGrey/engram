@@ -904,7 +904,7 @@ def test_sheets_written_before_declarations_existed_still_load(tmp_path: Path) -
     resolved = sample.resolve_readers(list(THREE), out, config_readers)
     marked = agreement.compare_dir(out, list(THREE), draw, stop_share=STOP_SHARE, declared=resolved)
     ana = marked["gatemem"]["sheets"]["ana"]
-    assert ana["kind"] == "model-proposed" and ana["declared_by"] == "config"
+    assert ana["kind"] == "model-proposed" and ana["declared_by"].startswith("config")
     assert "not a blind reading" in ana["made"]
 
 
@@ -938,7 +938,7 @@ def test_existing_sheets_are_declared_with_their_sha256_and_a_later_change_repor
     resolved = sample.resolve_readers(list(THREE), out, readers)
     result = agreement.compare_dir(out, list(THREE), draw, stop_share=STOP_SHARE, declared=resolved)
     assert result["gatemem"]["sheets"]["ana"]["changed_since_declared"] == []
-    fill(out, draw, "ana", lambda item: "answer")
+    fill(out, draw, "ana", lambda item: "answer" if item.benchmark == "gatemem" else item.label)
     result = agreement.compare_dir(out, list(THREE), draw, stop_share=STOP_SHARE, declared=resolved)
     assert result["gatemem"]["sheets"]["ana"]["changed_since_declared"] == ["gatemem-ana.csv"]
 
@@ -1036,7 +1036,7 @@ def test_the_cli_reads_the_configs_declarations_and_reports_a_standing_audit(
     argv = ["--config", str(config_path), "--dir", str(tmp_path), "--out", str(out)]
     assert agreement.main(argv) == 0
     full = json.loads(out.read_text(encoding="utf-8"))["mem-inv-bench"]
-    assert full["sheets"]["ana"]["declared_by"] == "config"
+    assert full["sheets"]["ana"]["declared_by"].startswith("config")
     assert PROPOSED_ONE in full["wording"]
     (tmp_path / "mem-inv-bench-ben.csv").unlink()
     (tmp_path / "mem-inv-bench-cy.csv").unlink()

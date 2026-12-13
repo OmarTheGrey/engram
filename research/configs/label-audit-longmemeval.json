@@ -4,6 +4,11 @@
   "hypothesis": "H2, H3",
   "seed": 20261103,
   "members": ["omar", "mohamad", "shady"],
+  "readers": [
+    { "name": "omar", "kind": "member" },
+    { "name": "mohamad", "kind": "member" },
+    { "name": "shady", "kind": "member" }
+  ],
   "reject_quorum": 2,
   "stop_share": 0.1,
   "on_stop": "drop",
