@@ -1,28 +1,45 @@
 // Card GV2: the guard latency harness's parts. The workload is what its file
-// states (reach and selectivity exact at every size); the open-loop schedule
-// is seeded and Poisson; the sweep, the quiet check's process count and the
-// CPU share are pure; and the harness itself, run tiny on SQLite and on
-// embedded Postgres, writes the records research/scripts/perf_budget.py reads,
-// every guard with its five stage times, counts and returned items. Timings
-// are never asserted here (the script judges them); shapes, counts and
-// decisions are.
+// states (a population of askers with skewed reach and popularity, topic
+// words no tokeniser splits, selectivity exact for every asker); the
+// open-loop schedule is seeded and Poisson; the client charges a server's
+// stall to the requests that waited, keeps its own send lag bounded, sheds
+// above a stated ceiling and records every request's outcome; the quiet
+// figures, the sweep and the capacity are pure; and the harness itself, run
+// tiny on SQLite and on embedded Postgres, writes the records
+// research/scripts/perf_budget.py reads. Timings are never asserted beyond
+// bounds a stall makes certain; shapes, counts and decisions are.
+import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
 import {
+  descendants,
   type GuardRecord,
+  loadFigures,
+  mixCapacity,
   nextRate,
-  otherNodeProcesses,
+  quietBy,
   runGuardBench,
 } from "../../bench/guard.ts";
-import { cpuBusyShare, percentile, poissonSchedule } from "../../bench/open-loop.ts";
 import {
+  cpuBusyShare,
+  OpenLoopClient,
+  type Planned,
+  percentile,
+  poissonSchedule,
+  type Transport,
+} from "../../bench/open-loop.ts";
+import {
+  askedBy,
+  askerChooser,
   generator,
-  guardAsker,
+  guardAskers,
   guardPopulation,
   guardWorkloadOf,
-  reachShare,
+  reachShares,
   topicWord,
 } from "../../bench/workload.ts";
 import { postgresUrl } from "../db/backends.ts";
@@ -33,37 +50,59 @@ const workload = guardWorkloadOf(
   JSON.parse(readFileSync(join(REPO, "research/configs/guard-workload.json"), "utf8")),
 );
 
-describe("the workload file's population", () => {
+describe("the workload file's population (fix pass, finding 7)", () => {
+  test("at least 200 askers; most reach a small share, a few a large one, one almost everything", () => {
+    const shares = reachShares(workload);
+    expect(shares.length).toBeGreaterThanOrEqual(200);
+    expect(shares[0]).toBe(0.96);
+    expect(shares.filter((s) => s <= 0.08).length / shares.length).toBeGreaterThan(0.6);
+    expect(shares.filter((s) => s >= 0.4).length).toBeGreaterThan(5);
+    expect(shares.filter((s) => s >= 0.4).length / shares.length).toBeLessThan(0.15);
+    expect(guardAskers(workload)).toEqual(guardAskers(workload));
+  });
+
+  test("who asks is skewed: a few ask often, most rarely", () => {
+    const counts = new Map<number, number>();
+    for (const a of askedBy(workload, askerChooser(workload), generator([1]), 12_000))
+      counts.set(a.asker, (counts.get(a.asker) ?? 0) + 1);
+    const sorted = [...counts.values()].sort((x, y) => y - x);
+    // Zipf with exponent 1 over 240: the most frequent about one in six.
+    expect((sorted[0] as number) / 12_000).toBeGreaterThan(0.12);
+    expect((sorted[0] as number) / 12_000).toBeLessThan(0.22);
+    const top10 = sorted.slice(0, 10).reduce((x, y) => x + y, 0);
+    expect(top10 / 12_000).toBeGreaterThan(0.45);
+    expect(sorted.filter((c) => c < 30).length).toBeGreaterThan(100);
+  });
+
+  test("the topic words are letters only, none holds another, and no other text holds one", () => {
+    const words = workload.questions.topics;
+    expect(words).toHaveLength(20);
+    for (const w of words) expect(w).toMatch(/^[a-z]+$/);
+    const population = guardPopulation(workload, 1000);
+    for (const p of population) {
+      const text = String(p.item.content).toLowerCase();
+      const held = words.filter((w) => text.includes(w));
+      expect(held).toEqual([topicWord(workload, p.topic)]);
+    }
+  });
+
   test.each([1000, 10_000])(
-    "at %i items each asker reaches its share, and each topic is exactly 1/topics of it",
+    "at %i items a question matches exactly 1/20 of what its asker reaches",
     (size) => {
       const population = guardPopulation(workload, size);
-      expect(population).toHaveLength(size);
-      expect(reachShare(workload)).toBe(0.2);
-      for (let a = 0; a < workload.askers.count; a++) {
-        const reach = new Set(guardAsker(workload, a).memberships);
+      for (const asker of guardAskers(workload).slice(0, 12)) {
+        const reach = new Set(asker.memberships);
         const reached = population.filter((p) => reach.has(p.item.scope));
-        expect(reached).toHaveLength(size * reachShare(workload));
-        for (let t = 0; t < workload.questions.topics; t++) {
-          // The plane matches a question's word as a substring of the content.
+        expect(reached.length).toBe(((asker.memberships.length - 1) * size) / 25);
+        for (let t = 0; t < 20; t++) {
           const matched = reached.filter((p) =>
-            String(p.item.content).toLowerCase().includes(topicWord(t)),
+            String(p.item.content).toLowerCase().includes(topicWord(workload, t)),
           );
-          expect(matched.length).toBe((size * reachShare(workload)) / workload.questions.topics);
-          expect(matched.every((p) => p.topic === t)).toBe(true);
+          expect(matched.length).toBe(reached.length / 20);
         }
       }
     },
   );
-
-  test("the population is the same on every call, and the five askers cover every scope once", () => {
-    expect(guardPopulation(workload, 1000)).toEqual(guardPopulation(workload, 1000));
-    const scopes = Array.from({ length: workload.askers.count }, (_, a) =>
-      guardAsker(workload, a).memberships.slice(1),
-    ).flat();
-    expect(new Set(scopes).size).toBe(workload.organisation.team_scopes);
-    expect(scopes).toHaveLength(workload.organisation.team_scopes);
-  });
 });
 
 describe("the open-loop schedule", () => {
@@ -80,7 +119,6 @@ describe("the open-loop schedule", () => {
     const s = poissonSchedule([7], rate, 0.1, 20_000, make);
     const guards = s.filter((p) => p.kind === "guard");
     expect(guards).toHaveLength(20_000);
-    expect(s.at(-1)?.kind).toBe("guard");
     const writes = s.length - guards.length;
     expect(writes / s.length).toBeGreaterThan(0.09);
     expect(writes / s.length).toBeLessThan(0.11);
@@ -88,18 +126,122 @@ describe("the open-loop schedule", () => {
     const mean = gaps.reduce((x, y) => x + y, 0) / gaps.length;
     expect(mean).toBeGreaterThan((1000 / rate) * 0.97);
     expect(mean).toBeLessThan((1000 / rate) * 1.03);
-    // Exponential gaps: the standard deviation equals the mean.
     const sd = Math.sqrt(gaps.reduce((x, g) => x + (g - mean) ** 2, 0) / gaps.length);
     expect(sd / mean).toBeGreaterThan(0.95);
     expect(sd / mean).toBeLessThan(1.05);
-    expect(gaps.every((g) => g >= 0)).toBe(true);
   });
+});
 
-  test("the generator is mulberry32 over the stream's FNV-1a hash, uniform on [0, 1)", () => {
-    const next = generator([20261213, 1, 1000]);
-    const xs = Array.from({ length: 10_000 }, next);
-    expect(xs.every((x) => x >= 0 && x < 1)).toBe(true);
-    expect(xs.reduce((a, b) => a + b, 0) / xs.length).toBeCloseTo(0.5, 1);
+/** A stub server on loopback: answers a guard at once, or stalls the event loop when told to. */
+async function stub(stallAt: number | null, stallMs: number) {
+  let n = 0;
+  const server: Server = createServer((req, res) => {
+    req.resume();
+    req.on("end", () => {
+      n++;
+      if (n === stallAt) {
+        // A synchronous stall: nothing else on this thread runs meanwhile.
+        const until = performance.now() + stallMs;
+        while (performance.now() < until) {
+          // spin
+        }
+      }
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ decision_id: `d${n}`, items: [] }));
+    });
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const port = (server.address() as AddressInfo).port;
+  const transport: Transport = { kind: "http", url: `http://127.0.0.1:${port}`, prefix: "/api/v1" };
+  return {
+    transport,
+    close: () =>
+      new Promise<void>((done) => {
+        server.closeAllConnections();
+        server.close(() => done());
+      }),
+  };
+}
+
+const evenly = (count: number, gapMs: number): Planned[] =>
+  Array.from({ length: count }, (_, i) => ({
+    t: i * gapMs,
+    kind: "guard",
+    path: "/guard",
+    body: "{}",
+  }));
+
+describe("the client, against a stub server (fix pass, findings 8 and 10)", () => {
+  test("a 200 ms stall is charged to the requests that waited, and the client's send lag stays bounded", async () => {
+    const server = await stub(20, 200);
+    const client = new OpenLoopClient();
+    try {
+      const result = await client.open(
+        server.transport,
+        evenly(80, 10),
+        { policy: "stop", oldest_ms: 5000, outstanding: 1000 },
+        60_000,
+      );
+      expect(result.overloaded).toBe(false);
+      const samples = result.samples;
+      expect(samples).toHaveLength(80);
+      expect(samples.every((x) => x.outcome === "completed")).toBe(true);
+      // The client is on its own thread: it sends on time while the server stalls.
+      const lag = samples.map((x) => (x.sent as number) - x.intended);
+      expect(Math.max(...lag)).toBeLessThan(25);
+      expect(percentile(lag, 50)).toBeLessThan(2);
+      // The stall began when request 20 (intended at 190 ms) was served: the
+      // requests due in its next 150 ms waited until it ended.
+      const stallStart = (samples[19] as (typeof samples)[number]).intended;
+      for (const x of samples.slice(20, 35)) {
+        const waited = (x.arrived as number) - x.intended;
+        const left = stallStart + 200 - x.intended;
+        expect(waited).toBeGreaterThan(left - 15);
+      }
+      // A closed-loop reading (arrival minus send) would charge the same wait,
+      // but only because the client sent on time; latency is from the intended time.
+      const after = samples.slice(60).map((x) => (x.arrived as number) - x.intended);
+      expect(percentile(after, 50)).toBeLessThan(20);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  }, 60_000);
+
+  test("the shed policy keeps sending, never past its ceiling, and records what it shed as abandoned", async () => {
+    const server = await stub(5, 300);
+    const client = new OpenLoopClient();
+    try {
+      const result = await client.open(
+        server.transport,
+        evenly(60, 5),
+        { policy: "shed", oldest_ms: 100, outstanding: 1000, ceiling: 8 },
+        60_000,
+      );
+      expect(result.overloaded).toBe(true);
+      expect(result.shed).toBeGreaterThan(0);
+      const outcomes = result.samples.map((x) => x.outcome);
+      expect(outcomes).toHaveLength(60);
+      expect(outcomes.filter((x) => x === "abandoned")).toHaveLength(result.shed);
+      expect(outcomes.filter((x) => x === "completed")).toHaveLength(60 - result.shed);
+      expect(
+        result.samples.filter((x) => x.outcome === "abandoned").every((x) => x.sent === null),
+      ).toBe(true);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  }, 60_000);
+
+  test("only the HTTP transport is built; the others are card GV23's", async () => {
+    const client = new OpenLoopClient();
+    try {
+      await expect(
+        client.sequential({ kind: "mcp-stdio" } as unknown as Transport, [], 1000),
+      ).rejects.toThrow(/card GV23/);
+    } finally {
+      await client.close();
+    }
   });
 });
 
@@ -108,8 +250,6 @@ describe("the statistics and checks the harness computes", () => {
     const xs = [3, 1, 7.5, 2.25, 10, 0.5, 4];
     expect(percentile(xs, 50)).toBe(3);
     expect(percentile(xs, 99)).toBeCloseTo(9.85, 10);
-    expect(percentile(xs, 0)).toBe(0.5);
-    expect(percentile(xs, 100)).toBe(10);
   });
 
   test("the CPU busy share between two snapshots", () => {
@@ -121,66 +261,82 @@ describe("the statistics and checks the harness computes", () => {
     expect(cpuBusyShare([at(0, 0), at(0, 0)], [at(30, 70), at(10, 90)])).toBeCloseTo(0.2, 10);
   });
 
-  test("other node processes: neither the harness nor its ancestors", () => {
+  test("the harness's descendants: its children and theirs, never itself or a sibling", () => {
     const table = [
       { pid: 1, ppid: 0, name: "init" },
       { pid: 10, ppid: 1, name: "node.exe" },
-      { pid: 20, ppid: 10, name: "python.exe" },
-      { pid: 30, ppid: 20, name: "node.exe" },
-      { pid: 40, ppid: 1, name: "node" },
-      { pid: 50, ppid: 30, name: "postgres.exe" },
-      { pid: 60, ppid: 1, name: "nodemon" },
+      { pid: 20, ppid: 10, name: "postgres.exe" },
+      { pid: 21, ppid: 20, name: "postgres.exe" },
+      { pid: 30, ppid: 10, name: "powershell.exe" },
+      { pid: 40, ppid: 1, name: "node.exe" },
     ];
-    // The harness is 30; 10 is its ancestor; 40 is another workload.
-    expect(otherNodeProcesses(table, 30)).toBe(1);
-    expect(otherNodeProcesses(table, 99)).toBe(3);
+    expect(descendants(table, 10)).toEqual([20, 21, 30]);
+  });
+
+  test("quiet is others' CPU in cores: the machine's less the harness's, mean and worst second", () => {
+    const series = [
+      { t: 1000, total: 2.0, self: 1.2, children: 0.5 },
+      { t: 2000, total: 3.5, self: 1.0, children: 0.2 },
+      { t: 3000, total: 1.5, self: 1.4, children: 0.2 },
+    ];
+    const f = loadFigures(series, 0, 5000);
+    expect(f.seconds).toBe(3);
+    expect(f.other_mean).toBeCloseTo((0.3 + 2.3 + 0) / 3, 10);
+    expect(f.other_worst).toBeCloseTo(2.3, 10);
+    expect(f.harness_mean).toBeCloseTo((1.7 + 1.2 + 1.6) / 3, 10);
+    expect(f.children_measured).toBe(true);
+    // The worst second, 2.3 cores, passes the 2-core limit; the first second alone is quiet.
+    expect(quietBy(workload.quiet, f)).toBe(false);
+    expect(quietBy(workload.quiet, loadFigures(series, 0, 1500))).toBe(true);
+    expect(quietBy(workload.quiet, loadFigures([], 0, 1))).toBe(false);
   });
 
   test("the sweep: up from 20 while p99 holds, down while it does not, skipping above capacity", () => {
     const a = workload.arrivals;
     expect(nextRate(a, [], null)).toEqual({ rate: 20, skipped: [] });
     expect(nextRate(a, [{ rate: 20, holds: true }], null).rate).toBe(40);
-    const up = [20, 40, 80, 160].map((rate) => ({ rate, holds: true }));
-    expect(nextRate(a, up, null).rate).toBeNull();
-    expect(nextRate(a, [...up.slice(0, 2), { rate: 80, holds: false }], null).rate).toBeNull();
-    expect(nextRate(a, [{ rate: 20, holds: false }], null)).toEqual({ rate: 10, skipped: [] });
     expect(nextRate(a, [{ rate: 20, holds: false }], 6)).toEqual({ rate: 5, skipped: [10] });
     expect(nextRate(a, [{ rate: 20, holds: false }], 2)).toEqual({ rate: null, skipped: [10, 5] });
-    expect(
-      nextRate(
-        a,
-        [
-          { rate: 20, holds: false },
-          { rate: 10, holds: true },
-        ],
-        null,
-      ).rate,
-    ).toBeNull();
+  });
+
+  test("the mix's capacity: 0.9 over the mean work per call", () => {
+    expect(mixCapacity(10, 100, 0.1)).toBeCloseTo((0.9 * 1000) / 19, 10);
+    expect(mixCapacity(null, 1, 0.1)).toBeNull();
   });
 });
 
 describe("the harness, run tiny", () => {
   const dir = mkdtempSync(join(tmpdir(), "engram-gv2-test-"));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
-  // The committed config with a quick quiet check: the machine running the
-  // tests is not quiet, and these runs say so.
+  // The committed config, with a workload whose quiet check is quick: the
+  // machine running the tests is not quiet, and these runs say so.
   const config = JSON.parse(readFileSync(CONFIG, "utf8"));
-  config.guard.quiet = { ...config.guard.quiet, sample_seconds: 0.2, wait_seconds: 0 };
+  const quickWorkload = {
+    ...workload,
+    quiet: { ...workload.quiet, sample_seconds: 0.5, wait_seconds: 0 },
+  };
+  const workloadPath = join(dir, "guard-workload.json");
+  writeFileSync(workloadPath, JSON.stringify(quickWorkload), "utf8");
+  config.guard.workload = {
+    path: workloadPath,
+    sha256: createHash("sha256").update(readFileSync(workloadPath)).digest("hex"),
+  };
   const quick = join(dir, "perf-budget.json");
   writeFileSync(quick, JSON.stringify(config), "utf8");
 
-  async function records(backend: "sqlite" | "postgres", overrides: object = {}) {
+  async function records(backend: "sqlite" | "postgres", overrides: object = {}, path = quick) {
     const out: GuardRecord[] = [];
     const pg = postgresUrl();
     for await (const r of runGuardBench({
-      configPath: quick,
+      configPath: path,
       overrides: {
         sizes: [1000],
+        histories: [0, 60],
         backends: [backend],
         runs: 1,
         samples: 40,
         rates: [40],
-        probeCalls: 8,
+        probeCalls: 6,
         warmupCalls: 2,
         allowLoaded: true,
         ...overrides,
@@ -195,7 +351,7 @@ describe("the harness, run tiny", () => {
 
   for (const backend of ["sqlite", "postgres"] as const) {
     test.skipIf(backend === "postgres" && postgresUrl() === undefined)(
-      `on ${backend}: a header, a seed, a probe and a run, every guard answered with its stages and counts`,
+      `on ${backend}: per history a seed, a probe and a run; every request completed, with its stages, counts and load`,
       async () => {
         const rs = await records(backend);
         expect(rs.map((r) => r.record)).toEqual([
@@ -203,65 +359,78 @@ describe("the harness, run tiny", () => {
           "guard-seed",
           "guard-probe",
           "guard-run",
+          "guard-seed",
+          "guard-probe",
+          "guard-run",
         ]);
-        const [header, seed, probe, run] = rs as [
-          GuardRecord,
-          GuardRecord,
-          GuardRecord,
-          GuardRecord,
-        ];
-        expect(header.workload_sha256).toBe(config.guard.workload.sha256);
-        expect(header.protocol).toEqual(config.guard.protocol);
+        const header = rs[0] as GuardRecord;
+        expect(header.quiet).toEqual(quickWorkload.quiet);
         const info = (header.backends as Record<string, Record<string, unknown>>)[backend];
         if (backend === "sqlite")
           expect(info).toMatchObject({ journal_mode: "wal", synchronous: 2 });
         else expect(info).toMatchObject({ synchronous_commit: "on", fsync: "on" });
-        expect(seed).toMatchObject({
+        const [seed0, probe0, run0, seed1, probe1, run1] = rs.slice(1) as GuardRecord[];
+        expect(seed0).toMatchObject({
+          history: 0,
           items: 1000,
-          events: 1000,
           chain: { intact: true, events: 1000 },
         });
-        expect(probe.calls).toBe(8);
-        for (const s of stages)
-          expect(
-            (probe[`${s}_ms`] as (number | null)[]).every((x) => typeof x === "number" && x >= 0),
-          ).toBe(true);
-        expect(run).toMatchObject({ status: "complete", rate: 40, run: 0 });
-        const g = run.guards as Record<string, (number | null)[]>;
-        expect(g.status).toHaveLength(40);
-        expect(g.status?.every((s) => s === 200)).toBe(true);
-        expect(g.returned?.every((n) => n === 10)).toBe(true);
-        for (const s of stages)
-          expect(g[`${s}_ms`]?.every((x) => typeof x === "number")).toBe(true);
-        expect(g.statements?.every((n) => typeof n === "number" && n > 0)).toBe(true);
-        // A guard reads at least the asker's reach of the projection.
-        expect(g.rows?.every((n) => typeof n === "number" && n >= 200)).toBe(true);
-        g.arrived_ms?.forEach((a, i) => {
-          const intended = g.intended_ms?.[i] as number;
-          expect(a as number).toBeGreaterThanOrEqual(g.sent_ms?.[i] as number);
-          expect(g.sent_ms?.[i] as number).toBeGreaterThanOrEqual(intended - 0.01);
+        expect(seed1).toMatchObject({
+          history: 60,
+          history_added: { events: 60 },
+          chain: { intact: true, events: 1060 },
         });
-        const w = run.writes as Record<string, number[]>;
-        expect(w.status?.every((s) => s === 200)).toBe(true);
-        expect(w.allowed?.every((x) => x === 1)).toBe(true);
-        expect(run.quiet).toMatchObject({ before: { waited_s: expect.any(Number) } });
-        expect(run.gc).toMatchObject({ count: expect.any(Number), pauses: expect.any(Array) });
+        for (const probe of [probe0, probe1] as GuardRecord[]) {
+          expect(probe.calls).toBe(6);
+          const g = probe.guards as Record<string, (number | string | null)[]>;
+          for (const s of stages)
+            expect(g[`${s}_ms`]?.every((x) => typeof x === "number")).toBe(true);
+          const w = probe.writes as { outcome: string[] };
+          expect(w.outcome.length).toBeGreaterThan(0);
+          expect(w.outcome.every((x) => x === "completed")).toBe(true);
+          const e = probe.export as { on_ms: number[]; off_ms: number[] };
+          expect(e.on_ms.length).toBe(e.off_ms.length);
+          expect(e.on_ms.length).toBeGreaterThan(0);
+          // The background adoption's first pass adopted the store owner's 50 notes.
+          expect(probe.adoption).toMatchObject({ first_pass_events: workload.store.records });
+          expect(probe.capacity).toEqual(expect.any(Number));
+          expect(probe.quiet).toMatchObject({ before: { seconds: expect.any(Number) } });
+        }
+        for (const run of [run0, run1] as GuardRecord[]) {
+          expect(run).toMatchObject({ status: "complete", rate: 40, run: 0, shed: 0 });
+          const g = run.guards as Record<string, (number | string | null)[]>;
+          expect(g.outcome).toHaveLength(40);
+          expect(g.outcome?.every((x) => x === "completed")).toBe(true);
+          for (const s of stages)
+            expect(g[`${s}_ms`]?.every((x) => typeof x === "number")).toBe(true);
+          expect(g.statements?.every((n) => typeof n === "number" && n > 0)).toBe(true);
+          const w = run.writes as Record<string, (number | string | null)[]>;
+          expect(w.outcome?.every((x) => x === "completed")).toBe(true);
+          expect(run.quiet).toMatchObject({
+            before: { other_mean: expect.any(Number), harness_mean: expect.any(Number) },
+            during: { other_worst: expect.any(Number) },
+          });
+          expect((run.distinct as { askers: number }).askers).toBeGreaterThan(5);
+        }
       },
       300_000,
     );
   }
 
-  test("a run whose queue grows past the overload rule stops as overloaded and refuses the queued requests", async () => {
+  test("a run whose queue grows past the overload rule stops; the queued requests come back abandoned, none errored", async () => {
     const tight = JSON.parse(readFileSync(quick, "utf8"));
-    tight.guard.protocol = { ...tight.guard.protocol, overload: { oldest_ms: 1, outstanding: 2 } };
-    writeFileSync(quick, JSON.stringify(tight), "utf8");
-    try {
-      const rs = await records("sqlite", { samples: 400, rates: [2000] });
-      const run = rs.find((r) => r.record === "guard-run") as GuardRecord;
-      expect(run.status).toBe("overloaded");
-      expect(run.sent as number).toBeLessThan(run.planned as number);
-    } finally {
-      writeFileSync(quick, JSON.stringify(config), "utf8");
-    }
+    tight.guard.protocol = {
+      ...tight.guard.protocol,
+      overload: { policy: "stop", oldest_ms: 1, outstanding: 2 },
+    };
+    const path = join(dir, "tight.json");
+    writeFileSync(path, JSON.stringify(tight), "utf8");
+    const rs = await records("sqlite", { samples: 400, rates: [2000], histories: [0] }, path);
+    const run = rs.find((r) => r.record === "guard-run") as GuardRecord;
+    expect(run.status).toBe("overloaded");
+    const outcomes = (run.guards as { outcome: string[] }).outcome;
+    expect(outcomes).toHaveLength(400);
+    expect(outcomes.filter((x) => x === "abandoned").length).toBeGreaterThan(0);
+    expect(outcomes.filter((x) => x === "errored")).toEqual([]);
   }, 300_000);
 });

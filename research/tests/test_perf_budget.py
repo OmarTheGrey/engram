@@ -275,19 +275,34 @@ def test_the_committed_samples_match_the_committed_config() -> None:
 # Card GV2: the guard's latency table from the open-loop harness's samples
 # (packages/core/bench/guard.ts). Synthetic samples files again: the cells'
 # numbers are planted, so the statistics, the sufficiency rule, the verdict
-# and the workload check are tested without node and without timing.
+# rule, the read history axis, the load figures and the workload check are
+# tested without node and without timing.
 
 STAGES = ["resolve", "fetch", "filter", "rank", "record"]
-WORKLOAD = {"name": "guard-workload", "seed": 1}
+QUIET = {"other_cores_mean_max": 0.5, "other_cores_worst_second_max": 2.0}
+WORKLOAD = {"name": "guard-workload", "quiet": QUIET, "verdict": {"rule": "the rule"}}
 PROTOCOL = {
     "backends": ["sqlite"],
-    "runs": 5,
-    "samples_per_run": 2000,
+    "runs": 10,
+    "samples_per_run": 1200,
     "min_samples": 10000,
-    "min_runs": 5,
+    "min_runs": 10,
     "bootstrap": {"resamples": 200, "seed": 7, "level": 0.95},
 }
-QUIET = {"cpu_busy_max": 0.1, "other_node_max": 0}
+LEVEL = {
+    "p99_ms": 50.0,
+    "p50_ms": 10.0,
+    "items": 100000,
+    "history": 100000,
+    "guards_per_second": 20,
+}
+QUIET_FIGURES = {
+    "other_mean": 0.1,
+    "other_worst": 0.4,
+    "harness_mean": 1.5,
+    "children_measured": True,
+    "seconds": 10,
+}
 
 
 def guard_config(tmp_path: Path, workload: Mapping[str, Any] = WORKLOAD) -> dict[str, Any]:
@@ -298,7 +313,7 @@ def guard_config(tmp_path: Path, workload: Mapping[str, Any] = WORKLOAD) -> dict
     base["guard"] = {
         "workload": {"path": str(path), "sha256": digest},
         "samples": "guard-samples.jsonl",
-        "level": {"p99_ms": 50.0, "p50_ms": 10.0, "items": 100000, "guards_per_second": 20},
+        "level": LEVEL,
         "stages_ms": {
             "resolve": 2,
             "fetch": 15,
@@ -308,7 +323,6 @@ def guard_config(tmp_path: Path, workload: Mapping[str, Any] = WORKLOAD) -> dict
             "margin": 10,
         },
         "protocol": PROTOCOL,
-        "quiet": QUIET,
         "tolerance": {"median_band": 2.0, "p99_band": 3.0, "machine_keys": ["cpu", "cores"]},
         "notes": ["synthetic"],
     }
@@ -321,37 +335,49 @@ def guard_run(
     run: int,
     latencies: list[float],
     *,
+    history: int = 100000,
     lag: float = 0.0,
     quiet: bool = True,
     status: str = "complete",
-    stages: Mapping[str, float] | None = None,
+    guard_outcomes: list[str] | None = None,
+    write_outcomes: list[str] | None = None,
 ) -> dict[str, Any]:
     """A run whose guards answer `latencies` ms after their intended send time, sent `lag` late."""
-    per = stages or {s: 1.0 for s in STAGES}
     intended = [i * 1000.0 / rate for i in range(len(latencies))]
+    outcomes = guard_outcomes or ["completed"] * len(latencies)
+    writes = write_outcomes or ["completed", "completed"]
+    figures = QUIET_FIGURES if quiet else QUIET_FIGURES | {"other_mean": 1.2}
     return {
         "record": "guard-run",
         "backend": "sqlite",
         "size": size,
+        "history": history,
         "rate": rate,
         "run": run,
         "status": status,
-        "quiet": {"ok": quiet, "before": {"cpu_busy": 0.01}, "during": {"cpu_busy_mean": 0.05}},
+        "quiet": {"ok": quiet, "before": figures, "during": figures},
         "gc": {"count": 1, "total_ms": 2.0, "max_ms": 2.0, "pauses": [[10.0, 2.0, "minor"]]},
+        "adoption": {"passes": [[0.0, 30.0]]},
+        "distinct": {"askers": 190, "questions": 700},
         "planned": len(latencies),
-        "completed": len(latencies),
         "guards": {
             "intended_ms": intended,
             "sent_ms": [t + lag for t in intended],
             "arrived_ms": [t + v for t, v in zip(intended, latencies, strict=True)],
             "service_ms": [min(v, 1.0) for v in latencies],
-            "status": [200] * len(latencies),
-            **{f"{s}_ms": [per[s]] * len(latencies) for s in STAGES},
+            "status": [200 if o == "completed" else 500 for o in outcomes],
+            "outcome": outcomes,
+            **{f"{s}_ms": [1.0] * len(latencies) for s in STAGES},
             "rows": [10] * len(latencies),
             "statements": [5] * len(latencies),
             "returned": [10] * len(latencies),
         },
-        "writes": {"intended_ms": [], "sent_ms": [], "arrived_ms": [], "status": []},
+        "writes": {
+            "intended_ms": [1.0] * len(writes),
+            "outcome": writes,
+            "status": [200 if o == "completed" else 500 for o in writes],
+        },
+        "errors": ["500 the store failed"] if "errored" in outcomes + writes else [],
     }
 
 
@@ -360,7 +386,7 @@ def guard_header(cfg: Mapping[str, Any]) -> dict[str, Any]:
         "record": "guard-header",
         "workload_sha256": cfg["guard"]["workload"]["sha256"],
         "protocol": cfg["guard"]["protocol"],
-        "quiet": cfg["guard"]["quiet"],
+        "quiet": QUIET,
         "overrides": {},
         "node": "v24",
         "machine": MACHINE,
@@ -368,22 +394,39 @@ def guard_header(cfg: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def probe(size: int, stages: Mapping[str, float]) -> dict[str, Any]:
+def probe(
+    size: int,
+    stages: Mapping[str, float],
+    *,
+    history: int = 100000,
+    work: float | None = None,
+    capacity: float = 100.0,
+) -> dict[str, Any]:
     n = 30
     return {
         "record": "guard-probe",
         "backend": "sqlite",
         "size": size,
+        "history": history,
         "calls": n,
-        "service_ms": [sum(stages.values())] * n,
-        **{f"{s}_ms": [stages[s] + 0.001 * i for i in range(n)] for s in STAGES},
-        "rows": [1] * n,
-        "statements": [5] * n,
+        "quiet": {"ok": True, "before": QUIET_FIGURES, "during": QUIET_FIGURES},
+        "route_ms": [sum(stages.values()) + 1] * n,
+        "guards": {
+            "service_ms": [work if work is not None else sum(stages.values())] * n,
+            **{f"{s}_ms": [stages[s] + 0.001 * i for i in range(n)] for s in STAGES},
+            "rows": [1] * n,
+            "statements": [5] * n,
+        },
+        "writes": {"service_ms": [40.0] * 5, "outcome": ["completed"] * 5},
+        "export": {"on_ms": [5.4, 5.6, 5.5, 5.5], "off_ms": [5.0, 5.0, 5.1, 4.9]},
+        "adoption": {"first_pass_ms": 120.0, "first_pass_events": 50, "passes": []},
+        "capacity": capacity,
+        "errors": [],
     }
 
 
 def cell_runs(
-    size: int, rate: float, value: float, runs: int = 5, per_run: int = 2000, **kw: Any
+    size: int, rate: float, value: float, runs: int = 10, per_run: int = 1200, **kw: Any
 ) -> list[dict[str, Any]]:
     """`runs` runs whose latencies are `value`, with a spread of plus or minus a tenth."""
     spread = [value * (0.9 + 0.2 * i / (per_run - 1)) for i in range(per_run)]
@@ -401,8 +444,17 @@ def records_x15() -> list[dict[str, Any]]:
     return records()
 
 
-def gcell(result: Mapping[str, Any], size: int, rate: float) -> dict[str, Any]:
-    return next(c for c in result["guard"]["cells"] if c["size"] == size and c["rate"] == rate)
+def gcell(
+    result: Mapping[str, Any], size: int, rate: float, history: int = 100000
+) -> dict[str, Any]:
+    return next(
+        c
+        for c in result["guard"]["cells"]
+        if c["size"] == size and c["rate"] == rate and c["history"] == history
+    )
+
+
+GOOD_PROBE = {s: 1.0 for s in STAGES}
 
 
 def test_a_guard_cell_has_p50_and_p99_overall_and_per_stage_with_intervals(
@@ -410,7 +462,7 @@ def test_a_guard_cell_has_p50_and_p99_overall_and_per_stage_with_intervals(
 ) -> None:
     result = guard_result(tmp_path, cell_runs(1000, 20, 5.0))
     c = gcell(result, 1000, 20)
-    assert c["status"] == "measured" and c["n"] == 10000 and c["runs"] == 5
+    assert c["status"] == "measured" and c["n"] == 12000 and c["runs"] == 10
     assert c["latency"]["p50_ms"] == pytest.approx(5.0, rel=0.01)
     assert c["latency"]["p99_ms"] == pytest.approx(5.49, rel=0.01)
     for name in ("latency", "service", *STAGES):
@@ -418,15 +470,16 @@ def test_a_guard_cell_has_p50_and_p99_overall_and_per_stage_with_intervals(
         for q in ("p50", "p99"):
             lo, hi = block[f"{q}_interval_ms"]
             assert lo <= block[f"{q}_ms"] <= hi
-    assert c["holds_p99"] is True
+    assert c["holds_p99"] == "yes"
+    assert c["distinct_askers_mean"] == 190
 
 
-def test_fewer_than_10000_samples_or_five_runs_is_insufficient_never_a_number(
+def test_fewer_than_10000_samples_or_ten_runs_is_insufficient_never_a_number(
     tmp_path: Path,
 ) -> None:
-    short = cell_runs(1000, 20, 5.0, per_run=1999)
-    four = cell_runs(1000, 40, 5.0, runs=4, per_run=2500)
-    result = guard_result(tmp_path, [*short, *four])
+    short = cell_runs(1000, 20, 5.0, per_run=999)
+    nine = cell_runs(1000, 40, 5.0, runs=9, per_run=1500)
+    result = guard_result(tmp_path, [*short, *nine])
     for rate in (20, 40):
         c = gcell(result, 1000, rate)
         assert c["status"] == "insufficient"
@@ -440,10 +493,10 @@ def test_latency_is_taken_from_the_intended_send_time_on_a_planted_stall(
 ) -> None:
     """A stall delays the sends: a closed-loop reading (arrival minus send) would show 1 ms."""
     runs = []
-    for r in range(5):
-        lat = [1.0] * 2000
+    for r in range(10):
+        lat = [1.0] * 1200
         # 2 percent of each run's requests wait behind a 200 ms stall before being sent.
-        for i in range(0, 2000, 50):
+        for i in range(0, 1200, 50):
             lat[i] = 201.0
         run = guard_run(1000, 20, r, lat)
         g = run["guards"]
@@ -452,65 +505,132 @@ def test_latency_is_taken_from_the_intended_send_time_on_a_planted_stall(
     c = gcell(guard_result(tmp_path, runs), 1000, 20)
     assert c["latency"]["p99_ms"] > 150
     assert c["send_lag"]["p99_ms"] > 150
-    assert c["holds_p99"] is False
+    assert c["holds_p99"] == "no"
 
 
-def test_met_is_judged_only_at_100000_items_and_20_guards_a_second(tmp_path: Path) -> None:
+def test_the_verdict_is_given_only_at_100000_items_100000_read_events_and_20_a_second(
+    tmp_path: Path,
+) -> None:
     good = cell_runs(100000, 20, 5.0)
     small = cell_runs(1000, 20, 5.0)
+    no_history = cell_runs(100000, 20, 5.0, history=0)
     other_rate = cell_runs(100000, 40, 5.0)
-    result = guard_result(tmp_path, [*good, *small, *other_rate])
+    result = guard_result(
+        tmp_path, [*good, *small, *no_history, *other_rate, probe(100000, GOOD_PROBE)]
+    )
     assert gcell(result, 100000, 20)["verdict"] == "met"
     assert gcell(result, 1000, 20)["verdict"] == "no target"
+    assert gcell(result, 100000, 20, history=0)["verdict"] == "no target"
     assert gcell(result, 100000, 40)["verdict"] == "no target"
     [judged] = result["guard"]["level"]["judged"]
     assert judged == {"backend": "sqlite", "verdict": "met"}
 
 
-def test_the_judged_cell_misses_on_its_p99_its_median_or_an_overload(tmp_path: Path) -> None:
-    slow_tail = cell_runs(100000, 20, 5.0)
-    for run in slow_tail:
-        run["guards"]["arrived_ms"][-30:] = [t + 90.0 for t in run["guards"]["intended_ms"][-30:]]
-    assert gcell(guard_result(tmp_path, slow_tail), 100000, 20)["verdict"] == "missed"
+def test_met_missed_and_inconclusive_by_the_intervals(tmp_path: Path) -> None:
+    """Finding 5: met only when both upper ends are under; missed when a lower end is over."""
+    p = probe(100000, GOOD_PROBE)
+    clearly_under = cell_runs(100000, 20, 5.0)
+    assert gcell(guard_result(tmp_path, [*clearly_under, p]), 100000, 20)["verdict"] == "met"
     slow_median = cell_runs(100000, 20, 12.0)
-    assert gcell(guard_result(tmp_path, slow_median), 100000, 20)["verdict"] == "missed"
-    overloaded = [guard_run(100000, 20, 0, [900.0] * 30, status="overloaded")]
-    c = gcell(guard_result(tmp_path, overloaded), 100000, 20)
-    assert c["status"] == "overloaded" and c["verdict"] == "missed" and "latency" not in c
+    assert gcell(guard_result(tmp_path, [*slow_median, p]), 100000, 20)["verdict"] == "missed"
+    # Half the runs a little under the median's limit, half a little over: the interval spans it.
+    spans = [*cell_runs(100000, 20, 9.0, runs=5), *cell_runs(100000, 20, 11.0, runs=5)]
+    for k, run in enumerate(spans):
+        run["run"] = k
+    c = gcell(guard_result(tmp_path, [*spans, p]), 100000, 20)
+    lo, hi = c["latency"]["p50_interval_ms"]
+    assert lo < 10 < hi
+    assert c["verdict"] == "inconclusive"
 
 
-def test_a_loaded_machine_is_said_and_not_judged(tmp_path: Path) -> None:
+def test_an_errored_request_makes_the_cell_errored_and_missed(tmp_path: Path) -> None:
+    """Finding 4: a cell whose writes failed adds no write load and can never be met."""
+    p = probe(100000, GOOD_PROBE)
     runs = cell_runs(100000, 20, 5.0)
+    runs[3]["writes"] = {
+        "intended_ms": [1.0, 2.0],
+        "outcome": ["errored", "errored"],
+        "status": [500, 500],
+    }
+    runs[3]["errors"] = ["500 the store failed"]
+    c = gcell(guard_result(tmp_path, [*runs, p]), 100000, 20)
+    assert c["status"] == "errored" and c["errored"] == 2
+    assert c["verdict"] == "missed: a request errored"
+    assert c["first_errors"] == ["500 the store failed"]
+    assert "latency" not in c and c["holds_p99"] == "no"
+
+
+def test_an_overload_is_missed_whatever_the_machine(tmp_path: Path) -> None:
+    """Finding 2: a loaded machine cannot explain a run that overloaded."""
+    overloaded = [
+        guard_run(100000, 20, 0, [900.0] * 30, status="overloaded", quiet=False),
+    ]
+    c = gcell(guard_result(tmp_path, overloaded), 100000, 20)
+    assert c["status"] == "overloaded" and c["verdict"] == "missed: overloaded"
+
+
+def test_a_probe_that_breaks_the_level_is_missed_whatever_the_machine(tmp_path: Path) -> None:
+    runs = cell_runs(100000, 20, 5.0, quiet=False)
+    slow = probe(100000, GOOD_PROBE, work=720.0, capacity=1.2)
+    c = gcell(guard_result(tmp_path, [*runs, slow]), 100000, 20)
+    assert c["verdict"].startswith("missed: the probe's median work per guard, 720.0 ms")
+    no_room = probe(100000, GOOD_PROBE, work=5.0, capacity=12.0)
+    c = gcell(guard_result(tmp_path, [*runs, no_room]), 100000, 20)
+    assert c["verdict"].startswith("missed: the probe's capacity, 12.00 guards a second")
+
+
+def test_a_loaded_machine_explains_only_what_it_could(tmp_path: Path) -> None:
+    runs = cell_runs(100000, 20, 12.0)
     runs[2]["quiet"]["ok"] = False
-    c = gcell(guard_result(tmp_path, runs), 100000, 20)
+    c = gcell(guard_result(tmp_path, [*runs, probe(100000, GOOD_PROBE)]), 100000, 20)
     assert c["quiet"] is False and c["verdict"] == "not judged: the machine was not quiet"
 
 
-def test_the_highest_rate_at_which_p99_holds(tmp_path: Path) -> None:
+def test_each_cell_records_its_load_figures_in_cores(tmp_path: Path) -> None:
+    runs = cell_runs(1000, 20, 5.0)
+    runs[4]["quiet"]["during"] = QUIET_FIGURES | {"other_mean": 0.3, "other_worst": 1.7}
+    c = gcell(guard_result(tmp_path, runs), 1000, 20)
+    assert c["load"] == {
+        "before_other_mean_cores": 0.1,
+        "before_other_worst_second_cores": 0.4,
+        "during_other_mean_cores": 0.3,
+        "during_other_worst_second_cores": 1.7,
+        "harness_mean_cores": 1.5,
+        "children_measured": True,
+    }
+    assert c["adoption"]["passes"] == 10
+
+
+def test_the_highest_rate_at_which_p99_holds_per_history(tmp_path: Path) -> None:
     runs = [
-        *cell_runs(1000, 20, 5.0),
-        *cell_runs(1000, 40, 20.0),
-        *cell_runs(1000, 80, 60.0),
+        *cell_runs(1000, 20, 5.0, history=0),
+        *cell_runs(1000, 40, 20.0, history=0),
+        *cell_runs(1000, 80, 60.0, history=0),
     ]
     result = guard_result(tmp_path, runs)
     [row] = result["guard"]["highest_rate"]
     assert row == {
         "backend": "sqlite",
         "size": 1000,
+        "history": 0,
         "guards_per_second": 40,
         "next_tried": 80,
     }
 
 
-def test_stage_shares_come_from_the_probe(tmp_path: Path) -> None:
+def test_the_work_table_comes_from_the_probe(tmp_path: Path) -> None:
     stages = {"resolve": 4.0, "fetch": 4.0, "filter": 1.0, "rank": 1.0, "record": 10.0}
-    result = guard_result(tmp_path, [probe(1000, stages)])
+    result = guard_result(tmp_path, [probe(1000, stages, history=0)])
     [work] = result["guard"]["work"]
-    assert work["size"] == 1000 and work["calls"] == 30
+    assert (work["size"], work["history"], work["calls"]) == (1000, 0, 30)
     shares = {s: work["stages"][s]["share"] for s in STAGES}
     assert shares["record"] == pytest.approx(0.5, abs=0.01)
     assert work["stages"]["fetch"]["proposed_ms"] == 15
-    assert sum(shares.values()) == pytest.approx(1.0)
+    assert work["write_work_p50_ms"] == 40.0
+    assert work["export"]["cost_median_ms"] == pytest.approx(0.5)
+    lo, hi = work["export"]["cost_interval_ms"]
+    assert lo <= 0.5 <= hi
+    assert work["adoption"]["first_pass_events"] == 50
 
 
 def test_the_workload_files_hash_is_checked_against_the_config(tmp_path: Path) -> None:
@@ -522,13 +642,17 @@ def test_the_workload_files_hash_is_checked_against_the_config(tmp_path: Path) -
         perf_budget.build(cfg, samples, guard)
 
 
-def test_guard_samples_of_another_workload_are_refused(tmp_path: Path) -> None:
+def test_guard_samples_of_another_workload_or_other_quiet_limits_are_refused(
+    tmp_path: Path,
+) -> None:
     cfg = guard_config(tmp_path)
-    header = guard_header(cfg) | {"workload_sha256": "0" * 64}
     samples = write(tmp_path / "s.jsonl", records())
-    guard = write(tmp_path / "g.jsonl", [header])
+    other = write(tmp_path / "g.jsonl", [guard_header(cfg) | {"workload_sha256": "0" * 64}])
     with pytest.raises(ValueError, match="another workload"):
-        perf_budget.build(cfg, samples, guard)
+        perf_budget.build(cfg, samples, other)
+    lax = write(tmp_path / "h.jsonl", [guard_header(cfg) | {"quiet": {"other_cores_mean_max": 9}}])
+    with pytest.raises(ValueError, match="other quiet limits"):
+        perf_budget.build(cfg, samples, lax)
 
 
 def test_without_guard_samples_the_result_is_card_x15s_byte_for_byte(tmp_path: Path) -> None:
@@ -537,6 +661,19 @@ def test_without_guard_samples_the_result_is_card_x15s_byte_for_byte(tmp_path: P
     with_block = dumps_result(perf_budget.build(guard_config(tmp_path), samples))
     assert with_block == plain
     assert "guard" not in json.loads(plain)
+
+
+def test_a_narrowed_protocol_is_marked_a_smoke(tmp_path: Path) -> None:
+    cfg = guard_config(tmp_path)
+    samples = write(tmp_path / "s.jsonl", records())
+    header = guard_header(cfg) | {"overrides": {"runs": 2, "sizes": [1000]}}
+    guard = write(tmp_path / "g.jsonl", [header])
+    table = perf_budget.build(cfg, samples, guard)["guard"]
+    assert table["narrowed"] == ["runs"]
+    assert table["status"].startswith("smoke: the protocol was narrowed (runs); not a result")
+    parts = guard_header(cfg) | {"overrides": {"sizes": [1000], "histories": [0]}}
+    table = perf_budget.build(cfg, samples, write(tmp_path / "p.jsonl", [parts]))["guard"]
+    assert table["status"] == "measured under the protocol"
 
 
 def test_the_guard_rerun_check_compares_measured_cells_within_the_bands(tmp_path: Path) -> None:
@@ -554,6 +691,6 @@ def test_the_guard_rerun_check_compares_measured_cells_within_the_bands(tmp_path
 
 
 def test_the_guard_result_is_byte_stable(tmp_path: Path) -> None:
-    runs = [*cell_runs(1000, 20, 5.0), probe(1000, {s: 1.0 for s in STAGES})]
+    runs = [*cell_runs(1000, 20, 5.0), probe(1000, GOOD_PROBE)]
     first = dumps_result(guard_result(tmp_path, runs))
     assert dumps_result(guard_result(tmp_path, runs)) == first

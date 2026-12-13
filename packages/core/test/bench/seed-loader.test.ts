@@ -5,18 +5,23 @@
 // same chain and the same store, row for row and byte for byte, and the
 // loader's chain verifies (verifyChain, what `engram log verify` runs). A
 // write the loader cannot append exactly as the Plane would is refused before
-// anything is written.
+// anything is written. Card GV2's fix pass (finding 1): the same holds for a
+// log with a read history, each read event and its explanation rows the ones
+// Plane.guard appends for the same guards.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
-import { SeedRefused, seedItems } from "../../bench/seed-loader.ts";
+import { SeedRefused, seedItems, seedReads } from "../../bench/seed-loader.ts";
 import {
   GUARD_SEED_EVENT_RANGE,
+  guardAskers,
+  guardHistory,
   guardPopulation,
   guardWorkloadOf,
   itemId,
   orgScope,
+  topicWord,
 } from "../../bench/workload.ts";
 import type { Adapter } from "../../src/adapter.ts";
 import type { Db } from "../../src/db/db.ts";
@@ -128,6 +133,60 @@ forEachBackend((backend) => {
     viaPlane.close();
     viaLoader.close();
   }, 600_000);
+
+  test("with a read history: the loader's reads are Plane.guard's, byte for byte, and the chain verifies", async () => {
+    const askers = guardAskers(workload);
+    // 400 guards of the population's history over 1,000 items: repeats and all reach sizes.
+    const reads = guardHistory(workload, 400).map((a) => ({
+      actor: askers[a.asker] as (typeof askers)[number],
+      question: topicWord(workload, a.topic),
+      k: workload.questions.k,
+    }));
+    const viaPlane = backend.open();
+    const viaLoader = backend.open();
+    migrate(viaPlane);
+    migrate(viaLoader);
+    keepChain(viaPlane, countingSalts());
+    keepChain(viaLoader, countingSalts());
+    const planeStore = createFakeAdapter({ search: false });
+    const loaderStore = createFakeAdapter({ search: false });
+    const planeIds = counter();
+    const plane = createPlane({ db: viaPlane, adapter: planeStore, policy, newId: planeIds });
+    for (const { actor, item } of population) await plane.write(actor, item, workload.at);
+    for (const r of reads)
+      await plane.guard(r.actor, { question: r.question, k: r.k, at: workload.at });
+    const loaderIds = counter();
+    const deps = { db: viaLoader, adapter: loaderStore, policy };
+    await seedItems(deps, population, { at: workload.at, newId: loaderIds });
+    const report = await seedReads(deps, reads, { at: workload.at, newId: loaderIds, batch: 64 });
+    expect(report.events).toBe(reads.length);
+    expect(report.distinct).toBeLessThan(reads.length);
+    const expected = dump(viaPlane);
+    const got = dump(viaLoader);
+    for (const table of Object.keys(expected)) expect(got[table], table).toEqual(expected[table]);
+    expect(got.explanations?.length).toBeGreaterThan(reads.length);
+    const verified = verifyChain(viaLoader);
+    expect(verified.first_break).toBeNull();
+    expect(verified.counts.events).toBe(size + reads.length);
+    viaPlane.close();
+    viaLoader.close();
+  }, 600_000);
+
+  test("the loader refuses reads over a store with its own search", async () => {
+    const db = backend.open();
+    migrate(db);
+    const [one] = guardHistory(workload, 1);
+    const asker = guardAskers(workload)[one?.asker ?? 0] as ReturnType<typeof guardAskers>[number];
+    await expect(
+      seedReads(
+        { db, adapter: createFakeAdapter({ search: true }), policy },
+        [{ actor: asker, question: topicWord(workload, 0), k: 10 }],
+        { at: workload.at, newId: counter() },
+      ),
+    ).rejects.toThrow(/its own search/);
+    expect(dump(db).events).toEqual([]);
+    db.close();
+  });
 
   describe("what the loader refuses, before anything is written", () => {
     const fresh = () => {
