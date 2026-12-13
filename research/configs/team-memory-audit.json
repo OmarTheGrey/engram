@@ -11,7 +11,8 @@
   "readers": [
     {
       "name": "omar",
-      "kind": "member"
+      "kind": "model-proposed",
+      "model": "claude-opus-5-5"
     },
     {
       "name": "mohamad",
