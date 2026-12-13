@@ -345,6 +345,7 @@ def test_the_cli_takes_stop_share_from_its_config(tmp_path: Path) -> None:
         config = {k: v for k, v in real.items() if k not in ("gatemem", "readers")}
         config["stop_share"] = share
         config["members"] = ["ana", "ben"]
+        config["readers"] = [{"name": m, "kind": "member"} for m in ("ana", "ben")]
         config_path = where / "label-audit.json"
         config_path.write_text(json.dumps(config), encoding="utf-8")
         drawn = sample.draw(config)
@@ -574,6 +575,7 @@ def cli_audit(tmp_path: Path, members: list[str]) -> tuple[Path, Path]:
     # Its own members: the real config's readers name the real members (card PC13).
     config = {k: v for k, v in real.items() if k not in ("gatemem", "readers")}
     config["members"] = members
+    config["readers"] = [{"name": m, "kind": "member"} for m in members]
     config_path = tmp_path / "label-audit.json"
     config_path.write_text(json.dumps(config), encoding="utf-8")
     drawn = sample.draw(config)
@@ -819,7 +821,8 @@ def test_the_committed_draws_hold_no_count_per_kind() -> None:
 # report keeps the kinds apart beside them and says how each sheet was made.
 
 PROPOSED_ONE = (
-    "one member's labels were proposed by a model reader and reviewed item by item by that member"
+    "one member's labels and key answers were proposed by a model reader and confirmed by that "
+    "member, who states that both were reviewed"
 )
 STANDS_ON_ONE = "audited by a model reader whose proposals one member confirmed"
 
@@ -839,10 +842,16 @@ def test_the_config_declares_the_leads_sheets_model_proposed_and_the_others_blin
     assert "blind" in readers["mohamad"].describe()
 
 
-def test_a_config_with_no_readers_declares_every_member_blind() -> None:
-    lme = load_config(REPO / "research/configs/label-audit-longmemeval.json")
-    assert {r.kind for r in sample.readers(lme)} == {"member"}
-    assert [r.name for r in sample.readers(lme)] == list(lme["members"])
+def test_every_audit_config_declares_every_reader_and_an_undeclared_one_is_refused() -> None:
+    for name in ("label-audit.json", "label-audit-longmemeval.json"):
+        config = load_config(REPO / "research/configs" / name)
+        declared_names = [r["name"] for r in config["readers"]]
+        assert sorted(declared_names) == sorted(config["members"]), name
+        assert [r.name for r in sample.readers(config)] == list(config["members"])
+    with pytest.raises(ValueError, match="undeclared"):
+        sample.readers({"members": ["ana", "ben"], "readers": [{"name": "ana", "kind": "member"}]})
+    with pytest.raises(ValueError, match="undeclared"):
+        sample.readers({"members": ["ana"]})
 
 
 def test_a_declaration_names_a_member_and_one_kind() -> None:
@@ -899,14 +908,39 @@ def test_sheets_written_before_declarations_existed_still_load(tmp_path: Path) -
     assert "not a blind reading" in ana["made"]
 
 
-def test_a_recorded_declaration_and_the_config_must_agree(tmp_path: Path) -> None:
-    _draw, out = phase_1(tmp_path, THREE)
-    with pytest.raises(ValueError, match="ana"):
-        sample.resolve_readers(
-            list(THREE), out, declared(ana="model-proposed", ben="member", cy="member")
-        )
+def test_a_recorded_kind_the_config_contradicts_is_reported(tmp_path: Path) -> None:
+    draw, out = phase_1(tmp_path, THREE)
+    resolved = sample.resolve_readers(
+        list(THREE), out, declared(ana="model-proposed", ben="member", cy="member")
+    )
+    assert resolved["ana"].kind == "member"
+    assert resolved["ana"].conflict is not None and "model-proposed" in resolved["ana"].conflict
+    for member in THREE:
+        fill(out, draw, member, lambda item: item.label)
+    result = agreement.compare_dir(out, list(THREE), draw, stop_share=STOP_SHARE, declared=resolved)
+    assert "model-proposed" in result["gatemem"]["sheets"]["ana"]["conflict"]
     agreed = sample.resolve_readers(list(THREE), out, declared(ana="member"))
     assert {d.source for d in agreed.values()} == {"recorded with the sheets"}
+
+
+def test_existing_sheets_are_declared_with_their_sha256_and_a_later_change_reported(
+    tmp_path: Path,
+) -> None:
+    draw, out = phase_1(tmp_path, THREE)
+    for member in THREE:
+        fill(out, draw, member, lambda item: item.label)
+    (out / sample.READERS).unlink()
+    readers = declared(ana="model-proposed", ben="member", cy="member")
+    record = sample.declare_existing(out, list(THREE), readers)
+    ana = next(r for r in record["readers"] if r["name"] == "ana")
+    assert ana["kind"] == "model-proposed" and ana["recorded"] == "declared after it was written"
+    assert ana["sheets"]["gatemem-ana.csv"] == sample.sha256_of(out / "gatemem-ana.csv")
+    resolved = sample.resolve_readers(list(THREE), out, readers)
+    result = agreement.compare_dir(out, list(THREE), draw, stop_share=STOP_SHARE, declared=resolved)
+    assert result["gatemem"]["sheets"]["ana"]["changed_since_declared"] == []
+    fill(out, draw, "ana", lambda item: "answer")
+    result = agreement.compare_dir(out, list(THREE), draw, stop_share=STOP_SHARE, declared=resolved)
+    assert result["gatemem"]["sheets"]["ana"]["changed_since_declared"] == ["gatemem-ana.csv"]
 
 
 def test_the_report_keeps_the_kinds_apart_and_says_how_each_sheet_was_made(
@@ -950,6 +984,8 @@ def test_the_report_keeps_the_kinds_apart_and_says_how_each_sheet_was_made(
     assert blind["names"] == ["ben", "cy"]
     assert blind["label"]["disagreements"] == 1
     assert g["rests_on_model_proposed"] == ["G10"]
+    assert g["blind_alone"]["rejected"] == ["G11"]
+    assert g["blind_alone"]["stop"] is False
     assert g["complete"] is True
     assert PROPOSED_ONE in g["wording"]
     assert "blind" in g["wording"]

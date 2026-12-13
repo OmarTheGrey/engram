@@ -275,6 +275,13 @@ def test_proposal_p8_is_registered_and_p7_stays_a_proposal() -> None:
     assert "#### P7. " in proposed
     p8 = proposed.split("#### P8. ", 1)[1].split("\n#", 1)[0]
     assert "registered" in p8 and "card PC13" in p8
+    # The proposal's paragraph stands as it was merged; its registration follows it.
+    baseline = json.loads(BASELINE.read_text(encoding="utf-8"))
+    length, digest = baseline["p8"]
+    assert any(
+        len(line) == length and hashlib.sha256(line.encode("utf-8")).hexdigest() == digest
+        for line in p8.split("\n")
+    ), "proposal P8's merged paragraph was edited"
     register = json.loads(
         (REPO / "research" / "configs" / "results-register.json").read_text(encoding="utf-8")
     )
@@ -287,8 +294,8 @@ def test_proposal_p8_is_registered_and_p7_stays_a_proposal() -> None:
 def test_the_label_audit_is_worded_as_it_was_made() -> None:
     audit = sections(prereg(), "##")["Benchmarks"]
     assert (
-        "one member's labels were proposed by a model reader and reviewed item by item by "
-        "that member" in audit
+        "one member's labels and key answers were proposed by a model reader and confirmed "
+        "by that member, who states that both were reviewed" in audit
     )
     assert "audited by a model reader whose proposals one member confirmed" in audit
     assert "17 January 2027" in audit
@@ -298,3 +305,10 @@ def test_the_label_audit_is_worded_as_it_was_made() -> None:
 def test_the_latest_version_row_is_card_pc13s() -> None:
     rows = [r for r in sections(prereg(), "##")["Versions"].splitlines() if r.startswith("|")]
     assert "card PC13" in rows[-1]
+
+
+def test_card_pc18_merges_before_the_prereg_interim_tag() -> None:
+    """The analysis code whose hash the tag records holds the registered analysis."""
+    head = prereg().split("\n## Question", 1)[0]
+    interim = head.split("**Before the `prereg-interim` tag**", 1)[1].split("\n\n", 1)[0]
+    assert "card PC18" in interim and "merged" in interim

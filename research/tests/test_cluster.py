@@ -21,7 +21,9 @@ import numpy as np
 import pytest
 
 from analysis.cluster import (
+    FEW_EVENTS,
     MIN_EFFECTIVE_CLUSTERS,
+    MIN_EVENT_CLUSTERS,
     cluster_p_at_or_above,
     cluster_paired,
     cluster_rate,
@@ -32,14 +34,24 @@ from analysis.cluster import (
 from analysis.wilson import wilson
 
 
+def _wilson_eff(rate: float, n: float) -> tuple[float, float]:
+    """The Wilson score interval at `rate` on a (fractional) effective n, by its formula."""
+    z = 1.959963984540054
+    z2n = z * z / n
+    centre = (rate + z2n / 2.0) / (1.0 + z2n)
+    half = z * (rate * (1.0 - rate) / n + z2n / (4.0 * n)) ** 0.5 / (1.0 + z2n)
+    return max(0.0, centre - half), min(1.0, centre + half)
+
+
 def span(r: Any) -> tuple[float, float]:
     """A supported result's interval, typed."""
     assert r.low is not None and r.high is not None
     return float(r.low), float(r.high)
 
 
-def test_the_guard_is_ten_effective_clusters() -> None:
-    assert MIN_EFFECTIVE_CLUSTERS == 10
+def test_the_guard_is_thirty_effective_clusters_and_five_event_clusters() -> None:
+    assert MIN_EFFECTIVE_CLUSTERS == 30
+    assert MIN_EVENT_CLUSTERS == 5
 
 
 def test_kish_effective_number_by_hand() -> None:
@@ -99,7 +111,7 @@ def test_eight_scenarios_are_too_few_and_the_rate_is_unsupported() -> None:
     assert r.low is None and r.high is None
     assert r.rate == pytest.approx(0.5)
     assert r.reason is not None and "8.0 effective clusters by scenario" in r.reason
-    assert "fewer than 10" in r.reason
+    assert "fewer than 30" in r.reason
     # The item-level Wilson interval is still given, labelled as assuming independence.
     assert r.wilson_low is not None and r.wilson_low < 0.5 < r.wilson_high
 
@@ -125,11 +137,39 @@ def test_the_same_seed_gives_the_same_interval_and_another_seed_another() -> Non
     assert (a.low, a.high) != (c.low, c.high)
 
 
-def test_a_rate_with_every_outcome_alike_is_degenerate_not_a_zero_width_claim() -> None:
+def test_a_rate_with_no_event_gets_wilson_on_effective_clusters_never_zero_width() -> None:
     r = cluster_rate([0.0] * 120, [k // 2 for k in range(120)], seed=1, unit="episode")
-    assert r.supported and r.method == "degenerate"
-    assert r.low == r.high == r.rate == 0.0
-    assert r.wilson_high is not None and r.wilson_high > 0.0
+    assert r.supported and r.method == FEW_EVENTS
+    low, high = span(r)
+    assert low == 0.0 and r.rate == 0.0 and high > 0.0
+    assert (low, high) == pytest.approx(_wilson_eff(0.0, 60.0))
+
+
+def test_one_event_in_761_is_not_narrower_than_wilson_on_items() -> None:
+    # H4's shape: 761 items over 91 episodes, one leak.
+    clusters = [k % 91 for k in range(761)]
+    outcomes = [1.0] + [0.0] * 760
+    r = cluster_rate(outcomes, clusters, seed=1, unit="episode")
+    assert r.method == FEW_EVENTS and r.supported
+    low, high = span(r)
+    items = wilson(1.0, 761)
+    assert low > 0.0
+    assert high - low >= items[1] - items[0]
+    assert (low, high) == pytest.approx(_wilson_eff(1 / 761, r.effective_clusters))
+
+
+def test_few_non_event_clusters_take_the_wilson_rule_too() -> None:
+    clusters = [k % 60 for k in range(600)]
+    outcomes = [0.0 if k in (0, 1, 2) else 1.0 for k in range(600)]
+    r = cluster_rate(outcomes, clusters, seed=1, unit="episode")
+    assert r.method == FEW_EVENTS
+
+
+def test_five_event_clusters_take_the_bootstrap() -> None:
+    clusters = [k % 60 for k in range(600)]
+    outcomes = [1.0 if k < 5 else 0.0 for k in range(600)]
+    r = cluster_rate(outcomes, clusters, seed=1, unit="episode")
+    assert r.method == "percentile"
 
 
 def test_inputs_are_checked() -> None:
@@ -169,7 +209,7 @@ def test_the_acceleration_is_the_leave_one_cluster_out_jackknife() -> None:
 
 def test_a_difference_on_few_clusters_is_unsupported() -> None:
     r = cluster_paired([0.5] * 4 + [0.0] * 4, [0, 0, 1, 1, 2, 2, 3, 3], seed=1, unit="scenario")
-    assert not r.supported and r.low is None and "fewer than 10" in (r.reason or "")
+    assert not r.supported and r.low is None and "fewer than 30" in (r.reason or "")
 
 
 def test_the_share_of_resamples_at_or_above_a_bound() -> None:
