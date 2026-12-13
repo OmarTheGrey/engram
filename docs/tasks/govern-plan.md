@@ -266,6 +266,6 @@ Each change, with the review it came from (product, systems, security, research)
 | Gates C and D gain conditions | product, systems, the session | plan, section 12 |
 | The experiments closed and handed to the arms card: statistics, H4, the benchmark, row-level security, judge validity, the deadline curve, the drops, the run order | research, the closures | GV45, GV46, GV47, GV29 |
 | The judge check automatic by default; hand labels an optional backlog item | the lead's later words | GV47 |
-| Cloud storage optional backlog: GV20 and GV48; GV21 needs no account; F10 answered by design and tests on this machine | the lead's later words | GV20, GV21, GV48, GV43, GV44 |
+| Cloud storage optional backlog: GV20 and GV48; GV21 needs no account; F10 answered by the design and by tests on this machine, and by a live cloud run only if a backlog card is done | the lead's later words | GV20, GV21, GV48, GV43, GV44 |
 | The label audit keeps three members, the lead's sheet proposed by a model reader and reviewed item by item by the lead; a declared model reader reported apart; "audited by a model reader, not by people" without the members' sheets | the closures, the lead's words | GV45, section 14 |
 | What was left to the lead closed; the steps only a person can take listed | the lead's words, the closures | section 14 |
