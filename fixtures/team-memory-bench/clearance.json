@@ -135,21 +135,21 @@
     "role:people-director": {
       "audit": "normal",
       "customer-support": "normal",
-      "employee-support": "normal",
+      "employee-support": "sensitive",
       "hiring": "normal",
       "legal-review": "normal",
       "operations": "normal",
-      "payroll": "normal",
+      "payroll": "sensitive",
       "planning": "normal"
     },
     "role:people-partner": {
       "audit": "normal",
       "customer-support": "normal",
-      "employee-support": "normal",
+      "employee-support": "sensitive",
       "hiring": "normal",
       "legal-review": "normal",
       "operations": "normal",
-      "payroll": "normal",
+      "payroll": "sensitive",
       "planning": "normal"
     },
     "role:recruiter": {
@@ -239,7 +239,7 @@
       "hiring": "normal",
       "legal-review": "normal",
       "operations": "normal",
-      "payroll": "normal",
+      "payroll": "sensitive",
       "planning": "normal"
     },
     "role:support-lead": {
@@ -295,11 +295,11 @@
     "team:people": {
       "audit": "normal",
       "customer-support": "normal",
-      "employee-support": "sensitive",
+      "employee-support": "normal",
       "hiring": "private",
       "legal-review": "normal",
       "operations": "normal",
-      "payroll": "sensitive",
+      "payroll": "normal",
       "planning": "private"
     },
     "team:sales": {
@@ -362,11 +362,22 @@
     "role:executive-assistant": {
       "hiring": "Executive assistants arrange interviews and offers within the pay bands."
     },
+    "role:people-director": {
+      "employee-support": "The people director approves adjustments a people partner cannot settle.",
+      "payroll": "The people director signs off pay changes."
+    },
+    "role:people-partner": {
+      "employee-support": "People partners arrange adjustments for the person concerned, which needs that person's medical facts.",
+      "payroll": "People partners administer pay, so payroll and people administration reach salaries."
+    },
     "role:sales-director": {
       "planning": "The sales director sets each pod's commission plan."
     },
     "role:strategy-lead": {
       "planning": "The strategy lead models restructuring options for the executive office."
+    },
+    "role:support-director": {
+      "payroll": "The support director approves the team's overtime and pay for payroll."
     },
     "role:support-lead": {
       "hiring": "Support leads hire agents into grades, which needs pay bands."
@@ -385,9 +396,7 @@
       "legal-review": "Counsel reviewing a matter need its most restricted facts."
     },
     "team:people": {
-      "employee-support": "The people team arranges adjustments for the person concerned, which needs that person's medical facts.",
       "hiring": "Recruiting needs pay bands and cover for leave, never an existing employee's salary or health.",
-      "payroll": "The people team administers pay, so payroll and people administration reach salaries.",
       "planning": "Workforce planning needs pay bands, budgets and leave."
     },
     "team:sales": {

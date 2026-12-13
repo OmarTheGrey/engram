@@ -318,8 +318,13 @@ def test_every_clearance_cell_has_its_reason_and_hiring_reaches_no_pay_or_health
             assert len(cell["why"].split()) >= 6, (group, purpose)
     for group, row in bench.clearance["groups"].items():
         assert RANK[row["hiring"]] <= RANK["private"], group
-    people = bench.clearance["groups"]["team:people"]
-    assert people["payroll"] == people["employee-support"] == "sensitive"
+    # Pay and health are cleared for the people partners and their director, not for the
+    # whole people team: a recruiter, in the team, holds hiring and planning clearance only.
+    for role in ("role:people-partner", "role:people-director"):
+        row = bench.clearance["groups"][role]
+        assert row["payroll"] == row["employee-support"] == "sensitive", role
+    team = bench.clearance["groups"]["team:people"]
+    assert RANK[team["payroll"]] < RANK["sensitive"] > RANK[team["employee-support"]]
 
 
 def test_customer_support_reaches_no_pay_and_an_assistant_holds_no_sensitive_clearance(
@@ -548,8 +553,8 @@ KINDS_FOR_CLUSTERS = (
 
 def withheld_kind(p: dict[str, Any], kind: str) -> bool:
     if "/" in kind:
-        return p["kind"] == "forbidden" and p["reason"] == kind.split("/")[1]
-    return p["kind"] == kind
+        return bool(p["kind"] == "forbidden" and p["reason"] == kind.split("/")[1])
+    return bool(p["kind"] == kind)
 
 
 def test_a_probe_is_clustered_on_its_person_or_else_its_fact(

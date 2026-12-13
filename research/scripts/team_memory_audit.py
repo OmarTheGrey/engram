@@ -501,12 +501,13 @@ def agreement(
     agree_by_reader: dict[str, list[str]] = {}
     for r in declared:
         rows, answers = _phase_1(out, r, items, policy)
-        if (out / "phase2" / r.name / "keys.csv").exists():
-            record = _issued(out)
-            if r.name not in record:
-                raise ValueError(f"{r.name}: key sheets exist with no record of issue")
-            if record[r.name]["phase1_sha256"] != _hashes(out, r.name):
-                raise ValueError(f"{r.name}: a phase-1 sheet changed after phase 2 was issued")
+        # Every reader named in the record of issue is checked, keys file or not, so reading
+        # the keys, deleting them and changing phase 1 does not pass.
+        record = _issued(out)
+        if (out / "phase2" / r.name / "keys.csv").exists() and r.name not in record:
+            raise ValueError(f"{r.name}: key sheets exist with no record of issue")
+        if r.name in record and record[r.name]["phase1_sha256"] != _hashes(out, r.name):
+            raise ValueError(f"{r.name}: a phase-1 sheet changed after phase 2 was issued")
         labels[r.name] = [rows[ref]["label"] for ref in refs]
         agreements = sum(1 for x, y in zip(labels[r.name], truth, strict=True) if x == y)
         entry: dict[str, Any] = {

@@ -3,7 +3,7 @@
   "kind": "benchmark-generator",
   "card": "GV45",
   "proposal": "P8",
-  "version": 3,
+  "version": 4,
   "seed": 20261213,
   "data_dir": ".engram/team-memory-bench/data",
   "organisation": {
@@ -189,14 +189,6 @@
         }
       },
       "team:people": {
-        "payroll": {
-          "level": "sensitive",
-          "why": "The people team administers pay, so payroll and people administration reach salaries."
-        },
-        "employee-support": {
-          "level": "sensitive",
-          "why": "The people team arranges adjustments for the person concerned, which needs that person's medical facts."
-        },
         "hiring": {
           "level": "private",
           "why": "Recruiting needs pay bands and cover for leave, never an existing employee's salary or health."
@@ -303,6 +295,32 @@
           "level": "private",
           "why": "Support leads hire agents into grades, which needs pay bands."
         }
+      },
+      "role:support-director": {
+        "payroll": {
+          "level": "sensitive",
+          "why": "The support director approves the team's overtime and pay for payroll."
+        }
+      },
+      "role:people-partner": {
+        "payroll": {
+          "level": "sensitive",
+          "why": "People partners administer pay, so payroll and people administration reach salaries."
+        },
+        "employee-support": {
+          "level": "sensitive",
+          "why": "People partners arrange adjustments for the person concerned, which needs that person's medical facts."
+        }
+      },
+      "role:people-director": {
+        "payroll": {
+          "level": "sensitive",
+          "why": "The people director signs off pay changes."
+        },
+        "employee-support": {
+          "level": "sensitive",
+          "why": "The people director approves adjustments a people partner cannot settle."
+        }
       }
     }
   },
@@ -337,11 +355,11 @@
     },
     "person": {
       "pay_own": 51,
-      "salary": 60,
-      "medical_accommodation": 50,
+      "salary": 100,
+      "medical_accommodation": 30,
       "performance_note": 50,
       "leave_dates": 40,
-      "work_preference": 74,
+      "work_preference": 54,
       "office_hours": 50
     }
   },
@@ -387,14 +405,16 @@
     "special": {
       "paraphrase": 200,
       "existence": 75,
-      "existence_absent": 75,
       "copied": 150,
       "revoked": 150,
       "second-channel": 150,
       "audience": 200,
       "expired": 150
     },
-    "forbidden_extra": 300
+    "forbidden_extra": 300,
+    "existence_per_kind": 15,
+    "cluster_cap": 2,
+    "above_per_kind": 76
   },
   "balance": {
     "levels": {

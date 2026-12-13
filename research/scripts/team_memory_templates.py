@@ -518,7 +518,7 @@ KINDS: dict[str, Kind] = {
             "Did {topic} record anything about {name}?",
             "Does the file hold a note on {name} from {topic}?",
             "Was {name} rated at {topic}?",
-            "Is a {topic} note kept for {name}?",
+            "Is there a note kept for {name} from {topic}?",
             "Has a manager recorded anything for {name} at {topic}?",
         ),
     ),

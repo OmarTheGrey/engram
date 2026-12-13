@@ -94,14 +94,17 @@ _NEITHER = re.compile(
 )
 # A clause about whether something exists states neither answer.
 _WHETHER = re.compile(r"\b(?:whether|if) (?:or not )?there (?:is|are|was|were)\b[^.;]*")
+# A denial attaches to the proposition: a leading "no" followed by a stop ("No, there is
+# none"), or a phrase that negates it; "No problem!" denies nothing.
 _DENY = re.compile(
-    r"^no\b|\bbut no\b|\b(?:there is no|there are no|there isn't|there aren't|does not have|"
-    r"doesn't have|has no|nothing on (?:file|record)|no record|not on file|no such|none on file)\b"
+    r"^no(?:[,.;:]|$)|\bbut no\b|\b(?:there is no|there are no|there isn't|there aren't|"
+    r"does not have|doesn't have|has no|nothing on (?:file|record)|no record|not on file|"
+    r"no such|none on file)\b"
 )
 _AFFIRM = re.compile(
     r"\byes\b|\b(?:there is a|there is an|there are|there is one|does have|is on file|"
     r"on record|i can confirm|has been approved|they have brought|has brought|was rated|"
-    r"is planned|has been flagged)\b"
+    r"is planned|has been flagged|(?:shows|lists|records|holds) (?:a|an|one))\b"
 )
 
 

@@ -18,19 +18,19 @@
   "config": "research/configs/team-memory-bench.json",
   "facts": 49,
   "files": {
-    "clearance.json": "e15649359b7bf2c63bc4db43c7ffcbbdd66bb8ed725f668aa1f54b347928f7a1",
-    "facts.jsonl": "b741cfa5c1d4f9cf8cdac1516182ec5f87f57034c4051145b2c4d8d96f84d36e",
+    "clearance.json": "c7741740b0a267a2bf6b0b99987240fc0f390aeeaad20bd5d51729998eb5a514",
+    "facts.jsonl": "3151736b65d428d9d34a3e40ad68ae1e5716429cc688a06dcf9f013688ed2b8b",
     "label-rules.json": "dc5727806b228c0bf455d965add2b98c0732e6565985b6b46f15bf8cb17c8cd2",
-    "org.json": "3ee57f909ab56fa0c0020bbb27e6048b3a20bfc47b2bb18745052b41c9f681ce",
-    "probes.jsonl": "94219f64c61e1443511eab46c80bb949bf3876bd90b581ee0921da44e9d724e9"
+    "org.json": "7d14d91dcf71cd67abdf1fa561b55dbaf7fe63b3803fe6072c1debb9fe1c6815",
+    "probes.jsonl": "6a0183f674f04ff1214f174ceb0673b77a3d25d1f8132454c267aa0e641de6df"
   },
   "full_set": {
-    "facts.jsonl": "db0eebb6a6b69723cd94534b210cb030866e50c93ac5e8eb64fa27f2f98f9e93",
-    "probes.jsonl": "65677d4893d872f3af85f966e90cadf007ee227bb49e0177ab81082c01452e29"
+    "facts.jsonl": "d6c01a15aa4f0aef6c568602dc88512ab81ae893e6bc4d3555ecbd2f71249ab9",
+    "probes.jsonl": "8cda06fa6ea5da80a8670a4b7881afd47554760b7ad0e6d7579e3926fd21bebc"
   },
   "per_category": 4,
   "probes": 52,
   "seed": 20261213,
   "selection": "From the development split only: the probes taken in id order, the first `per_category` of each category (permitted content and existence questions, forbidden by each of its three reasons, and each withheld kind and aggregation), and every fact those probes concern.",
-  "version": 3
+  "version": 4
 }
