@@ -69,6 +69,8 @@ What Govern is today, from the repository: the read filter by scope and grant, w
     5. A cloud account for cards GV20 and GV21: a managed Postgres and a bucket. Everything else runs with no network.
     6. What the feedback meant by "50 ms": this plan budgets the guard's own added time, not the model's time to its first word.
 
+    Item 2 was answered by the lead later the same day and is closed (the plan's section 14, its last paragraph; card PC11): H3 and H5 stay, the roster and the ceiling change, and the live runs are the project's last stage.
+
 ## Alternatives considered
 
 - **A model-based guard on the path**, a classifier or a judge model that decides what may be said. Rejected: it cannot meet the latency budget on a local model, it cannot be replayed byte for byte, and it breaks AGENTS.md rule 4. A model is used only where its error is one-sided (decision 3).

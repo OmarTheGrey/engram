@@ -175,6 +175,8 @@ Left to the lead:
 5. A cloud account for cards GV20 and GV21: a managed Postgres and a bucket. Everything else runs with no network.
 6. What the feedback meant by "50 ms": this plan budgets the guard's own added time, not the model's time to its first word.
 
+Answered by the lead later on 2026-12-13, after this list was written. Item 2 is closed: H3 and H5 stay in the pilots; the pilots move to seven open-weight models with a new judge and a ceiling of 150 dollars for all live runs (card PC11); and the live runs are the project's last stage, after this plan's build. The arms the paper needs beyond the pilots are in `docs/research/evaluation-plan.md`, which a later card registers. In the pilots nothing runs locally or on a free endpoint; this plan's local route (the demonstration's development and continuous-integration runs, the labeller, the assistant) is unchanged, and the tables the paper prints come from the hosted roster. Items 1, 3, 4, 5 and 6 stay open.
+
 ## 15. How the cards are worked
 
 As the Twin cards were: one card per pull request into `post-dogfood`, a builder, an independent review, a fix pass, the local gates, a log entry for every step and every failure. At most six agents at once.
