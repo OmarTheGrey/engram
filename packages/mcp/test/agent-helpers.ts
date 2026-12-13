@@ -14,7 +14,7 @@ import {
   type Policy,
 } from "@engram/core";
 import { createEngramClient, type EngramClient } from "@engram/sdk";
-import { attestingDb, createApp, workspaceOf } from "@engram/server";
+import { type AdoptionClock, attestingDb, createApp, workspaceOf } from "@engram/server";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
@@ -87,6 +87,43 @@ export async function agentWorkspace(policy: Policy = loadPreset("medium")) {
 }
 
 export type AgentWorkspace = Awaited<ReturnType<typeof agentWorkspace>>;
+
+/**
+ * A workspace with a store (the fake one, dana's, adopted into person:dana)
+ * and its background adoption built on a clock the test moves (card GV1's
+ * follow-up): `advance` moves it; the loop is not started.
+ */
+export async function storeAgentWorkspace(): Promise<{
+  ws: AgentWorkspace;
+  advance: (ms: number) => void;
+}> {
+  const raw = openSqlite(":memory:");
+  migrate(raw);
+  const db = attestingDb(raw);
+  let n = 0;
+  const newId = () => id(++n);
+  const adapter = createFakeAdapter();
+  let t = 0;
+  const clock: AdoptionClock = { now: () => t, every: () => () => undefined };
+  const workspace = workspaceOf(
+    { db, adapter, policy: loadPreset("medium"), newId },
+    {
+      store: { name: "fake", root: "", adapter, owner: "dana", scope: "person:dana" },
+      adoption: { clock, now: () => NOW },
+    },
+  );
+  const app = createApp(workspace, { port: 7313, now: () => NOW });
+  const client = createEngramClient({
+    baseUrl: "http://127.0.0.1:7313",
+    fetch: async (request) => app.fetch(request),
+  });
+  return {
+    ws: { raw, db, workspace, app, client, newId },
+    advance: (ms) => {
+      t += ms;
+    },
+  };
+}
 
 /** What one tool call answered. */
 export interface Called {

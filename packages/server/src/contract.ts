@@ -277,11 +277,11 @@ export const GuardRequest = z.strictObject({
 export const GuardAdoption = z
   .strictObject({
     interval_ms: z.int().positive(),
-    age_ms: z.number().nonnegative().nullable(),
+    age_ms: z.int().nonnegative().multipleOf(1000).nullable(),
   })
   .meta({
     description:
-      "The store's adoption, which the guard never runs itself (card GV1): the server adopts the store's own memories in the background every interval_ms; age_ms is the time since its last pass ended, null before the first. A record written into the store reaches a guard at most one interval and one pass later; POST /read adopts at once.",
+      "The store's adoption, which the guard never runs itself (card GV1): the server adopts the store's own memories in the background every interval_ms; age_ms is the time since its last pass ended, rounded down to whole seconds (so a multiple of 1000), null before the first; the same for every asker of the server at one moment. A record written into the store reaches a guard at most one interval and one pass later; POST /read adopts at once. The guard's adoption is null when the server runs no background adoption: engram serve and engram mcp run one whenever they hold a store, so there it means no store.",
   });
 
 // No stage timing (card GV1's fix pass, finding 1): a resolve and a fetch scan

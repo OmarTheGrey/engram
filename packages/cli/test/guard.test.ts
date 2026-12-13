@@ -1,15 +1,19 @@
 // `engram guard <question>` (card GV1, over POST /guard): one client call,
-// the first k of what `engram read` returns for the same words, each
-// explained, the id of the one read event recorded and each stage's time;
-// no sweep and no adoption run first. A purpose or a deadline is refused,
-// exit 2, naming the card that builds it.
+// the first k of what `engram read` returns for the same words through the
+// same pipeline at the same time, each explained, and the id of the one read
+// event recorded; no sweep and no adoption run first. The guard ranks as a
+// read over the same workspace does: by the store's search with a store
+// named, by the plane's own match without one, so a guard with no store may
+// order differently from `engram read --store` (card GV1's follow-up). A
+// purpose or a deadline is refused, exit 2, naming the card that builds it.
 import { cp } from "node:fs/promises";
 import { createServer } from "node:net";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { readGuard } from "@engram/core";
+import { type Listening, listen, openWorkspace } from "@engram/server";
 import { describe, expect, it } from "vitest";
 import type { Fetch } from "../src/connect.ts";
-import { cli, FIXTURE, logEvents, readArgs, tempDir, VALID_FROM } from "./helpers.ts";
+import { cli, FIXTURE, logEvents, readArgs, tempDir, testId, VALID_FROM } from "./helpers.ts";
 
 /** A log holding the Claude Code memory fixture, adopted by dana's read. */
 async function adopted() {
@@ -40,39 +44,142 @@ const guardArgs = (db: string, ...more: string[]) => [
   db,
 ];
 
+/** A guard's or a read's explanations, as --json prints them. */
+type Explained = { item_id: string; score: { total: number; components: Record<string, number> } };
+
+/**
+ * The adopted log served with no store, its clock fixed at `at` (card GV1's
+ * follow-up): `engram read` and `engram guard` over --server then run the one
+ * pipeline, the plane's own match, at one time. `engram read` in process
+ * needs a store folder (--root), whose search would rank instead.
+ */
+async function servedWithoutStore(db: string, at: string) {
+  let n = 0;
+  const workspace = openWorkspace({
+    db,
+    cwd: dirname(db),
+    home: dirname(db),
+    env: {},
+    newId: () => testId(900_000 + ++n),
+  });
+  workspace.open();
+  const server: Listening = await listen(workspace, {
+    port: 0,
+    now: () => at,
+    auth: { insecureLoopback: true },
+  });
+  return {
+    url: server.url,
+    close: async () => {
+      await server.close();
+      workspace.close();
+    },
+  };
+}
+
 describe("engram guard", () => {
-  it("answers the first k of what engram read answers, in one call to POST /guard, with one read event", async () => {
+  it("answers the first k of what engram read answers through the same pipeline at the same time, in one call to POST /guard, with one read event", async () => {
     const { db } = await adopted();
-    const read = await cli([...readArgs(db, undefined, "the", "--json")]);
-    const readItems = (JSON.parse(read.out) as { items: { item: { id: string } }[] }).items;
-    expect(readItems.length).toBeGreaterThan(1);
+    const at = new Date().toISOString();
+    const served = await servedWithoutStore(db, at);
+    try {
+      const read = await cli(["read", "the", "--owner", "dana", "--server", served.url, "--json"]);
+      expect(read.code, read.err).toBe(0);
+      const rows = (
+        JSON.parse(read.out) as {
+          store: unknown;
+          items: { item: { id: string }; explanation: Explained }[];
+        }
+      ).items;
+      expect(rows.length).toBeGreaterThan(2);
+      // The case the tie-break decides: items tied on their total, whatever their ids.
+      const totals = rows.map((r) => r.explanation.score.total);
+      expect(new Set(totals).size).toBeLessThan(totals.length);
+      for (const k of [1, 3]) {
+        const before = logEvents(db).length;
+        const c = counting();
+        const g = await cli(
+          ["guard", "the", "--k", String(k), "--owner", "dana", "--server", served.url, "--json"],
+          { transport: c.transport },
+        );
+        expect(g.err).toBe("");
+        expect(g.code).toBe(0);
+        expect(c.paths).toEqual(["POST /api/v1/guard"]);
+        const answer = JSON.parse(g.out) as {
+          question: string;
+          items: { id: string }[];
+          explanations: Explained[];
+          decision_id: string;
+          complete: boolean;
+          adoption: unknown;
+        };
+        expect(answer.question).toBe("the");
+        expect(
+          answer.items.map((i) => i.id),
+          `k ${k}`,
+        ).toEqual(rows.slice(0, k).map((r) => r.item.id));
+        expect(answer.explanations, `k ${k}`).toEqual(rows.slice(0, k).map((r) => r.explanation));
+        expect(answer.complete).toBe(true);
+        // Fix pass, finding 1: no stage timing reaches the asker.
+        expect(answer).not.toHaveProperty("timings");
+        expect(g.out).not.toContain('"timings"');
+        // A server with no store runs no background adoption.
+        expect(answer.adoption).toBeNull();
+        expect(answer).not.toHaveProperty("event");
+        const appended = logEvents(db).slice(before);
+        expect(appended.map((e) => [e.op, e.id])).toEqual([["read", answer.decision_id]]);
+        expect(readGuard(appended[0] as (typeof appended)[number])).toEqual({
+          cut: { k, of: rows.length },
+        });
+      }
+    } finally {
+      await served.close();
+    }
+  });
+
+  it("follow-up: ranks as a read over the same workspace does, by the store's search with a store named and by the plane's own match without, so a guard with no store may order differently from engram read --store", async () => {
+    const { db } = await adopted();
+    // A read through the files store takes its relevance from the store's own search order.
+    const read = await cli(readArgs(db, undefined, "the", "--json"));
+    expect(read.code, read.err).toBe(0);
+    const viaStore = (JSON.parse(read.out) as { items: { explanation: Explained }[] }).items.map(
+      (r) => r.explanation,
+    );
+    expect(viaStore.length).toBeGreaterThan(2);
+    const storeRelevance = viaStore.map((e) => e.score.components.relevance);
+    expect(new Set(storeRelevance).size).toBe(storeRelevance.length);
+    const ids = (es: Explained[]) => es.map((e) => e.item_id);
+    // With no store named, the plane's own match: each item holds "the", so
+    // each has relevance 1, whatever the store's search says, and ties fall
+    // to the item id; the ids are random, so this order is not the store's
+    // except by chance. Never compare the two orders.
+    const bare = await cli(guardArgs(db, "the", "--k", "100", "--json"));
+    expect(bare.code, bare.err).toBe(0);
+    const guarded = (JSON.parse(bare.out) as { explanations: Explained[] }).explanations;
+    expect(new Set(ids(guarded))).toEqual(new Set(ids(viaStore)));
+    for (const e of guarded) expect(e.score.components.relevance, e.item_id).toBe(1);
+    const byPlane = [...guarded].sort(
+      (a, b) =>
+        b.score.total - a.score.total ||
+        (a.item_id < b.item_id ? -1 : a.item_id > b.item_id ? 1 : 0),
+    );
+    expect(ids(guarded)).toEqual(ids(byPlane));
+    // With the same store folder named, the guard ranks as that read did, by
+    // the store's search (still adopting nothing on its way).
     const before = logEvents(db).length;
-    const c = counting();
-    const g = await cli(guardArgs(db, "the", "--k", "1", "--json"), { transport: c.transport });
-    expect(g.err).toBe("");
-    expect(g.code).toBe(0);
-    expect(c.paths).toEqual(["POST /api/v1/guard"]);
-    const answer = JSON.parse(g.out) as {
-      question: string;
-      items: { id: string }[];
-      decision_id: string;
-      complete: boolean;
-      adoption: unknown;
-    };
-    expect(answer.question).toBe("the");
-    expect(answer.items.map((i) => i.id)).toEqual([readItems[0]?.item.id]);
-    expect(answer.complete).toBe(true);
-    // Fix pass, finding 1: no stage timing reaches the asker.
-    expect(answer).not.toHaveProperty("timings");
-    expect(g.out).not.toContain('"timings"');
-    // In process no background adoption runs.
-    expect(answer.adoption).toBeNull();
-    expect(answer).not.toHaveProperty("event");
-    const appended = logEvents(db).slice(before);
-    expect(appended.map((e) => [e.op, e.id])).toEqual([["read", answer.decision_id]]);
-    expect(readGuard(appended[0] as (typeof appended)[number])).toEqual({
-      cut: { k: 1, of: readItems.length },
-    });
+    const withStore = await cli([
+      ...guardArgs(db, "the", "--k", "100", "--json"),
+      ...["--store", "files", "--root", FIXTURE, "--import-valid-from", VALID_FROM],
+    ]);
+    expect(withStore.code, withStore.err).toBe(0);
+    const searched = (JSON.parse(withStore.out) as { explanations: Explained[] }).explanations;
+    expect(ids(searched)).toEqual(ids(viaStore));
+    expect(searched.map((e) => e.score.components.relevance)).toEqual(storeRelevance);
+    expect(
+      logEvents(db)
+        .slice(before)
+        .map((e) => e.op),
+    ).toEqual(["read"]);
   });
 
   it("prints the context, its adoption and the explain command that finds it; no timing", async () => {
