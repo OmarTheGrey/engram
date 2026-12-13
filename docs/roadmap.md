@@ -737,6 +737,33 @@ The phases, in order (the plan's section 12): 0, baseline (GV1, GV2); 1, fast (G
 | GV29 | The pre-registration proposals: three arms, and H3 and H5 leaving the pilots for the lead | not started | GV2, GV12, GV14 |
 | GV30 | The record brought into line: README, deck facts, positioning, claims ledger, glossary | not started | GV29 and every card whose row it cites |
 
+### The Govern plan revised, 2026-12-13
+
+The same day, after four independent reviews (product, systems, security, research), the plan was revised in place and ADR 0073 records it; the plan's section 16 lists every change and the review it came from. Nothing in the revised plan is built, except card GV45, the team-memory benchmark, which is in build on its own branch (`gv45-team-memory-benchmark`). The open questions were closed on the lead's words of 2026-12-13; what only a person can do is listed in the plan's section 14. The rows above keep their goals as first written; each amended card's file carries a dated line saying what changed. This block changes no gate or date: card PC12 writes the gates' new conditions (gate C: the workload file and the open-loop latency table; gate D: the team's own questions through the guard daily, the ten-minute install rehearsed on a clean machine, card GV31's property on every route).
+
+Amended on 2026-12-13: GV1, GV2, GV5 to GV8, GV10 to GV12, GV14, GV16 to GV19, GV21 to GV30. Folded: GV15 into GV14. Backlog, optional (no gate, no line of work): GV20, the object store as an archive target, and GV48, the live run on a managed cloud database, both listed in `docs/tasks/backlog.md`. The feedback's "test storage on cloud" is answered by the design and by tests on this machine, and by a live cloud run only if a backlog card is done.
+
+| Card | Goal | Status | Depends |
+|------|------|--------|---------|
+| GV31 | Noninterference stated and tested on every route, outside a declared list of fields | not started | GV1 |
+| GV32 | The governors governed: policy and membership changes in the hash chain, each decision naming the policy's sha256 | not started | GV9, GV1 |
+| GV33 | The directory: group claims and a CSV or SCIM import mapped to memberships | not started | GV32 |
+| GV34 | The audience: an answer cleared for everyone who will see or hear it | not started | GV10 |
+| GV35 | The guard before every model call: the AI SDK middleware, the kit and pi's recall | not started | GV1, GV7 |
+| GV36 | The gateway: an OpenAI-shaped endpoint that guards, tags, forwards and streams | not started | GV1, GV7 |
+| GV37 | Fill a team's memory: Markdown, Confluence and Slack channel exports as reviewed candidates | not started | GV11 |
+| GV38 | Installed in ten minutes: one executable, `engram init govern`, the licence-closure check | not started | GV10, GV11, GV36 |
+| GV39 | Ask for access: a refusal becomes a request to the owners; optional break-glass with a review | not started | GV10, GV13 |
+| GV40 | Bring your own retriever, after gate D | not started | GV1, GV31 |
+| GV41 | The Slack door for `team_ask`, after gate D, on recorded fixtures without a Slack app | not started | GV16, GV34 |
+| GV42 | On behalf of: token exchange for an assistant, purpose bound, after gate D | not started | GV10, GV33 |
+| GV43 | Tenant keys: an envelope key per tenant and a KMS interface, after gate D | not started | GV21 |
+| GV44 | The backup, restore and failover drill on the embedded server, after gate D | not started | GV21, GV22 |
+| GV45 | The team-memory benchmark with sensitivity labels | in build, on its own branch | its own card |
+| GV46 | The row-level-security baseline, model-free | not started | GV45, GV5, GV10 |
+| GV47 | Judge validity, automatic: the rule scorer, a second judge on 200 replies, disagreements counted | not started | the arms card |
+| GV48 | The live run on a managed cloud database | backlog, optional | GV21, GV2 |
+
 ### Card prompt template
 
     You are implementing task card {ID} in the Engram repository. Read AGENTS.md first.

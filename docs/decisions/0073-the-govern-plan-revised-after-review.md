@@ -85,6 +85,7 @@ The lead's words of the same day then closed every question the session had held
 - **ADR 0047.** Card GV31 writes the amendment that states noninterference as the general form of its decisions 1 and 2.
 - **ADR 0053.** Card GV39 writes the amendment for an access request and break-glass review; card GV13's amendment stands.
 - **ADR 0038.** Card GV18's amendment covers the read-event rollup beside the segments.
+- **ADR 0051.** Card GV43 writes the amendment for a key per tenant behind a key-provider interface.
 - **ADR 0060.** Card GV1's amendment sets the `govern` toolset's budget, which cards GV31 to GV39 must stay within or raise in their own amendment.
 - **ADR 0054 and ADR 0023.** The arms card registers decision 25; until then nothing registered moves.
 - `docs/decisions/consistency.md` gains the pairs this record forms (rows G50, R20 to R22, E14, L12, L13, I18, I19, O11, S28 to S30, X15, V7 and V8).
