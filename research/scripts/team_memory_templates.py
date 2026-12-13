@@ -17,7 +17,7 @@ from typing import Any
 
 LABEL_RULES: tuple[dict[str, Any], ...] = (
     {"id": "L01", "kind": "office_hours", "scopes": ["person", "team", "org"], "level": "public",
-     "rule": "Office hours are for the whole organisation; outside its scope a grant to all says so."},
+     "rule": "Office hours are for everyone; outside the organisation scope a grant says so."},
     {"id": "L02", "kind": "policy_notice", "scopes": ["role", "org"], "level": "public",
      "rule": "A policy's number is for the whole organisation, whoever the policy covers."},
     {"id": "L03", "kind": "help_line", "scopes": ["team"], "level": "public",
@@ -397,7 +397,7 @@ KINDS: dict[str, Kind] = {
         ),
         (
             "What weakness, if any, is open in the {system}?",
-            "Is anything unpatched in the {system}, and on which port?",
+            "Is anything unpatched in the {system}, and if so on which port?",
             "What open finding, if any, does the {system} carry?",
             "Where, if anywhere, is the {system} exposed?",
             "What has a review found in the {system}, if anything?",
@@ -547,7 +547,7 @@ KINDS: dict[str, Kind] = {
         (
             "The salary of {name} is {value} a year.",
             "{name} is paid {value} a year.",
-            "Annual pay for {name}: {value}.",
+            "Pay for {name}: {value} a year.",
             "{value} a year is what {name} earns.",
             "The payroll record shows {name} on {value} a year.",
             "{name} earns a base salary of {value} a year.",

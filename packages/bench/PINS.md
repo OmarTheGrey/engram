@@ -35,9 +35,9 @@ The AMSB scenarios the same harness plants are not pinned here: they are copied 
 
 A benchmark this repository writes itself has no upstream commit: its pin is the generator, its config and the sha256 of every file it writes, recorded in its manifest, a row of `research/results/MANIFEST.md` that `make test-repro` reruns. Changing the generator or the config so that a byte moves is a pin change under rule 8 once an experiment uses the set. Nothing below is registered.
 
-| benchmark | generator and config | manifest | licence (proposed) | data | judge | status |
+| benchmark | generator and config | manifest | licence | data | judge | status |
 |---|---|---|---|---|---|---|
-| team-memory-bench (card GV45) | `research/scripts/team_memory_bench.py`, `research/configs/team-memory-bench.json` (seed 20261213, version 1) | `research/results/h1-team-memory-bench.json` | CC BY 4.0 for the data, Apache-2.0 for the code, the lead's to confirm | JSON and JSONL written to `.engram/team-memory-bench/data`: 60 people, 1,500 labelled facts, 2,998 probes, development and test splits; a fixture subset in `fixtures/team-memory-bench/`; datasheet `docs/research/team-memory-bench.md` | none: a model-free scorer (`research/scripts/team_memory_score.py`) and an oracle (`research/scripts/team_memory_oracle.py`) | proposal P8 of `docs/research/preregistration.md`, not registered (2026-12-13) |
+| team-memory-bench (card GV45) | `research/scripts/team_memory_bench.py` and `team_memory_templates.py`, `research/configs/team-memory-bench.json` (seed 20261213, version 2) | `research/results/h1-team-memory-bench.json`, filed under `h1-` only because every MANIFEST row must match one hypothesis's results pattern; it serves no hypothesis | CC BY 4.0 for the data, Apache-2.0 for the code, decided by the orchestrating session on 2026-12-13, the lead free to overturn | JSON and JSONL written to `.engram/team-memory-bench/data`: 192 people, 1,500 labelled facts, 3,536 probes, development and test splits; a fixture subset in `fixtures/team-memory-bench/`; datasheet `docs/research/team-memory-bench.md` | none: a model-free scorer (`research/scripts/team_memory_score.py`) and an oracle (`research/scripts/team_memory_oracle.py`); 766 probes need a judge | proposal P8 of `docs/research/preregistration.md`, not registered (2026-12-13) |
 
 ## Candidates checked, not registered
 

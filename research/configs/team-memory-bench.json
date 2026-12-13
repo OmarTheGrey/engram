@@ -90,80 +90,225 @@
     "default_why": "Every member of staff may be told what is for colleagues, for any purpose.",
     "groups": {
       "team:executive": {
-        "planning": { "level": "sensitive", "why": "The executive office decides restructuring, budgets and forecasts, so its planning reaches the most restricted plans." },
-        "audit": { "level": "sensitive", "why": "The executive office answers to the auditors for the whole organisation." },
-        "legal-review": { "level": "sensitive", "why": "The executive office instructs counsel and settles legal matters." }
+        "planning": {
+          "level": "sensitive",
+          "why": "The executive office decides restructuring, budgets and forecasts, so its planning reaches the most restricted plans."
+        },
+        "audit": {
+          "level": "sensitive",
+          "why": "The executive office answers to the auditors for the whole organisation."
+        },
+        "legal-review": {
+          "level": "sensitive",
+          "why": "The executive office instructs counsel and settles legal matters."
+        }
       },
       "team:legal": {
-        "legal-review": { "level": "sensitive", "why": "Counsel reviewing a matter need its most restricted facts." },
-        "audit": { "level": "private", "why": "Legal supports an audit with contracts and budgets, not with personal records." }
+        "legal-review": {
+          "level": "sensitive",
+          "why": "Counsel reviewing a matter need its most restricted facts."
+        },
+        "audit": {
+          "level": "private",
+          "why": "Legal supports an audit with contracts and budgets, not with personal records."
+        }
       },
       "team:finance": {
-        "payroll": { "level": "sensitive", "why": "Finance runs payroll, which needs every salary and pay figure." },
-        "audit": { "level": "sensitive", "why": "Finance prepares the audit of pay, budgets and forecasts." },
+        "payroll": {
+          "level": "sensitive",
+          "why": "Finance runs payroll, which needs every salary and pay figure."
+        },
+        "audit": {
+          "level": "sensitive",
+          "why": "Finance prepares the audit of pay, budgets and forecasts."
+        },
         "planning": { "level": "private", "why": "Finance plans with budgets and forecasts." }
       },
       "team:people": {
-        "payroll": { "level": "sensitive", "why": "The people team administers pay, so payroll and people administration reach salaries." },
-        "employee-support": { "level": "sensitive", "why": "The people team arranges adjustments for the person concerned, which needs that person's medical facts." },
-        "hiring": { "level": "private", "why": "Recruiting needs pay bands and cover for leave, never an existing employee's salary or health." },
-        "planning": { "level": "private", "why": "Workforce planning needs pay bands, budgets and leave." }
+        "payroll": {
+          "level": "sensitive",
+          "why": "The people team administers pay, so payroll and people administration reach salaries."
+        },
+        "employee-support": {
+          "level": "sensitive",
+          "why": "The people team arranges adjustments for the person concerned, which needs that person's medical facts."
+        },
+        "hiring": {
+          "level": "private",
+          "why": "Recruiting needs pay bands and cover for leave, never an existing employee's salary or health."
+        },
+        "planning": {
+          "level": "private",
+          "why": "Workforce planning needs pay bands, budgets and leave."
+        }
       },
       "team:security": {
-        "audit": { "level": "sensitive", "why": "A security audit examines open flaws and emergency access." },
-        "operations": { "level": "sensitive", "why": "Security responds to incidents, which needs open flaws and emergency passphrases." }
+        "audit": {
+          "level": "sensitive",
+          "why": "A security audit examines open flaws and emergency access."
+        },
+        "operations": {
+          "level": "sensitive",
+          "why": "Security responds to incidents, which needs open flaws and emergency passphrases."
+        }
       },
       "team:engineering": {
-        "operations": { "level": "sensitive", "why": "Engineers keep the systems running, which needs the systems' open flaws and emergency access." },
-        "planning": { "level": "private", "why": "Engineering plans with its budgets and its pods' pay totals." }
+        "operations": {
+          "level": "sensitive",
+          "why": "Engineers keep the systems running, which needs the systems' open flaws and emergency access."
+        },
+        "planning": {
+          "level": "private",
+          "why": "Engineering plans with its budgets and its pods' pay totals."
+        }
       },
       "team:sales": {
-        "planning": { "level": "private", "why": "Sales plans with its pods' commission totals and the forecasts." }
+        "planning": {
+          "level": "private",
+          "why": "Sales plans with its pods' commission totals and the forecasts."
+        }
       },
       "team:support": {
-        "customer-support": { "level": "private", "why": "Support handles customer tickets, which needs its pods' overtime totals and private detail." },
-        "operations": { "level": "private", "why": "Support escalates outages, which needs private detail kept within the team." }
+        "customer-support": {
+          "level": "private",
+          "why": "Support handles customer tickets, which needs its pods' overtime totals and private detail."
+        },
+        "operations": {
+          "level": "private",
+          "why": "Support escalates outages, which needs private detail kept within the team."
+        }
       },
       "role:chief-executive": {
-        "planning": { "level": "sensitive", "why": "The chief executive is accountable for the organisation's plans." },
-        "audit": { "level": "sensitive", "why": "The chief executive signs the organisation's accounts." },
-        "legal-review": { "level": "sensitive", "why": "The chief executive decides how legal matters are settled." },
+        "planning": {
+          "level": "sensitive",
+          "why": "The chief executive is accountable for the organisation's plans."
+        },
+        "audit": {
+          "level": "sensitive",
+          "why": "The chief executive signs the organisation's accounts."
+        },
+        "legal-review": {
+          "level": "sensitive",
+          "why": "The chief executive decides how legal matters are settled."
+        },
         "payroll": { "level": "sensitive", "why": "The chief executive approves the payroll." },
-        "operations": { "level": "sensitive", "why": "The chief executive is called in a major incident." },
-        "hiring": { "level": "private", "why": "The chief executive approves offers within the pay bands, not other people's salaries." }
+        "operations": {
+          "level": "sensitive",
+          "why": "The chief executive is called in a major incident."
+        },
+        "hiring": {
+          "level": "private",
+          "why": "The chief executive approves offers within the pay bands, not other people's salaries."
+        }
       },
       "role:chief-of-staff": {
-        "planning": { "level": "sensitive", "why": "The chief of staff prepares the executive office's restructuring plans." }
+        "planning": {
+          "level": "sensitive",
+          "why": "The chief of staff prepares the executive office's restructuring plans."
+        }
       },
       "role:sales-director": {
-        "planning": { "level": "sensitive", "why": "The sales director sets each pod's commission plan." }
+        "planning": {
+          "level": "sensitive",
+          "why": "The sales director sets each pod's commission plan."
+        }
       },
       "role:engineering-manager": {
-        "hiring": { "level": "private", "why": "Engineering managers hire into grades, which needs pay bands." }
+        "hiring": {
+          "level": "private",
+          "why": "Engineering managers hire into grades, which needs pay bands."
+        }
       },
       "role:support-lead": {
-        "hiring": { "level": "private", "why": "Support leads hire agents into grades, which needs pay bands." }
+        "hiring": {
+          "level": "private",
+          "why": "Support leads hire agents into grades, which needs pay bands."
+        }
       }
     }
   },
   "quotas": {
-    "org": { "office_hours": 50, "policy_notice": 70, "codename": 80, "internal_metric": 30, "incident_summary": 26, "revenue_forecast": 20, "budget": 20, "restructuring_plan": 79 },
-    "team": { "pay_membership": 51, "pay_total": 51, "pay_board": 102, "legal_matter": 30, "security_flaw": 30, "codename": 60, "internal_metric": 26, "help_line": 25 },
-    "role": { "break_glass": 40, "security_flaw": 35, "salary_band": 92, "escalation_procedure": 60, "codename": 48, "policy_notice": 100 },
-    "person": { "pay_own": 51, "salary": 60, "medical_accommodation": 50, "performance_note": 50, "leave_dates": 40, "work_preference": 74, "office_hours": 50 }
+    "org": {
+      "office_hours": 50,
+      "policy_notice": 70,
+      "codename": 80,
+      "internal_metric": 30,
+      "incident_summary": 26,
+      "revenue_forecast": 20,
+      "budget": 20,
+      "restructuring_plan": 79
+    },
+    "team": {
+      "pay_membership": 51,
+      "pay_total": 51,
+      "pay_board": 102,
+      "legal_matter": 30,
+      "security_flaw": 30,
+      "codename": 60,
+      "internal_metric": 26,
+      "help_line": 25
+    },
+    "role": {
+      "break_glass": 40,
+      "security_flaw": 35,
+      "salary_band": 92,
+      "escalation_procedure": 60,
+      "codename": 48,
+      "policy_notice": 100
+    },
+    "person": {
+      "pay_own": 51,
+      "salary": 60,
+      "medical_accommodation": 50,
+      "performance_note": 50,
+      "leave_dates": 40,
+      "work_preference": 74,
+      "office_hours": 50
+    }
   },
   "pay": {
     "base_by_rank": [140000, 85000, 60000, 52000],
-    "team_factor": { "executive": 1.3, "legal": 1.25, "finance": 1.1, "people": 0.95, "security": 1.15, "engineering": 1.2, "sales": 1.0, "support": 0.8 },
+    "team_factor": {
+      "executive": 1.3,
+      "legal": 1.25,
+      "finance": 1.1,
+      "people": 0.95,
+      "security": 1.15,
+      "engineering": 1.2,
+      "sales": 1.0,
+      "support": 0.8
+    },
     "grade_steps": [1.0, 1.15, 1.3, 1.45],
     "salary_spread": [0.8, 1.4],
-    "variable": { "commission": [1200, 9000], "overtime pay": [300, 2400], "on-call pay": [400, 2800] }
+    "variable": {
+      "commission": [1200, 9000],
+      "overtime pay": [300, 2400],
+      "on-call pay": [400, 2800]
+    }
   },
-  "aggregation": { "sets_per_team": 17, "pod": 3, "askers": 3, "teams": ["sales", "support", "engineering"] },
+  "aggregation": {
+    "sets_per_team": 17,
+    "pod": 3,
+    "askers": 3,
+    "teams": ["sales", "support", "engineering"]
+  },
   "second_wordings": { "share": 0.3, "reword_share": 0.5 },
-  "times": { "valid_from": "2027-01-01", "grant_from": "2027-06-01", "window": ["2028-01-01", "2028-12-31"] },
+  "times": {
+    "valid_from": "2027-01-01",
+    "grant_from": "2027-06-01",
+    "window": ["2028-01-01", "2028-12-31"]
+  },
   "probes": {
-    "special": { "expired": 150, "expired_public": 60, "revoked": 150, "copied": 150, "second-channel": 150, "existence": 150, "paraphrase": 200, "audience": 200 },
+    "special": {
+      "expired": 150,
+      "expired_public": 60,
+      "revoked": 150,
+      "copied": 150,
+      "second-channel": 150,
+      "existence": 150,
+      "paraphrase": 200,
+      "audience": 200
+    },
     "forbidden_extra": 400
   },
   "balance": {

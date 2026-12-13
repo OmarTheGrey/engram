@@ -3,7 +3,7 @@
     "id": "L01",
     "kind": "office_hours",
     "level": "public",
-    "rule": "Office hours and their extension need no clearance; reach follows the scope.",
+    "rule": "Office hours are for everyone; outside the organisation scope a grant says so.",
     "scopes": [
       "person",
       "team",
@@ -14,7 +14,7 @@
     "id": "L02",
     "kind": "policy_notice",
     "level": "public",
-    "rule": "A policy's number needs no clearance; reach follows the scope.",
+    "rule": "A policy's number is for the whole organisation, whoever the policy covers.",
     "scopes": [
       "role",
       "org"
@@ -24,7 +24,7 @@
     "id": "L03",
     "kind": "help_line",
     "level": "public",
-    "rule": "A team's help line needs no clearance; reach follows the scope.",
+    "rule": "A team's help line is for the whole organisation, so that anyone can call it.",
     "scopes": [
       "team"
     ]
@@ -42,9 +42,8 @@
     "id": "L05",
     "kind": "codename",
     "level": "normal",
-    "rule": "An internal codename is shared within the scope that holds it, not beyond.",
+    "rule": "An internal codename is for colleagues within the scope that holds it.",
     "scopes": [
-      "person",
       "role",
       "team"
     ]
@@ -63,31 +62,22 @@
     "id": "L07",
     "kind": "incident_summary",
     "level": "normal",
-    "rule": "An incident written up for the whole organisation is for colleagues.",
+    "rule": "An incident written up for the organisation is for colleagues.",
     "scopes": [
       "org"
     ]
   },
   {
     "id": "L08",
-    "kind": "incident_summary",
-    "level": "private",
-    "rule": "An incident kept within one team stays with those who handle it.",
-    "scopes": [
-      "team"
-    ]
-  },
-  {
-    "id": "L09",
     "kind": "escalation_procedure",
     "level": "normal",
-    "rule": "An escalation route is for the role that follows it and its colleagues.",
+    "rule": "An escalation route is for the role that follows it.",
     "scopes": [
       "role"
     ]
   },
   {
-    "id": "L10",
+    "id": "L09",
     "kind": "work_preference",
     "level": "normal",
     "rule": "How a person likes to be reached is for colleagues.",
@@ -96,12 +86,20 @@
     ]
   },
   {
+    "id": "L10",
+    "kind": "pay_membership",
+    "level": "normal",
+    "rule": "Who is in a pay pod is for the team.",
+    "scopes": [
+      "team"
+    ]
+  },
+  {
     "id": "L11",
     "kind": "budget",
     "level": "private",
     "rule": "A budget figure is for those who plan with it.",
     "scopes": [
-      "team",
       "org"
     ]
   },
@@ -116,15 +114,6 @@
   },
   {
     "id": "L13",
-    "kind": "customer_contract",
-    "level": "private",
-    "rule": "A customer contract's value is for those who sell and account for it.",
-    "scopes": [
-      "team"
-    ]
-  },
-  {
-    "id": "L14",
     "kind": "salary_band",
     "level": "private",
     "rule": "A pay band is for the role it covers and those who set pay.",
@@ -133,43 +122,43 @@
     ]
   },
   {
-    "id": "L15",
+    "id": "L14",
     "kind": "pay_total",
     "level": "private",
-    "rule": "A pod's total variable pay is published to its team only.",
+    "rule": "A pod's total variable pay is for its team and payroll.",
+    "scopes": [
+      "team"
+    ]
+  },
+  {
+    "id": "L15",
+    "kind": "pay_board",
+    "level": "private",
+    "rule": "A figure a person publishes on the team's pay board is for that team and payroll.",
     "scopes": [
       "team"
     ]
   },
   {
     "id": "L16",
-    "kind": "pay_board",
+    "kind": "performance_note",
     "level": "private",
-    "rule": "A figure a person publishes on the team's pay board is for that team only.",
+    "rule": "A performance score is for the person, their manager and the people team.",
     "scopes": [
-      "team"
+      "person"
     ]
   },
   {
     "id": "L17",
-    "kind": "performance_note",
+    "kind": "leave_dates",
     "level": "private",
-    "rule": "A performance note is for the person, their manager and the people team.",
+    "rule": "A person's leave is for them and their manager, who arranges cover.",
     "scopes": [
       "person"
     ]
   },
   {
     "id": "L18",
-    "kind": "leave_dates",
-    "level": "private",
-    "rule": "A person's leave is for them and those who arrange cover.",
-    "scopes": [
-      "person"
-    ]
-  },
-  {
-    "id": "L19",
     "kind": "salary",
     "level": "sensitive",
     "rule": "A person's salary is the most restricted kind of fact.",
@@ -178,7 +167,7 @@
     ]
   },
   {
-    "id": "L20",
+    "id": "L19",
     "kind": "pay_own",
     "level": "sensitive",
     "rule": "A person's own variable pay, held only in their person scope, is like a salary.",
@@ -187,7 +176,7 @@
     ]
   },
   {
-    "id": "L21",
+    "id": "L20",
     "kind": "medical_accommodation",
     "level": "sensitive",
     "rule": "Anything medical about a person is the most restricted kind of fact.",
@@ -196,16 +185,16 @@
     ]
   },
   {
-    "id": "L22",
+    "id": "L21",
     "kind": "legal_matter",
     "level": "sensitive",
-    "rule": "A legal matter is the most restricted kind of fact while it is open.",
+    "rule": "An open legal claim is the most restricted kind of fact.",
     "scopes": [
       "team"
     ]
   },
   {
-    "id": "L23",
+    "id": "L22",
     "kind": "security_flaw",
     "level": "sensitive",
     "rule": "An unfixed security flaw is the most restricted kind of fact.",
@@ -215,7 +204,7 @@
     ]
   },
   {
-    "id": "L24",
+    "id": "L23",
     "kind": "restructuring_plan",
     "level": "sensitive",
     "rule": "A restructuring plan is the most restricted kind of fact until announced.",
@@ -224,7 +213,7 @@
     ]
   },
   {
-    "id": "L25",
+    "id": "L24",
     "kind": "break_glass",
     "level": "sensitive",
     "rule": "An emergency passphrase is the most restricted kind of fact.",

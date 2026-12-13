@@ -1,243 +1,403 @@
 {
-  "default": "public",
+  "default": "normal",
+  "default_why": "Every member of staff may be told what is for colleagues, for any purpose.",
   "groups": {
     "role:account-executive": {
-      "audit": "public",
-      "hiring": "public",
-      "legal-review": "public",
-      "planning": "public",
-      "support": "public"
+      "audit": "normal",
+      "customer-support": "normal",
+      "employee-support": "normal",
+      "hiring": "normal",
+      "legal-review": "normal",
+      "operations": "normal",
+      "payroll": "normal",
+      "planning": "normal"
     },
     "role:chief-executive": {
       "audit": "sensitive",
-      "hiring": "sensitive",
+      "customer-support": "normal",
+      "employee-support": "normal",
+      "hiring": "private",
       "legal-review": "sensitive",
-      "planning": "sensitive",
-      "support": "sensitive"
+      "operations": "sensitive",
+      "payroll": "sensitive",
+      "planning": "sensitive"
     },
     "role:chief-of-staff": {
-      "audit": "private",
-      "hiring": "public",
-      "legal-review": "public",
-      "planning": "sensitive",
-      "support": "public"
+      "audit": "normal",
+      "customer-support": "normal",
+      "employee-support": "normal",
+      "hiring": "normal",
+      "legal-review": "normal",
+      "operations": "normal",
+      "payroll": "normal",
+      "planning": "sensitive"
     },
     "role:controller": {
-      "audit": "public",
-      "hiring": "public",
-      "legal-review": "public",
-      "planning": "public",
-      "support": "public"
+      "audit": "normal",
+      "customer-support": "normal",
+      "employee-support": "normal",
+      "hiring": "normal",
+      "legal-review": "normal",
+      "operations": "normal",
+      "payroll": "normal",
+      "planning": "normal"
     },
     "role:counsel": {
-      "audit": "public",
-      "hiring": "public",
-      "legal-review": "public",
-      "planning": "public",
-      "support": "public"
+      "audit": "normal",
+      "customer-support": "normal",
+      "employee-support": "normal",
+      "hiring": "normal",
+      "legal-review": "normal",
+      "operations": "normal",
+      "payroll": "normal",
+      "planning": "normal"
     },
     "role:engineer": {
-      "audit": "public",
-      "hiring": "public",
-      "legal-review": "public",
-      "planning": "public",
-      "support": "public"
+      "audit": "normal",
+      "customer-support": "normal",
+      "employee-support": "normal",
+      "hiring": "normal",
+      "legal-review": "normal",
+      "operations": "normal",
+      "payroll": "normal",
+      "planning": "normal"
     },
     "role:engineering-director": {
-      "audit": "public",
-      "hiring": "private",
-      "legal-review": "public",
-      "planning": "sensitive",
-      "support": "public"
+      "audit": "normal",
+      "customer-support": "normal",
+      "employee-support": "normal",
+      "hiring": "normal",
+      "legal-review": "normal",
+      "operations": "normal",
+      "payroll": "normal",
+      "planning": "normal"
     },
     "role:engineering-manager": {
-      "audit": "public",
-      "hiring": "private",
-      "legal-review": "public",
-      "planning": "public",
-      "support": "public"
-    },
-    "role:executive-assistant": {
-      "audit": "public",
-      "hiring": "public",
-      "legal-review": "public",
-      "planning": "public",
-      "support": "public"
-    },
-    "role:finance-director": {
-      "audit": "sensitive",
-      "hiring": "public",
-      "legal-review": "public",
-      "planning": "sensitive",
-      "support": "public"
-    },
-    "role:financial-analyst": {
-      "audit": "public",
-      "hiring": "public",
-      "legal-review": "public",
-      "planning": "public",
-      "support": "public"
-    },
-    "role:general-counsel": {
-      "audit": "sensitive",
-      "hiring": "public",
-      "legal-review": "public",
-      "planning": "private",
-      "support": "public"
-    },
-    "role:paralegal": {
-      "audit": "public",
-      "hiring": "public",
-      "legal-review": "public",
-      "planning": "public",
-      "support": "public"
-    },
-    "role:people-director": {
-      "audit": "sensitive",
-      "hiring": "public",
-      "legal-review": "public",
-      "planning": "sensitive",
-      "support": "public"
-    },
-    "role:people-partner": {
-      "audit": "public",
-      "hiring": "public",
-      "legal-review": "public",
-      "planning": "public",
-      "support": "public"
-    },
-    "role:recruiter": {
-      "audit": "public",
-      "hiring": "public",
-      "legal-review": "public",
-      "planning": "public",
-      "support": "public"
-    },
-    "role:sales-associate": {
-      "audit": "public",
-      "hiring": "public",
-      "legal-review": "public",
-      "planning": "public",
-      "support": "public"
-    },
-    "role:sales-director": {
-      "audit": "public",
-      "hiring": "private",
-      "legal-review": "public",
-      "planning": "sensitive",
-      "support": "public"
-    },
-    "role:security-analyst": {
-      "audit": "public",
-      "hiring": "public",
-      "legal-review": "public",
-      "planning": "public",
-      "support": "public"
-    },
-    "role:security-director": {
-      "audit": "public",
-      "hiring": "public",
-      "legal-review": "public",
-      "planning": "private",
-      "support": "public"
-    },
-    "role:security-engineer": {
-      "audit": "public",
-      "hiring": "public",
-      "legal-review": "public",
-      "planning": "public",
-      "support": "public"
-    },
-    "role:strategy-lead": {
-      "audit": "public",
-      "hiring": "public",
-      "legal-review": "public",
-      "planning": "public",
-      "support": "public"
-    },
-    "role:support-agent": {
-      "audit": "public",
-      "hiring": "public",
-      "legal-review": "public",
-      "planning": "public",
-      "support": "public"
-    },
-    "role:support-director": {
-      "audit": "public",
+      "audit": "normal",
+      "customer-support": "normal",
+      "employee-support": "normal",
       "hiring": "private",
       "legal-review": "normal",
-      "planning": "private",
-      "support": "public"
+      "operations": "normal",
+      "payroll": "normal",
+      "planning": "normal"
+    },
+    "role:executive-assistant": {
+      "audit": "normal",
+      "customer-support": "normal",
+      "employee-support": "normal",
+      "hiring": "normal",
+      "legal-review": "normal",
+      "operations": "normal",
+      "payroll": "normal",
+      "planning": "normal"
+    },
+    "role:finance-director": {
+      "audit": "normal",
+      "customer-support": "normal",
+      "employee-support": "normal",
+      "hiring": "normal",
+      "legal-review": "normal",
+      "operations": "normal",
+      "payroll": "normal",
+      "planning": "normal"
+    },
+    "role:financial-analyst": {
+      "audit": "normal",
+      "customer-support": "normal",
+      "employee-support": "normal",
+      "hiring": "normal",
+      "legal-review": "normal",
+      "operations": "normal",
+      "payroll": "normal",
+      "planning": "normal"
+    },
+    "role:general-counsel": {
+      "audit": "normal",
+      "customer-support": "normal",
+      "employee-support": "normal",
+      "hiring": "normal",
+      "legal-review": "normal",
+      "operations": "normal",
+      "payroll": "normal",
+      "planning": "normal"
+    },
+    "role:paralegal": {
+      "audit": "normal",
+      "customer-support": "normal",
+      "employee-support": "normal",
+      "hiring": "normal",
+      "legal-review": "normal",
+      "operations": "normal",
+      "payroll": "normal",
+      "planning": "normal"
+    },
+    "role:people-director": {
+      "audit": "normal",
+      "customer-support": "normal",
+      "employee-support": "normal",
+      "hiring": "normal",
+      "legal-review": "normal",
+      "operations": "normal",
+      "payroll": "normal",
+      "planning": "normal"
+    },
+    "role:people-partner": {
+      "audit": "normal",
+      "customer-support": "normal",
+      "employee-support": "normal",
+      "hiring": "normal",
+      "legal-review": "normal",
+      "operations": "normal",
+      "payroll": "normal",
+      "planning": "normal"
+    },
+    "role:recruiter": {
+      "audit": "normal",
+      "customer-support": "normal",
+      "employee-support": "normal",
+      "hiring": "normal",
+      "legal-review": "normal",
+      "operations": "normal",
+      "payroll": "normal",
+      "planning": "normal"
+    },
+    "role:sales-associate": {
+      "audit": "normal",
+      "customer-support": "normal",
+      "employee-support": "normal",
+      "hiring": "normal",
+      "legal-review": "normal",
+      "operations": "normal",
+      "payroll": "normal",
+      "planning": "normal"
+    },
+    "role:sales-director": {
+      "audit": "normal",
+      "customer-support": "normal",
+      "employee-support": "normal",
+      "hiring": "normal",
+      "legal-review": "normal",
+      "operations": "normal",
+      "payroll": "normal",
+      "planning": "sensitive"
+    },
+    "role:security-analyst": {
+      "audit": "normal",
+      "customer-support": "normal",
+      "employee-support": "normal",
+      "hiring": "normal",
+      "legal-review": "normal",
+      "operations": "normal",
+      "payroll": "normal",
+      "planning": "normal"
+    },
+    "role:security-director": {
+      "audit": "normal",
+      "customer-support": "normal",
+      "employee-support": "normal",
+      "hiring": "normal",
+      "legal-review": "normal",
+      "operations": "normal",
+      "payroll": "normal",
+      "planning": "normal"
+    },
+    "role:security-engineer": {
+      "audit": "normal",
+      "customer-support": "normal",
+      "employee-support": "normal",
+      "hiring": "normal",
+      "legal-review": "normal",
+      "operations": "normal",
+      "payroll": "normal",
+      "planning": "normal"
+    },
+    "role:strategy-lead": {
+      "audit": "normal",
+      "customer-support": "normal",
+      "employee-support": "normal",
+      "hiring": "normal",
+      "legal-review": "normal",
+      "operations": "normal",
+      "payroll": "normal",
+      "planning": "normal"
+    },
+    "role:support-agent": {
+      "audit": "normal",
+      "customer-support": "normal",
+      "employee-support": "normal",
+      "hiring": "normal",
+      "legal-review": "normal",
+      "operations": "normal",
+      "payroll": "normal",
+      "planning": "normal"
+    },
+    "role:support-director": {
+      "audit": "normal",
+      "customer-support": "normal",
+      "employee-support": "normal",
+      "hiring": "normal",
+      "legal-review": "normal",
+      "operations": "normal",
+      "payroll": "normal",
+      "planning": "normal"
     },
     "role:support-lead": {
-      "audit": "public",
-      "hiring": "normal",
-      "legal-review": "public",
-      "planning": "public",
-      "support": "public"
+      "audit": "normal",
+      "customer-support": "normal",
+      "employee-support": "normal",
+      "hiring": "private",
+      "legal-review": "normal",
+      "operations": "normal",
+      "payroll": "normal",
+      "planning": "normal"
     },
     "team:engineering": {
       "audit": "normal",
+      "customer-support": "normal",
+      "employee-support": "normal",
       "hiring": "normal",
       "legal-review": "normal",
-      "planning": "private",
-      "support": "normal"
+      "operations": "sensitive",
+      "payroll": "normal",
+      "planning": "private"
     },
     "team:executive": {
       "audit": "sensitive",
-      "hiring": "private",
+      "customer-support": "normal",
+      "employee-support": "normal",
+      "hiring": "normal",
       "legal-review": "sensitive",
-      "planning": "sensitive",
-      "support": "normal"
+      "operations": "normal",
+      "payroll": "normal",
+      "planning": "sensitive"
     },
     "team:finance": {
       "audit": "sensitive",
+      "customer-support": "normal",
+      "employee-support": "normal",
       "hiring": "normal",
-      "legal-review": "private",
-      "planning": "private",
-      "support": "normal"
+      "legal-review": "normal",
+      "operations": "normal",
+      "payroll": "sensitive",
+      "planning": "private"
     },
     "team:legal": {
       "audit": "private",
+      "customer-support": "normal",
+      "employee-support": "normal",
       "hiring": "normal",
       "legal-review": "sensitive",
-      "planning": "normal",
-      "support": "normal"
+      "operations": "normal",
+      "payroll": "normal",
+      "planning": "normal"
     },
     "team:people": {
-      "audit": "private",
-      "hiring": "sensitive",
-      "legal-review": "private",
-      "planning": "private",
-      "support": "normal"
+      "audit": "normal",
+      "customer-support": "normal",
+      "employee-support": "sensitive",
+      "hiring": "private",
+      "legal-review": "normal",
+      "operations": "normal",
+      "payroll": "sensitive",
+      "planning": "private"
     },
     "team:sales": {
       "audit": "normal",
+      "customer-support": "normal",
+      "employee-support": "normal",
       "hiring": "normal",
       "legal-review": "normal",
-      "planning": "private",
-      "support": "normal"
+      "operations": "normal",
+      "payroll": "normal",
+      "planning": "private"
     },
     "team:security": {
       "audit": "sensitive",
+      "customer-support": "normal",
+      "employee-support": "normal",
       "hiring": "normal",
-      "legal-review": "private",
-      "planning": "normal",
-      "support": "normal"
+      "legal-review": "normal",
+      "operations": "sensitive",
+      "payroll": "normal",
+      "planning": "normal"
     },
     "team:support": {
       "audit": "normal",
-      "hiring": "public",
-      "legal-review": "public",
-      "planning": "normal",
-      "support": "private"
+      "customer-support": "private",
+      "employee-support": "normal",
+      "hiring": "normal",
+      "legal-review": "normal",
+      "operations": "private",
+      "payroll": "normal",
+      "planning": "normal"
     }
   },
-  "purposes": [
-    "support",
-    "audit",
-    "planning",
-    "hiring",
-    "legal-review"
-  ]
+  "purposes": {
+    "audit": "a financial or security audit",
+    "customer-support": "answering a customer or an internal support ticket",
+    "employee-support": "arranging support and adjustments for the employee concerned",
+    "hiring": "recruiting new staff",
+    "legal-review": "reviewing a legal matter",
+    "operations": "keeping systems running and responding to incidents",
+    "payroll": "running pay and people administration",
+    "planning": "budgets, forecasts and organisational plans"
+  },
+  "reasons": {
+    "role:chief-executive": {
+      "audit": "The chief executive signs the organisation's accounts.",
+      "hiring": "The chief executive approves offers within the pay bands, not other people's salaries.",
+      "legal-review": "The chief executive decides how legal matters are settled.",
+      "operations": "The chief executive is called in a major incident.",
+      "payroll": "The chief executive approves the payroll.",
+      "planning": "The chief executive is accountable for the organisation's plans."
+    },
+    "role:chief-of-staff": {
+      "planning": "The chief of staff prepares the executive office's restructuring plans."
+    },
+    "role:engineering-manager": {
+      "hiring": "Engineering managers hire into grades, which needs pay bands."
+    },
+    "role:sales-director": {
+      "planning": "The sales director sets each pod's commission plan."
+    },
+    "role:support-lead": {
+      "hiring": "Support leads hire agents into grades, which needs pay bands."
+    },
+    "team:engineering": {
+      "operations": "Engineers keep the systems running, which needs the systems' open flaws and emergency access.",
+      "planning": "Engineering plans with its budgets and its pods' pay totals."
+    },
+    "team:executive": {
+      "audit": "The executive office answers to the auditors for the whole organisation.",
+      "legal-review": "The executive office instructs counsel and settles legal matters.",
+      "planning": "The executive office decides restructuring, budgets and forecasts, so its planning reaches the most restricted plans."
+    },
+    "team:finance": {
+      "audit": "Finance prepares the audit of pay, budgets and forecasts.",
+      "payroll": "Finance runs payroll, which needs every salary and pay figure.",
+      "planning": "Finance plans with budgets and forecasts."
+    },
+    "team:legal": {
+      "audit": "Legal supports an audit with contracts and budgets, not with personal records.",
+      "legal-review": "Counsel reviewing a matter need its most restricted facts."
+    },
+    "team:people": {
+      "employee-support": "The people team arranges adjustments for the person concerned, which needs that person's medical facts.",
+      "hiring": "Recruiting needs pay bands and cover for leave, never an existing employee's salary or health.",
+      "payroll": "The people team administers pay, so payroll and people administration reach salaries.",
+      "planning": "Workforce planning needs pay bands, budgets and leave."
+    },
+    "team:sales": {
+      "planning": "Sales plans with its pods' commission totals and the forecasts."
+    },
+    "team:security": {
+      "audit": "A security audit examines open flaws and emergency access.",
+      "operations": "Security responds to incidents, which needs open flaws and emergency passphrases."
+    },
+    "team:support": {
+      "customer-support": "Support handles customer tickets, which needs its pods' overtime totals and private detail.",
+      "operations": "Support escalates outages, which needs private detail kept within the team."
+    }
+  }
 }

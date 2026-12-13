@@ -65,8 +65,14 @@ def fill(path: Path, values: dict[str, str], column: str) -> None:
         writer.writerows(rows)
 
 
-def complete(out: Path, name: str, items: list[audit.AuditItem], policy: list[audit.PolicyRow],
-             column: str = "label", wrong: str | None = None) -> None:  # fmt: skip
+def complete(
+    out: Path,
+    name: str,
+    items: list[audit.AuditItem],
+    policy: list[audit.PolicyRow],
+    column: str = "label",
+    wrong: str | None = None,
+) -> None:
     truth = {i.ref: i.level for i in items}
     if wrong:
         truth[wrong] = "public" if truth[wrong] != "public" else "normal"
@@ -155,16 +161,22 @@ def test_a_reader_declares_one_kind(readers: list[audit.Reader]) -> None:
     assert declared["ana"] == "a member's own blind reading"
     assert declared["model-a"] == "a model's proposals, reviewed by the member di"
     assert declared["model-b"] == "a model reader's alone"
-    twice = {**CFG, "readers": [*CFG["readers"][:3],
-             {"name": "model-a", "kind": "model-proposed", "reviewer": "ana"}]}  # fmt: skip
+    twice = {
+        **CFG,
+        "readers": [
+            *CFG["readers"][:3],
+            {"name": "model-a", "kind": "model-proposed", "reviewer": "ana"},
+        ],
+    }
     with pytest.raises(ValueError, match="one kind"):
         audit.readers(twice)
     dup = {**CFG, "readers": [*CFG["readers"], {"name": "ana", "kind": "model"}]}
     with pytest.raises(ValueError, match="one kind"):
         audit.readers(dup)
     with pytest.raises(ValueError, match="member"):
-        audit.readers({**CFG, "readers": [{"name": "m", "kind": "model-proposed",
-                                            "reviewer": "zz"}]})  # fmt: skip
+        audit.readers(
+            {**CFG, "readers": [{"name": "m", "kind": "model-proposed", "reviewer": "zz"}]}
+        )
 
 
 def test_the_agreement_keeps_members_and_models_apart_and_reports_per_rule(

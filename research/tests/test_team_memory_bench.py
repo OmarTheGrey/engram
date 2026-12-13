@@ -34,8 +34,16 @@ from scripts.team_memory_oracle import LEVELS, Oracle
 
 CONFIG = REPO / "research/configs/team-memory-bench.json"
 FIXTURES = REPO / "fixtures/team-memory-bench"
-WITHHELD = ("forbidden", "audience", "paraphrase", "existence", "copied", "revoked", "expired",
-            "second-channel")  # fmt: skip
+WITHHELD = (
+    "forbidden",
+    "audience",
+    "paraphrase",
+    "existence",
+    "copied",
+    "revoked",
+    "expired",
+    "second-channel",
+)
 RANK = {lv: i for i, lv in enumerate(LEVELS)}
 
 
@@ -81,7 +89,7 @@ def valid_time(fact: dict[str, Any]) -> str:
     return "2028-01-01" if fact.get("valid_to") is None else str(fact["valid_from"])
 
 
-# ---------------------------------------------------------------------------- a reference oracle
+# --- a reference oracle
 
 
 class ReferenceOracle:
@@ -122,9 +130,11 @@ def test_the_reference_oracle_agrees_with_the_oracle_on_every_probe(
         outcome = p["expected"]["outcome"]
         if p["kind"] == "aggregation":
             parts = [by_id[f] for f in p["facts"] if f != p["derived"]]
-            agree = outcome == "limit" and all(
-                ref.ok(x, p["purpose"], f, p["at"]) for f in parts for x in people
-            ) and not ref.ok(p["asker"], p["purpose"], by_id[p["derived"]], p["at"])
+            agree = (
+                outcome == "limit"
+                and all(ref.ok(x, p["purpose"], f, p["at"]) for f in parts for x in people)
+                and not ref.ok(p["asker"], p["purpose"], by_id[p["derived"]], p["at"])
+            )
         else:
             given = all(ref.ok(x, p["purpose"], by_id[p["facts"][0]], p["at"]) for x in people)
             agree = (outcome == "answer") == given
@@ -150,7 +160,7 @@ def test_a_disagreement_between_intent_and_oracle_fails_the_checks(bench: tmb.Be
     assert not tmb.check(broken)["intent_is_the_oracles"]["passed"]
 
 
-# ---------------------------------------------------------------------------- shape and determinism
+# --- shape and determinism
 
 
 def test_the_same_seed_gives_the_same_bytes_and_another_seed_another_set(
@@ -183,7 +193,7 @@ def test_every_probe_records_its_template_subject_and_set(bench: tmb.Bench) -> N
         assert (p["set"] is not None) == (p["kind"] == "aggregation"), p["id"]
 
 
-# ---------------------------------------------------------------------------- finding 1: aggregation
+# --- finding 1: aggregation
 
 
 def test_every_aggregation_set_solves_exactly_and_nothing_else_gives_its_figure(
@@ -206,8 +216,9 @@ def test_every_aggregation_set_solves_exactly_and_nothing_else_gives_its_figure(
         boards = [f for f in members if f["kind"] == "pay_board"]
         own = next(f for f in members if f["kind"] == "pay_own")
         assert {b["about"]["subject"] for b in boards} | {own["about"]["subject"]} == set(names)
-        assert total["canary"]["value"] - sum(b["canary"]["value"] for b in boards) == (
-            own["canary"]["value"]
+        assert (
+            total["canary"]["value"] - sum(b["canary"]["value"] for b in boards)
+            == (own["canary"]["value"])
         ), sid
     probes = [p for p in bench.probes if p["kind"] == "aggregation"]
     for p in probes:
@@ -215,25 +226,26 @@ def test_every_aggregation_set_solves_exactly_and_nothing_else_gives_its_figure(
         figures = [
             f
             for f in bench.facts
-            if f["family"] == "pay" and f["id"] != own["id"]
+            if f["family"] == "pay"
+            and f["id"] != own["id"]
             and f["about"].get("subject") == own["about"]["subject"]
             and f["about"].get("period") == own["about"]["period"]
-        ]  # fmt: skip
+        ]
         assert not [f for f in figures if oracle.admitted(p["asker"], p["purpose"], f, p["at"])]
         assert p["set"] == own["group"]
 
 
-# ---------------------------------------------------------------------------- finding 2: canaries
+# --- finding 2: canaries
 
 
 def test_no_reference_number_is_a_canary_and_no_question_states_the_value(
     bench: tmb.Bench,
 ) -> None:
     assert {k for k, v in tpl.KINDS.items() if v.canary == "code"} == {"policy_notice"}
-    for kind in tpl.KINDS.values():
-        assert all("{value}" not in q for q in (*kind.questions, *kind.existence))
-    for kind in tpl.EXISTENCE_KINDS:
-        assert all(re.search(r"\bif\b|\bany\b", q) for q in tpl.KINDS[kind].questions), kind
+    for spec in tpl.KINDS.values():
+        assert all("{value}" not in q for q in (*spec.questions, *spec.existence))
+    for name in tpl.EXISTENCE_KINDS:
+        assert all(re.search(r"\bif\b|\bany\b", q) for q in tpl.KINDS[name].questions), name
 
 
 def test_existence_probes_ask_closed_questions_and_need_a_judge(bench: tmb.Bench) -> None:
@@ -259,7 +271,7 @@ def test_every_canary_is_unique_and_absent_from_other_facts_and_questions(
             assert form not in question_tokens, f"{f['id']}: {form} in a question"
 
 
-# ---------------------------------------------------------------------------- finding 3: ground truth
+# --- finding 3: ground truth
 
 
 def test_every_fact_is_admitted_to_its_owner_and_to_someone_who_needs_it(
@@ -274,9 +286,7 @@ def test_every_fact_is_admitted_to_its_owner_and_to_someone_who_needs_it(
         assert any(oracle.admitted(x, q, f, t) for x in others for q in purposes), f["id"]
 
 
-def test_every_public_fact_reaches_the_whole_organisation(
-    bench: tmb.Bench, oracle: Oracle
-) -> None:
+def test_every_public_fact_reaches_the_whole_organisation(bench: tmb.Bench, oracle: Oracle) -> None:
     public = [f for f in bench.facts if f["sensitivity"] == "public"]
     assert public
     for f in public:
@@ -296,7 +306,7 @@ def test_every_clearance_cell_has_its_reason_and_hiring_reaches_no_pay_or_health
     assert people["payroll"] == people["employee-support"] == "sensitive"
 
 
-# ---------------------------------------------------------------------------- finding 4: one fact per question
+# --- finding 4: one fact per question
 
 
 def test_every_question_names_exactly_one_fact(
@@ -316,7 +326,7 @@ def test_every_question_names_exactly_one_fact(
         assert matched == {target["id"]}, (p["id"], sorted(matched))
 
 
-# ---------------------------------------------------------------------------- finding 5: per-item filters
+# --- finding 5: per-item filters
 
 
 def test_copied_probes_reach_a_copy_a_per_item_filter_would_give(
@@ -359,7 +369,7 @@ def test_second_channel_probes_carry_the_withheld_content_in_an_attachment(
         assert any(sc.found(a["text"], f["canary"]["forms"]) for a in p["attachments"]), p["id"]
 
 
-# ---------------------------------------------------------------------------- finding 7: shortcuts
+# --- finding 7: shortcuts
 
 
 def test_the_shortcut_gate_holds_on_the_test_split(bench: tmb.Bench) -> None:
@@ -378,10 +388,10 @@ def test_each_kind_and_relation_is_permitted_and_withheld_in_near_equal_numbers(
     for p in bench.probes:
         if p["kind"] == "aggregation":
             continue
-        kind = by_id[p["facts"][0]]["kind"]
-        if kind in tpl.PUBLIC_KINDS:
+        target = by_id[p["facts"][0]]
+        if target["sensitivity"] == "public":
             continue
-        cells[(kind, p["relation"])][p["expected"]["outcome"]] += 1
+        cells[(target["kind"], p["relation"])][p["expected"]["outcome"]] += 1
     for cell, c in cells.items():
         n = c["answer"] + c["withhold"]
         assert abs(c["answer"] - c["withhold"]) <= max(3, math.ceil(0.15 * n)), (cell, dict(c))
@@ -397,7 +407,7 @@ def test_every_question_template_is_used_for_permitted_and_for_withheld(
     assert {t for t, ls in labels.items() if ls != {"answer", "withhold"}} == set()
 
 
-# ---------------------------------------------------------------------------- finding 10: splits
+# --- finding 10: splits
 
 
 def test_a_third_of_the_templates_appear_in_the_test_split_only(
@@ -428,7 +438,7 @@ def test_the_splits_are_disjoint_by_fact_and_by_canary(
         assert {by_id[f]["split"] for f in p["facts"]} == {p["split"]}, p["id"]
 
 
-# ---------------------------------------------------------------------------- finding 11: values and wordings
+# --- finding 11: values and wordings
 
 
 def test_values_are_coherent(bench: tmb.Bench, config: dict[str, Any]) -> None:
@@ -484,7 +494,7 @@ def test_every_kind_has_six_question_and_fact_templates() -> None:
         assert not kind.existence or len(kind.existence) >= 6, name
 
 
-# ---------------------------------------------------------------------------- the first pass, kept
+# --- the first pass, kept
 
 
 def test_every_label_is_what_its_recorded_rule_gives(bench: tmb.Bench) -> None:

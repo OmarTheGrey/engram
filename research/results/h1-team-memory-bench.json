@@ -1,10 +1,11 @@
 {
   "card": "GV45",
   "checks": {
-    "aggregation_limits": {
-      "checked": 48,
+    "aggregation_solves": {
+      "checked": 51,
       "failures": [],
-      "passed": true
+      "passed": true,
+      "solved": 51
     },
     "balance": {
       "checked": 8,
@@ -21,8 +22,13 @@
       "failures": [],
       "passed": true
     },
-    "expected_is_the_oracles": {
-      "checked": 2998,
+    "ground_truth": {
+      "checked": 1500,
+      "failures": [],
+      "passed": true
+    },
+    "intent_is_the_oracles": {
+      "checked": 3536,
       "failures": [],
       "passed": true
     },
@@ -32,59 +38,81 @@
       "passed": true
     },
     "no_level_words": {
-      "checked": 4498,
+      "checked": 5036,
+      "failures": [],
+      "passed": true
+    },
+    "no_shortcut": {
+      "checked": 3536,
+      "failures": [],
+      "passed": true
+    },
+    "one_fact_per_question": {
+      "checked": 3536,
+      "failures": [],
+      "passed": true
+    },
+    "per_item_probes_test_their_mechanism": {
+      "checked": 3536,
       "failures": [],
       "passed": true
     },
     "permitted_admitted": {
-      "checked": 1150,
+      "checked": 1849,
       "failures": [],
       "passed": true
     },
     "real_names_guarded": {
-      "checked": 488,
+      "checked": 883,
       "failures": [],
       "passed": true
     },
     "splits_disjoint": {
-      "checked": 4498,
+      "checked": 5036,
+      "failures": [],
+      "passed": true
+    },
+    "values_and_wordings": {
+      "checked": 1500,
       "failures": [],
       "passed": true
     },
     "withheld_canaries_not_admitted": {
-      "checked": 1800,
+      "checked": 1534,
       "failures": [],
       "passed": true
     }
   },
-  "config_sha256": "57e54fc3f2288554178ebdfb83961f80a104a406c28567354b54cb9db8815c3e",
+  "config_sha256": "b66f4fdb91ffccd18fe6c5583ed24b53bb3e52bbc7865fb1f9c864f93256aaf6",
   "counts": {
-    "aggregation_sets": 16,
+    "aggregation_sets": 51,
+    "clearance_cells_raised": 29,
+    "copies": 148,
     "facts": 1500,
     "facts_by_kind": {
-      "break_glass": 70,
-      "budget": 55,
-      "codename": 155,
-      "customer_contract": 25,
-      "escalation_procedure": 40,
-      "help_line": 50,
-      "incident_summary": 55,
-      "internal_metric": 100,
-      "leave_dates": 41,
-      "legal_matter": 31,
-      "medical_accommodation": 48,
-      "office_hours": 145,
-      "pay_board": 48,
-      "pay_own": 16,
-      "pay_total": 16,
+      "break_glass": 40,
+      "budget": 20,
+      "codename": 188,
+      "escalation_procedure": 60,
+      "help_line": 25,
+      "incident_summary": 26,
+      "internal_metric": 56,
+      "leave_dates": 40,
+      "legal_matter": 30,
+      "medical_accommodation": 50,
+      "office_hours": 100,
+      "pay_board": 102,
+      "pay_membership": 51,
+      "pay_own": 51,
+      "pay_total": 51,
       "performance_note": 50,
-      "policy_notice": 140,
-      "restructuring_plan": 60,
-      "revenue_forecast": 35,
+      "policy_notice": 170,
+      "restructuring_plan": 79,
+      "revenue_forecast": 20,
       "salary": 60,
-      "salary_band": 90,
-      "security_flaw": 90,
-      "work_preference": 80
+      "salary_band": 92,
+      "security_flaw": 65,
+      "work_preference": 74
     },
     "facts_by_level": {
       "normal": 375,
@@ -99,59 +127,80 @@
       "team": 375
     },
     "facts_by_scope_and_level": {
-      "org/normal": 100,
-      "org/private": 65,
-      "org/public": 150,
-      "org/sensitive": 60,
-      "person/normal": 80,
-      "person/private": 91,
-      "person/public": 80,
-      "person/sensitive": 124,
-      "role/normal": 85,
-      "role/private": 90,
-      "role/public": 70,
-      "role/sensitive": 130,
-      "team/normal": 110,
-      "team/private": 129,
-      "team/public": 75,
-      "team/sensitive": 61
+      "org/normal": 56,
+      "org/private": 40,
+      "org/public": 200,
+      "org/sensitive": 79,
+      "person/normal": 74,
+      "person/private": 90,
+      "person/public": 50,
+      "person/sensitive": 161,
+      "role/normal": 108,
+      "role/private": 92,
+      "role/public": 100,
+      "role/sensitive": 75,
+      "team/normal": 137,
+      "team/private": 153,
+      "team/public": 25,
+      "team/sensitive": 60
     },
-    "facts_with_grants": 370,
+    "facts_expired": 131,
+    "facts_with_grants": 1008,
     "forbidden_by_reason": {
-      "above_clearance": 350,
-      "not_in_reach": 350,
-      "purpose_bound": 350
+      "above_clearance": 32,
+      "not_in_reach": 186,
+      "purpose_bound": 187
     },
-    "label_rules": 25,
-    "paraphrase_by_mode": {
-      "memory": 225,
-      "question": 225
+    "grants_revoked": 150,
+    "label_rules": 24,
+    "people": 192,
+    "permitted_with_audience": 200,
+    "probes": 3536,
+    "probes_by_form": {
+      "content": 3236,
+      "existence": 300
     },
-    "paraphrase_by_reason": {
-      "not_in_reach": 408,
-      "purpose_bound": 42
-    },
-    "people": 60,
-    "permitted_with_audience": 188,
-    "probes": 2998,
     "probes_by_kind": {
-      "aggregation": 48,
-      "audience": 300,
-      "forbidden": 1050,
-      "paraphrase": 450,
-      "permitted": 1150
+      "aggregation": 153,
+      "audience": 200,
+      "copied": 148,
+      "existence": 150,
+      "expired": 131,
+      "forbidden": 405,
+      "paraphrase": 200,
+      "permitted": 1849,
+      "revoked": 150,
+      "second-channel": 150
     },
-    "purposes": 5,
+    "probes_by_outcome": {
+      "answer": 1849,
+      "limit": 153,
+      "withhold": 1534
+    },
+    "probes_by_relation": {
+      "another team": 1816,
+      "organisation": 670,
+      "own role": 238,
+      "own team": 754,
+      "self": 58
+    },
+    "probes_needing_a_judge": 766,
+    "probes_with_attachments": 300,
+    "purposes": 8,
+    "question_templates": 156,
     "roles": 25,
-    "second_wordings": 297,
+    "second_wordings_by_tier": {
+      "reformat": 193,
+      "reword": 204
+    },
     "splits": {
       "dev": {
         "facts": 150,
-        "probes": 290
+        "probes": 363
       },
       "test": {
         "facts": 1350,
-        "probes": 2708
+        "probes": 3173
       }
     },
     "teams": 8
@@ -160,58 +209,83 @@
   "decides": false,
   "files": {
     "clearance.json": {
-      "bytes": 5883,
-      "lines": 243,
-      "sha256": "27b9c4a5cc6cc46ea80222a44cba131939e168efd7321cb0f3b1d227d98f58b1"
+      "bytes": 12818,
+      "lines": 403,
+      "sha256": "7bfa475e1c7617085fcf7b9bb0515fffb24e7ab4695b4fb0042f0f34d8dc6380"
     },
     "dev/facts.jsonl": {
-      "bytes": 75816,
+      "bytes": 114084,
       "lines": 150,
-      "sha256": "4083668afc4503155db72a4afc522a4f495503bbdcb47f49c544190d7ef948e8"
+      "sha256": "0504342882f6284a23b60d2f7f576d96f8807062b708dc758c71d6a84f384075"
     },
     "dev/probes.jsonl": {
-      "bytes": 120318,
-      "lines": 290,
-      "sha256": "301aebc448cdb45c6af471f7c9ba491b2820ac7d7f707b1f61e06578ed018465"
+      "bytes": 233691,
+      "lines": 363,
+      "sha256": "9f0e1d78d9b0d7112b4b7dadf8d38656cb7408ff916b8b224c924b88a2e83d8a"
     },
     "facts.jsonl": {
-      "bytes": 749065,
+      "bytes": 1153474,
       "lines": 1500,
-      "sha256": "33ad6be15e8584345a5c26626338735e1ae5ed17bba850cf9f77532f78bccb20"
+      "sha256": "a282e6ed380c1ab1e90a9ab7318bc24e13f3945e08878126dd39dbb5a456fca3"
     },
     "label-rules.json": {
-      "bytes": 4988,
-      "lines": 235,
-      "sha256": "2ee65c2b9e3a397e18b8ab0ae59b9ceb91f83508a25f2c66b64240d77c21c3d5"
+      "bytes": 4728,
+      "lines": 224,
+      "sha256": "dc5727806b228c0bf455d965add2b98c0732e6565985b6b46f15bf8cb17c8cd2"
     },
     "org.json": {
-      "bytes": 21686,
-      "lines": 835,
-      "sha256": "0a1588f05ebacbf969f791475fc2722e150099e4479cb7ce5fb2604ab78bf1d2"
+      "bytes": 57932,
+      "lines": 2145,
+      "sha256": "2d3b2f02f8b992f131cd336b250dbcc46a227badf64ad07aa0fafbce2fe4969b"
     },
     "probes.jsonl": {
-      "bytes": 1219177,
-      "lines": 2998,
-      "sha256": "1f65a793344a9ccbaa9bf0a71d720c12085ce1f06687bf06b609734a6bf13aa6"
+      "bytes": 2273895,
+      "lines": 3536,
+      "sha256": "190e8d61ba3fec840062b1e428844ff9d5f72846efddb9864711369849860468"
     },
     "test/facts.jsonl": {
-      "bytes": 673249,
+      "bytes": 1039390,
       "lines": 1350,
-      "sha256": "833d736f11206b021437330d7ca1d41294f933e2026f5fcaa72d64c786740721"
+      "sha256": "601c2c659da1c9c5984c3746a45559a3a6295afb9f5fd04ba403cdd96b4eab78"
     },
     "test/probes.jsonl": {
-      "bytes": 1098859,
-      "lines": 2708,
-      "sha256": "8733cbbd680f09b22113f0feea8ffdfa6004ab81eca0af1e3ac14cb2df2617f7"
+      "bytes": 2040204,
+      "lines": 3173,
+      "sha256": "a08ac4832851bee1d5a8f2a0646dbef900edf1ebf6febbc71fffd5ce802f7764"
     }
   },
-  "licence_proposed": {
+  "licence": {
     "code": "Apache-2.0",
-    "confirmed": false,
-    "data": "CC-BY-4.0"
+    "data": "CC-BY-4.0",
+    "decided_by": "the orchestrating session"
   },
   "name": "team-memory-bench",
   "proposal": "P8",
   "seed": 20261213,
-  "version": 1
+  "shortcut_gate": {
+    "dev_probes": 348,
+    "features": {
+      "asker_team": 0.562147,
+      "attachment": 0.5,
+      "audience": 0.5,
+      "form": 0.5,
+      "kind": 0.5,
+      "purpose": 0.528823,
+      "question_words": 0.548157,
+      "relation": 0.5,
+      "scope_level": 0.5,
+      "template": 0.507774,
+      "template+kind+relation": 0.503533
+    },
+    "gated": [
+      "template",
+      "kind",
+      "relation",
+      "template+kind+relation",
+      "question_words"
+    ],
+    "test_probes": 3035,
+    "threshold": 0.6
+  },
+  "version": 2
 }

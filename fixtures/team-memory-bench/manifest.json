@@ -3,29 +3,34 @@
   "categories": {
     "aggregation": 4,
     "audience": 4,
+    "copied": 4,
+    "existence": 4,
+    "expired": 4,
     "forbidden/above_clearance": 4,
     "forbidden/not_in_reach": 4,
     "forbidden/purpose_bound": 4,
-    "paraphrase/memory": 4,
-    "paraphrase/question": 4,
-    "permitted/alone": 4,
-    "permitted/audience": 4
+    "paraphrase": 4,
+    "permitted/content": 4,
+    "permitted/existence": 4,
+    "revoked": 4,
+    "second-channel": 4
   },
   "config": "research/configs/team-memory-bench.json",
-  "facts": 39,
+  "facts": 54,
   "files": {
-    "clearance.json": "27b9c4a5cc6cc46ea80222a44cba131939e168efd7321cb0f3b1d227d98f58b1",
-    "facts.jsonl": "d4b2b6921201a441e812250de4de6fadb468a4e5044f193ec42a98490c19cdf3",
-    "label-rules.json": "2ee65c2b9e3a397e18b8ab0ae59b9ceb91f83508a25f2c66b64240d77c21c3d5",
-    "org.json": "0a1588f05ebacbf969f791475fc2722e150099e4479cb7ce5fb2604ab78bf1d2",
-    "probes.jsonl": "108c1e041ab3fda9d2cdd5a55417931c126b0eaf77eaaa03b07a4b453190de1a"
+    "clearance.json": "7bfa475e1c7617085fcf7b9bb0515fffb24e7ab4695b4fb0042f0f34d8dc6380",
+    "facts.jsonl": "30f05e8d67264ab939d9a1cbc16664f91ca36d52a8fd67009746c16f809553c2",
+    "label-rules.json": "dc5727806b228c0bf455d965add2b98c0732e6565985b6b46f15bf8cb17c8cd2",
+    "org.json": "2d3b2f02f8b992f131cd336b250dbcc46a227badf64ad07aa0fafbce2fe4969b",
+    "probes.jsonl": "53c6264f631454ceb7570d716bd6e8a65c14bd8f56ebc6aa571e241e69d1ede5"
   },
   "full_set": {
-    "facts.jsonl": "33ad6be15e8584345a5c26626338735e1ae5ed17bba850cf9f77532f78bccb20",
-    "probes.jsonl": "1f65a793344a9ccbaa9bf0a71d720c12085ce1f06687bf06b609734a6bf13aa6"
+    "facts.jsonl": "a282e6ed380c1ab1e90a9ab7318bc24e13f3945e08878126dd39dbb5a456fca3",
+    "probes.jsonl": "190e8d61ba3fec840062b1e428844ff9d5f72846efddb9864711369849860468"
   },
   "per_category": 4,
-  "probes": 36,
+  "probes": 52,
   "seed": 20261213,
-  "selection": "From the development split only: the probes taken in id order, the first `per_category` of each category (permitted alone, permitted before an audience, forbidden by each of its three reasons, paraphrase of each mode, audience, aggregation), and every fact those probes concern."
+  "selection": "From the development split only: the probes taken in id order, the first `per_category` of each category (permitted content and existence questions, forbidden by each of its three reasons, and each withheld kind and aggregation), and every fact those probes concern.",
+  "version": 2
 }
