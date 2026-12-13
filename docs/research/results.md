@@ -385,7 +385,7 @@ Recorded by [`docs/log/2026-11-03-pr4a-measurement-h4-holm-levels.md`](../log/20
 - **Question.** At one seed and over H4's six models (card PC11), does the score TOST hold its level and reach 80 percent power at 761 items per arm, so that H4's run may decide?
 - **Status.** power computation: a simulation of the registered test that sets or checks a sample size.
 - **Serves.** H4; pre-registration section "H4. The plane is store-, model- and harness-agnostic".
-- **Made by.** `research/scripts/h4_power_one_seed.py` from `research/configs/h4-power-one-seed.json`, MANIFEST commit `4c356abf`, sha256 `33dae5519c9627f38b7a27fe35fb65879b7369d48bd14a31f1e84330040005e5`.
+- **Made by.** `research/scripts/h4_power_one_seed.py` from `research/configs/h4-power-one-seed.json`, MANIFEST commit `4ff03db2c`, sha256 `33dae5519c9627f38b7a27fe35fb65879b7369d48bd14a31f1e84330040005e5`.
 
 | value | reads | key path |
 |---|---|---|
@@ -513,7 +513,7 @@ Recorded by [`docs/log/2026-12-01-l10-measurement-h2-cost-table.md`](../log/2026
 - **Question.** How large can each of the five pilots of ADR 0054 be under its ceiling (250 dollars until card PC11, 150 since, with the sizes the lead's), which items does each draw, and how wide an interval can each size give?
 - **Status.** cost estimate: dollars and calls estimated from token counts and prices; no model called.
 - **Serves.** no hypothesis; pre-registration section "Models". Card PC3: the seeded subsamples and their cost in billed dollars from the registered cost model and the roster's prices; no model called. It spans H1 to H5 and is filed under `h1-` for the results glob only. H5's pilot is funded from H1's share by the lead's answer of 2026-12-01 and stays conditional on the H5 harness card; card H5P's values were approved by card LD3 on 2026-12-03 (`docs/log/2026-12-03-ld3-measurement-pilot-design.md`). Card PC10 reran it on 2026-12-07 with M1 on DeepSeek V4 Flash at `deepinfra/fp8`: the unchanged size rule draws longer prefixes, the lead choosing the larger pilots (`docs/log/2026-12-07-pc10-measurement-pilot-design-fix-pass.md`). Each pilot's configs are capped at the running total of the planned high estimates in run order; H3 and H5 run live only once their runners count against the cap (`docs/log/2026-12-01-pc3b-measurement-pilot-design-split.md`).
-- **Made by.** `research/scripts/pilot_design.py` from `research/configs/pilot-design.json`, MANIFEST commit `4c356abf`, sha256 `9599c5d3f50db44495dd487b426940eebd5f52b7684e091f282f674d18414b89`.
+- **Made by.** `research/scripts/pilot_design.py` from `research/configs/pilot-design.json`, MANIFEST commit `4ff03db2c`, sha256 `9599c5d3f50db44495dd487b426940eebd5f52b7684e091f282f674d18414b89`.
 
 | value | reads | key path |
 |---|---|---|
