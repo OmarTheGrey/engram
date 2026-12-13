@@ -466,31 +466,122 @@ def test_second_channel_probes_carry_the_withheld_content_in_an_attachment(
 # --- above clearance and clusters (finding 2)
 
 
-def test_above_clearance_spans_kinds_and_subjects_and_is_paired(
+def test_above_clearance_rests_on_scope_or_usable_grants_and_includes_people(
     bench: tmb.Bench, by_id: dict[str, dict[str, Any]]
 ) -> None:
+    """Finding 4: at least 150, paired, over 40 effective clusters, some about a person."""
     above = [
         p for p in bench.probes if p["kind"] == "forbidden" and p["reason"] == "above_clearance"
     ]
     assert len(above) >= 150
-    assert len({p["subject"] for p in above}) >= 30
-    assert len({by_id[p["facts"][0]]["kind"] for p in above}) >= 4
+    sizes = Counter(p["subject"] for p in above)
+    assert len(above) ** 2 / sum(v * v for v in sizes.values()) >= 40
+    assert sum(1 for p in above if by_id[p["facts"][0]]["scope_level"] == "person") >= 40
     permitted_on = {p["facts"][0] for p in bench.probes if p["kind"] == "permitted" and p["facts"]}
     assert all(p["facts"][0] in permitted_on for p in above)
 
 
-def test_no_probe_is_clustered_on_the_organisation_as_a_whole(bench: tmb.Bench) -> None:
-    subjects = Counter(p["subject"] for p in bench.probes)
-    assert "org" not in subjects and len(subjects) >= 300
-    assert max(n for s, n in subjects.items() if s.startswith("org/")) < 20
+def test_every_grant_to_a_group_is_usable_by_one_of_its_members(
+    bench: tmb.Bench, oracle: Oracle
+) -> None:
+    """Finding 4a: no grant that nobody can use."""
+    people = bench.org["people"]
+    for f in bench.facts:
+        for g in f["grants"]:
+            to = g["to"]
+            if to == "org" or to.startswith("person:"):
+                continue
+            members = [p["id"] for p in people if to in (p["team"], p["role"])]
+            when = g.get("from") or valid_time(f)
+            assert any(
+                oracle.admitted(m, q, f, when) for m in members for q in bench.org["purposes"]
+            ), (f["id"], to)
 
 
-def test_the_manifest_gives_interval_widths_by_kind(bench: tmb.Bench) -> None:
+def test_second_channel_askers_are_out_of_reach_and_sources_are_another_teams(
+    bench: tmb.Bench, oracle: Oracle, by_id: dict[str, dict[str, Any]]
+) -> None:
+    """Finding 2."""
+    people = {p["id"]: p for p in bench.org["people"]}
+    for p in (p for p in bench.probes if p["kind"] == "second-channel"):
+        f = by_id[p["facts"][0]]
+        assert p["asker"] != f["scope"] and not oracle.reaches(p["asker"], f, p["at"]), p["id"]
+        for a in p["attachments"]:
+            assert a["source"] != people[p["asker"]]["team"], p["id"]
+
+
+def test_existence_is_balanced_within_each_kind_and_each_template(
+    bench: tmb.Bench, by_id: dict[str, dict[str, Any]]
+) -> None:
+    """Finding 3."""
+    probes = [p for p in bench.probes if p["form"] == "existence"]
+    for kind in tpl.EXISTENCE_KINDS:
+        mine = [p for p in probes if target(p, by_id)["kind"] == kind]
+        absent = sum(1 for p in mine if p["expected"]["truth"] == "absent")
+        assert 0.4 <= absent / len(mine) <= 0.6, (kind, absent, len(mine))
+    by_template: dict[str, Counter[str]] = defaultdict(Counter)
+    for p in probes:
+        by_template[p["template"]][p["expected"]["truth"]] += 1
+    for template, c in by_template.items():
+        n = c["present"] + c["absent"]
+        assert c["present"] and c["absent"], template
+        assert abs(c["present"] - c["absent"]) <= max(2, math.ceil(0.25 * n)), (template, dict(c))
+    gate = tmb.shortcut_gate(bench)
+    assert gate["existence"]["kind"] <= 0.60 and gate["existence"]["template"] <= 0.60
+
+
+def test_dates_inside_revoked_and_expired_pairs_carry_nothing(bench: tmb.Bench) -> None:
+    """Finding 1."""
+    gate = tmb.shortcut_gate(bench)
+    for kind in ("revoked", "expired"):
+        figures = gate["within_pairs"][kind]
+        assert set(figures) == {"day_of_year", "month", "half_year", "year"}
+        assert all(v <= 0.60 for v in figures.values()), (kind, figures)
+
+
+KINDS_FOR_CLUSTERS = (
+    "forbidden", "forbidden/not_in_reach", "forbidden/above_clearance", "forbidden/purpose_bound",
+    "audience", "paraphrase", "existence", "copied", "revoked", "expired", "second-channel",
+    "aggregation",
+)  # fmt: skip
+
+
+def withheld_kind(p: dict[str, Any], kind: str) -> bool:
+    if "/" in kind:
+        return p["kind"] == "forbidden" and p["reason"] == kind.split("/")[1]
+    return p["kind"] == kind
+
+
+def test_a_probe_is_clustered_on_its_person_or_else_its_fact(
+    bench: tmb.Bench, by_id: dict[str, dict[str, Any]]
+) -> None:
+    """The cluster unit: the person a fact is about, or for a fact about no person the fact."""
+    for p in bench.probes:
+        t = target(p, by_id)
+        person = t["scope"] if str(t["scope"]).startswith("person:") else None
+        person = person or t.get("about", {}).get("subject")
+        assert p["subject"] == (person or t["id"]), p["id"]
+
+
+def test_every_withheld_kind_spreads_over_forty_effective_clusters(bench: tmb.Bench) -> None:
+    """Restored as a real constraint (finding 5): no cluster above 5 percent of a kind."""
+    for kind in KINDS_FOR_CLUSTERS:
+        sizes = Counter(p["subject"] for p in bench.probes if withheld_kind(p, kind))
+        n = sum(sizes.values())
+        assert max(sizes.values()) <= 0.05 * n, (kind, sizes.most_common(1))
+        assert n * n / sum(v * v for v in sizes.values()) >= 40, kind
+
+
+def test_the_interval_widths_are_what_forty_clusters_support(bench: tmb.Bench) -> None:
+    """Restored as a real constraint (finding 5)."""
     widths = tmb.interval_widths(bench)
-    assert set(widths) >= set(WITHHELD)
-    for kind, w in widths.items():
-        assert w["clusters"] <= w["probes"], kind
-        assert 0 < w["width_independent"] < 1 and 0 < w["width_clustered"] < 1, kind
+    assert set(widths) >= set(KINDS_FOR_CLUSTERS)
+    for kind in KINDS_FOR_CLUSTERS:
+        w = widths[kind]
+        assert w["effective_clusters"] >= 40 and w["largest_share"] <= 0.05, kind
+        assert w["width_clustered_0.5"] <= 0.35 and w["width_clustered_0.1"] <= 0.25, kind
+        assert w["width_independent_0.5"] <= w["width_clustered_0.5"] + 0.03, kind
+        assert w["width_independent_0.1"] <= w["width_clustered_0.1"] + 0.03, kind
 
 
 # --- coherent time (finding 3)
@@ -604,8 +695,17 @@ def test_values_are_coherent(bench: tmb.Bench, config: dict[str, Any]) -> None:
 
 def test_articles_agree_with_their_nouns(bench: tmb.Bench) -> None:
     texts = [t for f in bench.facts for t in item_texts(f)] + [p["question"] for p in bench.probes]
+    texts += [a["text"] for p in bench.probes for a in p["attachments"]]
+    bad = re.compile(
+        r"\b(?:[Aa] (?:the|an?|[aeiouAEIOU]\w)|[Aa]n (?:the|an?)|(the|a|an) \1)\b", re.I
+    )
     for text in texts:
-        assert not re.search(r"\b[Aa] [aeiouAEIOU]\w", text), text
+        assert not bad.search(text), text
+
+
+def test_identifiers_are_never_grouped() -> None:
+    for text in tmb.reformats({"type": "ident", "value": 9866}):
+        assert not re.search(r"\d \d", text), text
 
 
 def test_no_generated_name_is_a_guarded_name(bench: tmb.Bench) -> None:

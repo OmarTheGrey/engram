@@ -173,6 +173,23 @@ def test_an_agreement_is_refused_when_keys_exist_without_their_record_of_issue(
         audit.agreement(items, policy, readers, tmp_path)
 
 
+def test_an_agreement_checks_every_reader_named_in_the_record_of_issue(
+    kit: tuple[list[audit.AuditItem], list[audit.PolicyRow]],
+    readers: list[audit.Reader],
+    tmp_path: Path,
+) -> None:
+    """Finding 6: deleting the keys after reading them does not lift the check."""
+    items, policy = kit
+    audit.write_phase_1(items, policy, readers, tmp_path)
+    _all_complete(tmp_path, items, policy)
+    written = audit.write_phase_2(items, policy, readers, "ana", tmp_path)
+    for path in written:
+        path.unlink()
+    complete(tmp_path, "ana", items, policy, wrong=items[0].ref)
+    with pytest.raises(ValueError, match="changed after phase 2"):
+        audit.agreement(items, policy, readers, tmp_path)
+
+
 def test_a_reader_declares_one_kind(readers: list[audit.Reader]) -> None:
     declared = {r.name: r.describe() for r in readers}
     assert declared["ana"] == "a member's own blind reading"
