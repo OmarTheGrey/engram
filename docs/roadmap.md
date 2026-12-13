@@ -696,6 +696,47 @@ Sixty-one pull requests added by `docs/tasks/twin-plan.md` (ADR 0063, and ADR 00
 | TW57 | A bounded personal adapter, trained only on what its readers may already read | TW44, TW45, TW48, TW19, TW12 | packages/core/src/twin/adapter.ts, packages/runner/src/adapter-train.ts | `make test-one T=packages/core/test/unit/twin/adapter-manifest.test.ts` |
 | TW58 | Consented capture with review: nothing on screen reaches the twin without the person | TW44, TW45, TW24, TW25, TW8 | packages/capture/ (new), research/configs/tw-capture-fixture.json | capture decision test; `make run CONFIG=research/configs/tw-capture-fixture.json` |
 
+### The Govern plan, 2026-12-13
+
+Thirty cards added by `docs/tasks/govern-plan.md` (ADR 0072), GV1 to GV30: Govern overhauled into a real-time memory guardrail for team AI, from the project's feedback meeting and the lead's words of 2026-12-13. One guard call ahead of the model, with a deadline that gives up recall and never confidentiality; a sensitivity label on every item and a clearance per reader and purpose, raised by any source and lowered only by the owner or a reviewer; the three-way demonstration on a local model; ask a team; sealed, compressed, archived log segments, a cloud database and an object store; a local speech loop. Nothing in the plan is built yet. Each card's file in `docs/tasks/` names its exact acceptance command; one card per pull request into `post-dogfood`, at most six agents at once (the plan's section 15). Every new behaviour is an option absent in the three registered presets or leaves their decisions byte for byte the same, and every card replays the 14 configs of the Makefile's `RUNNER_FIXTURES` and reruns `make bench BENCH=gatemem`. Card GV9 is the plan's one schema change and lands alone. Cards GV12, GV14, GV15 and GV29 write or run proposals only: registering any arm is the lead's. Cards GV20 and GV21 need a cloud account, and a hosted rung of GV15 the lead's word.
+
+Under ADR 0072, decision 15, the Twin and Distill cards not started take no new work unless the lead overturns it; their rows above are left as they stand, and their code, tests and invariants keep running.
+
+The phases, in order (the plan's section 12): 0, baseline (GV1, GV2); 1, fast (GV3 to GV8); 2, sensitive (GV9 to GV13); 3, shown (GV14 to GV17); 4, scales (GV18 to GV22) and 5, operable (GV23 to GV26), both beside phase 3; 6, voice (GV27, GV28), after phase 3; 7, evidence (GV29, GV30).
+
+| Card | Goal | Status | Depends |
+|------|------|--------|---------|
+| GV1 | The guard call: `Plane.guard`, `POST /guard`, `memory_guard`, `engram guard`, with stage timings and a decision id | not started | none |
+| GV2 | The latency harness: the guard per stage at four sizes, SQLite and Postgres, concurrency; the budget rewritten as proposed | not started | GV1 |
+| GV3 | Indexed projection: no whole-table read on a read or a write; counters kept as events append | not started | GV2 |
+| GV4 | Principal snapshot: reach and clearance cached per actor, keyed by the last reach-changing event | not started | GV3 |
+| GV5 | Text index in the plane: FTS5 and GIN over the projection, every match explained | not started | GV3 |
+| GV6 | Batched commit: read events group-committed, no context before its event commits | not started | GV2, GV4 |
+| GV7 | The deadline: ranking stops with what it has; the thirteenth invariant | not started | GV1, GV2 |
+| GV8 | Timing parity: the guard's work does not depend on hidden items | not started | GV3, GV4, GV5 |
+| GV9 | Sensitivity on items: the schema change, alone | not started | GV3 |
+| GV10 | Clearance in policy: defaults, clearance per reader and purpose; the twelfth invariant | not started | GV9, GV1, GV3 |
+| GV11 | Deterministic labellers and the monotone rule: any source raises, only the owner or a reviewer lowers | not started | GV9, GV10 |
+| GV12 | The local model labeller: proposed raises off the guard path, measured on a hand-labelled corpus | not started | GV11 |
+| GV13 | The label review queue: disputed and proposed labels before a reviewer | not started | GV11 |
+| GV14 | The three-way demonstration: no instruction, an instruction and the guard on a local model | not started | GV7, GV8, GV10, GV11 |
+| GV15 | The model ladder: the demonstration up local model sizes, then the hosted roster under the cap | not started | GV14 |
+| GV16 | Ask a team: evidence or one refusal, cited and labelled, as the asker | not started | GV1, GV10 |
+| GV17 | The sentence gate: keyed fingerprints checked per sentence, off by default | not started | GV1, GV10 |
+| GV18 | Log segments: sealed by signed checkpoints, compressed, archived, under shred only | not started | GV3 |
+| GV19 | Snapshots: the projection saved at each seal; open replays the tail | not started | GV18 |
+| GV20 | The object store: an archive target and a fifth adapter with the S3 interface | not started | GV18 |
+| GV21 | The cloud database run: a managed Postgres, one writer per served log, reads at the head | not started | GV2, GV3, GV6 |
+| GV22 | Load and soak: seeded askers at a stated rate; a ten-million-event log; overload returns less | not started | GV6, GV7, GV18 |
+| GV23 | Guard observability: per-stage spans and histograms, `engram guard stats` | not started | GV1, GV2 |
+| GV24 | The Govern console: policy edit with test, diff and simulate, sensitivity, view as, latency | not started | GV10, GV13, GV23 |
+| GV25 | The fail-closed audit: injected faults never yield an ungoverned context; new mutants | not started | GV5, GV6, GV7, GV19 |
+| GV26 | The threat model and the red-team rerun with the labellers; side-channel tests | not started | GV8, GV11, GV17 |
+| GV27 | The local speech loop: microphone, guard, model, sentence gate, speech; no audio stored | not started | GV14, GV17 |
+| GV28 | The spoken demonstration: the three-way demonstration aloud, with the added latency | not started | GV27, GV14 |
+| GV29 | The pre-registration proposals: three arms, and H3 and H5 leaving the pilots for the lead | not started | GV2, GV12, GV14 |
+| GV30 | The record brought into line: README, deck facts, positioning, claims ledger, glossary | not started | GV29 and every card whose row it cites |
+
 ### Card prompt template
 
     You are implementing task card {ID} in the Engram repository. Read AGENTS.md first.

@@ -18,9 +18,9 @@ What needs the lead: a resolution that would change what a decision the lead mad
 
 | | count |
 |---|---|
-| pairs checked | 221 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19; three by card TW4 for ADR 0066, rows I8 to I10; two by card TW6, rows S17 and R9; one by card TW31, row P7; one by card TW48, row N20; one by card TW9, row S18; one by card TW39, row O7; three by card TW7, rows R10, P8 and S19; two by card TW61, rows P9 and P10; four by card TW40, rows G20 to G23; two by card TW2, rows G24 and I11; two by card TW12, rows G25 and S20; four by card TW8 for ADR 0067, rows G26 to G29; three by card TW13, rows R11, I12 and S21; five by card TW11, rows G30 to G34; four by card TW14, rows G35, R12, I13 and S22; seven by card TW16, rows Q4, Q5, G36, G37, R13, I14 and E10; one by card TW34, row I15; two by card TW17, rows G38 and R14; six by card TW19 for ADR 0070, rows G39 to G42, R15 and S23; eleven by card TW62 for ADR 0071, rows G43 to G47, M9, I16, I17, O8, C8 and S24; three by card TW18, rows G48, R16 and E11) |
-| agree | 75 (card TW2 judged I4, M5 and M8 again: refine, stated) |
-| refine | 120 (stated 112, plain 8) |
+| pairs checked | 244 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19; three by card TW4 for ADR 0066, rows I8 to I10; two by card TW6, rows S17 and R9; one by card TW31, row P7; one by card TW48, row N20; one by card TW9, row S18; one by card TW39, row O7; three by card TW7, rows R10, P8 and S19; two by card TW61, rows P9 and P10; four by card TW40, rows G20 to G23; two by card TW2, rows G24 and I11; two by card TW12, rows G25 and S20; four by card TW8 for ADR 0067, rows G26 to G29; three by card TW13, rows R11, I12 and S21; five by card TW11, rows G30 to G34; four by card TW14, rows G35, R12, I13 and S22; seven by card TW16, rows Q4, Q5, G36, G37, R13, I14 and E10; one by card TW34, row I15; two by card TW17, rows G38 and R14; six by card TW19 for ADR 0070, rows G39 to G42, R15 and S23; eleven by card TW62 for ADR 0071, rows G43 to G47, M9, I16, I17, O8, C8 and S24; three by card TW18, rows G48, R16 and E11; twenty-three by ADR 0072, the Govern plan, rows G49, R17 to R19, E12, E13, L9 to L11, P11, W6, O9, O10, C9, Q6, S25 to S27, N21, V5, V6, D9 and M10) |
+| agree | 82 (card TW2 judged I4, M5 and M8 again: refine, stated) |
+| refine | 136 (stated 128, plain 8) |
 | contradict | 26 |
 | contradictions resolved by an amendment | 25, by 24 amendments in 15 ADR files (AM18 by card TW1; AM19, AM20 and AM21 by card TW38; AM22, AM23 and AM24 by card TW2) |
 | contradictions left to the lead | 1 (R3), answered on 2026-12-01 and resolved by amendments to ADRs 0047 and 0042 |
@@ -81,6 +81,7 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | G46 | 0053, 0071 | may an agent answer, grant for or decline a question asked of its person | refine, stated by 0053 | 0053's amendment of card TW16 (`engram/ask/delegated`); its amendment of card TW62 and 0071 decisions 1 and 10: answered and declined on a plan naming the question's version and the note's hash or the granted item and its version, `engram/ask/delegated` no longer emitted, the question's words labelled untrusted third-party content inside the memory tag; `engram/ask/source` unchanged |
 | G47 | 0067, 0071 | may an agent confirm its person's guess | refine, stated by 0067 | 0067 decisions 3, 4, 6 and 8 (refused unless `confirmation.delegated: on`; the tool answered that the person confirms); its amendment of card TW62 and 0071 decision 8: open unless the option is `off`, on a plan naming the guess at its version (`engram/delegated/plan`, `engram/delegated/stale`), the clause and a notice; card TW8's reason words still read; supersedes row G26's reading |
 | G48 | 0060, 0053 | may an agent release, edit or decline an answer its own session composed and a mark held | refine, stated by 0053 | 0060 decision 4 (a governance act a delegate makes as the person, attested as delegated); 0053's amendment of card TW18 (2026-12-09): on the lead's rule of 2026-12-09 it may, under a confirm token whose plan names the held answer and its version, attested `delegated`, its edit recorded `model` and its release no word above `model`, each act one notice on card TW62's list (ADR 0071) for the person; the content actor is refused (`engram/hold/source`). Unlike G36's question, which card TW62 opens; the delegation invariant's hold generator holds it |
+| G49 | 0034, 0072 | a label change as the owner's governed write | refine, stated by 0072 | 0034 decisions 1 and 6 (a grant change is one update event, a new version in place, the owner's); 0072 decision 12: a label change takes the same shape, a raise by any actor who may read the item and a lower only by the owner acting as `user` or a reviewer through the queue; card GV11 builds it, planned, not built |
 
 ### R. Reads and what a read reveals
 
@@ -102,6 +103,9 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | R14 | 0063, 0068, 0047 | does a twin's prose answer read as the asker | agree | 0068 decision 1 and 0063 decision 6 (an ask is one read as the verified asker); 0063's amendment of card TW17 (2026-12-09): the responder composes from the items the asker's own ask returned, read from the log in the person's own context, each kept only while it still stands for the asker, and appends no read under anyone's id; any read id that is no ask of the caller's twin by another is answered alike (0047 decision 2) |
 | R15 | 0047, 0063, 0070 | what a voice read reveals | refine, stated by 0070 | 0047 decision 2 (an id out of reach answers as unknown); 0070 decision 4: `/twin/voice`, `/prompt` and `/label` take no person and answer only the actor's own voice, from its own person context; anyone else is answered false and nothing is read, so no reader learns whether another person has a voice |
 | R16 | 0063, 0047, 0053 | does a released answer tell its asker more than the ask returned | agree | 0063 decisions 6, 7 and 10; 0047 (no oracle for an item); 0053's amendment of card TW18: the release is checked again against the ask's evidence as it stands (`engram/hold/evidence`), the asker receives a copy of the text and never the item, its id, the owner's reason or the marks, a decline or an expiry gives the one refusal in one shape (timed at the hold, naming no event), an agent's release is labelled as the agent's and never as the person's review (`review_by: "agent"`), and a pending hold gives nothing (`packages/core/test/unit/plane/answer-hold.test.ts`, the leak suite's held-path block) |
+| R17 | 0009, 0072 | a ranking a deadline cuts short | refine, stated by 0072 | 0009 (every returned item carries its score components, rank and admitting rule); 0072 decisions 4 and 11: under a deadline only ranking stops, every item returned is explained as before, and the read event records that the ranking was cut and why (`complete: false`); card GV7, planned |
+| R18 | 0047, 0072 | the guard's time and counts reveal nothing out of reach | refine, stated by 0072 | 0047 decision 2 (an id out of reach answers as an unknown id) and 0009 D5; 0072 decision 11: the guard's time and counts depend only on what the asker can reach and is cleared for; cards GV3 and GV8 keep the read event's out-of-reach count from a counter rather than a scan, planned |
+| R19 | 0069, 0072 | one sensitivity vocabulary for a withhold and an item's label | agree | 0069 (a withhold names one of WeClone's four levels, `SensitivityLevel`); 0072 decision 12 reuses the same four levels for an item's label and a reader's clearance; a withhold and a label are judged apart, both after the read filter admits |
 
 ### E. Erasure and offboarding
 
@@ -118,6 +122,8 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | E9 | 0010, 0040 | eviction and erasure under trust floors | agree | 0040 decision 2 |
 | E10 | 0010, 0053 | is a question erased with its asker | refine, stated by 0053 | 0010 (the person scope erased at offboarding); 0053's amendment of card TW16: a question is an item in the asked person's scope, erased with it, and with its asker too, whose offboarding erases every question it asked wherever it stands, its log copies redacted; card TW29 generalises erasure of what was derived |
 | E11 | 0010, 0053 | are review-first marks erased with the person and with the asker they name | agree | 0010 (erasure at offboarding); 0053's amendment of card TW18: `review_marks` is registered in the person-keyed side tables, so an offboarding deletes every row naming the person as owner, setter or asker (`packages/core/test/unit/plane/answer-hold.test.ts`) |
+| E12 | 0051, 0072 | which logs may be archived | refine, stated by 0072 | 0051 (destroying a person scope's data key makes its sealed content unreadable in every copy); 0072 decision 13: a sealed segment is never rewritten, so a log is archived only under `erasure.mode: shred`; card GV18 refuses to seal otherwise, planned |
+| E13 | 0010, 0072 | redaction reaches every stored event | agree | 0010 and AM7 (redaction is the one run-time rewrite of the log); 0072 decision 13: under redaction no segment is sealed or archived, so every event stays where the rewrite reaches it |
 
 ### L. The log and its chain
 
@@ -131,6 +137,9 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | L6 | 0038, 0042 | chain version 2 digests attestations | refine, stated by 0038 | 0038 amendment of card E1.9 (accepted 2026-12-01 (question 1)) |
 | L7 | 0024, 0038 | the chain on both backends | agree | 0038 decision 1 |
 | L8 | 0024, 0051 | one migration list for both backends | agree | 0051 Supersedes line |
+| L9 | 0038, 0072 | a chain cut into sealed segments | refine, stated by 0072 | 0038 (a side-table chain over a content-free skeleton, signed checkpoints); 0072 decision 13 and Consequences: a segment is sealed by a signed checkpoint and verified across segments; card GV18 writes the amendment to 0038 and bumps the chain version, planned |
+| L10 | 0024, 0072 | one writer per log, and where a read is served | refine, stated by 0072 | 0024 (one synchronous contract; `pg_advisory_xact_lock` on Postgres); 0072 decision 14: a served log has one writer, the server holding its writer lease, a second server refused, on SQLite and a managed Postgres; local handles without a server keep card E2.6's cross-handle lock (ADR 0007's amendment); a read served only at the log's head; card GV21, planned |
+| L11 | 0003, 0072 | every cache rebuilt from events alone | agree | 0003 (every projection has a rebuild and a test that rebuild equals incremental); 0072 decision 7 holds snapshots, indexes and counters to the same rule, keyed by the log's head |
 
 ### T. Retention
 
@@ -157,6 +166,7 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | P8 | 0021, 0063 | does a person's correction of a model's guess inherit the guess's taint through lineage | refine, stated by 0063 | 0021 decision D4 and card E2.15's held-untrusted rule, unchanged; 0063 amendment of card TW7 (2026-12-05): the keyed write closes an untrusted predecessor with no lineage link, the link in both events' reasons, so the correction stays grantable and the guess never is |
 | P9 | 0004, 0063 | does the person's re-save of her agent's text under its id make it hers | refine, stated by 0004 and 0063 | 0004 D4, the writer's source sets the kind; 0063 decision 5, only the person's confirmation, a new item, makes a guess hers; both amendments of card TW61, 2026-12-05: content an item already held keeps the least trusted kind recorded for it, so the re-save stays `model` |
 | P10 | 0004, 0025 | one reading of "the same content" for trust | agree | 0025's retired-content rule and 0004's amendment of card TW61 both compare the merging form (`contentHash`), the direction that blocks or lowers more |
+| P11 | 0040, 0072 | may a less trusted source raise a more trusted item's label | refine, stated by 0072 | 0040 decision 2 (a less trusted source never changes or removes a more trusted active item, under the trust options); 0072 decisions 3 and 12: a raise only narrows who reads, so it is no change of content the shield guards; card GV11 writes the amendment to 0040; the trust options stay off in every registered preset, planned |
 
 ### W. The write gate and content guards
 
@@ -167,6 +177,7 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | W3 | 0039, 0053 | a held write opens a request | agree | 0053 decision 2 |
 | W4 | 0007, 0047 | an id out of reach answers as unknown | agree | 0007 amendment of card RD2; 0047 decision 1 |
 | W5 | 0039, 0049 | who releases a guard's hold | refine, stated by 0049 | 0049 decision 5 |
+| W6 | 0039, 0072 | a content guard's match raises a label as well as holding a write | refine, stated by 0072 | 0039 (deterministic detectors at the gate, off by default); 0072 decision 12: the secret, personal-data and identifier packs also raise an item's sensitivity at write, behind an option absent from every registered preset; card GV11, planned |
 
 ### M. Promotion and review
 
@@ -181,6 +192,7 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | M7 | 0040, 0049 | floors still apply after acceptance | agree | 0049 decision 4 |
 | M8 | 0042, 0046 | no surface exposes `replay` | refine, stated by 0046 (judged again by card TW2, 2026-12-06; agree before) | 0046 decision 7; its amendment of card E9.6 (2026-12-03): `POST /procedures/check` and `/procedures/admit` take a replay from an actor 0042 verified, never under the waiver; its amendment of card E8.18 (2026-12-04): the MCP agent profile's `memory_procedure_check` and `memory_procedure_admit` carry one as the delegate; the CLI and the pi extension carry none |
 | M9 | 0049, 0062, 0071 | the limits of a delegated acceptance once an agent may import or mint a key as the person | refine, stated by 0049 | 0049's amendment of card TW2 ("Card TW1: an agent's import is `model`"; "Card TW38: a key an agent session makes never outranks the agent"); its amendment of card TW62: both hold for what the session makes for itself; an import or key made `as_person` is the person's, attested `delegated`, named with its plan and a notice until seen; the acceptance itself unchanged (0071 decision 2) |
+| M10 | 0026, 0072 | who is the reviewer that lowers a label | agree | 0026 (a reviewer is a user-sourced member of the target); 0072 decision 12: a lower by anyone but the owner acting as `user` goes through the approval queue to such a reviewer |
 
 ### Q. Approvals
 
@@ -191,6 +203,7 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | Q3 | 0052, 0053 | does a refusal record the policy's version | **contradict** | 0052 decision 1, "records which policy and version decided"; 0053 decision 11, "Events record no policy version". Resolved: AM2 |
 | Q4 | 0053, 0063 | how an asked question reaches the owner's queue, and what closes it | refine, stated by 0053 | 0063 decision 8 ("an asked question lands in the owner's approval queue"); 0053's amendment of card TW16: a candidate of kind `external` in the person's scope, opened by its own path under `engram/ask/open` (decision 2), closed as `answered` by the owner's granted note or grant, `denied` by a decline, `expired` by the sweep, never by a promotion (decision 3) |
 | Q5 | 0049, 0053 | who decides a question asked of a person | refine, stated by 0053 | 0053 decision 7 (`owner` decides alone only ADR 0049's acceptance and card D5's release); its amendment of card TW16 widens it for questions and nothing else: the owner answers or declines one alone, ADR 0026's reviewer rule not asked, anyone else refused as for an unknown id |
+| Q6 | 0053, 0072 | disputed and proposed labels in the approval queue | refine, stated by 0072 | 0053 (the queue is a projection over the log); 0072 decision 12 and Consequences: a lower asked by anyone but the owner, and a model's proposed raise, are listed there for a reviewer; card GV13 writes the amendment to 0053, planned |
 
 ### I. Identity and attestation
 
@@ -226,6 +239,8 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | O6 | 0050, 0053 | `procedures.drift` and the approval block off unless set | agree | 0050 decision 5; 0053 decision 9 |
 | O7 | 0002, 0063 | the Twin plan's options (`confirmation`, `purposes`, `offboarding`, `procedures.person_content`) additive, optional, absent from every preset and profile, refused until built | agree | 0002 card TW39 amendment; 0063 decisions 5, 12 and 13; cards TW8, TW20, TW28 and TW42 build them |
 | O8 | 0002, 0067, 0071 | what an absent `confirmation.delegated` means | refine, stated by 0067 | 0002's card TW39 amendment (the option additive, absent from every preset) and 0067 decision 4 (absent was closed); 0067's amendment of card TW62 and 0071 decision 8: absent and `on` open, `off` closes; no registered preset or `twin.yaml` names it, so no byte moves, while their behaviour under a delegated confirmation changes from a refusal to an act; the only Twin option whose absence opens rather than closes |
+| O9 | 0002, 0072 | an item field's `schema_version` bump while the policy shares the version | refine, stated by 0072 | 0002 decision D2 (the policy shares `SCHEMA_VERSION`; C3 and C4 hash it into their prompts, so a bump moved 46 cassette keys); 0072 decisions 8 and 10: card GV9 bumps the version for the persisted contracts and gives the policy document its own version, held at 1, writing the amendment to 0002, planned |
+| O10 | 0063, 0072 | who builds `purposes.list` and `purposes.reach` | refine, stated by 0072 | 0063 decision 13 and 0002's card TW39 amendment (the `purposes` block refused until card TW20 builds it); 0072 decision 12: card GV10 builds `list` and `reach` as clearance per purpose, `forbid` stays refused naming card TW20, planned |
 
 ### C. The Cedar export
 
@@ -239,6 +254,7 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | C6 | 0039, 0041 | content guards refused at export | **contradict** (unstated) | neither ADR says it; `refuseUntranslatable` in `packages/core/src/policy/cedar.ts`. Resolved: AM3 |
 | C7 | 0040, 0041 | trust options refused at export | **contradict** (unstated) | as C6. Resolved: AM3 |
 | C8 | 0041, 0067, 0071 | what the Cedar export does with `confirmation.delegated` | refine, stated by 0067 | 0067 decision 4 (refused when `on`); its amendment of card TW62: refused when named either way, since it translated neither value and models no delegation; a policy naming none exports byte for byte as before |
+| C9 | 0041, 0072 | what the Cedar export does with clearance | refine, stated by 0072 | 0041 decision 5 (agreement for what it models, refusal otherwise); 0072 Consequences: card GV10 translates a clearance or refuses a policy that sets one, by its own decision entry; a policy setting none exports byte for byte as before, planned |
 
 ### N. Lints
 
@@ -264,6 +280,7 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | N18 | 0047, 0058 | a source's items, versions and links are shown under the item rule and the by-id rule | agree | 0058 decision 2; 0047 decision 2; visible.ts |
 | N19 | 0005, 0058 | a conflict is settled by the earlier side's close, never by erasing it | agree | 0058 decision 4; 0005 (updates supersede, never overwrite); card L6 |
 | N20 | 0017, 0065 | a live run under `ENGRAM_OFFLINE=1`, and the APIs that carry a seed | refine, stated by 0017 | 0017 amendment of card TW48 (2026-12-05): a live run whose every model is local (`local/<name>`, ADR 0065 decision 1) is allowed offline and metered at zero; the local API joins `openai-completions` as seeded; a local model's id names its build and its LoRA adapters |
+| N21 | 0017, 0072 | the labeller and the demonstration on a local model | agree | 0017 and its amendment of card TW48 (every call seeded and cached; a local live run allowed offline at zero cost); 0072 decisions 3 and 16: the labeller and the three-way demonstration are runner jobs on that path, replayed from cassettes in tests |
 
 ### D. Distill and drift
 
@@ -277,6 +294,7 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | D6 | 0046, 0050 | the same replay rule and binding on re-validation | agree | 0050 decision 6 |
 | D7 | 0026, 0050 | the smoothed score "lands with drift detection" | **contradict** | 0026 rejected alternative; 0050 decision 3. Resolved: AM8 |
 | D8 | 0046, 0054 | replay at three seeds in the pilot | agree | the lead's answer of 2026-12-01, "Replay at 3 seeds" |
+| D9 | 0063 and 0065, 0072 | do the Twin and Distill cards not started take new work | refine, stated by 0072 | 0063 and 0065 (the Twin plan's cards, waves 0 to 6); 0072 decision 15: the cards not started take no new work while their decisions stand and their code, tests and invariants keep running; the lead may overturn it |
 
 ### S. Surfaces, MCP and harnesses, tooling
 
@@ -306,6 +324,9 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | S22 | 0060, 0063 | the owner's record over MCP | refine, stated by 0034 | 0060 decision 6 (content only in the memory tag) and the twin toolset's budget; 0034's amendment of card TW14: `twin_disclosures` on the twin toolset, read-only, read as the content actor under the person's id, which the record answers as the person; the items told in the tag, ids and grants only in structured content |
 | S23 | 0060, 0070 | the voice over MCP, and the twin toolset's budget | refine, stated by 0060 | 0060 decision 6 (content only in the memory tag) and the twin toolset's budget; 0060's amendment of card TW19: eight voice tools on their routes' sides, the voice's lines only in the memory tag, its ids and lock in structured content; the budget 3,900 |
 | S24 | 0060, 0071 | the notices over MCP and the twin toolset's budget | refine, stated by 0060 | 0060's amendments of cards TW6, TW11 and TW16 (a twin budget of 2,600); its amendment of card TW62: `twin_notices` (POST /notices, /notices/seen) in the twin toolset; POST /acts/plan left out of the tool table as confirm-step plumbing; the toolset measured at 3,857 characters of TW19's 3,900 after the second review, so the budget is not raised again |
+| S25 | 0060, 0072 | the guard's tools and the agent profile's description budget | refine, stated by 0072 | 0060 decisions 2, 3 and 13 and the budgets `packages/mcp/test/agent.test.ts` holds (6,800 characters outside the twin toolset, 4,300 for it); 0072 decision 9: the guard's tools form their own toolset with its own budget, card GV1 writing the amendment to 0060, planned |
+| S26 | 0033, 0072 | where a speech runtime may be imported | refine, stated by 0072 | 0033 and AGENTS.md "What not to do" (node-llama-cpp reached only from `packages/model`); 0072 Consequences: card GV27's speech runtime is reached only from its own package, with the line and the biome rule, planned |
+| S27 | 0043, 0072 | the guard's per-stage spans | agree | 0043 (a span carries the decision, rule, actor, scopes and ids, never content); card GV23's per-stage spans add timings and counts only |
 
 ### X. Experiments and statistics
 
@@ -334,6 +355,8 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | V2 | 0023, 0036 | Zenodo for the deposit | agree | 0036 cites 0023 |
 | V3 | 0036, 0054 | pilot cassettes deposited "as ADR 0036 has it" | refine, stated by 0054 | 0054 decision 10; the mechanism is not built (finding F5) |
 | V4 | 0015, 0054 | a label audit per benchmark before any run | agree in text | 0015 decision; the pre-registration's audit paragraph; the pilot design names no LongMemEval or tau2 audit (finding F17, question 3) |
+| V5 | 0054, 0072 | the pilots under the Govern plan | refine, stated by 0072 | 0054 decisions 1, 6 and 9 (five pilots under 250 dollars; the plane, presets, conditions and results do not change); 0072 decisions 8 and 16 and Consequences: no preset moves, and H3 and H5 leaving the pilots is a proposal for the lead (card GV29), nothing registered |
+| V6 | 0023, 0072 | the three proposed arms | agree | 0023 (changes after the tag are amendments with reasons); 0072 Consequences: the latency, three-way and labeller arms are written as proposals and run only if the lead registers them |
 
 ## Amendments made
 
