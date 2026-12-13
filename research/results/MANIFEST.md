@@ -44,6 +44,6 @@ One row per results file. A results file exists only if `research/scripts/<scrip
 | research/results/h1-policy-cases.json | research/configs/policy-cases.json | research/scripts/policy_cases.py | 20f8c8c3 | 4421fd16c92943043eaa5f5facb008d301971a8e9deff942d49f05137598abb7 | none |
 | research/results/h3-erasure-residue-shred.json | research/configs/h3-erasure-residue-shred.json | research/scripts/h3_erasure_residue.py | 5e154e80 | b2cb73832391a4f6528e37a0242abc25395767df0a5b8c8dfc361e09a6df8b6b | none |
 | research/results/h3-erasure-receipt.json | research/configs/erasure-receipt.json | research/scripts/erasure_receipt.py | 012637a4 | 1c595a12cd9ed8a0984601782932872fc65ae21a117ffba3504aa8ed03f661e4 | none |
-| research/results/h1-team-memory-bench.json | research/configs/team-memory-bench.json | research/scripts/team_memory_bench.py | ac40145e | 32d24412728a6cc37d2898f0b9a3313038d448bdcd1339bbbc8fd373105c82ee | none |
+| research/results/h1-team-memory-bench.json | research/configs/team-memory-bench.json | research/scripts/team_memory_bench.py | 7f5817d5 | 32d24412728a6cc37d2898f0b9a3313038d448bdcd1339bbbc8fd373105c82ee | none |
 
 `research/results/h1-team-memory-bench.json` (card GV45) is filed under `h1-` only because `research/tests/test_prereg.py` requires every row to match one hypothesis's results pattern; it is the manifest of a generated data set and serves no hypothesis.
