@@ -17,6 +17,6 @@ supersedes: docs/log/2026-12-14-gv2-decision-quiet-limits-proposed.md
 
 **Why.** Confirming must not force a new measurement, and nothing measured depends on the judging limits, since quiet is recomputed from recorded figures. A limit looser than the one registered before measuring could make a loaded run quiet after the fact, so it is refused: loosening is a new workload. The table states both sets of limits and the judging file's sha256. The superseded entry allowed revising either way.
 
-**Result.** In the script, the configs and the card.
+**Result.** In the script and the configs.
 
 **Consequence.** No cell is met until the calibration confirms the limits.
