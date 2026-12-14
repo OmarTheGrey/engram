@@ -265,6 +265,71 @@ describe("engram serve", () => {
     });
   });
 
+  // Card GV31: --noninterference answers without the declared fields it removes.
+  for (const option of [false, true])
+    it(`answers a read ${option ? "without" : "with"} the event's seq ${option ? "under" : "without"} --noninterference, and ${option ? "refuses" : "takes"} a page of events after a seq`, async () => {
+      const stop = new AbortController();
+      const lines: string[] = [];
+      const db = join(await tempDir(), "engram.db");
+      const { run } = await import("../src/run.ts");
+      let n = 0;
+      const running = run(
+        [
+          "serve",
+          "--insecure-loopback",
+          "--port",
+          "0",
+          "--db",
+          db,
+          ...(option ? ["--noninterference"] : []),
+        ],
+        {
+          out: (s) => lines.push(s),
+          err: (s) => lines.push(s),
+          cwd: HOME,
+          home: HOME,
+          now: () => NOW,
+          newId: () => testId(910_000 + ++n),
+          env: {},
+          nodeVersion: process.versions.node,
+          repo: undefined,
+          stop: stop.signal,
+        },
+      );
+      let url: string | undefined;
+      for (let i = 0; i < 200 && url === undefined; i++) {
+        await new Promise((done) => setTimeout(done, 25));
+        url = /listening on (\S+)/.exec(lines.join(""))?.[1];
+      }
+      expect(url).toBeDefined();
+      const actor = { id: "person:dana", level: "person", memberships: ["person:dana"] };
+      const post = async (path: string, body: unknown) => {
+        const r = await fetch(`${url}/api/v1${path}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        return { status: r.status, body: (await r.json()) as Record<string, unknown> };
+      };
+      const read = await post("/read", { actor, text: "anything" });
+      const page = await post("/events", { actor, after: 0 });
+      stop.abort();
+      expect(await running).toBe(0);
+      expect(read.status).toBe(200);
+      const event = read.body.event as Record<string, unknown>;
+      expect(event.op).toBe("read");
+      if (option) {
+        expect(event).not.toHaveProperty("seq");
+        expect(page.status).toBe(400);
+        expect(JSON.stringify(page.body)).toContain("responses.noninterference");
+        expect(lines.join("")).toContain("noninterference: the declared fields removed");
+      } else {
+        expect(typeof event.seq).toBe("number");
+        expect(page.status).toBe(200);
+        expect(lines.join("")).not.toContain("noninterference");
+      }
+    });
+
   it("refuses a host that is not loopback, exit 2", async () => {
     const r = await cli(["serve", "--insecure-loopback", "--host", "0.0.0.0", "--db", ":memory:"]);
     expect(r.code).toBe(2);

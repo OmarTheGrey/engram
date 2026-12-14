@@ -29,6 +29,7 @@ import {
 import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { loadPreset } from "@engram/core";
+import { DISCLOSURES } from "@engram/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { connect } from "../src/connect.ts";
 import type { Io } from "../src/run.ts";
@@ -639,6 +640,11 @@ describe("the machine tools", () => {
     const doctor = await call("engram_doctor");
     expect(doctor.ok, doctor.text).toBe(true);
     expect(Array.isArray(doctor.structured.checks)).toBe(true);
+    expect(doctor.structured).not.toHaveProperty("disclosure");
+    // Card GV31: with disclosure, the declared list, as engram doctor --disclosure gives it.
+    const declared = await call("engram_doctor", { disclosure: true });
+    expect(declared.ok, declared.text).toBe(true);
+    expect(declared.structured.disclosure).toEqual(DISCLOSURES);
     const discover = await call("engram_discover");
     expect(discover.ok, discover.text).toBe(true);
     const ropa = await call("engram_audit_ropa", { counts: true });

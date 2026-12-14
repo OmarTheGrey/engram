@@ -17,6 +17,7 @@ import {
   openSqlite,
   readDigestKeyring,
 } from "@engram/core";
+import { DISCLOSURES, ROUTES } from "@engram/server";
 import { describe, expect, it } from "vitest";
 import {
   BENCH_FIXTURES,
@@ -217,6 +218,33 @@ describe("engram doctor on this checkout", () => {
       "serve",
     ]);
     expect(report.failed).toBe(0);
+  });
+
+  // Card GV31: the declared list, only when asked for, in text and in JSON.
+  it("prints the declared list with --disclosure, every route once at least, and nothing of it without", async () => {
+    const plain = await doctor({});
+    expect(plain.out).not.toContain("declared list");
+    const text = await doctor({}, "--disclosure");
+    expect(text.code).toBe(0);
+    expect(text.out).toMatch(/^declared list \(card GV31, ADR 0047's amendment\): \d+ fields/m);
+    expect(text.out).toMatch(
+      /^ {2}read \*\*\.seq: removed under --noninterference; an event's seq/m,
+    );
+    expect(text.out).toMatch(
+      /^ {2}write retention\[\]\.item_id: answered null under --noninterference/m,
+    );
+    expect(text.out).toMatch(/^ {2}actsPlan plan: kept; /m);
+    expect(text.out).toMatch(
+      /^ {2}events events \(seq-addressed\): refused under --noninterference/m,
+    );
+    expect(text.out).toMatch(/^ {2}health: nothing declared/m);
+    for (const route of ROUTES)
+      expect(text.out, route.id).toMatch(new RegExp(`^  ${route.id}[ :]`, "m"));
+    const json = JSON.parse((await doctor({}, "--json", "--disclosure")).out) as {
+      disclosure: { route: string; field: string; under: string; reason: string }[];
+    };
+    expect(json.disclosure).toEqual(DISCLOSURES);
+    expect(JSON.parse((await doctor({}, "--json")).out)).not.toHaveProperty("disclosure");
   });
 });
 
