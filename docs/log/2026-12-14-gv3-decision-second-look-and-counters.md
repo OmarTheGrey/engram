@@ -17,6 +17,6 @@ supersedes: none
 
 **Why.** Every projection change is an event naming its item, appended under the same lock, so the erasure and adoption guarantee holds. The head is read anyway. Read events keep erased ids, and an id left in a store may be adopted again, whose utility counts those reads.
 
-**Result.** A test commits seven kinds of change while a read awaits the store's search; both paths decide alike.
+**Result.** Seven kinds of change committed while a read awaits the store's search: both paths decide alike.
 
 **Consequence.** Presets unchanged.

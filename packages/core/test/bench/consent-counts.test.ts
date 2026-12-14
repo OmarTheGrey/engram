@@ -121,20 +121,29 @@ const SCENARIOS: Record<string, Scenario> = {
   offboarding: ({ deps }) => offboard(deps, dana, { person: "person:dana", roles: [] }, AT),
 };
 
-/** Statements per scenario at main (49cb39cc) and on this branch. */
-const EXPECTED: Record<string, { main: number; branch: number }> = {
-  "allowed person write": { main: 17, branch: 17 },
-  "its check": { main: 5, branch: 5 },
-  "team write": { main: 15, branch: 15 },
-  "person write denied after the consent check": { main: 6, branch: 6 },
-  "its check, denied": { main: 3, branch: 3 },
-  "non-member denial": { main: 6, branch: 6 },
-  "owner's acceptance": { main: 23, branch: 22 },
-  read: { main: 8, branch: 8 },
+/**
+ * Statements per scenario at main (49cb39cc) and on card TW40's branch, and
+ * since card GV3 (`now`), whose indexed projection moves them with no
+ * declaration involved: each append that changes an item reads and writes
+ * the projection's head and moves its counts, each read event counts the
+ * reads of the items it returns, a read reads the head and what changed
+ * since its snapshot, and the retired-content rule looks a content up by
+ * the head's digest key; each statement reads a few rows where a scan read
+ * the projection whole (count.test.ts).
+ */
+const EXPECTED: Record<string, { main: number; branch: number; now: number }> = {
+  "allowed person write": { main: 17, branch: 17, now: 18 },
+  "its check": { main: 5, branch: 5, now: 5 },
+  "team write": { main: 15, branch: 15, now: 15 },
+  "person write denied after the consent check": { main: 6, branch: 6, now: 7 },
+  "its check, denied": { main: 3, branch: 3, now: 2 },
+  "non-member denial": { main: 6, branch: 6, now: 7 },
+  "owner's acceptance": { main: 23, branch: 22, now: 24 },
+  read: { main: 8, branch: 8, now: 14 },
   // Card TW11: one more, the DELETE of the person's rows of withholds (side-tables.ts).
   // Card TW19: one more, the DELETE of the person's row of voice_locks.
   // Card TW18: one more, the DELETE of the rows of review_marks naming the person.
-  offboarding: { main: 35, branch: 39 },
+  offboarding: { main: 35, branch: 39, now: 58 },
 };
 
 async function countOf(scenario: Scenario): Promise<QueryCounts> {
@@ -149,7 +158,7 @@ describe("statements with no declaration (card TW40's review, F2)", () => {
     test(`${name}: the branch's count, beside main's`, async () => {
       const c = await countOf(scenario);
       if (process.env.ENGRAM_PRINT_COUNTS) process.stdout.write(`COUNT ${name}: ${c.statements}\n`);
-      expect(c.statements).toBe(EXPECTED[name]?.branch);
+      expect(c.statements).toBe(EXPECTED[name]?.now);
     });
 
   test("only the offboarding asks more than main, by one DELETE per person-keyed table (cards TW40, TW11, TW19 and TW18); the acceptance asks one less", () => {
