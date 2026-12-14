@@ -62,33 +62,10 @@ const RUNS = Number(process.env.ENGRAM_NONINTERFERENCE_RUNS ?? 12);
  * a stale name here fails the suite.
  */
 const NOT_REACHED: Record<string, string> = {
-  viewer:
-    "in process no credential names a viewer and the kit serves none (engram serve --as), so the answer is null by design",
-  bypass: "recording a bypass a surface blocked is a deny event by design (ADR 0014)",
-  refuse:
-    "a refusal needs the policy's approval block (ADR 0053); no registered preset has one, so every refusal is engram/approval/off",
+  bypass:
+    "the route records a bypass a surface blocked, so its one answer is the deny event the block is (ADR 0014); there is no allowing branch to reach",
   distill:
     "Plane.distill is not implemented: the route answers 501 before it reads anything (docs/tasks/backlog.md)",
-  twinAnswer:
-    "an answer needs another actor's ask of the asker's twin, which the asker's own record of disclosures shows (card TW14), so an ask only one log holds breaks the pair's agreement, and the shared history holds none",
-  twinHoldMark:
-    "a review-first mark needs an approval route for person scopes naming owner (card TW18); no registered preset has one",
-  twinHoldUnmark:
-    "a review-first mark needs an approval route for person scopes naming owner (card TW18); no registered preset has one",
-  twinHeldRelease:
-    "a held answer needs a review-first mark (twinHoldMark), which no registered preset allows",
-  twinHeldEdit:
-    "a held answer needs a review-first mark (twinHoldMark), which no registered preset allows",
-  twinDelivered: "a delivery is a held answer released, which needs a review-first mark",
-  answerAsk:
-    "an answer needs a question asked of the asker (card TW16), which needs an approval route for person scopes",
-  seeNotice:
-    "a notice is an agent's act under delegated authority (card TW62); the kit's asker acts itself",
-  seeConsent: "only an agent's declaration is marked seen (card TW40's review, F6)",
-  twinAskPerson:
-    "a question to a person needs an approval route for person scopes naming owner (card TW16)",
-  twinAsks:
-    "the asker's questions to others are refused without an approval route (see twinAskPerson)",
 };
 
 /**
@@ -165,6 +142,24 @@ const WITNESSES: Case[] = [
     ],
   },
   { policy: "strict", level: "person", hidden: [{ at: 0, op: { kind: "expired" } }] },
+  // The second review's case: the approval route for person scopes naming the
+  // owner, under which questions, review-first marks and held answers exist,
+  // with others asking each other and acting out of A's reach.
+  {
+    policy: "approval",
+    level: "person",
+    hidden: [
+      { at: 0, op: { kind: "asked" } },
+      { at: 0, op: { kind: "withheld" } },
+      {
+        at: 1,
+        op: { kind: "write", who: "bob", scope: "person", episodic: false, grantTo: "none" },
+      },
+      { at: Math.floor(CALLS / 3), op: { kind: "read", who: "cat" } },
+      { at: Math.floor(CALLS / 2), op: { kind: "asked" } },
+      { at: Math.floor((2 * CALLS) / 3), op: { kind: "approval" } },
+    ],
+  },
 ];
 
 /** Every property name a JSON Schema declares, at any depth. */

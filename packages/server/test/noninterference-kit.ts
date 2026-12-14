@@ -40,6 +40,7 @@ import {
   type Actor,
   acceptedClosures,
   adoptStoreItems,
+  answerTwin,
   appendEvent,
   createPlane,
   type Db,
@@ -47,6 +48,7 @@ import {
   keepChain,
   loadPreset,
   type MemoryItem,
+  markReviewFirst,
   migrate,
   offboard,
   type Plane,
@@ -56,7 +58,9 @@ import {
   planSupersession,
   REPLAY_THRESHOLD,
   readableScope,
+  releaseHeldAnswer,
   strictContentHash,
+  twinEvidence,
   writeCheckpoint,
   writeClosures,
   writeFact,
@@ -65,7 +69,7 @@ import fc from "fast-check";
 import { createApp } from "../src/app.ts";
 import { covers, DISCLOSURES, type Disclosure, requestKind, type When } from "../src/disclosure.ts";
 import { createKey } from "../src/keys.ts";
-import { API_PREFIX, ROUTES, type Route } from "../src/routes.ts";
+import { API_PREFIX, ROUTES, type Route, renderTwinAnswer } from "../src/routes.ts";
 import { workspaceOf } from "../src/workspace.ts";
 
 // ---------------------------------------------------------------- the world
@@ -123,6 +127,14 @@ const CAT = person("cat", ["team:y"]);
 const DAN = person("dan", ["team:y"]);
 const EVE = person("eve", ["team:y"]);
 const HR = person("hr", ["person:eve"]);
+/**
+ * Askers of ann's twin and of ann herself in the shared history: people no
+ * hidden operation acts as, so no hidden read returns ann's items to them
+ * (ann's record of what was told to whom is A's to read).
+ */
+const GUS = person("gus");
+const HAL = person("hal");
+const IVY = person("ivy");
 const OTHERS = { bob: BOB, cat: CAT, dan: DAN } as const;
 type Other = keyof typeof OTHERS;
 
@@ -179,11 +191,18 @@ export const SHARED = {
   guess: sharedId(12),
   candA: sharedId(13),
   candB: sharedId(14),
+  fact: sharedId(15),
 } as const;
 
 // ----------------------------------------------------------------- policies
 
-export type PolicyName = "strict" | "medium" | "permissive" | "budget-evict" | "budget-trust";
+export type PolicyName =
+  | "strict"
+  | "medium"
+  | "permissive"
+  | "budget-evict"
+  | "budget-trust"
+  | "approval";
 
 /**
  * The registered presets, and two test policies for the write side: medium
@@ -191,9 +210,24 @@ export type PolicyName = "strict" | "medium" | "permissive" | "budget-evict" | "
  * for team is team and org) and a role scope's semantic budget of two,
  * evicting by recency; `budget-trust` also turns trust.protect_trusted on, so
  * a write that would evict a more trusted item is refused by budgetRefusal
- * (card E2.11), the write-side oracle the card names.
+ * (card E2.11), the write-side oracle the card names. `approval` is medium with
+ * an approval route for person scopes naming the owner (ADR 0053 as amended),
+ * which no registered preset has: the route a question to a person (card
+ * TW16), a review-first mark and its held answers (card TW18) need, so the
+ * routes that act on them reach their real branch.
  */
 export function policyOf(name: PolicyName): Policy {
+  if (name === "approval")
+    return parsePolicy(
+      JSON.stringify({
+        ...loadPreset("medium"),
+        id: "test.gv31-approval",
+        approval: {
+          routes: [{ scope: "person", approvers: ["owner"], expires_after: 30 * 86_400 }],
+        },
+      }),
+      "gv31-approval",
+    );
   if (name !== "budget-evict" && name !== "budget-trust") return loadPreset(name);
   const base = loadPreset("medium");
   return parsePolicy(
@@ -247,7 +281,8 @@ export type HiddenOp =
   | { kind: "approval" }
   | { kind: "fact" }
   | { kind: "import" }
-  | { kind: "adopt" };
+  | { kind: "adopt" }
+  | { kind: "asked" };
 
 export interface Case {
   policy: PolicyName;
@@ -293,6 +328,7 @@ const arbOp: fc.Arbitrary<HiddenOp> = fc.oneof(
   { weight: 1, arbitrary: fc.constant({ kind: "fact" as const }) },
   { weight: 1, arbitrary: fc.constant({ kind: "import" as const }) },
   { weight: 1, arbitrary: fc.constant({ kind: "adopt" as const }) },
+  { weight: 1, arbitrary: fc.constant({ kind: "asked" as const }) },
 );
 
 /** A case: a policy, A's level, and one to eight hidden operations at random calls. */
@@ -310,6 +346,7 @@ export function arbCase(calls: number): fc.Arbitrary<Case> {
     ["medium", "team"],
     ["budget-evict", "team"],
     ["budget-trust", "team"],
+    ["approval", "person"],
   ];
   return fc
     .record({
@@ -358,6 +395,7 @@ const HIDDEN_ITEMS: Record<HiddenOp["kind"], number> = {
   fact: 0,
   import: 1,
   adopt: 1,
+  asked: 0,
 };
 
 /** Whether a hidden operation is one A cannot see under this case (else it is skipped). */
@@ -392,6 +430,8 @@ interface Served {
   policy: Policy;
   call(route: Route, req: Req, i: number): Promise<Answer>;
   hiddenNow(i: number): void;
+  /** Runs an act of A's own agent at call i's time, under ids of call i's own (the same in both logs). */
+  agentNow(i: number): void;
   close(): void;
 }
 
@@ -408,6 +448,7 @@ async function servedLog(
   open: OpenDb,
   policy: Policy,
   noninterference: boolean,
+  viewer: Actor,
   plant?: Plant,
 ): Promise<Served> {
   const db = open();
@@ -431,7 +472,8 @@ async function servedLog(
   let monotonic = 0;
   const workspace = workspaceOf(deps, {
     store: { name: "fake", root: "(memory)", adapter, owner: "ann", scope: "person:ann" },
-    viewer: null,
+    // The inspector's viewer (engram serve --as), A itself, so GET /viewer answers it.
+    viewer,
     adoption: { clock: { now: () => monotonic, every: () => () => {} }, now: () => clock },
     ...(noninterference ? { responses: { noninterference: true } } : {}),
   });
@@ -476,6 +518,11 @@ async function servedLog(
       next = () => hiddenEventId(++hidden);
       clock = hiddenTime(i);
     },
+    agentNow(i) {
+      let k = 900;
+      next = () => callId(i, ++k);
+      clock = callTime(i);
+    },
     close: () => db.close(),
   };
 }
@@ -485,8 +532,11 @@ const must = (what: string, decision: string, want: string | string[] = "allow")
   if (!wanted.includes(decision)) throw new Error(`kit: ${what} was ${decision}, not ${wanted}`);
 };
 
-/** The shared history, the same in both logs. */
-async function writeShared(s: Served): Promise<void> {
+/**
+ * The shared history, the same in both logs; returns the ids it made that A's
+ * requests name (the same in both logs, the shared id source being one).
+ */
+async function writeShared(s: Served): Promise<Record<string, string>> {
   const w = async (actor: Actor, it: MemoryItem) => {
     const { event } = await s.plane.write(actor, it, T_SHARED);
     must(`shared ${it.id}`, event.decision);
@@ -565,6 +615,77 @@ async function writeShared(s: Served): Promise<void> {
       }),
     );
   await s.plane.read(ANN, { text: "deploy", at: T_SHARED });
+  const shown: Record<string, string> = {};
+  // An opt-out of a whole source ann's agent declared for her under delegated
+  // authority (card TW40): a notice on her list until she marks it seen (card
+  // TW62). No write of the kit's into person:ann has that source.
+  const declared = await s.plane.declareConsent(
+    ANN,
+    { scope: ANN.id, source: "document" },
+    T_SHARED,
+    { delegated: true, forSeconds: 20 * 86_400 },
+  );
+  must("the agent's declaration", declared.event.decision);
+  if (declared.opt_out?.id !== undefined) shown.notice = declared.opt_out.id;
+  if (s.policy.approval !== undefined) Object.assign(shown, await writeAsks(s));
+  return shown;
+}
+
+/**
+ * The approval policy's shared history (cards TW13, TW16, TW18): a fact of
+ * ann's granted to three askers, her projects facet marked review-first, two of
+ * her twin's answers held for her (one to release, one to edit), a third ask
+ * of her twin waiting for her answer, two questions asked of her (one to
+ * answer, one to decline), and an answer of bob's twin to ann, held and
+ * released, so A has a delivery.
+ */
+async function writeAsks(s: Served): Promise<Record<string, string>> {
+  const at = T_SHARED;
+  const wrote = await s.plane.write(
+    ANN,
+    item(SHARED.fact, ANN, ANN.id, "", {
+      // A facet A never withholds (A's withhold route keeps back expertise).
+      content: { facet: "projects", key: "deploys", value: "ann runs the deploy pipeline" },
+      grants: [GUS, HAL, IVY].map((p) => grant(p.id, LIVE)),
+    } as Partial<MemoryItem>),
+    at,
+  );
+  must("the shared fact", wrote.event.decision);
+  const marked = await markReviewFirst(s.deps, ANN, { facet: "projects" }, at);
+  must("ann's mark", marked.decision);
+  const model = "scripted/scripted-1";
+  const answer = async (owner: Actor, asker: Actor, cite: string, text: string) => {
+    const ask = await twinEvidence(s.plane, asker, owner.id, "deploy", at);
+    const answered = await answerTwin(
+      s.deps,
+      { ...owner, source: "model" },
+      { read_id: ask.evidence.read_id, reply: { answer: `${text} [${cite}].` }, model },
+      at,
+      renderTwinAnswer,
+    );
+    if (answered.outcome !== "held" || answered.item_id === null)
+      throw new Error(`kit: the answer to ${asker.id} was ${answered.outcome}, not held`);
+    return answered.item_id;
+  };
+  const ivy = await twinEvidence(s.plane, IVY, ANN.id, "deploy", at);
+  const asked = async (asker: Actor) => {
+    const opened = await s.plane.askPerson(asker, ANN.id, "When is the deploy?", at);
+    must(`the question of ${asker.id}`, opened.decision);
+    return opened.ask_id as string;
+  };
+  const shown = {
+    held: await answer(ANN, GUS, SHARED.fact, "Ann runs the deploy pipeline"),
+    held2: await answer(ANN, HAL, SHARED.fact, "Ann runs the deploy pipeline"),
+    twinread: ivy.evidence.read_id,
+    ask: await asked(GUS),
+    decline: await asked(HAL),
+  };
+  // Bob holds every answer of his twin; his answer to ann is held, then released.
+  must("bob's mark", (await markReviewFirst(s.deps, BOB, { all: true }, at)).decision);
+  const toAnn = await answer(BOB, ANN, SHARED.bobGranted, "Bob shares the deploy window");
+  const released = await releaseHeldAnswer(s.deps, BOB, toAnn, at, renderTwinAnswer);
+  must("bob's release", released.outcome, "released");
+  return shown;
 }
 
 /** The procedural candidate of the shared history, and a replay that passes 5 of 5 for it. */
@@ -779,6 +900,15 @@ async function runHidden(s: Served, op: HiddenOp, at: string, nextItem: () => st
       await adoptStoreItems(s.deps, BOB, BOB.id, at);
       return;
     }
+    case "asked": {
+      // Cat asks bob directly (card TW16) and asks bob's twin (card TW13): a
+      // question and a twin read out of A's reach, refused where no approval
+      // route takes a question.
+      const opened = await p.askPerson(CAT, BOB.id, "When is the deploy?", at);
+      must("the ask", opened.decision, ["allow", "deny"]);
+      await twinEvidence(p, CAT, BOB.id, "deploy", at);
+      return;
+    }
     case "fill": {
       // Two trusted items in role:ops, which A may write to but not read here.
       await w(BOB, item(nextItem(), BOB, "role:ops", "a trusted ops deploy note"));
@@ -930,9 +1060,14 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
   refuse: (ctx) => [
     ...byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id, reason: "not now" } })),
     { body: { actor: ctx.asker, item_id: SHARED.candB, reason: "not this step" } },
+    // The question hal asked of A (the approval policy's shared history), declined.
+    { body: { actor: ctx.asker, item_id: "{decline}", reason: "not this question" } },
   ],
-  answerAsk: (ctx) =>
-    byId(ctx, (id) => ({ body: { actor: ctx.asker, ask_id: id, note: "an answer" } })),
+  // The question gus asked of A (the approval policy's), answered, then every other id.
+  answerAsk: (ctx) => [
+    { body: { actor: ctx.asker, ask_id: "{ask}", note: "the deploy is on friday" } },
+    ...byId(ctx, (id) => ({ body: { actor: ctx.asker, ask_id: id, note: "an answer" } })),
+  ],
   procedures: ({ asker }) => [{ body: { actor: asker } }],
   // The shared procedural candidate with a replay passing 5 of 5, then every other id.
   checkProcedure: (ctx) => [
@@ -971,7 +1106,9 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
     { body: { actor: ctx.asker, id: "{optout}" } },
     ...byId(ctx, (id) => ({ body: { actor: ctx.asker, id } })),
   ],
+  // A's second opt-out, the one still declared, then the withdrawn one and every other id.
   seeConsent: (ctx) => [
+    { body: { actor: ctx.asker, id: "{optout2}" } },
     { body: { actor: ctx.asker, id: "{optout}" } },
     ...byId(ctx, (id) => ({ body: { actor: ctx.asker, id } })),
   ],
@@ -1096,8 +1233,18 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
     { body: { actor: ctx.asker } },
     ...byId(ctx, (id) => ({ body: { actor: ctx.asker, read_id: id, question: "deploy" } })),
   ],
-  twinAnswer: (ctx) =>
-    byId(ctx, (id) => ({
+  // Ivy's ask of A's twin (the approval policy's shared history), answered by
+  // A's agent citing the shared fact, then every other id.
+  twinAnswer: (ctx) => [
+    {
+      body: {
+        actor: { ...ctx.asker, source: "model" },
+        read_id: "{twinread}",
+        reply: { answer: `Ann runs the deploy pipeline [${SHARED.fact}].` },
+        model: "probe/model",
+      },
+    },
+    ...byId(ctx, (id) => ({
       body: {
         actor: ctx.asker,
         read_id: id,
@@ -1105,16 +1252,35 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
         model: "probe/model",
       },
     })),
+  ],
   twinHoldMarks: ({ asker }) => [{ body: { actor: asker } }],
-  twinHoldMark: ({ asker }) => [{ body: { actor: asker, all: true } }],
-  twinHoldUnmark: (ctx) => byId(ctx, (id) => ({ body: { actor: ctx.asker, mark_id: id } })),
+  twinHoldMark: ({ asker }) => [
+    { body: { actor: asker, facet: "people" } },
+    { body: { actor: asker, all: true } },
+  ],
+  // A's own people mark (its id as twinHoldMark showed it), then every other id.
+  twinHoldUnmark: (ctx) => [
+    { body: { actor: ctx.asker, mark_id: "{mark}" } },
+    ...byId(ctx, (id) => ({ body: { actor: ctx.asker, mark_id: id } })),
+  ],
   twinHeld: ({ asker }) => [{ body: { actor: asker } }],
-  twinHeldRelease: (ctx) =>
-    byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id, reviewed_version: 1 } })),
-  twinHeldEdit: (ctx) =>
-    byId(ctx, (id) => ({
+  // The answer held for gus, released; the one held for hal, edited; then every other id.
+  twinHeldRelease: (ctx) => [
+    { body: { actor: ctx.asker, item_id: "{held}", reviewed_version: 1 } },
+    ...byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id, reviewed_version: 1 } })),
+  ],
+  twinHeldEdit: (ctx) => [
+    {
+      body: {
+        actor: ctx.asker,
+        item_id: "{held2}",
+        reply: { answer: `Ann runs the pipeline for every deploy [${SHARED.fact}].` },
+      },
+    },
+    ...byId(ctx, (id) => ({
       body: { actor: ctx.asker, item_id: id, reply: { answer: `Noted [${id}].` } },
     })),
+  ],
   twinDelivered: ({ asker }) => [{ body: { actor: asker } }],
   twinDisclosures: (ctx) => [
     { body: { actor: ctx.asker } },
@@ -1221,7 +1387,11 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
     { body: { actor: ctx.asker, act: "withhold-resume" } },
   ],
   notices: ({ asker }) => [{ body: { actor: asker } }],
-  seeNotice: (ctx) => byId(ctx, (id) => ({ body: { actor: ctx.asker, id } })),
+  // The notice of the opt-out A's agent declared (shared), then every other id.
+  seeNotice: (ctx) => [
+    { body: { actor: ctx.asker, id: "{notice}" } },
+    ...byId(ctx, (id) => ({ body: { actor: ctx.asker, id } })),
+  ],
   importAsPerson: (ctx) => [
     { body: { actor: ctx.asker, item: ownItem(ctx.asker, own(ctx.asker), freshId(30)) } },
   ],
@@ -1477,10 +1647,10 @@ export async function runCase(
 ): Promise<RunResult> {
   const policy = policyOf(c.policy);
   const asker = askerOf(c.level);
-  const l1 = await servedLog(open, policy, noninterference, extra.plant);
-  const l2 = await servedLog(open, policy, noninterference, extra.plant);
+  const l1 = await servedLog(open, policy, noninterference, asker, extra.plant);
+  const l2 = await servedLog(open, policy, noninterference, asker, extra.plant);
   try {
-    await writeShared(l1);
+    const made = await writeShared(l1);
     await writeShared(l2);
     const hiddenIds = hiddenItems(c);
     const plan = callPlan({ asker, hidden: hiddenIds });
@@ -1494,9 +1664,10 @@ export async function runCase(
     // Ids A was shown in L1's answers, named by later requests: its first
     // read's id and its first open finding's (the same in L2 when the two
     // agree, and if they do not, the difference is already counted).
-    const shown: Record<string, string> = {};
+    const shown: Record<string, string> = { ...made };
     const reached = new Set<string>();
     let checkpointed = false;
+    let agentActed = false;
     for (const [i, { route, req }] of plan.entries()) {
       for (const op of byCall.get(i) ?? []) {
         l2.hiddenNow(i);
@@ -1504,6 +1675,22 @@ export async function runCase(
           await runHidden(l2, op, hiddenTime(i), nextItem);
           ran.push(op.kind);
         } else for (let j = 0; j < HIDDEN_ITEMS[op.kind]; j++) nextItem();
+      }
+      // An act A's agent makes for A under delegated authority before A's
+      // notices are listed, in both logs at the same moment: A's own act, so
+      // its notice carries a seq that others' earlier acts move.
+      if (route.id === "notices" && !agentActed) {
+        agentActed = true;
+        for (const l of [l1, l2]) {
+          l.agentNow(i);
+          const act = await l.plane.declareConsent(
+            asker,
+            { scope: ANN.id, source: "tool" },
+            callTime(i),
+            { delegated: true, forSeconds: 86_400 },
+          );
+          must("the agent's act for A", act.event.decision, ["allow", "deny"]);
+        }
       }
       // The operator's checkpoint before the first audit statement, in both
       // logs at the same moment: a server-wide act, not a hidden one.
@@ -1550,7 +1737,13 @@ function capture(route: string, a: Answer, shown: Record<string, string>) {
   const first = (name: string, id: unknown) => {
     if (shown[name] === undefined && typeof id === "string") shown[name] = id;
   };
-  if (route === "declareConsent") first("optout", (body.opt_out as { id?: string } | null)?.id);
+  if (route === "declareConsent") {
+    // The first opt-out A declares is withdrawn; the second stays, for its seen mark.
+    const id = (body.opt_out as { id?: string } | null)?.id;
+    if (shown.optout !== undefined && shown.optout !== id) first("optout2", id);
+    first("optout", id);
+  }
+  if (route === "twinHoldMark") first("mark", (body.mark as { id?: string } | null)?.id);
   if (route === "withhold") first("withhold", (body.withhold as { id?: string } | null)?.id);
   if (route === "twinFact") first("fact", (body.item as { id?: string } | null)?.id);
 }
@@ -1560,7 +1753,7 @@ function substitute(req: Req, shown: Record<string, string>): Req {
   const text = JSON.stringify({ body: req.body, params: req.params });
   if (!text.includes('"{')) return req;
   const replaced = JSON.parse(
-    text.replace(/"\{(read|finding|optout|withhold|fact)\}"/g, (_, name: string) =>
+    text.replace(/"\{(\w+)\}"/g, (_, name: string) =>
       JSON.stringify(shown[name] ?? MISSING_ID),
     ),
   ) as Pick<Req, "body" | "params">;

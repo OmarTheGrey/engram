@@ -113,9 +113,18 @@ const budget = (field: string): DisclosedField => ({
   reason:
     "a write into a scope the asker may write to but not read: under trust.protect_trusted a write that would have to evict a more trusted item is refused (budgetRefusal, card E2.11), and otherwise the budget check evicts (card E2.4); how many items others hold there decides which, so the decision and the count of evictions move (making them blind is out of card GV31's scope); the reason counts nothing there (P4-4)",
 });
-/** Why the review-first marks cannot be reached by the kit. */
-const HOLD =
-  "a review-first mark needs an approval route for person scopes naming owner (card TW18); no registered preset has one";
+/**
+ * A plan of the asker's own row (card TW62's plan words): it names the seq
+ * of the event that set the row, and a delegated act must name it word for
+ * word, so it is kept with only that clause allowed to differ.
+ */
+const planSeq = (field: string): DisclosedField => ({
+  field,
+  under: "kept",
+  pattern: "(set|declared) at seq \\d+",
+  reason:
+    "a plan of the asker's own row (a pause, a withhold, an opt-out, a review mark) names the seq of the event that set it (card TW62's plan words); a delegated act must name the plan word for word, so the server cannot rewrite it without moving that decision; core's plan words could drop the seq, since the row's id already names it (a follow-up of card GV31)",
+});
 /** A request naming a position of the log: refused under the option. */
 const seqAddressed = (field: string): DisclosedField => ({
   field,
@@ -194,14 +203,7 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
   consent: [seq, declaredSeq],
   declareConsent: [seq, declaredSeq],
   withdrawConsent: [seq, declaredSeq],
-  seeConsent: [
-    seq,
-    {
-      ...declaredSeq,
-      unexercised:
-        "only an agent's declaration is marked seen (card TW40's review, F6); the kit's asker acts as the person, so its mark is refused with no opt-out in the answer",
-    },
-  ],
+  seeConsent: [seq, declaredSeq],
   withhold: [seq, setSeq],
   releaseWithhold: [seq, setSeq],
   pause: [seq, setSeq],
@@ -320,16 +322,11 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
   twinProfile: [seq],
   twinAsk: [seq],
   twinAnswerEvidence: [],
-  twinAnswer: [
-    {
-      ...seq,
-      unexercised:
-        "an answer is recorded only for another actor's ask of the asker's twin, which the asker's own record of disclosures shows (card TW14): an ask only one log holds breaks the pair's agreement, and the shared history holds none",
-    },
-  ],
-  twinHoldMarks: [{ ...setSeq, unexercised: HOLD }],
-  twinHoldMark: [seq, { ...setSeq, unexercised: HOLD }],
-  twinHoldUnmark: [seq, { ...setSeq, unexercised: HOLD }],
+  // The answer names its event by id (event_id) and carries no seq.
+  twinAnswer: [],
+  twinHoldMarks: [setSeq, planSeq("marks[].plan")],
+  twinHoldMark: [seq, setSeq, planSeq("mark.plan")],
+  twinHoldUnmark: [seq, setSeq, planSeq("mark.plan")],
   twinHeld: [],
   twinHeldRelease: [seq],
   twinHeldEdit: [seq],
@@ -356,22 +353,8 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
   twinVoicePrompt: [],
   twinVoiceLabel: [seq],
   twinVoiceLabelHidden: [seq],
-  actsPlan: [
-    {
-      field: "plan",
-      under: "kept",
-      pattern: "(set|declared) at seq \\d+",
-      reason:
-        "a plan of the asker's own row (a pause, a withhold, an opt-out, a review mark) names the seq of the event that set it (card TW62's plan words); a delegated act must name the plan word for word, so the server cannot rewrite it without moving that decision; core's plan words could drop the seq, since the row's id already names it (a follow-up of card GV31)",
-    },
-  ],
-  notices: [
-    {
-      ...seq,
-      unexercised:
-        "a notice is an act an agent made for the asker under delegated authority (card TW62); the kit's asker makes its acts itself",
-    },
-  ],
+  actsPlan: [planSeq("plan")],
+  notices: [seq],
   seeNotice: [seq],
   importAsPerson: [seq],
   recordKey: [seq],
