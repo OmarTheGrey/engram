@@ -280,7 +280,12 @@ def test_the_committed_samples_match_the_committed_config() -> None:
 
 STAGES = ["resolve", "fetch", "filter", "rank", "record"]
 QUIET = {"other_cores_mean_max": 0.5, "other_cores_worst_second_max": 2.0}
-WORKLOAD = {"name": "guard-workload", "quiet": QUIET, "verdict": {"rule": "the rule"}}
+SWEEP = {"runs": 3, "seconds": 30, "min_guards_per_run": 150, "min_samples": 400, "min_runs": 3}
+WORKLOAD = {
+    "name": "guard-workload",
+    "quiet": QUIET,
+    "verdict": {"rule": "the rule", "runs": 10, "guards_per_run": 1200, "sweep": SWEEP},
+}
 PROTOCOL = {
     "backends": ["sqlite"],
     "runs": 10,
@@ -288,6 +293,7 @@ PROTOCOL = {
     "min_samples": 10000,
     "min_runs": 10,
     "bootstrap": {"resamples": 200, "seed": 7, "level": 0.95},
+    "sweep": SWEEP,
 }
 LEVEL = {
     "p99_ms": 50.0,
@@ -604,8 +610,8 @@ def test_each_cell_records_its_load_figures_in_cores(tmp_path: Path) -> None:
 def test_the_highest_rate_at_which_p99_holds_per_history(tmp_path: Path) -> None:
     runs = [
         *cell_runs(1000, 20, 5.0, history=0),
-        *cell_runs(1000, 40, 20.0, history=0),
-        *cell_runs(1000, 80, 60.0, history=0),
+        *cell_runs(1000, 40, 20.0, history=0, runs=3, per_run=1200),
+        *cell_runs(1000, 80, 60.0, history=0, runs=3, per_run=2400),
     ]
     result = guard_result(tmp_path, runs)
     [row] = result["guard"]["highest_rate"]
@@ -615,7 +621,38 @@ def test_the_highest_rate_at_which_p99_holds_per_history(tmp_path: Path) -> None
         "history": 0,
         "guards_per_second": 40,
         "next_tried": 80,
+        "how": "the highest rate whose p99 interval lay under 50 ms, a sweep cell of 3600 guards "
+        "over 3 runs; the next rate tried, 80 a second, did not hold",
+        "guards": 3600,
+        "runs": 3,
     }
+
+
+def test_a_sweep_cell_takes_the_smaller_sample_and_is_never_judged(tmp_path: Path) -> None:
+    """Only 20 a second takes the full sample; the sweep only locates capacity."""
+    sweep = cell_runs(100000, 40, 5.0, runs=3, per_run=150)
+    c = gcell(guard_result(tmp_path, [*sweep, probe(100000, GOOD_PROBE)]), 100000, 40)
+    assert c["role"] == "sweep, not judged" and c["status"] == "measured"
+    assert c["n"] == 450 and c["verdict"] == "sweep, not judged"
+    lo, hi = c["latency"]["p99_interval_ms"]
+    assert lo <= c["latency"]["p99_ms"] <= hi
+    small = cell_runs(1000, 10, 5.0, runs=3, per_run=100, history=0)
+    s = gcell(guard_result(tmp_path, small), 1000, 10, history=0)
+    assert s["status"] == "insufficient" and "latency" not in s
+    judged = cell_runs(1000, 20, 5.0, runs=3, per_run=150, history=0)
+    j = gcell(guard_result(tmp_path, judged), 1000, 20, history=0)
+    assert j["role"] == "judged sample" and j["status"] == "insufficient"
+
+
+def test_the_workload_files_sample_sizes_must_agree_with_the_protocol(tmp_path: Path) -> None:
+    other = dict(WORKLOAD) | {
+        "verdict": {"rule": "r", "runs": 5, "guards_per_run": 2000, "sweep": SWEEP}
+    }
+    cfg = guard_config(tmp_path, other)
+    samples = write(tmp_path / "s.jsonl", records())
+    guard = write(tmp_path / "g.jsonl", [guard_header(cfg)])
+    with pytest.raises(ValueError, match="sample sizes"):
+        perf_budget.build(cfg, samples, guard)
 
 
 def test_the_work_table_comes_from_the_probe(tmp_path: Path) -> None:

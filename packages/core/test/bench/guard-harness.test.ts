@@ -16,13 +16,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
 import {
+  codeHash,
   descendants,
+  estimate,
   type GuardRecord,
   loadFigures,
+  loadGuard,
   mixCapacity,
   nextRate,
   quietBy,
   runGuardBench,
+  runShape,
+  writeSamples,
 } from "../../bench/guard.ts";
 import {
   cpuBusyShare,
@@ -305,18 +310,60 @@ describe("the statistics and checks the harness computes", () => {
   });
 });
 
+describe("the two samples and the plan (the coordinator's change of 2026-12-14)", () => {
+  const { block } = loadGuard(CONFIG);
+
+  test("20 a second takes ten runs of 1,200 guards; every other rate a sweep sample", () => {
+    expect(runShape(20, block, workload, {})).toEqual({ role: "judged", runs: 10, guards: 1200 });
+    for (const rate of [5, 10, 40, 80, 160]) {
+      expect(runShape(rate, block, workload, {})).toEqual({
+        role: "sweep",
+        runs: 3,
+        guards: Math.max(150, Math.round(rate * 30)),
+      });
+    }
+  });
+
+  test("the plan: the judged cell at every size, history and backend, and the sweep's steps, each a few minutes at most", () => {
+    const plan = estimate(workload, block, {});
+    const judged = plan.cells.filter((c) => c.role === "judged");
+    expect(judged).toHaveLength(3 * 3 * 2);
+    expect(judged.every((c) => c.rate === 20)).toBe(true);
+    const sweep = plan.cells.filter((c) => c.role === "sweep");
+    expect(sweep.length).toBe(3 * judged.length);
+    // A sweep step: three runs of 30 seconds and their overhead, about two minutes.
+    for (const c of sweep) expect(c.seconds).toBeLessThanOrEqual(150);
+    const sum = plan.cells.reduce((s, c) => s + c.seconds, 0) + plan.setup_seconds;
+    expect(plan.total_seconds).toBeCloseTo(sum, 6);
+    expect(plan.judged_seconds).toBeCloseTo(
+      judged.reduce((s, c) => s + c.seconds, 0),
+      6,
+    );
+  });
+
+  test("the code hash covers the measured code and is stable", () => {
+    expect(codeHash()).toMatch(/^[0-9a-f]{64}$/);
+    expect(codeHash()).toBe(codeHash());
+  });
+});
+
 describe("the harness, run tiny", () => {
   const dir = mkdtempSync(join(tmpdir(), "engram-gv2-test-"));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
   // The committed config, with a workload whose quiet check is quick: the
   // machine running the tests is not quiet, and these runs say so.
   const config = JSON.parse(readFileSync(CONFIG, "utf8"));
+  // Sweep cells of one 1-second run, so a test's sweep step is short; the
+  // workload file states the same sample sizes as the protocol.
+  const smallSweep = { runs: 1, seconds: 1, min_guards_per_run: 20, min_samples: 20, min_runs: 1 };
   const quickWorkload = {
     ...workload,
     quiet: { ...workload.quiet, sample_seconds: 0.5, wait_seconds: 0 },
+    verdict: { ...workload.verdict, sweep: smallSweep },
   };
   const workloadPath = join(dir, "guard-workload.json");
   writeFileSync(workloadPath, JSON.stringify(quickWorkload), "utf8");
+  config.guard.protocol.sweep = smallSweep;
   config.guard.workload = {
     path: workloadPath,
     sha256: createHash("sha256").update(readFileSync(workloadPath)).digest("hex"),
@@ -425,12 +472,66 @@ describe("the harness, run tiny", () => {
     };
     const path = join(dir, "tight.json");
     writeFileSync(path, JSON.stringify(tight), "utf8");
-    const rs = await records("sqlite", { samples: 400, rates: [2000], histories: [0] }, path);
+    const rs = await records("sqlite", { samples: 400, rates: [20], histories: [0] }, path);
     const run = rs.find((r) => r.record === "guard-run") as GuardRecord;
     expect(run.status).toBe("overloaded");
     const outcomes = (run.guards as { outcome: string[] }).outcome;
     expect(outcomes).toHaveLength(400);
     expect(outcomes.filter((x) => x === "abandoned").length).toBeGreaterThan(0);
     expect(outcomes.filter((x) => x === "errored")).toEqual([]);
+  }, 300_000);
+  test("resumable: --append skips the cells already measured, writes a cell when it ends, and refuses another code hash", async () => {
+    const out = join(dir, "resume.jsonl");
+    const overrides = {
+      sizes: [1000],
+      histories: [0],
+      backends: ["sqlite" as const],
+      runs: 1,
+      samples: 20,
+      probeCalls: 4,
+      warmupCalls: 1,
+      allowLoaded: true,
+      rates: [20],
+    };
+    await writeSamples({ configPath: quick, out, append: false, overrides });
+    await writeSamples({
+      configPath: quick,
+      out,
+      append: true,
+      overrides: { ...overrides, rates: [20, 40] },
+    });
+    const lines = readFileSync(out, "utf8")
+      .split("\n")
+      .filter((l) => l !== "")
+      .map((l) => JSON.parse(l) as GuardRecord);
+    const kinds = lines.map((r) => r.record);
+    expect(kinds.filter((k) => k === "guard-header")).toHaveLength(1);
+    expect(kinds.filter((k) => k === "guard-part")).toHaveLength(1);
+    expect(kinds.filter((k) => k === "guard-seed")).toHaveLength(1);
+    expect(kinds.filter((k) => k === "guard-probe")).toHaveLength(1);
+    const runs = lines.filter((r) => r.record === "guard-run");
+    expect(runs.map((r) => [r.rate, r.role])).toEqual([
+      [20, "judged"],
+      [40, "sweep"],
+    ]);
+    expect((lines[0] as GuardRecord).code_sha256).toBe(codeHash());
+    // A file measured under other code is never extended.
+    const other = join(dir, "other.jsonl");
+    writeFileSync(
+      other,
+      [
+        JSON.stringify({ ...lines[0], code_sha256: "0".repeat(64) }),
+        ...lines.slice(1).map((r) => JSON.stringify(r)),
+      ].join("\n") + "\n",
+      "utf8",
+    );
+    await expect(
+      writeSamples({
+        configPath: quick,
+        out: other,
+        append: true,
+        overrides: { ...overrides, rates: [80] },
+      }),
+    ).rejects.toThrow(/code hash/);
   }, 300_000);
 });
