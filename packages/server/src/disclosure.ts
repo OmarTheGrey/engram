@@ -370,6 +370,7 @@ export const NONINTERFERENCE_LIMITS: readonly string[] = [
   "a read's candidate and filtered counts, and the memory tag's filtered attribute, are not answered",
   "a delegated plan of the asker's own row still names the seq that set it (its words are the plan a delegated act names)",
   "typed clients generated from the route schemas read the removed fields as present; the answer's own schema is each route's x-engram-noninterference",
+  "engram mcp --tools c7, a registered condition whose memory tag writes the read's filtered count, refuses the option",
 ];
 
 /** The declared list flattened, in route order. */

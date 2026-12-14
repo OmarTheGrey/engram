@@ -25,8 +25,7 @@ export interface RecallDetails {
   read_id: string;
   /** The read event's rule. */
   policy_id: string;
-  /** Absent from a server under responses.noninterference, which removes the count (card GV31). */
-  filtered: number | undefined;
+  filtered: number;
   items: RecalledItem[];
   explanations: Explanation[];
 }
@@ -38,7 +37,7 @@ const text = (item: MemoryItem) =>
 export function recallDetails(
   readId: string,
   policyId: string,
-  filtered: number | undefined,
+  filtered: number,
   items: readonly MemoryItem[],
   explanations: readonly Explanation[],
 ): RecallDetails {
@@ -173,7 +172,7 @@ function metadata(attributes: TaggedItem["attributes"]): string {
 interface TaggedRead {
   read_id?: string;
   policy_id?: string;
-  filtered: number | undefined;
+  filtered: number;
   items: readonly TaggedItem[];
 }
 
@@ -190,9 +189,7 @@ const attr = (name: string, value: string | undefined) =>
  * `memory_explain` where it is offered), not the tag.
  */
 function tagRead(read: TaggedRead): string {
-  // A server under --noninterference answers no filtered count (card GV31): the tag then has none.
-  const filtered = read.filtered === undefined ? "" : ` filtered="${read.filtered}"`;
-  const head = `<engram:memory${attr("read_id", read.read_id)}${attr("policy_id", read.policy_id)}${filtered}>`;
+  const head = `<engram:memory${attr("read_id", read.read_id)}${attr("policy_id", read.policy_id)} filtered="${read.filtered}">`;
   const body = read.items.map(
     (i) =>
       `<engram:item${attr("item_id", i.item_id)}${attr("scope", i.scope)} rank="${i.rank}"${metadata(i.attributes)}${attr("policy_id", i.policy_id)}>\n${escapeMarkup(i.content)}\n</engram:item>`,

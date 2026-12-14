@@ -501,6 +501,11 @@ describe("engram serve", () => {
     );
     expect(served.code).toBe(2);
     expect(served.err).toContain("give it to engram serve");
+    const c7 = await cli(["mcp", "--as", "person:dana", "--noninterference", "--tools", "c7"], {
+      env: {},
+    });
+    expect(c7.code).toBe(2);
+    expect(c7.err).toContain("registered condition");
   });
 
   it("refuses a host that is not loopback, exit 2", async () => {
