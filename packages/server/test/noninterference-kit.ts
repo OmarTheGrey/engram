@@ -1,0 +1,993 @@
+// Card GV31: the kit of the noninterference property. For an asker A and two
+// logs L1 and L2 that agree on everything A may read, every route of the
+// route table, called by A with the same body in the same order, answers A
+// alike outside the declared list (packages/server/src/disclosure.ts).
+//
+// The pair: both logs hold one shared history (A's own items, a colleague's
+// items in a scope A belongs to, a grant to A live and one expired, an item
+// not yet valid, A's own read), written with ids from one shared source. L2
+// adds hidden operations by others, drawn at random, each placed before one
+// of A's calls (hidden ops between A's calls are what a dense counter would
+// reveal):
+// - writes in scopes A does not reach (another person's scope, a team A is
+//   not in), some granted to others;
+// - an item granted to A and then withheld by its owner, and an owner who
+//   pauses after granting A an item (card TW11: a withheld item is answered
+//   as one never shared);
+// - an item in a scope A belongs to whose level A's level may not read
+//   (the read matrix denies it: a team-level A and a role scope under strict);
+// - grant changes naming others, reads, denied writes, a promotion, a
+//   retention sweep, a lint run and a consent opt-out by others, and an
+//   offboarding of someone who shared nothing with A;
+// - under the budget policy, items filling a scope's budget that A may write
+//   to but not read (the write-side oracles: budgetRefusal, engram/write/erased).
+// Sensitivity as a level and a category (ADR 0073's amendment) is not built
+// (card GV9): when its schema lands, a level and a category pair is one more
+// HiddenOp kind here (an item above A's clearance in its category, or in a
+// category A's clearance does not name), with nothing else changed.
+//
+// The ids and clock of A's own calls come from a source keyed by A's calls:
+// call i runs at T0 + i seconds and draws its ids from its own sequence, so
+// they are equal in both logs whatever the hidden operations consumed; a
+// hidden operation before call i runs half a second before it, so the clock
+// both logs see moves forward as a server's does.
+import { createFakeAdapter } from "@engram/adapters";
+import {
+  type Actor,
+  createPlane,
+  type Db,
+  FACETS,
+  loadPreset,
+  type MemoryItem,
+  migrate,
+  offboard,
+  type Plane,
+  type PlaneDeps,
+  type Policy,
+  parsePolicy,
+  readableScope,
+} from "@engram/core";
+import fc from "fast-check";
+import { createApp } from "../src/app.ts";
+import { covers, DISCLOSURES, type Disclosure, type When } from "../src/disclosure.ts";
+import { API_PREFIX, ROUTES, type Route } from "../src/routes.ts";
+import { keepLogChain, workspaceOf } from "../src/workspace.ts";
+
+// ---------------------------------------------------------------- the world
+
+/** When the shared history is written. */
+export const T_SHARED = "2026-12-01T00:00:00.000Z";
+/** When A's first call runs; call i runs i seconds later. */
+export const T_CALLS = Date.parse("2026-12-14T09:00:00.000Z");
+const LIVE = "2027-06-01T00:00:00.000Z";
+const ENDED = "2026-12-05T00:00:00.000Z";
+const FUTURE = "2027-03-01T00:00:00.000Z";
+
+export const callTime = (i: number) => new Date(T_CALLS + i * 1000).toISOString();
+const hiddenTime = (i: number) => new Date(T_CALLS + i * 1000 - 500).toISOString();
+
+const hex = (n: number, width: number) => n.toString(16).padStart(width, "0");
+/** A UUIDv7 in one of the kit's namespaces. */
+const uuid = (space: number, a: number, b: number) =>
+  `0193${hex(space, 4)}-0000-7${hex(a, 3)}-8${hex(b >> 12, 3)}-${hex(b & 0xfff, 12)}`;
+/** The shared history's ids (items and events). */
+const sharedId = (n: number) => uuid(1, 0, n);
+/** The hidden operations' event ids. */
+const hiddenEventId = (n: number) => uuid(2, 0, n);
+/** The k-th hidden item's id. */
+export const hiddenItemId = (k: number) => uuid(3, 0, k);
+/** The ids of A's call i: its own sequence. */
+const callId = (i: number, k: number) => uuid(4, i, k);
+/** An id no log of the kit holds. */
+export const MISSING_ID = uuid(5, 0, 1);
+
+export type AskerLevel = "person" | "team";
+
+/** A, the asker, at its level: a person, or a team context of the same person. */
+export function askerOf(level: AskerLevel): Actor {
+  return level === "person"
+    ? {
+        id: "person:ann",
+        level: "person",
+        memberships: ["person:ann", "team:x", "role:ops"],
+        source: "user",
+      }
+    : { id: "person:ann", level: "team", memberships: ["team:x", "role:ops"], source: "user" };
+}
+
+const person = (name: string, more: string[] = []): Actor => ({
+  id: `person:${name}`,
+  level: "person",
+  memberships: [`person:${name}`, ...more],
+  source: "user",
+});
+/** Ann at the person level: the shared history's writer of her own items. */
+const ANN = person("ann", ["team:x", "role:ops"]);
+export const BOB = person("bob", ["team:x", "team:y", "role:ops"]);
+const CAT = person("cat", ["team:y"]);
+const DAN = person("dan", ["team:y"]);
+const EVE = person("eve", ["team:y"]);
+const HR = person("hr", ["person:eve"]);
+const OTHERS = { bob: BOB, cat: CAT, dan: DAN } as const;
+type Other = keyof typeof OTHERS;
+
+const ZERO = `sha256:${"0".repeat(64)}`;
+
+function item(
+  id: string,
+  owner: Actor,
+  scope: string,
+  content: string,
+  over: Partial<MemoryItem> = {},
+): MemoryItem {
+  return {
+    id,
+    class: "semantic",
+    scope,
+    owner: owner.id,
+    content,
+    provenance: { kind: "user", ref: "gv31", hash: ZERO, actor: owner.id },
+    confidence: 0.9,
+    valid_from: "2026-11-01T00:00:00.000Z",
+    valid_to: null,
+    ttl: null,
+    grants: [],
+    version: 1,
+    lineage: [],
+    status: "active",
+    store_ref: null,
+    schema_version: 1,
+    ...over,
+  } as MemoryItem;
+}
+
+const grant = (to: string, expires: string, cls: MemoryItem["class"] = "semantic") => ({
+  to,
+  class: cls,
+  mode: "read" as const,
+  expires,
+});
+
+/** The shared items' ids, by name. */
+export const SHARED = {
+  annNote: sharedId(1),
+  bobTeam: sharedId(2),
+  bobGranted: sharedId(3),
+  catExpired: sharedId(4),
+  bobFuture: sharedId(5),
+  bobRole: sharedId(6),
+} as const;
+
+// ----------------------------------------------------------------- policies
+
+export type PolicyName = "strict" | "medium" | "permissive" | "budget";
+
+/**
+ * The registered presets, and one test policy: medium with a role scope's
+ * semantic budget of two and trust.protect_trusted on, so a write that would
+ * evict a more trusted item is refused by budgetRefusal (card E2.11), the
+ * write-side oracle the card names.
+ */
+export function policyOf(name: PolicyName): Policy {
+  if (name !== "budget") return loadPreset(name);
+  const base = loadPreset("medium");
+  return parsePolicy(
+    JSON.stringify({
+      ...base,
+      id: "test.gv31-budget",
+      retention: base.retention.map((r) =>
+        r.scope === "role" && r.class === "semantic" ? { ...r, budget: 2, eviction: "recency" } : r,
+      ),
+      trust: { ...(base.trust ?? {}), protect_trusted: "on" },
+    }),
+    "gv31-budget",
+  );
+}
+
+// ------------------------------------------------------- hidden operations
+
+/** One operation by others that L2 adds and L1 does not. */
+export type HiddenOp =
+  | { kind: "write"; who: Other; scope: "person" | "team:y"; episodic: boolean; grantTo: "none" | "cat" | "dan" }
+  | { kind: "withheld" }
+  | { kind: "paused" }
+  | { kind: "matrix" }
+  | { kind: "regrant" }
+  | { kind: "read"; who: Other }
+  | { kind: "denied" }
+  | { kind: "promote" }
+  | { kind: "retain" }
+  | { kind: "lint" }
+  | { kind: "consent" }
+  | { kind: "offboard" }
+  | { kind: "fill" };
+
+export interface Case {
+  policy: PolicyName;
+  level: AskerLevel;
+  /** Each hidden operation and the index of A's call it runs before. */
+  hidden: { at: number; op: HiddenOp }[];
+}
+
+const arbOp: fc.Arbitrary<HiddenOp> = fc.oneof(
+  {
+    weight: 4,
+    arbitrary: fc.record({
+      kind: fc.constant("write" as const),
+      who: fc.constantFrom<Other>("bob", "cat", "dan"),
+      scope: fc.constantFrom<"person" | "team:y">("person", "team:y"),
+      episodic: fc.boolean(),
+      grantTo: fc.constantFrom<"none" | "cat" | "dan">("none", "cat", "dan"),
+    }),
+  },
+  { weight: 2, arbitrary: fc.constant({ kind: "withheld" as const }) },
+  { weight: 1, arbitrary: fc.constant({ kind: "paused" as const }) },
+  { weight: 2, arbitrary: fc.constant({ kind: "matrix" as const }) },
+  { weight: 1, arbitrary: fc.constant({ kind: "regrant" as const }) },
+  {
+    weight: 2,
+    arbitrary: fc.record({
+      kind: fc.constant("read" as const),
+      who: fc.constantFrom<Other>("bob", "cat", "dan"),
+    }),
+  },
+  { weight: 1, arbitrary: fc.constant({ kind: "denied" as const }) },
+  { weight: 1, arbitrary: fc.constant({ kind: "promote" as const }) },
+  { weight: 1, arbitrary: fc.constant({ kind: "retain" as const }) },
+  { weight: 1, arbitrary: fc.constant({ kind: "lint" as const }) },
+  { weight: 1, arbitrary: fc.constant({ kind: "consent" as const }) },
+  { weight: 1, arbitrary: fc.constant({ kind: "offboard" as const }) },
+  { weight: 2, arbitrary: fc.constant({ kind: "fill" as const }) },
+);
+
+/** A case: a policy, A's level, and one to eight hidden operations at random calls. */
+export function arbCase(calls: number): fc.Arbitrary<Case> {
+  return fc.record({
+    policy: fc.constantFrom<PolicyName>("strict", "medium", "permissive", "budget"),
+    level: fc.constantFrom<AskerLevel>("person", "person", "team"),
+    hidden: fc.array(fc.record({ at: fc.nat({ max: calls - 1 }), op: arbOp }), {
+      minLength: 1,
+      maxLength: 8,
+    }),
+  });
+}
+
+/** The ids of the items a case's hidden operations write, in order (some named by A's requests). */
+export function hiddenItems(c: Case): string[] {
+  const ids: string[] = [];
+  let k = 0;
+  for (const { op } of [...c.hidden].sort((a, b) => a.at - b.at)) {
+    const n = HIDDEN_ITEMS[op.kind];
+    for (let j = 0; j < n; j++) ids.push(hiddenItemId(++k));
+  }
+  return ids;
+}
+const HIDDEN_ITEMS: Record<HiddenOp["kind"], number> = {
+  write: 1,
+  withheld: 1,
+  paused: 1,
+  matrix: 1,
+  regrant: 1,
+  read: 0,
+  denied: 1,
+  promote: 1,
+  retain: 1,
+  lint: 0,
+  consent: 0,
+  offboard: 2,
+  fill: 2,
+};
+
+/** Whether a hidden operation is one A cannot see under this case (else it is skipped). */
+function applicable(c: Case, op: HiddenOp, policy: Policy): boolean {
+  const asker = askerOf(c.level);
+  // The read matrix denies A's level the role scope only under some presets.
+  if (op.kind === "matrix" || op.kind === "fill")
+    return !readableScope(policy, asker, "role:ops");
+  return true;
+}
+
+// -------------------------------------------------------------- the served pair
+
+/** A request of A's: its body and path parameters, and what it names. */
+export interface Req {
+  body?: unknown;
+  params?: Record<string, string>;
+  /** It names an id only L2 holds (When "hidden-id" of the declared list). */
+  when?: When;
+}
+
+export interface Answer {
+  status: number;
+  headers: Record<string, string>;
+  text: string;
+}
+
+/** One served log: the app, its plane for the hidden operations, and its clock and id source. */
+interface Served {
+  db: Db;
+  deps: PlaneDeps;
+  plane: Plane;
+  policy: Policy;
+  call(route: Route, req: Req, i: number): Promise<Answer>;
+  hiddenNow(i: number): void;
+  close(): void;
+}
+
+/** What opens one fresh, empty database (SQLite in memory, or a pooled Postgres schema). */
+export type OpenDb = () => Db;
+
+/**
+ * A planted leak, for the kit's own test: rewrites one answer from the log
+ * it was served from, as a route that leaked hidden state would.
+ */
+export type Plant = (route: string, answer: Answer, db: Db) => Answer;
+
+async function servedLog(
+  open: OpenDb,
+  policy: Policy,
+  noninterference: boolean,
+  plant?: Plant,
+): Promise<Served> {
+  const db = open();
+  migrate(db);
+  keepLogChain(db);
+  const adapter = createFakeAdapter();
+  // The id source in use: shared, hidden, or A's call i.
+  let next: () => string;
+  let shared = 0;
+  next = () => sharedId(100 + ++shared);
+  const newId = () => next();
+  const deps = { db, adapter, policy, newId };
+  const plane = createPlane(deps);
+  const workspace = workspaceOf(deps, {
+    store: { name: "fake", root: "(memory)", adapter, owner: "ann", scope: "person:ann" },
+    viewer: null,
+    ...(noninterference ? { responses: { noninterference: true } } : {}),
+  });
+  let clock = T_SHARED;
+  const errors: unknown[] = [];
+  const app = createApp(workspace, {
+    port: 7313,
+    now: () => clock,
+    onError: (e) => errors.push(e),
+  });
+  let hidden = 0;
+  return {
+    db,
+    deps,
+    plane,
+    policy,
+    async call(route, req, i) {
+      let k = 0;
+      next = () => callId(i, ++k);
+      clock = callTime(i);
+      const path = route.path.replace(/\{(\w+)\}/g, (_, p: string) => req.params?.[p] ?? "");
+      const response = await app.fetch(
+        new Request(`http://127.0.0.1:7313${API_PREFIX}${path}`, {
+          method: route.method.toUpperCase(),
+          ...(route.method === "post"
+            ? {
+                body: JSON.stringify(req.body ?? {}),
+                headers: { "content-type": "application/json" },
+              }
+            : {}),
+        }),
+      );
+      if (errors.length > 0) throw errors[0];
+      const headers: Record<string, string> = {};
+      for (const [key, value] of response.headers) headers[key] = value;
+      const answer = { status: response.status, headers, text: await response.text() };
+      return plant === undefined ? answer : plant(route.id, answer, db);
+    },
+    hiddenNow(i) {
+      next = () => hiddenEventId(++hidden);
+      clock = hiddenTime(i);
+    },
+    close: () => db.close(),
+  };
+}
+
+const must = (what: string, decision: string, want: string | string[] = "allow") => {
+  const wanted = Array.isArray(want) ? want : [want];
+  if (!wanted.includes(decision)) throw new Error(`kit: ${what} was ${decision}, not ${wanted}`);
+};
+
+/** The shared history, the same in both logs. */
+async function writeShared(s: Served): Promise<void> {
+  const w = async (actor: Actor, it: MemoryItem) => {
+    const { event } = await s.plane.write(actor, it, T_SHARED);
+    must(`shared ${it.id}`, event.decision);
+  };
+  await w(ANN, item(SHARED.annNote, ANN, "person:ann", "ann keeps the deploy checklist"));
+  await w(BOB, item(SHARED.bobTeam, BOB, "team:x", "the team deploy runbook"));
+  await w(
+    BOB,
+    item(SHARED.bobGranted, BOB, "person:bob", "bob shares the deploy window", {
+      grants: [grant(ANN.id, LIVE)],
+    }),
+  );
+  await w(
+    CAT,
+    item(SHARED.catExpired, CAT, "person:cat", "cat once shared a deploy note", {
+      grants: [grant(ANN.id, ENDED)],
+    }),
+  );
+  await w(
+    BOB,
+    item(SHARED.bobFuture, BOB, "team:x", "the next deploy freeze", { valid_from: FUTURE }),
+  );
+  await w(BOB, item(SHARED.bobRole, BOB, "role:ops", "the ops deploy rota"));
+  await s.plane.read(ANN, { text: "deploy", at: T_SHARED });
+}
+
+/** Runs one hidden operation on L2 (`k` counts the hidden items written so far). */
+async function runHidden(s: Served, op: HiddenOp, at: string, nextItem: () => string) {
+  const p = s.plane;
+  const w = async (actor: Actor, it: MemoryItem, want: string | string[] = "allow") => {
+    const { event } = await p.write(actor, it, at);
+    must(`hidden ${op.kind} ${it.id}`, event.decision, want);
+  };
+  switch (op.kind) {
+    case "write": {
+      const who = OTHERS[op.who];
+      const scope = op.scope === "person" ? who.id : "team:y";
+      const episodic = op.episodic && op.scope === "person";
+      const grants =
+        op.grantTo === "none" || `person:${op.grantTo}` === who.id
+          ? []
+          : [grant(`person:${op.grantTo}`, LIVE, episodic ? "episodic" : "semantic")];
+      await w(
+        who,
+        item(nextItem(), who, scope, `${op.who} hidden deploy note`, {
+          class: episodic ? "episodic" : "semantic",
+          grants,
+        }),
+      );
+      return;
+    }
+    case "withheld": {
+      const id = nextItem();
+      await w(
+        BOB,
+        item(id, BOB, "person:bob", "bob withholds this deploy note", {
+          grants: [grant(ANN.id, LIVE)],
+        }),
+      );
+      const change = await p.withhold(BOB, { item_id: id }, at);
+      must("the withhold", change.event.decision);
+      return;
+    }
+    case "paused": {
+      await w(
+        DAN,
+        item(nextItem(), DAN, "person:dan", "dan paused this deploy note", {
+          grants: [grant(ANN.id, LIVE)],
+        }),
+      );
+      const change = await p.pause(DAN, at);
+      must("the pause", change.event.decision);
+      return;
+    }
+    case "matrix":
+      await w(BOB, item(nextItem(), BOB, "role:ops", "an ops deploy note the matrix hides"));
+      return;
+    case "regrant": {
+      const id = nextItem();
+      await w(BOB, item(id, BOB, "person:bob", "bob regrants this deploy note"));
+      const changed = await p.changeGrants(
+        BOB,
+        id,
+        { add: [grant(CAT.id, LIVE)], remove: [] },
+        at,
+      );
+      must("the grant change", changed.event.decision);
+      return;
+    }
+    case "read":
+      await p.read(OTHERS[op.who], { text: "deploy", at });
+      return;
+    case "denied":
+      await w(
+        { ...CAT, source: "model" },
+        item(nextItem(), CAT, "team:y", "a model's team deploy note"),
+        "deny",
+      );
+      return;
+    case "promote": {
+      const id = nextItem();
+      await w(CAT, item(id, CAT, "person:cat", "cat promotes this deploy note"));
+      const promoted = await p.promote(CAT, id, "team:y", at);
+      must("the promotion", promoted.decision, ["allow", "deny", "ask"]);
+      return;
+    }
+    case "retain": {
+      await w(DAN, item(nextItem(), DAN, "team:y", "a team deploy note dan sweeps", { ttl: 1 }));
+      const report = await p.retain(DAN, "team:y", at);
+      must("the sweep", report.decision);
+      return;
+    }
+    case "lint":
+      await p.lint(BOB, at, "team:y", { recordRun: true });
+      return;
+    case "consent": {
+      const change = await p.declareConsent(BOB, { scope: BOB.id, topic: "salary" }, at);
+      must("the opt-out", change.event.decision);
+      return;
+    }
+    case "offboard": {
+      await w(EVE, item(nextItem(), EVE, "person:eve", "eve's own deploy note"));
+      await w(EVE, item(nextItem(), EVE, "team:y", "eve's team deploy note"));
+      const report = await offboard(s.deps, HR, { person: EVE.id, roles: [] }, at);
+      must("the offboarding", report.decision);
+      return;
+    }
+    case "fill": {
+      // Two trusted items in role:ops, which A may write to but not read here.
+      await w(BOB, item(nextItem(), BOB, "role:ops", "a trusted ops deploy note"));
+      await w(BOB, item(nextItem(), BOB, "role:ops", "another trusted ops deploy note"));
+      return;
+    }
+  }
+}
+
+// ------------------------------------------------------------- A's requests
+
+/** What A's requests are built from. */
+export interface Ctx {
+  asker: Actor;
+  /** Ids only L2 holds, which some requests name (When "hidden-id"). */
+  hidden: string[];
+  /** A's read id from its first read in this run (the same in both logs by construction). */
+  readId: string;
+}
+
+const own = (a: Actor) => (a.memberships[0] as string) ?? "team:x";
+
+/** A new item of A's own, under an id of A's choosing, into `scope`. */
+const ownItem = (a: Actor, scope: string, id: string, content = "ann's own deploy step") =>
+  item(id, a, scope, content, { provenance: { kind: "user", ref: "gv31", hash: ZERO, actor: a.id } });
+
+/** A's own fresh ids for item writes, by name (a fixed namespace, never a hidden one). */
+const freshId = (n: number) => uuid(6, 0, n);
+
+/** The ids a by-id request is made under: two A may read, a hidden one or two, and a missing one. */
+function byId(ctx: Ctx, make: (id: string) => Omit<Req, "when">): Req[] {
+  return [
+    make(SHARED.bobTeam),
+    make(SHARED.annNote),
+    ...ctx.hidden.slice(0, 2).map((id) => ({ ...make(id), when: "hidden-id" as const })),
+    make(MISSING_ID),
+  ];
+}
+
+const SCOPES = ["person:ann", "team:x", "role:ops", "team:y", "person:bob"];
+const PERSONS = ["person:bob", "person:dan", "person:eve", "person:nobody"];
+const grantA = (to: string) => ({ to, class: "semantic", mode: "read", expires: LIVE });
+const REPLAY = {
+  item_id: uuid(7, 0, 1),
+  content_hash: ZERO,
+  induced_from: [],
+  threshold: 2 / 3,
+  outcomes: ["t1", "t2", "t3", "t4", "t5"].flatMap((task) =>
+    [1, 2, 3].map((seed) => ({ task, seed, without: 0, with: 1 })),
+  ),
+};
+
+/**
+ * A's requests of each route, by operation id: data, so a route added to the
+ * table without a line here fails `requestCoverage`. Write routes take A's
+ * own fresh ids; by-id routes name hidden ids too, tagged "hidden-id".
+ */
+export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
+  write: ({ asker }) => [
+    ...["team:x", "role:ops", own(asker)].map((scope, n) => ({
+      body: { actor: asker, item: ownItem(asker, scope, freshId(10 + n)) },
+    })),
+    { body: { actor: asker, item: ownItem(asker, "team:y", freshId(14)) } },
+  ],
+  checkWrite: (ctx) => [
+    ...["team:x", "role:ops"].map((scope, n) => ({
+      body: { actor: ctx.asker, item: ownItem(ctx.asker, scope, freshId(20 + n)) },
+    })),
+    ...ctx.hidden.slice(0, 1).map((id) => ({
+      body: { actor: ctx.asker, item: ownItem(ctx.asker, own(ctx.asker), id) },
+      when: "hidden-id" as const,
+    })),
+  ],
+  read: ({ asker }) => [
+    { body: { actor: asker, text: "deploy" } },
+    { body: { actor: asker } },
+    { body: { actor: asker, text: "deploy", at: "2027-04-01T00:00:00.000Z" } },
+  ],
+  readById: (ctx) => byId(ctx, (id) => ({ params: { itemId: id }, body: { actor: ctx.asker } })),
+  guard: ({ asker }) => [
+    { body: { actor: asker, question: "deploy" } },
+    { body: { actor: asker, question: "deploy", k: 1 } },
+  ],
+  listScopes: ({ asker }) => [{ body: { actor: asker } }],
+  explain: ({ asker, readId }) => [
+    { params: { readId }, body: { actor: asker } },
+    { params: { readId: MISSING_ID }, body: { actor: asker } },
+  ],
+  explainAbsent: (ctx) =>
+    byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id, text: "deploy" } })),
+  promote: (ctx) =>
+    byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id, to: "team:x", review: true } })),
+  approvals: ({ asker }) => [{ body: { actor: asker } }, { body: { actor: asker, kind: "user" } }],
+  approvalsBatch: (ctx) => [
+    { body: { actor: ctx.asker, batch: "gv31" } },
+    ...ctx.hidden.slice(0, 1).map((id) => ({
+      body: {
+        actor: ctx.asker,
+        batch: "gv31",
+        act: "accept",
+        planned: [{ item_id: id, version: 1, target: "team:x" }],
+      },
+      when: "hidden-id" as const,
+    })),
+  ],
+  approve: (ctx) =>
+    byId(ctx, (id) => ({
+      body: { actor: ctx.asker, item_id: id, to: "team:x", reviewed_version: 1 },
+    })),
+  refuse: (ctx) =>
+    byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id, reason: "not now" } })),
+  answerAsk: (ctx) =>
+    byId(ctx, (id) => ({ body: { actor: ctx.asker, ask_id: id, note: "an answer" } })),
+  procedures: ({ asker }) => [{ body: { actor: asker } }],
+  checkProcedure: (ctx) =>
+    byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id, replay: REPLAY } })),
+  admitProcedure: (ctx) =>
+    byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id, to: "team:x", replay: REPLAY } })),
+  changeGrants: (ctx) => [
+    { body: { actor: ctx.asker, item_id: freshId(10), add: [grantA("person:dan")] } },
+    ...byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id, add: [grantA("person:cat")] } })),
+  ],
+  consent: ({ asker }) => [
+    { body: { actor: asker } },
+    ...["person:bob", "team:x"].map((scope) => ({ body: { actor: asker, scope } })),
+  ],
+  declareConsent: ({ asker }) => [
+    { body: { actor: asker, opt_out: { scope: asker.id, topic: "payroll" } } },
+  ],
+  withdrawConsent: (ctx) => byId(ctx, (id) => ({ body: { actor: ctx.asker, id } })),
+  seeConsent: (ctx) => byId(ctx, (id) => ({ body: { actor: ctx.asker, id } })),
+  withhold: (ctx) => [
+    ...byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id } })),
+    { body: { actor: ctx.asker, facet: "expertise" } },
+  ],
+  releaseWithhold: (ctx) => byId(ctx, (id) => ({ body: { actor: ctx.asker, id } })),
+  withholds: ({ asker }) => [{ body: { actor: asker } }],
+  pause: ({ asker }) => [{ body: { actor: asker, for_seconds: 60 } }],
+  resume: ({ asker }) => [{ body: { actor: asker } }],
+  whoCanReadItem: (ctx) => byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id } })),
+  whoCanRead: ({ asker }) => SCOPES.map((scope) => ({ body: { actor: asker, scope } })),
+  retain: ({ asker }) => SCOPES.map((scope) => ({ body: { actor: asker, scope } })),
+  events: ({ asker }) => [{ body: { actor: asker } }, { body: { actor: asker, after: 3 } }],
+  eventAttestations: ({ asker }) => [
+    { body: { actor: asker } },
+    { body: { actor: asker, seqs: Array.from({ length: 60 }, (_, n) => n) } },
+  ],
+  scopeDiff: ({ asker }) =>
+    ["team:x", "role:ops", "team:y"].flatMap((scope) => [
+      { body: { actor: asker, scope } },
+      { body: { actor: asker, scope, from: { at: T_SHARED } } },
+    ]),
+  export: ({ asker }) => [
+    { body: { actor: asker } },
+    { body: { actor: asker, portable: true, explain: true } },
+  ],
+  exportSubject: ({ asker }) => [{ body: { actor: asker, subject: asker.id } }],
+  erase: ({ asker }) => [{ body: { actor: asker, person: "person:bob" } }],
+  auditExport: ({ asker }) => [
+    { body: { actor: asker, from: "2000-01-01T00:00:00.000Z", to: "2100-01-01T00:00:00.000Z" } },
+  ],
+  policy: () => [{}],
+  policyTest: ({ asker }) => [
+    {
+      body: {
+        suite: {
+          suite: "gv31",
+          at: T_SHARED,
+          actors: { a: { id: asker.id, level: asker.level, memberships: asker.memberships } },
+          items: { x: { scope: "team:x", content: "probe" } },
+          cases: [{ name: "probe", read: { as: "a", item: "x" }, expect: { decision: "allow" } }],
+        },
+      },
+    },
+  ],
+  policyDiff: () => [{ body: { candidate: loadPreset("permissive") } }],
+  lint: ({ asker }) => ["team:x", "role:ops", "team:y"].map((scope) => ({ body: { actor: asker, scope } })),
+  findings: ({ asker }) => [{ body: { actor: asker } }],
+  resolveFinding: (ctx) =>
+    byId(ctx, (id) => ({ body: { actor: ctx.asker, finding_id: id, action: { kind: "retire" } } })),
+  sources: ({ asker }) => [{ body: { actor: asker } }],
+  lineage: (ctx) => [
+    { body: { actor: ctx.asker, ref: "gv31" } },
+    ...byId(ctx, (id) => ({ body: { actor: ctx.asker, ref: id } })),
+  ],
+  conflicts: ({ asker }) => [{ body: { actor: asker } }],
+  resolveConflict: (ctx) =>
+    byId(ctx, (id) => ({
+      body: { actor: ctx.asker, finding_id: id, resolution: { kind: "supersede" } },
+    })),
+  simulate: ({ asker }) => [
+    {
+      body: {
+        workload: {
+          id: "gv31",
+          actors: { a: asker },
+          steps: [{ op: "read", as: "a", at: T_SHARED, text: "deploy" }],
+        },
+      },
+    },
+  ],
+  distill: () => [{ body: { sessions: [], method: "awm" } }],
+  supersede: (ctx) => byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id, accept: [] } })),
+  twinProfile: ({ asker }) =>
+    [asker.id, ...PERSONS].map((p) => ({ body: { actor: asker, person: p } })),
+  twinAsk: ({ asker }) => PERSONS.map((p) => ({ body: { actor: asker, person: p, question: "deploy" } })),
+  twinAnswerEvidence: (ctx) => [
+    { body: { actor: ctx.asker } },
+    ...byId(ctx, (id) => ({ body: { actor: ctx.asker, read_id: id, question: "deploy" } })),
+  ],
+  twinAnswer: (ctx) =>
+    byId(ctx, (id) => ({
+      body: {
+        actor: ctx.asker,
+        read_id: id,
+        reply: { answer: `The deploy is noted [${id}].` },
+        model: "probe/model",
+      },
+    })),
+  twinHoldMarks: ({ asker }) => [{ body: { actor: asker } }],
+  twinHoldMark: ({ asker }) => [{ body: { actor: asker, all: true } }],
+  twinHoldUnmark: (ctx) => byId(ctx, (id) => ({ body: { actor: ctx.asker, mark_id: id } })),
+  twinHeld: ({ asker }) => [{ body: { actor: asker } }],
+  twinHeldRelease: (ctx) =>
+    byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id, reviewed_version: 1 } })),
+  twinHeldEdit: (ctx) =>
+    byId(ctx, (id) => ({
+      body: { actor: ctx.asker, item_id: id, reply: { answer: `Noted [${id}].` } },
+    })),
+  twinDelivered: ({ asker }) => [{ body: { actor: asker } }],
+  twinDisclosures: (ctx) => [
+    { body: { actor: ctx.asker } },
+    ...byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id } })),
+  ],
+  twinAskPerson: ({ asker }) =>
+    PERSONS.map((p) => ({ body: { actor: asker, person: p, question: "When is the deploy?" } })),
+  twinAsks: ({ asker }) => [{ body: { actor: asker } }],
+  twinInterview: ({ asker }) => [{ body: { actor: asker } }],
+  twinInterviewAnswer: ({ asker }) => [
+    { body: { actor: asker, question: "role", answer: "release manager" } },
+  ],
+  twinFact: (ctx) => [
+    {
+      body: {
+        actor: ctx.asker,
+        fact: { facet: "preferences", key: "deploys", value: "mornings" },
+        scope: own(ctx.asker),
+      },
+    },
+    ...ctx.hidden.slice(0, 1).map((id) => ({
+      body: {
+        actor: ctx.asker,
+        fact: { facet: "preferences", key: "deploys", value: "evenings" },
+        scope: own(ctx.asker),
+        replaces: [id],
+      },
+      when: "hidden-id" as const,
+    })),
+  ],
+  twinGrantFacet: ({ asker }) =>
+    FACETS.slice(0, 2).map((facet) => ({ body: { actor: asker, facet, add: [grantA("person:dan")] } })),
+  twinConfirm: (ctx) => byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id } })),
+  twinConfirmCheck: (ctx) => byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id } })),
+  twinVoice: ({ asker }) => [{ body: { actor: asker } }],
+  twinVoiceWrite: ({ asker }) => [
+    {
+      body: {
+        actor: asker,
+        voice: { habits: ["Keeps every email short and plain."] },
+        samples: [1, 2, 3, 4, 5].map((n) => ({
+          id: `s${n}`,
+          text: `Ann's own email number ${n}, written plainly and kept short.`,
+        })),
+      },
+    },
+  ],
+  twinVoiceLock: ({ asker }) => [{ body: { actor: asker, locked: true } }],
+  twinVoiceSeen: ({ asker }) => [{ body: { actor: asker } }],
+  twinVoicePrompt: ({ asker }) => [{ body: { actor: asker, intent: "say the deploy moved" } }],
+  twinVoiceLabel: ({ asker }) => [
+    { body: { actor: asker, draft: "The deploy moved.", audience: "person:bob", model: "probe/model" } },
+  ],
+  twinVoiceLabelHidden: ({ asker }) => [
+    {
+      body: {
+        actor: asker,
+        draft: "The deploy moved.",
+        audience: asker.id,
+        model: "probe/model",
+        hide_label: true,
+      },
+    },
+  ],
+  actsPlan: (ctx) => [
+    ...byId(ctx, (id) => ({ body: { actor: ctx.asker, act: "withhold-set", item_id: id } })),
+    { body: { actor: ctx.asker, act: "withhold-pause" } },
+  ],
+  notices: ({ asker }) => [{ body: { actor: asker } }],
+  seeNotice: (ctx) => byId(ctx, (id) => ({ body: { actor: ctx.asker, id } })),
+  importAsPerson: (ctx) => [
+    { body: { actor: ctx.asker, item: ownItem(ctx.asker, own(ctx.asker), freshId(30)) } },
+  ],
+  recordKey: ({ asker }) => [
+    { body: { actor: asker, key: { id: "k_gv31", actor: asker.id, source: "user", expires: LIVE } } },
+  ],
+  bypass: ({ asker }) => [
+    { body: { actor: asker, bypass: { command: "cat person:bob", store: "fake", route: "command" } } },
+  ],
+  viewer: () => [{}],
+  health: () => [{}],
+};
+
+/** The routes with no requests here, and the requests naming no route. */
+export function requestCoverage(routes: readonly Pick<Route, "id">[]) {
+  const ids = new Set(routes.map((r) => r.id));
+  return {
+    missing: [...ids].filter((id) => !Object.hasOwn(REQUESTS, id)),
+    stale: Object.keys(REQUESTS).filter((id) => !ids.has(id)),
+  };
+}
+
+/** The route order A calls in: reads first, so explain names A's first read. */
+export function callPlan(ctx: Omit<Ctx, "readId">): { route: Route; req: Req }[] {
+  const order = [...ROUTES].sort((a, b) => Number(b.id === "read") - Number(a.id === "read"));
+  return order.flatMap((route) =>
+    (REQUESTS[route.id]?.({ ...ctx, readId: "{read}" }) ?? []).map((req) => ({ route, req })),
+  );
+}
+
+// ---------------------------------------------------------- the comparison
+
+/** One difference between A's two answers: where, and the two sides. */
+export interface Diff {
+  route: string;
+  call: number;
+  when: When | undefined;
+  /** "status", "header:<name>", or a field path with [] for any array index. */
+  path: string;
+  l1: unknown;
+  l2: unknown;
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Every path at which `a` and `b` differ, array indices written []. */
+export function fieldDiffs(a: unknown, b: unknown, path = ""): { path: string; l1: unknown; l2: unknown }[] {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length) return [{ path: path || "(body)", l1: a.length, l2: b.length }];
+    return a.flatMap((x, n) => fieldDiffs(x, b[n], `${path}[]`));
+  }
+  if (isObject(a) && isObject(b)) {
+    const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])];
+    return keys.flatMap((k) => {
+      const p = path === "" ? k : `${path}.${k}`;
+      if (!(k in a) || !(k in b)) return [{ path: p, l1: a[k], l2: b[k] }];
+      return fieldDiffs(a[k], b[k], p);
+    });
+  }
+  return JSON.stringify(a) === JSON.stringify(b) ? [] : [{ path: path || "(body)", l1: a, l2: b }];
+}
+
+/** The differences between two answers to one request. */
+export function answerDiffs(route: string, call: number, when: When | undefined, a: Answer, b: Answer): Diff[] {
+  const out: Diff[] = [];
+  if (a.status !== b.status) out.push({ route, call, when, path: "status", l1: a.status, l2: b.status });
+  for (const key of new Set([...Object.keys(a.headers), ...Object.keys(b.headers)])) {
+    // The length follows the body: a field that differs is found in the body.
+    if (key === "content-length") continue;
+    if (a.headers[key] !== b.headers[key])
+      out.push({ route, call, when, path: `header:${key}`, l1: a.headers[key], l2: b.headers[key] });
+  }
+  if (a.text === b.text) return out;
+  let ja: unknown;
+  let jb: unknown;
+  try {
+    ja = JSON.parse(a.text);
+    jb = JSON.parse(b.text);
+  } catch {
+    return [...out, { route, call, when, path: "(body)", l1: a.text, l2: b.text }];
+  }
+  return [...out, ...fieldDiffs(ja, jb).map((d) => ({ route, call, when, ...d }))];
+}
+
+/** The declared entry that covers `d`, under the option or not; undefined when none does. */
+export function declaredFor(d: Diff, noninterference: boolean, list: readonly Disclosure[] = DISCLOSURES): Disclosure | undefined {
+  return list.find(
+    (e) =>
+      e.route === d.route &&
+      (e.when === undefined || e.when === d.when) &&
+      // Under the option a removed field is gone from the answer; only kept ones may still differ.
+      (!noninterference || e.under === "kept") &&
+      covers(e.field, d.path),
+  );
+}
+
+// --------------------------------------------------------------- one run
+
+export interface RunResult {
+  diffs: Diff[];
+  /** How many of A's calls each run made. */
+  calls: number;
+  /** The hidden operations that ran (an inapplicable one is skipped). */
+  ran: HiddenOp["kind"][];
+}
+
+/**
+ * Builds L1 and L2 for `c` over `open`, calls every route as A on both in
+ * lockstep, and returns every difference between the two answers.
+ */
+export async function runCase(
+  open: OpenDb,
+  c: Case,
+  noninterference: boolean,
+  extra: { plant?: Plant; inspect?: (route: string, a: Answer, b: Answer) => void } = {},
+): Promise<RunResult> {
+  const policy = policyOf(c.policy);
+  const asker = askerOf(c.level);
+  const l1 = await servedLog(open, policy, noninterference, extra.plant);
+  const l2 = await servedLog(open, policy, noninterference, extra.plant);
+  try {
+    await writeShared(l1);
+    await writeShared(l2);
+    const hiddenIds = hiddenItems(c);
+    const plan = callPlan({ asker, hidden: hiddenIds });
+    const byCall = new Map<number, HiddenOp[]>();
+    for (const h of [...c.hidden].sort((x, y) => x.at - y.at))
+      byCall.set(h.at, [...(byCall.get(h.at) ?? []), h.op]);
+    let k = 0;
+    const nextItem = () => hiddenItemId(++k);
+    const ran: HiddenOp["kind"][] = [];
+    const diffs: Diff[] = [];
+    let readId = "";
+    for (const [i, { route, req }] of plan.entries()) {
+      for (const op of byCall.get(i) ?? []) {
+        l2.hiddenNow(i);
+        if (applicable(c, op, policy)) {
+          await runHidden(l2, op, hiddenTime(i), nextItem);
+          ran.push(op.kind);
+        } else for (let j = 0; j < HIDDEN_ITEMS[op.kind]; j++) nextItem();
+      }
+      const resolved = resolveRead(req, readId);
+      const a = await l1.call(route, resolved, i);
+      const b = await l2.call(route, resolved, i);
+      if (route.id === "read" && readId === "") readId = readIdOf(a);
+      extra.inspect?.(route.id, a, b);
+      diffs.push(...answerDiffs(route.id, i, req.when, a, b));
+    }
+    return { diffs, calls: plan.length, ran };
+  } finally {
+    l1.close();
+    l2.close();
+  }
+}
+
+/** The read id A's first read recorded. */
+function readIdOf(a: Answer): string {
+  try {
+    return (JSON.parse(a.text) as { event?: { id?: string } }).event?.id ?? MISSING_ID;
+  } catch {
+    return MISSING_ID;
+  }
+}
+
+/** A request with "{read}" replaced by A's read id. */
+function resolveRead(req: Req, readId: string): Req {
+  if (req.params?.readId !== "{read}") return req;
+  return { ...req, params: { ...req.params, readId: readId || MISSING_ID } };
+}
