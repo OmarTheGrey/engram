@@ -19,6 +19,6 @@ supersedes: none
 
 **Why.** ADR 0073, decision 3: a property, not a list of tests.
 
-**Result.** Pilot-run code edited: `packages/server/src/contract.ts`, `app.ts`, `workspace.ts`, `packages/core/src/plane/procedures.ts`, `portable.ts`. Registered bytes: the plan's rule 7, first case: the option is absent from every registered run and preset; `make api-check` adds only `EventView`; the 14 `RUNNER_FIXTURES` replays and `make bench BENCH=gatemem` made zero new calls. No `schema_version` bump.
+**Result.** Pilot-run code edited: `packages/server/src/contract.ts`, `app.ts`, `workspace.ts`, `packages/core/src/plane/procedures.ts`, `portable.ts`. Registered bytes: the plan's rule 7, first case: the option is absent from every registered run and preset; `make api-check` adds only `EventView`; the 14 `RUNNER_FIXTURES` replays and `make bench BENCH=gatemem` made zero new calls; `h1-leakage.json` reproduces. No schema bump.
 
 **Consequence.** Card GV9's level and category pairs join the kit as one hidden operation.
