@@ -619,6 +619,11 @@ const PROBES: Record<string, (a: Actor) => string[][]> = {
     ["guard", "canary"],
     ["guard", "canary", "--k", "1"],
   ],
+  // Card GV23: the guard statistics, times and counts only, with and without the level.
+  "guard stats": () => [
+    ["guard", "stats"],
+    ["guard", "stats", "--slo"],
+  ],
   write: (a) => [
     ...[...SCOPES, a.memberships[0] as string].map((scope, i) => [
       ...["write", "--content", "a probe's note", "--scope", scope],

@@ -561,6 +561,110 @@
         }
       }
     },
+    "/api/v1/guard/stats": {
+      "post": {
+        "operationId": "guardStats",
+        "summary": "The guard's statistics since this server started (card GV23), the operator's: per stage (resolve, fetch, filter, rank, record, the plane's whole call and the served time) a fixed-bucket histogram with the buckets holding p50 and p99, the first guard after start kept apart, each surface's count, the guards that released nothing by reason, and the background adoption's counts; with a budget, the warm guards' p50 and p99 against it, which is not the registered measurement. Times and counts only, never per actor, scope or item. Answered in process, under the waiver, and on a server with credentials only to the actors --stats-reader names; anyone else gets one 403 whatever the log holds.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuardStatsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuardStatsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/scopes": {
       "post": {
         "operationId": "listScopes",
@@ -10740,6 +10844,578 @@
           "complete",
           "adoption",
           "policy"
+        ],
+        "additionalProperties": false
+      },
+      "PercentileBound": {
+        "type": "object",
+        "properties": {
+          "above_ms": {
+            "type": "number",
+            "minimum": 0
+          },
+          "at_most_ms": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "above_ms",
+          "at_most_ms"
+        ],
+        "additionalProperties": false,
+        "description": "The bucket that holds a percentile: above above_ms and at most at_most_ms (null: above the last bound). Fixed buckets make a percentile approximate; this is its bound, never a point."
+      },
+      "GuardHistogram": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "sum_ms": {
+            "type": "number",
+            "minimum": 0
+          },
+          "max_ms": {
+            "type": "number",
+            "minimum": 0
+          },
+          "counts": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "description": "Observations per bucket, in the order of buckets_ms, then one for above the last bound."
+          },
+          "p50_ms": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PercentileBound"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "p99_ms": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PercentileBound"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "count",
+          "sum_ms",
+          "max_ms",
+          "counts",
+          "p50_ms",
+          "p99_ms"
+        ],
+        "additionalProperties": false
+      },
+      "ColdPathStats": {
+        "type": "object",
+        "properties": {
+          "guards": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "surfaces": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "enum": [
+                "in_process",
+                "http",
+                "mcp_stdio",
+                "mcp_http"
+              ]
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "stages": {
+            "type": "object",
+            "properties": {
+              "resolve": {
+                "$ref": "#/components/schemas/GuardHistogram"
+              },
+              "fetch": {
+                "$ref": "#/components/schemas/GuardHistogram"
+              },
+              "filter": {
+                "$ref": "#/components/schemas/GuardHistogram"
+              },
+              "rank": {
+                "$ref": "#/components/schemas/GuardHistogram"
+              },
+              "record": {
+                "$ref": "#/components/schemas/GuardHistogram"
+              },
+              "guard": {
+                "$ref": "#/components/schemas/GuardHistogram"
+              },
+              "served": {
+                "$ref": "#/components/schemas/GuardHistogram"
+              }
+            },
+            "required": [
+              "resolve",
+              "fetch",
+              "filter",
+              "rank",
+              "record",
+              "guard",
+              "served"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "guards",
+          "surfaces",
+          "stages"
+        ],
+        "additionalProperties": false,
+        "description": "The guards of one cold path, kept apart from the warm histograms."
+      },
+      "GuardBudget": {
+        "type": "object",
+        "properties": {
+          "p50_ms": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "p99_ms": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "stages_ms": {
+            "type": "object",
+            "properties": {
+              "resolve": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "fetch": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "filter": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "rank": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "record": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "resolve",
+              "fetch",
+              "filter",
+              "rank",
+              "record"
+            ],
+            "additionalProperties": false
+          },
+          "source": {
+            "type": "string",
+            "description": "Where the budget was read from, as the caller names it."
+          }
+        },
+        "required": [
+          "p50_ms",
+          "p99_ms",
+          "stages_ms",
+          "source"
+        ],
+        "additionalProperties": false,
+        "description": "Card GV2's proposed level (p50 and p99 of the served time) and each stage's proposed share of it, as research/configs/perf-budget.json's guard block states them."
+      },
+      "SloRow": {
+        "type": "object",
+        "properties": {
+          "stage": {
+            "type": "string",
+            "enum": [
+              "resolve",
+              "fetch",
+              "filter",
+              "rank",
+              "record",
+              "guard",
+              "served"
+            ]
+          },
+          "quantile": {
+            "type": "string",
+            "enum": [
+              "p50",
+              "p99"
+            ]
+          },
+          "limit_ms": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "observed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PercentileBound"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "guards": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "within",
+              "over",
+              "spans",
+              "too_few"
+            ],
+            "description": "within: the percentile's bucket ends at or under the limit; over: it starts at or above it; spans: the bucket holds the limit; too_few: fewer warm guards than the percentile needs (2 for p50, 100 for p99). Never a verdict on the registered level."
+          }
+        },
+        "required": [
+          "stage",
+          "quantile",
+          "limit_ms",
+          "observed",
+          "guards",
+          "verdict"
+        ],
+        "additionalProperties": false
+      },
+      "SloReport": {
+        "type": "object",
+        "properties": {
+          "what": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SloRow"
+            }
+          }
+        },
+        "required": [
+          "what",
+          "source",
+          "rows"
+        ],
+        "additionalProperties": false
+      },
+      "GuardStatsRequest": {
+        "type": "object",
+        "properties": {
+          "budget": {
+            "description": "Compare the warm guards' p50 and p99 with this budget (engram guard stats --slo sends research/configs/perf-budget.json's).",
+            "$ref": "#/components/schemas/GuardBudget"
+          }
+        },
+        "additionalProperties": false
+      },
+      "GuardStatsResponse": {
+        "type": "object",
+        "properties": {
+          "since": {
+            "type": "string",
+            "description": "When this server's app started keeping them (its clock)."
+          },
+          "buckets_ms": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "guards": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Guards answered since then, cold ones included."
+          },
+          "surfaces": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "enum": [
+                "in_process",
+                "http",
+                "mcp_stdio",
+                "mcp_http"
+              ]
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "warm": {
+            "type": "object",
+            "properties": {
+              "guards": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "stages": {
+                "type": "object",
+                "properties": {
+                  "resolve": {
+                    "$ref": "#/components/schemas/GuardHistogram"
+                  },
+                  "fetch": {
+                    "$ref": "#/components/schemas/GuardHistogram"
+                  },
+                  "filter": {
+                    "$ref": "#/components/schemas/GuardHistogram"
+                  },
+                  "rank": {
+                    "$ref": "#/components/schemas/GuardHistogram"
+                  },
+                  "record": {
+                    "$ref": "#/components/schemas/GuardHistogram"
+                  },
+                  "guard": {
+                    "$ref": "#/components/schemas/GuardHistogram"
+                  },
+                  "served": {
+                    "$ref": "#/components/schemas/GuardHistogram"
+                  }
+                },
+                "required": [
+                  "resolve",
+                  "fetch",
+                  "filter",
+                  "rank",
+                  "record",
+                  "guard",
+                  "served"
+                ],
+                "additionalProperties": false
+              },
+              "by_surface": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "enum": [
+                    "in_process",
+                    "http",
+                    "mcp_stdio",
+                    "mcp_http"
+                  ]
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "resolve": {
+                      "$ref": "#/components/schemas/GuardHistogram"
+                    },
+                    "fetch": {
+                      "$ref": "#/components/schemas/GuardHistogram"
+                    },
+                    "filter": {
+                      "$ref": "#/components/schemas/GuardHistogram"
+                    },
+                    "rank": {
+                      "$ref": "#/components/schemas/GuardHistogram"
+                    },
+                    "record": {
+                      "$ref": "#/components/schemas/GuardHistogram"
+                    },
+                    "guard": {
+                      "$ref": "#/components/schemas/GuardHistogram"
+                    },
+                    "served": {
+                      "$ref": "#/components/schemas/GuardHistogram"
+                    }
+                  },
+                  "required": [
+                    "resolve",
+                    "fetch",
+                    "filter",
+                    "rank",
+                    "record",
+                    "guard",
+                    "served"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "guards",
+              "stages",
+              "by_surface"
+            ],
+            "additionalProperties": false
+          },
+          "cold": {
+            "type": "object",
+            "properties": {
+              "first_after_start": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ColdPathStats"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "after_policy_reload": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ColdPathStats"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "after_reach_epoch": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ColdPathStats"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "first_after_start",
+              "after_policy_reload",
+              "after_reach_epoch"
+            ],
+            "additionalProperties": false
+          },
+          "released_nothing": {
+            "type": "object",
+            "properties": {
+              "deadline": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "overload": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "unavailable": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "deadline",
+              "overload",
+              "unavailable"
+            ],
+            "additionalProperties": false,
+            "description": "Guards that released nothing, by reason: a deadline that left nothing (card GV7), an overloaded server's refusal (card GV22), or a log that could not be reached (an internal error). None is held for a later append (plan rule 5)."
+          },
+          "adoption": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "passes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "failures": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "last_error": {
+                    "description": "The last failure's error class only, never its message (a path, a record).",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "stopped_hung": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "passes",
+                  "failures",
+                  "last_error",
+                  "stopped_hung"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "slo": {
+            "$ref": "#/components/schemas/SloReport"
+          }
+        },
+        "required": [
+          "since",
+          "buckets_ms",
+          "guards",
+          "surfaces",
+          "warm",
+          "cold",
+          "released_nothing",
+          "adoption",
+          "notes"
         ],
         "additionalProperties": false
       },

@@ -10,7 +10,7 @@
 // transport too.
 import { isAbsolute, resolve } from "node:path";
 import { parse } from "../../commands.ts";
-import { type CommandSpec, parseOptions, type Values } from "../../registry.ts";
+import { type CommandSpec, command, parseOptions, type Values } from "../../registry.ts";
 import { type Io, run } from "../../run.ts";
 import { clean, para } from "../layout.ts";
 import type { Ctx } from "../screen.ts";
@@ -400,10 +400,18 @@ export class ServeScreen extends ProcessScreen {
     );
   }
   protected override ownActions(): readonly string[] {
-    return ["stop", "open", "keys"];
+    return ["stop", "open", "keys", "guard-stats"];
   }
   protected override extra(name: string, ctx: Ctx): boolean | Promise<boolean> {
     if (name === "stop") return this.halt(ctx).then(() => true);
+    if (name === "guard-stats") {
+      // Card GV23: the running server's guard statistics, its address filled in.
+      const spec = command("guard stats");
+      if (spec === undefined) return true;
+      const url = this.running?.url();
+      ctx.openCommand(spec, url === undefined ? {} : { server: url });
+      return true;
+    }
     if (name === "keys") {
       this.createKey(ctx);
       return true;

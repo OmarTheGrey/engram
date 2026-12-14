@@ -24,6 +24,7 @@
 // whole text matches one of the templates below, every slot of which admits
 // only an enum value, a number, an id, a scope, a time or a rule name, is
 // kept; any other clause becomes `[withheld]` and is counted.
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
   type EventOp,
@@ -80,6 +81,14 @@ export const DecisionSpanShape = z.strictObject({
   /** `error` on a deny, else `unset`; never a description, which could quote the reason. */
   status: z.enum(["unset", "error"]),
   attributes: z.record(z.string(), Attribute),
+  /**
+   * The span this one is a child of (card GV23): a guard's stage span names
+   * its decision span; absent on a decision span, which is a root.
+   */
+  parent_span_id: z
+    .string()
+    .regex(/^[0-9a-f]{16}$/)
+    .optional(),
 });
 export type DecisionSpan = z.infer<typeof DecisionSpanShape>;
 
@@ -318,6 +327,76 @@ export function guardSpanAttributes(
     "engram.guard.rank_ms": timings.rank,
     "engram.guard.record_ms": timings.record,
   };
+}
+
+/** The five stages, in order, as their attributes name them (plane/guard.ts GUARD_STAGES). */
+const STAGES = ["resolve", "fetch", "filter", "rank", "record"] as const;
+
+/**
+ * `iso` moved on by `ms` milliseconds, as an ISO 8601 UTC time to the
+ * microsecond (six digits), rounded: a stage takes fractions of a
+ * millisecond, which a Date's milliseconds would lose. `iso` may carry up to
+ * six fractional digits itself.
+ */
+export function isoPlus(iso: string, ms: number): string {
+  const m = /^(.*?)(?:\.(\d{1,6}))?Z$/.exec(iso);
+  if (m === null) throw new RangeError(`isoPlus: ${iso} is not an ISO 8601 UTC time`);
+  const whole = Date.parse(`${m[1]}Z`);
+  if (Number.isNaN(whole)) throw new RangeError(`isoPlus: ${iso} is not an ISO 8601 UTC time`);
+  // The offset rounded on its own: added to an epoch's microseconds, a
+  // double's spacing (a quarter) would move it.
+  const micros = whole * 1000 + Number((m[2] ?? "").padEnd(6, "0")) + Math.round(ms * 1000);
+  const seconds = Math.floor(micros / 1_000_000);
+  const fraction = String(micros - seconds * 1_000_000).padStart(6, "0");
+  return `${new Date(seconds * 1000).toISOString().slice(0, 19)}.${fraction}Z`;
+}
+
+/**
+ * A guard's decision span and its stage spans (card GV23; ADR 0043, the
+ * second paragraph of its amendment of 2026-12-14). A span that carries the
+ * five `engram.guard.<stage>_ms` attributes (guardSpanAttributes, put there
+ * by the guard's route through the export's annotate) maps to itself, its end
+ * moved to where its last stage ends, then one child span per stage, in
+ * order, laid end to end from the decision's time: each named
+ * `engram.guard.<stage>`, in the decision's trace with the decision span as
+ * its parent, its id the first 16 hex digits of the sha256 of the event id
+ * and the stage, so a span is the same on every export. A child carries the
+ * event id, the stage's name, place and time, and nothing else: no actor, no
+ * scope, no reason, and none of the decision span's `engram.guard.*_ms`
+ * attributes, so a reader of those never takes a child for a guard. Any other
+ * span maps to itself alone. Pure.
+ */
+export function withGuardStages(span: DecisionSpan): DecisionSpan[] {
+  const a = span.attributes;
+  const times = STAGES.map((stage) => a[`engram.guard.${stage}_ms`]);
+  if (!times.every((t): t is number => typeof t === "number" && Number.isFinite(t) && t >= 0))
+    return [span];
+  const eventId = String(a["engram.event.id"]);
+  let at = 0;
+  const children = STAGES.map((stage, i): DecisionSpan => {
+    const ms = times[i] as number;
+    const start = isoPlus(span.start_time, at);
+    at += ms;
+    return {
+      name: `engram.guard.${stage}`,
+      kind: "internal",
+      trace_id: span.trace_id,
+      span_id: createHash("sha256").update(`${eventId}/${stage}`).digest("hex").slice(0, 16),
+      start_time: start,
+      end_time: isoPlus(span.start_time, at),
+      status: "unset",
+      attributes: {
+        "engram.event.id": eventId,
+        "engram.guard.stage": stage,
+        "engram.guard.stage_index": i,
+        "engram.guard.stage_ms": ms,
+        "engram.op": "guard_stage",
+        "gen_ai.operation.name": "engram.guard.stage",
+      },
+      parent_span_id: span.span_id,
+    };
+  });
+  return [{ ...span, end_time: isoPlus(span.start_time, at) }, ...children];
 }
 
 /** The span of one decision. Pure: the same event always maps to the same span. */

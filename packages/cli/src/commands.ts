@@ -85,6 +85,7 @@ import type {
   StyleMarkShape,
   TwinVoiceResponse,
 } from "@engram/sdk";
+import { BudgetFileError, readGuardBudget } from "@engram/server";
 import {
   actInSlices,
   batchTargets,
@@ -707,6 +708,209 @@ export const GUARD = plane({
     return { code: 0, out: text(lines) };
   },
 });
+
+/** A percentile's bucket as POST /guard/stats answers it (card GV23). */
+type Bound = { above_ms: number; at_most_ms: number | null };
+type Histogram = {
+  count: number;
+  sum_ms: number;
+  max_ms: number;
+  counts: number[];
+  p50_ms: Bound | null;
+  p99_ms: Bound | null;
+};
+type StageSet = Record<string, Histogram>;
+type ColdPathAnswer = { guards: number; surfaces: Record<string, number>; stages: StageSet } | null;
+
+/** What POST /guard/stats answers (card GV23): times and counts, never an id. */
+interface GuardStatsAnswer {
+  since: string;
+  buckets_ms: number[];
+  guards: number;
+  surfaces: Record<string, number>;
+  warm: { guards: number; stages: StageSet; by_surface: Record<string, StageSet> };
+  cold: {
+    first_after_start: ColdPathAnswer;
+    after_policy_reload: ColdPathAnswer;
+    after_reach_epoch: ColdPathAnswer;
+  };
+  released_nothing: { deadline: number; overload: number; unavailable: number };
+  adoption: {
+    passes: number;
+    failures: number;
+    last_error: string | null;
+    stopped_hung: boolean;
+  } | null;
+  notes: string[];
+  slo?: {
+    what: string;
+    source: string;
+    rows: {
+      stage: string;
+      quantile: "p50" | "p99";
+      limit_ms: number;
+      observed: Bound | null;
+      guards: number;
+      verdict: "within" | "over" | "spans" | "too_few";
+    }[];
+  };
+}
+
+/** The order the stage rows print in. */
+const STATS_ROWS = ["resolve", "fetch", "filter", "rank", "record", "guard", "served"] as const;
+
+/** A bucket bound in milliseconds, as the stats lines print it: 0.25, 2, 10000. */
+const bms = (n: number) => String(n);
+
+/** A percentile's bucket in words: "1 to 2 ms", "above 10000 ms". */
+const boundText = (b: Bound | null) =>
+  b === null
+    ? "-"
+    : b.at_most_ms === null
+      ? `above ${bms(b.above_ms)} ms`
+      : `${bms(b.above_ms)} to ${bms(b.at_most_ms)} ms`;
+
+/** Surface counts in words: "http 3, in_process 1". */
+const surfacesText = (s: Record<string, number>) =>
+  Object.entries(s)
+    .map(([k, n]) => `${k} ${n}`)
+    .join(", ");
+
+/** The words of an --slo verdict (card GV23's decision entry): never "met", which is card GV2's table's word. */
+const SLO_WORDS = {
+  within: "within the proposed level",
+  over: "over the proposed level",
+  spans: "undecided: the bucket spans the limit",
+  too_few: "too few guards to say",
+} as const;
+
+/** `engram guard stats` as text (card GV23): the answer's counts and buckets, and with --slo its rows. */
+function guardStatsLines(g: GuardStatsAnswer, where: string): string[] {
+  const pad = (s: string, n: number) => s.padEnd(n);
+  const lines = [
+    `guard statistics of ${where} since ${g.since} (the operator's; never per actor, scope or item)`,
+    `guards: ${g.guards}${g.guards === 0 ? "" : ` (${surfacesText(g.surfaces)})`}`,
+    `buckets (ms): ${g.buckets_ms.map(bms).join(", ")}, and above; a percentile is the bucket that holds it`,
+    "",
+    `warm guards: ${g.warm.guards}`,
+    `  ${pad("stage", 9)}${pad("count", 7)}${pad("p50", 18)}${pad("p99", 18)}max`,
+    ...STATS_ROWS.map((s) => {
+      const h = g.warm.stages[s];
+      if (h === undefined) return `  ${s}`;
+      return `  ${pad(s, 9)}${pad(String(h.count), 7)}${pad(boundText(h.p50_ms), 18)}${pad(boundText(h.p99_ms), 18)}${h.count === 0 ? "-" : ms(h.max_ms)}`;
+    }),
+    ...(g.warm.guards > (g.warm.stages.guard?.count ?? 0)
+      ? [
+          `  untimed: ${plural(g.warm.guards - (g.warm.stages.guard?.count ?? 0), "warm guard")} on a plane with no timer, counted without times`,
+        ]
+      : []),
+    "",
+    "cold paths, kept apart from the warm guards:",
+  ];
+  const cold = (label: string, c: ColdPathAnswer, none: string) => {
+    if (c === null) return `  ${label}: none; ${none}`;
+    const served = c.stages.served;
+    const guard = c.stages.guard;
+    const mean = (h: Histogram | undefined) =>
+      h === undefined || h.count === 0 ? "-" : ms(h.sum_ms / h.count);
+    return `  ${label}: ${plural(c.guards, "guard")} (${surfacesText(c.surfaces)}), served ${mean(served)}, the plane's call ${mean(guard)}${c.guards > 1 ? " (means)" : ""}`;
+  };
+  lines.push(
+    cold("first after start", g.cold.first_after_start, "no guard has been served yet"),
+    cold(
+      "after a policy reload",
+      g.cold.after_policy_reload,
+      "the server reads its policy once, at start, and never reloads it",
+    ),
+    cold("after the reach epoch moves", g.cold.after_reach_epoch, "no reach epoch until card GV4"),
+    "",
+    `released nothing: deadline ${g.released_nothing.deadline}, overload ${g.released_nothing.overload}, unavailable ${g.released_nothing.unavailable}`,
+  );
+  const a = g.adoption;
+  lines.push(
+    a === null
+      ? "background adoption: none runs here"
+      : `background adoption: ${plural(a.passes, "pass")}, ${plural(a.failures, "failure")}${a.last_error === null ? "" : ` (the last a ${a.last_error})`}${a.stopped_hung ? ", a pass that never ended" : ""}`,
+  );
+  if (g.slo !== undefined) {
+    lines.push("", `service level (--slo, ${g.slo.source}): ${g.slo.what}`);
+    for (const r of g.slo.rows)
+      lines.push(
+        `  ${pad(`${r.stage} ${r.quantile}`, 13)}${pad(boundText(r.observed), 18)}limit ${bms(r.limit_ms)} ms, ${plural(r.guards, "guard")}: ${SLO_WORDS[r.verdict]}`,
+      );
+  }
+  return lines;
+}
+
+/**
+ * `engram guard stats` (card GV23, over POST /guard/stats): a running
+ * server's guard statistics, the operator's: per stage the guards counted and
+ * the buckets holding p50 and p99, the cold paths apart, each surface's
+ * count, the guards that released nothing, the background adoption's counts.
+ * `--slo` sends card GV2's proposed level from research/configs/perf-budget.json
+ * (or `--budget`'s file) and prints a row per stage, said to be observed
+ * service times and not the registered measurement. No actor and no log: in
+ * process the answer is this command's own process's, which served no guard,
+ * and says so.
+ */
+export const GUARD_STATS = plane({
+  options: OPTIONS["guard stats"],
+  allowPositionals: false,
+  prepare(values, _positionals, io) {
+    if (values.budget !== undefined && values.slo !== true)
+      throw new UsageError("--budget names the budget --slo compares with; give --slo too");
+    let budget: ReturnType<typeof readGuardBudget> | undefined;
+    if (values.slo === true)
+      try {
+        budget = readGuardBudget(values.budget, io.cwd);
+      } catch (e) {
+        if (e instanceof BudgetFileError) throw new UsageError(e.message);
+        throw e;
+      }
+    return {
+      io,
+      flags: { server: values.server },
+      session: null,
+      actor: noActor,
+      json: values.json === true,
+      budget,
+    };
+  },
+  request: (p) => ({ body: p.budget === undefined ? {} : { budget: p.budget } }),
+  call: async (conn, request) =>
+    result(await conn.client.POST("/api/v1/guard/stats", request)) as unknown as GuardStatsAnswer,
+  print(p, _actor, g, conn) {
+    if (p.json) return { code: 0, out: json(g) };
+    const where = conn.server ?? "this command's own process";
+    const lines = guardStatsLines(g, where);
+    if (conn.server === undefined)
+      lines.unshift(
+        "in process: this command's own process, which served no guard; engram serve and engram mcp keep the statistics while they run: name the server with --server",
+      );
+    return { code: 0, out: text(lines) };
+  },
+});
+
+/**
+ * Where `stats` stands as guard's subcommand (card GV23): the first argument
+ * that is no flag and no flag's value, before any `--`; -1 when it is a
+ * question's word or there is none, so `engram guard -- stats` asks "stats".
+ */
+function statsAt(args: readonly string[]): number {
+  const takes = (name: string) =>
+    (OPTIONS.guard as Record<string, OptionSpec | undefined>)[name]?.type === "string" ||
+    (OPTIONS["guard stats"] as Record<string, OptionSpec | undefined>)[name]?.type === "string";
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i] as string;
+    if (a === "--") return -1;
+    if (a.startsWith("-")) {
+      if (!a.includes("=") && takes(a.replace(/^-+/, ""))) i++;
+      continue;
+    }
+    return a === "stats" ? i : -1;
+  }
+  return -1;
+}
 
 const sha256 = (text: string) => `sha256:${createHash("sha256").update(text).digest("hex")}`;
 
@@ -3876,6 +4080,9 @@ export function readCommand(args: string[], io: Io): Promise<number> {
   return runPlane(READ, args, io);
 }
 export function guardCommand(args: string[], io: Io): Promise<number> {
+  // Card GV23: `engram guard stats` is the operator's statistics; any other words are a question.
+  const at = statsAt(args);
+  if (at >= 0) return runPlane(GUARD_STATS, [...args.slice(0, at), ...args.slice(at + 1)], io);
   return runPlane(GUARD, args, io);
 }
 export function writeCommand(args: string[], io: Io): Promise<number> {

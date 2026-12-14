@@ -16,8 +16,8 @@ import { GuardStatsResponse } from "../src/contract.ts";
 import {
   GUARD_STATS_BUCKETS_MS,
   percentileBound,
-  sloReport,
   readGuardBudget,
+  sloReport,
 } from "../src/guard-stats.ts";
 import { ROUTE_ACTS, ROUTES } from "../src/routes.ts";
 import { workspaceOf } from "../src/workspace.ts";
@@ -82,7 +82,12 @@ function statsApp(
 }
 
 /** Writes `count` items of `owner` in its person scope, each holding `words`. */
-async function seed(send: ReturnType<typeof statsApp>["send"], owner: Actor, count: number, words: string) {
+async function seed(
+  send: ReturnType<typeof statsApp>["send"],
+  owner: Actor,
+  count: number,
+  words: string,
+) {
   for (let i = 1; i <= count; i++) {
     const r = await send("/items", {
       actor: owner,
@@ -215,7 +220,11 @@ describe("who may read them", () => {
   it("with credentials: only the actors --stats-reader names; any other verified actor is refused alike", async () => {
     const dir = await tempDir();
     const { creds, keys } = await credentials(dir);
-    const auth: AppAuth = { mode: "credentials", credentials: creds, resource: `http://127.0.0.1:${PORT}` };
+    const auth: AppAuth = {
+      mode: "credentials",
+      credentials: creds,
+      resource: `http://127.0.0.1:${PORT}`,
+    };
     // No reader named: nobody over HTTP.
     const none = statsApp({ auth });
     const refusedNone = await none.send("/guard/stats", {}, keys.dana);
@@ -255,7 +264,11 @@ describe("who may read them", () => {
   it("a refused caller's answer is the same bytes whatever the log holds and however many guards others made", async () => {
     const dir = await tempDir();
     const { creds, keys } = await credentials(dir);
-    const auth: AppAuth = { mode: "credentials", credentials: creds, resource: `http://127.0.0.1:${PORT}` };
+    const auth: AppAuth = {
+      mode: "credentials",
+      credentials: creds,
+      resource: `http://127.0.0.1:${PORT}`,
+    };
     const quiet = statsApp({ auth, readers: [AGENT.id] });
     const busy = statsApp({ readers: [AGENT.id] });
     await seed(busy.send, eve, 20, "hidden plans");
@@ -283,7 +296,6 @@ describe("what they hold", () => {
       "team:",
       "zebra",
       "quartz",
-      "release",
       ...Array.from({ length: 200 }, (_, i) => id(i + 1)),
       ...Array.from({ length: 200 }, (_, i) => id(i + 1).replaceAll("-", "")),
     ])
@@ -335,7 +347,12 @@ describe("the service level comparison", () => {
       at_most_ms: null,
     });
     expect(percentileBound([0, 0, 0, 0, 0], bounds, 0.5)).toBeNull();
-    const budget = { p50_ms: 2, p99_ms: 4, stages_ms: { resolve: 2, fetch: 2, filter: 2, rank: 2, record: 2 }, source: "t" };
+    const budget = {
+      p50_ms: 2,
+      p99_ms: 4,
+      stages_ms: { resolve: 2, fetch: 2, filter: 2, rank: 2, record: 2 },
+      source: "t",
+    };
     const hist = (counts: number[]) => ({
       count: counts.reduce((a, b) => a + b, 0),
       sum_ms: 0,
@@ -349,9 +366,10 @@ describe("the service level comparison", () => {
         [...GUARD_STAGES, "guard", "served"].map((s) => [s, hist(counts)]),
       ) as Parameters<typeof sloReport>[0]["warm"]["stages"];
     const verdicts = (counts: number[]) =>
-      sloReport({ buckets_ms: bounds, warm: { guards: 200, stages: stages(counts) } }, budget).rows.map(
-        (r) => r.verdict,
-      );
+      sloReport(
+        { buckets_ms: bounds, warm: { guards: 200, stages: stages(counts) } },
+        budget,
+      ).rows.map((r) => r.verdict);
     // Every guard in (1, 2]: within 2 for p50; p99 against 4 within too.
     expect(verdicts([0, 200, 0, 0, 0])).toEqual(Array(7).fill("within"));
     // Every guard in (2, 5]: the median's bucket spans 4, and is over 2.

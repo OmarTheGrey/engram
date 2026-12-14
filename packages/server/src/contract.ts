@@ -314,6 +314,154 @@ export const GuardResponse = z.strictObject({
     .meta({ description: "The policy the guard was decided under: <id> v<version>." }),
 });
 
+// The guard's statistics (card GV23): the operator's surface. Times and
+// counts since the server started, per stage, never per actor, scope or item.
+/** The bucket bounds of every guard histogram, in milliseconds (card GV23); one more bucket holds what is above the last. */
+export const GUARD_STATS_BUCKETS_MS = [
+  0.1, 0.25, 0.5, 1, 2, 3, 5, 8, 10, 15, 20, 30, 50, 75, 100, 150, 250, 500, 1000, 2500, 5000,
+  10000,
+] as const;
+/** What a guard histogram is kept for: the five stages, the plane's whole call, and the served time. */
+export const STATS_STAGES = [
+  "resolve",
+  "fetch",
+  "filter",
+  "rank",
+  "record",
+  "guard",
+  "served",
+] as const;
+export const StatsStage = z.enum(STATS_STAGES);
+/** The surface a guard came through: in process, HTTP, the MCP server over stdio, or over its HTTP transport. */
+export const StatsSurface = z.enum(["in_process", "http", "mcp_stdio", "mcp_http"]);
+
+export const PercentileBound = z
+  .strictObject({
+    above_ms: z.number().nonnegative(),
+    at_most_ms: z.number().positive().nullable(),
+  })
+  .meta({
+    description:
+      "The bucket that holds a percentile: above above_ms and at most at_most_ms (null: above the last bound). Fixed buckets make a percentile approximate; this is its bound, never a point.",
+  });
+
+export const GuardHistogram = z.strictObject({
+  count: z.int().nonnegative(),
+  sum_ms: z.number().nonnegative(),
+  max_ms: z.number().nonnegative(),
+  counts: z.array(z.int().nonnegative()).meta({
+    description:
+      "Observations per bucket, in the order of buckets_ms, then one for above the last bound.",
+  }),
+  p50_ms: PercentileBound.nullable(),
+  p99_ms: PercentileBound.nullable(),
+});
+
+const StageHistograms = z.strictObject(
+  Object.fromEntries(STATS_STAGES.map((s) => [s, GuardHistogram])) as Record<
+    (typeof STATS_STAGES)[number],
+    typeof GuardHistogram
+  >,
+);
+const SurfaceCounts = z.partialRecord(StatsSurface, z.int().positive());
+
+export const ColdPathStats = z
+  .strictObject({
+    guards: z.int().nonnegative(),
+    surfaces: SurfaceCounts,
+    stages: StageHistograms,
+  })
+  .meta({ description: "The guards of one cold path, kept apart from the warm histograms." });
+
+export const GuardBudget = z
+  .strictObject({
+    p50_ms: z.number().positive(),
+    p99_ms: z.number().positive(),
+    stages_ms: z.strictObject({
+      resolve: z.number().positive(),
+      fetch: z.number().positive(),
+      filter: z.number().positive(),
+      rank: z.number().positive(),
+      record: z.number().positive(),
+    }),
+    source: z
+      .string()
+      .meta({ description: "Where the budget was read from, as the caller names it." }),
+  })
+  .meta({
+    description:
+      "Card GV2's proposed level (p50 and p99 of the served time) and each stage's proposed share of it, as research/configs/perf-budget.json's guard block states them.",
+  });
+
+export const SloRow = z.strictObject({
+  stage: StatsStage,
+  quantile: z.enum(["p50", "p99"]),
+  limit_ms: z.number().positive(),
+  observed: PercentileBound.nullable(),
+  guards: z.int().nonnegative(),
+  verdict: z.enum(["within", "over", "spans", "too_few"]).meta({
+    description:
+      "within: the percentile's bucket ends at or under the limit; over: it starts at or above it; spans: the bucket holds the limit; too_few: fewer warm guards than the percentile needs (2 for p50, 100 for p99). Never a verdict on the registered level.",
+  }),
+});
+
+export const SloReport = z.strictObject({
+  what: z.string(),
+  source: z.string(),
+  rows: z.array(SloRow),
+});
+
+export const GuardStatsRequest = z.strictObject({
+  budget: GuardBudget.optional().meta({
+    description:
+      "Compare the warm guards' p50 and p99 with this budget (engram guard stats --slo sends research/configs/perf-budget.json's).",
+  }),
+});
+
+export const GuardStatsResponse = z.strictObject({
+  since: z
+    .string()
+    .meta({ description: "When this server's app started keeping them (its clock)." }),
+  buckets_ms: z.array(z.number().positive()),
+  guards: z
+    .int()
+    .nonnegative()
+    .meta({ description: "Guards answered since then, cold ones included." }),
+  surfaces: SurfaceCounts,
+  warm: z.strictObject({
+    guards: z.int().nonnegative(),
+    stages: StageHistograms,
+    by_surface: z.partialRecord(StatsSurface, StageHistograms),
+  }),
+  cold: z.strictObject({
+    first_after_start: ColdPathStats.nullable(),
+    after_policy_reload: ColdPathStats.nullable(),
+    after_reach_epoch: ColdPathStats.nullable(),
+  }),
+  released_nothing: z
+    .strictObject({
+      deadline: z.int().nonnegative(),
+      overload: z.int().nonnegative(),
+      unavailable: z.int().nonnegative(),
+    })
+    .meta({
+      description:
+        "Guards that released nothing, by reason: a deadline that left nothing (card GV7), an overloaded server's refusal (card GV22), or a log that could not be reached (an internal error). None is held for a later append (plan rule 5).",
+    }),
+  adoption: z
+    .strictObject({
+      passes: z.int().nonnegative(),
+      failures: z.int().nonnegative(),
+      last_error: z.string().nullable().meta({
+        description: "The last failure's error class only, never its message (a path, a record).",
+      }),
+      stopped_hung: z.boolean(),
+    })
+    .nullable(),
+  notes: z.array(z.string()),
+  slo: SloReport.optional(),
+});
+
 export const ExplainRequest = z.strictObject({ actor: Actor });
 export const ExplainResponse = z.strictObject({
   read_id: z.string(),
@@ -2548,6 +2696,14 @@ export const COMPONENTS = {
   GuardRequest,
   GuardAdoption,
   GuardResponse,
+  PercentileBound,
+  GuardHistogram,
+  ColdPathStats,
+  GuardBudget,
+  SloRow,
+  SloReport,
+  GuardStatsRequest,
+  GuardStatsResponse,
   ScopesRequest,
   VisibleScope,
   ScopesResponse,

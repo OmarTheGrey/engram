@@ -257,6 +257,9 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
       opened = ws;
       ws.open();
     },
+    // Card GV23: this process's guards are the MCP server's; a session over
+    // --http is told apart by its attestation (mcp_http).
+    "mcp_stdio",
   );
   try {
     const named = serverOf(io, values);

@@ -27,6 +27,7 @@ import {
 } from "@engram/core";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.ts";
+import { readGuardBudget } from "../src/guard-stats.ts";
 import { API_PREFIX, ROUTES, type Route } from "../src/routes.ts";
 import { keepLogChain, workspaceOf } from "../src/workspace.ts";
 import {
@@ -657,6 +658,8 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
   ],
   viewer: () => [{}],
   health: () => [{}],
+  // Card GV23: the guard statistics carry no actor; times and counts only.
+  guardStats: () => [{}, { body: { budget: readGuardBudget() } }],
 };
 
 /**

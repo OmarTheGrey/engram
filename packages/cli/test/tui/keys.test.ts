@@ -253,6 +253,8 @@ describe("the frame's keys", () => {
         "twin delivered",
         // The guard: G on the read screen (card GV1).
         "guard",
+        // The guard statistics: G on the serve screen (card GV23).
+        "guard stats",
       ]).toContain(s.name);
     await wide.quit();
   });

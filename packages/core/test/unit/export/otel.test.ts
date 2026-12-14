@@ -618,7 +618,9 @@ describe("a guard's stage spans (card GV23)", () => {
     const [root, ...children] = out as [DecisionSpan, ...DecisionSpan[]];
     // Only its end moves; every attribute, id and its start are the mapping's.
     expect({ ...root, end_time: parent.end_time }).toEqual(parent);
-    expect(root.end_time).toBe(isoPlus(parent.start_time, 3.7505));
+    // The stages' sum, added in their order, as the mapping adds them.
+    const sum = GUARD_STAGES.reduce((a, s) => a + timings[s as keyof typeof timings], 0);
+    expect(root.end_time).toBe(isoPlus(parent.start_time, sum));
     let at = 0;
     for (const [i, c] of children.entries()) {
       const stage = GUARD_STAGES[i] as keyof typeof timings;

@@ -8,7 +8,7 @@ SHELL := bash
 PNPM ?= pnpm
 UV ?= uv
 
-.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens tui-video skill bench run interim interim-configs spend fetch-cassettes h1-table h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli local-model local-model-speed local-model-demo fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget redteam team-memory-bench team-memory-audit
+.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens tui-video skill bench run interim interim-configs spend fetch-cassettes h1-table h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli local-model local-model-speed local-model-demo fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget guard-surfaces redteam team-memory-bench team-memory-audit
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 16
@@ -199,6 +199,9 @@ endif
 
 # Card GV2's smoke run: two runs of 200 guards a cell, on a machine that need not be quiet; never committed.
 GUARD_SMOKE := --runs 2 --samples 200 --probe-calls 40 --warmup-calls 5 --allow-loaded
+
+guard-surfaces: ## card GV23: one fixed question guarded through each surface (in process, engram serve on loopback with and without an API key, engram mcp over stdio), cold and warm, in fresh processes over a fixture log, under card GV2's quiet-machine protocol (packages/core/bench/guard-surfaces.ts); research/scripts/guard_surfaces.py writes research/results/gv-guard-surfaces.json and its samples only from a run quiet throughout, else its table to .engram/guard-surfaces marked not a result; ALLOW_LOADED=1 runs without waiting for quiet and is never a result
+	ENGRAM_OFFLINE=1 $(UV) run python research/scripts/guard_surfaces.py --config research/configs/guard-surfaces.json --measure $(if $(ALLOW_LOADED),--allow-loaded)
 
 # Runner configs whose cassettes are fixtures, recorded from their scripted model by `make fixtures`.
 RUNNER_FIXTURES := rn1-gatemem-probe

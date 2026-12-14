@@ -16,8 +16,16 @@ import {
   eventsAfter,
   GENAI_SEMCONV,
   lastSeq,
+  withGuardStages,
 } from "@engram/core";
-import { ROOT_CONTEXT, SpanKind, SpanStatusCode } from "@opentelemetry/api";
+import {
+  type HrTime,
+  ROOT_CONTEXT,
+  SpanKind,
+  SpanStatusCode,
+  TraceFlags,
+  trace,
+} from "@opentelemetry/api";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
 import { resourceFromAttributes } from "@opentelemetry/resources";
 import {
@@ -181,6 +189,17 @@ export function jsonlSink(path: string): DecisionSink {
 }
 
 /**
+ * A span time as OpenTelemetry's HrTime, seconds and nanoseconds, keeping
+ * the microseconds a guard's stage span carries (card GV23), which a Date
+ * would cut to the millisecond.
+ */
+export function hrTimeOf(iso: string): HrTime {
+  const m = /^(.*?)(?:\.(\d{1,9}))?Z$/.exec(iso);
+  const seconds = Math.floor(Date.parse(`${m?.[1] ?? iso.slice(0, -1)}Z`) / 1000);
+  return [seconds, Number((m?.[2] ?? "").padEnd(9, "0"))];
+}
+
+/**
  * Sends spans to an OTLP/HTTP traces endpoint through the OpenTelemetry SDK:
  * one span per decision, ids, times, status and attributes as decisionSpan
  * gives them, the resource `service.name` engram and nothing else (no host,
@@ -223,14 +242,24 @@ export function otlpSink(
     send(spans) {
       for (const s of spans) {
         next = { trace: s.trace_id, span: s.span_id };
+        // A stage span (card GV23) starts under its decision span: the SDK
+        // takes the trace from the parent and asks only for the span id.
+        const parent =
+          s.parent_span_id === undefined
+            ? ROOT_CONTEXT
+            : trace.setSpanContext(ROOT_CONTEXT, {
+                traceId: s.trace_id,
+                spanId: s.parent_span_id,
+                traceFlags: TraceFlags.SAMPLED,
+              });
         const span = tracer.startSpan(
           s.name,
-          { kind: SpanKind.INTERNAL, startTime: new Date(s.start_time), attributes: s.attributes },
-          ROOT_CONTEXT,
+          { kind: SpanKind.INTERNAL, startTime: hrTimeOf(s.start_time), attributes: s.attributes },
+          parent,
         );
         next = undefined;
         if (s.status === "error") span.setStatus({ code: SpanStatusCode.ERROR });
-        span.end(new Date(s.end_time));
+        span.end(hrTimeOf(s.end_time));
       }
     },
     close: () => provider.shutdown(),
@@ -291,7 +320,8 @@ export function startExport(
       const events = eventsAfter(db, cursor);
       if (events.length === 0) return;
       cursor = (events.at(-1) as (typeof events)[number]).seq;
-      send(events.map(decisionSpan).map(annotated));
+      // A guard's span is followed by its five stage spans (card GV23).
+      send(events.map(decisionSpan).map(annotated).flatMap(withGuardStages));
       // An annotation whose event was not in this flush is dropped, never held.
       extra.clear();
     },

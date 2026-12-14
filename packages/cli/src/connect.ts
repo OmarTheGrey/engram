@@ -90,6 +90,8 @@ export function connect(
   >,
   workspace: () => Omit<WorkspaceOptions, "cwd" | "home" | "env" | "newId">,
   open: ((ws: LocalWorkspace) => void) | undefined,
+  /** The surface the in-process app records its guards under (card GV23): engram mcp's is mcp_stdio. */
+  surface?: "mcp_stdio",
 ): Connection {
   const server = serverOf(io, flags);
   const wrap = (fetch: Fetch): Fetch => (io.transport ? io.transport(fetch) : fetch);
@@ -145,6 +147,7 @@ export function connect(
     now: io.now,
     onError: (e) => io.err(`engram: ${e instanceof Error ? e.message : String(e)}\n`),
     ...(decisions ? { decisions } : {}),
+    ...(surface === undefined ? {} : { surface }),
   });
   return {
     client: createEngramClient({
