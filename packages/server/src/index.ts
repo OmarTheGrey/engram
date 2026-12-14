@@ -58,6 +58,7 @@ export {
   type Disclosure,
   disclosureCoverage,
   disclosureLines,
+  NONINTERFERENCE_LIMITS,
   noninterferenceRefusal,
   noninterferent,
   requestKind,

@@ -330,6 +330,179 @@ describe("engram serve", () => {
       }
     });
 
+  // Card GV31's fix pass: under the option engram events --attestations
+  // --server gives each event its own whose-act line, joined by event id, and
+  // pages with --after-id where --after is refused.
+  it("engram events --attestations --server under --noninterference: each event its own attestation, paged by id", async () => {
+    const stop = new AbortController();
+    const lines: string[] = [];
+    const db = join(await tempDir(), "engram.db");
+    const { run } = await import("../src/run.ts");
+    let n = 0;
+    const running = run(
+      ["serve", "--insecure-loopback", "--port", "0", "--db", db, "--noninterference"],
+      {
+        out: (s) => lines.push(s),
+        err: (s) => lines.push(s),
+        cwd: HOME,
+        home: HOME,
+        now: () => NOW,
+        newId: () => testId(920_000 + ++n),
+        env: {},
+        nodeVersion: process.versions.node,
+        repo: undefined,
+        stop: stop.signal,
+      },
+    );
+    try {
+      let url: string | undefined;
+      for (let i = 0; i < 200 && url === undefined; i++) {
+        await new Promise((done) => setTimeout(done, 25));
+        url = /listening on (\S+)/.exec(lines.join(""))?.[1];
+      }
+      expect(url).toBeDefined();
+      const actor = { id: "person:dana", level: "person", memberships: ["person:dana"] };
+      const read = async (headers: Record<string, string>) => {
+        const r = await fetch(`${url}/api/v1/read`, {
+          method: "POST",
+          headers: { "content-type": "application/json", ...headers },
+          body: JSON.stringify({ actor, text: "anything" }),
+        });
+        return ((await r.json()) as { event: { id: string } }).event.id;
+      };
+      const own = await read({});
+      const delegated = await read({ "x-engram-delegated": "mcp" });
+      const as = ["--as", "person:dana", "--member", "person:dana", "--server", url as string];
+      const all = await cli(["events", "--attestations", ...as], { env: {} });
+      expect(all.code, all.err).toBe(0);
+      const whose = all.out.split("\n").filter((l) => l.trim().startsWith("whose act:"));
+      expect(whose).toHaveLength(2);
+      // Joined by seq, both events would show the last one's row.
+      expect(whose[0]).not.toBe(whose[1]);
+      expect(all.out).toContain(`  ${own} `);
+      expect(all.out).toContain(`  ${delegated} `);
+      const page = await cli(["events", "--after-id", own, ...as], { env: {} });
+      expect(page.code, page.err).toBe(0);
+      expect(page.out).toContain(`  ${delegated} `);
+      expect(page.out).not.toContain(`  ${own} `);
+      const bySeq = await cli(["events", "--after", "0", ...as], { env: {} });
+      expect(bySeq.code).toBe(1);
+      expect(bySeq.err).toContain("responses.noninterference");
+    } finally {
+      stop.abort();
+      await running;
+    }
+  });
+
+  // Card GV31's fix pass: engram mcp takes the option over stdio (its own
+  // workspace), and refuses it over --server, whose server owns the option.
+  it("engram mcp --noninterference answers a tool's event with no seq over stdio, and is refused over --server", async () => {
+    const messages = [
+      {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-06-18",
+          capabilities: {},
+          clientInfo: { name: "t", version: "0" },
+        },
+      },
+      { jsonrpc: "2.0", method: "notifications/initialized" },
+      {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "memory_read", arguments: { query: "x" } },
+      },
+      {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "memory_events", arguments: { limit: 5 } },
+      },
+    ];
+    const { Readable, Writable } = await import("node:stream");
+    const { run } = await import("../src/run.ts");
+    const ask = async (extra: string[]) => {
+      // Each session its own log: its ids start again from the same counter.
+      const db = join(await tempDir(), "engram.db");
+      const stdin = new Readable({ read() {} });
+      let out = "";
+      const stdout = new Writable({
+        write(chunk, _enc, done) {
+          out += String(chunk);
+          done();
+        },
+      });
+      let n = 0;
+      const running = run(
+        ["mcp", "--as", "person:dana", "--member", "person:dana", "--db", db, ...extra],
+        {
+          out: () => undefined,
+          err: () => undefined,
+          cwd: HOME,
+          home: HOME,
+          now: () => NOW,
+          newId: () => testId(930_000 + ++n),
+          env: {},
+          nodeVersion: process.versions.node,
+          repo: undefined,
+          stdin,
+          stdout,
+        } as Parameters<typeof run>[1],
+      );
+      // The events are asked for once the read has answered, so its event is among them.
+      const wait = async (id: number) => {
+        for (let i = 0; i < 200 && !out.includes(`"id":${id}`); i++)
+          await new Promise((done) => setTimeout(done, 25));
+      };
+      for (const m of messages.slice(0, 3)) stdin.push(`${JSON.stringify(m)}\n`);
+      await wait(2);
+      stdin.push(`${JSON.stringify(messages[3])}\n`);
+      await wait(3);
+      stdin.push(null);
+      await running;
+      const answer = out
+        .split("\n")
+        .filter((l) => l.startsWith("{"))
+        .map(
+          (l) =>
+            JSON.parse(l) as {
+              id?: number;
+              result?: {
+                content?: { text?: string }[];
+                structuredContent?: Record<string, unknown>;
+              };
+            },
+        );
+      const read = answer.find((m) => m.id === 2)?.result;
+      const events = answer.find((m) => m.id === 3)?.result?.structuredContent?.events as
+        | Record<string, unknown>[]
+        | undefined;
+      return { read: read?.structuredContent, tag: read?.content?.[0]?.text ?? "", events };
+    };
+    const plain = await ask([]);
+    expect(plain.read?.filtered).toBe(0);
+    expect(plain.tag).toContain('filtered="0"');
+    expect(plain.events?.length).toBeGreaterThan(0);
+    expect(plain.events?.every((e) => typeof e.seq === "number")).toBe(true);
+    const shaped = await ask(["--noninterference"]);
+    expect(shaped.read).not.toHaveProperty("filtered");
+    expect(shaped.tag).toContain("<engram:memory");
+    expect(shaped.tag).not.toContain("filtered=");
+    expect(shaped.events?.length).toBeGreaterThan(0);
+    expect(shaped.events?.some((e) => "seq" in e)).toBe(false);
+    const served = await cli(
+      ["mcp", "--as", "person:dana", "--noninterference", "--server", "http://127.0.0.1:1"],
+      {
+        env: {},
+      },
+    );
+    expect(served.code).toBe(2);
+    expect(served.err).toContain("give it to engram serve");
+  });
+
   it("refuses a host that is not loopback, exit 2", async () => {
     const r = await cli(["serve", "--insecure-loopback", "--host", "0.0.0.0", "--db", ":memory:"]);
     expect(r.code).toBe(2);

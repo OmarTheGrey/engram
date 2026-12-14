@@ -71,6 +71,7 @@ import {
   inspectDigestKey,
   inspectOperatorKeys,
   loadOperatorKey,
+  NONINTERFERENCE_LIMITS,
   OPERATOR_KEY_ENV,
   openCredentials,
   operatorKeyPath,
@@ -983,7 +984,7 @@ export async function doctorCommand(args: string[], io: Io): Promise<number> {
   const disclosure = values.disclosure === true ? DISCLOSURES : undefined;
   if (values.json)
     io.out(
-      `${JSON.stringify({ checks, failed, warned, ...(disclosure === undefined ? {} : { disclosure }) }, null, 2)}\n`,
+      `${JSON.stringify({ checks, failed, warned, ...(disclosure === undefined ? {} : { disclosure, noninterference_limits: NONINTERFERENCE_LIMITS }) }, null, 2)}\n`,
     );
   else {
     const lines = checks.map((c) => `${c.status.padEnd(5)}${c.name.padEnd(16)}${c.detail}`);
@@ -998,6 +999,9 @@ export async function doctorCommand(args: string[], io: Io): Promise<number> {
         "",
         `declared list (card GV31, ADR 0047's amendment): ${disclosure.length} fields that may still depend on what the asker may not read; engram serve --noninterference removes, redacts or nulls those so marked`,
         ...disclosureLines().map((l) => `  ${l}`),
+        `${disclosure.filter((e) => e.unexercised !== undefined).length} of them no pair of the property reaches, each saying why`,
+        "what does not work under --noninterference:",
+        ...NONINTERFERENCE_LIMITS.map((l) => `  ${l}`),
       );
     io.out(`${lines.join("\n")}\n`);
   }

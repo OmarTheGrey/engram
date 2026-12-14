@@ -359,6 +359,19 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
   health: [],
 };
 
+/**
+ * What does not work under the option (card GV31's fix pass), as ADR 0047's
+ * amendment, `engram doctor --disclosure` and AGENTS.md say it.
+ */
+export const NONINTERFERENCE_LIMITS: readonly string[] = [
+  "a served audit statement carries no chain head or subject digest, so it cannot be verified against the log; the operator takes the verifiable one on the machine (engram audit export)",
+  "a page or filter by seq (events after, attestations after or seqs) and a scope diff point given as a seq are refused (400); page with after_id and filter with event_ids",
+  "no answer carries an event's seq: the inspector's and the terminal interface's seq columns show a dash, and opening an event by its seq from a write's answer selects none",
+  "a read's candidate and filtered counts, and the memory tag's filtered attribute, are not answered",
+  "a delegated plan of the asker's own row still names the seq that set it (its words are the plan a delegated act names)",
+  "typed clients generated from the route schemas read the removed fields as present; the answer's own schema is each route's x-engram-noninterference",
+];
+
 /** The declared list flattened, in route order. */
 export const DISCLOSURES: readonly Disclosure[] = Object.entries(DISCLOSURE).flatMap(
   ([route, fields]) => fields.map((f) => ({ route, ...f })),
@@ -511,7 +524,7 @@ export function disclosureLines(): string[] {
       ? [`${route}: nothing declared; answers alike whatever the asker may not read`]
       : fields.map(
           (f) =>
-            `${route} ${f.field}${f.when === undefined ? "" : ` (${f.when})`}: ${UNDER_TEXT[f.under]}; ${f.reason}`,
+            `${route} ${f.field}${f.when === undefined ? "" : ` (${f.when})`}: ${UNDER_TEXT[f.under]}${f.under === "kept" && f.pattern !== undefined ? `, only /${f.pattern}/ may differ` : ""}; ${f.reason}${f.unexercised === undefined ? "" : `; no pair of the property reaches it: ${f.unexercised}`}`,
         ),
   );
 }

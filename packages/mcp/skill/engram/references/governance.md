@@ -95,7 +95,7 @@ expect: ok
 
 <!-- engram-call cli: [] -->
 
-Every route answers you alike whatever you may not read, outside a declared list (card GV31): an event's seq, the log's position, tells how many events others appended between two of your answers; a budget refusal tells you a scope is full. `engram_doctor` with `disclosure` returns that list, route by route, each field with why it still differs and whether a server started with `engram serve --noninterference` removes it. Under that option events carry no seq, so page the timeline without `after` and expect no `next_after`.
+Every route answers you alike whatever you may not read, outside a declared list (card GV31): an event's seq, the log's position, tells how many events others appended between two of your answers; a budget refusal tells you a scope is full. `engram_doctor` with `disclosure` returns that list, route by route, each field with why it still differs and whether a server started with `engram serve --noninterference` removes it. Under that option (`engram serve --noninterference`, `engram mcp --noninterference`) events carry no seq and a page after a seq is refused: page `memory_events` with `after_id`, the `next_after_id` its last page answered.
 
 ```engram-call
 tool: engram_doctor

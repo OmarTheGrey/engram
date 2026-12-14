@@ -61,19 +61,23 @@ export function userItem(n: number, scope: string, content: string): MemoryItem 
   } as MemoryItem;
 }
 
-/** The workspace, under `policy` (the medium preset unless given). */
-export async function agentWorkspace(policy: Policy = loadPreset("medium")) {
+/**
+ * The workspace, under `policy` (the medium preset unless given); with
+ * `noninterference`, the opener's responses.noninterference (card GV31).
+ */
+export async function agentWorkspace(
+  policy: Policy = loadPreset("medium"),
+  options: { noninterference?: boolean } = {},
+) {
   const raw = openSqlite(":memory:");
   migrate(raw);
   const db = attestingDb(raw);
   let n = 0;
   const newId = () => id(++n);
-  const workspace = workspaceOf({
-    db,
-    adapter: createFakeAdapter(),
-    policy,
-    newId,
-  });
+  const workspace = workspaceOf(
+    { db, adapter: createFakeAdapter(), policy, newId },
+    options.noninterference === true ? { responses: { noninterference: true } } : {},
+  );
   const app = createApp(workspace, { port: 7313, now: () => NOW });
   const client = createEngramClient({
     baseUrl: "http://127.0.0.1:7313",

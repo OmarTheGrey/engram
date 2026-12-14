@@ -231,9 +231,11 @@ describe("engram doctor on this checkout", () => {
       /^ {2}read \*\*\.seq: removed under --noninterference; an event's seq/m,
     );
     expect(text.out).toMatch(
-      /^ {2}write retention\[\]\.item_id: answered null under --noninterference/m,
+      /^ {2}write retention\[\]\.item_id \(unread-scope\): answered null under --noninterference/m,
     );
-    expect(text.out).toMatch(/^ {2}actsPlan plan: kept; /m);
+    expect(text.out).toMatch(/^ {2}actsPlan plan: kept, only \/\(set\|declared\) at seq/m);
+    expect(text.out).toMatch(/^\d+ of them no pair of the property reaches, each saying why$/m);
+    expect(text.out).toContain("what does not work under --noninterference:");
     expect(text.out).toMatch(
       /^ {2}events events \(seq-addressed\): refused under --noninterference/m,
     );
@@ -244,6 +246,9 @@ describe("engram doctor on this checkout", () => {
       disclosure: { route: string; field: string; under: string; reason: string }[];
     };
     expect(json.disclosure).toEqual(DISCLOSURES);
+    expect(
+      (json as unknown as { noninterference_limits: string[] }).noninterference_limits.length,
+    ).toBeGreaterThan(3);
     expect(JSON.parse((await doctor({}, "--json")).out)).not.toHaveProperty("disclosure");
   });
 });
