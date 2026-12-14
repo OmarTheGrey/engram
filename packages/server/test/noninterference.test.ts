@@ -36,6 +36,7 @@ import {
   noninterferent,
   withoutField,
 } from "../src/disclosure.ts";
+import { openApiDocument } from "../src/openapi.ts";
 import { ROUTES } from "../src/routes.ts";
 import {
   type Answer,
@@ -301,6 +302,56 @@ describe("GV31: the declared list and the kit", () => {
           missing.push(`${r.id} ${name}`);
     }
     expect(missing).toEqual([]);
+  });
+
+  test("the contract states the answer under the option: each changing route names a schema in which no removed field is required", () => {
+    const doc = openApiDocument() as {
+      paths: Record<string, Record<string, { responses: Record<string, Record<string, unknown>> }>>;
+      components: { schemas: Record<string, Record<string, unknown>> };
+    };
+    const schemas = doc.components.schemas;
+    expect(schemas.EventView, "EventView").toBeDefined();
+    const removed = new Set(
+      DISCLOSURES.filter((e) => e.under === "removed").map(
+        (e) => e.field.split(".").at(-1) as string,
+      ),
+    );
+    const requiredRemoved = (name: string, seen = new Set<string>()): string[] => {
+      if (seen.has(name)) return [];
+      seen.add(name);
+      const found: string[] = [];
+      const walk = (v: unknown) => {
+        if (Array.isArray(v)) for (const x of v) walk(x);
+        else if (v && typeof v === "object")
+          for (const [k, x] of Object.entries(v)) {
+            if (k === "$ref" && typeof x === "string")
+              found.push(...requiredRemoved(x.replace("#/components/schemas/", ""), seen));
+            else if (k === "required" && Array.isArray(x))
+              found.push(...x.filter((f) => removed.has(String(f))).map((f) => `${name}.${f}`));
+            else walk(x);
+          }
+      };
+      walk(schemas[name]);
+      return found;
+    };
+    let referenced = 0;
+    for (const route of ROUTES) {
+      const changes = (DISCLOSURE[route.id] ?? []).some((f) =>
+        ["removed", "redacted", "nulled"].includes(f.under),
+      );
+      const op = doc.paths[`/api/v1${route.path}`]?.[route.method];
+      const ni = op?.responses["200"]?.["x-engram-noninterference"] as
+        | { schema: { $ref: string } }
+        | undefined;
+      expect(ni !== undefined, route.id).toBe(changes);
+      if (ni === undefined) continue;
+      referenced++;
+      const name = ni.schema.$ref.replace("#/components/schemas/", "");
+      expect(requiredRemoved(name), route.id).toEqual([]);
+    }
+    expect(referenced).toBeGreaterThan(50);
+    // EventView is reached from the routes' answers under the option.
+    expect(JSON.stringify(schemas)).toContain('"$ref":"#/components/schemas/EventView"');
   });
 
   test("a route added to the table without an entry fails the coverage check", () => {

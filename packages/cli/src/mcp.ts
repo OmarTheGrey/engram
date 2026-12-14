@@ -147,6 +147,11 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
     if (!/^\d+$/.test(values.http) || port > 65_535)
       throw new UsageError(`--http ${values.http} is not a port number`);
   }
+  // Over --server the server's own option shapes the answers (engram serve --noninterference).
+  if (values.noninterference === true && serverOf(io, values) !== undefined)
+    throw new UsageError(
+      "--noninterference shapes the answers of a workspace this process opens; over --server give it to engram serve",
+    );
   const authGiven = (Object.keys(AUTH_OPTIONS) as (keyof typeof AUTH_OPTIONS)[]).filter(
     (f) => values[f] !== undefined,
   );
@@ -266,6 +271,9 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
           failures: () => opened?.adoption?.stats().failures ?? 0,
         }),
       },
+      // Card GV31's fix pass: the declared fields removed from every tool's
+      // answer, over stdio and --http alike, as engram serve --noninterference.
+      ...(values.noninterference === true ? { responses: { noninterference: true } } : {}),
     }),
     (ws) => {
       opened = ws;

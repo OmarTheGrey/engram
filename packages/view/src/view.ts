@@ -373,7 +373,8 @@ export function scopeText(e: Pick<MemoryEvent, "scope_from" | "scope_to">): stri
 export function eventFields(e: MemoryEvent): [string, string][] {
   return [
     ["id", e.id],
-    ["seq", String(e.seq)],
+    // A server under --noninterference answers no seq (card GV31).
+    ["seq", typeof e.seq === "number" ? String(e.seq) : "-"],
     ["time", e.ts],
     ["op", e.op],
     ["decision", e.decision],
@@ -417,11 +418,15 @@ export interface AttestationBadge {
   title: string;
 }
 
-/** The attestations a route answered, by event seq. */
-export function attestationsBySeq(
-  list: readonly EventAttestation[],
-): ReadonlyMap<number, EventAttestation> {
-  return new Map(list.map((a) => [a.seq, a]));
+/**
+ * The attestations a route answered, by event id (card GV31's fix pass): an
+ * event under responses.noninterference carries no seq, so a lookup by seq
+ * would give every event the same row; the id is in every answer.
+ */
+export function attestationsByEvent(
+  list: readonly Pick<EventAttestation, "event_id">[],
+): ReadonlyMap<string, EventAttestation> {
+  return new Map(list.map((a) => [a.event_id, a as EventAttestation]));
 }
 
 const SURFACES: Readonly<Record<string, string>> = {
@@ -652,13 +657,13 @@ const CHIP_ORDER: readonly AttestationKind[] = [
  * which acts are the viewer's own.
  */
 export function attestationChips(
-  events: readonly Pick<MemoryEvent, "seq" | "actor">[],
-  attestations: ReadonlyMap<number, EventAttestation>,
+  events: readonly Pick<MemoryEvent, "id" | "actor">[],
+  attestations: ReadonlyMap<string, EventAttestation>,
   viewer: string | undefined,
 ): AttestationChip[] {
   const chips = new Map<string, AttestationChip>();
   for (const e of events) {
-    const badge = attestationBadge(attestations.get(e.seq), e.actor === viewer);
+    const badge = attestationBadge(attestations.get(e.id), e.actor === viewer);
     if (badge === null) continue;
     const chip = chips.get(badge.label) ?? { kind: badge.kind, label: badge.label, count: 0 };
     chip.count++;

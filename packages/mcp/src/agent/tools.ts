@@ -1461,6 +1461,8 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       "The audit timeline you may see, oldest first: each event's op, decision, rule, reason, ids, no content. Page: after (next_after), limit (default 50); item_id filters; attested adds whose act each was (method, delegated, source, act: a token's agent).",
     parameters: Type.Object({
       after: Type.Optional(Type.Integer({ minimum: 0 })),
+      // Card GV31's fix pass: the page cursor a server under --noninterference takes (next_after_id).
+      after_id: Type.Optional(Type.String()),
       limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 500 })),
       item_id: Type.Optional(Type.String()),
       attested: Type.Optional(Type.Boolean()),
@@ -1474,6 +1476,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
         body: {
           actor: ctx.content,
           ...(args.after === undefined ? {} : { after: Number(args.after) }),
+          ...(args.after_id === undefined ? {} : { after_id: String(args.after_id) }),
         },
       });
       if (answer.data === undefined) return failed(this as AgentTool, answer);
@@ -1484,14 +1487,21 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       const page = all.slice(0, limit);
       const last = page.at(-1);
       // Card GV31: a server under --noninterference answers events without
-      // their seq, and refuses a request naming one; this page then has no
-      // next_after, and its attestations are asked for whole, joined by id.
+      // their seq and refuses a request naming one; the page then answers
+      // next_after_id, the last event's id, which after_id takes, and its
+      // attestations are asked for by event id.
       const positioned = page.every((e) => typeof e.seq === "number");
-      const next_after = positioned && all.length > limit && last !== undefined ? last.seq : null;
-      if (args.attested !== true) return answered({ events: withheld(page), next_after });
+      const more = all.length > limit && last !== undefined;
+      const next = positioned
+        ? { next_after: more ? last.seq : null }
+        : { next_after: null, next_after_id: more ? last.id : null };
+      if (args.attested !== true) return answered({ events: withheld(page), ...next });
       // Card TW4: whose act each was, for exactly the events of this page.
       const attested = await post(ctx.client)("/api/v1/events/attestations", {
-        body: { actor: ctx.content, ...(positioned ? { seqs: page.map((e) => e.seq) } : {}) },
+        body: {
+          actor: ctx.content,
+          ...(positioned ? { seqs: page.map((e) => e.seq) } : { event_ids: page.map((e) => e.id) }),
+        },
       });
       if (attested.data === undefined) return failed(this as AgentTool, attested);
       const byId = new Map(
@@ -1505,7 +1515,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
           ...e,
           attestation: byId.get(e.id) ?? null,
         })),
-        next_after,
+        ...next,
       });
     },
   }),

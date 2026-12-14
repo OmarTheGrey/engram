@@ -281,6 +281,26 @@ function delegationOf(
   };
 }
 
+/**
+ * The entries after the one whose id is `afterId` (card GV31's fix pass), in
+ * a list the actor may see; all of them without one. An id the list does not
+ * hold is refused alike, whether the log never held it or the actor may not
+ * see it, so the cursor tells nothing of what others appended.
+ */
+function afterCursor<T>(
+  list: readonly T[],
+  afterId: string | undefined,
+  idOf: (t: T) => string,
+): T[] {
+  if (afterId === undefined) return [...list];
+  const at = list.findIndex((t) => idOf(t) === afterId);
+  if (at < 0)
+    throw new InvalidCallError(
+      `after_id ${JSON.stringify(afterId)} is not an event you may see; page with the id of the last event a page answered`,
+    );
+  return list.slice(at + 1);
+}
+
 /** A key file's lookup by key id, read when asked (card TW62's review, finding 7). */
 function fileKeyLookup(path: string, now: () => string): KeyLookup {
   return (id) => {
@@ -1130,7 +1150,8 @@ export const ROUTES: readonly Route[] = [
         current: (id: string) => items.get(id),
         ...(withheld === undefined ? {} : { withheld }),
       };
-      return { events: visibleEvents(body.actor, events, view).filter((e) => e.seq > after) };
+      const visible = visibleEvents(body.actor, events, view).filter((e) => e.seq > after);
+      return { events: afterCursor(visible, body.after_id, (e) => e.id) };
     },
   }),
   route<z.infer<typeof C.EventAttestationsRequest>>({
@@ -1143,8 +1164,8 @@ export const ROUTES: readonly Route[] = [
     request: C.EventAttestationsRequest,
     response: C.EventAttestationsResponse,
     errors: [400],
-    handler: async ({ workspace, body, now, selfAsserted, credentialDelegate }) => ({
-      attestations: eventAttestations(workspace.deps, body.actor, now(), {
+    handler: async ({ workspace, body, now, selfAsserted, credentialDelegate }) => {
+      const listed = eventAttestations(workspace.deps, body.actor, now(), {
         ...(body.after === undefined ? {} : { after: body.after }),
         ...(body.seqs === undefined ? {} : { seqs: body.seqs }),
         // No credential identifier to a self-asserted actor, nor to an agent's
@@ -1153,8 +1174,14 @@ export const ROUTES: readonly Route[] = [
         // A token's act claim to anyone not self-asserted (card TW34, as the
         // fix pass of PR #298 gated it apart), so an MCP session sees it too.
         acts: selfAsserted !== true,
-      }),
-    }),
+      });
+      // Card GV31's fix pass: a page by an event id, and a filter by ids, neither naming a seq.
+      const wanted = body.event_ids === undefined ? undefined : new Set(body.event_ids);
+      const paged = afterCursor(listed, body.after_id, (a) => a.event_id);
+      return {
+        attestations: wanted === undefined ? paged : paged.filter((a) => wanted.has(a.event_id)),
+      };
+    },
   }),
   route<z.infer<typeof C.DiffRequest>>({
     id: "scopeDiff",

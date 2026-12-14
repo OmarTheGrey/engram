@@ -39,7 +39,7 @@ import type {
 } from "@engram/sdk";
 import {
   attestationLine,
-  attestationsBySeq,
+  attestationsByEvent,
   batchContentText,
   batchFilterWords,
   consentNotice,
@@ -234,15 +234,15 @@ export function eventsLines(
   const since = after === undefined ? "" : ` after seq ${after}`;
   const lines = [`events ${actor.id} may see${since}: ${plural(events.length, "event")}`];
   // Card TW4: whose act each was, by seq, when asked for (--attestations).
-  const bySeq = attestations === undefined ? undefined : attestationsBySeq(attestations);
+  const byEvent = attestations === undefined ? undefined : attestationsByEvent(attestations);
   for (const e of events) {
     lines.push(
       `  ${e.seq} ${e.ts} ${e.op} ${e.decision} by ${e.actor} in ${scopeText(e)}, item ${e.item_id ?? "none"}`,
       `    ${e.reason} (${e.policy_id})`,
     );
-    if (bySeq !== undefined)
+    if (byEvent !== undefined)
       lines.push(
-        `    whose act: ${printable(attestationLine(bySeq.get(e.seq), e.actor === actor.id))}`,
+        `    whose act: ${printable(attestationLine(byEvent.get(e.id), e.actor === actor.id))}`,
       );
   }
   return lines;

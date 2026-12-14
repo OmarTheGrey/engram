@@ -990,10 +990,18 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
   whoCanReadItem: (ctx) => byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id } })),
   whoCanRead: ({ asker }) => SCOPES.map((scope) => ({ body: { actor: asker, scope } })),
   retain: ({ asker }) => SCOPES.map((scope) => ({ body: { actor: asker, scope } })),
-  events: ({ asker }) => [{ body: { actor: asker } }, { body: { actor: asker, after: 20 } }],
+  // A page after a seq (refused under the option), and one after A's first
+  // read by its id, the cursor that names no position of the log.
+  events: ({ asker }) => [
+    { body: { actor: asker } },
+    { body: { actor: asker, after: 20 } },
+    { body: { actor: asker, after_id: "{read}" } },
+  ],
   eventAttestations: ({ asker }) => [
     { body: { actor: asker } },
     { body: { actor: asker, seqs: Array.from({ length: 60 }, (_, n) => n) } },
+    { body: { actor: asker, after_id: "{read}" } },
+    { body: { actor: asker, event_ids: ["{read}", MISSING_ID] } },
   ],
   scopeDiff: ({ asker }) => [
     ...["team:x", "role:ops", "team:y"].flatMap((scope) => [

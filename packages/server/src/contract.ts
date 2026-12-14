@@ -1944,11 +1944,21 @@ export const DiffRequest = z.strictObject({
   }),
 });
 
+/**
+ * An opaque page cursor (card GV31's fix pass): the id of the last event of
+ * the page before, resolved among the events the actor may see, so it names
+ * no position of the log and a server under responses.noninterference takes it.
+ */
+const afterId = z.string().optional().meta({
+  description:
+    "Only the events after the one with this id among the events the actor may see; an id the actor may not see, or the log never held, is refused (400) alike. It names no position of the log, so a server under --noninterference takes it where it refuses after.",
+});
 export const EventsRequest = z.strictObject({
   actor: Actor,
   after: z.int().nonnegative().optional().meta({
     description: "Only events with a seq above this one.",
   }),
+  after_id: afterId,
 });
 export const EventsResponse = z.strictObject({ events: z.array(MemoryEvent) });
 
@@ -1964,6 +1974,11 @@ export const EventAttestationsRequest = z.strictObject({
   seqs: z.array(z.int().nonnegative()).max(10_000).optional().meta({
     description:
       "Only the events with these seqs; a seq the actor may not see, or the log never held, gives nothing.",
+  }),
+  after_id: afterId,
+  event_ids: z.array(z.string()).max(10_000).optional().meta({
+    description:
+      "Only the events with these ids; an id the actor may not see, or the log never held, gives nothing. Unlike seqs it names no position of the log.",
   }),
 });
 

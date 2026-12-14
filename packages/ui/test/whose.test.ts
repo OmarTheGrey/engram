@@ -11,7 +11,7 @@ import {
   attestationChips,
   attestationFields,
   attestationLine,
-  attestationsBySeq,
+  attestationsByEvent,
 } from "@engram/view";
 import { describe, expect, it } from "vitest";
 import type { EventAttestation } from "../src/api/index.ts";
@@ -202,7 +202,7 @@ describe("attestationFields and attestationChips", () => {
 
   it("review finding 4: a chip says exactly what its badges say, counted apart per word", () => {
     const unattested = { status: "unattested" as const, method: null, requester: null, own: false };
-    const marks = attestationsBySeq([
+    const marks = attestationsByEvent([
       base,
       at({ seq: 2, method: "delegated", delegated: true, source: "model" }),
       at({ seq: 3, ...unattested }),
@@ -218,7 +218,7 @@ describe("attestationFields and attestationChips", () => {
       ["agent, unverified", 2],
     ]);
     for (const e of events)
-      expect(chips.map((c) => c.label)).toContain(attestationBadge(marks.get(e.seq), true)?.label);
+      expect(chips.map((c) => c.label)).toContain(attestationBadge(marks.get(e.id), true)?.label);
   });
 });
 

@@ -400,7 +400,7 @@ export function App({ client, credential }: { client: EngramClient; credential?:
                 <>
                   <EventDetail
                     event={selected}
-                    attestation={inspection.attestations.get(selected.seq)}
+                    attestation={inspection.attestations.get(selected.id)}
                     attested
                     viewer={inspection.viewer.id}
                   />

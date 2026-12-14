@@ -4601,6 +4601,8 @@ export interface components {
             actor: components["schemas"]["Actor"];
             /** @description Only events with a seq above this one. */
             after?: number;
+            /** @description Only the events after the one with this id among the events the actor may see; an id the actor may not see, or the log never held, is refused (400) alike. It names no position of the log, so a server under --noninterference takes it where it refuses after. */
+            after_id?: string;
         };
         EventsResponse: {
             events: components["schemas"]["MemoryEvent"][];
@@ -4611,6 +4613,10 @@ export interface components {
             after?: number;
             /** @description Only the events with these seqs; a seq the actor may not see, or the log never held, gives nothing. */
             seqs?: number[];
+            /** @description Only the events after the one with this id among the events the actor may see; an id the actor may not see, or the log never held, is refused (400) alike. It names no position of the log, so a server under --noninterference takes it where it refuses after. */
+            after_id?: string;
+            /** @description Only the events with these ids; an id the actor may not see, or the log never held, gives nothing. Unlike seqs it names no position of the log. */
+            event_ids?: string[];
         };
         /** @description How one event's actor was verified (event_attestations, ADR 0042 decision 8), as its viewer is shown it (ADR 0066). */
         EventAttestation: {
@@ -5380,6 +5386,1495 @@ export interface components {
                 message: string;
                 card?: string;
             };
+        };
+        NI_AdoptReport: {
+            listed: number;
+            allowed: number;
+            denied: number;
+            unchanged: number;
+            deferred: number;
+            retired: number;
+            denials: {
+                item_id: string | null;
+                reason: string;
+                policy_id: string;
+            }[];
+            retirements: {
+                item_id: string | null;
+                reason: string;
+            }[];
+            evictions: components["schemas"]["EventView"][];
+        };
+        /** @description What an answer did (card TW16): the note or grant and the question's close, or one refusal; an agent under delegated authority answers on its plan (card TW62), and a question not the actor's answers as an unknown id. */
+        NI_AnswerAskResponse: {
+            /** @enum {string} */
+            outcome: "answered" | "denied" | "stale";
+            /** @enum {string} */
+            decision: "allow" | "deny";
+            answer_id: string | null;
+            grant: components["schemas"]["Grant"] | null;
+            event: components["schemas"]["EventView"];
+            events: components["schemas"]["EventView"][];
+            message: string;
+        };
+        /** @description A batch's plan and, with an act, what it did (card TW24): one promote or refusal per planned request, each its own event. */
+        NI_ApprovalsBatchResponse: {
+            /** @description The plan at the call's time; with an act, as it stood before the act. */
+            plan: {
+                person: string;
+                /** @description A batch filter on the approval queue (card TW24): the batch, the source, the facet and the provenance kind, each optional, at least one; only the actor's own items match. */
+                filter: {
+                    /** @description The ingest run that staged the rows (card TW21's batch id, in each row's provenance ref). */
+                    batch?: string;
+                    /** @description The reader that read them: claude-code, codex, pi, chatgpt-export, claude-export, and later readers. */
+                    source?: string;
+                    /**
+                     * @description The twin profile facet of a profile fact's content (card TW6).
+                     * @enum {string}
+                     */
+                    facet?: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+                    /**
+                     * @description The provenance kind each item records, such as import (a row the person staged) or model (an agent's words).
+                     * @enum {string}
+                     */
+                    kind?: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+                };
+                /** Format: date-time */
+                at: string;
+                /** @enum {string} */
+                refusal: "on" | "off";
+                holds: {
+                    item_id: string | null;
+                    version: number;
+                    scope: string;
+                    target: string;
+                    /** @enum {string} */
+                    class: "episodic" | "semantic" | "procedural";
+                    /** @enum {string} */
+                    kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+                    batch: string | null;
+                    source: string | null;
+                    facet: ("identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment") | null;
+                    opened_by: string;
+                    held_under: string;
+                    /** @enum {string} */
+                    hold: "guard" | "screen" | "review";
+                    grantable: boolean;
+                    policy_id: string;
+                    reason: string;
+                    content: string | {
+                        [key: string]: unknown;
+                    };
+                }[];
+                will: {
+                    item_id: string | null;
+                    version: number;
+                    scope: string;
+                    target: string;
+                    /** @enum {string} */
+                    class: "episodic" | "semantic" | "procedural";
+                    /** @enum {string} */
+                    kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+                    batch: string | null;
+                    source: string | null;
+                    facet: ("identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment") | null;
+                    opened_by: string;
+                    held_under: string;
+                    /** @enum {string} */
+                    hold: "guard" | "screen" | "review";
+                    grantable: boolean;
+                    policy_id: string;
+                    reason: string;
+                    content: string | {
+                        [key: string]: unknown;
+                    };
+                }[];
+                cannot: {
+                    item_id: string | null;
+                    version: number;
+                    scope: string;
+                    target: string;
+                    /** @enum {string} */
+                    class: "episodic" | "semantic" | "procedural";
+                    /** @enum {string} */
+                    kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+                    batch: string | null;
+                    source: string | null;
+                    facet: ("identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment") | null;
+                    opened_by: string;
+                    held_under: string;
+                    /** @enum {string} */
+                    hold: "guard" | "screen" | "review";
+                    grantable: boolean;
+                    policy_id: string;
+                    reason: string;
+                    content: string | {
+                        [key: string]: unknown;
+                    };
+                }[];
+                counts: {
+                    requests: number;
+                    will: number;
+                    cannot: number;
+                    by_kind: {
+                        [key: string]: number;
+                    };
+                    holds: {
+                        [key: string]: number;
+                    };
+                    grantable_on_accept: number;
+                    never_grantable: number;
+                    by_rule: {
+                        [key: string]: number;
+                    };
+                } | null;
+                digest?: string;
+            };
+            /** @description What the act did, request by request; null for a plan alone. */
+            done: {
+                person: string;
+                /** @description A batch filter on the approval queue (card TW24): the batch, the source, the facet and the provenance kind, each optional, at least one; only the actor's own items match. */
+                filter: {
+                    /** @description The ingest run that staged the rows (card TW21's batch id, in each row's provenance ref). */
+                    batch?: string;
+                    /** @description The reader that read them: claude-code, codex, pi, chatgpt-export, claude-export, and later readers. */
+                    source?: string;
+                    /**
+                     * @description The twin profile facet of a profile fact's content (card TW6).
+                     * @enum {string}
+                     */
+                    facet?: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+                    /**
+                     * @description The provenance kind each item records, such as import (a row the person staged) or model (an agent's words).
+                     * @enum {string}
+                     */
+                    kind?: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+                };
+                /** @enum {string} */
+                act: "accept" | "reject";
+                /** Format: date-time */
+                at: string;
+                entries: {
+                    item_id: string | null;
+                    version: number;
+                    target: string;
+                    /** @enum {string} */
+                    outcome: "accepted" | "rejected" | "refused" | "failed" | "not_attempted";
+                    event_id: string | null;
+                    policy_id: string | null;
+                    reason: string | null;
+                }[];
+                not_planned: {
+                    item_id: string | null;
+                    version: number;
+                    scope: string;
+                    target: string;
+                    /** @enum {string} */
+                    class: "episodic" | "semantic" | "procedural";
+                    /** @enum {string} */
+                    kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+                    batch: string | null;
+                    source: string | null;
+                    facet: ("identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment") | null;
+                    opened_by: string;
+                    held_under: string;
+                    /** @enum {string} */
+                    hold: "guard" | "screen" | "review";
+                    grantable: boolean;
+                    policy_id: string;
+                    reason: string;
+                    content: string | {
+                        [key: string]: unknown;
+                    };
+                }[];
+                counts: {
+                    accepted: number;
+                    rejected: number;
+                    refused: number;
+                    failed: number;
+                    not_attempted: number;
+                    not_planned: number;
+                    refused_by_rule: {
+                        [key: string]: number;
+                    };
+                } | null;
+                stopped: string | null;
+                notice: string | null;
+            } | null;
+            /** @description The policy the batch was decided under: <id> v<version>. */
+            policy: string;
+        };
+        /** @description What an ask did (card TW16): one event either way. Its answer is the same for a person the log never held as for a live one; not for an offboarded person, whose questions the asker's list shows closed and, under erasure.mode shred, whose scope refuses a new one (card TW28's). */
+        NI_AskPersonResponse: {
+            /** @enum {string} */
+            decision: "allow" | "deny";
+            /** @description The question's id; null when refused. */
+            ask_id: string | null;
+            expires_at: string | null;
+            event: components["schemas"]["EventView"];
+            message: string;
+            policy: string;
+        };
+        NI_BundleRow: {
+            item: components["schemas"]["MemoryItem"];
+            events: {
+                /** Format: uuid */
+                id: string;
+                seq?: number;
+                /** Format: date-time */
+                ts: string;
+                /** @enum {string} */
+                op: "write" | "read" | "update" | "evict" | "promote" | "retire" | "lint" | "gate" | "bypass_blocked";
+                item_id: (string | null) | null;
+                actor: string;
+                scope_from: string | null;
+                scope_to: string | null;
+                /** @enum {string} */
+                decision: "allow" | "deny" | "ask";
+                reason: string;
+                policy_id: string;
+                usage?: {
+                    input_tokens: number;
+                    output_tokens: number;
+                    cost_usd: number;
+                };
+                item_ids?: string[];
+                /** @constant */
+                schema_version: 1;
+            }[];
+            /**
+             * @description The row's portability class (card TW31, docs/bundle.md): provided (the person wrote or imported it), observed (the person's own run recorded it from a document or a tool), inferred (a model or a compaction wrote it), external (another principal's words) or adopted (found in a store folder, never written or accepted by the person). Computed at export from the log, never stored; an import reads it only to lower what it records.
+             * @enum {string}
+             */
+            portability: "provided" | "observed" | "inferred" | "external" | "adopted";
+            /** @description Why the row has its class, in words and without content: the kind, how the log says the content came in, and the sequence numbers of the events that say so. */
+            portability_reason: string;
+        };
+        /** @description Core's citation check of the submitted prose (card TW17): whether it is an answer or the refusal, the text with each recovered citation written exactly and each uncited one removed, and why. */
+        NI_CitationCheck: {
+            /** @enum {string} */
+            outcome: "answer" | "refusal";
+            text: string;
+            cited_item_ids: string[];
+            recovered: {
+                written: string;
+                item_id: string | null;
+                /** @enum {string} */
+                how: "case" | "partial" | "title";
+            }[];
+            uncited: {
+                written: string;
+                /** @enum {string} */
+                why: "unknown" | "ambiguous";
+            }[];
+            inference: string[];
+            warnings: string[];
+            reason: string;
+            gaps: string[];
+            conflicts: {
+                item_ids: string[];
+                note: string;
+            }[];
+            dropped: {
+                gaps: number;
+                conflicts: number;
+            };
+        };
+        /** @description A confirmation (card TW8), read from the statement's own event, which the hash chain digests: the person's statement, the guess it states, who confirmed it and when (the event's seq and time), whether the act was delegated (counted apart) and whether the calling surface says it asked the person through the MCP client. */
+        NI_ConfirmLink: {
+            item_id: string | null;
+            proposal_id: string;
+            person: string;
+            scope: string;
+            seq?: number;
+            confirmed_at: string;
+            delegated: boolean;
+            asked: components["schemas"]["ConfirmAsked"] | null;
+        };
+        NI_ConflictSide: {
+            item_id: string | null;
+            /** @description The item as the actor is shown it now; null when the read filter would not return it. */
+            item: components["schemas"]["MemoryItem"] | null;
+        };
+        NI_ConflictsResponse: {
+            conflicts: components["schemas"]["NI_OpenConflict"][];
+            /** @description The policy the workspace decides with: <id> v<version>. */
+            policy: string;
+        };
+        /** @description A declaration, withdrawal or seen mark (card TW40): the decision, the opt-out it concerns (null on a deny), and the change's one gate event. */
+        NI_ConsentChangeResponse: {
+            /** @enum {string} */
+            decision: "allow" | "deny";
+            opt_out: components["schemas"]["NI_DeclaredOptOut"] | null;
+            event: components["schemas"]["EventView"];
+        };
+        /** @description What is not being recorded in a person scope now (card TW40): the opt-outs its person declared, each with whose act it was, and the policy's own, each with whether its window holds. Answered only to a member who may read the scope; anyone else gets answered false and empty lists. Appends no event. */
+        NI_ConsentListResponse: {
+            answered: boolean;
+            reason: string;
+            scope: string;
+            policy: string;
+            declared: {
+                scope: string;
+                topic?: string;
+                /** @enum {string} */
+                source?: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+                /** Format: date-time */
+                since?: string;
+                /** Format: date-time */
+                until?: string;
+                except_topics?: string[];
+                /** @description The opt-out's id, as a refusal and a withdrawal name it. */
+                id: string;
+                declared_by: string;
+                /** Format: date-time */
+                declared_at: string;
+                /** @description The seq of the declaring event. */
+                declared_seq?: number;
+                /** @description Declared by an agent under its person's delegated authority (card TW40's review, F6). */
+                agent: boolean;
+                /**
+                 * Format: date-time
+                 * @description When the person marked an agent's declaration seen.
+                 */
+                seen_at?: string;
+                active: boolean;
+                /** @description Whose act the declaration was, as the viewer is shown it (card TW4). */
+                attestation: components["schemas"]["NI_EventAttestation"] | null;
+                /** @description An agent's declaration of every write or a whole source, not yet seen by the person. */
+                notice: boolean;
+            }[];
+            notices: number;
+            policy_opt_outs: {
+                index: number;
+                opt_out: components["schemas"]["ConsentOptOut"];
+                active: boolean;
+            }[];
+        };
+        /** @description An opt-out a person declared for their person scope (card TW40). */
+        NI_DeclaredOptOut: {
+            scope: string;
+            topic?: string;
+            /** @enum {string} */
+            source?: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+            /** Format: date-time */
+            since?: string;
+            /** Format: date-time */
+            until?: string;
+            except_topics?: string[];
+            /** @description The opt-out's id, as a refusal and a withdrawal name it. */
+            id: string;
+            declared_by: string;
+            /** Format: date-time */
+            declared_at: string;
+            /** @description The seq of the declaring event. */
+            declared_seq?: number;
+            /** @description Declared by an agent under its person's delegated authority (card TW40's review, F6). */
+            agent: boolean;
+            /**
+             * Format: date-time
+             * @description When the person marked an agent's declaration seen.
+             */
+            seen_at?: string;
+        };
+        /** @description One item of a scope diff. */
+        NI_DiffEntry: {
+            item_id: string | null;
+            /** @enum {string} */
+            change: "added" | "removed" | "changed";
+            /** @description The version at `from` as the viewer is shown it; null when the item was not readable there or the version is withheld. */
+            before: components["schemas"]["MemoryItem"] | null;
+            /** @description The version at `to` as the viewer is shown it; null when the item is not readable there or the version is withheld. */
+            after: components["schemas"]["MemoryItem"] | null;
+            /** @description The sides whose version the viewer is not shown now: the timeline would not show it (it is retired, past its ttl, outside its validity window or out of the scope now). */
+            withheld?: ("before" | "after")[];
+            /** @description Added: why the item was not readable at `from`; removed: why not at `to` (absent from the log, erased, moved out of the scope, or the read filter's check); null for a changed item. */
+            cause: ("absent" | "erased" | "moved" | "not-active" | "expired" | "outside-validity") | null;
+            /** @description A changed item's fields that differ between the two versions shown; empty when either is withheld. */
+            fields: ("content" | "status" | "valid_from" | "valid_to" | "ttl" | "confidence" | "class" | "owner" | "grants" | "lineage" | "provenance" | "version")[];
+        };
+        /** @description A point in the log: after an event seq, or at a time. */
+        NI_DiffPoint: {
+            /** @description After this event seq; -1 is before the first event. */
+            seq?: number;
+        } | {
+            /**
+             * Format: date-time
+             * @description At this time, UTC ISO 8601: the log up to the first event the viewer's timeline shows whose running head (the highest ts among those events so far) passes it.
+             */
+            at: string;
+        };
+        /** @description One side of a scope diff, as resolved. */
+        NI_DiffSide: {
+            /** @description The point as asked, or as defaulted. */
+            point: components["schemas"]["NI_DiffPoint"];
+            /** @description The last event the side folds that the viewer's timeline shows; -1 when none. Events of scopes the viewer may not read are folded but never reported. */
+            seq?: number;
+            /**
+             * Format: date-time
+             * @description The time the side is judged at (status, ttl, validity): a time point's own time, a seq point's head (the highest ts among the folded events the viewer's timeline shows), or now when it folds none.
+             */
+            at: string;
+            /** @description How many items of the scope the viewer could read at this point. */
+            items: number;
+        };
+        /** @description How one event's actor was verified (event_attestations, ADR 0042 decision 8), as its viewer is shown it (ADR 0066). */
+        NI_EventAttestation: {
+            seq?: number;
+            event_id: string;
+            /**
+             * @description attested: a served surface recorded how the actor was verified; unattested: no surface did (an act made in process, or an MCP content write over stdio), never a person's; withheld: an adoption a read made, shown only to the reader its row names.
+             * @enum {string}
+             */
+            status: "attested" | "unattested" | "withheld";
+            /** @description http, mcp_http or mcp_stdio, or server (the serving process's own background adoption, no request behind it); null unless attested. */
+            surface: string | null;
+            /** @description jwt, api_key, insecure_loopback (self-asserted under the waiver), delegated (an agent's act under a person's authority) or background (the server's own adoption pass, verified by no credential); null unless attested. */
+            method: string | null;
+            delegated: boolean;
+            /** @description The actor the surface authenticated. */
+            requester: string | null;
+            /** @description Whether the requester is the viewer. */
+            own: boolean;
+            /** @description The token's issuer, for the viewer's own credential only. */
+            issuer: string | null;
+            /** @description The token's subject or the API key's id, for the viewer's own credential only. */
+            subject: string | null;
+            /** @description The actor's source where the event states it or a decision fixes it; else null. */
+            source: ("user" | "document" | "tool" | "model" | "import" | "compaction" | "external") | null;
+            source_basis: ("provenance" | "delegated_governance" | "delegated_content") | null;
+            /** @description The token's act claim (RFC 8693) as canonical JSON: the agent its issuer says acted for the requester, unchecked by Engram (card TW34); null without one. */
+            act: string | null;
+        };
+        NI_EventAttestationsResponse: {
+            attestations: components["schemas"]["NI_EventAttestation"][];
+        };
+        NI_EventResponse: {
+            event: components["schemas"]["EventView"];
+        };
+        NI_EventsResponse: {
+            events: components["schemas"]["EventView"][];
+        };
+        NI_ExplainResponse: {
+            read_id: string;
+            explanations: components["schemas"]["NI_Explanation"][];
+            counts: (components["schemas"]["NI_ReadCounts"] | null) | null;
+        };
+        NI_Explanation: {
+            item_id: string | null;
+            rank: number;
+            score: {
+                total: number;
+                components: {
+                    [key: string]: number;
+                };
+            };
+            policy_id: string;
+            grants_used: string[];
+            validity: {
+                /** Format: date-time */
+                at: string;
+                /** Format: date-time */
+                valid_from: string;
+                valid_to: string | null;
+            };
+            /** @constant */
+            schema_version: 1;
+        };
+        /** @description The actor's memory bundle (docs/bundle.md), version 2: every item in its own person scope and its own items in the other scopes the read matrix lets it read, of every status, ordered by id, each with the events naming it that the actor may see and its portability class; with `portable`, the provided and observed rows only. `engram export` writes it as JSONL, a header line then one row per line. */
+        NI_ExportResponse: {
+            /** @constant */
+            format: "engram-bundle";
+            /** @description 2, or 3 when the bundle carries the exporter's declared consent opt-outs (card TW40's review, F9). */
+            version: 2 | 3;
+            /** Format: date-time */
+            exported_at: string;
+            exported_by: string;
+            policy: string;
+            /** @description Whether the export kept the provided and observed rows only. */
+            portable: boolean;
+            /** @description The rows of each class the bundle holds. */
+            classes: {
+                provided: number;
+                observed: number;
+                inferred: number;
+                external: number;
+                adopted: number;
+            };
+            /** @description The rows of each class a portable export left out; all zero otherwise. */
+            omitted: {
+                provided: number;
+                observed: number;
+                inferred: number;
+                external: number;
+                adopted: number;
+            };
+            rows: components["schemas"]["NI_BundleRow"][];
+            /** @description Version 3 only: the consent opt-outs the exporter declared for its own person scope (card TW40's review, F9). */
+            consent?: {
+                id: string;
+                scope: string;
+                topic?: string;
+                source?: string;
+                /** Format: date-time */
+                since?: string;
+                /** Format: date-time */
+                until?: string;
+                except_topics?: string[];
+                /** Format: date-time */
+                declared_at: string;
+                agent: boolean;
+            }[];
+            /** @description Asked for with explain: the rows a portable export left out, by id. Not part of the bundle file. */
+            left_out?: components["schemas"]["NI_NotPortableRow"][];
+        };
+        /** @description A subject access export (card E9.16): the subject's own bundle, as POST /export gives it, and core's subject access report: the bundle's counts, the decisions on it, and the items derived from it in other scopes, named where the subject may ask for them by id, counted otherwise. */
+        NI_ExportSubjectResponse: {
+            bundle: components["schemas"]["NI_ExportResponse"];
+            report: components["schemas"]["OpenReport"];
+        };
+        /** @description What a facet grant's act did with one planned item (card TW12): granted, refused, failed or not attempted, with its event. */
+        NI_FacetActEntry: {
+            item_id: string | null;
+            version: number;
+            /** @enum {string} */
+            outcome: "granted" | "refused" | "failed" | "not_attempted";
+            event_id: string | null;
+            policy_id: string | null;
+            reason: string | null;
+            new_version: number | null;
+        };
+        /** @description What a facet grant's act did (card TW12): one entry per planned item, the facet's items it skipped with each rule, those filed after the plan and not granted, the counts, and why it stopped early, if it did. */
+        NI_FacetGrantDone: {
+            person: string;
+            /** @enum {string} */
+            facet: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+            /** Format: date-time */
+            at: string;
+            entries: components["schemas"]["NI_FacetActEntry"][];
+            skipped: components["schemas"]["NI_FacetPlanEntry"][];
+            not_planned: components["schemas"]["NI_FacetPlanEntry"][];
+            counts: {
+                granted: number;
+                refused: number;
+                failed: number;
+                not_attempted: number;
+                skipped: number;
+                not_planned: number;
+                refused_by_rule: {
+                    [key: string]: number;
+                };
+            } | null;
+            stopped: string | null;
+        };
+        /** @description A facet grant's plan (card TW12): the actor's own facts of the facet it will change, those it cannot with each rule, the counts and a digest naming the plan. The plan itself appends no event (a surface with a store folder runs its sweep and adoption first, which may). */
+        NI_FacetGrantPlan: {
+            person: string;
+            /** @enum {string} */
+            facet: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+            /** Format: date-time */
+            at: string;
+            add: components["schemas"]["Grant"][];
+            remove: components["schemas"]["Grant"][];
+            revoke: string | null;
+            include_closed: boolean;
+            will: components["schemas"]["NI_FacetPlanEntry"][];
+            cannot: components["schemas"]["NI_FacetPlanEntry"][];
+            counts: {
+                will: number;
+                cannot: number;
+                by_rule: {
+                    [key: string]: number;
+                };
+            } | null;
+            digest?: string;
+        };
+        /** @description One fact of the facet in a facet grant's plan (card TW12): its id, version, scope, key and value, and the rule and reason the grant change would be decided under. */
+        NI_FacetPlanEntry: {
+            item_id: string | null;
+            version: number;
+            scope: string;
+            key: string;
+            value: components["schemas"]["JsonValue"];
+            /** @enum {string} */
+            kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+            /** @enum {string} */
+            status: "active" | "candidate" | "retired";
+            /** Format: date-time */
+            valid_from: string;
+            valid_to: string | null;
+            closed: boolean;
+            policy_id: string;
+            reason: string;
+        };
+        NI_FacetSection: {
+            confirmed: components["schemas"]["NI_ProfileFactEntry"][];
+            adopted: components["schemas"]["NI_ProfileFactEntry"][];
+            guessed: components["schemas"]["NI_ProfileFactEntry"][];
+            external: components["schemas"]["NI_ProfileFactEntry"][];
+        };
+        /** @description One end a keyed write made, or tried (card TW7): the item, closed or retired, whether the new fact's lineage names it, the untrusted kind it held, and its write. */
+        NI_FactClose: {
+            item_id: string | null;
+            /** @enum {string} */
+            how: "closed" | "retired";
+            linked: boolean;
+            held: ("user" | "document" | "tool" | "model" | "import" | "compaction" | "external") | null;
+            item: components["schemas"]["MemoryItem"] | null;
+            event: components["schemas"]["EventView"];
+            retention: components["schemas"]["EventView"][];
+        };
+        NI_FindingsResponse: {
+            findings: components["schemas"]["NI_OpenFinding"][];
+            /** @description The policy the workspace decides with: <id> v<version>. */
+            policy: string;
+        };
+        NI_GateResponse: {
+            /** @enum {string} */
+            decision: "allow" | "deny" | "ask";
+            item: components["schemas"]["MemoryItem"] | null;
+            event: components["schemas"]["EventView"];
+            events: components["schemas"]["EventView"][];
+        };
+        NI_GrantResponse: {
+            /** @enum {string} */
+            decision: "allow" | "deny";
+            item: components["schemas"]["MemoryItem"] | null;
+            event: components["schemas"]["EventView"];
+        };
+        NI_GuardResponse: {
+            items: components["schemas"]["MemoryItem"][];
+            explanations: components["schemas"]["NI_Explanation"][];
+            /** @description The read's own count, not a count of what the guard returned: the items in the asker's reach (a scope it may read as a member, or a grant naming it) that match the question and that the read filter removed: outside their validity window, not active, past their ttl, or reached through a grant whose class or expiry fails. Never an item outside the asker's reach, one a withhold keeps from it, or an admitted item the cap cut. */
+            filtered?: number;
+            /** @description The id of the read event the guard appended, committed before this answer left; POST /explain/{readId} takes it. */
+            decision_id: string;
+            /** @description The read rule the guard was decided under, as its read event records it. */
+            policy_id: string;
+            /** @description Whether the guard ran every stage in full: a boolean, always true until card GV7's deadline can cut a call short. */
+            complete: boolean;
+            /** @description The background adoption's interval and age; null when this server runs none (no store, or a one-shot command in process). */
+            adoption: components["schemas"]["GuardAdoption"] | null;
+            /** @description The policy the guard was decided under: <id> v<version>. */
+            policy: string;
+        };
+        /** @description A held answer released or edited (card TW18): the one event, the text as its asker receives it (a release) or as it now waits (an edit), core's citation check, and the notice an agent's act left the person. */
+        NI_HoldActResponse: {
+            /** @enum {string} */
+            outcome: "released" | "edited" | "denied";
+            event: components["schemas"]["EventView"];
+            delivered: components["schemas"]["NI_TwinAnswer"] | null;
+            answer: components["schemas"]["NI_TwinAnswer"] | null;
+            check: components["schemas"]["NI_CitationCheck"] | null;
+            notice: string | null;
+            message: string;
+            policy: string;
+        };
+        /** @description A review-first mark set or cleared (card TW18): the decision, the mark, its one gate event naming no scope (for a mark already set, the event that set it), and the notice an agent's act left the person. */
+        NI_HoldMarkResponse: {
+            /** @enum {string} */
+            decision: "allow" | "deny";
+            mark: components["schemas"]["NI_ReviewMarkShape"] | null;
+            event: components["schemas"]["EventView"];
+            unchanged: boolean;
+            notice: string | null;
+            message: string;
+            policy: string;
+        };
+        /** @description The actor's own review-first marks (card TW18); anyone not in their own person context is shown none. */
+        NI_HoldMarksResponse: {
+            answered: boolean;
+            person: string;
+            marks: components["schemas"]["NI_ReviewMarkShape"][];
+            policy: string;
+        };
+        /** @description An answer of the person's own for a question: the fact's item and value, and who reads it through a live grant now. */
+        NI_InterviewAnswer: {
+            item_id: string | null;
+            version: number;
+            scope: string;
+            /** @enum {string} */
+            kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+            /** @enum {string} */
+            standing: "confirmed" | "adopted" | "waiting";
+            value: string | string[];
+            /** Format: date-time */
+            valid_from: string;
+            grants: number;
+            grantees: string[];
+        };
+        /** @description A guess the twin holds for a question: content the log classes as inferred (a model's or a compaction's, active or held), which becomes the person's own when they answer the question, or when it is confirmed (card TW8; their agent may, on a plan, card TW62). */
+        NI_InterviewGuess: {
+            item_id: string | null;
+            version: number;
+            /** @enum {string} */
+            kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+            /** @enum {string} */
+            status: "active" | "candidate";
+            value: string | string[];
+        };
+        NI_InterviewQuestionState: {
+            id: string;
+            topic: string;
+            question: string;
+            hint: string;
+            why: string;
+            /** @enum {string} */
+            facet: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+            key: string;
+            /** @enum {string} */
+            answer: "one" | "list";
+            words: number;
+            current: components["schemas"]["NI_InterviewAnswer"] | null;
+            held: components["schemas"]["NI_InterviewAnswer"] | null;
+            guesses: components["schemas"]["NI_InterviewGuess"][];
+        };
+        /** @description One of the person's own answers to suggest sharing at the end: the first confirmed answer in the script's order, with the class and an expiry a grant of it takes. */
+        NI_InterviewShare: {
+            item_id: string | null;
+            /** @enum {string} */
+            facet: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+            key: string;
+            /** @constant */
+            class: "semantic";
+            /** Format: date-time */
+            expires: string;
+        };
+        /** @description The work interview (card TW9) as it stands for the person: each question with the person's own answer, their held one and the twin's guesses for it, what the twin knows by facet, and an answer to suggest sharing, from one narrowed read as the person. */
+        NI_InterviewState: {
+            person: string;
+            script: {
+                id: string;
+                version: number;
+            };
+            topics: components["schemas"]["InterviewTopic"][];
+            questions: components["schemas"]["NI_InterviewQuestionState"][];
+            answered: number;
+            total: number;
+            knows: components["schemas"]["InterviewKnows"];
+            finish: string;
+            share: components["schemas"]["NI_InterviewShare"] | null;
+            read_id: string;
+            /** Format: date-time */
+            at: string;
+        };
+        NI_KeyRecordResponse: {
+            /** @enum {string} */
+            decision: "allow" | "deny";
+            event: components["schemas"]["EventView"];
+        };
+        /** @description An item derived from the source, as the actor is shown it (card E9.3). */
+        NI_LineageItem: {
+            item: components["schemas"]["MemoryItem"];
+            versions: components["schemas"]["NI_LineageVersion"][];
+            /** @description The ids it supersedes, as the item's disclosed lineage names them. */
+            supersedes: string[];
+            /** @description The items the actor is shown whose lineage names it. */
+            superseded_by: string[];
+            reads: components["schemas"]["NI_LineageRead"][];
+        };
+        /** @description One of the actor's own reads that returned the item; no one else's read is shown. */
+        NI_LineageRead: {
+            event_id: string;
+            seq?: number;
+            /** Format: date-time */
+            ts: string;
+            /** @description The item's place in the read's answer, from 1. */
+            rank: number;
+            /** @description Whether the read named the item by id (card E8.14). */
+            by_id: boolean;
+        };
+        /** @description A source's lineage (card E9.3): the items whose provenance cites it that the read filter returns to the actor now, each with its versions on events it may see, its supersession links between ids it is shown, and its own reads of it. An unknown ref and one only items out of its sight cite answer alike. */
+        NI_LineageResponse: {
+            ref: string;
+            hashes: string[];
+            items: components["schemas"]["NI_LineageItem"][];
+        };
+        /** @description One version of an item, from an event the actor may see that carries it. */
+        NI_LineageVersion: {
+            event_id: string;
+            seq?: number;
+            /** Format: date-time */
+            ts: string;
+            op: string;
+            actor: string;
+            version: number;
+            /** @enum {string} */
+            status: "candidate" | "active" | "retired";
+            /** @description The provenance ref this version cites: the source's, or another before a change of provenance. */
+            ref: string;
+            /** @description The hash this version's provenance records for its ref. */
+            hash: string;
+            /** Format: date-time */
+            valid_from: string;
+            valid_to: string | null;
+        };
+        NI_LintFinding: {
+            /** Format: uuid */
+            id: string;
+            lint_id: string;
+            item_id: string | null;
+            /** @enum {string} */
+            tier: "deterministic" | "model" | "procedural";
+            /** @enum {string} */
+            severity: "info" | "warn" | "error";
+            message: string;
+            evidence: string[];
+            /** @constant */
+            schema_version: 1;
+        };
+        NI_LintResponse: {
+            /** @enum {string} */
+            decision: "allow" | "deny";
+            findings: components["schemas"]["NI_LintFinding"][];
+            events: components["schemas"]["EventView"][];
+            /** @description The run record appended before the findings (engram/lint/run, card E8.7): the scope and the lints that ran, so a later clean run closes what it no longer finds. */
+            run?: components["schemas"]["EventView"];
+        };
+        NI_NotPortableRow: {
+            item_id: string | null;
+            /** @enum {string} */
+            portability: "provided" | "observed" | "inferred" | "external" | "adopted";
+            reason: string;
+            /** @description For an adopted memory, the act that makes it the person's own; null for an inferred or external one, which no act of the person's makes portable. */
+            next: string | null;
+        };
+        NI_NoticeSeenResponse: {
+            /** @enum {string} */
+            decision: "allow" | "deny";
+            notice: components["schemas"]["NI_NoticeShape"] | null;
+            event: components["schemas"]["EventView"];
+        };
+        /** @description An agent's act for its person not yet seen (card TW62): its first event's id (an agent declaration's opt-out id), the act (approval-batch: card TW24's batch act), the plan it was made on, when, how many events it spans, and whether the person accepted it in the client. */
+        NI_NoticeShape: {
+            id: string;
+            act: components["schemas"]["PersonActName"] | "approval-batch";
+            plan: string | null;
+            at: string;
+            seq?: number;
+            events: number;
+            asked: boolean;
+            /** @description When an agent marked it seen (card TW62's review, finding 3); it stays listed until the person's own mark. Null while no one has. */
+            seen_by_agent: {
+                at: string;
+                event_id: string;
+            } | null;
+        };
+        NI_NoticesResponse: {
+            answered: boolean;
+            reason: string;
+            person: string;
+            notices: components["schemas"]["NI_NoticeShape"][];
+        };
+        /** @description An open contradiction finding between two items, as the actor may see it (card E9.3). */
+        NI_OpenConflict: {
+            finding: components["schemas"]["NI_OpenFinding"];
+            /** @description The item the lint flagged, the later of the two. */
+            flagged: components["schemas"]["NI_ConflictSide"];
+            /** @description The earlier item the finding's evidence names. */
+            other: components["schemas"]["NI_ConflictSide"];
+            /** @description Card L6's proposal for the flagged item over the other when the actor is shown both: a close, or a review with its reason; null otherwise. */
+            supersede: components["schemas"]["NI_SupersessionProposal"] | null;
+        };
+        /** @description One open lint finding (card E8.7): a lint event the actor may see that no later allowed change to its item, and no later finding of the same lint on it, has closed. */
+        NI_OpenFinding: {
+            /** @description The lint event's id, which is the finding's. */
+            id: string;
+            seq?: number;
+            /** Format: date-time */
+            ts: string;
+            lint_id: string;
+            severity: ("info" | "warn" | "error") | null;
+            message: string;
+            /** @description The evidence as the lint event's reason records it, entries joined by `; `. */
+            evidence: string;
+            item_id: string | null;
+            /** @description The linted scope. */
+            scope: string | null;
+            /** @description Who ran the lint. */
+            linter: string;
+            policy_id: string;
+            /** @description The item as the actor is shown it now; null when the read filter would not return it, and the finding names its id alone. */
+            item: components["schemas"]["MemoryItem"] | null;
+        };
+        /** @description One profile fact: its record's facet, key and value, the guesses it corrected or confirmed, and how the read admitted it. */
+        NI_ProfileFactEntry: {
+            item_id: string | null;
+            version: number;
+            scope: string;
+            /** @enum {string} */
+            kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+            /** @enum {string} */
+            standing: "confirmed" | "adopted" | "guessed" | "external";
+            /** Format: date-time */
+            valid_from: string;
+            valid_to: string | null;
+            policy_id: string;
+            grants_used: string[];
+            chars: number;
+            /** @enum {string} */
+            facet: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+            key: string;
+            value: string | string[];
+            corrects: string[];
+            confirms?: string[];
+        };
+        /** @description The counts a read event's reason records: returned of candidates, the filtered total and its categories, the admitted items a read limit cut (when the plane has one), and, in the log's own record only, the projected items outside the reader's reach (never candidates). */
+        NI_ReadCounts: {
+            returned: number;
+            candidates: number;
+            filtered?: number;
+            outside_validity: number;
+            not_active: number;
+            expired: number;
+            excluded: number;
+            /** @description Admitted items the read limit cut: present only on a read by a plane with the core retrieval pipeline and a limit. */
+            cut?: number;
+            /** @description Projected items outside the reader's reach, never candidates: in the log's own record of a read only. A reader is never shown it (card RD2), so its explain counts have none. */
+            out_of_reach?: number;
+        };
+        NI_ReadResponse: {
+            items: components["schemas"]["MemoryItem"][];
+            explanations: components["schemas"]["NI_Explanation"][];
+            filtered?: number;
+            event: components["schemas"]["EventView"];
+            sync: components["schemas"]["NI_StoreSync"] | null;
+            /** @description The policy the read was decided under: <id> v<version>. */
+            policy: string;
+        };
+        NI_ResolveConflictResponse: {
+            finding_id: string;
+            /** @enum {string} */
+            resolution: "supersede";
+            /** @description The close the resolve wrote, as it was proposed when it was decided; null when nothing was written: a stale refusal (engram/finding/stale) or the write gate's deny. */
+            proposal: components["schemas"]["NI_SupersessionProposal"] | null;
+            item: components["schemas"]["MemoryItem"] | null;
+            event: components["schemas"]["EventView"];
+            retention: components["schemas"]["EventView"][];
+        };
+        NI_ResolveFindingResponse: {
+            finding_id: string;
+            /** @enum {string} */
+            action: "retire" | "edit-scope" | "add-provenance";
+            item: components["schemas"]["MemoryItem"] | null;
+            event: components["schemas"]["EventView"];
+            retention: components["schemas"]["EventView"][];
+        };
+        NI_RetentionReport: {
+            /** @enum {string} */
+            decision: "allow" | "deny";
+            events: components["schemas"]["EventView"][];
+            expired: string[];
+            evicted: string[];
+        };
+        /** @description A review-first mark on the person's twin's answers (card TW18). */
+        NI_ReviewMarkShape: {
+            id: string;
+            person: string;
+            /** @enum {string} */
+            target: "facet" | "asker" | "all";
+            facet: string | null;
+            asker: string | null;
+            /** Format: date-time */
+            set_at: string;
+            set_seq?: number;
+            /** @description An agent set it under the person's delegated authority. */
+            agent: boolean;
+            /** @description Core's words for clearing it, which a confirm step binds. */
+            plan: string;
+        };
+        /** @description The diff of one scope between two points of the log (card E8.10): the items the viewer could read at one point and not the other, and how those it could read at both changed, each version shown only as the timeline would show it now. Answered only for a viewer who may read the scope as a member; appends no event. */
+        NI_ScopeDiff: {
+            /** @description False when the plane refuses to answer; every other field is then empty. */
+            answered: boolean;
+            /** @description The scope asked about, as given. */
+            scope: string;
+            /** @description Why the plane answered as it did, or refused. */
+            reason: string;
+            from: components["schemas"]["NI_DiffSide"] | null;
+            to: components["schemas"]["NI_DiffSide"] | null;
+            counts: components["schemas"]["DiffCounts"] | null;
+            /** @description Added, then removed, then changed items, each in item id order. */
+            entries: components["schemas"]["NI_DiffEntry"][];
+        };
+        NI_ScopesResponse: {
+            scopes: components["schemas"]["VisibleScope"][];
+            event: components["schemas"]["EventView"];
+            sync: components["schemas"]["NI_StoreSync"] | null;
+            /** @description The policy the listing was decided under: <id> v<version>. */
+            policy: string;
+        };
+        NI_SlotFactRef: {
+            item_id: string | null;
+            version: number;
+            value: string | string[];
+            /** Format: date-time */
+            valid_from: string;
+            valid_to: string | null;
+            /** @enum {string} */
+            kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+        };
+        /** @description A proposal for a profile fact's slot (card TW7): append, update (naming the facts it would replace) or abort (the slot holds the value), in the format ported from Memobase. */
+        NI_SlotProposal: {
+            /** @enum {string} */
+            action: "append" | "update" | "abort";
+            /** @enum {string} */
+            facet: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+            key: string;
+            value: string | string[];
+            replaces: components["schemas"]["NI_SlotFactRef"][];
+            same_as: components["schemas"]["NI_SlotFactRef"] | null;
+            reason: string;
+            line: string;
+        };
+        /** @description What the workspace did before the read, as the store's owner: its retention sweep, then the adoption of the store's own memories (ADR 0025, decision D8). */
+        NI_StoreSync: {
+            store: {
+                name: string;
+                root: string;
+                scope: string;
+            };
+            retention: components["schemas"]["NI_RetentionReport"];
+            adoption: components["schemas"]["NI_AdoptReport"];
+        };
+        NI_SupersedeResponse: {
+            item_id: string | null;
+            head?: components["schemas"]["SupersessionChain"];
+            proposals: components["schemas"]["NI_SupersessionProposal"][];
+            submitted: components["schemas"]["MemoryItem"][];
+            applied: components["schemas"]["NI_WriteResponse"][];
+            stopped: {
+                item_id: string | null;
+                event: components["schemas"]["EventView"];
+            } | null;
+        };
+        NI_SupersessionProposal: {
+            item_id: string | null;
+            /** @enum {string} */
+            action: "close" | "review";
+            relation: ("before" | "after" | "meets" | "metBy" | "overlaps" | "overlappedBy" | "starts" | "startedBy" | "during" | "contains" | "finishes" | "finishedBy" | "equals") | null;
+            valid_to: string | null;
+            reason: string;
+        };
+        /** @description A twin's answer as its reader is shown it (card TW15): the AI label first, the body, the cited items with their trust labels, the gaps and conflicts, and the stamp. */
+        NI_TwinAnswer: {
+            /** @enum {string} */
+            path: "evidence" | "answer" | "refusal" | "draft";
+            label: string | null;
+            body: string;
+            text: string;
+            citations: {
+                item_id: string | null;
+                trust: ("stated" | "observed" | "guessed" | "unconfirmed" | "external") | null;
+            }[];
+            gaps: string[];
+            conflicts: {
+                item_ids: string[];
+                note: string;
+            }[];
+            stamp: components["schemas"]["TwinStamp"];
+        };
+        /** @description A twin's answer to one ask (card TW17): core's citation check on the prose, the answer labelled and stamped (card TW15), and its record as model content in the actor's own scope. Only an answer recorded active is given (`released`). */
+        NI_TwinAnswerResponse: {
+            /** @enum {string} */
+            outcome: "answered" | "refused" | "held" | "denied" | "checked";
+            released: boolean;
+            message: string;
+            answer: components["schemas"]["NI_TwinAnswer"] | null;
+            check: components["schemas"]["NI_CitationCheck"] | null;
+            item_id: (string | null) | null;
+            event_id: string | null;
+            decision: ("allow" | "deny" | "ask") | null;
+            policy_id: string | null;
+            /** @description The policy the record was decided under: <id> v<version>. */
+            policy: string;
+        };
+        /** @description The twin's evidence or its one refusal, the read that made it, and, with a store, what the workspace did before the read as its owner (as for /read). */
+        NI_TwinAskResponse: {
+            evidence: components["schemas"]["NI_TwinEvidence"];
+            /** @description The evidence answer as its reader is shown it (card TW15; ADR 0063, decision 9; wired into the route by card TW17): the AI label first (`label`), the disclosure line and the evidence block (`text`, plain text: a surface rendering HTML escapes it), each item cited with its trust label, and the stamp (`stamp`: the read id, the cited ids, no model). The refusal, labelled and stamped, when nothing is returned. */
+            answer: components["schemas"]["NI_TwinAnswer"];
+            /** @description The read event, as its reader is shown it (card RD2): it names exactly the evidence and counts nothing else. */
+            event: components["schemas"]["EventView"];
+            sync: components["schemas"]["NI_StoreSync"] | null;
+            /** @description The policy the read was decided under: <id> v<version>. */
+            policy: string;
+        };
+        /** @description What a confirmation did (card TW8), with every event as the confirmer is shown it, and the policy. */
+        NI_TwinConfirmResponse: {
+            outcome: components["schemas"]["ConfirmOutcome"];
+            /** @enum {string} */
+            decision: "allow" | "deny" | "ask";
+            message: string;
+            item: components["schemas"]["MemoryItem"] | null;
+            event: components["schemas"]["EventView"] | null;
+            retired: components["schemas"]["EventView"] | null;
+            retention: components["schemas"]["EventView"][];
+            ended: string[];
+            link: components["schemas"]["NI_ConfirmLink"] | null;
+            /** @description The policy the writes were decided under: <id> v<version>. */
+            policy: string;
+        };
+        /** @description A draft on a person's behalf, labelled and stamped (cards TW15 and TW19). */
+        NI_TwinDraftAnswer: {
+            /** @constant */
+            path: "draft";
+            label: string | null;
+            body: string;
+            /** @description What the reader is shown: the label first, then the body. */
+            text: string;
+            citations: {
+                item_id: string | null;
+                trust: string | null;
+            }[];
+            gaps: string[];
+            conflicts: unknown[];
+            stamp: components["schemas"]["TwinDraftStamp"];
+        };
+        /** @description A twin's answer to one question (card TW13, ADR 0063 decisions 6 to 8): the person's items the asker's own read returned, each with its admitting rule, under a disclosure line; or one refusal, the same whether nothing was shared, nothing matches or there is no such person. No model wrote it. */
+        NI_TwinEvidence: {
+            /** @enum {string} */
+            outcome: "evidence" | "refused";
+            person: string;
+            asker: string;
+            read_id: string;
+            /** Format: date-time */
+            at: string;
+            /** Format: date-time */
+            valid_at: string;
+            disclosure: string;
+            refusal: string | null;
+            items: components["schemas"]["NI_TwinEvidenceItem"][];
+        };
+        /** @description One item of a twin's evidence: what the asker's own read returned of the person's items, with the rule or grant that admitted it. */
+        NI_TwinEvidenceItem: {
+            item_id: string | null;
+            version: number;
+            scope: string;
+            /** @enum {string} */
+            class: "episodic" | "semantic" | "procedural";
+            /** @enum {string} */
+            kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+            /** @enum {string} */
+            standing: "confirmed" | "adopted" | "guessed" | "external";
+            fact: {
+                /** @enum {string} */
+                facet: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+                key: string;
+            } | null;
+            content: string | {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            confidence: number;
+            /** Format: date-time */
+            valid_from: string;
+            valid_to: string | null;
+            rank: number;
+            score: {
+                total: number;
+                components: {
+                    [key: string]: number;
+                };
+            };
+            /** @enum {string} */
+            admitted_by: "membership" | "grant";
+            policy_id: string;
+            grants_used: string[];
+            grant: components["schemas"]["Grant"] | null;
+        };
+        /** @description What a keyed write did (card TW7), with every write's event as the writer is shown it, and the policy. */
+        NI_TwinFactResponse: {
+            /** @enum {string} */
+            outcome: "superseded" | "appended" | "proposed" | "held" | "unchanged" | "review" | "stale" | "denied";
+            message: string;
+            slot: components["schemas"]["Slot"];
+            proposal: components["schemas"]["NI_SlotProposal"];
+            item: components["schemas"]["MemoryItem"] | null;
+            event: components["schemas"]["EventView"] | null;
+            retention: components["schemas"]["EventView"][];
+            closes: components["schemas"]["NI_FactClose"][];
+            answered: components["schemas"]["NI_FactClose"][];
+            open: string[];
+            grants_not_carried: {
+                item_id: string | null;
+                grants: components["schemas"]["Grant"][];
+            }[];
+            /** @description The policy the writes were decided under: <id> v<version>. */
+            policy: string;
+        };
+        /** @description A facet grant's plan and, with planned, its act (card TW12): one grant change per planned item, each its own event. */
+        NI_TwinGrantFacetResponse: {
+            /** @description The plan at the call's time; with planned, as it stood before the act. */
+            plan: components["schemas"]["NI_FacetGrantPlan"];
+            /** @description What the act did, item by item; null for a plan alone. */
+            done: components["schemas"]["NI_FacetGrantDone"] | null;
+            /** @description The policy the grant changes were decided under: <id> v<version>. */
+            policy: string;
+        };
+        /** @description One answer: its outcome (written, unchanged, conflict) in a word and in words, the write's decision and item, the fact it was filed as, the earlier answer it replaced and the grants it did not carry, and the interview after it. */
+        NI_TwinInterviewAnswerResponse: {
+            /**
+             * @description written (the gate decided a write: see event), unchanged (the same words as the earlier answer: nothing written), conflict (the earlier answer moved since the caller read it: nothing written).
+             * @enum {string}
+             */
+            outcome: "written" | "unchanged" | "conflict";
+            /** @description What happened, in words: why nothing was written, or what the write replaced and the grants it did not carry. */
+            message: string;
+            item: components["schemas"]["MemoryItem"] | null;
+            /** @description The write's event; null when nothing was written. */
+            event: components["schemas"]["EventView"] | null;
+            retention: components["schemas"]["EventView"][];
+            question: string;
+            fact: components["schemas"]["ProfileFactRecord"];
+            /** @description The writer's own earlier answer the write replaced by a new version of its item, or null for a new item. */
+            replaced: {
+                item_id: string | null;
+                version: number;
+            } | null;
+            /** @description The live grants of the replaced answer the new version does not carry, and who held them: a grant was consent to the old wording. The actor is always the answer's owner, who may see them. */
+            dropped: {
+                grants: number;
+                grantees: string[];
+            };
+            /** @description The profile read that found the earlier answer. */
+            read: components["schemas"]["EventView"];
+            state: components["schemas"]["NI_InterviewState"];
+            policy: string;
+        };
+        /** @description The interview as it stands for the actor, a person: each question with the answer the profile holds and the twin's guesses, and what the twin knows by facet. */
+        NI_TwinInterviewResponse: {
+            state: components["schemas"]["NI_InterviewState"];
+            /** @description The profile read's event, as its reader is shown it (card RD2). */
+            event: components["schemas"]["EventView"];
+            sync: components["schemas"]["NI_StoreSync"] | null;
+            /** @description The policy the read was decided under: <id> v<version>. */
+            policy: string;
+        };
+        /** @description A person's twin profile as the reader may see it (card TW6, ADR 0063 decision 11): the facts by facet, each with its standing (confirmed, adopted, guessed, external), id, kind, validity and the rule that admitted it, the person's other items by class, within a budget in characters; the person's own held candidates and what was left out, to the person alone. */
+        NI_TwinProfile: {
+            person: string;
+            reader: string;
+            read_id: string;
+            /** Format: date-time */
+            at: string;
+            /** Format: date-time */
+            valid_at: string;
+            facets: {
+                identity: components["schemas"]["NI_FacetSection"];
+                expertise: components["schemas"]["NI_FacetSection"];
+                projects: components["schemas"]["NI_FacetSection"];
+                people: components["schemas"]["NI_FacetSection"];
+                decisions: components["schemas"]["NI_FacetSection"];
+                preferences: components["schemas"]["NI_FacetSection"];
+                tone: components["schemas"]["NI_FacetSection"];
+                boundaries: components["schemas"]["NI_FacetSection"];
+                employment: components["schemas"]["NI_FacetSection"];
+            };
+            unfaceted: {
+                semantic: components["schemas"]["NI_UnfacetedEntry"][];
+                episodic: components["schemas"]["NI_UnfacetedEntry"][];
+                procedural: components["schemas"]["NI_UnfacetedEntry"][];
+            };
+            waiting: {
+                item_id: string | null;
+                version: number;
+                scope: string;
+                /** @enum {string} */
+                class: "episodic" | "semantic" | "procedural";
+                /** @enum {string} */
+                kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+                facet: ("identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment") | null;
+                content: string | {
+                    [key: string]: components["schemas"]["JsonValue"];
+                };
+                /** Format: date-time */
+                valid_from: string;
+                valid_to: string | null;
+                proposal: components["schemas"]["NI_SlotProposal"] | null;
+            }[] | null;
+            not_owned: {
+                item_id: string | null;
+                reason: string;
+            }[] | null;
+            budget: {
+                /** @constant */
+                unit: "characters";
+                limit: number;
+                used: number;
+                omitted: number;
+                cut: number;
+                left_out: {
+                    item_id: string | null;
+                    reason: string;
+                }[] | null;
+            };
+        };
+        /** @description The profile, the read that made it, and, with a store, what the workspace did before the read as its owner (as for /read). */
+        NI_TwinProfileResponse: {
+            profile: components["schemas"]["NI_TwinProfile"];
+            /** @description The read event, as its reader is shown it (card RD2): its reason counts only what the reader could reach. */
+            event: components["schemas"]["EventView"];
+            /** @description The read's filtered count, as /read answers it: reachable items of any scope the read filter removed. */
+            filtered?: number;
+            sync: components["schemas"]["NI_StoreSync"] | null;
+            /** @description The policy the read was decided under: <id> v<version>. */
+            policy: string;
+            /** @description To the person reading their own profile alone, and only when there is one: how many opt-outs of every write their agent declared that they have not seen (card TW40's review, F6), as /consent counts them. */
+            consent_notices?: number;
+            /** @description To the person reading their own profile alone, and only when there is one: how many acts their agent made for them under delegated authority, and agent declarations, they have not seen themselves (card TW62), as /notices lists them, those their agent marked seen included. */
+            notices?: number;
+            /** @description To the person reading their own profile alone, and only when there is one: how many of `notices` their agent marked seen (card TW62's second review), which stay until the person's own mark. */
+            notices_seen_by_agent?: number;
+        };
+        /** @description A draft labelled with card TW15's label and stamped, with the stylometry's mark against the person's voice; refused (answered false) to an actor not in its own person context. */
+        NI_TwinVoiceLabelResponse: {
+            answered: boolean;
+            reason: string;
+            answer: components["schemas"]["NI_TwinDraftAnswer"] | null;
+            voice_item_id: string | null;
+            standing: ("confirmed" | "adopted" | "guessed" | "external") | null;
+            /** @description The act of hiding the label, when hide_label was asked: its decision and its gate event. */
+            hide: {
+                /** @enum {string} */
+                decision: "allow" | "deny";
+                /** @enum {string} */
+                outcome: "changed" | "unchanged" | "denied";
+                lock: components["schemas"]["VoiceLockStateShape"];
+                event: components["schemas"]["EventView"] | null;
+            } | null;
+            /** @description The policy the call was decided under: <id> v<version>. */
+            policy: string;
+        };
+        /** @description A lock, an unlock or a seen mark of the actor's voice (card TW19). */
+        NI_TwinVoiceLockResponse: {
+            /** @enum {string} */
+            decision: "allow" | "deny";
+            /** @enum {string} */
+            outcome: "changed" | "unchanged" | "denied";
+            lock: components["schemas"]["VoiceLockStateShape"];
+            /** @description The change's one gate event, naming no item and no scope; null when unchanged. */
+            event: components["schemas"]["EventView"] | null;
+            /** @description The policy the call was decided under: <id> v<version>. */
+            policy: string;
+        };
+        /** @description What the voice path did (card TW19). */
+        NI_TwinVoiceWriteResponse: {
+            /** @enum {string} */
+            outcome: "superseded" | "appended" | "proposed" | "held" | "unchanged" | "review" | "stale" | "denied";
+            message: string;
+            voice: components["schemas"]["VoiceShape"] | null;
+            problems: components["schemas"]["VoiceProblemShape"][];
+            left_out: {
+                id: string;
+                /** @enum {string} */
+                reason: "assistant_drafted" | "too_short";
+            }[];
+            masked: number;
+            /** @description Written by anyone but the person as user: a guess, held as a candidate. */
+            learner: boolean;
+            item: components["schemas"]["MemoryItem"] | null;
+            event: components["schemas"]["EventView"] | null;
+            /** @description The policy the call was decided under: <id> v<version>. */
+            policy: string;
+        };
+        /** @description An item the person owns that is not a profile fact (text, a record with no valid facet, an episodic or procedural item), listed by class. */
+        NI_UnfacetedEntry: {
+            item_id: string | null;
+            version: number;
+            scope: string;
+            /** @enum {string} */
+            kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+            /** @enum {string} */
+            standing: "confirmed" | "adopted" | "guessed" | "external";
+            /** Format: date-time */
+            valid_from: string;
+            valid_to: string | null;
+            policy_id: string;
+            grants_used: string[];
+            chars: number;
+            /** @enum {string} */
+            class: "episodic" | "semantic" | "procedural";
+            content: string | {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            problem: string;
+        };
+        /** @description A withhold, release, pause or resume (card TW11): the decision, the row it set or lifted (null on a deny), and the change's one gate event, which names no item and no scope. */
+        NI_WithholdChangeResponse: {
+            /** @enum {string} */
+            decision: "allow" | "deny";
+            withhold: components["schemas"]["NI_WithholdRowShape"] | null;
+            event: components["schemas"]["EventView"];
+        };
+        /** @description What a person holds back in their own person scope now (card TW11): every withhold and pause, each with whether it is in force and whose act it was. Answered only from the actor's own person context. Appends no event. */
+        NI_WithholdListResponse: {
+            answered: boolean;
+            reason: string;
+            person: string;
+            /** @description A pause is in force. */
+            paused: boolean;
+            withholds: {
+                /** @description The withhold's id, as a release names it. */
+                id: string;
+                /** @description The person whose scope it is. */
+                person: string;
+                /**
+                 * @description What it holds back: one item, every item of a facet, or the whole scope (a pause).
+                 * @enum {string}
+                 */
+                target: "item" | "facet" | "pause";
+                item_id?: string | null;
+                facet?: string;
+                level: components["schemas"]["WithholdLevelName"];
+                /**
+                 * Format: date-time
+                 * @description Its end, exclusive; absent: until the person lifts it.
+                 */
+                until?: string;
+                set_by: string;
+                /** Format: date-time */
+                set_at: string;
+                /** @description The seq of the setting event. */
+                set_seq?: number;
+                /** @description Set by an agent under its person's delegated authority, with an end within 30 days. */
+                agent: boolean;
+                /** @description Its end has not passed. */
+                in_force: boolean;
+                /** @description Whose act its setting was, as the viewer is shown it (card TW4). */
+                attestation: components["schemas"]["NI_EventAttestation"] | null;
+            }[];
+        };
+        /** @description A withhold or a pause a person set for their own person scope (card TW11). */
+        NI_WithholdRowShape: {
+            /** @description The withhold's id, as a release names it. */
+            id: string;
+            /** @description The person whose scope it is. */
+            person: string;
+            /**
+             * @description What it holds back: one item, every item of a facet, or the whole scope (a pause).
+             * @enum {string}
+             */
+            target: "item" | "facet" | "pause";
+            item_id?: string | null;
+            facet?: string;
+            level: components["schemas"]["WithholdLevelName"];
+            /**
+             * Format: date-time
+             * @description Its end, exclusive; absent: until the person lifts it.
+             */
+            until?: string;
+            set_by: string;
+            /** Format: date-time */
+            set_at: string;
+            /** @description The seq of the setting event. */
+            set_seq?: number;
+            /** @description Set by an agent under its person's delegated authority, with an end within 30 days. */
+            agent: boolean;
+        };
+        NI_WriteResponse: {
+            item: components["schemas"]["MemoryItem"] | null;
+            event: components["schemas"]["EventView"];
+            retention: components["schemas"]["EventView"][];
         };
     };
     responses: never;

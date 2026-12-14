@@ -990,6 +990,14 @@ export const OPTIONS = {
       defaultText: "every event",
       card: "E8.15a",
     }),
+    "after-id": flag({
+      type: "string",
+      label: "After event",
+      help: "only the events after the one with this id among those you may see: a page cursor naming no seq, which a server under --noninterference takes",
+      control: "text",
+      advanced: true,
+      card: "GV31",
+    }),
     attestations: flag({
       type: "boolean",
       label: "Whose act",
@@ -1564,6 +1572,14 @@ export const OPTIONS = {
     }),
     // Card GV23's fix pass: as engram serve's, for the sessions of --http with credentials.
     "stats-reader": STATS_READER,
+    noninterference: flag({
+      type: "boolean",
+      label: "Noninterference",
+      help: "answer every tool without the declared fields that can change without moving a decision (no seq, no chain head), over stdio or --http; refuse a request naming a log position",
+      control: "toggle",
+      advanced: true,
+      card: "GV31",
+    }),
     ...MCP_OFFERS,
   },
   // Card E8.19: every flag of `engram mcp` but its transport and credentials, each carried

@@ -2455,12 +2455,15 @@ export const EVENTS = plane({
       actor: () => actor,
       json: values.json === true,
       after,
+      // Card GV31's fix pass: a cursor naming no seq.
+      afterId: values["after-id"],
       attestations: values.attestations === true,
     };
   },
   request: (p, actor) => ({
     actor: must(actor),
     ...(p.after === undefined ? {} : { after: p.after }),
+    ...(p.afterId === undefined ? {} : { after_id: p.afterId }),
     attestations: p.attestations,
   }),
   call: async (conn, { attestations, ...body }) => {

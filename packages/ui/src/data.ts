@@ -20,7 +20,7 @@
 
 import {
   actInSlices,
-  attestationsBySeq,
+  attestationsByEvent,
   batchTargets,
   buildLanes,
   contentText,
@@ -367,7 +367,7 @@ export interface Inspection {
   lanes: Lane[];
   events: MemoryEvent[];
   /** Whose act each event was, by seq (card TW4); asked after the timeline, so it covers every event in it. */
-  attestations: ReadonlyMap<number, EventAttestation>;
+  attestations: ReadonlyMap<string, EventAttestation>;
   /** Item contents the lanes returned, by id, for the explain view's rows. */
   contents: Map<string, string>;
 }
@@ -376,7 +376,7 @@ export interface Inspection {
 export async function inspect(client: EngramClient, viewer: Actor): Promise<Inspection> {
   const { read, lanes } = await readLanes(client, viewer);
   const events = await fetchTimeline(client, viewer);
-  const attestations = attestationsBySeq(await fetchAttestations(client, viewer));
+  const attestations = attestationsByEvent(await fetchAttestations(client, viewer));
   const contents = new Map(read.items.map((i) => [i.id, contentText(i)]));
   return { viewer, read, lanes, events, attestations, contents };
 }
