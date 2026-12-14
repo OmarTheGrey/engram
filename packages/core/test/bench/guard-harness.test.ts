@@ -32,6 +32,7 @@ import {
   repairSamples,
   runGuardBench,
   runShape,
+  runStatus,
   writeSamples,
 } from "../../bench/guard.ts";
 import {
@@ -294,29 +295,66 @@ describe("the second review's fixes (findings 1, 2, 3 and 6)", () => {
     }
   }, 60_000);
 
-  const burn = "const e=Date.now()+90000;while(Date.now()<e){}";
+  // Fourth review, finding 2: a burner on a busy machine may not get a whole
+  // core, so the sampler's reading of its pid is compared with the burner's
+  // own process.cpuUsage over the same window, not with an assumed core. The
+  // burner appends its clock and its CPU time (microseconds) to a file every
+  // 100 ms.
+  const burnDir = mkdtempSync(join(tmpdir(), "engram-gv2-burn-"));
+  afterAll(() => rmSync(burnDir, { recursive: true, force: true }));
+  const burn = (file: string) =>
+    `const fs=require("fs");const e=Date.now()+90000;let n=0;while(Date.now()<e){const t=Date.now();if(t>=n){const u=process.cpuUsage();fs.appendFileSync(${JSON.stringify(file)},t+" "+(u.user+u.system)+"\\n");n=t+100;}}`;
+  // The tolerance: the sampler's window is bounded by when its readings
+  // arrive, not when they were taken, so each end can be off by the reading's
+  // delay (tens of milliseconds, a few hundred under load) times the burner's
+  // cores; over 8 seconds that stays well inside 0.15 cores.
+  const TOLERANCE_CORES = 0.15;
 
-  /** The mean cores of a watched pid over the last `n` seconds, and where it was counted. */
-  async function watched(client: OpenLoopClient, pid: number, n: number) {
+  /**
+   * Over the last `n` sampled seconds: the cores the sampler counted for the
+   * pid, the cores the burner reports for itself over the same window, and
+   * the side the sampler counted it on.
+   */
+  async function compared(client: OpenLoopClient, pid: number, file: string, n = 8) {
     const started = Date.now();
     let series = await client.loadRead();
     const from = series.length;
-    while (series.length < from + n + 1 && Date.now() - started < 60_000) {
+    while (series.length < from + n + 1 && Date.now() - started < 90_000) {
       await new Promise((r) => setTimeout(r, 500));
       series = await client.loadRead();
     }
-    const window = series.slice(-n).map((s) => s.watched?.[pid]);
-    const seen = window.filter(
-      (w): w is { cores: number; side: "others" | "harness" } => w !== undefined,
-    );
-    return {
-      cores: seen.reduce((s, w) => s + w.cores, 0) / n,
-      sides: [...new Set(seen.map((w) => w.side))],
+    const window = series.slice(-(n + 1));
+    const t0 = (window[0] as (typeof window)[number]).t;
+    const t1 = (window.at(-1) as (typeof window)[number]).t;
+    let counted = 0;
+    const sides = new Set<string>();
+    for (let i = 1; i < window.length; i++) {
+      const cur = window[i] as (typeof window)[number];
+      const w = cur.watched?.[pid];
+      if (w === undefined) continue;
+      counted += w.cores * (cur.t - (window[i - 1] as (typeof window)[number]).t);
+      sides.add(w.side);
+    }
+    // The burner's report after the window's end, a tenth of a second on.
+    await new Promise((r) => setTimeout(r, 400));
+    const reports = readFileSync(file, "utf8")
+      .split("\n")
+      .filter((l) => l.trim() !== "")
+      .map((l) => l.split(" ").map(Number) as [number, number]);
+    const at = (t: number) => {
+      const k = reports.findIndex(([rt]) => rt >= t);
+      if (k <= 0) throw new Error(`the burner reported nothing around ${t}`);
+      const [ta, ua] = reports[k - 1] as [number, number];
+      const [tb, ub] = reports[k] as [number, number];
+      return ua + ((ub - ua) * (t - ta)) / Math.max(1, tb - ta);
     };
+    const own = (at(t1) - at(t0)) / 1000;
+    return { sampler: counted / (t1 - t0), own: own / (t1 - t0), sides: [...sides] };
   }
 
-  test("an outside process burning one core is counted in others' load at about a core, on a busy machine", async () => {
+  test("an outside burner is counted in others' load at the cores it reports for itself", async () => {
     const client = new OpenLoopClient();
+    const file = join(burnDir, "outside.txt");
     let pid = 0;
     try {
       // An outside process: its parent exits at once, so it is in no tree of the harness's.
@@ -324,7 +362,7 @@ describe("the second review's fixes (findings 1, 2, 3 and 6)", () => {
         process.execPath,
         [
           "-e",
-          `const c=require("child_process").spawn(process.execPath,["-e",${JSON.stringify(burn)}],{detached:true,stdio:"ignore"});c.unref();console.log(c.pid)`,
+          `const c=require("child_process").spawn(process.execPath,["-e",${JSON.stringify(burn(file))}],{detached:true,stdio:"ignore"});c.unref();console.log(c.pid)`,
         ],
         { stdio: ["ignore", "pipe", "ignore"] },
       );
@@ -332,31 +370,39 @@ describe("the second review's fixes (findings 1, 2, 3 and 6)", () => {
         launcher.stdout.on("data", (c: Buffer) => done(Number(c.toString().trim()))),
       );
       await client.loadStart([pid]);
-      const burner = await watched(client, pid, 5);
+      const burner = await compared(client, pid, file);
+      console.log(
+        `outside burner: sampler ${burner.sampler.toFixed(3)} cores, own ${burner.own.toFixed(3)}`,
+      );
       expect(burner.sides).toEqual(["others"]);
-      expect(burner.cores).toBeGreaterThan(0.6);
-      expect(burner.cores).toBeLessThan(1.3);
+      expect(burner.own).toBeGreaterThan(0.1);
+      expect(Math.abs(burner.sampler - burner.own)).toBeLessThan(TOLERANCE_CORES);
     } finally {
       if (pid > 0) process.kill(pid);
       await client.loadStop();
       await client.close();
     }
-  }, 120_000);
+  }, 150_000);
 
-  test("a burner in the harness's own tree is counted in the harness's figure, never in others'", async () => {
+  test("a burner in the harness's own tree is counted in the harness's figure at its own cores, never in others'", async () => {
     const client = new OpenLoopClient();
-    const child = spawn(process.execPath, ["-e", burn], { stdio: "ignore" });
+    const file = join(burnDir, "inside.txt");
+    const child = spawn(process.execPath, ["-e", burn(file)], { stdio: "ignore" });
     try {
       await client.loadStart([child.pid as number]);
-      const burner = await watched(client, child.pid as number, 5);
+      const burner = await compared(client, child.pid as number, file);
+      console.log(
+        `in-tree burner: sampler ${burner.sampler.toFixed(3)} cores, own ${burner.own.toFixed(3)}`,
+      );
       expect(burner.sides).toEqual(["harness"]);
-      expect(burner.cores).toBeGreaterThan(0.6);
+      expect(burner.own).toBeGreaterThan(0.1);
+      expect(Math.abs(burner.sampler - burner.own)).toBeLessThan(TOLERANCE_CORES);
     } finally {
       child.kill();
       await client.loadStop();
       await client.close();
     }
-  }, 120_000);
+  }, 150_000);
   const header = { record: "guard-header", identity: { workload_sha256: "w", sqlite: "3.51.2" } };
   const run = (rate: number, run: number) =>
     JSON.stringify({ record: "guard-run", backend: "sqlite", size: 1000, history: 0, rate, run });
@@ -473,6 +519,28 @@ describe("the third review's fixes (findings 1 and the calibration)", () => {
       expect(result.timed_out).toBe(1);
       expect(result.overloaded).toBe(false);
       expect(result.samples).toHaveLength(10);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  }, 60_000);
+
+  test("a run that truly completes is recorded complete: every request answered, none late", async () => {
+    // Fourth review, finding 2: the deterministic pin of "complete", with no real load.
+    const server = await stub(null, 0);
+    const client = new OpenLoopClient();
+    try {
+      const result = await client.open(
+        server.transport,
+        evenly(20, 50),
+        { policy: "stop", oldest_ms: 5000, outstanding: 1000 },
+        60_000,
+      );
+      expect(runStatus(result)).toBe("complete");
+      expect(result.samples).toHaveLength(20);
+      expect(result.samples.every((x) => x.outcome === "completed")).toBe(true);
+      expect(result.timed_out).toBe(0);
+      expect(runStatus({ ...result, overloaded: true })).toBe("overloaded");
     } finally {
       await client.close();
       await server.close();
@@ -704,15 +772,33 @@ describe("the harness, run tiny", () => {
           expect(probe.quiet).toMatchObject({ before: { seconds: expect.any(Number) } });
         }
         for (const run of [run0, run1] as GuardRecord[]) {
-          expect(run).toMatchObject({ status: "complete", rate: 40, run: 0, shed: 0 });
+          // Fourth review, finding 2: on a busy machine a tiny run can overload
+          // (caught after the last send since the third review), so the record's
+          // shape is asserted, every request has an outcome, and the status is
+          // consistent with them; "complete" is pinned by the stub-server test.
+          expect(run).toMatchObject({ rate: 40, run: 0, shed: 0 });
+          expect(["complete", "overloaded"]).toContain(run.status);
           const g = run.guards as Record<string, (number | string | null)[]>;
-          expect(g.outcome).toHaveLength(40);
-          expect(g.outcome?.every((x) => x === "completed")).toBe(true);
-          for (const s of stages)
-            expect(g[`${s}_ms`]?.every((x) => typeof x === "number")).toBe(true);
-          expect(g.statements?.every((n) => typeof n === "number" && n > 0)).toBe(true);
           const w = run.writes as Record<string, (number | string | null)[]>;
-          expect(w.outcome?.every((x) => x === "completed")).toBe(true);
+          expect(g.outcome).toHaveLength(40);
+          const outcomes = [...(g.outcome ?? []), ...(w.outcome ?? [])];
+          expect(outcomes.every((x) => x === "completed" || x === "abandoned")).toBe(true);
+          // A request never sent was abandoned by the overload rule: the run says so.
+          const unsent = (g.outcome ?? []).filter(
+            (x, i) => x === "abandoned" && (g.sent_ms as (number | null)[])[i] === null,
+          );
+          if (unsent.length > 0) expect(run.status).toBe("overloaded");
+          if (run.status === "complete") expect(unsent).toEqual([]);
+          const completed = (g.outcome ?? []).flatMap((x, i) => (x === "completed" ? [i] : []));
+          expect(completed.length).toBeGreaterThan(0);
+          for (const s of stages)
+            expect(completed.every((i) => typeof g[`${s}_ms`]?.[i] === "number")).toBe(true);
+          expect(
+            completed.every((i) => {
+              const n = g.statements?.[i];
+              return typeof n === "number" && n > 0;
+            }),
+          ).toBe(true);
           expect(run.quiet).toMatchObject({
             before: { other_mean: expect.any(Number), harness_mean: expect.any(Number) },
             during: { other_worst: expect.any(Number) },

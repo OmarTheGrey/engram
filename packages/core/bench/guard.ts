@@ -285,6 +285,11 @@ export function loadFigures(series: readonly LoadSecond[], from: number, to: num
   };
 }
 
+/** A run's status from its open-loop result: overloaded, or complete. */
+export function runStatus(result: Pick<OpenResult, "overloaded">): "complete" | "overloaded" {
+  return result.overloaded ? "overloaded" : "complete";
+}
+
 /** Whether a window is quiet by the workload file's limits. */
 export function quietBy(q: GuardWorkload["quiet"], f: LoadFigures): boolean {
   return (
@@ -1776,7 +1781,7 @@ async function oneRun(
       rate,
       run: index,
       role: shape.role,
-      status: result.overloaded ? "overloaded" : "complete",
+      status: runStatus(result),
       quiet: { ok: quietOk, before, during },
       gc: {
         count: pauses.length,
