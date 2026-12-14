@@ -484,10 +484,10 @@ def test_fewer_than_10000_samples_or_ten_runs_is_insufficient_never_a_number(
     tmp_path: Path,
 ) -> None:
     short = cell_runs(1000, 20, 5.0, per_run=999)
-    nine = cell_runs(1000, 40, 5.0, runs=9, per_run=1500)
+    nine = cell_runs(1000, 20, 5.0, runs=9, per_run=1500, history=0)
     result = guard_result(tmp_path, [*short, *nine])
-    for rate in (20, 40):
-        c = gcell(result, 1000, rate)
+    for history in (100000, 0):
+        c = gcell(result, 1000, 20, history=history)
         assert c["status"] == "insufficient"
         assert "latency" not in c and "stages" not in c and c["holds_p99"] is None
         text = json.dumps(c)
@@ -527,7 +527,7 @@ def test_the_verdict_is_given_only_at_100000_items_100000_read_events_and_20_a_s
     assert gcell(result, 100000, 20)["verdict"] == "met"
     assert gcell(result, 1000, 20)["verdict"] == "no target"
     assert gcell(result, 100000, 20, history=0)["verdict"] == "no target"
-    assert gcell(result, 100000, 40)["verdict"] == "no target"
+    assert gcell(result, 100000, 40)["verdict"] == "sweep, not judged"
     [judged] = result["guard"]["level"]["judged"]
     assert judged == {"backend": "sqlite", "verdict": "met"}
 

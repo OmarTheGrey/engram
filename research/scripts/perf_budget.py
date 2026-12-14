@@ -302,6 +302,13 @@ def check_workload(config: Mapping[str, Any], header: Mapping[str, Any]) -> dict
         raise ValueError(
             "the guard samples were measured under other quiet limits than the workload's"
         )
+    v, p = workload["verdict"], config["guard"]["protocol"]
+    if (v["runs"], v["guards_per_run"], v["sweep"]) != (
+        p["runs"],
+        p["samples_per_run"],
+        p["sweep"],
+    ):
+        raise ValueError("the workload file's sample sizes differ from the protocol's")
     return workload
 
 
@@ -468,6 +475,10 @@ def guard_cell(
     protocol = g["protocol"]
     level = g["level"]
     backend, size, history, rate = key
+    # The judged sample at the service level's rate; elsewhere the sweep's,
+    # which locates capacity and judges nothing.
+    sweep = rate != float(level["guards_per_second"])
+    floor = protocol["sweep"] if sweep else protocol
     outcomes = [o for r in runs for part in ("guards", "writes") for o in r[part]["outcome"]]
     errored = sum(1 for o in outcomes if o == "errored")
     overloaded = any(r["status"] == "overloaded" for r in runs)
@@ -479,6 +490,7 @@ def guard_cell(
         "size": size,
         "history": history,
         "rate": rate,
+        "role": "sweep, not judged" if sweep else "judged sample",
         "runs": len(runs),
         "n": n,
         "writes": sum(len(r["writes"]["outcome"]) for r in runs),
@@ -500,7 +512,7 @@ def guard_cell(
         )
     elif overloaded:
         cell["status"] = "overloaded"
-    elif n < int(protocol["min_samples"]) or len(runs) < int(protocol["min_runs"]):
+    elif n < int(floor["min_samples"]) or len(runs) < int(floor["min_runs"]):
         cell["status"] = "insufficient"
     else:
         cell["status"] = "measured"
@@ -552,12 +564,15 @@ def guard_cell(
                 f"the probe's capacity, {float(capacity):.2f} guards a second, is below the rate"
             )
     cell["probe_breaks_level"] = breaks
-    cell["verdict"] = verdict_of(level, cell, breaks) if judged else "no target"
+    cell["verdict"] = (
+        "sweep, not judged" if sweep else verdict_of(level, cell, breaks) if judged else "no target"
+    )
     return cell
 
 
-def highest_rates(cells: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """Per backend, size and history: the highest rate whose p99 interval lay under the limit."""
+def highest_rates(cells: Sequence[Mapping[str, Any]], limit: float) -> list[dict[str, Any]]:
+    """Per backend, size and history: the highest rate whose p99 interval lay under the limit,
+    with how it was found and from how many guards."""
     rows = []
     for backend, size, history in sorted({(c["backend"], c["size"], c["history"]) for c in cells}):
         mine = [
@@ -573,9 +588,27 @@ def highest_rates(cells: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
             "guards_per_second": _number(best),
         }
         if best is None:
-            row["lowest_tried"] = _number(min(above, default=None))
+            low = _number(min(above, default=None))
+            row["lowest_tried"] = low
+            row["how"] = (
+                f"no rate tried held its p99 under {limit:g} ms; the lowest tried was {low}"
+            )
         else:
-            row["next_tried"] = _number(min(above, default=None))
+            nxt = _number(min(above, default=None))
+            row["next_tried"] = nxt
+            cell = next(c for c in mine if c["rate"] == best)
+            kind = "a sweep cell" if cell["role"] == "sweep, not judged" else "a judged cell"
+            then = (
+                f"the next rate tried, {nxt} a second, did not hold"
+                if nxt is not None
+                else "no higher rate was tried"
+            )
+            row["how"] = (
+                f"the highest rate whose p99 interval lay under {limit:g} ms, {kind} of "
+                f"{cell['n']} guards over {cell['runs']} runs; {then}"
+            )
+            row["guards"] = cell["n"]
+            row["runs"] = cell["runs"]
         rows.append(row)
     return rows
 
@@ -678,7 +711,7 @@ def build_guard(config: Mapping[str, Any], path: Path) -> dict[str, Any]:
     level["judged"] = [
         {"backend": c["backend"], "verdict": c["verdict"]}
         for c in cells
-        if c["verdict"] != "no target"
+        if c["verdict"] not in ("no target", "sweep, not judged")
     ]
     parts = [p["overrides"] for p in records["part"]]
     # What narrowed the protocol itself; a table taken in parts by backend,
@@ -733,7 +766,7 @@ def build_guard(config: Mapping[str, Any], path: Path) -> dict[str, Any]:
                 records["skip"], key=lambda s: (s["backend"], s["size"], s["history"], s["rate"])
             )
         ],
-        "highest_rate": highest_rates(cells),
+        "highest_rate": highest_rates(cells, float(g["level"]["p99_ms"])),
         "percentile_method": "linear interpolation between closest ranks (numpy default, type 7)",
         "notes": g["notes"],
     }
