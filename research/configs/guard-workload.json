@@ -101,12 +101,12 @@
     "what": "Open loop: arrival times are drawn from an exponential law at the stated rate before the run and each request is sent at its time whether or not earlier ones have answered; its latency is measured from that intended time, so a queue the server builds is counted (no coordinated omission). The sweep, per size and history, starts at the service level's 20 guards a second; while a rate's pooled p99 at measurement holds (at most 50 ms, every request answered, no overload) the next is the rate times 2, up to 160; once it does not, the next is the rate divided by 2, down to 5, skipping a rate above the probe's capacity (0.9 over the mix's mean work per call). The highest rate whose p99 interval lies under 50 ms is reported with no target."
   },
   "quiet": {
-    "other_cores_mean_max": 0.5,
-    "other_cores_worst_second_max": 2.0,
+    "other_cores_mean_max": 1.0,
+    "other_cores_worst_second_max": 2.5,
     "sample_seconds": 10,
     "wait_seconds": 600,
     "recheck_seconds": 15,
-    "what": "Quiet is defined on the CPU used by processes other than the harness (its process, with its client thread, and its descendants: the embedded Postgres and the CPU sampler), sampled every second: the whole machine's busy CPU (from os.cpus) less the harness's own (process.cpuUsage, and its descendants' processor time), in cores. Before a run, over 10 seconds, and during it, the mean must be at most 0.5 cores and the worst second at most 2 cores; the harness waits up to 10 minutes for that before a run, then runs and marks it not quiet. On the 32 logical cores (24 physical) of the machine the card was built on, an idle desktop uses about a quarter of a core; half a core of other work on average, or two cores in a second, is enough to contend for the server's core, the memory bus or the turbo budget, and too little for a scheduled background task to hide. Each cell records the mean and worst second of others' CPU and the harness's own, before and during, in the result."
+    "what": "Quiet is defined on others' CPU: each second, the sum of every process's own processor time (on Windows the raw process counters, which include protected processes; /proc on Linux; ps elsewhere), less the harness's process tree (its own process with its client thread, and every process descending from it, followed each second, so a Postgres started later is subtracted), and less the WMI host serving the reading on Windows, counted apart. Before a run, over 10 seconds, and during it, the mean must be at most 1 core and the worst second at most 2.5 cores; the harness waits up to 10 minutes for that, then runs and marks the run not quiet. Set on 2026-12-14 from the machine card GV2 was built on (a 24-core, 32-thread laptop): an editor, an agent session and the desktop used about half a core between them, so an idle machine with both open passes, and one outside process burning a core lifts the mean past 1.5 and fails. Each cell records the mean and worst second of others' CPU and the harness's own, before and during, in the result."
   },
   "durability": {
     "sqlite": {
