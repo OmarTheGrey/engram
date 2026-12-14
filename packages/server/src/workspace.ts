@@ -733,6 +733,20 @@ export interface Workspace {
    * of its last pass; absent, it states none.
    */
   adoption?: BackgroundAdoption;
+  /** How the served answers are shaped (card GV31); absent, every route answers as its table says. */
+  responses?: ResponseOptions;
+}
+
+/**
+ * The opener's option over answers (card GV31, ADR 0047's amendment):
+ * `noninterference` (engram serve --noninterference) removes or redacts the
+ * declared fields that can change without moving a decision
+ * (disclosure.ts), and refuses a request naming a position of the log.
+ * Absent from every registered run and preset, so without it every route's
+ * bytes are as before.
+ */
+export interface ResponseOptions {
+  noninterference?: boolean;
 }
 
 /**
@@ -914,6 +928,8 @@ export function workspaceOf(
     ingestRoot?: string;
     /** Build the store's background adoption (card GV1), not started: the caller starts it. */
     adoption?: AdoptionOptions;
+    /** How the served answers are shaped (card GV31). */
+    responses?: ResponseOptions;
   } = {},
 ): Workspace {
   // The log handle is used as given: a caller that serves this workspace and
@@ -928,6 +944,7 @@ export function workspaceOf(
     store: extra.store ?? null,
     viewer: extra.viewer ?? null,
     ...(extra.ingestRoot === undefined ? {} : { ingestRoot: extra.ingestRoot }),
+    ...(extra.responses === undefined ? {} : { responses: extra.responses }),
   };
   const adoption =
     extra.adoption === undefined ? undefined : backgroundAdoption(workspace, extra.adoption);
@@ -960,6 +977,8 @@ export interface WorkspaceOptions extends StoreFlags {
    * its guard then states no adoption.
    */
   adoption?: AdoptionOptions;
+  /** How the served answers are shaped (card GV31): engram serve --noninterference. */
+  responses?: ResponseOptions;
 }
 
 /** A workspace on this machine: its log is opened on first use, or by `open`. */
@@ -1161,6 +1180,7 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
     store,
     viewer: options.viewer ?? null,
     ...(adoption === undefined ? {} : { adoption }),
+    ...(options.responses === undefined ? {} : { responses: options.responses }),
     // Card TW21: the source cache sits in the log's .engram folder (or the
     // home's), so the offboarding that erases the log's person erases it too.
     ingestRoot: ingestRoot(

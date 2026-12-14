@@ -99,11 +99,15 @@ export const DOCTOR: CliTool = {
   example: {},
   command: "doctor",
   description:
-    "Check this machine's Engram: the log, the policy, the store and adapters, provider keys (by name only), the pins and Node. Read only; creates nothing. Returns each check as ok, warn, fail or skip.",
-  inputSchema: schema({}),
+    "Check this machine's Engram: the log, the policy, the store and adapters, provider keys (by name only), the pins and Node. Read only; creates nothing. Returns each check as ok, warn, fail or skip; with disclosure, also the declared list: per route, each answer field that may still depend on what the asker may not read, what --noninterference does with it, and why.",
+  inputSchema: schema({
+    disclosure: bool(
+      "also return the declared list of card GV31 (engram doctor --disclosure): per route, each field that may still depend on what the asker may not read",
+    ),
+  }),
   annotations: notes("Check the installation", { readOnly: true, idempotent: true }),
   authority: false,
-  async run(_args, ctx) {
+  async run(args, ctx) {
     const db = ctx.launch.server === undefined ? ctx.launch.db : undefined;
     const r = await runCli(
       [
@@ -112,6 +116,7 @@ export const DOCTOR: CliTool = {
         ...flag("db", db),
         ...policyFlag(ctx),
         ...(ctx.launch.server === undefined ? flag("root", ctx.launch.root) : []),
+        ...(args.disclosure === true ? ["--disclosure"] : []),
       ],
       ctx,
     );

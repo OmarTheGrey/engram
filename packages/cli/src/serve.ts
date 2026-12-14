@@ -116,6 +116,8 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
         failures: () => workspace.adoption?.stats().failures ?? 0,
       }),
     },
+    // Card GV31: the answers without the declared fields the option removes.
+    ...(values.noninterference === true ? { responses: { noninterference: true } } : {}),
   });
   let decisions: DecisionExport | undefined;
   try {
@@ -147,7 +149,7 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
         ? "insecure loopback: actors are self-asserted"
         : `authenticated, resource ${server.resource}`;
     io.out(
-      `engram serve: listening on ${server.url} (log ${workspace.target.label}, ${workspace.policyLabel}, ${store}, viewer ${viewer?.id ?? "none"}, ${access})\n`,
+      `engram serve: listening on ${server.url} (log ${workspace.target.label}, ${workspace.policyLabel}, ${store}, viewer ${viewer?.id ?? "none"}, ${access}${values.noninterference === true ? ", noninterference: the declared fields removed (engram doctor --disclosure)" : ""})\n`,
     );
     if (decisions)
       io.out(

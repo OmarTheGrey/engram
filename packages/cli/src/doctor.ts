@@ -65,6 +65,8 @@ import {
 } from "@engram/core";
 import {
   bindRefusal,
+  DISCLOSURES,
+  disclosureLines,
   hasCredentialFlags,
   inspectDigestKey,
   inspectOperatorKeys,
@@ -977,7 +979,12 @@ export async function doctorCommand(args: string[], io: Io): Promise<number> {
 
   const failed = checks.filter((c) => c.status === "fail").length;
   const warned = checks.filter((c) => c.status === "warn").length;
-  if (values.json) io.out(`${JSON.stringify({ checks, failed, warned }, null, 2)}\n`);
+  // Card GV31: the declared list, with --disclosure only, so doctor's answer is otherwise as before.
+  const disclosure = values.disclosure === true ? DISCLOSURES : undefined;
+  if (values.json)
+    io.out(
+      `${JSON.stringify({ checks, failed, warned, ...(disclosure === undefined ? {} : { disclosure }) }, null, 2)}\n`,
+    );
   else {
     const lines = checks.map((c) => `${c.status.padEnd(5)}${c.name.padEnd(16)}${c.detail}`);
     const warnings = warned === 0 ? "" : `, ${plural(warned, "warning")}`;
@@ -986,6 +993,12 @@ export async function doctorCommand(args: string[], io: Io): Promise<number> {
         ? `doctor: all checks passed${warnings}`
         : `doctor: ${plural(failed, "check")} failed${warnings}`,
     );
+    if (disclosure !== undefined)
+      lines.push(
+        "",
+        `declared list (card GV31, ADR 0047's amendment): ${disclosure.length} fields that may still depend on what the asker may not read; engram serve --noninterference removes, redacts or nulls those so marked`,
+        ...disclosureLines().map((l) => `  ${l}`),
+      );
     io.out(`${lines.join("\n")}\n`);
   }
   return failed === 0 ? 0 : 1;

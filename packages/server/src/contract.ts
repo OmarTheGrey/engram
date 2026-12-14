@@ -2696,11 +2696,25 @@ export const ErrorResponse = z.strictObject({
   }),
 });
 
+/**
+ * The event as a server under the option `responses.noninterference` answers
+ * it (card GV31, ADR 0047's amendment): a MemoryEvent without its seq, the
+ * log's dense position, which tells an asker how many events others appended
+ * between two of its answers. Every route's own schema keeps MemoryEvent, so
+ * without the option the contract is as before; disclosure.ts lists every
+ * field the option removes, redacts or answers null, route by route.
+ */
+export const EventView = MemoryEvent.omit({ seq: true }).meta({
+  description:
+    "An event as a server under responses.noninterference (engram serve --noninterference) answers it: a MemoryEvent without its seq (the log's dense position). Without the option every route answers MemoryEvent as its schema says; the declared list (engram doctor --disclosure) names every field the option removes, redacts or answers null.",
+});
+
 /** Every schema with a component name: core's contracts first, then the server's own. */
 export const COMPONENTS = {
   ...CONTRACTS,
   JsonValue,
   Actor,
+  EventView,
   WriteRequest,
   WriteResponse,
   CheckResponse,

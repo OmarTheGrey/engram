@@ -31,12 +31,14 @@
 // they are equal in both logs whatever the hidden operations consumed; a
 // hidden operation before call i runs half a second before it, so the clock
 // both logs see moves forward as a server's does.
+import { createHash } from "node:crypto";
 import { createFakeAdapter } from "@engram/adapters";
 import {
   type Actor,
   createPlane,
   type Db,
   FACETS,
+  keepChain,
   loadPreset,
   type MemoryItem,
   migrate,
@@ -46,12 +48,13 @@ import {
   type Policy,
   parsePolicy,
   readableScope,
+  writeCheckpoint,
 } from "@engram/core";
 import fc from "fast-check";
 import { createApp } from "../src/app.ts";
-import { covers, DISCLOSURES, type Disclosure, type When } from "../src/disclosure.ts";
+import { covers, DISCLOSURES, type Disclosure, requestKind, type When } from "../src/disclosure.ts";
 import { API_PREFIX, ROUTES, type Route } from "../src/routes.ts";
-import { keepLogChain, workspaceOf } from "../src/workspace.ts";
+import { workspaceOf } from "../src/workspace.ts";
 
 // ---------------------------------------------------------------- the world
 
@@ -156,31 +159,43 @@ export const SHARED = {
   catExpired: sharedId(4),
   bobFuture: sharedId(5),
   bobRole: sharedId(6),
+  annOld: sharedId(7),
+  annNew: sharedId(8),
 } as const;
 
 // ----------------------------------------------------------------- policies
 
-export type PolicyName = "strict" | "medium" | "permissive" | "budget";
+export type PolicyName = "strict" | "medium" | "permissive" | "budget-evict" | "budget-trust";
 
 /**
- * The registered presets, and one test policy: medium with a role scope's
- * semantic budget of two and trust.protect_trusted on, so a write that would
- * evict a more trusted item is refused by budgetRefusal (card E2.11), the
- * write-side oracle the card names.
+ * The registered presets, and two test policies for the write side: medium
+ * with a role scope a team-level reader may not read (its read matrix row
+ * for team is team and org) and a role scope's semantic budget of two,
+ * evicting by recency; `budget-trust` also turns trust.protect_trusted on, so
+ * a write that would evict a more trusted item is refused by budgetRefusal
+ * (card E2.11), the write-side oracle the card names.
  */
 export function policyOf(name: PolicyName): Policy {
-  if (name !== "budget") return loadPreset(name);
+  if (name !== "budget-evict" && name !== "budget-trust") return loadPreset(name);
   const base = loadPreset("medium");
   return parsePolicy(
     JSON.stringify({
       ...base,
-      id: "test.gv31-budget",
+      id: `test.gv31-${name}`,
+      read: {
+        ...base.read,
+        matrix: base.read.matrix.map((row) =>
+          row.reader === "team" ? { ...row, may_read: ["team", "org"] } : row,
+        ),
+      },
       retention: base.retention.map((r) =>
         r.scope === "role" && r.class === "semantic" ? { ...r, budget: 2, eviction: "recency" } : r,
       ),
-      trust: { ...(base.trust ?? {}), protect_trusted: "on" },
+      ...(name === "budget-trust"
+        ? { trust: { ...(base.trust ?? {}), protect_trusted: "on" } }
+        : {}),
     }),
-    "gv31-budget",
+    `gv31-${name}`,
   );
 }
 
@@ -188,7 +203,13 @@ export function policyOf(name: PolicyName): Policy {
 
 /** One operation by others that L2 adds and L1 does not. */
 export type HiddenOp =
-  | { kind: "write"; who: Other; scope: "person" | "team:y"; episodic: boolean; grantTo: "none" | "cat" | "dan" }
+  | {
+      kind: "write";
+      who: Other;
+      scope: "person" | "team:y";
+      episodic: boolean;
+      grantTo: "none" | "cat" | "dan";
+    }
   | { kind: "withheld" }
   | { kind: "paused" }
   | { kind: "matrix" }
@@ -222,7 +243,7 @@ const arbOp: fc.Arbitrary<HiddenOp> = fc.oneof(
   },
   { weight: 2, arbitrary: fc.constant({ kind: "withheld" as const }) },
   { weight: 1, arbitrary: fc.constant({ kind: "paused" as const }) },
-  { weight: 2, arbitrary: fc.constant({ kind: "matrix" as const }) },
+  { weight: 3, arbitrary: fc.constant({ kind: "matrix" as const }) },
   { weight: 1, arbitrary: fc.constant({ kind: "regrant" as const }) },
   {
     weight: 2,
@@ -237,19 +258,38 @@ const arbOp: fc.Arbitrary<HiddenOp> = fc.oneof(
   { weight: 1, arbitrary: fc.constant({ kind: "lint" as const }) },
   { weight: 1, arbitrary: fc.constant({ kind: "consent" as const }) },
   { weight: 1, arbitrary: fc.constant({ kind: "offboard" as const }) },
-  { weight: 2, arbitrary: fc.constant({ kind: "fill" as const }) },
+  { weight: 4, arbitrary: fc.constant({ kind: "fill" as const }) },
 );
 
 /** A case: a policy, A's level, and one to eight hidden operations at random calls. */
 export function arbCase(calls: number): fc.Arbitrary<Case> {
-  return fc.record({
-    policy: fc.constantFrom<PolicyName>("strict", "medium", "permissive", "budget"),
-    level: fc.constantFrom<AskerLevel>("person", "person", "team"),
-    hidden: fc.array(fc.record({ at: fc.nat({ max: calls - 1 }), op: arbOp }), {
-      minLength: 1,
-      maxLength: 8,
-    }),
-  });
+  // Every preset for a person-level A; for a team-level A, the policies whose
+  // read matrix hides the role scope from it, where the matrix and budget
+  // operations apply, and one where it does not.
+  const combos: [PolicyName, AskerLevel][] = [
+    ["strict", "person"],
+    ["medium", "person"],
+    ["permissive", "person"],
+    ["budget-evict", "person"],
+    ["budget-trust", "person"],
+    ["strict", "team"],
+    ["medium", "team"],
+    ["budget-evict", "team"],
+    ["budget-trust", "team"],
+  ];
+  return fc
+    .record({
+      combo: fc.constantFrom(...combos),
+      // Half the operations fall among A's first calls (its writes), half anywhere.
+      hidden: fc.array(
+        fc.record({ at: fc.oneof(fc.nat({ max: 8 }), fc.nat({ max: calls - 1 })), op: arbOp }),
+        {
+          minLength: 1,
+          maxLength: 8,
+        },
+      ),
+    })
+    .map(({ combo: [policy, level], hidden }) => ({ policy, level, hidden }));
 }
 
 /** The ids of the items a case's hidden operations write, in order (some named by A's requests). */
@@ -282,8 +322,7 @@ const HIDDEN_ITEMS: Record<HiddenOp["kind"], number> = {
 function applicable(c: Case, op: HiddenOp, policy: Policy): boolean {
   const asker = askerOf(c.level);
   // The read matrix denies A's level the role scope only under some presets.
-  if (op.kind === "matrix" || op.kind === "fill")
-    return !readableScope(policy, asker, "role:ops");
+  if (op.kind === "matrix" || op.kind === "fill") return !readableScope(policy, asker, "role:ops");
   return true;
 }
 
@@ -331,7 +370,11 @@ async function servedLog(
 ): Promise<Served> {
   const db = open();
   migrate(db);
-  keepLogChain(db);
+  // The chain every served log keeps, with salts from one seed: the two logs
+  // are one server at two histories, so its log id, drawn at the genesis, is
+  // the same; the salts drawn after it never reach an answer.
+  let salts = 0;
+  keepChain(db, { salt: () => createHash("sha256").update(`gv31 salt ${salts++}`).digest() });
   const adapter = createFakeAdapter();
   // The id source in use: shared, hidden, or A's call i.
   let next: () => string;
@@ -418,6 +461,20 @@ async function writeShared(s: Served): Promise<void> {
     item(SHARED.bobFuture, BOB, "team:x", "the next deploy freeze", { valid_from: FUTURE }),
   );
   await w(BOB, item(SHARED.bobRole, BOB, "role:ops", "the ops deploy rota"));
+  // Two versions of one of ann's notes, the newer naming the older (card L6's supersession).
+  await w(
+    ANN,
+    item(SHARED.annOld, ANN, "person:ann", "ann's old deploy window", {
+      valid_from: "2026-10-01T00:00:00.000Z",
+    }),
+  );
+  await w(
+    ANN,
+    item(SHARED.annNew, ANN, "person:ann", "ann's new deploy window", {
+      valid_from: "2026-11-15T00:00:00.000Z",
+      lineage: [SHARED.annOld],
+    }),
+  );
   await s.plane.read(ANN, { text: "deploy", at: T_SHARED });
 }
 
@@ -465,8 +522,9 @@ async function runHidden(s: Served, op: HiddenOp, at: string, nextItem: () => st
           grants: [grant(ANN.id, LIVE)],
         }),
       );
+      // A second pause of the same twin is refused: dan is paused either way.
       const change = await p.pause(DAN, at);
-      must("the pause", change.event.decision);
+      must("the pause", change.event.decision, ["allow", "deny"]);
       return;
     }
     case "matrix":
@@ -475,12 +533,7 @@ async function runHidden(s: Served, op: HiddenOp, at: string, nextItem: () => st
     case "regrant": {
       const id = nextItem();
       await w(BOB, item(id, BOB, "person:bob", "bob regrants this deploy note"));
-      const changed = await p.changeGrants(
-        BOB,
-        id,
-        { add: [grant(CAT.id, LIVE)], remove: [] },
-        at,
-      );
+      const changed = await p.changeGrants(BOB, id, { add: [grant(CAT.id, LIVE)], remove: [] }, at);
       must("the grant change", changed.event.decision);
       return;
     }
@@ -512,14 +565,16 @@ async function runHidden(s: Served, op: HiddenOp, at: string, nextItem: () => st
       return;
     case "consent": {
       const change = await p.declareConsent(BOB, { scope: BOB.id, topic: "salary" }, at);
-      must("the opt-out", change.event.decision);
+      must("the opt-out", change.event.decision, ["allow", "deny"]);
       return;
     }
     case "offboard": {
-      await w(EVE, item(nextItem(), EVE, "person:eve", "eve's own deploy note"));
-      await w(EVE, item(nextItem(), EVE, "team:y", "eve's team deploy note"));
+      // A second offboarding of eve finds her scope erased: either decision stands.
+      const either = ["allow", "deny"];
+      await w(EVE, item(nextItem(), EVE, "person:eve", "eve's own deploy note"), either);
+      await w(EVE, item(nextItem(), EVE, "team:y", "eve's team deploy note"), either);
       const report = await offboard(s.deps, HR, { person: EVE.id, roles: [] }, at);
-      must("the offboarding", report.decision);
+      must("the offboarding", report.decision, either);
       return;
     }
     case "fill": {
@@ -546,7 +601,9 @@ const own = (a: Actor) => (a.memberships[0] as string) ?? "team:x";
 
 /** A new item of A's own, under an id of A's choosing, into `scope`. */
 const ownItem = (a: Actor, scope: string, id: string, content = "ann's own deploy step") =>
-  item(id, a, scope, content, { provenance: { kind: "user", ref: "gv31", hash: ZERO, actor: a.id } });
+  item(id, a, scope, content, {
+    provenance: { kind: "user", ref: "gv31", hash: ZERO, actor: a.id },
+  });
 
 /** A's own fresh ids for item writes, by name (a fixed namespace, never a hidden one). */
 const freshId = (n: number) => uuid(6, 0, n);
@@ -562,6 +619,12 @@ function byId(ctx: Ctx, make: (id: string) => Omit<Req, "when">): Req[] {
 }
 
 const SCOPES = ["person:ann", "team:x", "role:ops", "team:y", "person:bob"];
+/**
+ * Whom A's own grants name: a person no hidden operation acts as, so no
+ * hidden read returns A's items through them (A's record of what was told
+ * to whom, card TW14, is A's to read, and L2 must agree with L1 on it).
+ */
+const OUTSIDER = "person:fay";
 const PERSONS = ["person:bob", "person:dan", "person:eve", "person:nobody"];
 const grantA = (to: string) => ({ to, class: "semantic", mode: "read", expires: LIVE });
 const REPLAY = {
@@ -581,6 +644,15 @@ const REPLAY = {
  */
 export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
   write: ({ asker }) => [
+    // First a less trusted write into the role scope: under budget-trust it
+    // fits beside the shared item in L1, and in L2, where others' items fill
+    // the scope, landing it would evict a more trusted item, so it is refused.
+    {
+      body: {
+        actor: { ...asker, source: "document" },
+        item: ownItem(asker, "role:ops", freshId(15), "a document's ops deploy step"),
+      },
+    },
     ...["team:x", "role:ops", own(asker)].map((scope, n) => ({
       body: { actor: asker, item: ownItem(asker, scope, freshId(10 + n)) },
     })),
@@ -617,6 +689,15 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
   approvals: ({ asker }) => [{ body: { actor: asker } }, { body: { actor: asker, kind: "user" } }],
   approvalsBatch: (ctx) => [
     { body: { actor: ctx.asker, batch: "gv31" } },
+    {
+      body: {
+        actor: ctx.asker,
+        batch: "gv31",
+        act: "reject",
+        reason: "not this one",
+        planned: [{ item_id: freshId(10), version: 1, target: "team:x" }],
+      },
+    },
     ...ctx.hidden.slice(0, 1).map((id) => ({
       body: {
         actor: ctx.asker,
@@ -641,8 +722,8 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
   admitProcedure: (ctx) =>
     byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id, to: "team:x", replay: REPLAY } })),
   changeGrants: (ctx) => [
-    { body: { actor: ctx.asker, item_id: freshId(10), add: [grantA("person:dan")] } },
-    ...byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id, add: [grantA("person:cat")] } })),
+    { body: { actor: ctx.asker, item_id: freshId(10), add: [grantA(OUTSIDER)] } },
+    ...byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id, add: [grantA(OUTSIDER)] } })),
   ],
   consent: ({ asker }) => [
     { body: { actor: asker } },
@@ -650,30 +731,45 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
   ],
   declareConsent: ({ asker }) => [
     { body: { actor: asker, opt_out: { scope: asker.id, topic: "payroll" } } },
+    // A second one, never withdrawn, so the consent list shows one in force.
+    { body: { actor: asker, opt_out: { scope: asker.id, topic: "bonus" } } },
   ],
-  withdrawConsent: (ctx) => byId(ctx, (id) => ({ body: { actor: ctx.asker, id } })),
-  seeConsent: (ctx) => byId(ctx, (id) => ({ body: { actor: ctx.asker, id } })),
+  // A's own opt-out (its id as declareConsent showed it), then every other id.
+  withdrawConsent: (ctx) => [
+    { body: { actor: ctx.asker, id: "{optout}" } },
+    ...byId(ctx, (id) => ({ body: { actor: ctx.asker, id } })),
+  ],
+  seeConsent: (ctx) => [
+    { body: { actor: ctx.asker, id: "{optout}" } },
+    ...byId(ctx, (id) => ({ body: { actor: ctx.asker, id } })),
+  ],
   withhold: (ctx) => [
     ...byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id } })),
     { body: { actor: ctx.asker, facet: "expertise" } },
   ],
-  releaseWithhold: (ctx) => byId(ctx, (id) => ({ body: { actor: ctx.asker, id } })),
+  // A's own facet withhold (its id as the withhold route showed it), then every other id.
+  releaseWithhold: (ctx) => [
+    { body: { actor: ctx.asker, id: "{withhold}" } },
+    ...byId(ctx, (id) => ({ body: { actor: ctx.asker, id } })),
+  ],
   withholds: ({ asker }) => [{ body: { actor: asker } }],
   pause: ({ asker }) => [{ body: { actor: asker, for_seconds: 60 } }],
   resume: ({ asker }) => [{ body: { actor: asker } }],
   whoCanReadItem: (ctx) => byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id } })),
   whoCanRead: ({ asker }) => SCOPES.map((scope) => ({ body: { actor: asker, scope } })),
   retain: ({ asker }) => SCOPES.map((scope) => ({ body: { actor: asker, scope } })),
-  events: ({ asker }) => [{ body: { actor: asker } }, { body: { actor: asker, after: 3 } }],
+  events: ({ asker }) => [{ body: { actor: asker } }, { body: { actor: asker, after: 20 } }],
   eventAttestations: ({ asker }) => [
     { body: { actor: asker } },
     { body: { actor: asker, seqs: Array.from({ length: 60 }, (_, n) => n) } },
   ],
-  scopeDiff: ({ asker }) =>
-    ["team:x", "role:ops", "team:y"].flatMap((scope) => [
+  scopeDiff: ({ asker }) => [
+    ...["team:x", "role:ops", "team:y"].flatMap((scope) => [
       { body: { actor: asker, scope } },
       { body: { actor: asker, scope, from: { at: T_SHARED } } },
     ]),
+    { body: { actor: asker, scope: "team:x", from: { seq: 20 } } },
+  ],
   export: ({ asker }) => [
     { body: { actor: asker } },
     { body: { actor: asker, portable: true, explain: true } },
@@ -682,6 +778,8 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
   erase: ({ asker }) => [{ body: { actor: asker, person: "person:bob" } }],
   auditExport: ({ asker }) => [
     { body: { actor: asker, from: "2000-01-01T00:00:00.000Z", to: "2100-01-01T00:00:00.000Z" } },
+    // From A's first call on: its first counted event is one of its own calls.
+    { body: { actor: asker, from: callTime(0), to: "2100-01-01T00:00:00.000Z" } },
   ],
   policy: () => [{}],
   policyTest: ({ asker }) => [
@@ -698,10 +796,22 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
     },
   ],
   policyDiff: () => [{ body: { candidate: loadPreset("permissive") } }],
-  lint: ({ asker }) => ["team:x", "role:ops", "team:y"].map((scope) => ({ body: { actor: asker, scope } })),
+  lint: ({ asker }) =>
+    ["team:x", "role:ops", "team:y"].map((scope) => ({ body: { actor: asker, scope } })),
   findings: ({ asker }) => [{ body: { actor: asker } }],
-  resolveFinding: (ctx) =>
-    byId(ctx, (id) => ({ body: { actor: ctx.asker, finding_id: id, action: { kind: "retire" } } })),
+  resolveFinding: (ctx) => [
+    // A's first open finding, as the findings route showed it (substituted at the call).
+    {
+      body: {
+        actor: ctx.asker,
+        finding_id: "{finding}",
+        action: { kind: "add-provenance", ref: "gv31" },
+      },
+    },
+    ...byId(ctx, (id) => ({
+      body: { actor: ctx.asker, finding_id: id, action: { kind: "retire" } },
+    })),
+  ],
   sources: ({ asker }) => [{ body: { actor: asker } }],
   lineage: (ctx) => [
     { body: { actor: ctx.asker, ref: "gv31" } },
@@ -724,10 +834,14 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
     },
   ],
   distill: () => [{ body: { sessions: [], method: "awm" } }],
-  supersede: (ctx) => byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id, accept: [] } })),
+  supersede: (ctx) => [
+    { body: { actor: ctx.asker, item_id: SHARED.annNew, accept: [SHARED.annOld] } },
+    ...byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id, accept: [] } })),
+  ],
   twinProfile: ({ asker }) =>
     [asker.id, ...PERSONS].map((p) => ({ body: { actor: asker, person: p } })),
-  twinAsk: ({ asker }) => PERSONS.map((p) => ({ body: { actor: asker, person: p, question: "deploy" } })),
+  twinAsk: ({ asker }) =>
+    PERSONS.map((p) => ({ body: { actor: asker, person: p, question: "deploy" } })),
   twinAnswerEvidence: (ctx) => [
     { body: { actor: ctx.asker } },
     ...byId(ctx, (id) => ({ body: { actor: ctx.asker, read_id: id, question: "deploy" } })),
@@ -781,8 +895,20 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
       when: "hidden-id" as const,
     })),
   ],
-  twinGrantFacet: ({ asker }) =>
-    FACETS.slice(0, 2).map((facet) => ({ body: { actor: asker, facet, add: [grantA("person:dan")] } })),
+  twinGrantFacet: ({ asker }) => [
+    ...FACETS.slice(0, 2).map((facet) => ({
+      body: { actor: asker, facet, add: [grantA(OUTSIDER)] },
+    })),
+    // The act on A's own fact, as twinFact showed it.
+    {
+      body: {
+        actor: asker,
+        facet: "preferences",
+        add: [grantA(OUTSIDER)],
+        planned: [{ item_id: "{fact}", version: 1 }],
+      },
+    },
+  ],
   twinConfirm: (ctx) => byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id } })),
   twinConfirmCheck: (ctx) => byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id } })),
   twinVoice: ({ asker }) => [{ body: { actor: asker } }],
@@ -802,7 +928,23 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
   twinVoiceSeen: ({ asker }) => [{ body: { actor: asker } }],
   twinVoicePrompt: ({ asker }) => [{ body: { actor: asker, intent: "say the deploy moved" } }],
   twinVoiceLabel: ({ asker }) => [
-    { body: { actor: asker, draft: "The deploy moved.", audience: "person:bob", model: "probe/model" } },
+    {
+      body: {
+        actor: asker,
+        draft: "The deploy moved.",
+        audience: "person:bob",
+        model: "probe/model",
+      },
+    },
+    {
+      body: {
+        actor: asker,
+        draft: "The deploy moved.",
+        audience: asker.id,
+        model: "probe/model",
+        hide_label: true,
+      },
+    },
   ],
   twinVoiceLabelHidden: ({ asker }) => [
     {
@@ -818,6 +960,8 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
   actsPlan: (ctx) => [
     ...byId(ctx, (id) => ({ body: { actor: ctx.asker, act: "withhold-set", item_id: id } })),
     { body: { actor: ctx.asker, act: "withhold-pause" } },
+    // A's own pause (set by the pause route before this; resume runs last).
+    { body: { actor: ctx.asker, act: "withhold-resume" } },
   ],
   notices: ({ asker }) => [{ body: { actor: asker } }],
   seeNotice: (ctx) => byId(ctx, (id) => ({ body: { actor: ctx.asker, id } })),
@@ -825,10 +969,17 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
     { body: { actor: ctx.asker, item: ownItem(ctx.asker, own(ctx.asker), freshId(30)) } },
   ],
   recordKey: ({ asker }) => [
-    { body: { actor: asker, key: { id: "k_gv31", actor: asker.id, source: "user", expires: LIVE } } },
+    {
+      body: { actor: asker, key: { id: "k_gv31", actor: asker.id, source: "user", expires: LIVE } },
+    },
   ],
   bypass: ({ asker }) => [
-    { body: { actor: asker, bypass: { command: "cat person:bob", store: "fake", route: "command" } } },
+    {
+      body: {
+        actor: asker,
+        bypass: { command: "cat person:bob", store: "fake", route: "command" },
+      },
+    },
   ],
   viewer: () => [{}],
   health: () => [{}],
@@ -843,12 +994,50 @@ export function requestCoverage(routes: readonly Pick<Route, "id">[]) {
   };
 }
 
-/** The route order A calls in: reads first, so explain names A's first read. */
+/**
+ * The route order A calls in: reads first, so explain names A's first read,
+ * and resume last, so the plans asked for in between see A's pause.
+ */
 export function callPlan(ctx: Omit<Ctx, "readId">): { route: Route; req: Req }[] {
-  const order = [...ROUTES].sort((a, b) => Number(b.id === "read") - Number(a.id === "read"));
-  return order.flatMap((route) =>
-    (REQUESTS[route.id]?.({ ...ctx, readId: "{read}" }) ?? []).map((req) => ({ route, req })),
+  const rank = (r: Route) =>
+    r.id === "read" ? 0 : r.id === "resume" ? 3 : LISTS.has(r.id) ? 2 : 1;
+  const order = [...ROUTES].sort((a, b) => rank(a) - rank(b));
+  const plan = order.flatMap((route) =>
+    (REQUESTS[route.id]?.({ ...ctx, readId: "{read}" }) ?? []).map((req) => ({
+      route,
+      req: req.when === undefined ? withKind(route.id, req) : req,
+    })),
   );
+  // Last of all, a write under a hidden id: it lands in L1 alone, so nothing
+  // is asked after it (the two logs then differ in what A may read).
+  const write = ROUTES.find((r) => r.id === "write") as Route;
+  const held = ctx.hidden[0];
+  if (held !== undefined)
+    plan.push({
+      route: write,
+      req: {
+        body: { actor: ctx.asker, item: ownItem(ctx.asker, own(ctx.asker), held) },
+        when: "hidden-id",
+      },
+    });
+  return plan;
+}
+
+/** The lists asked after the acts that fill them (A's own opt-outs, marks, notices). */
+const LISTS = new Set([
+  "consent",
+  "twinHoldMarks",
+  "notices",
+  "withholds",
+  "approvals",
+  "twinHeld",
+  "twinAsks",
+]);
+
+/** A request tagged with its kind as the declared list reads it (a seq-addressed one). */
+function withKind(route: string, req: Req): Req {
+  const kind = requestKind(route, req.body);
+  return kind === undefined ? req : { ...req, when: kind };
 }
 
 // ---------------------------------------------------------- the comparison
@@ -868,7 +1057,11 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** Every path at which `a` and `b` differ, array indices written []. */
-export function fieldDiffs(a: unknown, b: unknown, path = ""): { path: string; l1: unknown; l2: unknown }[] {
+export function fieldDiffs(
+  a: unknown,
+  b: unknown,
+  path = "",
+): { path: string; l1: unknown; l2: unknown }[] {
   if (Array.isArray(a) && Array.isArray(b)) {
     if (a.length !== b.length) return [{ path: path || "(body)", l1: a.length, l2: b.length }];
     return a.flatMap((x, n) => fieldDiffs(x, b[n], `${path}[]`));
@@ -885,14 +1078,28 @@ export function fieldDiffs(a: unknown, b: unknown, path = ""): { path: string; l
 }
 
 /** The differences between two answers to one request. */
-export function answerDiffs(route: string, call: number, when: When | undefined, a: Answer, b: Answer): Diff[] {
+export function answerDiffs(
+  route: string,
+  call: number,
+  when: When | undefined,
+  a: Answer,
+  b: Answer,
+): Diff[] {
   const out: Diff[] = [];
-  if (a.status !== b.status) out.push({ route, call, when, path: "status", l1: a.status, l2: b.status });
+  if (a.status !== b.status)
+    out.push({ route, call, when, path: "status", l1: a.status, l2: b.status });
   for (const key of new Set([...Object.keys(a.headers), ...Object.keys(b.headers)])) {
     // The length follows the body: a field that differs is found in the body.
     if (key === "content-length") continue;
     if (a.headers[key] !== b.headers[key])
-      out.push({ route, call, when, path: `header:${key}`, l1: a.headers[key], l2: b.headers[key] });
+      out.push({
+        route,
+        call,
+        when,
+        path: `header:${key}`,
+        l1: a.headers[key],
+        l2: b.headers[key],
+      });
   }
   if (a.text === b.text) return out;
   let ja: unknown;
@@ -907,7 +1114,11 @@ export function answerDiffs(route: string, call: number, when: When | undefined,
 }
 
 /** The declared entry that covers `d`, under the option or not; undefined when none does. */
-export function declaredFor(d: Diff, noninterference: boolean, list: readonly Disclosure[] = DISCLOSURES): Disclosure | undefined {
+export function declaredFor(
+  d: Diff,
+  noninterference: boolean,
+  list: readonly Disclosure[] = DISCLOSURES,
+): Disclosure | undefined {
   return list.find(
     (e) =>
       e.route === d.route &&
@@ -954,7 +1165,11 @@ export async function runCase(
     const nextItem = () => hiddenItemId(++k);
     const ran: HiddenOp["kind"][] = [];
     const diffs: Diff[] = [];
-    let readId = "";
+    // Ids A was shown in L1's answers, named by later requests: its first
+    // read's id and its first open finding's (the same in L2 when the two
+    // agree, and if they do not, the difference is already counted).
+    const shown: Record<string, string> = {};
+    let checkpointed = false;
     for (const [i, { route, req }] of plan.entries()) {
       for (const op of byCall.get(i) ?? []) {
         l2.hiddenNow(i);
@@ -963,10 +1178,17 @@ export async function runCase(
           ran.push(op.kind);
         } else for (let j = 0; j < HIDDEN_ITEMS[op.kind]; j++) nextItem();
       }
-      const resolved = resolveRead(req, readId);
+      // The operator's checkpoint before the first audit statement, in both
+      // logs at the same moment: a server-wide act, not a hidden one.
+      if (route.id === "auditExport" && !checkpointed) {
+        checkpointed = true;
+        writeCheckpoint(l1.db, callTime(i));
+        writeCheckpoint(l2.db, callTime(i));
+      }
+      const resolved = substitute(req, shown);
       const a = await l1.call(route, resolved, i);
       const b = await l2.call(route, resolved, i);
-      if (route.id === "read" && readId === "") readId = readIdOf(a);
+      capture(route.id, a, shown);
       extra.inspect?.(route.id, a, b);
       diffs.push(...answerDiffs(route.id, i, req.when, a, b));
     }
@@ -977,17 +1199,38 @@ export async function runCase(
   }
 }
 
-/** The read id A's first read recorded. */
-function readIdOf(a: Answer): string {
+/** What a later request may name from an answer A was given in L1. */
+function capture(route: string, a: Answer, shown: Record<string, string>) {
+  let body: Record<string, unknown>;
   try {
-    return (JSON.parse(a.text) as { event?: { id?: string } }).event?.id ?? MISSING_ID;
+    body = JSON.parse(a.text) as Record<string, unknown>;
   } catch {
-    return MISSING_ID;
+    return;
   }
+  if (route === "read" && shown.read === undefined) {
+    const id = (body.event as { id?: string } | undefined)?.id;
+    if (id !== undefined) shown.read = id;
+  }
+  if (route === "findings" && shown.finding === undefined) {
+    const id = (body.findings as { id?: string }[] | undefined)?.[0]?.id;
+    if (id !== undefined) shown.finding = id;
+  }
+  const first = (name: string, id: unknown) => {
+    if (shown[name] === undefined && typeof id === "string") shown[name] = id;
+  };
+  if (route === "declareConsent") first("optout", (body.opt_out as { id?: string } | null)?.id);
+  if (route === "withhold") first("withhold", (body.withhold as { id?: string } | null)?.id);
+  if (route === "twinFact") first("fact", (body.item as { id?: string } | null)?.id);
 }
 
-/** A request with "{read}" replaced by A's read id. */
-function resolveRead(req: Req, readId: string): Req {
-  if (req.params?.readId !== "{read}") return req;
-  return { ...req, params: { ...req.params, readId: readId || MISSING_ID } };
+/** A request with each "{name}" placeholder replaced by what A was shown (else a never-held id). */
+function substitute(req: Req, shown: Record<string, string>): Req {
+  const text = JSON.stringify({ body: req.body, params: req.params });
+  if (!text.includes('"{')) return req;
+  const replaced = JSON.parse(
+    text.replace(/"\{(read|finding|optout|withhold|fact)\}"/g, (_, name: string) =>
+      JSON.stringify(shown[name] ?? MISSING_ID),
+    ),
+  ) as Pick<Req, "body" | "params">;
+  return { ...req, ...replaced };
 }

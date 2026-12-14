@@ -1483,20 +1483,27 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       const limit = args.limit === undefined ? 50 : Number(args.limit);
       const page = all.slice(0, limit);
       const last = page.at(-1);
-      const next_after = all.length > limit && last !== undefined ? last.seq : null;
+      // Card GV31: a server under --noninterference answers events without
+      // their seq, and refuses a request naming one; this page then has no
+      // next_after, and its attestations are asked for whole, joined by id.
+      const positioned = page.every((e) => typeof e.seq === "number");
+      const next_after = positioned && all.length > limit && last !== undefined ? last.seq : null;
       if (args.attested !== true) return answered({ events: withheld(page), next_after });
-      // Card TW4: whose act each was, for exactly the events of this page, by seq.
+      // Card TW4: whose act each was, for exactly the events of this page.
       const attested = await post(ctx.client)("/api/v1/events/attestations", {
-        body: { actor: ctx.content, seqs: page.map((e) => e.seq) },
+        body: { actor: ctx.content, ...(positioned ? { seqs: page.map((e) => e.seq) } : {}) },
       });
       if (attested.data === undefined) return failed(this as AgentTool, attested);
-      const bySeq = new Map(
-        (attested.data as { attestations: { seq: number }[] }).attestations.map((a) => [a.seq, a]),
+      const byId = new Map(
+        (attested.data as { attestations: { event_id: string }[] }).attestations.map((a) => [
+          a.event_id,
+          a,
+        ]),
       );
       return answered({
         events: (withheld(page) as MemoryEvent[]).map((e) => ({
           ...e,
-          attestation: bySeq.get(e.seq) ?? null,
+          attestation: byId.get(e.id) ?? null,
         })),
         next_after,
       });

@@ -16,6 +16,7 @@ export type Explanation = Schemas["Explanation"];
 export type LintFinding = Schemas["LintFinding"];
 export type JsonValue = Schemas["JsonValue"];
 export type Actor = Schemas["Actor"];
+export type EventView = Schemas["EventView"];
 export type WriteRequest = Schemas["WriteRequest"];
 export type WriteResponse = Schemas["WriteResponse"];
 export type CheckResponse = Schemas["CheckResponse"];

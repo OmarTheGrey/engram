@@ -1748,6 +1748,32 @@ export interface components {
             /** @enum {string} */
             source?: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
         };
+        /** @description An event as a server under responses.noninterference (engram serve --noninterference) answers it: a MemoryEvent without its seq (the log's dense position). Without the option every route answers MemoryEvent as its schema says; the declared list (engram doctor --disclosure) names every field the option removes, redacts or answers null. */
+        EventView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            ts: string;
+            /** @enum {string} */
+            op: "write" | "read" | "update" | "evict" | "promote" | "retire" | "lint" | "gate" | "bypass_blocked";
+            item_id: string | null;
+            actor: string;
+            scope_from: string | null;
+            scope_to: string | null;
+            /** @enum {string} */
+            decision: "allow" | "deny" | "ask";
+            reason: string;
+            policy_id: string;
+            item?: components["schemas"]["MemoryItem"] | null;
+            usage?: {
+                input_tokens: number;
+                output_tokens: number;
+                cost_usd: number;
+            };
+            item_ids?: string[];
+            /** @constant */
+            schema_version: 1;
+        };
         WriteRequest: {
             actor: components["schemas"]["Actor"];
             /** @description A MemoryItem (#/components/schemas/MemoryItem) as the caller assembles it; the plane validates it and denies an invalid one with the event engram/write/schema. */

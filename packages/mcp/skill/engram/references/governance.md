@@ -91,6 +91,18 @@ args: {"projection": true}
 expect: ok
 ```
 
+## What an answer may still tell
+
+<!-- engram-call cli: [] -->
+
+Every route answers you alike whatever you may not read, outside a declared list (card GV31): an event's seq, the log's position, tells how many events others appended between two of your answers; a budget refusal tells you a scope is full. `engram_doctor` with `disclosure` returns that list, route by route, each field with why it still differs and whether a server started with `engram serve --noninterference` removes it. Under that option events carry no seq, so page the timeline without `after` and expect no `next_after`.
+
+```engram-call
+tool: engram_doctor
+args: {"disclosure": true}
+expect: ok
+```
+
 ## Secrets
 
 A tool that creates a secret (an API key, a private key) writes it to a file with owner-only permissions and returns its path and a masked id. Never copy a secret into a memory, an argument or a reply.
