@@ -15,7 +15,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** Card GV31: the declared list (`packages/server/src/disclosure.ts`, 108 entries over the 85 routes after the two fix passes, 6 of them reached by no pair, 83 routes reaching a real answer); the option `responses.noninterference` (`engram serve --noninterference`), applied in `app.ts`; `EventView`; the fourteenth property of `make test-invariants`, with its kit, a planted leak and a structural test; `engram doctor --disclosure` and `engram_doctor`'s `disclosure`; every MCP tool classed, the whole-log ones refused or stripped under `engram mcp --noninterference`; the skill's loop; two withhold leaks fixed in core; ADR 0047's amendment.
+**What.** Card GV31: the declared list (`packages/server/src/disclosure.ts`, 108 entries over 85 routes, 6 reached by no pair); the option `responses.noninterference` (`engram serve --noninterference`), applied in `app.ts`; `EventView`; the fourteenth property of `make test-invariants`, with its kit and planted leaks; `engram doctor --disclosure` and `engram_doctor`'s `disclosure`; every MCP tool classed, the whole-log ones refused or stripped; the skill's loop; two withhold leaks fixed in core; ADR 0047's amendment.
 
 **Why.** ADR 0073, decision 3: a property, not a list of tests.
 
