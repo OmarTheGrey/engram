@@ -9,6 +9,7 @@ import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
 import { type Adapter, NotDeletableError, type StoreRef } from "../../src/adapter.ts";
 import { mergingContentHash, strictContentHash } from "../../src/content-hash.ts";
+import { hashDigest } from "../../src/crypto/digest-key.ts";
 import type { Db } from "../../src/db/db.ts";
 import { migrate } from "../../src/db/migrate.ts";
 import { appendEvent, currentItems } from "../../src/events.ts";
@@ -182,6 +183,41 @@ forEachBackend((backend) => {
       // Its text, were it there, would not be: only the named hashes are kept.
       expect(kinds("left/text")).toEqual([null]);
       expect(found(scan.hits)).not.toContain(NEVER.key);
+    });
+
+    test("card GV3: the projection's side tables are searched in its tier, hold no needle, and keep no digest or grant of an erased item", async () => {
+      const env = await seeded(backend.open());
+      const digest = hashDigest(undefined, mergingContentHash(FACTS.plain));
+      const rowsHolding = (text: string) =>
+        ["items", "item_grants", "item_counts", "read_counts", "projection_head"].flatMap((t) =>
+          env.db
+            .prepare(`SELECT * FROM ${t}`)
+            .all()
+            .filter((r) => JSON.stringify(r).includes(text))
+            .map(() => t),
+        );
+      // Before: the plain fact's row holds its keyed digest, and its grant is indexed.
+      expect(rowsHolding(digest)).toEqual(["items"]);
+      expect(rowsHolding(id(N.plain))).toEqual(
+        expect.arrayContaining(["items", "item_grants", "read_counts"]),
+      );
+      await offboard(env.deps, dana, LEAVE, LATER);
+      const scan = await findResidue(env, { person: PERSON, needles: [...NEEDLES, NEVER] });
+      const side = scan.hits.filter((h) => h.tier === "projection" && h.table !== "items");
+      expect(side).toEqual([]);
+      // Every row of the side tables was searched in the projection's tier.
+      const rows = (t: string) => Number(env.db.prepare(`SELECT count(*) AS n FROM ${t}`).get()?.n);
+      expect(scan.searched.projection).toBe(
+        rows("items") +
+          rows("item_grants") +
+          rows("item_counts") +
+          rows("read_counts") +
+          rows("projection_head"),
+      );
+      // The erasure took the erased item's row with its digest, and its grant
+      // rows; its read count stays, as the read events keep its id.
+      expect(rowsHolding(digest)).toEqual([]);
+      expect(rowsHolding(id(N.plain))).toEqual(["read_counts"]);
     });
 
     test("a team copy of an erased fact that no promotion made and that shares no ref is residue; its hash a surviving item holds is surviving-hash", async () => {

@@ -75,6 +75,7 @@ import type { Grant, MemoryEvent, MemoryItem, Policy } from "../../src/schema.ts
 import { addSeconds } from "../../src/time.ts";
 import { seedFor } from "../generators.ts";
 import { Crashed, type Failpoints, failpoints } from "../helpers/failpoint.ts";
+import { expectedSideState, sideState } from "../helpers/projection.ts";
 import {
   grantsAlike,
   pastTtl,
@@ -416,9 +417,16 @@ async function judge(m: Model, r: Real, what: string, start: number, frozen: boo
   }
 
   // Invariant 4: the projection is what the log replays to.
+  // Card GV3: the indexed projection too (columns, grant index, counts, head),
+  // after crash windows and reopens, and as the log says it must be.
   const before = canonical(currentItems(r.base));
+  const side = sideState(r.base);
+  expect(side, at("the side state is not what the log says")).toEqual(
+    expectedSideState(r.base, side.head?.digest_key ?? null),
+  );
   rebuild(r.base);
   expect(canonical(currentItems(r.base)), at("a rebuild changes the projection")).toBe(before);
+  expect(sideState(r.base), at("a rebuild changes the indexed projection")).toEqual(side);
 
   // Invariant 5: no budget exceeded by active items not past their ttl.
   const items = currentItems(r.base);
