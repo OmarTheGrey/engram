@@ -539,11 +539,13 @@ public static class EngramProcessList {
 function processSource(onReading: (r: ProcessReading) => void): { close(): void } {
   if (process.platform === "win32") {
     const script = `$ErrorActionPreference='Stop'; Add-Type -TypeDefinition @'\n${PROCESS_LIST_CS}\n'@; while ($true) { [Console]::Out.WriteLine([EngramProcessList]::Read()); [Console]::Out.Flush(); Start-Sleep -Milliseconds 1000 }`;
-    const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "-"], {
-      stdio: ["pipe", "pipe", "ignore"],
-      windowsHide: true,
-    });
-    child.stdin.end(script);
+    // Passed encoded (UTF-16LE, base64), so the here-string reaches PowerShell whole.
+    const encoded = Buffer.from(script, "utf16le").toString("base64");
+    const child = spawn(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+      { stdio: ["ignore", "pipe", "ignore"], windowsHide: true },
+    );
     let buffer = "";
     child.stdout.on("data", (c: Buffer) => {
       buffer += c.toString("utf8");

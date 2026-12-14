@@ -57,6 +57,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
   writeSync,
 } from "node:fs";
@@ -1110,6 +1111,11 @@ function treeHash(dirs: readonly string[], kinds = /\.(ts|js|json|yaml|yml)$/): 
   for (const dir of dirs) {
     const full = join(REPO, dir);
     if (!existsSync(full)) continue;
+    // A path that is a file is hashed itself; a folder, every file under it.
+    if (statSync(full).isFile()) {
+      files.push(dir);
+      continue;
+    }
     for (const f of readdirSync(full, { recursive: true }) as string[])
       if (kinds.test(f)) files.push(`${dir}/${f.replaceAll("\\", "/")}`);
   }
