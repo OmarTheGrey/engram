@@ -177,7 +177,9 @@ def randomisation_limit(
     blocked = [row["name"] for row in rows if not row["can_reject"]]
     statement = None
     if blocked:
-        names = ", ".join(f"{row['name']} ({row['level']:.6g})" for row in rows if not row["can_reject"])
+        names = ", ".join(
+            f"{row['name']} ({row['level']:.6g})" for row in rows if not row["can_reject"]
+        )
         statement = (
             f"with {m} clusters holding a non-zero sum the smallest one-sided p is "
             f"{floor:.6g} (2 to the power minus {m}"

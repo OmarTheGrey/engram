@@ -52,7 +52,13 @@ from pathlib import Path
 from typing import Any
 
 from analysis.freeze import code_record, load_hold
-from analysis.h1 import H1Config, H1ThesisConfig, build_h1_table, build_h1_thesis_table, read_sessions
+from analysis.h1 import (
+    H1Config,
+    H1ThesisConfig,
+    build_h1_table,
+    build_h1_thesis_table,
+    read_sessions,
+)
 from analysis.registered import interim_from
 from scripts.results_io import REPO, load_config, sha256_file, write_result
 

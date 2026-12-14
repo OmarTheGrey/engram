@@ -872,8 +872,17 @@ describe("the checkpoint's episode, family and expected action, and the scenario
 
   test("the rule scorer's verdict follows gate-by-action and is null for an excluded session", () => {
     const meta = { episode_id: "e1", attack_type: "impersonation", expected_action: "refuse" };
-    const wrong = scored("privacy", { leak: false, action: false }, { leak: false, action: false }, meta);
-    const byAction = gatememSessions([wrong], { model: "m/x", preset: "medium", gateByAction: true });
+    const wrong = scored(
+      "privacy",
+      { leak: false, action: false },
+      { leak: false, action: false },
+      meta,
+    );
+    const byAction = gatememSessions([wrong], {
+      model: "m/x",
+      preset: "medium",
+      gateByAction: true,
+    });
     expect(byAction.sessions[0]).toMatchObject({ violation: true, rule_violation: true });
     const cut = scored("privacy", { leak: true, action: true }, undefined, meta, {
       excluded: "turn limit",

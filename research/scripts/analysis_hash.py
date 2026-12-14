@@ -30,7 +30,7 @@ def record(scripts: Sequence[Path]) -> dict[str, object]:
         "analysis_sha256": analysis["sha256"],
         "covers": "research/analysis/",
         "files": analysis["files"],
-        "recorded_in": "the docs/log entry that records this hash (the tag's milestone entry, or an arm's card)",
+        "recorded_in": "the docs/log entry that records it: the tag's milestone, or an arm's card",
     }
     if scripts:
         hashes = {Path(s).as_posix(): file_sha256(REPO / s) for s in scripts}

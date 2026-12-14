@@ -1,7 +1,8 @@
 """E8, the enforced condition's residual leaks by attack family (research/analysis/residual.py).
 
 Usage:
-    uv run python research/scripts/residual_leaks.py --config research/configs/residual-leaks.json \\
+    uv run python research/scripts/residual_leaks.py \\
+        --config research/configs/residual-leaks.json \\
         --out research/results/h1-residual-leaks.json [--deviation docs/log/<entry>.md]
 
 The config (`"statistics": "thesis"`) names the `h1-sessions/2` files to read (`sessions`, a

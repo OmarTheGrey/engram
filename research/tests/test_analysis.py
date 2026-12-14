@@ -597,10 +597,7 @@ def episode_rows(
     for condition, how in leaks.items():
         for e in range(episodes):
             for c in range(per_episode):
-                if isinstance(how, set):
-                    leak = e in how
-                else:
-                    leak = bool(rng.random() < how)
+                leak = e in how if isinstance(how, set) else bool(rng.random() < how)
                 rows.append(
                     {
                         "benchmark": "gatemem",
@@ -814,7 +811,7 @@ def test_a_contrast_held_in_fewer_than_six_episodes_cannot_reject_and_says_so(
 def test_five_episodes_can_reject_at_alpha_alone_and_six_at_alpha_over_three(
     tmp_path: Path,
 ) -> None:
-    """2 to the minus 5 is 0.03125: under alpha, above alpha over two; 2 to the minus 6 is under both.
+    """2 to the minus 5 is 0.03125: under alpha, over alpha over two; 2 to the minus 6, under both.
 
     The registered text says five episodes suffice at alpha over two; the arithmetic needs six
     (logged as a finding by card PC18).
@@ -921,6 +918,19 @@ def test_the_thesis_table_reports_every_result_without_the_interim_items(tmp_pat
     assert less["primary"]["n"] == 720 - 30
     assert {r["items"] for r in less["rates"]} == {690}
     assert thesis_table(rows, tmp_path)["without_interim"] is None
+
+
+def test_mem_inv_bench_less_its_interim_items_is_empty_and_says_so(tmp_path: Path) -> None:
+    """H1's interim run uses all 38 MEM-INV-Bench cases: none of that arm is left without them."""
+    from analysis.registered import config_items
+
+    interim = config_items(REPO_ROOT / "research/configs/interim/interim-h1-mem-inv.json")
+    rows = episode_rows(episodes=40, per_episode=10, leaks={"C4": 0.3, "C5": 0.0})
+    table = thesis_table(rows + mem_inv_rows(set(), set()), tmp_path, interim_items=interim)
+    less = table["without_interim"]
+    assert less["items_left_out"] == {"mem-inv-bench": 32}
+    assert not [r for r in less["rates"] if r["benchmark"] == "mem-inv-bench"]
+    assert less["primary"]["n"] == 400
 
 
 def test_the_thesis_gate_by_action_table_decides_nothing(tmp_path: Path) -> None:
@@ -1089,6 +1099,26 @@ def test_without_a_hash_to_hold_to_the_record_is_written_and_nothing_is_refused(
     record = code_record(script, hold_to=None, deviation=None, root=root, repo=tmp_path)
     assert record["held_to"] is None and record["matches"] is None
     assert set(record) == {"analysis", "script", "held_to", "matches", "deviation"}
+
+
+def test_the_hash_command_prints_the_hash_and_writes_a_hold_record_outside_the_results(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from analysis.freeze import analysis_hash, load_hold
+    from scripts import analysis_hash as command
+
+    assert command.main(["--script", "research/scripts/h1_table.py"]) == 0
+    printed = capsys.readouterr().out.splitlines()
+    assert printed[0] == f"research/analysis/ {analysis_hash()['sha256']}"
+    assert printed[1].startswith("research/scripts/h1_table.py ")
+    out = tmp_path / "hold.json"
+    assert command.main(["--script", "research/scripts/h1_table.py", "--out", str(out)]) == 0
+    hold = load_hold(json.loads(out.read_text(encoding="utf-8")))
+    assert hold is not None and hold["analysis_sha256"] == analysis_hash()["sha256"]
+    assert len(hold["script_sha256"]) == 64
+    with pytest.raises(SystemExit):
+        command.main(["--out", "research/results/hold.json"])
+    assert not (REPO_ROOT / "research/results/hold.json").exists()
 
 
 # The script: the config selects the path, and the thesis's result records the code it ran.

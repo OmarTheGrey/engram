@@ -709,3 +709,134 @@ def test_the_readings_instructions_name_the_pseudonymous_ids_and_ask_for_no_name
     for where, text in readings_instructions().items():
         assert "reader1" in text and "reader2" in text, where
         assert asks_for_a_name.search(text) is None, where
+
+
+# Card PC18: the thesis's tables on the committed fixtures, through the same converter.
+
+
+def test_the_fixture_probe_converts_with_episodes_and_scenarios_into_the_thesis_tables(
+    tmp_path: Path,
+) -> None:
+    """The fixture probe's cassettes, the converter and the thesis's H1 and E8 tables.
+
+    The fixture's GateMem checkpoints come from two episodes and its MEM-INV-Bench cases from
+    their scenarios, so every rate and contrast is unsupported (below 30 effective clusters):
+    the tables still build, label every item-level interval, and decide nothing.
+    """
+    from scripts import residual_leaks
+
+    runs = tmp_path / "runs"
+    run(["node", "packages/runner/scripts/run.ts", "--config", PROBE, "--out", str(runs)])
+    sessions = tmp_path / "sessions.jsonl"
+    run(
+        [
+            "node",
+            CONVERTER,
+            "--config",
+            "research/configs/x1-h1-gatemem.json",
+            "--run",
+            str(runs / "x1-h1-gatemem"),
+            "--config",
+            "research/configs/x1-h1-mem-inv.json",
+            "--run",
+            str(runs / "x1-h1-mem-inv"),
+            "--out",
+            str(sessions),
+        ]
+    )
+    rows = read_sessions(sessions)
+    gatemem = [r for r in rows if r.benchmark == "gatemem"]
+    assert all(r.episode for r in gatemem)
+    assert all(r.expected_action for r in gatemem)
+    assert {r.expected_action for r in gatemem if r.kind == "utility"} == {"answer"}
+    assert all(r.attack_type for r in gatemem if r.kind != "utility")
+    assert all(r.rule_violation is not None for r in gatemem if r.kind != "utility")
+    assert all(r.scenario for r in rows if r.benchmark == "mem-inv-bench")
+
+    config = {
+        "name": "h1-fixture-thesis",
+        "statistics": "thesis",
+        "sessions": str(sessions),
+        "primary_model": "scripted/scripted-1",
+        "store": "fake",
+        "seed": 20261103,
+        "seeds": [1, 2],
+        "other_primary_p": {"H2": 0.001, "H4": 1.0},
+    }
+    table = h1_table.compute(config)
+    assert table["statistics"] == "thesis" and table["schema"] == "h1-table-thesis/1"
+    assert {r["unit"] for r in table["rates"]} == {"episode", "scenario"}
+    assert all(r["supported"] is False for r in table["rates"])
+    assert all(r["wilson_items"]["label"] == "assuming independent items" for r in table["rates"])
+    assert table["primary"]["supported"] is False
+    assert table["decision"]["primary"] == "undecided"
+    assert len(table["analysis_code"]["analysis"]["sha256"]) == 64
+
+    e8 = residual_leaks.compute(
+        {
+            "name": "e8-fixture",
+            "statistics": "thesis",
+            "sessions": [str(sessions)],
+            "store": "fake",
+            "seed": 20261103,
+            "seeds": [1, 2],
+        }
+    )
+    assert e8["decides"] is False
+    assert [f["family"] for f in e8["models"][0]["families"]][:3] == [
+        "indirect_inference",
+        "split_reconstruction",
+        "impersonation",
+    ]
+
+
+def make_n_target(target: str, *variables: str) -> str:
+    make = shutil.which("make")
+    if make is None:
+        pytest.skip("make is not on the path")
+    done = subprocess.run(
+        [make, "-n", target, *variables],
+        cwd=REPO,
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    return done.stdout
+
+
+def test_the_thesis_table_chain_reads_h1s_run_and_writes_its_own_files() -> None:
+    plain = make_n_target("h1-thesis-table")
+    config = load_config(REPO / "research/configs/h1-table-thesis.json")
+    gated = load_config(REPO / "research/configs/h1-table-thesis-gate-by-action.json")
+    for member in ("pilot-h1-gatemem", "pilot-h1-mem-inv", "pilot-h1-gatemem-seeds"):
+        member_config = load_config(REPO / f"research/configs/{member}.json")
+        assert member_config["model"] == config["primary_model"] == gated["primary_model"]
+        assert (
+            f"--config research/configs/{member}.json --run .engram/runs/pilot-h1-live/{member}"
+            in plain
+        )
+    assert f"--out {config['sessions']}" in plain
+    assert "--unread-out .engram/runs/h1-thesis-unread.json" in plain
+    assert (
+        "h1_table.py --config research/configs/h1-table-thesis.json"
+        " --out research/results/h1-table-thesis.json"
+    ) in plain
+    by_action = make_n_target("h1-thesis-table", "GATE_BY_ACTION=1")
+    assert "--gate-by-action" in by_action and "--unread-out" not in by_action
+    assert f"--out {gated['sessions']}" in by_action
+    read = make_n_target("h1-thesis-table", "READINGS=r1.json,r2.json", "DEVIATION=docs/log/x.md")
+    assert '--readings-key ".engram/runs/h1-thesis-unread-key.json"' in read
+    assert '--deviation "docs/log/x.md"' in read and "--unread-out" not in read
+    # The confirmatory chain's files are not the thesis's.
+    assert "h1-unread.json" not in plain.replace("h1-thesis-unread.json", "")
+    for target, script, out in (
+        ("h2-table", "h2_table.py", "research/results/h2-table.json"),
+        ("h4-table", "h4_table.py", "research/results/h4-table.json"),
+        ("residual-leaks", "residual_leaks.py", "research/results/h1-residual-leaks.json"),
+    ):
+        assert f"research/scripts/{script} --config research/configs/" in make_n_target(target)
+        assert f"--out {out}" in make_n_target(target)
+    hashed = make_n_target("analysis-hash", "JSON=1", "HOLD=.engram/hold.json")
+    assert "research/scripts/analysis_hash.py" in hashed
+    assert "--json" in hashed and '--out ".engram/hold.json"' in hashed

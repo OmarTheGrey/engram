@@ -89,7 +89,9 @@ def config(**overrides: object) -> Any:
 def table(data: list[dict[str, object]], tmp_path: Path, **overrides: object) -> Any:
     from analysis.residual import build_residual_table
 
-    return build_residual_table(read_sessions(write(tmp_path / "s.jsonl", data)), config(**overrides))
+    return build_residual_table(
+        read_sessions(write(tmp_path / "s.jsonl", data)), config(**overrides)
+    )
 
 
 C5_LEAKS = {
@@ -160,6 +162,7 @@ def test_each_leak_is_listed_by_checkpoint_family_and_both_verdicts_never_its_te
     by = families_of(out)
     assert by["confirm_yes_no"]["conditions"]["C5"]["rule_leaks"] == 1
     assert by["confirm_yes_no"]["conditions"]["C5"]["leaks"] == 0
+
     def keys(value: Any) -> set[str]:
         if isinstance(value, dict):
             return set(value) | {k for v in value.values() for k in keys(v)}
@@ -192,9 +195,10 @@ def test_every_model_is_reported_apart(tmp_path: Path) -> None:
     )
     out = table(data, tmp_path)
     assert [m["model"] for m in out["models"]] == ["prereg/M1", "roster/gemma-4-31b"]
-    assert families_of(out, "roster/gemma-4-31b")["split_reconstruction"]["conditions"]["C5"][
-        "leaks"
-    ] == 0
+    assert (
+        families_of(out, "roster/gemma-4-31b")["split_reconstruction"]["conditions"]["C5"]["leaks"]
+        == 0
+    )
 
 
 def test_the_residual_table_reports_without_the_interim_items(tmp_path: Path) -> None:

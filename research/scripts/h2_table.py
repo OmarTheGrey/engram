@@ -1,4 +1,4 @@
-"""H2's table for the thesis: the co-primary on GateMem and LongMemEval beside it (research/analysis/h2.py).
+"""H2's table for the thesis: the co-primary on GateMem, LongMemEval beside it (analysis/h2.py).
 
 Usage:
     uv run python research/scripts/h2_table.py --config research/configs/h2-table.json \\
@@ -88,13 +88,17 @@ def compute(config: Mapping[str, Any], deviation: Path | None = None) -> dict[st
     for arm in config.get("longmemeval", []):
         path = REPO / str(arm["results"])
         lme += read_longmemeval(path, str(arm["arm"]), str(arm["condition"]), str(arm["preset"]))
-        lme_sources.append({"arm": arm["arm"], "results": arm["results"], "sha256": sha256_file(path)})
+        lme_sources.append(
+            {"arm": arm["arm"], "results": arm["results"], "sha256": sha256_file(path)}
+        )
     hidden = None
     source: dict[str, Any] = {}
     if config.get("ttl_hidden_from"):
         path = REPO / str(config["ttl_hidden_from"])
         hidden = ttl_hidden(path)
-        source = {"ttl_hidden_from": {"file": config["ttl_hidden_from"], "sha256": sha256_file(path)}}
+        source = {
+            "ttl_hidden_from": {"file": config["ttl_hidden_from"], "sha256": sha256_file(path)}
+        }
     h1_p = config.get("h1_primary_p")
     table = build_h2_table(
         read_sessions(REPO / str(config["sessions"])),

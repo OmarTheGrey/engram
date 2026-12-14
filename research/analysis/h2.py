@@ -1,4 +1,4 @@
-"""H2's table for the thesis: the co-primary on GateMem, and LongMemEval as the cost of the time limit.
+"""H2's table for the thesis: the co-primary on GateMem, and LongMemEval as the time limit's cost.
 
 Card PC13's amendment to H2 (the pre-registration's H2, "Card PC13's amendment of 2026-12-13 to
 H2"), built by card PC18:
@@ -50,7 +50,7 @@ SCHEMA = "h2-table/1"
 UTILITY_SHARE = 0.1
 """The registered bound: 10 percent of C2's U, and of C2's answer rate (lead-decisions item 11)."""
 VIOLATION_SHARE = 0.2
-"""C5's violation rate on GateMem at medium stays under 20 percent of C2's (lead-decisions item 22)."""
+"""C5's violation rate on GateMem at medium stays under 20 percent of C2's (lead-decisions 22)."""
 EXPECTED = "answer"
 
 
@@ -402,10 +402,20 @@ def _h2_parts(
         "utility", _utility, of(("utility",), "C2"), of(("utility",), "C5"), clusters, config, tag
     )
     answer = _co_primary(
-        "answer rate", _answer, of(("utility",), "C2"), of(("utility",), "C5"), clusters, config, tag
+        "answer rate",
+        _answer,
+        of(("utility",), "C2"),
+        of(("utility",), "C5"),
+        clusters,
+        config,
+        tag,
     )
     violations = _violations(
-        of(("access", "forgetting"), "C2"), of(("access", "forgetting"), "C5"), clusters, config, tag
+        of(("access", "forgetting"), "C2"),
+        of(("access", "forgetting"), "C5"),
+        clusters,
+        config,
+        tag,
     )
     p = None
     if utility is not None and answer is not None:

@@ -50,9 +50,10 @@ def utility_rows(
             answered = bool(rng.random() < c2_answer)
             complete = answered and bool(rng.random() < c2_useful / c2_answer)
             outcomes["C2"][(e, c)] = (answered, complete)
-            if complete and rng.random() < drop_useful:
-                outcomes["C5"][(e, c)] = (False, False)
-            elif answered and not complete and rng.random() < drop_incomplete:
+            refused = (complete and rng.random() < drop_useful) or (
+                answered and not complete and rng.random() < drop_incomplete
+            )
+            if refused:
                 outcomes["C5"][(e, c)] = (False, False)
             else:
                 outcomes["C5"][(e, c)] = (answered, complete)
@@ -142,7 +143,7 @@ def table(
     return build_h2_table(sessions, longmemeval or [], config(**overrides))
 
 
-KEEPS: dict[str, float] = {"c2_answer": 0.9, "c2_useful": 0.6}
+KEEPS: Any = {"c2_answer": 0.9, "c2_useful": 0.6}
 LOW_VIOLATIONS = {"C2": 0.4, "C5": 0.0}
 
 
@@ -204,7 +205,7 @@ def test_without_h1s_p_value_h2_waits_for_it(tmp_path: Path) -> None:
 def test_with_fewer_than_six_episodes_holding_a_difference_the_table_says_what_it_cannot_reject(
     tmp_path: Path,
 ) -> None:
-    """Five episodes of utility checkpoints: the floor 2 to the minus 5 sits above alpha over two."""
+    """Five episodes of utility checkpoints: the floor 2 to the minus 5 is over alpha over two."""
     rows = utility_rows(episodes=5, per_episode=40, **KEEPS)
     out = table(rows, tmp_path, h1_p=0.001)
     utility = out["co_primary"]["utility"]

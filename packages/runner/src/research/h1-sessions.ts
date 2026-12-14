@@ -49,6 +49,12 @@
 // a non-empty `read` (one entry per memory_read result) says it (D3, ADR
 // 0029); a row with no `read` records nothing.
 //
+// Card PC18: for the thesis's tables a GateMem session also records its
+// checkpoint's episode, attack family and expected action and, at an access or
+// forgetting checkpoint, the rule-based scorer's verdict beside the judge's
+// (`gatememMeta`), and a MEM-INV-Bench session its case's scenario; all are
+// additive fields of h1-sessions/2, written only when the row carries them.
+//
 // The preset is the one the condition's cache key names (statedPreset): the
 // config's for C3 to C5, `none` for C2. The model is the config's: for an
 // experiment config, the pre-registration's slot (`prereg/M1`), which the

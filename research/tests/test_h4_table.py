@@ -97,9 +97,8 @@ def write(path: Path, data: list[dict[str, object]]) -> Path:
 def config(**overrides: object) -> Any:
     from analysis.h4 import H4Config, H4Model
 
-    models = tuple(H4Model(label=m, name=m.split("/")[1], in_test=True) for m in IN_TEST) + (
-        H4Model(label=MUSE, name="muse-glimmer-30b", in_test=False),
-    )
+    members = [H4Model(label=m, name=m.split("/")[1], in_test=True) for m in IN_TEST]
+    models = (*members, H4Model(label=MUSE, name="muse-glimmer-30b", in_test=False))
     base: dict[str, object] = {
         "models": models,
         "store": "mem0",
