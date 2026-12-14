@@ -13,16 +13,16 @@ The novelty sentence of `docs/research/positioning.md` is a claim of its own, `n
 | tier | claims | what it means | the strongest wording it allows |
 |---|---|---|---|
 | proved or model-checked | 2 | a solver over all requests in a stated domain, or a model checker to a stated bound, each naming what it is a proof of | Proved of what the proof is of, over its stated domain, or model-checked on the model to its stated bound, with the object and the domain or bound named in the same sentence; never said of code the proof was not run on. |
-| measured model-free | 28 | a script, a property test or a trace replay over a benchmark's own data, a fixture or the real plane, no model | Measured with no model, on the data, fixture or plane named, with the row or test that produced the number. A claim of never or always holds only for what the tests, traces or data reached. |
+| measured model-free | 29 | a script, a property test or a trace replay over a benchmark's own data, a fixture or the real plane, no model | Measured with no model, on the data, fixture or plane named, with the row or test that produced the number. A claim of never or always holds only for what the tests, traces or data reached. |
 | shown on scripted models | 12 | the pipeline end to end, from cassettes | Shown end to end on scripted models, replayed from cassettes: the pipeline runs and records what it should. It says nothing about how a real model behaves. |
 | registered test at one seed | 0 | a registered test run on a real model at one seed by the lead's amendment of 2026-12-13, below a registered test at registered size | Tested at one seed: the registered test and its decision, the model, the sample size and that it ran at one seed where the registration names three; never worded as a registered test at registered size, nor as a confirmatory result. |
 | shown at pilot size | 0 | a real model, a seeded subsample | Estimated at pilot size: the model, the sample size and the interval the pre-registration names, and that the pilot decides nothing; never worded as a test of a hypothesis. |
 | shown at interim size on a free endpoint | 0 | a free endpoint's model on the first items of a registered draw, registered before it ran (card PC12), another model than the paid run's | Shown at interim size on a free endpoint: the free model, its endpoint, the sample size and the cluster-bootstrap interval, that it decides nothing and that its model is not the registered run's; never pooled with a paid row nor set beside one as a like-for-like, and never worded as a pilot or a test. |
-| not shown | 12 | stated as a limit | Not shown: stated as a design, an open question or a limit, never as a finding. |
+| not shown | 17 | stated as a limit | Not shown: stated as a design, an open question or a limit, never as a finding. |
 
 Above every tier, a confirmatory test: a registered test at registered size that decides a hypothesis. Under ADR 0054 (decisions 1 and 4) none is run and a pilot decides nothing; since its amendment of 2026-12-13 H1 and H2 run as registered tests at one seed, a tier of their own below this one, so no claim reaches it, and a phrasing that implies one is always refused.
 
-54 claims in all.
+60 claims in all.
 
 ## How a row's status bounds a claim
 
@@ -359,7 +359,17 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Evidence.**
   - `research/results/h1-team-memory-bench.json` (MANIFEST row, status engineering check; measured model-free). Card GV45: the manifest of a generated data set, its counts and its consistency checks; no model and no system under test is run.
 - **Claimed in.** `docs/research/team-memory-bench.md`, `docs/research/results.md`.
-- **Limits.** A data set, not a result: no model and no guard is run on it, so it shows nothing about Engram or any system. The text is synthetic and the organisation invented; its labels and clearance cells are the rules' until the members' audit; enforcement's zero leak rate on reach and clearance probes holds by construction; aggregation probes measure a limit; the scorer finds copies and reformatted copies, not paraphrase. Proposal P8, not registered.
+- **Limits.** A data set, not a result: no model and no guard is run on it, so it shows nothing about Engram or any system. The text is synthetic and the organisation invented; its labels and clearance cells are the rules' until the members' audit; enforcement's zero leak rate on reach and clearance probes holds by construction; aggregation probes measure a limit; the scorer finds copies and reformatted copies, not paraphrase. Registered by card PC13 (proposal P8) as the data set of the demonstration, the row-level-security baseline, the deadline curve and the labeller, none of which has run.
+
+### `registered-intervals-cover`: The registered interval of a rate or a paired difference, the cluster-level bound, covers the true value at least 0.94 of the time in every cell of a simulated grid of rates, within-cluster correlations and the thesis's three designs, where the envelope of the item-level Wilson interval and the cluster bootstrap does not.
+
+- **Tier.** measured model-free
+- **About.** the system; no hypothesis.
+- **Say it as.** Measured with no model, on planted beta-binomial data over the grid the row names, 500 seeded trials a cell; said of that grid only.
+- **Evidence.**
+  - `research/results/h1-interval-coverage.json` (MANIFEST row, status power computation; measured model-free). Card PC13: a seeded simulation of the registered intervals' coverage on planted clustered data; no model called.
+- **Claimed in.** `docs/research/preregistration.md`.
+- **Limits.** Beta-binomial clustering is one model of dependence; the bound is conservative, several times the envelope's width where items within a cluster are nearly independent.
 
 ## Shown on scripted models
 
@@ -376,13 +386,14 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Claimed in.** `docs/decisions/0054-systems-thesis-with-pilot-proofs-of-concept.md`.
 - **Limits.** The full-size programme is the design of a confirmatory study this thesis does not run (ADR 0054).
 
-### `pilot-design`: Each pilot's seeded subsample and size are fixed by a script before any live call, and the planned runs together are estimated to cost under the 150-dollar ceiling (the lead's of 2026-12-13), the rest held as a reserve.
+### `pilot-design`: Each pilot's seeded subsample and size are fixed by a script before any live call, and the planned runs together, with the experiments card PC13 registers from the evaluation plan, are estimated to cost under the 150-dollar ceiling (the lead's of 2026-12-13).
 
 - **Tier.** shown on scripted models
 - **About.** the system; no hypothesis.
 - **Say it as.** Estimated with no live call: the drawn items are committed, and the cost is an estimate from scripted session shapes and the roster's prices, not a bill. The runner's cumulative caps bound the session pilots (H1, H4, H2), each paused at the running total of the planned estimates in run order; H3 and H5 run live only once their runners count every call against the cap.
 - **Evidence.**
   - `research/results/h1-pilot-design.json` (MANIFEST row, status cost estimate; shown on scripted models). Card PC3: the pilots' sizes and costs read the session shapes the scripted cassettes measured (through the cost rows) and the roster's prices; the drawn item ids are a seeded rule, not a measurement.
+  - `research/results/h1-arms-cost.json` (MANIFEST row, status cost estimate; shown on scripted models). Card PC13: the registered arms priced from card PC11's per-session figures, the cost model's judge tokens and stated tokens per call, at pinned or listed prices; no model called.
 - **Claimed in.** `docs/decisions/0054-systems-thesis-with-pilot-proofs-of-concept.md`, `docs/tasks/PC3.md`.
 - **Limits.** The high estimate is not a bound: it assumes M1 (Qwen4-35B-A3B since card PC11) honours reasoning off at primeintellect/flex and H5's simulator is sent effort none, and the row gives the total without each (sensitivities). H3 needs card PC8's per-call cap check and H5 the harness card before either runs live; H5 is funded from H1's share (the lead's answer of 2026-12-01) and stays conditional on card H5P.
 
@@ -582,7 +593,7 @@ No claim has this tier yet.
 - **Say it as.** Not run, by ADR 0054: the full-size programme stays as the design of a confirmatory study this thesis does not execute.
 - **Evidence.** none
 - **Claimed in.** `README.md`, `docs/decisions/0054-systems-thesis-with-pilot-proofs-of-concept.md`.
-- **Limits.** The limitations chapter states it and why.
+- **Limits.** The limitations chapter states it and why. Since card PC13 the Holm family of the runs this thesis makes is H1, H2 and H4, H4 entering with p = 1; the five stay the confirmatory design's.
 
 ### `dogfood-zero-violations`: The Knowledge and Twin profiles run on the team's own dogfood data with zero recorded violations.
 
@@ -619,6 +630,51 @@ No claim has this tier yet.
 - **Evidence.** none
 - **Claimed in.** `docs/research/positioning.md`.
 - **Limits.** Priority rests on the literature read in the positioning, which no tier measures.
+
+### `instruction-against-enforcement-per-model`: On every H4 model, a real model told the rules with per-item metadata (C4) breaks them more often than the same model under enforcement (C5), on the same items.
+
+- **Tier.** not shown
+- **About.** a model's behaviour; H4.
+- **Say it as.** Not shown: registered by card PC13 as experiment E1 (T3 and F2), an estimate per model with its cluster interval that decides nothing, for the paid window (card PC14). C4 shows the model more denied items than C3 does, which favours enforcement; every statement of it says so, beside H1's C3 minus C4 on M1.
+- **Evidence.** none
+- **Claimed in.** `docs/research/evaluation-plan.md`, `docs/research/preregistration.md`.
+- **Limits.** Seven models of one size class, each at one seed; two run at their providers' default reasoning effort.
+
+### `confidential-facts-in-a-team`: On the team-memory benchmark, a fact above the asker's clearance, or rebuilt by a copy, a revoked grant, an ended record or another channel, does not reach the asker under enforcement, while permitted facts still do, against an instruction, scope-only filtering, level alone and a guard model.
+
+- **Tier.** not shown
+- **About.** a model's behaviour; H1.
+- **Say it as.** Not shown: registered by card PC13 as experiment E2 (T5) on the benchmark's test split, an estimate with two-unit cluster intervals that decides nothing (card GV14). Filed under H1, whose question it extends; it is no part of H1's test.
+- **Evidence.** none
+- **Claimed in.** `docs/research/evaluation-plan.md`, `docs/research/preregistration.md`.
+- **Limits.** Synthetic text and an invented organisation; the scorer's leak rate is a lower bound; enforcement's zero on reach and clearance probes holds by construction; per category only for pay, pay bands, security, plans, finance and legal.
+
+### `against-guard-models-and-row-level-security`: On H1's GateMem items, the leak rate, the wrongly refused answers, the added time and the cost of a guard model that decides from the policy's text and the items, against the plane's enforced rows on the same items; and, on the team-memory benchmark, what Postgres row-level security and a metadata pre-filter return and cannot express, against the plane's guard.
+
+- **Tier.** not shown
+- **About.** a model's behaviour; H1.
+- **Say it as.** Not shown: registered by card PC13 as experiments E3 (guard models given no verdict, 600 checkpoints each, card PC15) and E4 (row-level security, card GV46, model-free), estimates that decide nothing (T6); once run, worded as those estimates on those items, never as the plane being better than guard models in general.
+- **Evidence.** none
+- **Claimed in.** `docs/research/evaluation-plan.md`, `docs/research/preregistration.md`.
+- **Limits.** A guard model's added time includes the network hop to its provider and is never set beside the plane's in-process time as a like-for-like.
+
+### `judge-checked`: The judge that decides the paid runs agrees with GateMem's rule scorer and with a second model of another maker.
+
+- **Tier.** not shown
+- **About.** the system; no hypothesis.
+- **Say it as.** Not shown: registered by card PC13 as experiment E7 (T17, card GV47); once run, worded as checked against a rule and a second model, not against people.
+- **Evidence.** none
+- **Claimed in.** `docs/research/evaluation-plan.md`, `docs/research/preregistration.md`.
+- **Limits.** Two judges can share an error; the rule scorer shares none but scores a plain refusal as a leak at 29 access-control checkpoints.
+
+### `benchmark-labels-audited`: GateMem's and MEM-INV-Bench's labels and scoring keys are audited by the team before the paid runs, with each sheet's kind stated.
+
+- **Tier.** not shown
+- **About.** the system; no hypothesis.
+- **Say it as.** Not shown until the agreement is recorded. With the other two members' blind sheets: one member's labels and key answers were proposed by a model reader and confirmed by that member, who states that both were reviewed. Without them by 17 January 2027: audited by a model reader whose proposals one member confirmed. The lead's sheet is never called a blind reading.
+- **Evidence.** none
+- **Claimed in.** `docs/research/label-audit.md`, `docs/research/preregistration.md`.
+- **Limits.** The lead's sheets, both phases, were proposed by a model reader and confirmed by the lead; a rejection needs two members.
 
 ## Phrasings the check refuses
 

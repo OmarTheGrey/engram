@@ -23,6 +23,13 @@ bound of the same family, so the bound and the final adjustment use one m
 and can never disagree about it. `step_down` is the procedure over any
 family, for checking the arithmetic against the reading note's examples; no
 decision goes through it.
+
+The family of the runs this thesis makes (card PC13; ADR 0073, decision 25).
+H1 and H2 run as registered tests at one seed and H4 reports estimates, its
+power at one seed short (card PC11), so the thesis's Holm family is H1, H2 and
+H4, H4 entering with p = 1: `holm_thesis`, which refuses any other set and an
+H4 other than 1. `holm` and `interim_bound` keep the confirmatory design's
+five.
 """
 
 from __future__ import annotations
@@ -89,6 +96,30 @@ def holm(pvalues: Mapping[str, float | None], alpha: float = ALPHA) -> dict[str,
         )
     given = {h: p for h, p in pvalues.items() if p is not None}
     return step_down(given, alpha)
+
+
+THESIS_FAMILY = ("H1", "H2", "H4")
+"""The Holm family of the runs this thesis makes (card PC13; ADR 0073, decision 25)."""
+
+
+def holm_thesis(pvalues: Mapping[str, float], alpha: float = ALPHA) -> dict[str, HolmResult]:
+    """Holm over H1, H2 and H4, the family of the runs this thesis makes.
+
+    Registered by card PC13 (the pre-registration's "The evaluation plan's experiments"):
+    H1 and H2 run as registered tests at one seed and H4 at one seed reports estimates,
+    its power there short (card PC11), so H4 enters with p = 1 and the adjustment is over
+    three. Refuses any other set of names, a missing p-value, and an H4 other than 1. The
+    five of `holm` stay the confirmatory design's family.
+    """
+    names = set(pvalues)
+    if names != set(THESIS_FAMILY):
+        raise ValueError(f"the thesis's Holm family is H1, H2 and H4, exactly; got {sorted(names)}")
+    if pvalues["H4"] != 1.0:
+        raise ValueError(
+            f"H4 enters the thesis's family with p = 1 (it decides nothing at one seed); "
+            f"got {pvalues['H4']!r}"
+        )
+    return step_down(dict(pvalues), alpha)
 
 
 def interim_bound(p: float) -> float:

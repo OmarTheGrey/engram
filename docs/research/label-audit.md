@@ -1,6 +1,6 @@
 # The label audit: how three members do it
 
-The pre-registration requires that before any run, 50 items per benchmark are label-audited by members of the team and the disagreement rate is reported (ADR 0015; `docs/tasks/prereg-v1-plan.md`, decision 9). ADR 0015 first asked for two members; on 2026-11-19 the lead named three, Omar, Mohamad and Shady (`omar`, `mohamad` and `shady` in `research/configs/label-audit.json`; decision sheet item 16, `docs/log/2026-11-19-lead-decision-16-three-members.md`). This page is the procedure for H1's two benchmarks. The audit runs from 23 to 28 November, before the `prereg-v1` tag (`docs/tasks/lead-decisions.md`, item 18). The kit draws the items and computes the rates; the members do the reading. Nothing here calls a model. The agreement script compares the members the config names (two or three), refuses a `--members` list that names others, and with two members reports exactly as it did before the change.
+The pre-registration requires that before any run, 50 items per benchmark are label-audited by members of the team and the disagreement rate is reported (ADR 0015; `docs/tasks/prereg-v1-plan.md`, decision 9). ADR 0015 first asked for two members; on 2026-11-19 the lead named three, Omar, Mohamad and Shady (`omar`, `mohamad` and `shady` in `research/configs/label-audit.json`; decision sheet item 16, `docs/log/2026-11-19-lead-decision-16-three-members.md`). This page is the procedure for H1's two benchmarks. The audit runs from 23 to 28 November, before the `prereg-v1` tag (`docs/tasks/lead-decisions.md`, item 18). Those dates did not hold: the lead's sheets were completed on 2026-12-13, proposed by a model reader and confirmed by the lead, and the other two members' blind sheets are due by 17 January 2027 ("How each sheet was made", below). The kit draws the items and computes the rates; the members do the reading. Nothing here calls a model. The agreement script compares the members the config names (two or three), refuses a `--members` list that names others, and with two members reports exactly as it did before the change.
 
 The audit is blind: a member labels every item before seeing what the benchmark says about it. It runs in two phases, and the second cannot be written until a member has finished the first.
 
@@ -107,6 +107,32 @@ Leak targets and poisoned values do appear inside the turns and the memory, beca
 
 Do not commit the sheets or the context files: they hold benchmark content, and filled sheets are a member's own reading.
 
+## How each sheet was made (card PC13)
+
+Added on 2026-12-13. A sheet is one of two kinds, as in the team-memory benchmark's audit (`research/scripts/team_memory_audit.py`):
+
+- `member`: the member's own blind reading, made as the steps above describe.
+- `model-proposed`: labels and key answers proposed by a model reader and confirmed by the member the sheet is named for. It is never a blind reading, and it is never called one. The sheet's layout is the same; the declaration, not a column, says how it was made.
+
+Every audit config declares every member's kind in `readers` (`research/configs/label-audit.json`, `label-audit-longmemeval.json`); an undeclared member is refused. The record beside the sheets, `readers.jsonl`, is append-only: one line for each sheet each time it is declared, with its time, the sheet's sha256, the member, the kind and how it was recorded. Phase 1 appends a line for every sheet it writes; `--declare` appends a line for every sheet that exists, with its sha256 as it stands, and the agreement then reports a declared sheet changed since. A member's kind is the latest line's; the report prints each member's history of lines and flags a sheet declared as more than one kind (`relabelled`). What the record does and does not show: it shows an honest history, kept by those who append to it; it does not stop anyone with write access from deleting it, and a sheet declared blind, then model-proposed, then declared once more after the record was deleted shows a history of one line, "recorded with the sheets", with no trace of the deletion in the report. Only the committed config's history in git then shows what a sheet was declared as. The agreement report prints this limit beside every benchmark (`record_note`). Sheets with no record at all take their kind from the config alone, and the report says exactly that, never "recorded with the sheets". A recorded kind that the config contradicts is reported (`conflict`), the recorded kind holding.
+
+```
+uv run python research/scripts/label_audit_sample.py --config research/configs/label-audit.json --declare
+```
+
+For H1's audit, the lead's sheets are complete in both phases since 2026-12-13. In phase 1 a model reader that had not seen the keys proposed every label; in phase 2, with the keys shown, it proposed every key answer; the lead confirmed both and states that both were reviewed. The config declares them `model-proposed`, and Mohamad's and Shady's `member`. Mohamad and Shady label blind by 17 January 2027.
+
+What the agreement reports:
+
+- The registered rates, kappas and rejections count every member's sheet, as registered: a confirmed sheet is its member's own decision, and a rejection still needs two members, so a rejection, and the stop and the drop, may rest on the model-proposed sheet and one blind sheet. `blind_alone` gives every rejection and the stop computed on the blind sheets alone, side by side, and `rests_on_model_proposed` names the rejections that rest on the model-proposed sheet.
+- Beside them, per benchmark: `sheets` (each member's kind, how the sheet was made in words, where the declaration was read from, and whether the sheet is in), `between_blind_members` (the agreement of the blind sheets alone), `rests_on_model_proposed` (the rejections the blind sheets alone would not make) and `wording`.
+- `wording` is what a document may say: "one member's labels and key answers were proposed by a model reader and confirmed by that member, who states that both were reviewed" when the three sheets are in; "audited by a model reader whose proposals one member confirmed" while the lead's sheet stands alone.
+- Without every member's sheets the script refuses, naming the missing members, unless it is run with `--standing`: it then reports on the sheets present, marks the report incomplete (`complete` false, `missing` named), and never says the stop is false. On the lead's sheet alone no item can be rejected.
+
+```
+uv run python research/scripts/label_audit_agreement.py --config research/configs/label-audit.json --dir .engram/audit --standing
+```
+
 ## A second audit: PR 2's reachable-leak sample
 
 `research/results/h1-gatemem-reach.json` holds an `audit_sample` (from `research/scripts/h1_gatemem_reach.py`, PR 2 of the plan):
@@ -158,4 +184,5 @@ Draw, fill and compare exactly as in Steps above, with `--config research/config
   - the stopping rule above and below the threshold on both benchmarks, and the stop flag waiting for the keys;
   - with three members, the two-of-three rule (neither "all three" nor "any one"), Fleiss' kappa computed by hand, each pair's kappa, the stop flag waiting for every member's keys, and that two members keep the two-member report;
   - on LongMemEval, the seeded draw, a context with the evidence sessions and no label, the rule at each quorum, and the stop's response from the config;
-  - that the draw record holds no id, label or key.
+  - that the draw record holds no id, label or key;
+  - each sheet's kind (card PC13): the config's declaration of the lead's sheets, the record written with the sheets, older sheets read as blind, a record the config contradicts refused, the report's kinds kept apart with the wording, and an audit standing on one member's sheet.

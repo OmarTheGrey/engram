@@ -43,15 +43,32 @@ The sheets hold benchmark content, so they are written only under `.engram/`
 never overwritten. research/scripts/label_audit_agreement.py reads the
 filled sheets and takes the benchmark labels from this draw, never from a
 sheet. docs/research/label-audit.md is the how-to. No model is called.
+
+How each sheet is made (card PC13, in the pattern of
+research/scripts/team_memory_audit.py). Each member's sheets are declared one
+of two kinds: `member`, the member's own blind reading, or `model-proposed`,
+labels and key answers proposed by a model reader and confirmed by the member
+the sheets are named for, which is never a blind reading. Every audit config
+declares every member in `readers`; an undeclared member is refused. The
+record of declarations beside the sheets, `readers.jsonl`, is append-only: one
+line for each sheet each time it is declared, with its time, the sheet's
+sha256, the member, the kind and how it was recorded (written blank by phase
+1, or declared after it was written, by `--declare`). The latest line of a
+member's sheets gives their kind; the report prints each sheet's history and
+flags a sheet declared as more than one kind. Sheets with no record take their
+kind from the config alone, and the report says so. The layout of a sheet does
+not change with its kind.
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -71,6 +88,211 @@ VOCABULARY = {
 }
 # Where an item's content begins in its context file; above it, only the reference and who asks.
 CONTENT_MARK = "## Content"
+# The declaration of how each member's sheets are made, written beside them in phase 1.
+READERS = "readers.jsonl"
+KINDS = {
+    "member": "the member's own blind reading",
+    "model-proposed": (
+        "labels and key answers proposed by a model reader and confirmed by the member "
+        "{name}, who states that both were reviewed; not a blind reading"
+    ),
+}
+# Where a declaration was read from, for the agreement report.
+RECORDED = "recorded with the sheets"
+CONFIG_ALONE = "config alone: no record of declarations exists beside the sheets"
+# How a line was recorded: when phase 1 wrote the sheet blank, or later for a sheet that
+# already existed (`declare_existing`), whose sha256 then binds the declaration.
+WRITTEN, DECLARED = "written blank by phase 1", "declared after it was written"
+
+
+def sha256_of(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _now() -> str:
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+@dataclass(frozen=True)
+class Reader:
+    """A member's sheets and how they are made: `member` (blind) or `model-proposed`."""
+
+    name: str
+    kind: str
+    model: str | None = None
+
+    def describe(self) -> str:
+        return KINDS[self.kind].format(name=self.name)
+
+
+@dataclass(frozen=True)
+class Declaration:
+    """A member's kind, where it was read from, and what binds it.
+
+    `conflict` names a kind the config declares that differs from the latest recorded one
+    (the recorded one holds); `changed` lists the sheets whose bytes differ from the sha256
+    of their latest line recorded after they were written, None when no such line binds
+    them; `history` is every line of the member's sheets, oldest first; `relabelled` is true
+    when those lines name more than one kind.
+    """
+
+    name: str
+    kind: str
+    model: str | None
+    source: str
+    conflict: str | None = None
+    changed: tuple[str, ...] | None = None
+    history: tuple[dict[str, Any], ...] = ()
+    relabelled: bool = False
+
+    def describe(self) -> str:
+        return KINDS[self.kind].format(name=self.name)
+
+
+def readers(config: Mapping[str, Any]) -> list[Reader]:
+    """Every member's declared kind, in the config's member order.
+
+    Every member is declared explicitly, once, with one of `KINDS`; an undeclared member,
+    or a declaration naming no member, is refused (card PC13's fix pass).
+    """
+    members = [str(m) for m in config["members"]]
+    declared: dict[str, Reader] = {}
+    for r in config.get("readers", []):
+        name, kind = str(r["name"]), str(r["kind"])
+        if name not in members:
+            raise ValueError(f"reader {name}: is not a member of the audit")
+        if kind not in KINDS:
+            raise ValueError(f"reader {name}: kind {kind!r} is not one of {sorted(KINDS)}")
+        if name in declared:
+            raise ValueError(f"reader {name}: declared twice; a member's sheets have one kind")
+        declared[name] = Reader(name, kind, None if r.get("model") is None else str(r["model"]))
+    missing = [m for m in members if m not in declared]
+    if missing:
+        raise ValueError(
+            f"undeclared readers {missing}: the config's `readers` declares every member's "
+            "kind, member or model-proposed"
+        )
+    return [declared[m] for m in members]
+
+
+def record_lines(out: Path) -> list[dict[str, Any]] | None:
+    """Every line of the append-only record, oldest first; None when there is no record."""
+    path = out / READERS
+    if not path.exists():
+        return None
+    return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
+
+
+def _append(out: Path, lines: Sequence[Mapping[str, Any]]) -> None:
+    with (out / READERS).open("a", encoding="utf-8", newline="\n") as f:
+        for line in lines:
+            f.write(json.dumps(dict(line), sort_keys=True) + "\n")
+
+
+def _line(out: Path, sheet: Path, reader: Reader, how: str) -> dict[str, Any]:
+    return {
+        "time": _now(),
+        "sheet": sheet.name,
+        "member": reader.name,
+        "kind": reader.kind,
+        "model": reader.model,
+        "sha256": sha256_of(sheet),
+        "how": how,
+    }
+
+
+def recorded_readers(out: Path) -> dict[str, Reader] | None:
+    """Each member's latest recorded kind, or None for sheets with no record."""
+    lines = record_lines(out)
+    if lines is None:
+        return None
+    latest: dict[str, Reader] = {}
+    for x in lines:
+        latest[str(x["member"])] = Reader(str(x["member"]), str(x["kind"]), x.get("model"))
+    return latest
+
+
+def _sheets_of(out: Path, member: str) -> list[Path]:
+    return sorted(
+        q
+        for q in out.glob(f"*-{member}*.csv")
+        if q.name.endswith((f"-{member}.csv", f"-{member}-keys.csv"))
+    )
+
+
+def declare_existing(
+    out: Path, members: Sequence[str], declared: Sequence[Reader]
+) -> list[dict[str, Any]]:
+    """Append the config's kinds for every sheet that exists now, each with its sha256.
+
+    Nothing is rewritten: the lines go after any already in the record, so a sheet
+    declared again under another kind keeps its history and is flagged as relabelled.
+    """
+    check_out_dir(out)
+    kinds = {r.name: r for r in declared}
+    missing = [m for m in members if m not in kinds]
+    if missing:
+        raise ValueError(f"undeclared readers {missing}")
+    lines = [_line(out, q, kinds[m], DECLARED) for m in members for q in _sheets_of(out, m)]
+    _append(out, lines)
+    return lines
+
+
+def changed_since_declared(out: Path, member: str) -> tuple[str, ...] | None:
+    """The member's sheets whose bytes differ from their latest line recorded after they
+    were written; None when no such line binds them."""
+    latest: dict[str, dict[str, Any]] = {}
+    for x in record_lines(out) or []:
+        if x["member"] == member:
+            latest[str(x["sheet"])] = x
+    bound = {s: x for s, x in latest.items() if x["how"] == DECLARED}
+    if not bound:
+        return None
+    return tuple(
+        s
+        for s, x in sorted(bound.items())
+        if not (out / s).exists() or sha256_of(out / s) != x["sha256"]
+    )
+
+
+def resolve_readers(
+    members: Sequence[str], out: Path, configured: Sequence[Reader] | None
+) -> dict[str, Declaration]:
+    """Each member's kind: the latest recorded, else the config's alone, else blind.
+
+    A recorded kind the config contradicts is reported (`conflict`), the recorded kind
+    holding; the history of each member's lines is carried, and a member whose sheets have
+    been declared as more than one kind is flagged (`relabelled`).
+    """
+    lines = record_lines(out)
+    by_config = {r.name: r for r in configured or []}
+    out_map: dict[str, Declaration] = {}
+    for m in members:
+        mine = tuple(x for x in lines or [] if x["member"] == m)
+        if mine:
+            last = mine[-1]
+            c = by_config.get(m)
+            conflict = (
+                f"the config declares {c.kind!r}; the sheets were recorded as {last['kind']!r}"
+                if c is not None and c.kind != last["kind"]
+                else None
+            )
+            out_map[m] = Declaration(
+                m,
+                str(last["kind"]),
+                last.get("model"),
+                RECORDED,
+                conflict,
+                changed_since_declared(out, m),
+                mine,
+                len({x["kind"] for x in mine}) > 1,
+            )
+        elif m in by_config:
+            c = by_config[m]
+            out_map[m] = Declaration(m, c.kind, c.model, CONFIG_ALONE)
+        else:
+            out_map[m] = Declaration(m, "member", None, "default")
+    return out_map
 
 
 @dataclass(frozen=True)
@@ -327,14 +549,26 @@ def _write_sheet(path: Path, columns: Sequence[str], rows: Sequence[Mapping[str,
 
 
 def write_phase_1(
-    drawn: Mapping[str, Sequence[AuditItem]], members: Sequence[str], out: Path
+    drawn: Mapping[str, Sequence[AuditItem]],
+    members: Sequence[str],
+    out: Path,
+    declared: Sequence[Reader] | None = None,
 ) -> list[Path]:
-    """Every benchmark's blind sheets (one per member) and context files; the sheets, in order."""
+    """Every benchmark's blind sheets (one per member), context files and `readers.json`.
+
+    `readers.jsonl` gains one line a sheet with how it is made, as declared now: `declared`
+    (the config's `readers`), each member it does not name a member's blind reading.
+    """
     check_out_dir(out)
     sheets = [out / f"{b}-{m}.csv" for b in drawn for m in members]
     existing = [str(p) for p in sheets if p.exists()]
     if existing:
         raise FileExistsError(f"sheets exist and may be filled: {existing}")
+    kinds = {r.name: r for r in declared or []}
+    unknown = sorted(set(kinds) - set(members))
+    if unknown:
+        raise ValueError(f"declared readers who are not members: {unknown}")
+    out.mkdir(parents=True, exist_ok=True)
     for benchmark, items in drawn.items():
         (out / "context" / benchmark).mkdir(parents=True, exist_ok=True)
         for item in items:
@@ -351,6 +585,14 @@ def write_phase_1(
         ]
         for member in members:
             _write_sheet(out / f"{benchmark}-{member}.csv", PHASE_1_COLUMNS, rows)
+    _append(
+        out,
+        [
+            _line(out, out / f"{b}-{m}.csv", kinds.get(m, Reader(m, "member")), WRITTEN)
+            for m in members
+            for b in drawn
+        ],
+    )
     return sheets
 
 
@@ -404,12 +646,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--phase", type=int, choices=(1, 2), default=1)
     parser.add_argument("--member", help="phase 2: the member whose key sheets to write")
     parser.add_argument("--out", type=Path)
+    parser.add_argument(
+        "--declare",
+        action="store_true",
+        help="record the config's kinds, with each sheet's sha256, for sheets that exist "
+        "with no record",
+    )
     args = parser.parse_args(argv)
     config = load_config(args.config)
     out = args.out if args.out is not None else REPO / str(config["out"])
+    if args.declare:
+        lines = declare_existing(out, [str(m) for m in config["members"]], readers(config))
+        for x in lines:
+            print(f"label-audit: {x['sheet']}: {x['kind']} at {x['time']} ({x['sha256'][:12]})")
+        return 0
     drawn = draw(config)
     if args.phase == 1:
-        written = write_phase_1(drawn, [str(m) for m in config["members"]], out)
+        written = write_phase_1(drawn, [str(m) for m in config["members"]], out, readers(config))
     else:
         if not args.member:
             parser.error("--phase 2 needs --member")

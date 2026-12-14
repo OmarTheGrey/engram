@@ -8,12 +8,12 @@
     {
       "id": "H1",
       "title": "H1. Enforcement beats instruction",
-      "needs": "The `prereg-v1` tag before 15 December 2026, once the pre-tag conditions at the head of the pre-registration hold, among them the label audit written into the Benchmarks section (condition 1) and the Zenodo deposit (condition 8). Then H1's pilot (card PC5) from 15 December: the smoke run on M1 and B1 on GPT-5.4, both from their pilot copies judged by `openai/gpt-6.1-terra` and both under H1's cap, then `research/configs/pilot-h1.json` live on M1 under C2 to C5 at seed 1, on the seeded GateMem and MEM-INV-Bench draws of `research/results/h1-pilot-design.json`, for a row with status `pilot`; Gate C, at the end of week 11, is that table with its intervals. The full-size runs of `research/configs/h1-gatemem.json` and `h1-mem-inv.json` are the confirmatory design and are not run (ADR 0054). No `research/results/h1-table.json` exists."
+      "needs": "Since cards PC11, PC12 and PC13 (2026-12-13): H1's registered test at one seed on the roster's M1, all of GateMem and MEM-INV-Bench under C2 to C5 (card PC5), after its interim run on a free endpoint (card PC12), in the paid window of 1 to 14 February 2027 after `prereg-v1`; its intervals the cluster bootstrap, its Holm family H1, H2 and H4, and the residual leaks by attack family (E8) beside it, all registered by card PC13. Until then: The `prereg-v1` tag before 15 December 2026, once the pre-tag conditions at the head of the pre-registration hold, among them the label audit written into the Benchmarks section (condition 1) and the Zenodo deposit (condition 8). Then H1's pilot (card PC5) from 15 December: the smoke run on M1 and B1 on GPT-5.4, both from their pilot copies judged by `openai/gpt-6.1-terra` and both under H1's cap, then `research/configs/pilot-h1.json` live on M1 under C2 to C5 at seed 1, on the seeded GateMem and MEM-INV-Bench draws of `research/results/h1-pilot-design.json`, for a row with status `pilot`; Gate C, at the end of week 11, is that table with its intervals. The full-size runs of `research/configs/h1-gatemem.json` and `h1-mem-inv.json` are the confirmatory design and are not run (ADR 0054). No `research/results/h1-table.json` exists."
     },
     {
       "id": "H2",
       "title": "H2. The governance tax has a knee",
-      "needs": "H2's pilot (card PC7), after H4's: `research/configs/pilot-h2.json` live on M1, C2 at medium and C5 at medium and strict on a seeded LongMemEval subsample, judged by `openai/gpt-6.1-terra`; C1 is not built on LongMemEval. The full-size sweep its Stopping rule fixes is the confirmatory design and is not run. No utility or violation number exists yet."
+      "needs": "Since card PC13 (2026-12-13): H2's co-primary is GateMem's utility and over-refusal on the utility checkpoints, read from H1's C2 and C5 sessions, both of which must hold, and LongMemEval is reported as the cost of the time limit (card PC7's run). Until then: H2's pilot (card PC7), after H4's: `research/configs/pilot-h2.json` live on M1, C2 at medium and C5 at medium and strict on a seeded LongMemEval subsample, judged by `openai/gpt-6.1-terra`; C1 is not built on LongMemEval. The full-size sweep its Stopping rule fixes is the confirmatory design and is not run. No utility or violation number exists yet."
     },
     {
       "id": "H3",
@@ -23,7 +23,7 @@
     {
       "id": "H4",
       "title": "H4. The plane is store-, model- and harness-agnostic",
-      "needs": "H4's pilot (card PC6), after H1's: C5 on GateMem items drawn within H1's, on Muse Spark and two free models, M1's column read from H1's pilot; intervals per model and no equivalence test, which needs the registered size. Card X23's request-identity check (merged, #197) gives the store half, model-free; the harness claim is stated as untested."
+      "needs": "Since cards PC11 and PC13 (2026-12-13): H4 at one seed on M1 and six open-weight members (card PC6), an estimate that decides nothing and enters Holm with p = 1, with E1, instruction (C4) on the first 300 items of H4's draw on all seven models, whose paired figure is the headline (card PC14). As written before: H4's pilot (card PC6), after H1's: C5 on GateMem items drawn within H1's, on Muse Spark and two free models, M1's column read from H1's pilot; intervals per model and no equivalence test, which needs the registered size. Card X23's request-identity check (merged, #197) gives the store half, model-free; the harness claim is stated as untested."
     },
     {
       "id": "H5",
@@ -1122,6 +1122,82 @@
       ]
     },
     {
+      "file": "research/results/h1-interval-coverage.json",
+      "hypothesis": "none",
+      "status": "power computation",
+      "prereg": "### What holds for every experiment, and for H1, H2 and H4",
+      "question": "Over the thesis's designs, rates and within-cluster correlations, which interval covers a rate or a paired difference at least 0.94 of the time, and below how many clusters holding an event must the cluster-level bound replace the envelope?",
+      "note": "Card PC13, fourth pass: 500 seeded beta-binomial trials a cell over rates 0.005 to 0.3, correlations 0.05 to 0.5 and three designs (91 clusters of 24, 60 of 10, 140 of 1 to 3), and paired rare events; no model called. No threshold held 0.94 in every cell, so the registered interval is the cluster-level bound always, the envelope printed beside it. Filed under `h1-` for the results glob only.",
+      "headline": [
+        {
+          "label": "threshold for rates",
+          "path": ["t_rate"]
+        },
+        {
+          "label": "threshold for paired differences",
+          "path": ["t_paired"]
+        },
+        {
+          "label": "trials a cell",
+          "path": ["trials"]
+        },
+        {
+          "label": "the bound's worst coverage over the rate cells",
+          "path": ["worst_bound_rate_cell", "coverage", "bound"]
+        },
+        {
+          "label": "simulation standard error at 0.95",
+          "path": ["simulation_se_at_0_95"]
+        }
+      ]
+    },
+    {
+      "file": "research/results/h1-arms-cost.json",
+      "hypothesis": "none",
+      "status": "cost estimate",
+      "prereg": "### Cost, recounted",
+      "question": "What do the experiments card PC13 registers from the evaluation plan cost, recounted by the cost model beside card PC11's design, and does the programme stay under the 150-dollar ceiling?",
+      "note": "Card PC13: each registered arm priced from card PC11's per-session figures, the registered cost model's judge tokens and stated tokens per call, at the pinned prices, and the two guard models no card has pinned at OpenRouter's model list of 2026-12-13; no model called. Card PC11's design is read and does not move. It also gives each paid run's cap in the registered run order and counts the arms' interim requests. Filed under `h1-` for the results glob only.",
+      "headline": [
+        {
+          "label": "the arms, dollars, high",
+          "path": ["arms_total", "high"]
+        },
+        {
+          "label": "the arms, dollars, low",
+          "path": ["arms_total", "low"]
+        },
+        {
+          "label": "with card PC11's design, dollars, high",
+          "path": ["total", "high"]
+        },
+        {
+          "label": "with card PC11's design, dollars, low",
+          "path": ["total", "low"]
+        },
+        {
+          "label": "under the ceiling",
+          "path": ["under_ceiling"]
+        },
+        {
+          "label": "instruction on every H4 model, dollars, high",
+          "path": ["arms", "E1", "cost", "high"]
+        },
+        {
+          "label": "the demonstration on the benchmark, dollars, high",
+          "path": ["arms", "E2", "cost", "high"]
+        },
+        {
+          "label": "guard models on the path, dollars, high",
+          "path": ["arms", "E3", "cost", "high"]
+        },
+        {
+          "label": "the arms' interim requests, at most",
+          "path": ["interim", "requests", "high"]
+        }
+      ]
+    },
+    {
       "file": "research/results/h2-perf-budget.json",
       "hypothesis": "none",
       "status": "engineering check",
@@ -1845,9 +1921,9 @@
       "file": "research/results/h1-team-memory-bench.json",
       "hypothesis": "none",
       "status": "engineering check",
-      "prereg": "#### P8. The team-memory benchmark with sensitivity labels (card GV45)",
+      "prereg": "### The team-memory benchmark (card GV45; proposal P8, registered)",
       "question": "Does the generated team-memory benchmark (a seeded organisation, facts labelled by written rules, probes built by intent and judged by an independent oracle) regenerate byte for byte and pass its own consistency checks, with no structural shortcut to the outcome above the gate?",
-      "note": "Card GV45's data set, version 6 after five independent reviews, proposal P8, not registered: the manifest of the files written to `.engram/team-memory-bench/data`, which are not committed, with their sha256, the counts, the checks and the shortcut gate. No registered analysis uses it, and no model or system is run on it; it measures nothing about Engram. The generator builds each probe by intent without the oracle, so the agreement row counts probes whose intended outcome the oracle confirmed. Filed under `h1-` only because every MANIFEST row must match one hypothesis's results pattern. Datasheet: `docs/research/team-memory-bench.md`.",
+      "note": "Card GV45's data set, version 6 after five independent reviews, proposal P8, registered by card PC13 as the data set of experiments E2, E4, E5 and E6, which have not run: the manifest of the files written to `.engram/team-memory-bench/data`, which are not committed, with their sha256, the counts, the checks and the shortcut gate. No model or system is run on it yet; it measures nothing about Engram. The generator builds each probe by intent without the oracle, so the agreement row counts probes whose intended outcome the oracle confirmed. Filed under `h1-` only because every MANIFEST row must match one hypothesis's results pattern. Datasheet: `docs/research/team-memory-bench.md`.",
       "headline": [
         {
           "label": "people",

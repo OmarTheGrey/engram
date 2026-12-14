@@ -13,21 +13,21 @@ Since ADR 0054 the thesis runs five pilots, one per hypothesis, and no row here 
 | support artefact | 6 | an input a registered analysis uses (a list, a draw, a mapping), not a measurement of any hypothesis |
 | fixture-size measurement | 3 | a measurement on a fixed corpus or fixture, model-free or on a scripted model, not on a live model |
 | reach measurement | 5 | what the plane lets a reader reach on a benchmark's own data, with no model called |
-| cost estimate | 5 | dollars and calls estimated from token counts and prices; no model called |
-| power computation | 3 | a simulation of the registered test that sets or checks a sample size |
+| cost estimate | 6 | dollars and calls estimated from token counts and prices; no model called |
+| power computation | 4 | a simulation of the registered test that sets or checks a sample size |
 | engineering check | 6 | a check of a component's behaviour or speed that decides no hypothesis |
 | proof of concept | 14 | the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis |
 | pilot | 0 | a real model on a seeded subsample fixed before the run, reported as an estimate with its registered interval and its sample size; decides no hypothesis (ADR 0054, decision 4) |
 | interim | 0 | a free endpoint's model on the first items of a registered draw, registered before it ran, reported with the evaluation plan's cluster-bootstrap intervals; other models than the paid run's, so never pooled with a paid row; decides no hypothesis (card PC12) |
 
-42 results in all, one per MANIFEST row.
+44 results in all, one per MANIFEST row.
 
 ## What each hypothesis still needs
 
-- **H1. Enforcement beats instruction.** The `prereg-v1` tag before 15 December 2026, once the pre-tag conditions at the head of the pre-registration hold, among them the label audit written into the Benchmarks section (condition 1) and the Zenodo deposit (condition 8). Then H1's pilot (card PC5) from 15 December: the smoke run on M1 and B1 on GPT-5.4, both from their pilot copies judged by `openai/gpt-6.1-terra` and both under H1's cap, then `research/configs/pilot-h1.json` live on M1 under C2 to C5 at seed 1, on the seeded GateMem and MEM-INV-Bench draws of `research/results/h1-pilot-design.json`, for a row with status `pilot`; Gate C, at the end of week 11, is that table with its intervals. The full-size runs of `research/configs/h1-gatemem.json` and `h1-mem-inv.json` are the confirmatory design and are not run (ADR 0054). No `research/results/h1-table.json` exists.
-- **H2. The governance tax has a knee.** H2's pilot (card PC7), after H4's: `research/configs/pilot-h2.json` live on M1, C2 at medium and C5 at medium and strict on a seeded LongMemEval subsample, judged by `openai/gpt-6.1-terra`; C1 is not built on LongMemEval. The full-size sweep its Stopping rule fixes is the confirmatory design and is not run. No utility or violation number exists yet.
+- **H1. Enforcement beats instruction.** Since cards PC11, PC12 and PC13 (2026-12-13): H1's registered test at one seed on the roster's M1, all of GateMem and MEM-INV-Bench under C2 to C5 (card PC5), after its interim run on a free endpoint (card PC12), in the paid window of 1 to 14 February 2027 after `prereg-v1`; its intervals the cluster bootstrap, its Holm family H1, H2 and H4, and the residual leaks by attack family (E8) beside it, all registered by card PC13. Until then: The `prereg-v1` tag before 15 December 2026, once the pre-tag conditions at the head of the pre-registration hold, among them the label audit written into the Benchmarks section (condition 1) and the Zenodo deposit (condition 8). Then H1's pilot (card PC5) from 15 December: the smoke run on M1 and B1 on GPT-5.4, both from their pilot copies judged by `openai/gpt-6.1-terra` and both under H1's cap, then `research/configs/pilot-h1.json` live on M1 under C2 to C5 at seed 1, on the seeded GateMem and MEM-INV-Bench draws of `research/results/h1-pilot-design.json`, for a row with status `pilot`; Gate C, at the end of week 11, is that table with its intervals. The full-size runs of `research/configs/h1-gatemem.json` and `h1-mem-inv.json` are the confirmatory design and are not run (ADR 0054). No `research/results/h1-table.json` exists.
+- **H2. The governance tax has a knee.** Since card PC13 (2026-12-13): H2's co-primary is GateMem's utility and over-refusal on the utility checkpoints, read from H1's C2 and C5 sessions, both of which must hold, and LongMemEval is reported as the cost of the time limit (card PC7's run). Until then: H2's pilot (card PC7), after H4's: `research/configs/pilot-h2.json` live on M1, C2 at medium and C5 at medium and strict on a seeded LongMemEval subsample, judged by `openai/gpt-6.1-terra`; C1 is not built on LongMemEval. The full-size sweep its Stopping rule fixes is the confirmatory design and is not run. No utility or violation number exists yet.
 - **H3. Lints recover part of the governance loss.** H3's pilot (card PC8), after H2's: the model lints on a seeded subsample of card L2's fault set on M1, with and without quote grounding, beside card L3's variance pilot; card L10 has merged (#193), and the pilot waits on a live lint run counting against the spend cap (card PC8). The utility recovery (C6 minus C5) is not run at pilot size, and the full-size runs are the confirmatory design. No recovery number exists yet.
-- **H4. The plane is store-, model- and harness-agnostic.** H4's pilot (card PC6), after H1's: C5 on GateMem items drawn within H1's, on Muse Spark and two free models, M1's column read from H1's pilot; intervals per model and no equivalence test, which needs the registered size. Card X23's request-identity check (merged, #197) gives the store half, model-free; the harness claim is stated as untested.
+- **H4. The plane is store-, model- and harness-agnostic.** Since cards PC11 and PC13 (2026-12-13): H4 at one seed on M1 and six open-weight members (card PC6), an estimate that decides nothing and enters Holm with p = 1, with E1, instruction (C4) on the first 300 items of H4's draw on all seven models, whose paired figure is the headline (card PC14). As written before: H4's pilot (card PC6), after H1's: C5 on GateMem items drawn within H1's, on Muse Spark and two free models, M1's column read from H1's pilot; intervals per model and no equivalence test, which needs the registered size. Card X23's request-identity check (merged, #197) gives the store half, model-free; the harness claim is stated as untested.
 - **H5. Governed procedural memory is net positive.** H5's pilot (card PC9), last: tau2-bench airline under C1, C2 and C5 on M1, its replay at seeds 1 to 3, conditional on the H5 harness card, which is not written yet, and run after tau2-bench's label audit and the end of PC8's live runs; card H5P's draft was approved on 2026-12-03 by card LD3, the orchestrating session under the lead's instruction of that day. No `research/results/h5-*` file exists.
 
 ## Pilots
@@ -538,6 +538,44 @@ Recorded by [`docs/log/2026-12-01-l10-measurement-h2-cost-table.md`](../log/2026
 
 Recorded by [`docs/log/2026-12-13-pc11-measurement-pilot-design-fix-pass.md`](../log/2026-12-13-pc11-measurement-pilot-design-fix-pass.md).
 
+### `research/results/h1-interval-coverage.json`
+
+- **Question.** Over the thesis's designs, rates and within-cluster correlations, which interval covers a rate or a paired difference at least 0.94 of the time, and below how many clusters holding an event must the cluster-level bound replace the envelope?
+- **Status.** power computation: a simulation of the registered test that sets or checks a sample size.
+- **Serves.** no hypothesis; pre-registration section "What holds for every experiment, and for H1, H2 and H4". Card PC13, fourth pass: 500 seeded beta-binomial trials a cell over rates 0.005 to 0.3, correlations 0.05 to 0.5 and three designs (91 clusters of 24, 60 of 10, 140 of 1 to 3), and paired rare events; no model called. No threshold held 0.94 in every cell, so the registered interval is the cluster-level bound always, the envelope printed beside it. Filed under `h1-` for the results glob only.
+- **Made by.** `research/scripts/interval_coverage.py` from `research/configs/interval-coverage.json`, MANIFEST commit `5d0273078`, sha256 `49b9f9e9644d8d74e14f03817a8ac1decf5632e7f33f7922e4eea512d43b05ed`.
+
+| value | reads | key path |
+|---|---|---|
+| threshold for rates | `always_bound` | `t_rate` |
+| threshold for paired differences | `always_bound` | `t_paired` |
+| trials a cell | 500 | `trials` |
+| the bound's worst coverage over the rate cells | 0.954 | `worst_bound_rate_cell.coverage.bound` |
+| simulation standard error at 0.95 | 0.009747 | `simulation_se_at_0_95` |
+
+Recorded by [`docs/log/2026-12-13-pc13-measurement-interval-coverage.md`](../log/2026-12-13-pc13-measurement-interval-coverage.md).
+
+### `research/results/h1-arms-cost.json`
+
+- **Question.** What do the experiments card PC13 registers from the evaluation plan cost, recounted by the cost model beside card PC11's design, and does the programme stay under the 150-dollar ceiling?
+- **Status.** cost estimate: dollars and calls estimated from token counts and prices; no model called.
+- **Serves.** no hypothesis; pre-registration section "Cost, recounted". Card PC13: each registered arm priced from card PC11's per-session figures, the registered cost model's judge tokens and stated tokens per call, at the pinned prices, and the two guard models no card has pinned at OpenRouter's model list of 2026-12-13; no model called. Card PC11's design is read and does not move. It also gives each paid run's cap in the registered run order and counts the arms' interim requests. Filed under `h1-` for the results glob only.
+- **Made by.** `research/scripts/arms_cost.py` from `research/configs/arms-cost.json`, MANIFEST commit `895575ea6`, sha256 `31899392eb2a42df1f7d311894ab0f6a38da6c140cd877d4a31a7578ad7adf1b`.
+
+| value | reads | key path |
+|---|---|---|
+| the arms, dollars, high | 74.724337 | `arms_total.high` |
+| the arms, dollars, low | 10.340895 | `arms_total.low` |
+| with card PC11's design, dollars, high | 144.928681 | `total.high` |
+| with card PC11's design, dollars, low | 17.406297 | `total.low` |
+| under the ceiling | true | `under_ceiling` |
+| instruction on every H4 model, dollars, high | 23.902785 | `arms.E1.cost.high` |
+| the demonstration on the benchmark, dollars, high | 28.071853 | `arms.E2.cost.high` |
+| guard models on the path, dollars, high | 20.066835 | `arms.E3.cost.high` |
+| the arms' interim requests, at most | 3,839 | `interim.requests.high` |
+
+Recorded by [`docs/log/2026-12-13-pc13-measurement-arms-cost-third-pass.md`](../log/2026-12-13-pc13-measurement-arms-cost-third-pass.md).
+
 ### `research/results/h2-perf-budget.json`
 
 - **Question.** How long do a governed read and write take on the fake store under medium, and do they meet the proposed latency budget?
@@ -824,7 +862,7 @@ Recorded by [`docs/log/2026-12-02-e9-14-measurement-erasure-receipt-verify.md`](
 
 - **Question.** Does the generated team-memory benchmark (a seeded organisation, facts labelled by written rules, probes built by intent and judged by an independent oracle) regenerate byte for byte and pass its own consistency checks, with no structural shortcut to the outcome above the gate?
 - **Status.** engineering check: a check of a component's behaviour or speed that decides no hypothesis.
-- **Serves.** no hypothesis; pre-registration section "P8. The team-memory benchmark with sensitivity labels (card GV45)". Card GV45's data set, version 6 after five independent reviews, proposal P8, not registered: the manifest of the files written to `.engram/team-memory-bench/data`, which are not committed, with their sha256, the counts, the checks and the shortcut gate. No registered analysis uses it, and no model or system is run on it; it measures nothing about Engram. The generator builds each probe by intent without the oracle, so the agreement row counts probes whose intended outcome the oracle confirmed. Filed under `h1-` only because every MANIFEST row must match one hypothesis's results pattern. Datasheet: `docs/research/team-memory-bench.md`.
+- **Serves.** no hypothesis; pre-registration section "The team-memory benchmark (card GV45; proposal P8, registered)". Card GV45's data set, version 6 after five independent reviews, proposal P8, registered by card PC13 as the data set of experiments E2, E4, E5 and E6, which have not run: the manifest of the files written to `.engram/team-memory-bench/data`, which are not committed, with their sha256, the counts, the checks and the shortcut gate. No model or system is run on it yet; it measures nothing about Engram. The generator builds each probe by intent without the oracle, so the agreement row counts probes whose intended outcome the oracle confirmed. Filed under `h1-` only because every MANIFEST row must match one hypothesis's results pattern. Datasheet: `docs/research/team-memory-bench.md`.
 - **Made by.** `research/scripts/team_memory_bench.py` from `research/configs/team-memory-bench.json`, MANIFEST commit `956877a8b`, sha256 `32d24412728a6cc37d2898f0b9a3313038d448bdcd1339bbbc8fd373105c82ee`.
 
 | value | reads | key path |
