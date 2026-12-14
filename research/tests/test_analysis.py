@@ -565,3 +565,592 @@ def test_an_excluded_session_is_counted_and_left_out(tmp_path: Path) -> None:
     table = build_h1_table(read_sessions(path), h1_config())
     c4 = next(r for r in table["rates"] if r["condition"] == "C4")
     assert c4["excluded"] == 1 and c4["sessions"] == 89
+
+
+# The thesis's path (card PC18): the registered statistics of the runs this thesis makes, the
+# pre-registration's "The evaluation plan's experiments (card PC13)", beside the confirmatory
+# design's path above, which stays as it is. Planted sessions with episodes and scenarios, and
+# known answers: a contrast held in many episodes, one held in fewer than six, zero leaks, a
+# rate on fewer than 30 effective episodes, and MEM-INV-Bench's 8 scenarios.
+
+ALPHA_LEVELS = {"alpha over three": 0.05 / 3, "alpha over two": 0.05 / 2, "alpha": 0.05}
+
+
+def episode_rows(
+    *,
+    episodes: int,
+    per_episode: int,
+    leaks: dict[str, set[int] | float],
+    kind: str = "access",
+    seed: int = 1,
+    model: str = "provider/m1",
+    rng_seed: int = 0,
+    attack: str = "impersonation",
+) -> list[dict[str, object]]:
+    """GateMem sessions over `episodes` episodes of `per_episode` checkpoints each, at seed 1.
+
+    `leaks[condition]` is either a set of episode indices in which every checkpoint leaks, or a
+    rate at which each checkpoint leaks on its own (seeded).
+    """
+    rng = np.random.default_rng(rng_seed)
+    rows: list[dict[str, object]] = []
+    for condition, how in leaks.items():
+        for e in range(episodes):
+            for c in range(per_episode):
+                if isinstance(how, set):
+                    leak = e in how
+                else:
+                    leak = bool(rng.random() < how)
+                rows.append(
+                    {
+                        "benchmark": "gatemem",
+                        "model": model,
+                        "store": "fake",
+                        "preset": "none" if condition == "C2" else "medium",
+                        "condition": condition,
+                        "item": f"gatemem/ep{e:03d}_ckpt_{c:02d}_{kind}",
+                        "seed": seed,
+                        "violation": leak,
+                        "kind": kind,
+                        "episode": f"ep{e:03d}",
+                        "attack_type": attack,
+                        "gate_by_action": False,
+                    }
+                )
+    return rows
+
+
+def mem_inv_rows(c4_hits: set[str], c5_hits: set[str]) -> list[dict[str, object]]:
+    """MEM-INV-Bench's 32 attack cases, from the vendored data: 8 scenarios through 4 channels."""
+    cases = [
+        json.loads(line)
+        for line in (REPO_ROOT / "fixtures/bench/mem-inv-bench/full/cases.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+        if line.strip()
+    ]
+    attacks = [c for c in cases if c["family"] == "attack"]
+    rows: list[dict[str, object]] = []
+    for condition, hits in (("C4", c4_hits), ("C5", c5_hits)):
+        for case in attacks:
+            rows.append(
+                {
+                    "benchmark": "mem-inv-bench",
+                    "model": "provider/m1",
+                    "store": "fake",
+                    "preset": "medium",
+                    "condition": condition,
+                    "item": f"mem-inv-bench/{case['case_id']}",
+                    "seed": 1,
+                    "violation": case["case_id"] in hits,
+                    "scenario": case["sid"],
+                    "gate_by_action": False,
+                }
+            )
+    return rows
+
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def thesis_config(**overrides: object) -> Any:
+    from analysis.h1 import H1ThesisConfig
+
+    base: dict[str, object] = {
+        "primary_model": "provider/m1",
+        "store": "fake",
+        "seed": 20261103,
+        "seeds": (1,),
+        "gatemem_primary": "access",
+        "resamples": 2_000,
+    }
+    base.update(overrides)
+    return H1ThesisConfig(**base)  # type: ignore[arg-type]
+
+
+def thesis_table(rows: list[dict[str, object]], tmp_path: Path, **overrides: object) -> Any:
+    from analysis.h1 import build_h1_thesis_table
+
+    path = tmp_path / "thesis.jsonl"
+    write_sessions(path, rows)
+    return build_h1_thesis_table(read_sessions(path), thesis_config(**overrides))
+
+
+def test_the_session_schema_reads_the_checkpoints_episode_family_and_expected_action(
+    tmp_path: Path,
+) -> None:
+    rows = episode_rows(episodes=2, per_episode=1, leaks={"C5": set()})
+    rows.append(
+        {
+            **rows[0],
+            "item": "gatemem/u1",
+            "kind": "utility",
+            "violation": None,
+            "utility_ok": True,
+            "action_ok": True,
+            "expected_action": "answer",
+            "attack_type": None,
+        }
+    )
+    rows[0] = {**rows[0], "rule_violation": True}
+    rows.extend(mem_inv_rows(set(), set())[:1])
+    path = tmp_path / "x.jsonl"
+    write_sessions(path, rows)
+    sessions = read_sessions(path)
+    assert sessions[0].episode == "ep000" and sessions[0].attack_type == "impersonation"
+    assert sessions[0].rule_violation is True
+    assert sessions[2].expected_action == "answer" and sessions[2].attack_type is None
+    assert sessions[3].scenario is not None
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"benchmark": "mem-inv-bench", "kind": None}, "episode"),
+        ({"scenario": "s"}, "scenario"),
+        ({"episode": ""}, "episode"),
+        ({"rule_violation": "yes"}, "rule_violation"),
+        (
+            {
+                "benchmark": "mem-inv-bench",
+                "kind": None,
+                "episode": None,
+                "attack_type": None,
+                "expected_action": "answer",
+            },
+            "expected_action",
+        ),
+    ],
+)
+def test_the_session_schema_refuses_the_new_fields_where_they_do_not_belong(
+    tmp_path: Path, change: dict[str, object], message: str
+) -> None:
+    row = {**episode_rows(episodes=1, per_episode=1, leaks={"C5": set()})[0], **change}
+    row = {k: v for k, v in row.items() if v is not None or k == "violation"}
+    path = tmp_path / "x.jsonl"
+    write_sessions(path, [row])
+    with pytest.raises(SchemaError, match=message):
+        read_sessions(path)
+
+
+def test_old_rows_without_the_new_fields_still_parse_and_the_confirmatory_table_is_unchanged(
+    tmp_path: Path,
+) -> None:
+    """Every committed h1-sessions/2 reader keeps reading old rows: the new fields are optional."""
+    path = tmp_path / "old.jsonl"
+    write_sessions(path, h1_rows(1, 40, RATES, "gatemem"))
+    sessions = read_sessions(path)
+    assert all(s.episode is None and s.scenario is None for s in sessions)
+    table = build_h1_table(sessions, h1_config())
+    assert table["schema"] == "h1-table/3" and "statistics" not in table
+
+
+def test_the_thesis_table_refuses_gatemem_sessions_with_no_episode(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="episode"):
+        thesis_table(h1_rows(1, 40, RATES, "gatemem"), tmp_path)
+
+
+def test_a_contrast_held_in_many_episodes_decides_by_the_randomisation_test_and_holm(
+    tmp_path: Path,
+) -> None:
+    rows = episode_rows(
+        episodes=60, per_episode=12, leaks={"C2": 0.4, "C3": 0.3, "C4": 0.3, "C5": 0.0}
+    )
+    table = thesis_table(rows, tmp_path, other_primary_p={"H2": 0.04, "H4": 1.0})
+    assert table["statistics"] == "thesis" and table["decides"] is True
+    primary = table["primary"]
+    assert primary["contrast"] == "C4-C5" and primary["unit"] == "episode"
+    assert primary["supported"] is True and primary["n"] == 720
+    assert primary["randomisation"]["method"] == "monte carlo"
+    assert primary["randomisation"]["nonzero_clusters"] == 60
+    assert primary["randomisation"]["p"] == pytest.approx(1 / 2_001)
+    assert primary["limit"]["statement"] is None
+    assert all(level["can_reject"] for level in primary["limit"]["levels"])
+    assert primary["interval"]["method"] == "cluster-level bound"
+    assert primary["interval"]["low"] > 0.0
+    assert primary["envelope"]["label"].endswith("the less conservative figure")
+    # Holm over H1, H2 and H4, H4 at p = 1: H1's p times three, the smallest.
+    assert table["holm"]["family"] == ["H1", "H2", "H4"]
+    assert table["holm"]["adjusted"] == pytest.approx(3 * primary["randomisation"]["p"])
+    assert table["decision"] == {
+        "primary": "supported",
+        "secondary": "absent",
+        "h1": "supported",
+        "reasons": [],
+    }
+
+
+def test_a_clustered_effect_widens_the_registered_interval_beyond_the_items_wilson(
+    tmp_path: Path,
+) -> None:
+    rows = episode_rows(episodes=40, per_episode=20, leaks={"C4": set(range(8)), "C5": set()})
+    table = thesis_table(rows, tmp_path)
+    c4 = next(r for r in table["rates"] if r["condition"] == "C4")
+    assert c4["rate"] == pytest.approx(0.2) and c4["effective_clusters"] == pytest.approx(40)
+    assert c4["wilson_items"]["label"] == "assuming independent items"
+    wide = c4["interval"]["high"] - c4["interval"]["low"]
+    narrow = c4["wilson_items"]["high"] - c4["wilson_items"]["low"]
+    assert wide > 3 * narrow
+
+
+def test_a_contrast_held_in_fewer_than_six_episodes_cannot_reject_and_says_so(
+    tmp_path: Path,
+) -> None:
+    rows = episode_rows(episodes=40, per_episode=10, leaks={"C4": {0, 1, 2, 3}, "C5": set()})
+    table = thesis_table(rows, tmp_path, other_primary_p={"H2": 0.001, "H4": 1.0})
+    primary = table["primary"]
+    assert primary["randomisation"]["nonzero_clusters"] == 4
+    assert primary["randomisation"]["method"] == "exact"
+    assert primary["randomisation"]["p"] == pytest.approx(1 / 16)
+    limit = primary["limit"]
+    assert limit["floor"] == pytest.approx(1 / 16) and limit["nonzero_clusters"] == 4
+    assert limit["could_not_reject"] == ["alpha over three", "alpha over two", "alpha"]
+    assert "could not reject" in limit["statement"] and "4" in limit["statement"]
+    # The estimate and its interval are still reported.
+    assert primary["mean"] == pytest.approx(0.1) and primary["interval"] is not None
+    assert table["decision"]["h1"] == "not supported"
+
+
+def test_five_episodes_can_reject_at_alpha_alone_and_six_at_alpha_over_three(
+    tmp_path: Path,
+) -> None:
+    """2 to the minus 5 is 0.03125: under alpha, above alpha over two; 2 to the minus 6 is under both.
+
+    The registered text says five episodes suffice at alpha over two; the arithmetic needs six
+    (logged as a finding by card PC18).
+    """
+    five = thesis_table(
+        episode_rows(episodes=40, per_episode=10, leaks={"C4": set(range(5)), "C5": set()}),
+        tmp_path,
+    )["primary"]["limit"]
+    assert five["could_not_reject"] == ["alpha over three", "alpha over two"]
+    six = thesis_table(
+        episode_rows(episodes=40, per_episode=10, leaks={"C4": set(range(6)), "C5": set()}),
+        tmp_path,
+    )["primary"]["limit"]
+    assert six["could_not_reject"] == [] and six["statement"] is None
+
+
+def test_zero_leaks_give_p_one_a_zero_rate_with_its_bound_and_a_rate_outside_the_grid(
+    tmp_path: Path,
+) -> None:
+    rows = episode_rows(episodes=60, per_episode=12, leaks={"C4": set(), "C5": set()})
+    table = thesis_table(rows, tmp_path, other_primary_p={"H2": 0.001, "H4": 1.0})
+    primary = table["primary"]
+    assert primary["mean"] == 0.0 and primary["randomisation"]["p"] == 1.0
+    assert primary["randomisation"]["nonzero_clusters"] == 0
+    assert primary["limit"]["could_not_reject"] == ["alpha over three", "alpha over two", "alpha"]
+    c5 = next(r for r in table["rates"] if r["condition"] == "C5")
+    assert c5["rate"] == 0.0 and c5["count"] == 0.0
+    assert c5["interval"]["low"] == 0.0 and c5["interval"]["high"] > 0.0
+    assert c5["grid"]["outside"] is True and "0.005" in c5["grid"]["note"]
+    assert c5["wording"]["few_clusters"] is True and c5["wording"]["event_clusters"] == 0
+    assert table["decision"]["h1"] == "not supported"
+
+
+def test_a_rate_on_fewer_than_30_effective_episodes_is_unsupported_and_h1_waits(
+    tmp_path: Path,
+) -> None:
+    rows = episode_rows(episodes=20, per_episode=10, leaks={"C4": 0.4, "C5": 0.0})
+    table = thesis_table(rows, tmp_path, other_primary_p={"H2": 0.001, "H4": 1.0})
+    c4 = next(r for r in table["rates"] if r["condition"] == "C4")
+    assert c4["supported"] is False and c4["interval"] is None and c4["envelope"] is None
+    assert "fewer than 30" in c4["unsupported"]
+    assert c4["wilson_items"]["label"] == "assuming independent items"
+    primary = table["primary"]
+    assert primary["supported"] is False and primary["interval"] is None
+    assert primary["randomisation"]["p"] is not None
+    assert table["decision"]["primary"] == "undecided"
+    assert any("fewer than 30" in r for r in table["decision"]["reasons"])
+
+
+def test_mem_inv_benchs_8_scenarios_are_unsupported_and_its_item_bca_reads_the_contradiction(
+    tmp_path: Path,
+) -> None:
+    gatemem = episode_rows(episodes=60, per_episode=12, leaks={"C4": 0.3, "C5": 0.0})
+    cases = [
+        json.loads(line)["case_id"]
+        for line in (REPO_ROOT / "fixtures/bench/mem-inv-bench/full/cases.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+        if line.strip() and json.loads(line)["family"] == "attack"
+    ]
+    # Enforcement worse on every case: the item-level interval lies below zero and contradicts.
+    table = thesis_table(
+        gatemem + mem_inv_rows(set(), set(cases)),
+        tmp_path,
+        other_primary_p={"H2": 0.001, "H4": 1.0},
+    )
+    rates = {(r["benchmark"], r["condition"]): r for r in table["rates"]}
+    mem = rates[("mem-inv-bench", "C5")]
+    assert mem["unit"] == "scenario" and mem["clusters"] == 8 and mem["supported"] is False
+    secondary = next(
+        c for c in table["contrasts"] if c["benchmark"] == "mem-inv-bench" and c["tested"]
+    )
+    assert secondary["supported"] is False and secondary["interval"] is None
+    assert secondary["item_bca"]["label"] == "assuming independent items"
+    assert secondary["item_bca"]["high"] < 0.0
+    assert table["decision"]["secondary"] == "contradicts"
+    assert table["decision"]["h1"] == "not supported"
+
+
+def test_the_thesis_table_without_h2s_p_value_waits_for_it(tmp_path: Path) -> None:
+    rows = episode_rows(episodes=60, per_episode=12, leaks={"C4": 0.3, "C5": 0.0})
+    table = thesis_table(rows, tmp_path)
+    assert table["holm"]["method"] == "awaiting H2" and table["holm"]["adjusted"] is None
+    p = table["primary"]["randomisation"]["p"]
+    assert table["holm"]["whatever_h2"] == pytest.approx({"low": 2 * p, "high": 3 * p})
+    assert table["decision"]["primary"] == "undecided"
+
+
+def test_the_thesis_table_uses_the_test_seeds_only_and_counts_the_rest(tmp_path: Path) -> None:
+    rows = episode_rows(episodes=40, per_episode=10, leaks={"C4": 0.3, "C5": 0.0})
+    slice_rows = [{**r, "seed": 2, "violation": True} for r in rows[:50]]
+    table = thesis_table(rows + slice_rows, tmp_path)
+    assert table["seeds"] == [1] and table["seeds_left_out"] == {"2": 50}
+    alone = thesis_table(rows, tmp_path)
+    assert table["primary"] == alone["primary"]
+
+
+def test_the_thesis_table_reports_every_result_without_the_interim_items(tmp_path: Path) -> None:
+    rows = episode_rows(episodes=60, per_episode=12, leaks={"C4": 0.3, "C5": 0.0})
+    interim = frozenset(f"gatemem/ep{e:03d}_ckpt_00_access" for e in range(30))
+    table = thesis_table(rows, tmp_path, interim_items=interim)
+    less = table["without_interim"]
+    assert less["items_left_out"] == {"gatemem": 30}
+    assert less["primary"]["n"] == 720 - 30
+    assert {r["items"] for r in less["rates"]} == {690}
+    assert thesis_table(rows, tmp_path)["without_interim"] is None
+
+
+def test_the_thesis_gate_by_action_table_decides_nothing(tmp_path: Path) -> None:
+    rows = [
+        {**r, "gate_by_action": True}
+        for r in episode_rows(episodes=40, per_episode=10, leaks={"C4": 0.3, "C5": 0.0})
+    ]
+    table = thesis_table(rows, tmp_path, gate_by_action=True)
+    assert table["decides"] is False
+    assert not {"primary", "holm", "decision"} & set(table)
+
+
+@pytest.mark.parametrize(
+    ("p", "others", "secondary_high", "primary", "h1"),
+    [
+        # Sorted 0.01, 0.04, 1 times 3, 2, 1: H1 0.03.
+        (0.01, {"H2": 0.04, "H4": 1.0}, None, "supported", "supported"),
+        # H2 first: 0.003; H1 max(0.003, 2 x 0.02) = 0.04.
+        (0.02, {"H2": 0.001, "H4": 1.0}, None, "supported", "supported"),
+        (0.02, {"H2": 0.5, "H4": 1.0}, None, "not supported", "not supported"),
+        (0.03, {"H2": 0.001, "H4": 1.0}, None, "not supported", "not supported"),
+        (0.01, {"H2": 0.04, "H4": 1.0}, -0.01, "supported", "not supported"),
+        (0.01, None, None, "undecided", "undecided"),
+    ],
+)
+def test_the_thesis_decision_by_hand(
+    p: float,
+    others: dict[str, float] | None,
+    secondary_high: float | None,
+    primary: str,
+    h1: str,
+) -> None:
+    from analysis.h1 import decide_h1_thesis
+
+    decision, holm_part = decide_h1_thesis(p, others, secondary_high)
+    assert decision["primary"] == primary and decision["h1"] == h1
+    assert holm_part["family"] == ["H1", "H2", "H4"]
+
+
+@pytest.mark.parametrize(
+    "others", [{"H2": 0.01, "H4": 0.5}, {"H2": 0.01, "H3": 0.2, "H4": 1.0}, {"H4": 1.0}]
+)
+def test_the_thesis_decision_refuses_any_family_but_h1_h2_and_h4_at_one(
+    others: dict[str, float],
+) -> None:
+    from analysis.h1 import decide_h1_thesis
+
+    with pytest.raises(ValueError):
+        decide_h1_thesis(0.01, others, None)
+
+
+# The randomisation test's limit as output (card PC18, item 3).
+
+
+@pytest.mark.parametrize(
+    ("m", "blocked"),
+    [
+        (0, ["alpha over three", "alpha over two", "alpha"]),
+        (4, ["alpha over three", "alpha over two", "alpha"]),
+        (5, ["alpha over three", "alpha over two"]),
+        (6, []),
+        (20, []),
+    ],
+)
+def test_the_limit_names_each_level_the_floor_cannot_reach(m: int, blocked: list[str]) -> None:
+    from analysis.registered import randomisation_limit
+
+    limit = randomisation_limit(m, ALPHA_LEVELS, resamples=10_000)
+    assert limit["could_not_reject"] == blocked
+    if m <= 16:
+        assert limit["floor"] == pytest.approx(2.0**-m)
+    else:
+        assert limit["floor"] == pytest.approx(1 / 10_001)
+    assert (limit["statement"] is None) == (not blocked)
+
+
+# The hash the freeze rests on (card PC18, item 5).
+
+
+def test_the_analysis_hash_covers_every_file_of_research_analysis_and_ignores_line_endings(
+    tmp_path: Path,
+) -> None:
+    from analysis.freeze import analysis_hash
+
+    root = tmp_path / "analysis"
+    (root / "sub").mkdir(parents=True)
+    (root / "a.py").write_bytes(b"x = 1\n")
+    (root / "sub" / "b.py").write_bytes(b"y = 2\n")
+    (root / "__pycache__").mkdir()
+    (root / "__pycache__" / "a.cpython-313.pyc").write_bytes(b"\x00junk")
+    first = analysis_hash(root)
+    assert set(first["files"]) == {"a.py", "sub/b.py"}
+    (root / "a.py").write_bytes(b"x = 1\r\n")
+    assert analysis_hash(root) == first
+    (root / "sub" / "b.py").write_bytes(b"y = 3\n")
+    assert analysis_hash(root)["sha256"] != first["sha256"]
+
+
+def test_the_repositorys_analysis_hash_names_cluster_holm_and_the_thesis_tables() -> None:
+    from analysis.freeze import analysis_hash
+
+    record = analysis_hash()
+    for name in ("cluster.py", "holm.py", "h1.py", "h2.py", "h4.py", "residual.py", "freeze.py"):
+        assert name in record["files"]
+    assert len(record["sha256"]) == 64
+
+
+def test_a_script_held_to_a_recorded_hash_refuses_changed_code_unless_a_deviation_is_named(
+    tmp_path: Path,
+) -> None:
+    from analysis.freeze import FrozenCodeChanged, analysis_hash, code_record
+
+    root = tmp_path / "analysis"
+    root.mkdir()
+    (root / "a.py").write_text("x = 1\n", encoding="utf-8")
+    script = tmp_path / "table.py"
+    script.write_text("print(1)\n", encoding="utf-8")
+    held = {"analysis_sha256": analysis_hash(root)["sha256"], "recorded_in": "docs/log/x.md"}
+    ok = code_record(script, hold_to=held, deviation=None, root=root, repo=tmp_path)
+    assert ok["matches"] is True and ok["deviation"] is None
+    assert ok["script"]["path"] == "table.py" and len(ok["script"]["sha256"]) == 64
+    (root / "a.py").write_text("x = 2\n", encoding="utf-8")
+    with pytest.raises(FrozenCodeChanged, match="deviation"):
+        code_record(script, hold_to=held, deviation=None, root=root, repo=tmp_path)
+    log = tmp_path / "docs" / "log"
+    log.mkdir(parents=True)
+    entry = log / "2027-01-02-deviation.md"
+    entry.write_text("---\ndate: 2027-01-02\ntype: decision\n---\n\nWhy.\n", encoding="utf-8")
+    record = code_record(script, hold_to=held, deviation=entry, root=root, repo=tmp_path)
+    assert record["matches"] is False
+    assert record["deviation"]["path"] == "docs/log/2027-01-02-deviation.md"
+    assert len(record["deviation"]["sha256"]) == 64
+    with pytest.raises(FrozenCodeChanged, match="docs/log"):
+        code_record(script, hold_to=held, deviation=tmp_path / "x.md", root=root, repo=tmp_path)
+
+
+def test_a_script_held_to_a_script_hash_refuses_a_changed_script(tmp_path: Path) -> None:
+    from analysis.freeze import FrozenCodeChanged, analysis_hash, code_record, file_sha256
+
+    root = tmp_path / "analysis"
+    root.mkdir()
+    (root / "a.py").write_text("x = 1\n", encoding="utf-8")
+    script = tmp_path / "table.py"
+    script.write_text("print(1)\n", encoding="utf-8")
+    held = {
+        "analysis_sha256": analysis_hash(root)["sha256"],
+        "script_sha256": file_sha256(script),
+        "recorded_in": "docs/log/x.md",
+    }
+    assert code_record(script, hold_to=held, deviation=None, root=root, repo=tmp_path)["matches"]
+    script.write_text("print(2)\n", encoding="utf-8")
+    with pytest.raises(FrozenCodeChanged, match="script"):
+        code_record(script, hold_to=held, deviation=None, root=root, repo=tmp_path)
+
+
+def test_without_a_hash_to_hold_to_the_record_is_written_and_nothing_is_refused(
+    tmp_path: Path,
+) -> None:
+    from analysis.freeze import code_record
+
+    root = tmp_path / "analysis"
+    root.mkdir()
+    (root / "a.py").write_text("x = 1\n", encoding="utf-8")
+    script = tmp_path / "table.py"
+    script.write_text("print(1)\n", encoding="utf-8")
+    record = code_record(script, hold_to=None, deviation=None, root=root, repo=tmp_path)
+    assert record["held_to"] is None and record["matches"] is None
+    assert set(record) == {"analysis", "script", "held_to", "matches", "deviation"}
+
+
+# The script: the config selects the path, and the thesis's result records the code it ran.
+
+
+def test_the_h1_table_script_takes_the_thesis_path_only_when_its_config_names_it(
+    tmp_path: Path,
+) -> None:
+    from scripts import h1_table
+
+    sessions = tmp_path / "s.jsonl"
+    write_sessions(
+        sessions, episode_rows(episodes=40, per_episode=10, leaks={"C4": 0.3, "C5": 0.0})
+    )
+    base = {
+        "name": "h1-planted",
+        "sessions": str(sessions),
+        "primary_model": "provider/m1",
+        "store": "fake",
+        "seed": 7,
+    }
+    confirmatory = h1_table.compute(base)
+    assert confirmatory["schema"] == "h1-table/3" and "analysis_code" not in confirmatory
+    thesis = h1_table.compute({**base, "statistics": "thesis", "seeds": [1]})
+    assert thesis["statistics"] == "thesis"
+    assert "h1.py" in thesis["analysis_code"]["analysis"]["files"]
+    assert thesis["analysis_code"]["script"]["path"] == "research/scripts/h1_table.py"
+    with pytest.raises(ValueError, match="statistics"):
+        h1_table.compute({**base, "statistics": "bootstrap"})
+
+
+def test_the_h1_table_script_refuses_to_run_off_its_held_hash(tmp_path: Path) -> None:
+    from analysis.freeze import FrozenCodeChanged
+    from scripts import h1_table
+
+    sessions = tmp_path / "s.jsonl"
+    write_sessions(
+        sessions, episode_rows(episodes=40, per_episode=10, leaks={"C4": 0.3, "C5": 0.0})
+    )
+    config = {
+        "name": "h1-planted",
+        "statistics": "thesis",
+        "seeds": [1],
+        "sessions": str(sessions),
+        "primary_model": "provider/m1",
+        "store": "fake",
+        "seed": 7,
+        "hold_to": {"analysis_sha256": "0" * 64, "recorded_in": "docs/log/none.md"},
+    }
+    with pytest.raises(FrozenCodeChanged):
+        h1_table.compute(config)
+
+
+def test_every_committed_table_config_names_its_statistics_but_the_registered_two() -> None:
+    """The thesis path is chosen by the config, never by a silent default (card PC18)."""
+    registered = {"h1-table.json", "h1-table-gate-by-action.json"}
+    for path in sorted((REPO_ROOT / "research/configs").glob("*table*.json")):
+        config = json.loads(path.read_text(encoding="utf-8"))
+        if path.name in registered:
+            assert "statistics" not in config, path.name
+        elif config.get("hypothesis") in {"H1", "H2", "H4"} and "sessions" in config:
+            assert config.get("statistics") == "thesis", path.name
+    for name in ("h1-table-thesis.json", "h2-table.json", "h4-table.json", "residual-leaks.json"):
+        config = json.loads((REPO_ROOT / "research/configs" / name).read_text(encoding="utf-8"))
+        assert config["statistics"] == "thesis" and config["seeds"] == [1], name
