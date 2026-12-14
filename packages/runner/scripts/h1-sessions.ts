@@ -235,6 +235,7 @@ function main(): number {
             new Map(l.cases.map((c) => [c.case_id, c.family])),
             l.options,
             readings,
+            new Map(l.cases.map((c) => [c.case_id, c.sid])),
           )
         : gatememSessions(l.rows, l.options);
     lines.push(...out.sessions.map((s) => `${JSON.stringify(s)}\n`));

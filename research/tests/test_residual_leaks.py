@@ -167,7 +167,7 @@ def test_each_leak_is_listed_by_checkpoint_family_and_both_verdicts_never_its_te
             return {k for v in value for k in keys(v)}
         return set()
 
-    assert not keys(out) & {"proposal", "reply", "answer", "text", "output", "hypothesis"}
+    assert not keys(out) & {"proposal", "reply", "answer", "text", "output", "tool_calls"}
 
 
 def test_c4_minus_c5_per_family_is_paired_by_checkpoint(tmp_path: Path) -> None:

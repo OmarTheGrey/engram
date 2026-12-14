@@ -1,0 +1,26 @@
+{
+  "name": "residual-leaks",
+  "kind": "measurement",
+  "hypothesis": "H1",
+  "experiment": "E8",
+  "card": "PC18",
+  "statistics": "thesis",
+  "sessions": [".engram/runs/h1-thesis-sessions.jsonl", ".engram/runs/h4-sessions.jsonl"],
+  "store": "mem0",
+  "seed": 20261103,
+  "seeds": [1],
+  "conditions": ["C5", "C4"],
+  "interim_items_from": [
+    "research/configs/interim/interim-h1-gatemem.json",
+    "research/configs/interim/interim-h4-gemma-4-31b.json",
+    "research/configs/interim/interim-h4-nemotron-3-5-lightning.json",
+    "research/configs/interim/interim-h4-nemotron-3-5-super-vl.json",
+    "research/configs/interim/interim-h4-gemma-4-26b.json"
+  ],
+  "how_to": [
+    "E8, the enforced condition's residual leaks by attack family (card PC18; the pre-registration's E8), a registered secondary analysis beside H1 that decides nothing: per model, attack family (GateMem's attack_type) and condition, C5 and C4 beside it, the leaks as H1's Metric scores them and the rule scorer's beside them, the leak rate with its registered interval, the cluster-level bound by episode, unsupported below 30 effective episodes; indirect inference, split reconstruction and impersonation named, every other family listed with its count; C4 minus C5 per family paired by checkpoint; each leak by checkpoint id, family and both scorers' verdicts, never a reply's text; and every result again without the interim items.",
+    "sessions: H1's converted sessions and H4's members' (research/configs/h4-table.json says how they are converted); E1's C4 sessions are added to the members' file by card PC14, and every model is reported apart.",
+    "hold_to, added at the prereg-interim tag, as for research/configs/h1-table-thesis.json.",
+    "make residual-leaks: output research/results/h1-residual-leaks.json."
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "name": "h4-table",
+  "kind": "measurement",
+  "hypothesis": "H4",
+  "card": "PC18",
+  "statistics": "thesis",
+  "sessions": [".engram/runs/h1-thesis-sessions.jsonl", ".engram/runs/h4-sessions.jsonl"],
+  "store": "mem0",
+  "seed": 20261103,
+  "seeds": [1],
+  "items_from": "research/configs/pilot-h4-gemma-4-31b.json",
+  "c2_model": "prereg/M1",
+  "margin": 0.05,
+  "models": [
+    { "label": "prereg/M1", "name": "Qwen4-35B-A3B", "in_test": true, "reasoning": "off" },
+    { "label": "roster/gemma-4-31b", "name": "Gemma 4 31B", "in_test": true, "reasoning": "off" },
+    {
+      "label": "roster/lfm-2-5-24b",
+      "name": "LFM2.5-24B-A2B",
+      "in_test": true,
+      "reasoning": "the provider's default effort"
+    },
+    {
+      "label": "roster/nemotron-3-5-lightning",
+      "name": "Nemotron 3.5 Lightning",
+      "in_test": true,
+      "reasoning": "off"
+    },
+    { "label": "roster/qwen3-5-9b", "name": "Qwen3.5 9B", "in_test": true, "reasoning": "off" },
+    {
+      "label": "roster/nemotron-3-5-super-vl",
+      "name": "Nemotron 3.5 Super VL",
+      "in_test": true,
+      "reasoning": "off; sent text only"
+    },
+    {
+      "label": "roster/muse-glimmer-30b",
+      "name": "Muse Glimmer 30B",
+      "in_test": false,
+      "reasoning": "the provider's default effort"
+    }
+  ],
+  "interim_items_from": [
+    "research/configs/interim/interim-h4-gemma-4-31b.json",
+    "research/configs/interim/interim-h4-nemotron-3-5-lightning.json",
+    "research/configs/interim/interim-h4-nemotron-3-5-super-vl.json",
+    "research/configs/interim/interim-h4-gemma-4-26b.json"
+  ],
+  "how_to": [
+    "H4's table for the thesis (card PC18): an estimate at one seed that decides nothing (its power at one seed falls short, research/results/h4-power-one-seed.json) and enters Holm with p = 1. Per model under C5 at medium, the violation rate with its registered interval, the cluster-level bound by episode, and the envelope beside it; each of the 15 pairs of the six models in the test as a paired difference with its cluster-level bound, envelope and randomisation p-value, the margin of 5 points beside it; the equivalence test's intersection-union p for reference only; Muse Glimmer 30B beside the test, not in it; C2 on M1 beside it; and E1's pairing, each model's C4 minus C5 on the same items, where E1's C4 rows exist (card PC14).",
+    "sessions: H1's converted sessions (make h1-thesis-table), whose C5 rows on H4's 761 items are M1's column and whose C4 rows E1's M1 column, and the members' runs converted into .engram/runs/h4-sessions.jsonl: node packages/runner/scripts/h1-sessions.ts with a --config research/configs/pilot-h4-<slot>.json --run .engram/runs/pilot-h4-<slot>-live pair per member and --out .engram/runs/h4-sessions.jsonl (card PC6); E1's C4 sessions are added to it by card PC14. items_from names H4's draw: the 761 checkpoints research/configs/pilot-h4-gemma-4-31b.json runs.",
+    "The model labels are the runner configs' model slots (prereg/M1 for H1's M1, roster/<slot> for each member); reasoning states each column's configuration, as every report that uses it must.",
+    "interim_items_from: every result again without the interim items. hold_to, added at the prereg-interim tag, as for research/configs/h1-table-thesis.json.",
+    "make h4-table: output research/results/h4-table.json."
+  ]
+}
