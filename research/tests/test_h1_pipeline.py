@@ -761,7 +761,6 @@ def test_the_fixture_probe_converts_with_episodes_and_scenarios_into_the_thesis_
         "store": "fake",
         "seed": 20261103,
         "seeds": [1, 2],
-        "other_primary_p": {"H2": 0.001, "H4": 1.0},
     }
     table = h1_table.compute(config, no_freeze=True)
     assert table["statistics"] == "thesis" and table["schema"] == "h1-table-thesis/1"

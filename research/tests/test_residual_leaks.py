@@ -234,6 +234,8 @@ def test_the_residual_script_writes_its_table_and_the_code_it_ran(tmp_path: Path
     out = residual_leaks.compute(cfg, no_freeze=True)
     assert out["schema"] == "residual-leaks/1"
     paths = {f["path"] for f in out["freeze"]["manifest"]["files"]}
+    assert "research/analysis/residual.py" in paths and out["freeze"]["held_to"] is None
+    assert out["unregistered_choices"][0]["field"].startswith("models.")
 
 
 def test_the_committed_config_reads_h1s_h4s_and_e1s_sessions() -> None:

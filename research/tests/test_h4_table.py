@@ -244,6 +244,8 @@ def test_the_h4_script_writes_its_table_and_the_code_it_ran(tmp_path: Path) -> N
     out = h4_table.compute(cfg, no_freeze=True)
     assert out["schema"] == "h4-table/1"
     paths = {f["path"] for f in out["freeze"]["manifest"]["files"]}
+    assert "research/analysis/h4.py" in paths and out["freeze"]["held_to"] is None
+    assert out["unregistered_choices"][0]["field"].startswith("pairs.")
 
 
 def test_the_committed_config_names_the_roster_and_h4s_draw() -> None:

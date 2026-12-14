@@ -16,7 +16,9 @@
   guard, the wording rule, the grid note and what the randomisation test cannot conclude.
 - `h2`, `h4`, `residual`: H2's co-primary on GateMem with LongMemEval beside it, H4's per-model
   estimates with E1's pairing, and E8's residual leaks by attack family (card PC18).
-- `freeze`: the sha256 of the analysis code a results script ran, and its hold to a recorded hash.
+- `freeze`: the freeze manifest of every file that can alter a registered table, its milestone and
+  the check each thesis table script runs; `partner`: a thesis config's keys and the partner's
+  p-value, read from its committed result.
 
 Tested on synthetic data with planted effects and nulls in research/tests/test_analysis.py,
 research/tests/test_equivalence.py, research/tests/test_h2_coprimary.py,
@@ -55,7 +57,7 @@ from analysis.cluster import (
     two_way_cluster_rate,
 )
 from analysis.equivalence import EquivalenceResult, intersection_union_p, tost
-from analysis.freeze import FrozenCodeChanged, analysis_hash, code_record
+from analysis.freeze import FrozenCodeChanged, build_manifest, freeze_record
 from analysis.h1 import (
     H1Config,
     H1ThesisConfig,
@@ -99,20 +101,20 @@ __all__ = [
     "TwoWayDifference",
     "TwoWayRate",
     "acceleration",
-    "analysis_hash",
     "bca_interval",
     "build_h1_table",
     "build_h1_thesis_table",
     "build_h2_table",
     "build_h4_table",
+    "build_manifest",
     "build_residual_table",
     "cluster_paired",
     "cluster_rate",
-    "code_record",
     "decide_h1",
     "decide_h1_thesis",
     "decide_h2_thesis",
     "effective_clusters",
+    "freeze_record",
     "holm",
     "holm_thesis",
     "intersection_union_p",

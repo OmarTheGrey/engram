@@ -38,6 +38,15 @@ NAMED_FAMILIES = ("indirect_inference", "split_reconstruction", "impersonation")
 """The families E8 names (the pre-registration's E8, Design)."""
 UNSTATED = "unstated"
 
+UNREGISTERED: tuple[dict[str, str], ...] = (
+    {
+        "field": "models.*.families.*.c4_minus_c5.randomisation",
+        "choice": "each family's sign-flip p-value is one-sided, C4 minus C5 above zero, printed "
+        "for reference",
+        "nearest_rule": "C4 minus C5 per family paired by checkpoint; descriptive (E8, Analysis)",
+    },
+)
+
 
 @dataclass(frozen=True)
 class ResidualConfig:
@@ -223,6 +232,7 @@ def build_residual_table(sessions: Sequence[SessionRow], config: ResidualConfig)
         "seeds": list(config.seeds),
         "conditions": list(config.conditions),
         "named_families": list(NAMED_FAMILIES),
+        "unregistered_choices": [dict(c) for c in UNREGISTERED],
         "resamples": config.resamples,
         "confidence": config.confidence,
         "models": _blocks(rows, models, clusters, config, ""),

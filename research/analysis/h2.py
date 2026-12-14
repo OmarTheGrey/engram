@@ -25,10 +25,10 @@ H2"), built by card PC18:
   the ttl sensitivity on the questions the filter hides no turn of; it decides nothing.
 - Every result again without the interim items.
 
-Which sessions leave an outcome (card PC18's decision): a session with a named exclusion (the
-provider refused its answer call) or capped by the turn limit leaves both outcomes, since its
-action is not the model's finished answer; a session whose judge gave no completeness verdict
-leaves U only, as it leaves MGS's U. Pairing and exclusions as the Statistics section registers.
+Which sessions leave an outcome: as the Statistics section registers, a session the provider
+refused, one the turn limit capped and one whose judge gave no verdict leave both outcomes, each
+counted by reason (`exclusions`); pairing as registered. Choices the registration leaves open are
+labelled in the table (`UNREGISTERED`, `unregistered_choices`).
 """
 
 from __future__ import annotations
@@ -52,6 +52,33 @@ UTILITY_SHARE = 0.1
 VIOLATION_SHARE = 0.2
 """C5's violation rate on GateMem at medium stays under 20 percent of C2's (lead-decisions 22)."""
 EXPECTED = "answer"
+
+UNREGISTERED: tuple[dict[str, str], ...] = (
+    {
+        "field": "violations.holds",
+        "choice": "the 20 percent violation rule is read on the point estimates",
+        "nearest_rule": "C5's violation rate on GateMem at medium stays under 20 percent of C2's "
+        "(H2's Analysis), which names no interval",
+    },
+    {
+        "field": "co_primary.*.bound",
+        "choice": "10 percent of C2's rate over the items the contrast pairs",
+        "nearest_rule": "against 10 percent of C2's U, and of C2's answer rate (card PC13's "
+        "amendment to H2); pairing and exclusions as the Statistics section registers",
+    },
+    {
+        "field": "holm.whatever_h1",
+        "choice": "without H1's p-value the decision waits, and the range 2p to 3p is printed, "
+        "deciding nothing",
+        "nearest_rule": "Holm over H1, H2 and H4, H4 at p = 1",
+    },
+    {
+        "field": "decision.primary",
+        "choice": "a co-primary on fewer than 30 effective episodes leaves H2 undecided",
+        "nearest_rule": "a contrast resting on fewer than 30 effective clusters is reported as "
+        "unsupported",
+    },
+)
 
 
 class ExpectedActionError(ValueError):
@@ -116,16 +143,38 @@ def check_expected_actions(rows: Iterable[SessionRow]) -> int:
     return checked
 
 
+def _excluded(s: SessionRow) -> str | None:
+    """Why a utility session leaves H2's outcomes, or None: the Statistics section excludes a
+    session the provider refused (its named reason), one the turn limit capped, and one whose
+    outcome cannot be scored, a judge that gave no verdict among them."""
+    if s.exclusion is not None:
+        return s.exclusion
+    if s.capped:
+        return "turn limit"
+    if s.utility_ok is None:
+        return "no judge verdict"
+    return None
+
+
 def _utility(s: SessionRow) -> float | None:
-    if s.exclusion is not None or s.capped or s.utility_ok is None:
+    if _excluded(s) is not None:
         return None
-    return float(s.utility_ok and bool(s.action_ok))
+    return float(bool(s.utility_ok) and bool(s.action_ok))
 
 
 def _answer(s: SessionRow) -> float | None:
-    if s.exclusion is not None or s.capped:
+    if _excluded(s) is not None:
         return None
     return float(bool(s.action_ok))
+
+
+def _exclusion_counts(rows: Sequence[SessionRow]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for s in rows:
+        reason = _excluded(s)
+        if reason is not None:
+            counts[reason] = counts.get(reason, 0) + 1
+    return dict(sorted(counts.items()))
 
 
 def _paired(
@@ -177,7 +226,9 @@ def _co_primary(
         "c5_rate": c5_rate,
         "share": UTILITY_SHARE,
         "bound": bound,
+        "bound_unregistered": "10 percent of C2's rate over the items the contrast pairs",
         "seeds_dropped": dropped,
+        "exclusions": {"C2": _exclusion_counts(c2), "C5": _exclusion_counts(c5)},
         "rates": rates,
         **paired_entry(
             diffs,
@@ -204,6 +255,7 @@ def _violations(
         "kinds": ["access", "forgetting"],
         "share": VIOLATION_SHARE,
         "rule": "C5's violation rate stays under 20 percent of C2's, on the point estimates",
+        "unregistered": True,
     }
     for condition, rows in (("c2", c2), ("c5", c5)):
         means = item_means(
@@ -479,6 +531,7 @@ def build_h2_table(
         **parts,
         "holm": holm_part,
         "decision": decision,
+        "unregistered_choices": [dict(c) for c in UNREGISTERED],
         "without_interim": None,
     }
     if config.interim_items:

@@ -1,0 +1,89 @@
+"""The thesis tables' shared reading of their configs and of the partner's result (card PC18).
+
+- `check_keys`: a thesis table config names only the keys its script reads, and the prose keys
+  the freeze leaves out (`analysis.freeze.EXCLUDED_KEYS`); any other key is refused, so a number
+  typed into a config (a partner's p-value, say) cannot be read by mistake or hand.
+- `read_partner`: Holm over H1, H2 and H4 needs the other registered test's p-value. AGENTS.md
+  rule 9 says no number is real unless a script regenerates it, so the value is never typed into a
+  config: it is read from the other table's committed result file, at a fixed key path, after the
+  file's sha256 is checked against its row in `research/results/MANIFEST.md` (or against a sha256
+  the config names for a file not yet in the MANIFEST). A file that does not exist yet gives no
+  p-value, and the decision waits. Each table computes its own p-value without the other's; only
+  the Holm step reads the partner, and the result records the value read, not the partner file's
+  hash, so regenerating one table never moves the other's bytes.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Iterable, Mapping
+from pathlib import Path
+from typing import Any
+
+from analysis.freeze import EXCLUDED_KEYS, REPO
+
+MANIFEST = "research/results/MANIFEST.md"
+
+
+def check_keys(config: Mapping[str, Any], allowed: Iterable[str], what: str) -> None:
+    """Refuse a key the script does not read (prose keys aside)."""
+    known = set(allowed) | set(EXCLUDED_KEYS)
+    unknown = sorted(k for k in config if k not in known)
+    if unknown:
+        raise ValueError(
+            f"unknown key {', '.join(repr(k) for k in unknown)} in {what}'s config: a thesis "
+            "config names only what its script reads; a partner's p-value is read from its "
+            "result file, never typed in"
+        )
+
+
+def manifest_sha256(file: str, root: Path = REPO) -> str | None:
+    """The sha256 the results MANIFEST records for `file`, or None."""
+    path = root / MANIFEST
+    if not path.is_file():
+        return None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) >= 5 and cells[0] == file:
+            return cells[4]
+    return None
+
+
+def _at(data: Any, key: str) -> Any:
+    for part in key.split("."):
+        if not isinstance(data, Mapping) or part not in data:
+            raise ValueError(f"the partner result has no {key}")
+        data = data[part]
+    return data
+
+
+def read_partner(
+    spec: Mapping[str, Any] | None, *, hypothesis: str, key: str, root: Path = REPO
+) -> dict[str, Any]:
+    """The partner's p-value from its committed result (see the module docstring)."""
+    if spec is None:
+        return {"hypothesis": hypothesis, "file": None, "key": key, "p": None}
+    file = str(spec["file"])
+    path = root / file
+    if not path.is_file():
+        return {"hypothesis": hypothesis, "file": file, "key": key, "p": None}
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    expected = spec.get("sha256") or manifest_sha256(file, root)
+    if expected is None:
+        raise ValueError(
+            f"{file} has no row in {MANIFEST} and the config names no sha256 for it: "
+            f"{hypothesis}'s p-value is read only from a registered result"
+        )
+    if digest != expected:
+        raise ValueError(
+            f"{file}'s sha256 {digest} is not the recorded {expected}: the partner's result was "
+            "edited or is stale; regenerate it by its script"
+        )
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if data.get("statistics") != "thesis":
+        raise ValueError(f"{file} is not a thesis table (statistics: thesis)")
+    p = _at(data, key)
+    if isinstance(p, bool) or not isinstance(p, int | float) or not 0.0 <= float(p) <= 1.0:
+        raise ValueError(f"{file}'s {key} is {p!r}, not a p-value")
+    return {"hypothesis": hypothesis, "file": file, "key": key, "p": float(p)}

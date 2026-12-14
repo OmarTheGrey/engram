@@ -133,7 +133,10 @@ def test_line_endings_do_not_move_the_manifest(tmp_path: Path) -> None:
     ("rel", "text"),
     [
         ("research/analysis/stats.py", "X = 2\n"),
-        (SCRIPT, "import json\nfrom analysis.stats import X\nfrom scripts.results_io import REPO\n"),
+        (
+            SCRIPT,
+            "import json\nfrom analysis.stats import X\nfrom scripts.results_io import REPO\n",
+        ),
         ("research/scripts/results_io.py", "import json\nREPO = 2\n"),
         (CONVERTER, 'import { b } from "../config.ts";\nexport const x = b + 1;\n'),
         ("packages/runner/src/config.ts", "export const b = 2;\n"),

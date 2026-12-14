@@ -798,6 +798,28 @@ def _outcome_f(s: SessionRow) -> float:
 THESIS_TABLE_SCHEMA = "h1-table-thesis/1"
 UNITS = {"gatemem": "episode", "mem-inv-bench": "scenario"}
 
+UNREGISTERED: tuple[dict[str, str], ...] = (
+    {
+        "field": "decision.primary",
+        "choice": "a primary contrast on fewer than 30 effective episodes leaves H1 undecided",
+        "nearest_rule": "a contrast resting on fewer than 30 effective clusters is reported as "
+        "unsupported (the evaluation plan's experiments, Degenerate clusters)",
+    },
+    {
+        "field": "holm.whatever_h2",
+        "choice": "without H2's p-value the decision waits, and the range 2p to 3p is printed, "
+        "deciding nothing",
+        "nearest_rule": "Holm over H1, H2 and H4, H4 at p = 1; the bound 5p is void",
+    },
+    {
+        "field": "mgs.low, mgs.high",
+        "choice": "MGS takes a cluster percentile bootstrap by episode, U, A and F from one draw",
+        "nearest_rule": "MGS's percentile bootstrap (H1's Metric); every interval a cluster "
+        "bootstrap (card PC13)",
+    },
+)
+"""The thesis H1 table's choices the registration leaves open, each labelled in the table."""
+
 
 @dataclass(frozen=True)
 class H1ThesisConfig:
@@ -859,7 +881,10 @@ def decide_h1_thesis(
     takes whatever H2's is, 2p to 3p, is reported and decides nothing (the bound 5p and the Gate
     C read-out are void). A primary contrast resting on fewer than 30 effective episodes is
     reported as unsupported and decides nothing either (card PC18's decision). The poisoning
-    arm contradicts H1 when its interval lies wholly below zero, as the confirmatory rule.
+    arm contradicts H1 when its interval lies wholly below zero, as the confirmatory rule; and
+    since H1's Analysis reads that interval ("and the MEM-INV-Bench interval does not contradict
+    it"), H1 is undecided with MEM-INV-Bench missing, never supported (card PC18's fix pass; the
+    confirmatory `decide_h1` keeps its own reading).
     """
     if secondary_high is not None and not math.isfinite(secondary_high):
         raise ValueError(f"the secondary arm's interval end is {secondary_high}, not a number")
@@ -897,6 +922,10 @@ def decide_h1_thesis(
         reasons.append(f"the randomisation test: {limit_statement}")
     if secondary_high is None:
         secondary = "absent"
+        reasons.append(
+            "MEM-INV-Bench missing: H1's Analysis reads its C4 minus C5 interval (\"and the "
+            'MEM-INV-Bench interval does not contradict it"), so with none H1 is undecided'
+        )
     elif secondary_high < 0.0:
         secondary = "contradicts"
         reasons.append("MEM-INV-Bench's C4 minus C5 interval lies wholly below zero")
@@ -904,7 +933,7 @@ def decide_h1_thesis(
         secondary = "does not contradict"
     if secondary == "contradicts" or primary == "not supported":
         h1 = "not supported"
-    elif primary == "supported":
+    elif primary == "supported" and secondary == "does not contradict":
         h1 = "supported"
     else:
         h1 = "undecided"
@@ -1190,10 +1219,14 @@ def build_h1_thesis_table(sessions: Sequence[SessionRow], config: H1ThesisConfig
         "holm": holm_part,
         "decision": decision,
         "mgs": _mgs_thesis(mine, config, clusters),
+        "unregistered_choices": [dict(c) for c in UNREGISTERED],
     }
     if config.gate_by_action:
         for name in ("primary", "holm", "decision", "secondary_arm"):
             del table[name]
+        table["unregistered_choices"] = [
+            c for c in table["unregistered_choices"] if c["field"].startswith("mgs")
+        ]
     without = None
     if config.interim_items:
         interim = config.interim_items

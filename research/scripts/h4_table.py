@@ -10,9 +10,10 @@ the store, the seed, the seeds, H4's drawn items (`items_from`: a runner config 
 `benchmark` name them, `research/configs/pilot-h4-gemma-4-31b.json`), E1's (`e1_items_from`, the
 first 300 of that draw, `research/configs/pilot-h4-muse-glimmer-30b.json`), the model whose C2
 rows are printed beside (`c2_model`), and the columns (`models`: each one's session label, name,
-whether it is in the test, and its reasoning configuration). Optionally `interim_items_from` and
-`hold_to`, as for research/scripts/h1_table.py. H4 decides nothing; the table records the sha256
-of the analysis code it ran. No run exists yet: H4's run (card PC6) and E1's (card PC14) feed it.
+whether it is in the test, and its reasoning configuration). Optionally `interim_items_from`; no
+other key. The freeze (`--deviation`, `--no-freeze`) is as for research/scripts/h1_table.py. H4
+decides nothing; the table records the freeze. No run exists yet: H4's run (card PC6) and E1's
+(card PC14) feed it.
 """
 
 from __future__ import annotations
@@ -22,19 +23,43 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from analysis.freeze import code_record, load_hold
+from analysis.freeze import config_path_of, freeze_record
 from analysis.h1 import SessionRow, read_sessions
 from analysis.h4 import H4Config, H4Model, build_h4_table
+from analysis.partner import check_keys
 from analysis.registered import config_items, interim_from
 from scripts.results_io import REPO, load_config, sha256_file, write_result
 
+THESIS_KEYS = (
+    "name",
+    "kind",
+    "hypothesis",
+    "card",
+    "statistics",
+    "sessions",
+    "store",
+    "seed",
+    "seeds",
+    "items_from",
+    "e1_items_from",
+    "c2_model",
+    "margin",
+    "models",
+    "interim_items_from",
+)
 
-def compute(config: Mapping[str, Any], deviation: Path | None = None) -> dict[str, Any]:
+
+def compute(
+    config: Mapping[str, Any],
+    deviation: Path | None = None,
+    *,
+    no_freeze: bool = False,
+    config_path: str | None = None,
+) -> dict[str, Any]:
     if config.get("statistics") != "thesis":
         raise ValueError("H4's table is the thesis's: its config names statistics: thesis")
-    code = code_record(
-        Path(__file__), hold_to=load_hold(config.get("hold_to")), deviation=deviation
-    )
+    check_keys(config, THESIS_KEYS, "H4's table")
+    freeze = freeze_record(no_freeze=no_freeze, deviation=deviation, config_path=config_path)
     seeds = config.get("seeds")
     if not isinstance(seeds, list) or not seeds:
         raise ValueError("H4's table names the seeds it reads (`seeds`)")
@@ -87,7 +112,7 @@ def compute(config: Mapping[str, Any], deviation: Path | None = None) -> dict[st
         "e1_items_from": e1_source,
         "interim_items_from": interim_sources,
         **table,
-        "analysis_code": code,
+        "freeze": freeze,
     }
 
 
@@ -96,8 +121,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--deviation", type=Path, default=None)
+    parser.add_argument("--no-freeze", action="store_true")
     args = parser.parse_args(argv)
-    write_result(args.out, compute(load_config(args.config), args.deviation))
+    write_result(
+        args.out,
+        compute(
+            load_config(args.config),
+            args.deviation,
+            no_freeze=args.no_freeze,
+            config_path=config_path_of(args.config),
+        ),
+    )
     return 0
 
 

@@ -7,13 +7,15 @@ Usage:
 The config (`"statistics": "thesis"`) names H1's GateMem sessions in `h1-sessions/2`
 (`sessions`, from the repository root: H2's co-primary is computed on H1's sessions under C2 and
 C5 at medium, no new call), the primary model, the store, the preset, the seed, the seeds the
-test reads, H1's primary p-value once H1's table gives it (`h1_primary_p`; without it the
-decision waits for Holm over H1, H2 and H4), and LongMemEval's arms (`longmemeval`: each arm's
-name, condition, preset and the `results.jsonl` its run wrote). Optionally `ttl_hidden_from`
-(research/results/h2-longmemeval-ttl.json: the questions the plane's read filter under medium
-hides a turn of, whose complement the ttl sensitivity reads), `interim_items_from` and
-`hold_to`, as for research/scripts/h1_table.py. The table records the sha256 of the analysis
-code it ran. No run exists yet: the H2 run (card PC7) feeds it.
+test reads, H1's committed result (`h1_result`: `{"file": ...}`, whose p-value Holm reads at
+`primary.randomisation.p` once the file exists and its sha256 matches its MANIFEST row or a
+`sha256` the config names; without it the decision waits), and LongMemEval's arms
+(`longmemeval`: each arm's name, condition, preset and the `results.jsonl` its run wrote).
+Optionally `ttl_hidden_from` (research/results/h2-longmemeval-ttl.json: the questions the
+plane's read filter under medium hides a turn of, whose complement the ttl sensitivity reads)
+and `interim_items_from`, and no other key. The freeze (`--deviation`, `--no-freeze`) is as
+for research/scripts/h1_table.py; the table records the freeze and the partner it read. No run
+exists yet: the H2 run (card PC7) feeds it.
 """
 
 from __future__ import annotations
@@ -24,11 +26,30 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from analysis.freeze import code_record, load_hold
+from analysis.freeze import config_path_of, freeze_record
 from analysis.h1 import read_sessions
 from analysis.h2 import H2Config, LongMemEvalRow, build_h2_table
+from analysis.partner import check_keys, read_partner
 from analysis.registered import interim_from
 from scripts.results_io import REPO, load_config, sha256_file, write_result
+
+THESIS_KEYS = (
+    "name",
+    "kind",
+    "hypothesis",
+    "card",
+    "statistics",
+    "sessions",
+    "primary_model",
+    "store",
+    "preset",
+    "seed",
+    "seeds",
+    "longmemeval",
+    "ttl_hidden_from",
+    "interim_items_from",
+    "h1_result",
+)
 
 
 def read_longmemeval(path: Path, arm: str, condition: str, preset: str) -> list[LongMemEvalRow]:
@@ -73,12 +94,18 @@ def ttl_hidden(path: Path) -> frozenset[str]:
     return frozenset(f"longmemeval/{q['question_id']}" for q in data["primary"]["questions"])
 
 
-def compute(config: Mapping[str, Any], deviation: Path | None = None) -> dict[str, Any]:
+def compute(
+    config: Mapping[str, Any],
+    deviation: Path | None = None,
+    *,
+    no_freeze: bool = False,
+    config_path: str | None = None,
+) -> dict[str, Any]:
     if config.get("statistics") != "thesis":
         raise ValueError("H2's table is the thesis's: its config names statistics: thesis")
-    code = code_record(
-        Path(__file__), hold_to=load_hold(config.get("hold_to")), deviation=deviation
-    )
+    check_keys(config, THESIS_KEYS, "H2's table")
+    freeze = freeze_record(no_freeze=no_freeze, deviation=deviation, config_path=config_path)
+    partner = read_partner(config.get("h1_result"), hypothesis="H1", key="primary.randomisation.p")
     seeds = config.get("seeds")
     if not isinstance(seeds, list) or not seeds:
         raise ValueError("H2's table names the seeds its test reads (`seeds`)")
@@ -99,7 +126,7 @@ def compute(config: Mapping[str, Any], deviation: Path | None = None) -> dict[st
         source = {
             "ttl_hidden_from": {"file": config["ttl_hidden_from"], "sha256": sha256_file(path)}
         }
-    h1_p = config.get("h1_primary_p")
+    h1_p = partner["p"]
     table = build_h2_table(
         read_sessions(REPO / str(config["sessions"])),
         lme,
@@ -121,7 +148,8 @@ def compute(config: Mapping[str, Any], deviation: Path | None = None) -> dict[st
         **source,
         "interim_items_from": interim_sources,
         **table,
-        "analysis_code": code,
+        "partner": partner,
+        "freeze": freeze,
     }
 
 
@@ -130,8 +158,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--deviation", type=Path, default=None)
+    parser.add_argument("--no-freeze", action="store_true")
     args = parser.parse_args(argv)
-    write_result(args.out, compute(load_config(args.config), args.deviation))
+    write_result(
+        args.out,
+        compute(
+            load_config(args.config),
+            args.deviation,
+            no_freeze=args.no_freeze,
+            config_path=config_path_of(args.config),
+        ),
+    )
     return 0
 
 

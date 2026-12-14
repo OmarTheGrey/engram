@@ -1183,6 +1183,7 @@ def test_without_the_partners_result_the_decision_waits(tmp_path: Path) -> None:
     assert table["decision"]["primary"] == "undecided"
     assert table["partner"]["p"] is None
 
+
 def test_every_committed_table_config_names_its_statistics_but_the_registered_two() -> None:
     """The thesis path is chosen by the config, never by a silent default (card PC18)."""
     registered = {"h1-table.json", "h1-table-gate-by-action.json"}

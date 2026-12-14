@@ -39,6 +39,16 @@ from analysis.registered import items_left_out, levels, paired_entry, rate_entry
 SCHEMA = "h4-table/1"
 MARGIN = 0.05
 
+UNREGISTERED: tuple[dict[str, str], ...] = (
+    {
+        "field": "pairs.*.difference.randomisation, e1.*.c4_minus_c5.randomisation",
+        "choice": "each pair's and E1's sign-flip p-value is one-sided, first minus second above "
+        "zero, printed for reference",
+        "nearest_rule": "a paired contrast's p-value is the cluster sign-flip randomisation test "
+        "(the evaluation plan's experiments, Intervals); H4 and E1 decide nothing",
+    },
+)
+
 
 @dataclass(frozen=True)
 class H4Model:
@@ -262,6 +272,7 @@ def build_h4_table(sessions: Sequence[SessionRow], config: H4Config) -> dict[str
         "margin": config.margin,
         "resamples": config.resamples,
         "confidence": config.confidence,
+        "unregistered_choices": [dict(c) for c in UNREGISTERED],
         **_parts(mine, config, clusters, ""),
         "without_interim": None,
     }

@@ -1,66 +1,54 @@
-"""Print the sha256 of the analysis code, the hash the freeze records (research/analysis/freeze.py).
+"""The freeze manifest (research/analysis/freeze.py): print it, or write a milestone from it.
 
 Usage:
-    uv run python research/scripts/analysis_hash.py [--script research/scripts/h1_table.py]...
-        [--json] [--out <file>]
+    uv run python research/scripts/analysis_hash.py [--json]
+    uv run python research/scripts/analysis_hash.py --freeze <name> [--tag <tag>] [--date <iso>]
 
-Prints the sha256 of `research/analysis/` (every file but Python's caches, line endings made
-"\\n"), the hash the `prereg-interim` tag's `milestone` entry records (the pre-registration,
-"Before the `prereg-interim` tag"), and with `--script` the sha256 of each named results script,
-which an arm's card records for its own. `--json` prints the record a table config's `hold_to`
-takes (`analysis_sha256`, every file's hash, `script_sha256` when one script is named), and
-`--out` writes it to a file a config can name as its `hold_to`; neither writes under
-`research/results/`. It reads files only; no model, no network, no tag.
+Prints every file whose change can alter a registered table or decision, one line each (its
+class, path and sha256: the analysis package, the thesis table scripts and the research modules
+they import, the converter and what it imports by value, the thesis table configs less their
+excluded keys, and the parts of the input files those configs name), then the combined sha256;
+`--json` prints the manifest as JSON. `--freeze <name>` writes the milestone
+`research/configs/freeze/<name>.json` from the current tree (the orchestrating session runs
+`make analysis-freeze NAME=prereg-interim` at the tag), never over an existing one. No model, no
+network, no tag.
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 from collections.abc import Sequence
 from pathlib import Path
 
-from analysis.freeze import analysis_hash, file_sha256
-from scripts.results_io import REPO, dumps_result
-
-
-def record(scripts: Sequence[Path]) -> dict[str, object]:
-    analysis = analysis_hash()
-    out: dict[str, object] = {
-        "analysis_sha256": analysis["sha256"],
-        "covers": "research/analysis/",
-        "files": analysis["files"],
-        "recorded_in": "the docs/log entry that records it: the tag's milestone, or an arm's card",
-    }
-    if scripts:
-        hashes = {Path(s).as_posix(): file_sha256(REPO / s) for s in scripts}
-        out["scripts"] = hashes
-        if len(hashes) == 1:
-            out["script_sha256"] = next(iter(hashes.values()))
-    return out
+from analysis.freeze import REPO, build_manifest, write_milestone
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--script", type=Path, action="append", default=[])
     parser.add_argument("--json", action="store_true")
-    parser.add_argument("--out", type=Path, default=None)
+    parser.add_argument("--freeze", default=None, help="write the milestone of this name")
+    parser.add_argument("--tag", default=None, help="the tag the milestone's commit carries")
+    parser.add_argument("--date", default=None, help="the milestone's date, ISO (default today)")
+    parser.add_argument("--root", type=Path, default=REPO, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
-    for script in args.script:
-        if not (REPO / script).is_file():
-            parser.error(f"no script at {script}")
-    data = record(args.script)
-    if args.out is not None:
-        if (REPO / "research" / "results").resolve() in (REPO / args.out).resolve().parents:
-            parser.error("the record is not a result: write it outside research/results/")
-        args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(dumps_result(data), encoding="utf-8", newline="\n")
+    if args.freeze is not None:
+        path = write_milestone(
+            args.freeze,
+            args.root,
+            tag=args.tag or args.freeze,
+            date=args.date or datetime.date.today().isoformat(),
+        )
+        print(f"wrote {path}")
+        return 0
+    manifest = build_manifest(args.root)
     if args.json:
-        print(json.dumps(data, indent=2, sort_keys=True))
-    else:
-        print(f"research/analysis/ {data['analysis_sha256']}")
-        for name, digest in sorted(dict(data.get("scripts", {})).items()):  # type: ignore[call-overload]
-            print(f"{name} {digest}")
+        print(json.dumps(manifest, indent=2, sort_keys=True))
+        return 0
+    for entry in manifest["files"]:
+        print(f"{entry['class']} {entry['path']} {entry['sha256']}")
+    print(f"combined {manifest['combined_sha256']}")
     return 0
 
 

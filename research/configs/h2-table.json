@@ -31,6 +31,7 @@
     }
   ],
   "ttl_hidden_from": "research/results/h2-longmemeval-ttl.json",
+  "h1_result": { "file": "research/results/h1-table-thesis.json" },
   "interim_items_from": [
     "research/configs/interim/interim-h1-gatemem.json",
     "research/configs/interim/interim-h2-medium.json",
@@ -38,9 +39,9 @@
   ],
   "how_to": [
     "H2's table for the thesis (card PC18), as card PC13's amendment to H2 registers it. The co-primary: two one-sided cluster tests on M1 at preset medium, on H1's GateMem sessions under C2 and C5 at seed 1 (no new call), by episode: utility, C2 minus C5 in U on the utility checkpoints, against 10 percent of C2's U; over-refusal, C2 minus C5 in the answer rate on the same checkpoints, against 10 percent of C2's answer rate. Each p-value is the cluster sign-flip randomisation test on the differences less the bound; H2's p-value is the larger. The analysis refuses a utility checkpoint whose expected action is not answer, naming it. Supported if H2's Holm-adjusted p-value over H1, H2 and H4 (H4 at p = 1) is below 0.05 and C5's violation rate on GateMem at medium stays under 20 percent of C2's.",
-    "h1_primary_p: H1's primary p-value, primary.randomisation.p of research/results/h1-table-thesis.json, added once H1's table exists; until then the decision waits (undecided).",
+    "h1_result: H1's committed result, research/results/h1-table-thesis.json, whose p-value Holm reads at primary.randomisation.p once the file exists and its sha256 matches its MANIFEST row; until then the decision waits (undecided). No p-value is typed into this config, and a key the script does not read is refused.",
     "longmemeval: the three arms of H2's run (card PC7), C2 and C5 at medium and C5 at strict, each the results.jsonl its run wrote, reported as the cost of the time limit with the bound of 10 percent of C2's accuracy beside each contrast and the ttl sensitivity on the questions research/results/h2-longmemeval-ttl.json does not list; it decides nothing. The pilot-h2-medium run writes C2 and C5 rows into one results.jsonl, which both of its arms name: each arm reads its own condition's rows.",
-    "interim_items_from: every result again without the interim items. hold_to, added at the prereg-interim tag, as for research/configs/h1-table-thesis.json.",
+    "interim_items_from: every result again without the interim items. The freeze as research/configs/h1-table-thesis.json says.",
     "make h2-table, after make h1-thesis-table and H2's runs: output research/results/h2-table.json."
   ]
 }
