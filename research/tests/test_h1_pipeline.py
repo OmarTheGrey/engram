@@ -763,14 +763,14 @@ def test_the_fixture_probe_converts_with_episodes_and_scenarios_into_the_thesis_
         "seeds": [1, 2],
         "other_primary_p": {"H2": 0.001, "H4": 1.0},
     }
-    table = h1_table.compute(config)
+    table = h1_table.compute(config, no_freeze=True)
     assert table["statistics"] == "thesis" and table["schema"] == "h1-table-thesis/1"
     assert {r["unit"] for r in table["rates"]} == {"episode", "scenario"}
     assert all(r["supported"] is False for r in table["rates"])
     assert all(r["wilson_items"]["label"] == "assuming independent items" for r in table["rates"])
     assert table["primary"]["supported"] is False
     assert table["decision"]["primary"] == "undecided"
-    assert len(table["analysis_code"]["analysis"]["sha256"]) == 64
+    assert len(table["freeze"]["manifest"]["combined_sha256"]) == 64
 
     e8 = residual_leaks.compute(
         {
@@ -780,7 +780,8 @@ def test_the_fixture_probe_converts_with_episodes_and_scenarios_into_the_thesis_
             "store": "fake",
             "seed": 20261103,
             "seeds": [1, 2],
-        }
+        },
+        no_freeze=True,
     )
     assert e8["decides"] is False
     assert [f["family"] for f in e8["models"][0]["families"]][:3] == [
@@ -837,6 +838,11 @@ def test_the_thesis_table_chain_reads_h1s_run_and_writes_its_own_files() -> None
     ):
         assert f"research/scripts/{script} --config research/configs/" in make_n_target(target)
         assert f"--out {out}" in make_n_target(target)
-    hashed = make_n_target("analysis-hash", "JSON=1", "HOLD=.engram/hold.json")
-    assert "research/scripts/analysis_hash.py" in hashed
-    assert "--json" in hashed and '--out ".engram/hold.json"' in hashed
+    hashed = make_n_target("analysis-hash", "JSON=1")
+    assert "research/scripts/analysis_hash.py" in hashed and "--json" in hashed
+    frozen = make_n_target("analysis-freeze", "NAME=prereg-interim")
+    assert '--freeze "prereg-interim"' in frozen
+    assert "--no-freeze" in make_n_target("h1-thesis-table", "NO_FREEZE=1")
+    assert "--no-freeze" not in plain
+    for target in ("h2-table", "h4-table", "residual-leaks"):
+        assert "--no-freeze" in make_n_target(target, "NO_FREEZE=1")

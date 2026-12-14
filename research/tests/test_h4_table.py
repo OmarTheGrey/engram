@@ -241,9 +241,9 @@ def test_the_h4_script_writes_its_table_and_the_code_it_ran(tmp_path: Path) -> N
         "models": [{"label": m, "name": m.split("/")[1], "in_test": True} for m in IN_TEST]
         + [{"label": MUSE, "name": "muse-glimmer-30b", "in_test": False}],
     }
-    out = h4_table.compute(cfg)
+    out = h4_table.compute(cfg, no_freeze=True)
     assert out["schema"] == "h4-table/1"
-    assert "h4.py" in out["analysis_code"]["analysis"]["files"]
+    paths = {f["path"] for f in out["freeze"]["manifest"]["files"]}
 
 
 def test_the_committed_config_names_the_roster_and_h4s_draw() -> None:

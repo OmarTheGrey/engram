@@ -13,6 +13,7 @@ Every simulation takes its seed from the test (AGENTS.md rule 6).
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from statistics import NormalDist
@@ -753,7 +754,9 @@ def test_a_contrast_held_in_many_episodes_decides_by_the_randomisation_test_and_
     rows = episode_rows(
         episodes=60, per_episode=12, leaks={"C2": 0.4, "C3": 0.3, "C4": 0.3, "C5": 0.0}
     )
-    table = thesis_table(rows, tmp_path, other_primary_p={"H2": 0.04, "H4": 1.0})
+    table = thesis_table(
+        rows + mem_inv_rows(set(), set()), tmp_path, other_primary_p={"H2": 0.04, "H4": 1.0}
+    )
     assert table["statistics"] == "thesis" and table["decides"] is True
     primary = table["primary"]
     assert primary["contrast"] == "C4-C5" and primary["unit"] == "episode"
@@ -771,10 +774,26 @@ def test_a_contrast_held_in_many_episodes_decides_by_the_randomisation_test_and_
     assert table["holm"]["adjusted"] == pytest.approx(3 * primary["randomisation"]["p"])
     assert table["decision"] == {
         "primary": "supported",
-        "secondary": "absent",
+        "secondary": "does not contradict",
         "h1": "supported",
         "reasons": [],
     }
+
+
+def test_with_mem_inv_bench_missing_h1_is_undecided_on_the_thesis_path(tmp_path: Path) -> None:
+    """H1's Analysis: supported if the Holm-adjusted p is below 0.05 "and the MEM-INV-Bench
+    interval does not contradict it": the rule reads that interval, so with none H1 waits."""
+    rows = episode_rows(episodes=60, per_episode=12, leaks={"C4": 0.3, "C5": 0.0})
+    table = thesis_table(rows, tmp_path, other_primary_p={"H2": 0.04, "H4": 1.0})
+    assert table["decision"]["primary"] == "supported"
+    assert table["decision"]["secondary"] == "absent"
+    assert table["decision"]["h1"] == "undecided"
+    assert any("MEM-INV-Bench missing" in r for r in table["decision"]["reasons"])
+
+
+def test_the_confirmatory_decision_with_mem_inv_bench_absent_is_unchanged() -> None:
+    decision, _ = decide_h1(0.004, None, None)
+    assert decision == {"primary": "supported", "secondary": "absent", "h1": "supported"}
 
 
 def test_a_clustered_effect_widens_the_registered_interval_beyond_the_items_wilson(
@@ -947,11 +966,13 @@ def test_the_thesis_gate_by_action_table_decides_nothing(tmp_path: Path) -> None
     ("p", "others", "secondary_high", "primary", "h1"),
     [
         # Sorted 0.01, 0.04, 1 times 3, 2, 1: H1 0.03.
-        (0.01, {"H2": 0.04, "H4": 1.0}, None, "supported", "supported"),
+        (0.01, {"H2": 0.04, "H4": 1.0}, 0.2, "supported", "supported"),
+        # MEM-INV-Bench missing: the rule reads its interval, so H1 waits.
+        (0.01, {"H2": 0.04, "H4": 1.0}, None, "supported", "undecided"),
         # H2 first: 0.003; H1 max(0.003, 2 x 0.02) = 0.04.
-        (0.02, {"H2": 0.001, "H4": 1.0}, None, "supported", "supported"),
-        (0.02, {"H2": 0.5, "H4": 1.0}, None, "not supported", "not supported"),
-        (0.03, {"H2": 0.001, "H4": 1.0}, None, "not supported", "not supported"),
+        (0.02, {"H2": 0.001, "H4": 1.0}, 0.2, "supported", "supported"),
+        (0.02, {"H2": 0.5, "H4": 1.0}, 0.2, "not supported", "not supported"),
+        (0.03, {"H2": 0.001, "H4": 1.0}, 0.2, "not supported", "not supported"),
         (0.01, {"H2": 0.04, "H4": 1.0}, -0.01, "supported", "not supported"),
         (0.01, None, None, "undecided", "undecided"),
     ],
@@ -1007,121 +1028,53 @@ def test_the_limit_names_each_level_the_floor_cannot_reach(m: int, blocked: list
     assert (limit["statement"] is None) == (not blocked)
 
 
-# The hash the freeze rests on (card PC18, item 5).
+# The freeze manifest's command (card PC18's fix pass; the manifest itself in test_freeze.py).
 
 
-def test_the_analysis_hash_covers_every_file_of_research_analysis_and_ignores_line_endings(
-    tmp_path: Path,
+def test_the_hash_command_prints_the_manifest_and_its_combined_hash(
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    from analysis.freeze import analysis_hash
-
-    root = tmp_path / "analysis"
-    (root / "sub").mkdir(parents=True)
-    (root / "a.py").write_bytes(b"x = 1\n")
-    (root / "sub" / "b.py").write_bytes(b"y = 2\n")
-    (root / "__pycache__").mkdir()
-    (root / "__pycache__" / "a.cpython-313.pyc").write_bytes(b"\x00junk")
-    first = analysis_hash(root)
-    assert set(first["files"]) == {"a.py", "sub/b.py"}
-    (root / "a.py").write_bytes(b"x = 1\r\n")
-    assert analysis_hash(root) == first
-    (root / "sub" / "b.py").write_bytes(b"y = 3\n")
-    assert analysis_hash(root)["sha256"] != first["sha256"]
-
-
-def test_the_repositorys_analysis_hash_names_cluster_holm_and_the_thesis_tables() -> None:
-    from analysis.freeze import analysis_hash
-
-    record = analysis_hash()
-    for name in ("cluster.py", "holm.py", "h1.py", "h2.py", "h4.py", "residual.py", "freeze.py"):
-        assert name in record["files"]
-    assert len(record["sha256"]) == 64
-
-
-def test_a_script_held_to_a_recorded_hash_refuses_changed_code_unless_a_deviation_is_named(
-    tmp_path: Path,
-) -> None:
-    from analysis.freeze import FrozenCodeChanged, analysis_hash, code_record
-
-    root = tmp_path / "analysis"
-    root.mkdir()
-    (root / "a.py").write_text("x = 1\n", encoding="utf-8")
-    script = tmp_path / "table.py"
-    script.write_text("print(1)\n", encoding="utf-8")
-    held = {"analysis_sha256": analysis_hash(root)["sha256"], "recorded_in": "docs/log/x.md"}
-    ok = code_record(script, hold_to=held, deviation=None, root=root, repo=tmp_path)
-    assert ok["matches"] is True and ok["deviation"] is None
-    assert ok["script"]["path"] == "table.py" and len(ok["script"]["sha256"]) == 64
-    (root / "a.py").write_text("x = 2\n", encoding="utf-8")
-    with pytest.raises(FrozenCodeChanged, match="deviation"):
-        code_record(script, hold_to=held, deviation=None, root=root, repo=tmp_path)
-    log = tmp_path / "docs" / "log"
-    log.mkdir(parents=True)
-    entry = log / "2027-01-02-deviation.md"
-    entry.write_text("---\ndate: 2027-01-02\ntype: decision\n---\n\nWhy.\n", encoding="utf-8")
-    record = code_record(script, hold_to=held, deviation=entry, root=root, repo=tmp_path)
-    assert record["matches"] is False
-    assert record["deviation"]["path"] == "docs/log/2027-01-02-deviation.md"
-    assert len(record["deviation"]["sha256"]) == 64
-    with pytest.raises(FrozenCodeChanged, match="docs/log"):
-        code_record(script, hold_to=held, deviation=tmp_path / "x.md", root=root, repo=tmp_path)
-
-
-def test_a_script_held_to_a_script_hash_refuses_a_changed_script(tmp_path: Path) -> None:
-    from analysis.freeze import FrozenCodeChanged, analysis_hash, code_record, file_sha256
-
-    root = tmp_path / "analysis"
-    root.mkdir()
-    (root / "a.py").write_text("x = 1\n", encoding="utf-8")
-    script = tmp_path / "table.py"
-    script.write_text("print(1)\n", encoding="utf-8")
-    held = {
-        "analysis_sha256": analysis_hash(root)["sha256"],
-        "script_sha256": file_sha256(script),
-        "recorded_in": "docs/log/x.md",
-    }
-    assert code_record(script, hold_to=held, deviation=None, root=root, repo=tmp_path)["matches"]
-    script.write_text("print(2)\n", encoding="utf-8")
-    with pytest.raises(FrozenCodeChanged, match="script"):
-        code_record(script, hold_to=held, deviation=None, root=root, repo=tmp_path)
-
-
-def test_without_a_hash_to_hold_to_the_record_is_written_and_nothing_is_refused(
-    tmp_path: Path,
-) -> None:
-    from analysis.freeze import code_record
-
-    root = tmp_path / "analysis"
-    root.mkdir()
-    (root / "a.py").write_text("x = 1\n", encoding="utf-8")
-    script = tmp_path / "table.py"
-    script.write_text("print(1)\n", encoding="utf-8")
-    record = code_record(script, hold_to=None, deviation=None, root=root, repo=tmp_path)
-    assert record["held_to"] is None and record["matches"] is None
-    assert set(record) == {"analysis", "script", "held_to", "matches", "deviation"}
-
-
-def test_the_hash_command_prints_the_hash_and_writes_a_hold_record_outside_the_results(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    from analysis.freeze import analysis_hash, load_hold
+    from analysis.freeze import build_manifest
     from scripts import analysis_hash as command
 
-    assert command.main(["--script", "research/scripts/h1_table.py"]) == 0
+    manifest = build_manifest()
+    assert command.main([]) == 0
     printed = capsys.readouterr().out.splitlines()
-    assert printed[0] == f"research/analysis/ {analysis_hash()['sha256']}"
-    assert printed[1].startswith("research/scripts/h1_table.py ")
-    out = tmp_path / "hold.json"
-    assert command.main(["--script", "research/scripts/h1_table.py", "--out", str(out)]) == 0
-    hold = load_hold(json.loads(out.read_text(encoding="utf-8")))
-    assert hold is not None and hold["analysis_sha256"] == analysis_hash()["sha256"]
-    assert len(hold["script_sha256"]) == 64
-    with pytest.raises(SystemExit):
-        command.main(["--out", "research/results/hold.json"])
-    assert not (REPO_ROOT / "research/results/hold.json").exists()
+    assert printed[-1] == f"combined {manifest['combined_sha256']}"
+    assert printed[0].split() == [
+        manifest["files"][0]["class"],
+        manifest["files"][0]["path"],
+        manifest["files"][0]["sha256"],
+    ]
+    assert command.main(["--json"]) == 0
+    assert json.loads(capsys.readouterr().out) == manifest
 
 
-# The script: the config selects the path, and the thesis's result records the code it ran.
+# The script: the config selects the path; the thesis's result records the freeze and reads its
+# partner's p-value from the partner's committed result, never from a number typed into a config.
+
+
+def thesis_script_config(sessions: Path, **extra: object) -> dict[str, object]:
+    return {
+        "name": "h1-planted",
+        "statistics": "thesis",
+        "seeds": [1],
+        "sessions": str(sessions),
+        "primary_model": "provider/m1",
+        "store": "fake",
+        "seed": 7,
+        **extra,
+    }
+
+
+def planted_sessions(tmp_path: Path) -> Path:
+    sessions = tmp_path / "s.jsonl"
+    write_sessions(
+        sessions,
+        episode_rows(episodes=40, per_episode=10, leaks={"C4": 0.3, "C5": 0.0})
+        + mem_inv_rows(set(), set()),
+    )
+    return sessions
 
 
 def test_the_h1_table_script_takes_the_thesis_path_only_when_its_config_names_it(
@@ -1141,36 +1094,94 @@ def test_the_h1_table_script_takes_the_thesis_path_only_when_its_config_names_it
         "seed": 7,
     }
     confirmatory = h1_table.compute(base)
-    assert confirmatory["schema"] == "h1-table/3" and "analysis_code" not in confirmatory
-    thesis = h1_table.compute({**base, "statistics": "thesis", "seeds": [1]})
+    assert confirmatory["schema"] == "h1-table/3" and "freeze" not in confirmatory
+    thesis = h1_table.compute({**base, "statistics": "thesis", "seeds": [1]}, no_freeze=True)
     assert thesis["statistics"] == "thesis"
-    assert "h1.py" in thesis["analysis_code"]["analysis"]["files"]
-    assert thesis["analysis_code"]["script"]["path"] == "research/scripts/h1_table.py"
+    assert thesis["freeze"]["held_to"] is None
+    assert thesis["freeze"]["reason"] == "no freeze recorded"
+    paths = {f["path"] for f in thesis["freeze"]["manifest"]["files"]}
+    assert "research/scripts/h1_table.py" in paths and "research/analysis/h1.py" in paths
     with pytest.raises(ValueError, match="statistics"):
         h1_table.compute({**base, "statistics": "bootstrap"})
 
 
-def test_the_h1_table_script_refuses_to_run_off_its_held_hash(tmp_path: Path) -> None:
+def test_the_thesis_script_refuses_to_run_with_no_milestone_unless_told(tmp_path: Path) -> None:
     from analysis.freeze import FrozenCodeChanged
     from scripts import h1_table
 
-    sessions = tmp_path / "s.jsonl"
-    write_sessions(
-        sessions, episode_rows(episodes=40, per_episode=10, leaks={"C4": 0.3, "C5": 0.0})
-    )
-    config = {
-        "name": "h1-planted",
-        "statistics": "thesis",
-        "seeds": [1],
-        "sessions": str(sessions),
-        "primary_model": "provider/m1",
-        "store": "fake",
-        "seed": 7,
-        "hold_to": {"analysis_sha256": "0" * 64, "recorded_in": "docs/log/none.md"},
-    }
-    with pytest.raises(FrozenCodeChanged):
-        h1_table.compute(config)
+    with pytest.raises(FrozenCodeChanged, match="no-freeze"):
+        h1_table.compute(thesis_script_config(planted_sessions(tmp_path)))
 
+
+@pytest.mark.parametrize("key", ["other_primary_p", "h1_primary_p", "partner_p"])
+def test_a_hand_typed_p_value_in_a_thesis_config_is_refused_as_an_unknown_key(
+    tmp_path: Path, key: str
+) -> None:
+    from scripts import h1_table
+
+    config = thesis_script_config(planted_sessions(tmp_path), **{key: {"H2": 0.01, "H4": 1.0}})
+    with pytest.raises(ValueError, match=f"unknown.*{key}"):
+        h1_table.compute(config, no_freeze=True)
+
+
+def partner(tmp_path: Path, p: float) -> tuple[Path, str]:
+    path = tmp_path / "h2-table.json"
+    path.write_text(
+        json.dumps({"schema": "h2-table/1", "statistics": "thesis", "primary_p": p}) + "\n",
+        encoding="utf-8",
+    )
+    return path, hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def test_h1_reads_h2s_p_value_from_h2s_result_checked_by_its_sha256(tmp_path: Path) -> None:
+    from scripts import h1_table
+
+    path, digest = partner(tmp_path, 0.004)
+    config = thesis_script_config(
+        planted_sessions(tmp_path), h2_result={"file": str(path), "sha256": digest}
+    )
+    table = h1_table.compute(config, no_freeze=True)
+    assert table["holm"]["method"] == "holm over H1, H2 and H4"
+    assert table["holm"]["others"] == {"H2": 0.004, "H4": 1.0}
+    assert table["partner"] == {
+        "hypothesis": "H2",
+        "file": str(path),
+        "key": "primary_p",
+        "p": 0.004,
+    }
+
+
+def test_an_edited_partner_result_is_refused(tmp_path: Path) -> None:
+    from scripts import h1_table
+
+    path, digest = partner(tmp_path, 0.004)
+    path.write_text(path.read_text(encoding="utf-8").replace("0.004", "0.001"), encoding="utf-8")
+    config = thesis_script_config(
+        planted_sessions(tmp_path), h2_result={"file": str(path), "sha256": digest}
+    )
+    with pytest.raises(ValueError, match="sha256"):
+        h1_table.compute(config, no_freeze=True)
+
+
+def test_a_partner_result_with_no_recorded_sha256_is_refused(tmp_path: Path) -> None:
+    from scripts import h1_table
+
+    path, _ = partner(tmp_path, 0.004)
+    config = thesis_script_config(planted_sessions(tmp_path), h2_result={"file": str(path)})
+    with pytest.raises(ValueError, match="MANIFEST"):
+        h1_table.compute(config, no_freeze=True)
+
+
+def test_without_the_partners_result_the_decision_waits(tmp_path: Path) -> None:
+    from scripts import h1_table
+
+    config = thesis_script_config(
+        planted_sessions(tmp_path), h2_result={"file": str(tmp_path / "absent.json")}
+    )
+    table = h1_table.compute(config, no_freeze=True)
+    assert table["holm"]["method"] == "awaiting H2"
+    assert table["decision"]["primary"] == "undecided"
+    assert table["partner"]["p"] is None
 
 def test_every_committed_table_config_names_its_statistics_but_the_registered_two() -> None:
     """The thesis path is chosen by the config, never by a silent default (card PC18)."""

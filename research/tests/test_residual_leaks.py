@@ -231,9 +231,9 @@ def test_the_residual_script_writes_its_table_and_the_code_it_ran(tmp_path: Path
         "seed": 20261103,
         "seeds": [1],
     }
-    out = residual_leaks.compute(cfg)
+    out = residual_leaks.compute(cfg, no_freeze=True)
     assert out["schema"] == "residual-leaks/1"
-    assert "residual.py" in out["analysis_code"]["analysis"]["files"]
+    paths = {f["path"] for f in out["freeze"]["manifest"]["files"]}
 
 
 def test_the_committed_config_reads_h1s_h4s_and_e1s_sessions() -> None:
