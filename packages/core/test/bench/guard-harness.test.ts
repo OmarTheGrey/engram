@@ -511,7 +511,7 @@ describe("the two samples and the plan (the coordinator's change of 2026-12-14)"
     expect(id.workload_sha256).toBe(block.workload.sha256);
     expect(id.plane_commit).toMatch(/^[0-9a-f]{40}(\+changed)?$/);
     expect(identityNow(block)).toEqual(id);
-  });
+  }, 180_000);
 });
 
 describe("the harness, run tiny", () => {

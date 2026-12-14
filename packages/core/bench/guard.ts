@@ -1080,8 +1080,17 @@ export function estimate(
   return { cells, setup_seconds: setup, judged_seconds: judged, total_seconds: all + setup };
 }
 
-/** The sha256 of every file under `dirs` (of the stated kinds), by path and contents in path order. */
+const treeHashes = new Map<string, string>();
+
+/**
+ * The sha256 of every file under `dirs` (of the stated kinds), by path and
+ * contents in path order; computed once a process, since a table's code does
+ * not change while it runs.
+ */
 function treeHash(dirs: readonly string[], kinds = /\.(ts|js|json|yaml|yml)$/): string {
+  const key = dirs.join("|");
+  const known = treeHashes.get(key);
+  if (known !== undefined) return known;
   const h = createHash("sha256");
   const files: string[] = [];
   for (const dir of dirs) {
@@ -1095,7 +1104,9 @@ function treeHash(dirs: readonly string[], kinds = /\.(ts|js|json|yaml|yml)$/): 
     h.update(readFileSync(join(REPO, f)));
     h.update("\u0000");
   }
-  return h.digest("hex");
+  const digest = h.digest("hex");
+  treeHashes.set(key, digest);
+  return digest;
 }
 
 /** The plane under test: core, the server and the adapters (the fake store), whose code a guard runs. */
