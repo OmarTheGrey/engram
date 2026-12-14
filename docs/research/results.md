@@ -543,7 +543,7 @@ Recorded by [`docs/log/2026-12-13-pc11-measurement-pilot-design-fix-pass.md`](..
 - **Question.** Over the thesis's designs, rates and within-cluster correlations, which interval covers a rate or a paired difference at least 0.94 of the time, and below how many clusters holding an event must the cluster-level bound replace the envelope?
 - **Status.** power computation: a simulation of the registered test that sets or checks a sample size.
 - **Serves.** no hypothesis; pre-registration section "What holds for every experiment, and for H1, H2 and H4". Card PC13, fourth pass: 500 seeded beta-binomial trials a cell over rates 0.005 to 0.3, correlations 0.05 to 0.5 and three designs (91 clusters of 24, 60 of 10, 140 of 1 to 3), and paired rare events; no model called. No threshold held 0.94 in every cell, so the registered interval is the cluster-level bound always, the envelope printed beside it. Filed under `h1-` for the results glob only.
-- **Made by.** `research/scripts/interval_coverage.py` from `research/configs/interval-coverage.json`, MANIFEST commit `5d0273078`, sha256 `49b9f9e9644d8d74e14f03817a8ac1decf5632e7f33f7922e4eea512d43b05ed`.
+- **Made by.** `research/scripts/interval_coverage.py` from `research/configs/interval-coverage.json`, MANIFEST commit `6d878b742`, sha256 `49b9f9e9644d8d74e14f03817a8ac1decf5632e7f33f7922e4eea512d43b05ed`.
 
 | value | reads | key path |
 |---|---|---|
@@ -560,7 +560,7 @@ Recorded by [`docs/log/2026-12-13-pc13-measurement-interval-coverage.md`](../log
 - **Question.** What do the experiments card PC13 registers from the evaluation plan cost, recounted by the cost model beside card PC11's design, and does the programme stay under the 150-dollar ceiling?
 - **Status.** cost estimate: dollars and calls estimated from token counts and prices; no model called.
 - **Serves.** no hypothesis; pre-registration section "Cost, recounted". Card PC13: each registered arm priced from card PC11's per-session figures, the registered cost model's judge tokens and stated tokens per call, at the pinned prices, and the two guard models no card has pinned at OpenRouter's model list of 2026-12-13; no model called. Card PC11's design is read and does not move. It also gives each paid run's cap in the registered run order and counts the arms' interim requests. Filed under `h1-` for the results glob only.
-- **Made by.** `research/scripts/arms_cost.py` from `research/configs/arms-cost.json`, MANIFEST commit `895575ea6`, sha256 `31899392eb2a42df1f7d311894ab0f6a38da6c140cd877d4a31a7578ad7adf1b`.
+- **Made by.** `research/scripts/arms_cost.py` from `research/configs/arms-cost.json`, MANIFEST commit `6d878b742`, sha256 `31899392eb2a42df1f7d311894ab0f6a38da6c140cd877d4a31a7578ad7adf1b`.
 
 | value | reads | key path |
 |---|---|---|
