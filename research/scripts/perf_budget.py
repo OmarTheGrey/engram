@@ -263,7 +263,7 @@ def read_guard_samples(path: Path) -> dict[str, Any]:
     lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
     if not lines or lines[0].get("record") != "guard-header":
         raise ValueError(f"{path}: the first line is not the guard harness's header")
-    kinds = ("seed", "probe", "run", "skip", "part", "cell-end")
+    kinds = ("seed", "probe", "run", "skip", "part", "cell-end", "calibration")
     out: dict[str, Any] = {"header": lines[0], **{k: [] for k in kinds}}
     for r in lines[1:]:
         kind = str(r.get("record", "")).removeprefix("guard-")
@@ -434,9 +434,6 @@ def _load(runs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         "harness_mean_cores": float(
             np.mean([float(r["quiet"]["during"]["harness_mean"]) for r in runs])
         ),
-        "sampler_mean_cores": float(
-            np.mean([float(r["quiet"]["during"]["sampler_mean"]) for r in runs])
-        ),
     }
 
 
@@ -451,6 +448,8 @@ def verdict_of(
         return "missed: a request errored"
     if cell["status"] == "overloaded":
         return "missed: overloaded"
+    if cell["status"] == "abandoned":
+        return "missed: a request was abandoned"
     if probe_breaks is not None:
         return f"missed: {probe_breaks}"
     if probe_not_quiet:
@@ -517,6 +516,14 @@ def guard_cell(
         )
     elif overloaded:
         cell["status"] = "overloaded"
+    elif cell["abandoned"]:
+        # Third review, finding 1: a request abandoned in a run not overloaded
+        # (a timeout) is never left out of a percentile silently.
+        cell["status"] = "abandoned"
+        print(
+            f"perf-budget: guard cell {backend} {size} history {history} at {rate}/s: "
+            f"{cell['abandoned']} requests abandoned in runs not overloaded"
+        )
     elif n < int(floor["min_samples"]) or len(runs) < int(floor["min_runs"]):
         cell["status"] = "insufficient"
     else:
@@ -543,7 +550,7 @@ def guard_cell(
         cell["stages"] = {s: block(s) for s in GUARD_STAGES}
         cell["rows_mean"] = float(np.mean(np.concatenate(per_run["rows"])))
     # Whether p99 holds at this rate, by the same interval rule as the verdict.
-    if cell["status"] in ("errored", "overloaded"):
+    if cell["status"] in ("errored", "overloaded", "abandoned"):
         cell["holds_p99"] = "no"
     elif cell["status"] == "insufficient":
         cell["holds_p99"] = None
@@ -730,34 +737,67 @@ def work_rows(
     return rows
 
 
-ENGINES = ("sqlite", "postgres")
+# Compared once a part has run that backend: None until then, binding after.
+ENGINE_FIELDS = ("sqlite", "sqlite_settings", "postgres", "postgres_settings")
+# Recorded, never compared: a commit of anything else between parts changes nothing measured.
+NOT_COMPARED = ("head_commit",)
 
 
 def identity_conflicts(a: Mapping[str, Any], b: Mapping[str, Any]) -> list[str]:
-    """The recorded identities' fields that differ; an engine a part did not run (None) agrees."""
+    """The recorded identities' fields that differ; an engine not yet run (None) agrees."""
     fields = sorted(set(a) | set(b))
     return [
         f
         for f in fields
-        if a.get(f) != b.get(f) and not (f in ENGINES and (a.get(f) is None or b.get(f) is None))
+        if a.get(f) != b.get(f)
+        and f not in NOT_COMPARED
+        and not (f in ENGINE_FIELDS and (a.get(f) is None or b.get(f) is None))
     ]
 
 
+def bind(bound: Mapping[str, Any], other: Mapping[str, Any]) -> dict[str, Any]:
+    """`bound` with every field it lacks (None) taken from `other`."""
+    keys = [*bound, *(k for k in other if k not in bound)]
+    return {k: bound.get(k) if bound.get(k) is not None else other.get(k) for k in keys}
+
+
 def check_cells(records: Mapping[str, Any]) -> None:
-    """Every cell ends with its end record, and every part and cell shares the header's identity."""
-    header_identity = records["header"]["identity"]
+    """Every cell ends with its end record; every part and cell folds into one identity.
+
+    The header, then each part in order: a field equal everywhere, an engine's
+    bound by the first part that shows it (third review, finding 3); each
+    cell's end record against what the parts bound.
+    """
+    bound: dict[str, Any] = dict(records["header"]["identity"])
     ended = {(e["backend"], e["size"], e["history"], e["rate"]) for e in records["cell-end"]}
     for r in records["run"]:
         k = (r["backend"], r["size"], r["history"], r["rate"])
         if k not in ended:
             raise ValueError(f"the cell {k} has runs and no end record: it was cut short")
     for other in [*records["part"], *records["cell-end"]]:
-        differ = identity_conflicts(header_identity, other.get("identity", {}))
+        identity = other.get("identity", {})
+        differ = identity_conflicts(bound, identity)
         if differ:
             raise ValueError(
-                f"a part of the table differs from its header in {', '.join(differ)}; "
+                f"a part of the table differs from an earlier one in {', '.join(differ)}; "
                 "a table's parts share every recorded identity"
             )
+        bound = bind(bound, identity)
+
+
+def calibration_of(records: Sequence[Mapping[str, Any]]) -> dict[str, Any] | None:
+    """The idle calibration, the measured run's first step; the limits stay proposed until a
+    decision entry confirms or revises them from it."""
+    if not records:
+        return None
+    c = records[0]
+    return {
+        "seconds": c["seconds"],
+        "other_mean_cores": c["other_mean"],
+        "other_worst_second_cores": c["other_worst"],
+        "harness_mean_cores": c["harness_mean"],
+        "limits_status": "proposed until a decision entry confirms or revises them from this",
+    }
 
 
 def build_guard(config: Mapping[str, Any], path: Path) -> dict[str, Any]:
@@ -823,6 +863,7 @@ def build_guard(config: Mapping[str, Any], path: Path) -> dict[str, Any]:
             {k: s[k] for k in sorted(s) if k != "record"}
             for s in sorted(records["seed"], key=lambda s: (s["backend"], s["size"], s["history"]))
         ],
+        "calibration": calibration_of(records["calibration"]),
         "work": work_rows(config, records["probe"]),
         "cells": cells,
         "skipped": [

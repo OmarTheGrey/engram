@@ -660,6 +660,7 @@ describe("the harness, run tiny", () => {
         const rs = await records(backend);
         expect(rs.map((r) => r.record)).toEqual([
           "guard-header",
+          "guard-calibration",
           "guard-seed",
           "guard-probe",
           "guard-run",
@@ -675,7 +676,7 @@ describe("the harness, run tiny", () => {
         if (backend === "sqlite")
           expect(info).toMatchObject({ journal_mode: "wal", synchronous: 2 });
         else expect(info).toMatchObject({ synchronous_commit: "on", fsync: "on" });
-        const [seed0, probe0, run0, , seed1, probe1, run1] = rs.slice(1) as GuardRecord[];
+        const [seed0, probe0, run0, , seed1, probe1, run1] = rs.slice(2) as GuardRecord[];
         expect(seed0).toMatchObject({
           history: 0,
           items: 1000,
