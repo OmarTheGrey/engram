@@ -9,6 +9,7 @@ import { loadPreset } from "@engram/core";
 import { type Listening, listen, openWorkspace } from "@engram/server";
 import { afterAll, describe, expect, it } from "vitest";
 import type { Fetch } from "../src/connect.ts";
+import { toolDisclosure } from "../src/tools/noninterference.ts";
 import { cli, HOME, NOW, readArgs, tempDir, testId } from "./helpers.ts";
 
 /** A transport that counts the calls going through it and records their paths. */
@@ -432,6 +433,14 @@ describe("engram serve", () => {
         method: "tools/call",
         params: { name: "memory_events", arguments: { limit: 5 } },
       },
+      // Card GV31's second fix pass: the listing, and a tool that reads the whole log.
+      { jsonrpc: "2.0", id: 4, method: "tools/list" },
+      {
+        jsonrpc: "2.0",
+        id: 5,
+        method: "tools/call",
+        params: { name: "engram_log_verify", arguments: {} },
+      },
     ];
     const { Readable, Writable } = await import("node:stream");
     const { run } = await import("../src/run.ts");
@@ -472,6 +481,10 @@ describe("engram serve", () => {
       await wait(2);
       stdin.push(`${JSON.stringify(messages[3])}\n`);
       await wait(3);
+      for (const id of [4, 5]) {
+        stdin.push(`${JSON.stringify(messages[id])}\n`);
+        await wait(id);
+      }
       stdin.push(null);
       await running;
       const answer = out
@@ -484,6 +497,8 @@ describe("engram serve", () => {
               result?: {
                 content?: { text?: string }[];
                 structuredContent?: Record<string, unknown>;
+                tools?: { name: string }[];
+                isError?: boolean;
               };
             },
         );
@@ -491,7 +506,14 @@ describe("engram serve", () => {
       const events = answer.find((m) => m.id === 3)?.result?.structuredContent?.events as
         | Record<string, unknown>[]
         | undefined;
-      return { read: read?.structuredContent, tag: read?.content?.[0]?.text ?? "", events };
+      const verify = answer.find((m) => m.id === 5)?.result;
+      return {
+        read: read?.structuredContent,
+        tag: read?.content?.[0]?.text ?? "",
+        events,
+        listed: (answer.find((m) => m.id === 4)?.result?.tools ?? []).map((t) => t.name),
+        verify: { error: verify?.isError === true, text: verify?.content?.[0]?.text ?? "" },
+      };
     };
     const plain = await ask([]);
     expect(plain.read?.filtered).toBe(0);
@@ -504,6 +526,15 @@ describe("engram serve", () => {
     expect(shaped.tag).not.toContain("filtered=");
     expect(shaped.events?.length).toBeGreaterThan(0);
     expect(shaped.events?.some((e) => "seq" in e)).toBe(false);
+    // Every tool the session lists under the option is classed (card GV31's
+    // second fix pass), and one that reads the whole log is refused, with a
+    // next line, where it answers without the option.
+    expect(shaped.listed.length).toBeGreaterThan(80);
+    expect(shaped.listed.filter((name) => toolDisclosure(name) === undefined)).toEqual([]);
+    expect(plain.verify.error).toBe(false);
+    expect(shaped.verify.error).toBe(true);
+    expect(shaped.verify.text).toContain("refused under engram mcp --noninterference");
+    expect(shaped.verify.text).toContain("next: the operator runs engram log verify");
     const served = await cli(
       ["mcp", "--as", "person:dana", "--noninterference", "--server", "http://127.0.0.1:1"],
       {

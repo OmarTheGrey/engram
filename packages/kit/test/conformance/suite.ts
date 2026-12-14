@@ -350,15 +350,24 @@ export function kitConformance(
   return [
     ...(shaped
       ? [
-          c("under responses.noninterference a read writes no undefined count into the memory tag", async () => {
-            const w = wsOf();
-            await seed(w);
-            const { instance } = build(subject, w);
-            const shown = await instance.read({ query: "deploys" });
-            check(shown.includes(DANA_FACT), `the read did not show the reader's own fact: ${shown}`);
-            check(!shown.includes("undefined"), `the read wrote undefined: ${shown}`);
-            check(!shown.includes('filtered="'), `the read wrote a count the server did not answer: ${shown}`);
-          }),
+          c(
+            "under responses.noninterference a read writes no undefined count into the memory tag",
+            async () => {
+              const w = wsOf();
+              await seed(w);
+              const { instance } = build(subject, w);
+              const shown = await instance.read({ query: "deploys" });
+              check(
+                shown.includes(DANA_FACT),
+                `the read did not show the reader's own fact: ${shown}`,
+              );
+              check(!shown.includes("undefined"), `the read wrote undefined: ${shown}`);
+              check(
+                !shown.includes('filtered="'),
+                `the read wrote a count the server did not answer: ${shown}`,
+              );
+            },
+          ),
         ]
       : []),
     c("its dependency closure and imports reach no store and no pi", async () => {

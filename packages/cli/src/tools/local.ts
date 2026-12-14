@@ -9,7 +9,15 @@ import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { plans } from "@engram/core";
 import { canonical as canonicalArgs } from "@engram/mcp";
-import { listKeys, loadOperatorKey, maskKey, OPERATOR_KEY_ENV, revokeKey } from "@engram/server";
+import {
+  DISCLOSURES,
+  listKeys,
+  loadOperatorKey,
+  maskKey,
+  NONINTERFERENCE_LIMITS,
+  OPERATOR_KEY_ENV,
+  revokeKey,
+} from "@engram/server";
 import { publicKeyText } from "../signing.ts";
 import {
   answerOf,
@@ -108,7 +116,23 @@ export const DOCTOR: CliTool = {
   }),
   annotations: notes("Check the installation", { readOnly: true, idempotent: true }),
   authority: false,
+  disclosure: {
+    from: "whole",
+    under: "stripped",
+    reason:
+      "doctor reads the whole log and this machine (the log's digest key and its adoption notes, the store, the pins); under the option it answers the declared list and its limits alone, which no actor's act moves",
+  },
   async run(args, ctx) {
+    if (ctx.launch.noninterference === true)
+      return {
+        ok: true,
+        text: `${this.name}: under --noninterference only the declared list (${DISCLOSURES.length} fields) and its limits; the checks read the whole log and this machine, so the operator runs engram doctor on the machine`,
+        structured: {
+          verdict: "stripped",
+          disclosure: DISCLOSURES,
+          noninterference_limits: NONINTERFERENCE_LIMITS,
+        },
+      };
     const db = ctx.launch.server === undefined ? ctx.launch.db : undefined;
     const r = await runCli(
       [
@@ -138,6 +162,12 @@ export const DISCOVER: CliTool = {
   }),
   annotations: notes("Find harness memory files", { readOnly: true, idempotent: true }),
   authority: false,
+  disclosure: {
+    from: "whole",
+    under: "limit",
+    reason:
+      "it counts harness memory files in this machine's home and project folders, never the log, so no actor's act in the log moves it; it does tell what is on this machine",
+  },
   async run(args, ctx) {
     const roots = [
       ...(ctx.launch.root === undefined ? [] : [ctx.launch.root]),
@@ -233,6 +263,11 @@ function keyPlan(args: Record<string, unknown>, ctx: ToolContext): string {
 
 export const KEY_CREATE: CliTool = {
   name: "engram_key_create",
+  disclosure: {
+    from: "own",
+    reason:
+      "a key for this session's own principal, written to a new owner-only file; it answers that key's id, path and masked form and records it through POST /keys/record",
+  },
   toolset: "keys",
   example: { source: "model" },
   command: "key create",
@@ -391,18 +426,52 @@ export const KEY_LIST: CliTool = {
   inputSchema: schema({ keys: KEYS_ARG }),
   annotations: notes("List API keys", { readOnly: true, idempotent: true }),
   authority: false,
+  disclosure: {
+    from: "whole",
+    under: "stripped",
+    reason:
+      "a key file holds every principal's keys, so others' keys made or revoked move the list; under the option it lists this session's own principal's keys alone",
+  },
   async run(args, ctx) {
     const r = await runCli(["key", "list", "--keys", keysFile(ctx, args), "--json"], ctx);
-    return answerOf(this.name, r, { 0: "listed" });
+    const answer = answerOf(this.name, r, { 0: "listed" });
+    if (ctx.launch.noninterference !== true || !Array.isArray(answer.structured.keys))
+      return answer;
+    const own = ownActors(ctx);
+    return {
+      ...answer,
+      structured: {
+        ...answer.structured,
+        keys: (answer.structured.keys as { actor: { id: string } }[]).filter((k) =>
+          own.includes(k.actor.id),
+        ),
+      },
+    };
   },
 };
 
-/** The key a revoke names, checked: it exists and is this principal's own. */
+/** The actors whose keys are this session's own: its principal and its import actor. */
+const ownActors = (ctx: ToolContext) => [ctx.content.id, `import:${ctx.content.id}`];
+
+/**
+ * The key a revoke names, checked: it exists and is this principal's own.
+ * Under --noninterference another principal's key is refused in the words of
+ * a key the file never held, so a revoke tells no one whose a key is.
+ */
 function ownKey(ctx: ToolContext, keys: string, id: string) {
   const all = listKeys(keys, ctx.io.now());
-  const found = all.find((k) => k.id === id || k.key === id);
-  if (found === undefined) throw new ToolRefusal(`no key ${id} in ${keys}`);
-  const own = [ctx.content.id, `import:${ctx.content.id}`];
+  const own = ownActors(ctx);
+  const found = all.find(
+    (k) =>
+      (k.id === id || k.key === id) &&
+      (ctx.launch.noninterference !== true || own.includes(k.actor.id)),
+  );
+  if (found === undefined)
+    throw new ToolRefusal(
+      ctx.launch.noninterference === true
+        ? `no key ${id} of ${own.join(" or ")} in ${keys}`
+        : `no key ${id} in ${keys}`,
+    );
   if (!own.includes(found.actor.id))
     throw new ToolRefusal(
       `key ${found.key} is ${found.actor.id}'s; this session revokes only its own principal's keys (${own.join(", ")})`,
@@ -423,6 +492,12 @@ export const KEY_REVOKE: CliTool = {
   ),
   annotations: notes("Revoke an API key", { destructive: true, idempotent: true }),
   authority: true,
+  disclosure: {
+    from: "whole",
+    under: "stripped",
+    reason:
+      "a key file holds every principal's keys, and a revoke of another's key named its owner; under the option it is refused as a key the file never held",
+  },
   async plan(args, ctx): Promise<ToolPlan> {
     authorityOf(ctx, "revoking an API key");
     const keys = keysFile(ctx, args);
@@ -462,6 +537,11 @@ export const OPERATOR_KEY_CREATE: CliTool = {
   }),
   annotations: notes("Create an operator key", {}),
   authority: true,
+  disclosure: {
+    from: "own",
+    reason:
+      "a new key file of the operator's; it answers the new key's id and path, nothing the log holds",
+  },
   async run(args, ctx) {
     authorityOf(ctx, "creating an operator key");
     const out =
@@ -546,6 +626,12 @@ export const OPERATOR_KEY_ROTATE: CliTool = {
   }),
   annotations: notes("Rotate the operator key", { destructive: true }),
   authority: true,
+  disclosure: {
+    from: "whole",
+    under: "refused",
+    reason:
+      "a rotation rewraps every live key of the whole log and answers how many, which every person scope and offboarding moves",
+  },
   async plan(args, ctx): Promise<ToolPlan> {
     authorityOf(ctx, "rotating the operator key");
     const r = rotation(args, ctx);
@@ -610,6 +696,12 @@ export const LOG_VERIFY: CliTool = {
   }),
   annotations: notes("Verify the log", { readOnly: true, idempotent: true }),
   authority: false,
+  disclosure: {
+    from: "whole",
+    under: "refused",
+    reason:
+      "it verifies the whole chain and answers its head, size and the attestations it counts, which every actor's act moves",
+  },
   async run(args, ctx) {
     // Card GV3's review, finding 5: the projection check, the same command.
     if (args.projection === true) {
@@ -649,6 +741,11 @@ export const LOG_CHECKPOINT: CliTool = {
   }),
   annotations: notes("Checkpoint the log", {}),
   authority: true,
+  disclosure: {
+    from: "whole",
+    under: "refused",
+    reason: "a checkpoint is the whole chain's head and size, which every actor's act moves",
+  },
   async run(args, ctx) {
     authorityOf(ctx, "checkpointing the log");
     const db = logArg(ctx, args);
@@ -716,6 +813,12 @@ export const AUDIT_VERIFY: CliTool = {
   ),
   annotations: notes("Verify an audit report", { readOnly: true, idempotent: true }),
   authority: false,
+  disclosure: {
+    from: "whole",
+    under: "refused",
+    reason:
+      "it verifies the whole chain and recomputes the report's counts to its head, so its verdict and notes move with every actor's act",
+  },
   async run(args, ctx) {
     const self = ctx.content;
     const viewer =
@@ -754,12 +857,29 @@ export const AUDIT_ROPA: CliTool = {
   }),
   annotations: notes("Record of processing", { readOnly: true, idempotent: true }),
   authority: false,
+  disclosure: {
+    from: "whole",
+    under: "stripped",
+    reason:
+      "its counts are each level's items in the whole log by class and status; under the option it answers the policy's fields alone, with no counts",
+  },
   async run(args, ctx) {
-    const db = args.counts === true || args.db !== undefined ? logArg(ctx, args) : undefined;
-    const counted =
-      args.counts === true || args.db !== undefined
-        ? ["--db", db ?? ctx.io.env.ENGRAM_DB_URL ?? join(ctx.io.home, ".engram", "engram.db")]
-        : [];
+    const wanted = args.counts === true || args.db !== undefined;
+    if (wanted && ctx.launch.noninterference === true) {
+      const r = await runCli(["audit", "ropa", "--json", ...policyFlag(ctx)], ctx);
+      const answer = answerOf(this.name, r, { 0: "printed" });
+      return answer.ok
+        ? {
+            ...answer,
+            text: `${answer.text}; the counts are the whole log's, so --noninterference answers the policy's fields alone`,
+            structured: { ...answer.structured, counts_stripped: true },
+          }
+        : answer;
+    }
+    const db = wanted ? logArg(ctx, args) : undefined;
+    const counted = wanted
+      ? ["--db", db ?? ctx.io.env.ENGRAM_DB_URL ?? join(ctx.io.home, ".engram", "engram.db")]
+      : [];
     const r = await runCli(["audit", "ropa", "--json", ...policyFlag(ctx), ...counted], ctx);
     return answerOf(this.name, r, { 0: "printed" });
   },
@@ -783,6 +903,12 @@ export const VERIFY_RECEIPT: CliTool = {
   ),
   annotations: notes("Verify an erasure receipt", { readOnly: true, idempotent: true }),
   authority: false,
+  disclosure: {
+    from: "whole",
+    under: "refused",
+    reason:
+      "it rereads the whole log, its file and the store for a receipt, so its verdict tells whether others' records remain",
+  },
   async run(args, ctx) {
     const r = await runCli(
       [
@@ -822,6 +948,10 @@ export const HOOK_INSTALL: CliTool = {
   ),
   annotations: notes("Install the hook", { idempotent: true }),
   authority: true,
+  disclosure: {
+    from: "own",
+    reason: "it writes this project's (or this user's) harness settings and answers what it wrote",
+  },
   async run(args, ctx) {
     authorityOf(ctx, "installing the hook");
     const r = await runCli(
@@ -862,6 +992,10 @@ export const SIGNING_KEY_CREATE: CliTool = {
   }),
   annotations: notes("Create a signing key", {}),
   authority: true,
+  disclosure: {
+    from: "own",
+    reason: "a new key pair of the operator's; it answers the two paths and the public key",
+  },
   async run(args, ctx) {
     authorityOf(ctx, "creating a signing key");
     const priv =

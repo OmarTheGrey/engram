@@ -1575,7 +1575,7 @@ export const OPTIONS = {
     noninterference: flag({
       type: "boolean",
       label: "Noninterference",
-      help: "answer every tool without the declared fields that can change without moving a decision (no seq, no chain head), over stdio or --http; refuse a request naming a log position",
+      help: "answer every route without the declared fields that can change without moving a decision (no seq, no chain head), over stdio or --http; refuse a request naming a log position and the tools that read the whole log",
       control: "toggle",
       advanced: true,
       card: "GV31",
@@ -1601,7 +1601,7 @@ export const OPTIONS = {
     noninterference: flag({
       type: "boolean",
       label: "Noninterference",
-      help: "the entry launches engram mcp --noninterference: every tool answered without the declared fields that can change without moving a decision",
+      help: "the entry launches engram mcp --noninterference: every route answered without the declared fields that can change without moving a decision, the tools that read the whole log refused",
       control: "toggle",
       advanced: true,
       card: "GV31",

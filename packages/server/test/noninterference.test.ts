@@ -517,7 +517,9 @@ describe("GV31: the kit bites", () => {
     "the held item's scope size appended to the reason of a write under a held id": {
       plant: (route, answer, db) => {
         if (route !== "write" || answer.status !== 200) return answer;
-        const body = JSON.parse(answer.text) as { event: { item_id: string | null; reason: string } };
+        const body = JSON.parse(answer.text) as {
+          event: { item_id: string | null; reason: string };
+        };
         if (body.event.item_id !== hiddenItemId(1)) return answer;
         const held = currentItems(db).find((i) => i.id === hiddenItemId(1));
         const size = currentItems(db).filter((i) => i.scope === held?.scope).length;

@@ -237,6 +237,9 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
       importValidFrom: values["import-valid-from"],
       server: serverOf(io, values),
       ...(toolsets === undefined ? {} : { toolsets }),
+      // Card GV31's second fix pass: the CLI's tools that answer from the
+      // whole log are refused, or stripped, under the option (CliTool.disclosure).
+      ...(values.noninterference === true ? { noninterference: true } : {}),
     },
     allowPaths: values["allow-path"] ?? [],
   });
@@ -277,8 +280,10 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
           failures: () => opened?.adoption?.stats().failures ?? 0,
         }),
       },
-      // Card GV31's fix pass: the declared fields removed from every tool's
-      // answer, over stdio and --http alike, as engram serve --noninterference.
+      // Card GV31's fix pass: the declared fields removed from every route's
+      // answer, so from every agent profile tool's, over stdio and --http
+      // alike, as engram serve --noninterference; the CLI's own tools are
+      // classed, refused or stripped by their disclosure (tools/noninterference.ts).
       ...(values.noninterference === true ? { responses: { noninterference: true } } : {}),
     }),
     (ws) => {

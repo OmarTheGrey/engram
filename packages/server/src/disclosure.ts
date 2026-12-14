@@ -375,6 +375,9 @@ export const NONINTERFERENCE_LIMITS: readonly string[] = [
   "a delegated plan of the asker's own row still names the seq that set it (its words are the plan a delegated act names)",
   "typed clients generated from the route schemas read the removed fields as present; the answer's own schema is each route's x-engram-noninterference",
   "engram mcp --tools c7, a registered condition whose memory tag writes the read's filtered count, refuses the option",
+  "engram mcp --noninterference refuses the tools that answer from the whole log (engram_log_verify, engram_log_checkpoint, engram_audit_verify, engram_verify_receipt, engram_operator_key_rotate, and engram_audit_export with viewer whole_log), each with a next line: the operator runs their commands on the machine",
+  "under it engram_doctor answers the declared list and these limits alone, engram_audit_ropa the policy's fields without counts, engram_key_list this principal's own keys, and engram_key_revoke refuses another's key as one the key file never held",
+  "engram_discover still counts harness memory files on this machine (paths, sizes and times, never the log), which no act in the log moves",
 ];
 
 /** The declared list flattened, in route order. */

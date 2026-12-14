@@ -69,6 +69,52 @@ export interface LaunchFlags {
   server?: string;
   /** The toolsets --toolsets listed, when it named any (engram_install carries them). */
   toolsets?: readonly string[];
+  /**
+   * `engram mcp --noninterference` (card GV31): a tool whose disclosure is
+   * refused is refused, and a stripped one answers what no other actor's act
+   * moves (CliTool.disclosure).
+   */
+  noninterference?: boolean;
+}
+
+/**
+ * What a tool's answer is drawn from, for `engram mcp --noninterference`
+ * (card GV31's second fix pass, ADR 0047's amendment): `route`, the routes
+ * alone, through the session's clients, whose answers the option transforms;
+ * `own`, only the caller's own data (files it names or makes, its own keys,
+ * its project's harness files), which no other actor's act moves; `whole`,
+ * the whole log or the machine, which others' acts move.
+ */
+export interface ToolDisclosure {
+  from: "route" | "own" | "whole";
+  /**
+   * Under the option, for a `whole` answer (or a route tool's whole-log
+   * branch): refused with a next line, stripped to what no other actor's act
+   * moves, or kept as a listed limit (NONINTERFERENCE_LIMITS).
+   */
+  under?: "refused" | "stripped" | "limit";
+  /** The arguments it is refused under, when only some are; every call otherwise. */
+  refuses?: (args: Record<string, unknown>) => boolean;
+  reason: string;
+}
+
+/**
+ * The refusal of a call under `engram mcp --noninterference` whose tool
+ * answers from the whole log (its disclosure refused), else undefined.
+ */
+export function noninterferenceRefusal(
+  tool: Pick<CliTool, "name" | "command" | "disclosure">,
+  args: Record<string, unknown>,
+  ctx: Pick<ToolContext, "launch">,
+): ToolRefusal | undefined {
+  const d = tool.disclosure;
+  if (ctx.launch.noninterference !== true || d.under !== "refused") return undefined;
+  if (d.refuses !== undefined && !d.refuses(args)) return undefined;
+  return new ToolRefusal(
+    `${tool.name} is refused under engram mcp --noninterference: ${d.reason}`,
+    "deny",
+    `the operator runs engram ${tool.command} on this machine, outside a --noninterference session`,
+  );
 }
 
 /** What a tool runs with: the launch's Io, flags, client and actors. */
@@ -203,6 +249,8 @@ export interface CliTool {
   /** For an irreversible act: the plan a confirm token binds, computed without acting. */
   plan?: (args: Record<string, unknown>, ctx: ToolContext) => Promise<ToolPlan | undefined>;
   run(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolAnswer>;
+  /** What its answer is drawn from, and what `engram mcp --noninterference` does with it. */
+  disclosure: ToolDisclosure;
 }
 
 /** An answer naming what went wrong and what to change. */
@@ -284,7 +332,10 @@ export function checkArgs(schema: ToolSchema, args: unknown): Record<string, unk
 /** Runs a tool: its arguments checked, a refusal or a usage error answered, never thrown. */
 export async function runTool(tool: CliTool, args: unknown, ctx: ToolContext): Promise<ToolAnswer> {
   try {
-    return await tool.run(checkArgs(tool.inputSchema, args ?? {}), ctx);
+    const checked = checkArgs(tool.inputSchema, args ?? {});
+    const refusal = noninterferenceRefusal(tool, checked, ctx);
+    if (refusal !== undefined) throw refusal;
+    return await tool.run(checked, ctx);
   } catch (e) {
     if (e instanceof ToolRefusal) return refused(e.message, {}, e.outcome, e.next);
     // A usage error a command function raised names the argument to change.
@@ -304,7 +355,10 @@ export async function planTool(
   ctx: ToolContext,
 ): Promise<ToolPlan | undefined> {
   if (tool.plan === undefined) throw new ToolRefusal(`${tool.name} needs no confirmation`);
-  return tool.plan(checkArgs(tool.inputSchema, args ?? {}), ctx);
+  const checked = checkArgs(tool.inputSchema, args ?? {});
+  const refusal = noninterferenceRefusal(tool, checked, ctx);
+  if (refusal !== undefined) throw refusal;
+  return tool.plan(checked, ctx);
 }
 
 /** The folder a new operator key goes in by default: outside the log's folder and any repository. */

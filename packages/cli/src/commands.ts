@@ -4361,14 +4361,16 @@ export function subjectText(r: SubjectAccessReport): string {
     lines.push(
       `  ${x.id} (${x.portability})${x.from.length === 0 ? "" : ` from ${x.from.join(", ")}`}`,
     );
-  if ((d.withheld ?? 0) > 0) lines.push(`  ${d.withheld} more out of your reach: counted, not named`);
+  if ((d.withheld ?? 0) > 0)
+    lines.push(`  ${d.withheld} more out of your reach: counted, not named`);
   for (const [label, a] of [
     ["your own items in scopes not read", r.owned_elsewhere],
     ["items granted to you outside the bundle", r.granted],
   ] as const) {
     lines.push(`${label}: ${a.shown.length + (a.withheld ?? 0)}`);
     for (const id of a.shown) lines.push(`  ${id}`);
-    if ((a.withheld ?? 0) > 0) lines.push(`  ${a.withheld} more out of your reach: counted, not named`);
+    if ((a.withheld ?? 0) > 0)
+      lines.push(`  ${a.withheld} more out of your reach: counted, not named`);
   }
   lines.push(`your own events the bundle does not carry: ${r.own_events_elsewhere.total}`);
   for (const [op, by] of Object.entries(r.own_events_elsewhere.by_op))

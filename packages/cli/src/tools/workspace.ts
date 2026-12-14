@@ -143,6 +143,10 @@ async function importPlan(args: Record<string, unknown>, ctx: ToolContext): Prom
 
 export const IMPORT: CliTool = {
   name: "memory_import",
+  disclosure: {
+    from: "route",
+    reason: "each row one POST /items/import; it answers the routes' decisions and the id map",
+  },
   toolset: "data",
   example: { claude: "memory.txt" },
   command: "import",
@@ -237,6 +241,10 @@ export const IMPORT: CliTool = {
 
 export const EXPORT_SUBJECT: CliTool = {
   name: "memory_export_subject",
+  disclosure: {
+    from: "route",
+    reason: "POST /export/subject, whose report the option strips; the bundle is written to a file",
+  },
   toolset: "data",
   example: {},
   command: "export --subject",
@@ -318,6 +326,11 @@ function erasure(args: Record<string, unknown>, ctx: ToolContext) {
 
 export const ERASE: CliTool = {
   name: "memory_erase",
+  disclosure: {
+    from: "route",
+    reason:
+      "POST /erase, and POST /diff for the counts its plan shows; the receipt is written to a file",
+  },
   toolset: "data",
   example: { person: "person:dana" },
   command: "erase",
@@ -478,6 +491,13 @@ export const ERASE: CliTool = {
 
 export const AUDIT_EXPORT: CliTool = {
   name: "engram_audit_export",
+  disclosure: {
+    from: "route",
+    under: "refused",
+    refuses: (args) => args.viewer === "whole_log",
+    reason:
+      "viewer self is POST /audit/export, whose statement the option strips; viewer whole_log reads the whole log on this machine (its counts, chain head and checkpoint), so it is refused",
+  },
   toolset: "audit",
   example: { from: "2026-01-01T00:00:00.000Z", to: "2027-01-01T00:00:00.000Z", key: "signing.pem" },
   command: "audit export",

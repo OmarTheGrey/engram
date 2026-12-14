@@ -1753,9 +1753,7 @@ function substitute(req: Req, shown: Record<string, string>): Req {
   const text = JSON.stringify({ body: req.body, params: req.params });
   if (!text.includes('"{')) return req;
   const replaced = JSON.parse(
-    text.replace(/"\{(\w+)\}"/g, (_, name: string) =>
-      JSON.stringify(shown[name] ?? MISSING_ID),
-    ),
+    text.replace(/"\{(\w+)\}"/g, (_, name: string) => JSON.stringify(shown[name] ?? MISSING_ID)),
   ) as Pick<Req, "body" | "params">;
   return { ...req, ...replaced };
 }
