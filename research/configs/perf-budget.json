@@ -126,6 +126,7 @@
       "probe": { "calls": 200, "writes": 30, "export_pairs": 50, "seconds": 300 },
       "overload": { "policy": "stop", "oldest_ms": 2000, "outstanding": 256 },
       "bootstrap": { "resamples": 2000, "seed": 20261213, "level": 0.95 },
+      "request_timeout_ms": 30000,
       "sweep": {
         "runs": 3,
         "seconds": 25,

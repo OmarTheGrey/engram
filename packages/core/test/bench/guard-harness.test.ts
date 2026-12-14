@@ -17,10 +17,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
 import {
-  codeHash,
   descendants,
   estimate,
   type GuardRecord,
+  identityNow,
   loadFigures,
   loadGuard,
   measuredSoFar,
@@ -349,7 +349,7 @@ describe("the second review's fixes (findings 1, 2, 3 and 6)", () => {
     JSON.stringify({ record: "guard-cell-end", backend: "sqlite", size: 1000, history: 0, rate });
 
   test("resuming: a cell with its end record stands; runs with no end are dropped; a torn line is tolerated", () => {
-    const between = [JSON.stringify(header), run(20, 0), run(20, 1), end(20)].join("\n") + "\n";
+    const between = `${[JSON.stringify(header), run(20, 0), run(20, 1), end(20)].join("\n")}\n`;
     expect(repairSamples(between)).toEqual({ text: between, dropped: 0, torn: false });
     expect([...measuredSoFar(between).cells]).toEqual(["sqlite/1000/0/20"]);
     const inside = `${between}${run(40, 0)}\n${run(40, 1)}\n`;
@@ -486,8 +486,10 @@ describe("the two samples and the plan (the coordinator's change of 2026-12-14)"
     expect(judged.every((c) => c.rate === 20)).toBe(true);
     const sweep = plan.cells.filter((c) => c.role === "sweep");
     expect(sweep.length).toBe(3 * judged.length);
-    // A sweep step: three runs of 25 seconds of guards and their overhead, under two and a half minutes.
-    for (const c of sweep) expect(c.seconds).toBeLessThanOrEqual(150);
+    // A sweep step: three runs of 25 seconds of guards and their overhead,
+    // about two and a half minutes up to 10,000 items; at 100,000 each run's
+    // warm-up takes its 15-second cap, so a step is nearer four.
+    for (const c of sweep) expect(c.seconds).toBeLessThanOrEqual(c.size < 100_000 ? 160 : 240);
     const sum = plan.cells.reduce((s, c) => s + c.seconds, 0) + plan.setup_seconds;
     expect(plan.total_seconds).toBeCloseTo(sum, 6);
     expect(plan.judged_seconds).toBeCloseTo(
@@ -496,9 +498,19 @@ describe("the two samples and the plan (the coordinator's change of 2026-12-14)"
     );
   });
 
-  test("the code hash covers the measured code and is stable", () => {
-    expect(codeHash()).toMatch(/^[0-9a-f]{64}$/);
-    expect(codeHash()).toBe(codeHash());
+  test("the identity: separate hashes of the harness, the plane, the presets and the lockfile, stable", () => {
+    const id = identityNow(block);
+    for (const k of [
+      "harness_sha256",
+      "plane_sha256",
+      "presets_sha256",
+      "lockfile_sha256",
+    ] as const)
+      expect(id[k]).toMatch(/^[0-9a-f]{64}$/);
+    expect(new Set([id.harness_sha256, id.plane_sha256, id.presets_sha256]).size).toBe(3);
+    expect(id.workload_sha256).toBe(block.workload.sha256);
+    expect(id.plane_commit).toMatch(/^[0-9a-f]{40}(\+changed)?$/);
+    expect(identityNow(block)).toEqual(id);
   });
 });
 
@@ -561,9 +573,11 @@ describe("the harness, run tiny", () => {
           "guard-seed",
           "guard-probe",
           "guard-run",
+          "guard-cell-end",
           "guard-seed",
           "guard-probe",
           "guard-run",
+          "guard-cell-end",
         ]);
         const header = rs[0] as GuardRecord;
         expect(header.quiet).toEqual(quickWorkload.quiet);
@@ -571,7 +585,7 @@ describe("the harness, run tiny", () => {
         if (backend === "sqlite")
           expect(info).toMatchObject({ journal_mode: "wal", synchronous: 2 });
         else expect(info).toMatchObject({ synchronous_commit: "on", fsync: "on" });
-        const [seed0, probe0, run0, seed1, probe1, run1] = rs.slice(1) as GuardRecord[];
+        const [seed0, probe0, run0, , seed1, probe1, run1] = rs.slice(1) as GuardRecord[];
         expect(seed0).toMatchObject({
           history: 0,
           items: 1000,
@@ -669,15 +683,22 @@ describe("the harness, run tiny", () => {
       [20, "judged"],
       [40, "sweep"],
     ]);
-    expect((lines[0] as GuardRecord).code_sha256).toBe(codeHash());
-    // A file measured under other code is never extended.
+    expect((lines[0] as GuardRecord).identity).toMatchObject({
+      harness_sha256: identityNow(loadGuard(quick).block).harness_sha256,
+    });
+    // Every cell ends with its end record, which carries the identity.
+    expect(lines.filter((r) => r.record === "guard-cell-end")).toHaveLength(2);
+    // A file measured under another harness is never extended.
     const other = join(dir, "other.jsonl");
     writeFileSync(
       other,
-      [
-        JSON.stringify({ ...lines[0], code_sha256: "0".repeat(64) }),
+      `${[
+        JSON.stringify({
+          ...lines[0],
+          identity: { ...(lines[0]?.identity as object), harness_sha256: "0".repeat(64) },
+        }),
         ...lines.slice(1).map((r) => JSON.stringify(r)),
-      ].join("\n") + "\n",
+      ].join("\n")}\n`,
       "utf8",
     );
     await expect(
@@ -687,6 +708,6 @@ describe("the harness, run tiny", () => {
         append: true,
         overrides: { ...overrides, rates: [80] },
       }),
-    ).rejects.toThrow(/code hash/);
+    ).rejects.toThrow(/harness_sha256/);
   }, 300_000);
 });

@@ -36,10 +36,10 @@
 // protocol: the whole machine's busy time (os.cpus), the process's own
 // (process.cpuUsage) and its descendants' (their processor time, read by one
 // PowerShell process on Windows or from /proc on Linux), in cores.
-import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
 import { Agent, request } from "node:http";
-import { cpus } from "node:os";
+import type { cpus } from "node:os";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 
 /** A 32-bit FNV-1a hash of a list of non-negative integers, the generator's seed. */
@@ -176,13 +176,17 @@ export type OverloadPolicy =
   | { policy: "stop"; oldest_ms: number; outstanding: number }
   | { policy: "shed"; oldest_ms: number; outstanding: number; ceiling: number };
 
-/** One second of CPU, in cores: the whole machine's busy time, the harness's own, its children's. */
+/**
+ * One second of CPU, in cores, from every process's own processor time:
+ * others' (every process outside the harness's tree), the harness's tree's
+ * (this process, its client thread, its Postgres, its sampler) and the
+ * sampler's provider host's (Windows' WMI host serving the reading).
+ */
 export interface LoadSecond {
   t: number;
-  total: number;
-  self: number;
-  /** The harness's descendants' (its Postgres, its sampler); null where the platform gives no way to read it. */
-  children: number | null;
+  others: number;
+  harness: number;
+  sampler: number;
 }
 
 export interface OpenResult {
@@ -193,10 +197,18 @@ export interface OpenResult {
   planned: number;
   sent: number;
   shed: number;
+  /** Requests that got no answer within the timeout, recorded abandoned. */
+  timed_out: number;
 }
 
 type ToWorker =
-  | { op: "sequential"; transport: Transport; requests: Request[]; maxMs: number }
+  | {
+      op: "sequential";
+      transport: Transport;
+      requests: Request[];
+      maxMs: number;
+      timeoutMs: number;
+    }
   | {
       op: "open";
       transport: Transport;
@@ -204,8 +216,9 @@ type ToWorker =
       overload: OverloadPolicy;
       leadMs: number;
       maxMs: number;
+      timeoutMs: number;
     }
-  | { op: "load-start"; children: number[] }
+  | { op: "load-start" }
   | { op: "load-read" }
   | { op: "load-stop" };
 
@@ -230,7 +243,11 @@ export class OpenLoopClient {
   private failed: ((e: unknown) => void) | undefined;
   private error: unknown;
 
-  constructor() {
+  /** `timeoutMs`: how long a request may go unanswered before it is abandoned, by default. */
+  private readonly timeoutMs: number;
+
+  constructor(timeoutMs = DEFAULT_TIMEOUT_MS) {
+    this.timeoutMs = timeoutMs;
     this.worker = new Worker(new URL(import.meta.url), { workerData: { stop: this.stop.buffer } });
     this.worker.on("message", (m: FromWorker) => this.pending?.(m));
     // A client thread that dies fails the call waiting on it, never the process.
@@ -257,8 +274,13 @@ export class OpenLoopClient {
   }
 
   /** Sends each request after the previous one answered, until all are sent or `maxMs` has passed. */
-  sequential(transport: Transport, requests: Request[], maxMs: number): Promise<Sample[]> {
-    return this.ask({ op: "sequential", transport, requests, maxMs }, (m) =>
+  sequential(
+    transport: Transport,
+    requests: Request[],
+    maxMs: number,
+    timeoutMs = this.timeoutMs,
+  ): Promise<Sample[]> {
+    return this.ask({ op: "sequential", transport, requests, maxMs, timeoutMs }, (m) =>
       m.op === "sequential-done" ? m.samples : undefined,
     );
   }
@@ -279,18 +301,18 @@ export class OpenLoopClient {
     schedule: Planned[],
     overload: OverloadPolicy,
     maxMs: number,
+    timeoutMs = this.timeoutMs,
   ): Promise<OpenResult> {
     Atomics.store(this.stop, 0, 0);
-    return this.ask({ op: "open", transport, schedule, overload, leadMs: 100, maxMs }, (m) =>
-      m.op === "open-done" ? m.result : undefined,
+    return this.ask(
+      { op: "open", transport, schedule, overload, leadMs: 100, maxMs, timeoutMs },
+      (m) => (m.op === "open-done" ? m.result : undefined),
     );
   }
 
-  /** Starts sampling CPU each second on the client thread; `children` are the harness's descendants. */
-  loadStart(children: number[]): Promise<LoadSecond[]> {
-    return this.ask({ op: "load-start", children }, (m) =>
-      m.op === "load" ? m.series : undefined,
-    );
+  /** Starts sampling CPU each second on the client thread, following this process's tree. */
+  loadStart(): Promise<LoadSecond[]> {
+    return this.ask({ op: "load-start" }, (m) => (m.op === "load" ? m.series : undefined));
   }
 
   /** The seconds sampled so far. */
@@ -315,14 +337,20 @@ export class OpenLoopClient {
  */
 const SPIN_MS = 17;
 
+/** How long a request may go unanswered before it is abandoned, unless the caller says otherwise. */
+export const DEFAULT_TIMEOUT_MS = 30_000;
+
 // The client thread.
 const now = () => performance.timeOrigin + performance.now();
 
 type Answer = Pick<Sample, "arrived" | "status" | "id" | "returned" | "error">;
+
+/** Whether a request got no answer within the timeout. */
+const timedOut = (a: Answer) => a.status === 0 && /^timed out after /.test(a.error ?? "");
 type Send = (r: Request) => Promise<Answer>;
 
 /** The transports this client has; card GV23 adds the others. */
-function transportOf(t: Transport, agent: Agent): Send {
+function transportOf(t: Transport, agent: Agent, timeoutMs: number): Send {
   if (t.kind !== "http")
     throw new Error(`no ${String((t as { kind: unknown }).kind)} transport yet (card GV23)`);
   return ({ kind, path, body }) =>
@@ -379,6 +407,8 @@ function transportOf(t: Transport, agent: Agent): Send {
           });
         },
       );
+      // A request that never answers fails after the timeout, and is recorded abandoned.
+      req.setTimeout(timeoutMs, () => req.destroy(new Error(`timed out after ${timeoutMs} ms`)));
       req.on("error", (e) =>
         resolve({ arrived: now(), status: 0, id: null, returned: 0, error: e.message }),
       );
@@ -386,98 +416,167 @@ function transportOf(t: Transport, agent: Agent): Send {
     });
 }
 
-/** The cumulative CPU milliseconds of `pids` (and the reader itself), read where the platform allows. */
-function childrenReader(pids: readonly number[]): { read(): number | null; close(): void } {
+/** One process as a CPU source reads it: its parent, its name and its processor time so far, in ms. */
+export interface ProcessTime {
+  ppid: number;
+  name: string;
+  cpu_ms: number;
+}
+
+/** One reading of every process, with the reading's own time in ms. */
+export interface ProcessReading {
+  t: number;
+  processes: Map<number, ProcessTime>;
+}
+
+/** The pids of `root` and every process descending from it in a reading. */
+export function treeOf(processes: ReadonlyMap<number, ProcessTime>, root: number): Set<number> {
+  const children = new Map<number, number[]>();
+  for (const [pid, p] of processes)
+    if (pid !== p.ppid) children.set(p.ppid, [...(children.get(p.ppid) ?? []), pid]);
+  const tree = new Set<number>([root]);
+  const stack = [root];
+  while (stack.length > 0) {
+    for (const c of children.get(stack.pop() as number) ?? [])
+      if (!tree.has(c)) {
+        tree.add(c);
+        stack.push(c);
+      }
+  }
+  return tree;
+}
+
+/** The Windows WMI provider host, which serves the sampler's own reading (any instance, WmiPrvSE#2). */
+const SAMPLER_HOST = /^wmiprvse(#\d+)?$/i;
+
+/**
+ * One second of load from two readings: each process's processor time
+ * between them, a process present only in the later one counted whole (it
+ * began within the interval), one gone from the later one dropped (its last
+ * fraction is lost, the second is not). The harness is `root` and its tree in
+ * the later reading, so a Postgres it started since is subtracted; the
+ * sampler's provider host is apart; every other process is others' load.
+ */
+export function loadBetween(prev: ProcessReading, cur: ProcessReading, root: number): LoadSecond {
+  const seconds = (cur.t - prev.t) / 1000;
+  const tree = treeOf(cur.processes, root);
+  let others = 0;
+  let harness = 0;
+  let sampler = 0;
+  for (const [pid, p] of cur.processes) {
+    const before = prev.processes.get(pid);
+    // By pid alone: Windows renumbers a counter instance's name (Code#4 becomes
+    // Code#3) when a process of the same name exits. A pid not in the earlier
+    // reading began within the interval, unless its time says otherwise (more
+    // than two cores for the whole interval): then it was only missed, and it
+    // counts from this reading on.
+    const intervalMs = cur.t - prev.t;
+    const used =
+      before !== undefined
+        ? Math.max(0, p.cpu_ms - before.cpu_ms)
+        : p.cpu_ms <= 2 * intervalMs
+          ? p.cpu_ms
+          : 0;
+    if (tree.has(pid)) harness += used;
+    else if (SAMPLER_HOST.test(p.name)) sampler += used;
+    else others += used;
+  }
+  const cores = (ms: number) => (seconds > 0 ? ms / 1000 / seconds : 0);
+  return { t: cur.t, others: cores(others), harness: cores(harness), sampler: cores(sampler) };
+}
+
+/**
+ * A source of process readings: on Windows the raw process counters
+ * (Win32_PerfRawData_PerfProc_Process: every process's processor time, its
+ * parent and the counters' own time base, protected processes included, read
+ * by one PowerShell process about once a second); on Linux /proc; elsewhere
+ * `ps`. `onReading` gets each reading as it comes.
+ */
+function processSource(onReading: (r: ProcessReading) => void): { close(): void } {
   if (process.platform === "win32") {
-    // One PowerShell process for the window, printing every 500 ms the epoch
-    // time and the processor time of the pids and of itself; a pid that has
-    // exited drops out of the sum.
-    const list = pids.length > 0 ? pids.join(",") : "0";
-    const script = `$ids=@(${list}); while ($true) { $s=0; foreach ($p in (Get-Process -Id $ids -ErrorAction SilentlyContinue)) { $s += $p.TotalProcessorTime.TotalMilliseconds }; $s += (Get-Process -Id $PID).TotalProcessorTime.TotalMilliseconds; [Console]::Out.WriteLine([string]$s); [Console]::Out.Flush(); Start-Sleep -Milliseconds 500 }`;
+    const script =
+      "$ErrorActionPreference='SilentlyContinue'; while ($true) { " +
+      "$r = Get-CimInstance Win32_PerfRawData_PerfProc_Process -Property Name,IDProcess,CreatingProcessID,PercentProcessorTime,Timestamp_Sys100NS; " +
+      "$ts = ($r | Select-Object -First 1).Timestamp_Sys100NS; " +
+      "$s = ($r | Where-Object { $_.Name -ne '_Total' -and $_.Name -ne 'Idle' } | ForEach-Object { \"$($_.IDProcess),$($_.CreatingProcessID),$($_.PercentProcessorTime),$($_.Name)\" }) -join ';'; " +
+      '[Console]::Out.WriteLine("$ts|$s"); [Console]::Out.Flush(); Start-Sleep -Milliseconds 700 }';
     const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
       stdio: ["ignore", "pipe", "ignore"],
       windowsHide: true,
     });
-    let last: number | null = null;
     let buffer = "";
     child.stdout.on("data", (c: Buffer) => {
       buffer += c.toString("utf8");
       const lines = buffer.split(/\r?\n/);
       buffer = lines.pop() ?? "";
-      for (const line of lines) if (/^[\d.]+$/.test(line.trim())) last = Number(line.trim());
-    });
-    return { read: () => last, close: () => child.kill() };
-  }
-  if (process.platform === "linux") {
-    const ticks = 100;
-    return {
-      read: () => {
-        let ms = 0;
-        for (const pid of pids) {
-          try {
-            const fields =
-              readFileSync(`/proc/${pid}/stat`, "utf8").split(") ")[1]?.split(" ") ?? [];
-            ms += ((Number(fields[11]) + Number(fields[12])) * 1000) / ticks;
-          } catch {
-            // exited
-          }
+      for (const line of lines) {
+        const [ts, rows] = line.split("|");
+        if (ts === undefined || rows === undefined || !/^\d+$/.test(ts.trim())) continue;
+        const processes = new Map<number, ProcessTime>();
+        for (const row of rows.split(";")) {
+          const [pid, ppid, cpu, ...name] = row.split(",");
+          if (pid === undefined || ppid === undefined || cpu === undefined) continue;
+          // Processor time and the time base are in 100-nanosecond units.
+          processes.set(Number(pid), {
+            ppid: Number(ppid),
+            name: name.join(","),
+            cpu_ms: Number(cpu) / 1e4,
+          });
         }
-        return ms;
-      },
-      close: () => undefined,
-    };
+        onReading({ t: Number(ts.trim()) / 1e4, processes });
+      }
+    });
+    return { close: () => child.kill() };
   }
-  return { read: () => null, close: () => undefined };
+  const read = (): ProcessReading => {
+    const processes = new Map<number, ProcessTime>();
+    if (process.platform === "linux") {
+      for (const pid of readdirSync("/proc").filter((d) => /^\d+$/.test(d))) {
+        try {
+          const text = readFileSync(`/proc/${pid}/stat`, "utf8");
+          const name = text.slice(text.indexOf("(") + 1, text.lastIndexOf(")"));
+          const f = text.slice(text.lastIndexOf(")") + 2).split(" ");
+          // Fields after the name: state, ppid, ... utime (12th), stime (13th), in clock ticks of 100 Hz.
+          processes.set(Number(pid), {
+            ppid: Number(f[1]),
+            name,
+            cpu_ms: ((Number(f[11]) + Number(f[12])) * 1000) / 100,
+          });
+        } catch {
+          // exited
+        }
+      }
+    } else {
+      const out = execFileSync("ps", ["-A", "-o", "pid=,ppid=,time=,comm="], { encoding: "utf8" });
+      for (const line of out.split("\n")) {
+        const m = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(line);
+        if (m === null) continue;
+        const parts = (m[3] as string).replace("-", ":").split(":").map(Number);
+        const seconds = parts.reduce((acc, x) => acc * 60 + x, 0);
+        processes.set(Number(m[1]), {
+          ppid: Number(m[2]),
+          name: (m[4] as string).trim(),
+          cpu_ms: seconds * 1000,
+        });
+      }
+    }
+    return { t: now(), processes };
+  };
+  const timer = setInterval(() => onReading(read()), 1000);
+  onReading(read());
+  return { close: () => clearInterval(timer) };
 }
 
-/** The sampler: each second, the machine's, the process's and the children's CPU, in cores. */
-function loadSampler(pids: readonly number[]) {
+/** The sampler: each second, others' CPU, the harness's tree's and the sampler host's, in cores. */
+function loadSampler(root: number) {
   const series: LoadSecond[] = [];
-  const children = childrenReader(pids);
-  let cpu = cpus();
-  let self = process.cpuUsage();
-  let at = now();
-  let kids = children.read();
-  const timer = setInterval(() => {
-    const t = now();
-    const cpuNow = cpus();
-    const selfNow = process.cpuUsage();
-    const kidsNow = children.read();
-    const seconds = (t - at) / 1000;
-    let busy = 0;
-    cpuNow.forEach((c, i) => {
-      const b = cpu[i];
-      if (b === undefined) return;
-      busy +=
-        c.times.user -
-        b.times.user +
-        c.times.nice -
-        b.times.nice +
-        c.times.sys -
-        b.times.sys +
-        c.times.irq -
-        b.times.irq;
-    });
-    const used = (selfNow.user - self.user + selfNow.system - self.system) / 1000;
-    series.push({
-      t,
-      total: busy / 1000 / seconds,
-      self: used / 1000 / seconds,
-      children:
-        kids === null || kidsNow === null ? null : Math.max(0, kidsNow - kids) / 1000 / seconds,
-    });
-    cpu = cpuNow;
-    self = selfNow;
-    kids = kidsNow;
-    at = t;
-  }, 1000);
-  return {
-    series,
-    stop: () => {
-      clearInterval(timer);
-      children.close();
-    },
-  };
+  let prev: ProcessReading | undefined;
+  const source = processSource((cur) => {
+    if (prev !== undefined && cur.t > prev.t)
+      series.push({ ...loadBetween(prev, cur, root), t: now() });
+    prev = cur;
+  });
+  return { series, stop: () => source.close() };
 }
 
 function client() {
@@ -497,7 +596,7 @@ function client() {
   port.on("message", async (m: ToWorker) => {
     if (m.op === "load-start") {
       load?.stop();
-      load = loadSampler(m.children);
+      load = loadSampler(process.pid);
       port.postMessage({ op: "load", series: [] } satisfies FromWorker);
       return;
     }
@@ -510,7 +609,7 @@ function client() {
       port.postMessage({ op: "load", series } satisfies FromWorker);
       return;
     }
-    const send = transportOf(m.transport, agent);
+    const send = transportOf(m.transport, agent, m.timeoutMs);
     if (m.op === "sequential") {
       const samples: Sample[] = [];
       const stop = now() + m.maxMs;
@@ -523,7 +622,7 @@ function client() {
           intended: sent,
           sent,
           ...answer,
-          outcome: answer.status === 200 ? "completed" : "errored",
+          outcome: answer.status === 200 ? "completed" : timedOut(answer) ? "abandoned" : "errored",
         });
       }
       port.postMessage({ op: "sequential-done", samples } satisfies FromWorker);
@@ -535,6 +634,7 @@ function client() {
     let next = 0;
     let sent = 0;
     let shed = 0;
+    let timedOutCount = 0;
     let stopped = false;
     let refusingSince = Number.POSITIVE_INFINITY;
     let overloaded = false;
@@ -564,7 +664,15 @@ function client() {
       samples.sort((a, b) => a.intended - b.intended);
       port.postMessage({
         op: "open-done",
-        result: { origin, samples, overloaded, planned: m.schedule.length, sent, shed },
+        result: {
+          origin,
+          samples,
+          overloaded,
+          planned: m.schedule.length,
+          sent,
+          shed,
+          timed_out: timedOutCount,
+        },
       } satisfies FromWorker);
     };
     const stop = () => {
@@ -605,10 +713,12 @@ function client() {
         inFlight.delete(k);
         // An error answered after an overload stop is the harness's own
         // refusal of a queued request: abandoned, not an error of the guard.
+        // A request that timed out is abandoned too, and counted.
+        if (timedOut(answer)) timedOutCount++;
         const outcome: Outcome =
           answer.status === 200
             ? "completed"
-            : (answer.arrived ?? 0) >= refusingSince
+            : timedOut(answer) || (answer.arrived ?? 0) >= refusingSince
               ? "abandoned"
               : "errored";
         samples.push({ kind: p.kind, intended, sent: at, ...answer, outcome });

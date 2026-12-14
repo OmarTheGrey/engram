@@ -44,17 +44,21 @@
 // research/scripts/perf_budget.py computes the table from it (AGENTS.md rule
 // 9). Timings are not byte-stable, so the samples are the measurement.
 import { AsyncLocalStorage } from "node:async_hooks";
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
-  appendFileSync,
+  closeSync,
   copyFileSync,
   existsSync,
+  fsyncSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
+  writeSync,
 } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { cpus, platform, release, tmpdir, totalmem } from "node:os";
@@ -145,6 +149,8 @@ export interface GuardBlock {
     overload: OverloadPolicy;
     bootstrap: { resamples: number; seed: number; level: number };
     sweep: SweepSample;
+    /** How long a request may go unanswered before it is abandoned. */
+    request_timeout_ms: number;
   };
 }
 
@@ -259,22 +265,25 @@ export interface LoadFigures {
   other_mean: number;
   other_worst: number;
   harness_mean: number;
-  /** Whether the harness's descendants' CPU could be read (and so subtracted). */
-  children_measured: boolean;
+  /** The sampler's provider host (Windows' WMI host), counted apart. */
+  sampler_mean: number;
 }
 
-/** The figures of the seconds in [from, to]: others are the machine's busy CPU less the harness's. */
+/**
+ * The figures of the seconds in [from, to], from every process's own
+ * processor time (open-loop.ts loadBetween): others are every process
+ * outside the harness's tree.
+ */
 export function loadFigures(series: readonly LoadSecond[], from: number, to: number): LoadFigures {
   const window = series.filter((s) => s.t >= from && s.t <= to);
-  const other = window.map((s) => Math.max(0, s.total - s.self - (s.children ?? 0)));
-  const harness = window.map((s) => s.self + (s.children ?? 0));
   const mean = (xs: number[]) => (xs.length === 0 ? 0 : xs.reduce((a, b) => a + b, 0) / xs.length);
+  const other = window.map((s) => s.others);
   return {
     seconds: window.length,
     other_mean: mean(other),
     other_worst: Math.max(0, ...other),
-    harness_mean: mean(harness),
-    children_measured: window.length > 0 && window.every((s) => s.children !== null),
+    harness_mean: mean(window.map((s) => s.harness)),
+    sampler_mean: mean(window.map((s) => s.sampler)),
   };
 }
 
@@ -296,17 +305,24 @@ const abs = () => performance.timeOrigin + performance.now();
  */
 async function waitQuiet(
   client: OpenLoopClient,
-  children: number[],
   q: GuardWorkload["quiet"],
   allowLoaded: boolean,
   say: (s: string) => void,
 ) {
-  await client.loadStart(children);
+  await client.loadStart();
   const started = Date.now();
   for (;;) {
-    const end = abs();
-    await sleep(q.sample_seconds * 1000 + 200);
-    const figures = loadFigures(await client.loadRead(), end, abs());
+    // The last `sample_seconds` seconds sampled (the first reading can take
+    // seconds to come on Windows, so it waits for them, up to a minute).
+    const from = (await client.loadRead()).length;
+    let series = await client.loadRead();
+    const deadline = Date.now() + 60_000;
+    while (series.length < from + q.sample_seconds && Date.now() < deadline) {
+      await sleep(500);
+      series = await client.loadRead();
+    }
+    const window = series.slice(from);
+    const figures = loadFigures(window, window[0]?.t ?? 0, window.at(-1)?.t ?? 0);
     const ok = quietBy(q, figures);
     const waited_s = (Date.now() - started) / 1000;
     if (ok || allowLoaded || waited_s >= q.wait_seconds) return { ...figures, waited_s, ok };
@@ -839,8 +855,6 @@ interface Session {
   served: Served;
   client: OpenLoopClient;
   transport: Transport;
-  /** The harness's descendants now (its Postgres connections, nothing else on SQLite). */
-  children: number[];
   done(): Promise<void>;
 }
 
@@ -848,19 +862,18 @@ async function session(
   template: Template,
   workload: GuardWorkload,
   lastId: number,
+  timeoutMs: number,
 ): Promise<Session> {
   const copy = await template.open();
   const adapter = createFakeAdapter({ search: false });
   for (const record of template.records) await adapter.write(record);
   for (const record of storeRecords(workload)) await adapter.write(record);
-  const client = new OpenLoopClient();
+  const client = new OpenLoopClient(timeoutMs);
   const served = await serve(copy.raw, adapter, workload, lastId, () => client.stopped());
-  const children = descendants(await processTable(), process.pid);
   return {
     served,
     client,
     transport: { kind: "http", url: served.url, prefix: "/api/v1" },
-    children,
     async done() {
       await client.loadStop();
       await client.close();
@@ -980,8 +993,28 @@ export function runShape(
   };
 }
 
-/** A run's own cost beyond its arrivals: the quiet sample, the copy, the server, the warm-up. */
+/**
+ * A run's own cost beyond its arrivals, before its warm-up: the copy, the
+ * adapter's fill, the server, the background adoption's first pass. The
+ * estimate adds the quiet sample and the warm-up, which takes its cap at
+ * 100,000 items (fifty guards of about three quarters of a second).
+ */
 export const RUN_OVERHEAD_S = 8;
+
+/** A guess of one guard's work by size, from the smoke run (about 0.0075 ms an item), for the estimate only. */
+const guessGuardSeconds = (size: number) => (0.0075 * size) / 1000;
+
+/** The seconds a run takes beyond its arrivals at `size`: the overhead, the quiet sample, the warm-up. */
+export function runOverhead(
+  workload: GuardWorkload,
+  block: GuardBlock,
+  size: number,
+  o: Overrides,
+): number {
+  const w = block.protocol.warmup;
+  const warm = Math.min(w.seconds, (o.warmupCalls ?? w.calls) * guessGuardSeconds(size));
+  return RUN_OVERHEAD_S + (size >= 100_000 ? 10 : 0) + workload.quiet.sample_seconds + warm;
+}
 
 /**
  * The cells a table would measure and an estimate of each one's time, before
@@ -1005,7 +1038,6 @@ export function estimate(
   const sweepRates: number[] = [];
   for (let r = a.start * a.factor; r <= a.max; r *= a.factor) sweepRates.push(r);
   const rates = o.rates ?? [a.start, ...sweepRates];
-  const perRun = workload.quiet.sample_seconds + RUN_OVERHEAD_S;
   const cells: {
     backend: Backend;
     size: number;
@@ -1015,11 +1047,18 @@ export function estimate(
     seconds: number;
   }[] = [];
   let setup = 0;
+  const pr = block.protocol.probe;
   for (const backend of backends)
     for (const size of sizes) {
       setup += size >= 100_000 ? 240 : size >= 10_000 ? 60 : 20;
       for (const history of histories) {
-        setup += 60 + (size >= 100_000 ? 240 : 0) + history / 1000;
+        // The probe: its guards, writes and export pairs one at a time, each capped.
+        const guard = guessGuardSeconds(size);
+        const probe =
+          Math.min(pr.seconds, pr.calls * guard) +
+          Math.min(pr.seconds, pr.writes * (guard + history / 50_000)) +
+          2 * pr.export_pairs * guard;
+        setup += 30 + probe + history / 1000;
         for (const rate of rates) {
           if (done.has(cellKey(backend, size, history, rate))) continue;
           const shape = runShape(rate, block, workload, o);
@@ -1031,7 +1070,7 @@ export function estimate(
             history,
             rate,
             role: shape.role,
-            seconds: shape.runs * (arrivals + perRun),
+            seconds: shape.runs * (arrivals + runOverhead(workload, block, size, o)),
           });
         }
       }
@@ -1041,32 +1080,89 @@ export function estimate(
   return { cells, setup_seconds: setup, judged_seconds: judged, total_seconds: all + setup };
 }
 
-/** The files whose code the table measures: core, the server, the adapters and the bench itself. */
-const MEASURED = [
-  "packages/core/src",
-  "packages/server/src",
-  "packages/adapters/src",
-  "packages/core/bench",
-];
-
-/**
- * The sha256 of the measured code: every file under MEASURED, by its path
- * and contents in path order. Cells measured under another code hash are
- * never pooled with these (a card of the trunk changes it, so its table is
- * taken again).
- */
-export function codeHash(): string {
+/** The sha256 of every file under `dirs` (of the stated kinds), by path and contents in path order. */
+function treeHash(dirs: readonly string[], kinds = /\.(ts|js|json|yaml|yml)$/): string {
   const h = createHash("sha256");
   const files: string[] = [];
-  for (const dir of MEASURED)
-    for (const f of readdirSync(join(REPO, dir), { recursive: true }) as string[])
-      if (/\.(ts|js|json|yaml)$/.test(f)) files.push(`${dir}/${f.replaceAll("\\", "/")}`);
+  for (const dir of dirs) {
+    const full = join(REPO, dir);
+    if (!existsSync(full)) continue;
+    for (const f of readdirSync(full, { recursive: true }) as string[])
+      if (kinds.test(f)) files.push(`${dir}/${f.replaceAll("\\", "/")}`);
+  }
   for (const f of files.sort()) {
     h.update(`${f}\u0000`);
     h.update(readFileSync(join(REPO, f)));
     h.update("\u0000");
   }
   return h.digest("hex");
+}
+
+/** The plane under test: core, the server and the adapters (the fake store), whose code a guard runs. */
+const PLANE = ["packages/core/src", "packages/server/src", "packages/adapters/src"];
+
+/** The commit the plane's code is at, with "+changed" when its files differ from it. */
+function planeCommit(): string {
+  try {
+    const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: REPO, encoding: "utf8" }).trim();
+    const changed = execFileSync("git", ["status", "--porcelain", "--", ...PLANE], {
+      cwd: REPO,
+      encoding: "utf8",
+    }).trim();
+    return changed === "" ? head : `${head}+changed`;
+  } catch {
+    return "unknown";
+  }
+}
+
+/**
+ * What every part of one table must share, each recorded apart so that a
+ * later card can say what changed and what a baseline still shares: the
+ * workload file; the harness's own measurement code (packages/core/bench);
+ * the plane under test (its files' hash and the commit they are at); the
+ * policy presets it loads (packages/core/policies); the lockfile (every
+ * dependency's version); Node, SQLite and Postgres (null when no Postgres
+ * runs); the machine. `engines` fills SQLite's and Postgres's from the
+ * backends started.
+ */
+export interface Identity {
+  workload_sha256: string;
+  harness_sha256: string;
+  plane_sha256: string;
+  plane_commit: string;
+  presets_sha256: string;
+  lockfile_sha256: string;
+  node: string;
+  sqlite: string | null;
+  postgres: string | null;
+  machine: Record<string, unknown>;
+}
+
+/** The identity of a table measured now (see Identity); the engines' versions from the backends' info. */
+export function identityNow(
+  block: GuardBlock,
+  engines: { sqlite?: string | null; postgres?: string | null } = {},
+): Identity {
+  return {
+    workload_sha256: block.workload.sha256,
+    harness_sha256: treeHash(["packages/core/bench"]),
+    plane_sha256: treeHash(PLANE),
+    plane_commit: planeCommit(),
+    presets_sha256: treeHash(["packages/core/policies"]),
+    lockfile_sha256: createHash("sha256")
+      .update(readFileSync(join(REPO, "pnpm-lock.yaml")))
+      .digest("hex"),
+    node: process.version,
+    sqlite: engines.sqlite ?? null,
+    postgres: engines.postgres ?? null,
+    machine: machine(),
+  };
+}
+
+/** The fields of two identities that differ, by name. */
+export function identityDiff(a: Record<string, unknown>, b: Record<string, unknown>): string[] {
+  const fields = [...new Set([...Object.keys(a), ...Object.keys(b)])].sort();
+  return fields.filter((f) => JSON.stringify(a[f]) !== JSON.stringify(b[f]));
 }
 
 /** What a samples file already holds: its header, the cells it measured, its probes and seeds. */
@@ -1079,25 +1175,61 @@ export interface MeasuredSoFar {
   skips: Set<string>;
 }
 
+const keyOf = (r: GuardRecord) =>
+  `${String(r.backend)}/${String(r.size)}/${String(r.history)}/${String(r.rate)}`;
+
+/**
+ * A samples file as a resume may continue it: a cell's run lines stand only
+ * when its end record follows them (a stop inside a cell leaves runs without
+ * one: dropped, so the cell is measured again), and a last line cut short by
+ * a stop is dropped. Returns the text to keep, the lines dropped and whether
+ * the last line was torn.
+ */
+export function repairSamples(text: string): { text: string; dropped: number; torn: boolean } {
+  const raw = text.split("\n");
+  // A file ends with a newline; whatever follows the last one is a torn line.
+  const torn = (raw.pop() ?? "") !== "";
+  const kept: string[] = [];
+  let pending: { key: string; line: string }[] = [];
+  let dropped = 0;
+  for (const line of raw) {
+    if (line === "") continue;
+    const record = JSON.parse(line) as GuardRecord;
+    if (record.record === "guard-run") {
+      pending.push({ key: keyOf(record), line });
+      continue;
+    }
+    if (record.record === "guard-cell-end") {
+      const key = keyOf(record);
+      for (const p of pending) if (p.key === key) kept.push(p.line);
+      dropped += pending.filter((p) => p.key !== key).length;
+      pending = [];
+    } else if (pending.length > 0) {
+      dropped += pending.length;
+      pending = [];
+    }
+    kept.push(line);
+  }
+  dropped += pending.length;
+  return { text: kept.length === 0 ? "" : `${kept.join("\n")}\n`, dropped, torn };
+}
+
 export function measuredSoFar(text: string): MeasuredSoFar {
-  const lines = text
-    .split("\n")
+  const lines = repairSamples(text)
+    .text.split("\n")
     .filter((l) => l !== "")
     .map((l) => JSON.parse(l) as GuardRecord);
   const header = lines[0];
   if (header?.record !== "guard-header")
     throw new Error("--append: the file is no guard samples file");
   const at = (r: GuardRecord) => `${String(r.backend)}/${String(r.size)}/${String(r.history)}`;
-  const runs = lines.filter((r) => r.record === "guard-run");
   return {
     header,
-    runs,
-    cells: new Set(runs.map((r) => `${at(r)}/${String(r.rate)}`)),
+    runs: lines.filter((r) => r.record === "guard-run"),
+    cells: new Set(lines.filter((r) => r.record === "guard-cell-end").map(keyOf)),
     probes: new Map(lines.filter((r) => r.record === "guard-probe").map((r) => [at(r), r])),
     seeds: new Set(lines.filter((r) => r.record === "guard-seed").map(at)),
-    skips: new Set(
-      lines.filter((r) => r.record === "guard-skip").map((r) => `${at(r)}/${String(r.rate)}`),
-    ),
+    skips: new Set(lines.filter((r) => r.record === "guard-skip").map(keyOf)),
   };
 }
 
@@ -1161,10 +1293,14 @@ export async function* runGuardBench(options: BenchOptions): AsyncGenerator<Guar
     for (const b of backends)
       hosts.push(b === "sqlite" ? await sqliteHost() : await postgresHost(options.pgUrl));
     const overrides = Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+    const pg = hosts.find((h) => h.name === "postgres");
+    const identity = identityNow(block, {
+      ...(pg === undefined ? {} : { postgres: String(pg.info.server_version) }),
+    });
     yield {
       record: "guard-header",
+      identity,
       workload_sha256: block.workload.sha256,
-      code_sha256: codeHash(),
       protocol: block.protocol,
       quiet: workload.quiet,
       overrides,
@@ -1214,6 +1350,7 @@ export async function* runGuardBench(options: BenchOptions): AsyncGenerator<Guar
               allowLoaded,
               say,
               done,
+              identity,
             );
           }
         } finally {
@@ -1278,6 +1415,7 @@ async function* cellsAt(
   allowLoaded: boolean,
   say: (s: string) => void,
   done: MeasuredSoFar | undefined,
+  identity: Identity,
 ): AsyncGenerator<GuardRecord> {
   const at = `${backend}/${size}/${history}`;
   const held = done?.probes.get(at);
@@ -1340,6 +1478,18 @@ async function* cellsAt(
     }
     // The cell's runs are written together, when it ends.
     for (const record of records) yield record;
+    // The end of the cell: written with its runs in one synced append, with
+    // what the table's parts must share (a resume drops runs with no end).
+    yield {
+      record: "guard-cell-end",
+      backend,
+      size,
+      history,
+      rate,
+      role: shape.role,
+      runs: records.length,
+      identity,
+    };
     const verdict = cellHolds(records, block.level.p99_ms);
     say(
       `${backend} ${size} h${history} at ${rate}/s (${shape.role}): p99 ${verdict.p99.toFixed(1)} ms over ${records.length} runs, ${verdict.holds ? "holds" : "does not hold"}${verdict.failed ? " (overloaded or errored)" : ""}`,
@@ -1361,9 +1511,9 @@ async function* probeWork(
   allowLoaded: boolean,
   say: (s: string) => void,
 ): AsyncGenerator<GuardRecord, number | null> {
-  const s = await session(template, workload, lastId);
+  const s = await session(template, workload, lastId, block.protocol.request_timeout_ms);
   try {
-    const quiet = await waitQuiet(s.client, s.children, workload.quiet, allowLoaded, say);
+    const quiet = await waitQuiet(s.client, workload.quiet, allowLoaded, say);
     const askers = guardAskers(workload);
     const choose = askerChooser(workload);
     const next = generator([workload.seed, 3, size, history]);
@@ -1474,9 +1624,9 @@ async function oneRun(
   o: Overrides,
   say: (s: string) => void,
 ): Promise<GuardRecord> {
-  const s = await session(template, workload, lastId);
+  const s = await session(template, workload, lastId, block.protocol.request_timeout_ms);
   try {
-    const before = await waitQuiet(s.client, s.children, workload.quiet, allowLoaded, say);
+    const before = await waitQuiet(s.client, workload.quiet, allowLoaded, say);
     const askers = guardAskers(workload);
     const choose = askerChooser(workload);
     const warmNext = generator([workload.seed, 4, size, history, rate * 1000, index]);
@@ -1589,22 +1739,35 @@ export async function writeSamples(options: {
   say?: (line: string) => void;
 }): Promise<number> {
   const { block } = loadGuard(options.configPath);
+  const say = options.say ?? (() => {});
   mkdirSync(dirname(resolve(options.out)), { recursive: true });
-  const done =
-    options.append && existsSync(options.out)
-      ? measuredSoFar(readFileSync(options.out, "utf8"))
-      : undefined;
-  if (done !== undefined) {
-    if (done.header.workload_sha256 !== block.workload.sha256)
-      throw new Error(
-        "--append: the file's cells were measured on another workload (its sha256 differs)",
+  let done: MeasuredSoFar | undefined;
+  if (options.append && existsSync(options.out)) {
+    const text = readFileSync(options.out, "utf8");
+    const repaired = repairSamples(text);
+    if (repaired.text !== text) {
+      // A stop inside a cell, or a torn last line: the file is cut back to its
+      // last whole cell, written to a new file and moved over the old one.
+      say(
+        `the file ends inside a cell: ${repaired.dropped} run lines dropped${repaired.torn ? ", a torn last line dropped" : ""}; that cell is measured again`,
       );
-    if (done.header.code_sha256 !== codeHash())
+      writeFileSync(`${options.out}.repair`, repaired.text, "utf8");
+      renameSync(`${options.out}.repair`, options.out);
+    }
+    done = measuredSoFar(repaired.text);
+    // What can be checked before a backend starts; the engines are checked by the part record.
+    const now = identityNow(block);
+    const differ = identityDiff(
+      (done.header.identity ?? {}) as Record<string, unknown>,
+      now as unknown as Record<string, unknown>,
+    ).filter((f) => f !== "sqlite" && f !== "postgres");
+    if (differ.length > 0)
       throw new Error(
-        "--append: the file's cells were measured under another code hash; a changed harness, core, server or adapter starts a new table",
+        `--append: the file's cells were measured under another ${differ.join(", ")}; a table's parts share every recorded identity, so this starts a new table`,
       );
   } else writeFileSync(options.out, "", "utf8");
   let n = 0;
+  let cell: string[] = [];
   for await (const record of runGuardBench({
     configPath: options.configPath,
     ...(options.overrides === undefined ? {} : { overrides: options.overrides }),
@@ -1616,19 +1779,52 @@ export async function writeSamples(options: {
       done !== undefined && record.record === "guard-header"
         ? partRecord(done.header, record)
         : record;
-    appendFileSync(options.out, `${JSON.stringify(line)}\n`, "utf8");
+    cell.push(JSON.stringify(line));
     n++;
+    // A cell's runs wait for its end record, then go in one synced append.
+    if (record.record === "guard-run") continue;
+    syncedAppend(options.out, `${cell.join("\n")}\n`);
+    cell = [];
   }
   return n;
 }
-/** The part record that stands for an appended invocation's header, which must agree with the file's. */
-export function partRecord(earlier: GuardRecord, header: GuardRecord): GuardRecord {
-  for (const field of ["workload_sha256", "code_sha256", "protocol", "quiet", "node", "machine"])
-    if (JSON.stringify(earlier[field]) !== JSON.stringify(header[field]))
-      throw new Error(`--append: this invocation's ${field} differs from the file's header`);
-  return { record: "guard-part", overrides: header.overrides, backends: header.backends };
+
+/** Appends `text` in one write and syncs it to disk before returning. */
+function syncedAppend(path: string, text: string): void {
+  const fd = openSync(path, "a");
+  try {
+    writeSync(fd, text);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
 }
 
+/** Whether two identities agree; an engine a part did not run (null) agrees with any. */
+function identityConflicts(a: Record<string, unknown>, b: Record<string, unknown>): string[] {
+  return identityDiff(a, b).filter(
+    (f) => !((f === "sqlite" || f === "postgres") && (a[f] === null || b[f] === null)),
+  );
+}
+/** The part record that stands for an appended invocation's header, which must share its identity. */
+export function partRecord(earlier: GuardRecord, header: GuardRecord): GuardRecord {
+  const differ = identityConflicts(
+    (earlier.identity ?? {}) as Record<string, unknown>,
+    (header.identity ?? {}) as Record<string, unknown>,
+  );
+  for (const field of ["protocol", "quiet"])
+    if (JSON.stringify(earlier[field]) !== JSON.stringify(header[field])) differ.push(field);
+  if (differ.length > 0)
+    throw new Error(
+      `--append: this invocation's ${differ.join(", ")} differs from the file's header; a table's parts share every recorded identity`,
+    );
+  return {
+    record: "guard-part",
+    identity: header.identity,
+    overrides: header.overrides,
+    backends: header.backends,
+  };
+}
 /** The command line (see the module comment). */
 async function main() {
   const { values } = parseArgs({
