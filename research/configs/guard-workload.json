@@ -21,12 +21,12 @@
     "guards_per_run": 1200,
     "sweep": {
       "runs": 3,
-      "seconds": 30,
-      "min_guards_per_run": 150,
-      "min_samples": 400,
+      "seconds": 25,
+      "min_guards_per_run": 120,
+      "min_samples": 360,
       "min_runs": 3
     },
-    "samples": "Two samples (the coordinator's decision of 2026-12-14). The judged sample, ten runs of 1,200 guards (12,000), is taken at the service level's rate of 20 guards a second at every size, history and backend, and only there does a cell get a verdict; its percentiles need 10,000 guards over ten runs, else insufficient. The sweep's other rates locate capacity and judge nothing: three runs of 30 seconds of arrivals, at least 150 guards a run (450 at 5 a second, 14,400 at 160), a step of about two minutes with its overhead at any rate; their percentiles, marked sweep, not judged, carry intervals and need 400 guards over three runs, else insufficient. A cell that overloads still stops after its first overloaded run."
+    "samples": "Two samples (the coordinator's decision of 2026-12-14). The judged sample, ten runs of 1,200 guards (12,000), is taken at the service level's rate of 20 guards a second at every size, history and backend, and only there does a cell get a verdict; its percentiles need 10,000 guards over ten runs, else insufficient. The sweep's other rates locate capacity and judge nothing: three runs of 25 seconds of guards, at least 120 guards a run (360 at 5 a second, 12,000 at 160), a step of about two and a third minutes with its overhead at any rate; their percentiles, marked sweep, not judged, carry intervals and need 360 guards over three runs, else insufficient. A cell that overloads still stops after its first overloaded run."
   },
   "seed": 20261213,
   "at": "2026-12-13T12:00:00Z",

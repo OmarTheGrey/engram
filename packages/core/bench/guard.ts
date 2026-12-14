@@ -959,8 +959,8 @@ export const cellKey = (backend: string, size: number, history: number, rate: nu
 /**
  * The sample a rate takes (the coordinator's decision of 2026-12-14): the
  * judged sample at the service level's rate (ten runs of 1,200 guards), a
- * sweep sample at every other rate, which only locates capacity (three runs
- * of 30 seconds of arrivals, at least 150 guards a run). An override of the
+ * sweep sample at every other rate, which only locates capacity (the
+ * protocol's sweep: three runs of 25 seconds of guards, at least 120 a run). An override of the
  * run or guard count narrows it, and the table then says it is a smoke.
  */
 export function runShape(

@@ -319,7 +319,7 @@ describe("the two samples and the plan (the coordinator's change of 2026-12-14)"
       expect(runShape(rate, block, workload, {})).toEqual({
         role: "sweep",
         runs: 3,
-        guards: Math.max(150, Math.round(rate * 30)),
+        guards: Math.max(120, Math.round(rate * 25)),
       });
     }
   });
@@ -331,7 +331,7 @@ describe("the two samples and the plan (the coordinator's change of 2026-12-14)"
     expect(judged.every((c) => c.rate === 20)).toBe(true);
     const sweep = plan.cells.filter((c) => c.role === "sweep");
     expect(sweep.length).toBe(3 * judged.length);
-    // A sweep step: three runs of 30 seconds and their overhead, about two minutes.
+    // A sweep step: three runs of 25 seconds of guards and their overhead, under two and a half minutes.
     for (const c of sweep) expect(c.seconds).toBeLessThanOrEqual(150);
     const sum = plan.cells.reduce((s, c) => s + c.seconds, 0) + plan.setup_seconds;
     expect(plan.total_seconds).toBeCloseTo(sum, 6);
