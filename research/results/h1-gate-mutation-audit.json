@@ -43,7 +43,7 @@
       "file": "packages/core/src/policy/evaluate.ts",
       "id": "I1-scope-membership-ignored",
       "invariant": "I1",
-      "killed_by": "read carries an item the caller cannot read: expected '{\"items\":[{\"id\":\"01960000-0000-7000-8…' not to contain 'vault'",
+      "killed_by": "readById carries an item the caller cannot read: expected '{\"items\":[{\"id\":\"01960000-0000-7000-8…' not to contain 'vault'",
       "verdict": "killed",
       "what": "the read matrix admits a reader to a scope it is not a member of"
     },
