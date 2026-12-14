@@ -12,7 +12,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** The kit's first runs failed for reasons in the kit, not the plane. A's own grant to a person a hidden operation also acted as made that person's hidden read appear in A's record of disclosures, so the pair did not agree on what A may read; a second pause, opt-out or offboarding of the same person was refused and stopped the run; `fill` and `matrix` almost never ran before A's writes; one random field could sit in a broader kept entry.
+**What.** The kit's first runs failed for reasons in the kit, not the plane. A's own grant to a person a hidden operation also acted as made that person's hidden read appear in A's record of disclosures, so the pair did not agree on what A may read; a second pause, opt-out or offboarding of the same person was refused and stopped the run; `fill` and `matrix` almost never ran before A's writes.
 
 **Why.** Low equivalence has to hold by construction, and a rare case a seed may skip proves nothing.
 
