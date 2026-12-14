@@ -9,7 +9,8 @@
 // read event, the head from every event; the second read under the lock
 // reads the projection whole). After every step both logs hold the same
 // events, byte for byte, and the same explanation rows; then every reader
-// reads (with text, by every id, narrowed to an owner), on both, and the logs
+// reads (with text, unnarrowed, narrowed to an owner, and by the id of each
+// item the step named and of one never held), on both, and the logs
 // are compared again; and A's reachable set, out-of-reach count, retired
 // content, retention inputs and head equal the scans, and its side state is
 // what the log says it must be. The steps cover every kind of event that
@@ -241,15 +242,18 @@ function logOf(db: Db) {
   };
 }
 
-/** The ids every reader asks for by id: every item the log ever named, and one it never held. */
-function knownIds(db: Db): string[] {
-  const ids = new Set(allEvents(db).flatMap((e) => (e.item_id === null ? [] : [e.item_id])));
+/** The ids readers ask for by id after a step: every item its events named, and one the log never held. */
+function namedSince(db: Db, seq: number): string[] {
+  const ids = new Set(
+    allEvents(db)
+      .filter((e) => e.seq > seq)
+      .flatMap((e) => (e.item_id === null ? [] : [e.item_id])),
+  );
   return [...ids, uuid(999_999)].sort();
 }
 
-/** Every reader reads A and B alike: with text, by every id, and narrowed to Dana's items. */
-async function readAll(a: World, b: World, at: string): Promise<void> {
-  const ids = knownIds(a.db);
+/** Every reader reads A and B alike: with text, unnarrowed, narrowed to Dana's items, and by each of `ids`. */
+async function readAll(a: World, b: World, at: string, ids: readonly string[]): Promise<void> {
   for (const reader of READERS) {
     const queries: [string, (w: World) => Promise<unknown>][] = [
       ["text", (w) => w.plane.read(reader, { text: "fact release", at })],
@@ -348,13 +352,14 @@ async function both(
   at: string,
   reads = true,
 ): Promise<unknown> {
+  const seq = allEvents(a.db).at(-1)?.seq ?? -1;
   const ra = await step(a).then(shown, (e: Error) => `threw ${e.name}: ${e.message}`);
   const rb = await step(b).then(shown, (e: Error) => `threw ${e.name}: ${e.message}`);
   expect(ra, `${what}: result`).toBe(rb);
   expect(logOf(a.db), `${what}: log`).toEqual(logOf(b.db));
   checkIndexed(a, at, what);
   if (reads) {
-    await readAll(a, b, at);
+    await readAll(a, b, at, namedSince(a.db, seq));
     expect(logOf(a.db), `${what}: log after the reads`).toEqual(logOf(b.db));
     checkIndexed(a, at, `${what}, after the reads`);
   }

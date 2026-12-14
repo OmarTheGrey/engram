@@ -42,7 +42,16 @@
 // counted as any read counts it, since the reader may read that scope.
 import { type Actor, ExplainDeniedError, InvalidCallError, UnknownReadError } from "../actor.ts";
 import { strictContentHash } from "../content-hash.ts";
-import { appendEvent, currentItems } from "../events.ts";
+import { appendEvent, headAfter, lastSeq, type ProjectionHead } from "../events.ts";
+import {
+  itemById,
+  projectedTotal,
+  projectionOverride,
+  reachableCount,
+  reachableItems,
+  reachableSince,
+  readableScopes,
+} from "../items.ts";
 import type { PlaneDeps, ReadQuery, ReadResult, ReadWithin } from "../plane.ts";
 import {
   evaluateRead,
@@ -51,17 +60,12 @@ import {
   readableScope,
   readRuleId,
 } from "../policy/evaluate.ts";
-import {
-  inForce,
-  WITHHOLD_PAUSE_ID,
-  WITHHOLD_SET_ID,
-  type Withheld,
-  withheldFrom,
-} from "../policy/withhold.ts";
+import { inForce, type Withheld, withheldFrom } from "../policy/withhold.ts";
 import {
   type Explanation,
   Id,
   MemoryClass,
+  type MemoryEvent,
   type MemoryItem,
   Principal,
   SCHEMA_VERSION,
@@ -117,11 +121,17 @@ export async function matching(
   // A hit whose store record no longer holds the projected content (an edit
   // adoption denied while the plane kept the version it approved; review fix
   // pass 2 of PR #58, N-1) matched text the plane never admitted: that item
-  // is matched by the plane over its own content instead.
-  const held = new Map(reach.map((i) => [i.id, strictContentHash(i.content)]));
+  // is matched by the plane over its own content instead. Only the items the
+  // store hit are hashed (card GV3), not every item reached.
+  const held = new Map(reach.map((i) => [i.id, i]));
   const diverged = new Set(
     hits
-      .filter((h) => inScope.has(h.id) && held.get(h.id) !== strictContentHash(h.content))
+      .filter((h) => {
+        const mine = inScope.has(h.id) ? held.get(h.id) : undefined;
+        return (
+          mine !== undefined && strictContentHash(mine.content) !== strictContentHash(h.content)
+        );
+      })
       .map((h) => h.id),
   );
   const share = termShare(
@@ -146,10 +156,18 @@ function current(
   snapshot: MemoryItem[],
   live: MemoryItem[],
   text: string | undefined,
+  since: ReadonlySet<string> | null,
 ): { order: string[]; share: Map<string, number> } | undefined {
   if (!searched) return undefined;
-  const before = new Map(snapshot.map((i) => [i.id, strictContentHash(i.content)]));
-  const changed = live.filter((i) => before.get(i.id) !== strictContentHash(i.content));
+  // Only an item an event named since the snapshot can hold other content
+  // now (card GV3, items.ts reachableSince); `since` null: any of them.
+  const named = since === null ? live : live.filter((i) => since.has(i.id));
+  const before = new Map(
+    snapshot
+      .filter((i) => since === null || since.has(i.id))
+      .map((i) => [i.id, strictContentHash(i.content)]),
+  );
+  const changed = named.filter((i) => before.get(i.id) !== strictContentHash(i.content));
   const stale = new Set(changed.map((i) => i.id));
   const terms = (text ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const share = new Map([...searched.share].filter(([id]) => !stale.has(id)));
@@ -294,13 +312,15 @@ export async function filteredRead(
   const validAt = query.valid_at ?? requested;
   const within = query.within;
   if (within !== undefined) checkWithin(within);
-  const snapshot = currentItems(db);
-  const reach = snapshot.filter((i) => reachable(policy, actor, i));
+  // The items the reader reaches, by the projection's indexes (card GV3,
+  // items.ts), and the log's last event when they were read: read first, so
+  // an event committed in between is one the lock's second look reads again.
+  // A by-id read reads its one item under the lock and needs no snapshot.
+  const seq = only === undefined ? lastSeq(db) : -1;
+  const reach = only === undefined ? reachableItems(db, policy, actor) : [];
   // The readable scopes the actor belongs to: the store is never asked about
   // any other scope, not even one a grant reaches into (finding N1).
-  const scopes = [
-    ...new Set(actor.memberships.filter((s) => readableScope(policy, actor, s))),
-  ].sort();
+  const scopes = readableScopes(policy, actor);
   hooks?.mark?.("resolve");
   // A by-id read neither searches the store nor runs the core pipeline.
   const core = only === undefined && deps.retrieval?.pipeline === "core";
@@ -324,10 +344,19 @@ export async function filteredRead(
   // so a hit or share counts only for an item whose content is unchanged
   // since; an item whose content changed or that is new is matched by the
   // plane over its current content (final recheck of PR #41).
+  //
+  // Card GV3: the projection is read again under the lock only where it can
+  // differ from the snapshot. Every change to an item is an event naming it,
+  // appended under this lock (events.ts project), so the items the events
+  // after the snapshot's last one name are read again, each kept as it
+  // stands now, an erased one gone, and the rest of the snapshot stands as
+  // read (items.ts reachableSince). The guarantee is the one above: the read
+  // runs over the projection as every write committed before the lock left
+  // it. A by-id read reads its one item under the lock, and counts what the
+  // reader reaches by the indexes.
   const result = db.transaction(() => {
     // Under the log's lock: the head cannot move before this read is appended.
     const at = accessTime(db, requested);
-    const projected = currentItems(db);
     // An item a withhold in force keeps from this reader (card TW11) is out
     // of its reach, as an item never granted to it: not a candidate, not
     // counted as filtered, its id answered as unknown. With no withhold in
@@ -344,11 +373,28 @@ export async function filteredRead(
       within?.owner !== undefined &&
       within.owner !== actor.id &&
       rows.some((r) => r.target === "pause" && r.person === within.owner && inForce(r, at));
-    const live = projected.filter(
-      (i) => reachable(policy, actor, i) && (withheld === undefined || !withheld(actor, i)),
-    );
-    const outOfReach = projected.length - live.length;
-    const match = current(searched, snapshot, live, query.text);
+    const kept = (i: MemoryItem) => withheld === undefined || !withheld(actor, i);
+    let live: MemoryItem[];
+    let reached: number;
+    let since: ReadonlySet<string> | null = null;
+    if (only === undefined) {
+      const again = reachableSince(db, policy, actor, reach, seq);
+      since = again.changed;
+      live = again.items.filter(kept);
+      reached = live.length;
+    } else {
+      const target = itemById(db, only);
+      live =
+        target !== undefined && reachable(policy, actor, target) && kept(target) ? [target] : [];
+      reached =
+        withheld === undefined
+          ? reachableCount(db, policy, actor)
+          : reachableItems(db, policy, actor).filter(kept).length;
+    }
+    // The items out of reach, from the projection's count of every item
+    // less what the reader reaches (card GV3): never a scan.
+    const outOfReach = projectedTotal(db) - reached;
+    const match = current(searched, reach, live, query.text, since);
     const hitRank = new Map(match?.order.map((id, r) => [id, r]));
     // A narrowed read (card TW6) keeps the items its narrowing matches and,
     // as a by-id read does, drops an item reached only through a grant the
@@ -434,12 +480,14 @@ export async function filteredRead(
     // grant to its owner and only its own to anyone else, the grants used
     // numbered by the grants shown, and only the lineage ids it may ask for
     // by id (ADR 0047) at this read's times. The log keeps the items whole.
-    const byId = new Map(projected.map((i) => [i.id, i]));
+    // An item out of the reader's reach (a lineage may name one) is read by
+    // its id, as the projection holds it now.
+    const byId = new Map(live.map((i) => [i.id, i]));
     const view = {
       policy,
       at,
       validAt,
-      current: (itemId: string) => byId.get(itemId),
+      current: (itemId: string) => byId.get(itemId) ?? itemById(db, itemId),
       ...(withheld === undefined ? {} : { withheld }),
     };
     const explanations: Explanation[] = shown.map(({ item, decision, parts, total }, i) => ({
@@ -552,13 +600,11 @@ export function accessTime(db: PlaneDeps["db"], at: string): string {
 }
 
 /**
- * What a handle has seen of its log: the last event read, the highest ts so
- * far, and whether any event read was an allowed withhold or pause (card
- * TW11), after which the read filter reads the withhold rows.
+ * What a handle last read of its log's head: the highest ts, and whether any
+ * event was an allowed withhold or pause (card TW11), after which the read
+ * filter reads the withhold rows.
  */
 interface HeadMark {
-  seq: number;
-  id: string;
   max: string | undefined;
   withheld: boolean;
 }
@@ -566,39 +612,48 @@ const heads = new WeakMap<PlaneDeps["db"], HeadMark>();
 
 /**
  * The highest ts in the log, or undefined for an empty log. The events table
- * has no ts column (a schema change, AGENTS.md rule 5), so each handle keeps
- * a high-water mark and reads only the events appended since, on SQLite and
- * Postgres alike. Events are only ever appended and their ts never
- * rewritten (an erasure redacts content, not ts); a mark whose last event is
- * gone (a rolled-back append) is dropped and the log read again from the
- * start, so the mark never holds a ts the log does not.
+ * has no ts column (a schema change, AGENTS.md rule 5), so the projection
+ * keeps the head in one row, `projection_head`, written in the transaction of
+ * every append (card GV3, events.ts project): the last event, the highest ts
+ * compared as instants and whether an allowed withhold or pause was ever
+ * appended. One row is read, and the events after the one it names, which an
+ * append through appendEvent never leaves; a row naming an event the log no
+ * longer holds at its seq (a log cut back by hand) is not trusted, and the
+ * log is read from the start, as a cold handle read it before the card.
+ * Events are only ever appended and their ts never rewritten (an erasure
+ * redacts content, not ts).
  */
 export function logHead(db: PlaneDeps["db"]): string | undefined {
-  let mark = heads.get(db);
-  if (mark !== undefined) {
-    const last = db.prepare("SELECT id FROM events WHERE seq = ?").get(mark.seq);
-    if (last === undefined || String(last.id) !== mark.id) mark = undefined;
-  }
-  let { seq, id, max, withheld } = mark ?? { seq: -1, id: "", max: undefined, withheld: false };
-  const rows = db.prepare("SELECT seq, id, body FROM events WHERE seq > ? ORDER BY seq").all(seq);
-  for (const row of rows) {
-    const body = JSON.parse(String(row.body)) as {
-      ts?: unknown;
-      decision?: unknown;
-      policy_id?: unknown;
-    };
-    const ts = body.ts;
-    if (typeof ts === "string" && (max === undefined || compareTimestamps(ts, max) > 0)) max = ts;
-    if (
-      body.decision === "allow" &&
-      (body.policy_id === WITHHOLD_SET_ID || body.policy_id === WITHHOLD_PAUSE_ID)
+  const o = projectionOverride(db)?.head;
+  const mark = o ? o(db) : indexedHead(db);
+  heads.set(db, mark);
+  return mark.max;
+}
+
+function indexedHead(db: PlaneDeps["db"]): HeadMark {
+  const row = db
+    .prepare(
+      `SELECT h.seq, h.event_id, h.max_ts, h.withheld, e.id AS at_seq FROM projection_head h
+       LEFT JOIN events e ON e.seq = h.seq WHERE h.k = 0`,
     )
-      withheld = true;
-    seq = Number(row.seq);
-    id = String(row.id);
-  }
-  if (seq >= 0) heads.set(db, { seq, id, max, withheld });
-  return max;
+    .get();
+  const trusted =
+    row !== undefined && (Number(row.seq) === -1 || String(row.at_seq) === String(row.event_id));
+  let head: ProjectionHead = trusted
+    ? {
+        seq: Number(row.seq),
+        id: String(row.event_id),
+        max: row.max_ts === null || row.max_ts === undefined ? undefined : String(row.max_ts),
+        withheld: Number(row.withheld) === 1,
+        items: 0,
+        key: null,
+      }
+    : { seq: -1, id: "", max: undefined, withheld: false, items: 0, key: null };
+  const rows = db
+    .prepare("SELECT seq, id, body FROM events WHERE seq > ? ORDER BY seq")
+    .all(head.seq);
+  for (const r of rows) head = headAfter(head, JSON.parse(String(r.body)) as MemoryEvent);
+  return { max: head.max, withheld: head.withheld };
 }
 
 /**

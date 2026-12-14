@@ -1,12 +1,19 @@
 // Forward-only migrations, each applied once inside its own transaction. One
 // list for every backend (ADR 0024): a migration whose text differs by dialect
 // gives one text per dialect, and the rest is shared.
+import { fillIndexedProjection } from "../events.ts";
 import type { Db, Dialect } from "./db.ts";
 
 export interface Migration {
   id: number;
   name: string;
   up: string | Readonly<Record<Dialect, string>>;
+  /**
+   * What the SQL cannot compute, run after it in the same transaction (card
+   * GV3): code over the rows the SQL left, a batch at a time, never the whole
+   * table at once.
+   */
+  fill?: (db: Db) => void;
 }
 
 /** The text of `m` for a backend speaking `dialect`. */
@@ -538,6 +545,155 @@ export const MIGRATIONS: readonly Migration[] = [
     `,
     },
   },
+  {
+    // Card GV3 (ADR 0072, decision 7): the indexed projection, so a read and
+    // a write touch only the rows they need. The item projection gains
+    // columns copied from each body (scope, owner, class, validity, the
+    // expiry of the item's own ttl), the keyed digest of its content (an
+    // HMAC under the log's first digest key, `hmac-sha256:<id>:<hex>`, or a
+    // plain `sha256:<hex>` on a log that keeps no key, as adoption notes are
+    // written; null where this handle cannot open the key or the content,
+    // which a lookup then reads from the body) and the rule of the retire or
+    // evict event that last changed it (null after any other change). Four
+    // side tables: `item_grants`, one row per grant on a projected item;
+    // `item_counts`, the projected items per scope, class and status;
+    // `read_counts`, how many read events returned each item (their
+    // `item_ids`, the input retention's utility counts); and
+    // `projection_head`, one row: the log's last event, its highest ts
+    // compared as instants, whether it ever held an allowed withhold or
+    // pause, the projected items in all, and the digest key the column is
+    // keyed under. Every one is a projection of the log: written by
+    // events.ts `project` in appendEvent's transaction and recomputed by
+    // rebuild(). The SQL copies what it can from the bodies; `fill` computes
+    // the ttl expiries, the digests and the head a batch at a time. A side
+    // table and columns: no event body, item or explanation changes and
+    // schema_version stays (AGENTS.md rule 5, ADR 0038's pattern).
+    id: 14,
+    name: "the indexed projection (card GV3)",
+    up: {
+      sqlite: `
+      ALTER TABLE items ADD COLUMN scope TEXT;
+      ALTER TABLE items ADD COLUMN owner TEXT;
+      ALTER TABLE items ADD COLUMN class TEXT;
+      ALTER TABLE items ADD COLUMN valid_from TEXT;
+      ALTER TABLE items ADD COLUMN valid_to TEXT;
+      ALTER TABLE items ADD COLUMN ttl_expires TEXT;
+      ALTER TABLE items ADD COLUMN content_digest TEXT;
+      ALTER TABLE items ADD COLUMN retired_by TEXT;
+      UPDATE items SET
+        scope = json_extract(body, '$.scope'),
+        owner = json_extract(body, '$.owner'),
+        class = json_extract(body, '$.class'),
+        valid_from = json_extract(body, '$.valid_from'),
+        valid_to = json_extract(body, '$.valid_to'),
+        retired_by = (SELECT CASE WHEN e.op IN ('retire', 'evict')
+                        THEN json_extract(e.body, '$.policy_id') END
+                      FROM events e WHERE e.item_id = items.id AND e.decision = 'allow'
+                        AND e.op IN ('write', 'update', 'promote', 'retire', 'evict')
+                      ORDER BY e.seq DESC LIMIT 1);
+      CREATE INDEX items_scope ON items (scope, class, status, id);
+      CREATE INDEX items_digest ON items (scope, content_digest);
+      CREATE TABLE item_grants (
+        item_id TEXT NOT NULL,
+        pos INTEGER NOT NULL,
+        holder TEXT NOT NULL,
+        class TEXT,
+        expires TEXT,
+        PRIMARY KEY (item_id, pos)
+      );
+      CREATE INDEX item_grants_holder ON item_grants (holder, item_id);
+      INSERT INTO item_grants (item_id, pos, holder, class, expires)
+        SELECT items.id, g.key, json_extract(g.value, '$.to'),
+               json_extract(g.value, '$.class'), json_extract(g.value, '$.expires')
+        FROM items, json_each(items.body, '$.grants') g;
+      CREATE TABLE item_counts (
+        scope TEXT NOT NULL,
+        class TEXT NOT NULL,
+        status TEXT NOT NULL,
+        n INTEGER NOT NULL,
+        PRIMARY KEY (scope, class, status)
+      );
+      INSERT INTO item_counts (scope, class, status, n)
+        SELECT scope, class, status, count(*) FROM items GROUP BY scope, class, status;
+      CREATE TABLE read_counts (item_id TEXT PRIMARY KEY, n INTEGER NOT NULL);
+      INSERT INTO read_counts (item_id, n)
+        SELECT j.value, count(*) FROM events, json_each(events.body, '$.item_ids') j
+        WHERE events.op = 'read' AND json_type(events.body, '$.item_ids') = 'array'
+        GROUP BY j.value;
+      CREATE TABLE projection_head (
+        k INTEGER PRIMARY KEY CHECK (k = 0),
+        seq INTEGER NOT NULL,
+        event_id TEXT NOT NULL,
+        max_ts TEXT,
+        withheld INTEGER NOT NULL,
+        items INTEGER NOT NULL,
+        digest_key TEXT
+      );
+    `,
+      postgres: `
+      ALTER TABLE items ADD COLUMN scope TEXT COLLATE "C";
+      ALTER TABLE items ADD COLUMN owner TEXT COLLATE "C";
+      ALTER TABLE items ADD COLUMN class TEXT;
+      ALTER TABLE items ADD COLUMN valid_from TEXT;
+      ALTER TABLE items ADD COLUMN valid_to TEXT;
+      ALTER TABLE items ADD COLUMN ttl_expires TEXT;
+      ALTER TABLE items ADD COLUMN content_digest TEXT COLLATE "C";
+      ALTER TABLE items ADD COLUMN retired_by TEXT;
+      UPDATE items SET
+        scope = body::jsonb ->> 'scope',
+        owner = body::jsonb ->> 'owner',
+        class = body::jsonb ->> 'class',
+        valid_from = body::jsonb ->> 'valid_from',
+        valid_to = body::jsonb ->> 'valid_to',
+        retired_by = (SELECT CASE WHEN e.op IN ('retire', 'evict')
+                        THEN e.body::jsonb ->> 'policy_id' END
+                      FROM events e WHERE e.item_id = items.id AND e.decision = 'allow'
+                        AND e.op IN ('write', 'update', 'promote', 'retire', 'evict')
+                      ORDER BY e.seq DESC LIMIT 1);
+      CREATE INDEX items_scope ON items (scope, class, status, id);
+      CREATE INDEX items_digest ON items (scope, content_digest);
+      CREATE TABLE item_grants (
+        item_id TEXT COLLATE "C" NOT NULL,
+        pos INTEGER NOT NULL,
+        holder TEXT COLLATE "C" NOT NULL,
+        class TEXT,
+        expires TEXT,
+        PRIMARY KEY (item_id, pos)
+      );
+      CREATE INDEX item_grants_holder ON item_grants (holder, item_id);
+      INSERT INTO item_grants (item_id, pos, holder, class, expires)
+        SELECT items.id, (g.ord - 1)::int, g.value ->> 'to', g.value ->> 'class', g.value ->> 'expires'
+        FROM items, jsonb_array_elements(CASE WHEN jsonb_typeof(items.body::jsonb -> 'grants') = 'array'
+            THEN items.body::jsonb -> 'grants' ELSE '[]'::jsonb END)
+          WITH ORDINALITY AS g(value, ord);
+      CREATE TABLE item_counts (
+        scope TEXT COLLATE "C" NOT NULL,
+        class TEXT NOT NULL,
+        status TEXT NOT NULL,
+        n BIGINT NOT NULL,
+        PRIMARY KEY (scope, class, status)
+      );
+      INSERT INTO item_counts (scope, class, status, n)
+        SELECT scope, class, status, count(*) FROM items GROUP BY scope, class, status;
+      CREATE TABLE read_counts (item_id TEXT COLLATE "C" PRIMARY KEY, n BIGINT NOT NULL);
+      INSERT INTO read_counts (item_id, n)
+        SELECT j.value, count(*) FROM events,
+          jsonb_array_elements_text(CASE WHEN jsonb_typeof(events.body::jsonb -> 'item_ids') = 'array'
+            THEN events.body::jsonb -> 'item_ids' ELSE '[]'::jsonb END) AS j(value)
+        WHERE events.op = 'read' GROUP BY j.value;
+      CREATE TABLE projection_head (
+        k INTEGER PRIMARY KEY CHECK (k = 0),
+        seq BIGINT NOT NULL,
+        event_id TEXT COLLATE "C" NOT NULL,
+        max_ts TEXT,
+        withheld INTEGER NOT NULL,
+        items BIGINT NOT NULL,
+        digest_key TEXT
+      );
+    `,
+    },
+    fill: fillIndexedProjection,
+  },
 ];
 
 /**
@@ -576,6 +732,7 @@ export function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): 
     const ran = db.transaction(() => {
       if (ids().has(m.id)) return false;
       db.exec(migrationText(m, db.dialect));
+      m.fill?.(db);
       db.prepare("INSERT INTO schema_migrations (id, name) VALUES (?, ?)").run(m.id, m.name);
       return true;
     });

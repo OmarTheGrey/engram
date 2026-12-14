@@ -40,6 +40,7 @@ import { z } from "zod";
 import { type Actor, checkCall } from "../actor.ts";
 import type { StoreRef } from "../adapter.ts";
 import { contentHash, wordsContentHash } from "../content-hash.ts";
+import { hashDigest, projectionKey } from "../crypto/digest-key.ts";
 import { DataKeyShreddedError, dataKeyState } from "../crypto/keys.ts";
 import {
   ensureScopeKey,
@@ -49,8 +50,8 @@ import {
   unopenedRecord,
 } from "../crypto/sealed.ts";
 import type { Db } from "../db/db.ts";
-import { appendEvent, erases } from "../events.ts";
-import { itemById, itemsByStoreRef } from "../items.ts";
+import { appendEvent, erases, storedHead } from "../events.ts";
+import { itemById, itemsByStoreRef, projectionOverride } from "../items.ts";
 import type { PlaneDeps, WriteCheckResult, WriteResult } from "../plane.ts";
 import type { DeclaredLookup } from "../policy/consent.ts";
 import {
@@ -130,36 +131,140 @@ const validOrNull = (value: unknown, key: string, schema: typeof Id | typeof Sco
  * superseded (`<policy>/promotion/superseded`), whose content lives on in
  * its new version (review finding P5-6); and content an active item in the
  * scope still holds is not retired at all (P5-6).
+ *
+ * Card GV3: looked up by the projection's index on the scope and the keyed
+ * content digest (migration 14, crypto/digest-key.ts), one content at a
+ * time, as the gate asks (`get`), never by reading the projection whole: the
+ * rows of the scope holding the digest, and those whose digest this handle
+ * could not compute, whose bodies are hashed instead. The rule of the event
+ * that last changed each item is the projection's `retired_by` column. The
+ * whole map is computed only when something enumerates it (a Cedar export).
+ * `except` (a promotion's own item) answers as when the map's entry for a
+ * content is that item: absent.
  */
-export function retiredContent(db: Db, scope: string): Map<string, string> {
-  const out = new Map<string, string>();
-  const rows = db.prepare("SELECT body FROM items ORDER BY id").all();
-  const lastChange = db.prepare(
-    `SELECT op, body FROM events WHERE item_id = ? AND decision = 'allow'
-     AND op IN ('write', 'update', 'promote', 'retire', 'evict') ORDER BY seq DESC LIMIT 1`,
-  );
-  const live = new Set<string>();
-  const retired: MemoryItem[] = [];
-  for (const row of rows) {
-    const it = parseItem(db, row.body);
-    if (it.scope !== scope) continue;
-    if (it.status === "active") live.add(contentHash(it.content));
-    if (it.status !== "retired") continue;
-    const last = lastChange.get(it.id);
-    if (last?.op !== "retire" && last?.op !== "evict") continue;
-    const policyId = (JSON.parse(String(last.body)) as { policy_id: string }).policy_id;
-    // Expiry by the item's own ttl was set by its writer, so it is no
-    // evidence of removal (review finding P4-13); a promotion's superseded
-    // source lives on in its new version (P5-6).
-    if (policyId === ITEM_TTL_ID) continue;
-    if (policyId.endsWith("/promotion/superseded")) continue;
-    retired.push(it);
+export function retiredContent(
+  db: Db,
+  scope: string,
+  except?: string,
+): ReadonlyMap<string, string> {
+  const o = projectionOverride(db)?.retired;
+  if (o) {
+    const all = o(db, scope);
+    return except === undefined ? all : new Map([...all].filter(([, id]) => id !== except));
   }
-  for (const it of retired) {
-    const hash = contentHash(it.content);
-    if (!live.has(hash) && !out.has(hash)) out.set(hash, it.id);
+  return new RetiredContent(db, scope, except);
+}
+
+/** Expiry by the item's own ttl, or a promotion's superseded source, is no evidence of removal. */
+const removes = (policyId: string | null): boolean =>
+  policyId !== null && policyId !== ITEM_TTL_ID && !policyId.endsWith("/promotion/superseded");
+
+/** retiredContent's map, each content looked up by index when asked (card GV3). */
+class RetiredContent implements ReadonlyMap<string, string> {
+  readonly #db: Db;
+  readonly #scope: string;
+  readonly #except: string | undefined;
+  readonly #asked = new Map<string, string | undefined>();
+  #all: Map<string, string> | undefined;
+
+  constructor(db: Db, scope: string, except: string | undefined) {
+    this.#db = db;
+    this.#scope = scope;
+    this.#except = except;
   }
-  return out;
+
+  get(hash: string): string | undefined {
+    if (this.#asked.has(hash)) return this.#asked.get(hash);
+    const found = this.#lookup(hash);
+    const out = found === this.#except ? undefined : found;
+    this.#asked.set(hash, out);
+    return out;
+  }
+
+  has(hash: string): boolean {
+    return this.get(hash) !== undefined;
+  }
+
+  /** The lowest id of an item of the scope retired by removal holding the content, unless an active item holds it. */
+  #lookup(hash: string): string | undefined {
+    const db = this.#db;
+    const keyId = storedHead(db)?.key ?? null;
+    const key = keyId === null ? undefined : projectionKey(db, keyId);
+    // A key this handle cannot open: every row of the scope is hashed.
+    const byDigest = keyId === null || key !== undefined;
+    const digests = byDigest
+      ? [...new Set([hashDigest(key, hash), hashDigest(undefined, hash)])]
+      : [];
+    const rows = db
+      .prepare(
+        `SELECT id, status, retired_by, content_digest,
+           CASE WHEN content_digest IS NULL OR ? = 0 THEN body END AS body
+         FROM items WHERE scope = ? AND status IN ('active', 'retired')${
+           byDigest
+             ? ` AND (content_digest IN (${digests.map(() => "?").join(", ")}) OR content_digest IS NULL)`
+             : ""
+         } ORDER BY id`,
+      )
+      .all(byDigest ? 1 : 0, this.#scope, ...digests);
+    const holding = rows.filter((r) =>
+      r.body === null || r.body === undefined
+        ? digests.includes(String(r.content_digest))
+        : contentHash(parseItem(db, r.body).content) === hash,
+    );
+    if (holding.some((r) => r.status === "active")) return undefined;
+    const first = holding.find(
+      (r) =>
+        r.status === "retired" &&
+        removes(r.retired_by === null || r.retired_by === undefined ? null : String(r.retired_by)),
+    );
+    return first === undefined ? undefined : String(first.id);
+  }
+
+  /** The whole map, computed from the projection once something enumerates it. */
+  #map(): Map<string, string> {
+    if (this.#all) return this.#all;
+    const out = new Map<string, string>();
+    const live = new Set<string>();
+    const retired: { id: string; hash: string }[] = [];
+    const rows = this.#db
+      .prepare(
+        "SELECT id, status, retired_by, body FROM items WHERE scope = ? AND status IN ('active', 'retired') ORDER BY id",
+      )
+      .all(this.#scope);
+    for (const r of rows) {
+      const hash = contentHash(parseItem(this.#db, r.body).content);
+      if (r.status === "active") live.add(hash);
+      else if (
+        removes(r.retired_by === null || r.retired_by === undefined ? null : String(r.retired_by))
+      )
+        retired.push({ id: String(r.id), hash });
+    }
+    for (const { id, hash } of retired) if (!live.has(hash) && !out.has(hash)) out.set(hash, id);
+    // A content whose lowest retired item is `except` is absent, as in the
+    // map a promotion filtered before the card.
+    for (const [hash, id] of out) if (id === this.#except) out.delete(hash);
+    this.#all = out;
+    return out;
+  }
+
+  get size(): number {
+    return this.#map().size;
+  }
+  entries(): MapIterator<[string, string]> {
+    return this.#map().entries();
+  }
+  keys(): MapIterator<string> {
+    return this.#map().keys();
+  }
+  values(): MapIterator<string> {
+    return this.#map().values();
+  }
+  forEach(fn: (value: string, key: string, map: ReadonlyMap<string, string>) => void): void {
+    for (const [k, v] of this.#map()) fn(v, k, this);
+  }
+  [Symbol.iterator](): MapIterator<[string, string]> {
+    return this.#map()[Symbol.iterator]();
+  }
 }
 
 /**

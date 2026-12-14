@@ -191,10 +191,10 @@ function context(db: Db, request: ResidueRequest): Context {
     if (e.item?.scope === request.person && e.item.store_ref)
       personRefs.add(refKey(e.item.store_ref));
   }
+  // The surviving items, by the projection's scope column (card GV3).
   const survivingHashes = new Set<string>();
-  for (const row of db.prepare("SELECT body FROM items").all()) {
+  for (const row of db.prepare("SELECT body FROM items WHERE scope <> ?").all(request.person)) {
     const i = parseItem(db, row.body);
-    if (i.scope === request.person) continue;
     survivingHashes.add(strictContentHash(i.content));
     survivingHashes.add(i.provenance.hash);
   }
@@ -264,18 +264,30 @@ function eventFields(event: MemoryEvent, text: string): EventField[] {
   return JSON.stringify(event).includes(text) ? ["other"] : [];
 }
 
+/**
+ * The indexed projection's side tables (card GV3, migration 14): projections
+ * of the log beside the items table, searched in its tier. Their rows hold
+ * ids, scopes, counts and the keyed content digest, never content.
+ */
+const PROJECTION_TABLES = new Set([
+  "items",
+  "item_grants",
+  "item_counts",
+  "read_counts",
+  "projection_head",
+]);
+
 function scanLog(db: Db, ctx: Context, searched: ResidueScan["searched"]): ResidueHit[] {
   const hits: ResidueHit[] = [];
   const byKey = new Map(ctx.needles.map((n) => [n.key, n]));
   for (const table of tables(db)) {
-    const tier: ResidueTier =
-      table === "items"
-        ? "projection"
-        : table === "explanations"
-          ? "explanations"
-          : table === "events"
-            ? "events"
-            : "log-other";
+    const tier: ResidueTier = PROJECTION_TABLES.has(table)
+      ? "projection"
+      : table === "explanations"
+        ? "explanations"
+        : table === "events"
+          ? "events"
+          : "log-other";
     const rows = db.prepare(`SELECT * FROM ${table}`).all();
     searched[tier] += rows.length;
     for (const row of rows) {
@@ -305,9 +317,9 @@ function scanLog(db: Db, ctx: Context, searched: ResidueScan["searched"]): Resid
         continue;
       }
       const itemId =
-        tier === "projection" ? String(row.id) : row.item_id == null ? null : String(row.item_id);
+        table === "items" ? String(row.id) : row.item_id == null ? null : String(row.item_id);
       const rowKey =
-        tier === "projection"
+        table === "items"
           ? String(row.id)
           : tier === "explanations"
             ? `${cellText(row.read_id)}#${cellText(row.rank)}`
