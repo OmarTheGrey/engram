@@ -21,6 +21,6 @@ supersedes: none
 
 **Why.** The `prereg-interim` tag hashes code that must hold the registered analysis.
 
-**Result.** The acceptance command's 127 tests, two fixture and make-chain tests and four converter tests pass. Pilot-run code edited: packages/runner/src/research/h1-sessions.ts and scripts/h1-sessions.ts (additive fields only). Registered bytes: the confirmatory table's tests unchanged and passing; no MANIFEST row moved (`make test-repro`); the 14 runner fixtures and the GateMem bench replayed (the gates' tails in the pull request).
+**Result.** The acceptance command's 129 tests, two fixture and make-chain tests and four converter tests pass. Pilot-run code edited: packages/runner/src/research/h1-sessions.ts and scripts/h1-sessions.ts (additive fields only). Registered bytes: the confirmatory table's tests unchanged and passing; no MANIFEST row moved (`make test-repro`); the 14 runner fixtures and the GateMem bench replayed (the gates' tails in the pull request).
 
 **Consequence.** The tag can be taken.
