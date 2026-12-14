@@ -184,6 +184,19 @@ export function call(plane: Plane, op: Op, preset: string, size: number, hits: n
 // draws its guards, so an allowed write's read of every read event
 // (retentionUsage) costs what it costs on a log that has been in use.
 
+/**
+ * The sweep's sample at a rate other than the service level's: uns runs of
+ * seconds of arrivals, at least min_guards_per_run guards a run; its
+ * percentiles are reported only from min_samples guards over min_runs.
+ */
+export interface SweepSample {
+  runs: number;
+  seconds: number;
+  min_guards_per_run: number;
+  min_samples: number;
+  min_runs: number;
+}
+
 /** The workload file's shape, as research/configs/guard-workload.json states it. */
 export interface GuardWorkload {
   name: string;
@@ -213,6 +226,8 @@ export interface GuardWorkload {
   questions: { topics: string[]; k: number };
   writes: { share: number };
   store: { owner: string; records: number };
+  /** The verdict rule and the two samples: the judged one (runs of guards_per_run) and the sweep's. */
+  verdict: { rule: string; runs: number; guards_per_run: number; sweep: SweepSample };
   /** The quiet-machine protocol: others' CPU in cores, before and during a run. */
   quiet: {
     other_cores_mean_max: number;

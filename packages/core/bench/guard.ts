@@ -51,8 +51,8 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
-  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -116,6 +116,7 @@ import {
   item,
   itemId,
   orgScope,
+  type SweepSample,
   topicWord,
 } from "./workload.ts";
 
@@ -143,6 +144,7 @@ export interface GuardBlock {
     probe: { calls: number; writes: number; export_pairs: number; seconds: number };
     overload: OverloadPolicy;
     bootstrap: { resamples: number; seed: number; level: number };
+    sweep: SweepSample;
   };
 }
 
@@ -175,7 +177,16 @@ export function loadGuard(configPath: string): { block: GuardBlock; workload: Gu
     throw new Error(
       `the workload file ${block.workload.path} has sha256 ${sha}, not the config's ${block.workload.sha256}`,
     );
-  return { block, workload: guardWorkloadOf(JSON.parse(bytes.toString("utf8"))) };
+  const workload = guardWorkloadOf(JSON.parse(bytes.toString("utf8")));
+  const v = workload.verdict;
+  const p = block.protocol;
+  if (
+    v?.runs !== p.runs ||
+    v.guards_per_run !== p.samples_per_run ||
+    JSON.stringify(v.sweep) !== JSON.stringify(p.sweep)
+  )
+    throw new Error("the workload file's sample sizes differ from the protocol's");
+  return { block, workload };
 }
 
 // The quiet-machine protocol (the workload file's `quiet`): the CPU used by
@@ -915,6 +926,8 @@ export type GuardRecord = Record<string, unknown> & { record: string };
 
 export interface BenchOptions {
   configPath: string;
+  /** What a file being continued already holds (--append). */
+  done?: MeasuredSoFar;
   overrides?: Overrides;
   pgUrl?: string;
   say?: (line: string) => void;
@@ -939,17 +952,209 @@ const firstErrors = (samples: readonly Sample[], served: Served) =>
     ...served.errors,
   ].slice(0, 5);
 
-/** Runs the harness; yields each record as it is made. */
+/** A cell's key: backend, size, history and rate. */
+export const cellKey = (backend: string, size: number, history: number, rate: number) =>
+  `${backend}/${size}/${history}/${rate}`;
+
+/**
+ * The sample a rate takes (the coordinator's decision of 2026-12-14): the
+ * judged sample at the service level's rate (ten runs of 1,200 guards), a
+ * sweep sample at every other rate, which only locates capacity (three runs
+ * of 30 seconds of arrivals, at least 150 guards a run). An override of the
+ * run or guard count narrows it, and the table then says it is a smoke.
+ */
+export function runShape(
+  rate: number,
+  block: GuardBlock,
+  _workload: GuardWorkload,
+  o: Overrides,
+): { role: "judged" | "sweep"; runs: number; guards: number } {
+  const p = block.protocol;
+  if (rate === block.level.guards_per_second)
+    return { role: "judged", runs: o.runs ?? p.runs, guards: o.samples ?? p.samples_per_run };
+  const s = p.sweep;
+  return {
+    role: "sweep",
+    runs: o.runs ?? s.runs,
+    guards: Math.max(s.min_guards_per_run, Math.round(rate * s.seconds)),
+  };
+}
+
+/** A run's own cost beyond its arrivals: the quiet sample, the copy, the server, the warm-up. */
+export const RUN_OVERHEAD_S = 8;
+
+/**
+ * The cells a table would measure and an estimate of each one's time, before
+ * any runs: the judged cell at the service level's rate at every backend,
+ * size and history, and the sweep's steps above it (the longest path, up to
+ * the highest rate; a sweep that goes down instead takes at most as many
+ * steps, and a cell that overloads ends early, so this is an upper bound for
+ * the cells). `setup_seconds` is the probes and the seeding, a coarse guess
+ * by size.
+ */
+export function estimate(
+  workload: GuardWorkload,
+  block: GuardBlock,
+  o: Overrides,
+  done: ReadonlySet<string> = new Set(),
+) {
+  const sizes = o.sizes ?? workload.items;
+  const histories = o.histories ?? workload.history;
+  const backends = o.backends ?? block.protocol.backends;
+  const a = workload.arrivals;
+  const sweepRates: number[] = [];
+  for (let r = a.start * a.factor; r <= a.max; r *= a.factor) sweepRates.push(r);
+  const rates = o.rates ?? [a.start, ...sweepRates];
+  const perRun = workload.quiet.sample_seconds + RUN_OVERHEAD_S;
+  const cells: {
+    backend: Backend;
+    size: number;
+    history: number;
+    rate: number;
+    role: "judged" | "sweep";
+    seconds: number;
+  }[] = [];
+  let setup = 0;
+  for (const backend of backends)
+    for (const size of sizes) {
+      setup += size >= 100_000 ? 240 : size >= 10_000 ? 60 : 20;
+      for (const history of histories) {
+        setup += 60 + (size >= 100_000 ? 240 : 0) + history / 1000;
+        for (const rate of rates) {
+          if (done.has(cellKey(backend, size, history, rate))) continue;
+          const shape = runShape(rate, block, workload, o);
+          const share = workload.writes.share;
+          const arrivals = shape.guards / rate / (1 - share) + 0.5;
+          cells.push({
+            backend,
+            size,
+            history,
+            rate,
+            role: shape.role,
+            seconds: shape.runs * (arrivals + perRun),
+          });
+        }
+      }
+    }
+  const judged = cells.filter((c) => c.role === "judged").reduce((s, c) => s + c.seconds, 0);
+  const all = cells.reduce((s, c) => s + c.seconds, 0);
+  return { cells, setup_seconds: setup, judged_seconds: judged, total_seconds: all + setup };
+}
+
+/** The files whose code the table measures: core, the server, the adapters and the bench itself. */
+const MEASURED = [
+  "packages/core/src",
+  "packages/server/src",
+  "packages/adapters/src",
+  "packages/core/bench",
+];
+
+/**
+ * The sha256 of the measured code: every file under MEASURED, by its path
+ * and contents in path order. Cells measured under another code hash are
+ * never pooled with these (a card of the trunk changes it, so its table is
+ * taken again).
+ */
+export function codeHash(): string {
+  const h = createHash("sha256");
+  const files: string[] = [];
+  for (const dir of MEASURED)
+    for (const f of readdirSync(join(REPO, dir), { recursive: true }) as string[])
+      if (/\.(ts|js|json|yaml)$/.test(f)) files.push(`${dir}/${f.replaceAll("\\", "/")}`);
+  for (const f of files.sort()) {
+    h.update(`${f}\u0000`);
+    h.update(readFileSync(join(REPO, f)));
+    h.update("\u0000");
+  }
+  return h.digest("hex");
+}
+
+/** What a samples file already holds: its header, the cells it measured, its probes and seeds. */
+export interface MeasuredSoFar {
+  header: GuardRecord;
+  cells: Set<string>;
+  runs: GuardRecord[];
+  probes: Map<string, GuardRecord>;
+  seeds: Set<string>;
+  skips: Set<string>;
+}
+
+export function measuredSoFar(text: string): MeasuredSoFar {
+  const lines = text
+    .split("\n")
+    .filter((l) => l !== "")
+    .map((l) => JSON.parse(l) as GuardRecord);
+  const header = lines[0];
+  if (header?.record !== "guard-header")
+    throw new Error("--append: the file is no guard samples file");
+  const at = (r: GuardRecord) => `${String(r.backend)}/${String(r.size)}/${String(r.history)}`;
+  const runs = lines.filter((r) => r.record === "guard-run");
+  return {
+    header,
+    runs,
+    cells: new Set(runs.map((r) => `${at(r)}/${String(r.rate)}`)),
+    probes: new Map(lines.filter((r) => r.record === "guard-probe").map((r) => [at(r), r])),
+    seeds: new Set(lines.filter((r) => r.record === "guard-seed").map(at)),
+    skips: new Set(
+      lines.filter((r) => r.record === "guard-skip").map((r) => `${at(r)}/${String(r.rate)}`),
+    ),
+  };
+}
+
+/** Whether a cell's runs held: none overloaded, every request completed, the pooled p99 under the level. */
+export function cellHolds(
+  runs: readonly GuardRecord[],
+  p99Limit: number,
+): { holds: boolean; p99: number; failed: boolean } {
+  const latencies: number[] = [];
+  let failed = false;
+  for (const record of runs) {
+    const g = record.guards as {
+      intended_ms: number[];
+      arrived_ms: (number | null)[];
+      outcome: string[];
+    };
+    g.outcome.forEach((outcome, i) => {
+      if (outcome === "completed")
+        latencies.push((g.arrived_ms[i] as number) - (g.intended_ms[i] as number));
+    });
+    const w = record.writes as { outcome: string[] };
+    failed ||=
+      record.status === "overloaded" ||
+      g.outcome.some((x) => x !== "completed") ||
+      w.outcome.some((x) => x !== "completed");
+  }
+  const p99 = latencies.length > 0 ? percentile(latencies, 99) : Number.POSITIVE_INFINITY;
+  return { holds: !failed && p99 <= p99Limit, p99, failed };
+}
+
+/**
+ * Runs the harness; yields each record when it is complete: a cell's runs
+ * together when the cell ends, so a run stopped in the middle of a cell
+ * leaves no part of it. With `done` (a file being continued), the cells,
+ * probes, seeds and skips it already holds are not measured or written again,
+ * and the sweep resumes from the cells it holds.
+ */
 export async function* runGuardBench(options: BenchOptions): AsyncGenerator<GuardRecord> {
   const say = options.say ?? (() => {});
   const { block, workload } = loadGuard(options.configPath);
   const o = options.overrides ?? {};
   const p = block.protocol;
+  const done = options.done;
   const sizes = o.sizes ?? workload.items;
   const histories = [...(o.histories ?? workload.history)].sort((a, b) => a - b);
   const backends = o.backends ?? p.backends;
   const allowLoaded = o.allowLoaded === true;
   const history = guardHistory(workload, Math.max(0, ...histories));
+  const plan = estimate(workload, block, o, done?.cells);
+  say(`the plan: ${plan.cells.length} cells to measure, at most (an overloaded cell ends early):`);
+  for (const c of plan.cells)
+    say(
+      `  ${c.backend} ${c.size} items, ${c.history} read events, ${c.rate}/s (${c.role}): about ${Math.round(c.seconds / 60)} min`,
+    );
+  say(
+    `  probes and seeding: about ${Math.round(plan.setup_seconds / 60)} min; judged cells about ${Math.round(plan.judged_seconds / 60)} min; in all at most about ${Math.round(plan.total_seconds / 60)} min`,
+  );
   watchGc();
   const hosts: BackendHost[] = [];
   try {
@@ -959,6 +1164,7 @@ export async function* runGuardBench(options: BenchOptions): AsyncGenerator<Guar
     yield {
       record: "guard-header",
       workload_sha256: block.workload.sha256,
+      code_sha256: codeHash(),
       protocol: block.protocol,
       quiet: workload.quiet,
       overrides,
@@ -968,24 +1174,33 @@ export async function* runGuardBench(options: BenchOptions): AsyncGenerator<Guar
     };
     for (const host of hosts) {
       for (const size of sizes) {
+        const left = histories.filter((h) => remains(host.name, size, h, workload, block, o, done));
+        if (left.length === 0) {
+          say(`${host.name} ${size}: every cell already measured`);
+          continue;
+        }
         say(`${host.name} ${size}: seeding`);
         const template = await host.template(workload, size, p.seed_batch, say);
         try {
           let seeded = 0;
           let lastId = 0;
           for (const h of histories) {
+            if (Math.max(...left) < h) break;
             const added = h > seeded ? await template.extend(history.slice(seeded, h)) : null;
             seeded = h;
             lastId = Number(template.seed.events) + h;
-            yield {
-              record: "guard-seed",
-              backend: host.name,
-              size,
-              history: h,
-              ...(h === histories[0] ? template.seed : { items: size }),
-              history_added: added,
-              chain: template.verify(),
-            };
+            const at = `${host.name}/${size}/${h}`;
+            if (!done?.seeds.has(at))
+              yield {
+                record: "guard-seed",
+                backend: host.name,
+                size,
+                history: h,
+                ...(h === histories[0] ? template.seed : { items: size }),
+                history_added: added,
+                chain: template.verify(),
+              };
+            if (!left.includes(h)) continue;
             say(`${host.name} ${size} with ${h} read events: seeded`);
             yield* cellsAt(
               host.name,
@@ -998,6 +1213,7 @@ export async function* runGuardBench(options: BenchOptions): AsyncGenerator<Guar
               o,
               allowLoaded,
               say,
+              done,
             );
           }
         } finally {
@@ -1008,6 +1224,45 @@ export async function* runGuardBench(options: BenchOptions): AsyncGenerator<Guar
   } finally {
     for (const h of hosts) await h.close();
   }
+}
+
+/** The sweep so far at one backend, size and history, from the cells a file holds, in their order. */
+function triedSoFar(
+  backend: Backend,
+  size: number,
+  history: number,
+  block: GuardBlock,
+  done: MeasuredSoFar | undefined,
+) {
+  const byRate = new Map<number, GuardRecord[]>();
+  for (const r of done?.runs ?? [])
+    if (r.backend === backend && r.size === size && r.history === history)
+      byRate.set(Number(r.rate), [...(byRate.get(Number(r.rate)) ?? []), r]);
+  return [...byRate].map(([rate, runs]) => ({
+    rate,
+    holds: cellHolds(runs, block.level.p99_ms).holds,
+  }));
+}
+
+/** Whether any cell at a backend, size and history is still to measure. */
+function remains(
+  backend: Backend,
+  size: number,
+  history: number,
+  workload: GuardWorkload,
+  block: GuardBlock,
+  o: Overrides,
+  done: MeasuredSoFar | undefined,
+): boolean {
+  const at = `${backend}/${size}/${history}`;
+  const probe = done?.probes.get(at);
+  if (probe === undefined) return true;
+  if (o.rates !== undefined) return o.rates.some((r) => !done?.cells.has(`${at}/${r}`));
+  const capacity = (probe.capacity as number | null) ?? null;
+  return (
+    nextRate(workload.arrivals, triedSoFar(backend, size, history, block, done), capacity).rate !==
+    null
+  );
 }
 
 /** The probe, then the sweep, at one backend, size and history. */
@@ -1022,43 +1277,49 @@ async function* cellsAt(
   o: Overrides,
   allowLoaded: boolean,
   say: (s: string) => void,
+  done: MeasuredSoFar | undefined,
 ): AsyncGenerator<GuardRecord> {
-  const probe = yield* probeWork(
-    backend,
-    size,
-    history,
-    template,
-    lastId,
-    workload,
-    block,
-    o,
-    allowLoaded,
-    say,
-  );
-  const runs = o.runs ?? block.protocol.runs;
-  const perRun = o.samples ?? block.protocol.samples_per_run;
-  const tried: { rate: number; holds: boolean }[] = [];
-  const queue = o.rates === undefined ? undefined : [...o.rates];
+  const at = `${backend}/${size}/${history}`;
+  const held = done?.probes.get(at);
+  const probe =
+    held !== undefined
+      ? ((held.capacity as number | null) ?? null)
+      : yield* probeWork(
+          backend,
+          size,
+          history,
+          template,
+          lastId,
+          workload,
+          block,
+          o,
+          allowLoaded,
+          say,
+        );
+  const tried = triedSoFar(backend, size, history, block, done);
+  const queue =
+    o.rates === undefined ? undefined : o.rates.filter((r) => !done?.cells.has(`${at}/${r}`));
   for (;;) {
     let rate: number | null;
     if (queue !== undefined) rate = queue.shift() ?? null;
     else {
       const step = nextRate(workload.arrivals, tried, probe);
       for (const skipped of step.skipped)
-        yield {
-          record: "guard-skip",
-          backend,
-          size,
-          history,
-          rate: skipped,
-          why: `above the probe's capacity of ${probe?.toFixed(2)} guards a second (0.9 over the mix's median work per call)`,
-        };
+        if (!done?.skips.has(`${at}/${skipped}`))
+          yield {
+            record: "guard-skip",
+            backend,
+            size,
+            history,
+            rate: skipped,
+            why: `above the probe's capacity of ${probe?.toFixed(2)} guards a second (0.9 over the mix's median work per call)`,
+          };
       rate = step.rate;
     }
     if (rate === null) break;
-    const latencies: number[] = [];
-    let failed = false;
-    for (let r = 0; r < runs && !failed; r++) {
+    const shape = runShape(rate, block, workload, o);
+    const records: GuardRecord[] = [];
+    for (let r = 0; r < shape.runs; r++) {
       const record = await oneRun(
         backend,
         size,
@@ -1069,33 +1330,21 @@ async function* cellsAt(
         lastId,
         workload,
         block,
-        perRun,
+        shape,
         allowLoaded,
         o,
         say,
       );
-      const g = record.guards as {
-        intended_ms: number[];
-        arrived_ms: (number | null)[];
-        outcome: string[];
-      };
-      g.outcome.forEach((outcome, i) => {
-        if (outcome === "completed")
-          latencies.push((g.arrived_ms[i] as number) - (g.intended_ms[i] as number));
-      });
-      const w = record.writes as { outcome: string[] };
-      failed =
-        record.status === "overloaded" ||
-        g.outcome.some((x) => x !== "completed") ||
-        w.outcome.some((x) => x !== "completed");
-      yield record;
+      records.push(record);
+      if (cellHolds([record], Number.POSITIVE_INFINITY).failed) break;
     }
-    const p99 = latencies.length > 0 ? percentile(latencies, 99) : Number.POSITIVE_INFINITY;
-    const holds = !failed && p99 <= block.level.p99_ms;
+    // The cell's runs are written together, when it ends.
+    for (const record of records) yield record;
+    const verdict = cellHolds(records, block.level.p99_ms);
     say(
-      `${backend} ${size} h${history} at ${rate}/s: p99 ${p99.toFixed(1)} ms, ${holds ? "holds" : "does not hold"}${failed ? " (overloaded or errored)" : ""}`,
+      `${backend} ${size} h${history} at ${rate}/s (${shape.role}): p99 ${verdict.p99.toFixed(1)} ms over ${records.length} runs, ${verdict.holds ? "holds" : "does not hold"}${verdict.failed ? " (overloaded or errored)" : ""}`,
     );
-    tried.push({ rate, holds });
+    tried.push({ rate, holds: verdict.holds });
   }
 }
 
@@ -1220,7 +1469,7 @@ async function oneRun(
   lastId: number,
   workload: GuardWorkload,
   block: GuardBlock,
-  perRun: number,
+  shape: { role: "judged" | "sweep"; guards: number },
   allowLoaded: boolean,
   o: Overrides,
   say: (s: string) => void,
@@ -1244,7 +1493,7 @@ async function oneRun(
       [workload.seed, 5, size, history, rate * 1000, index],
       rate / (1 - share),
       share,
-      perRun,
+      shape.guards,
       (kind, n, next) => {
         if (kind === "write") return writeRequest(workload, n, next);
         const [a] = askedBy(workload, choose, next, 1);
@@ -1279,6 +1528,7 @@ async function oneRun(
       history,
       rate,
       run: index,
+      role: shape.role,
       status: result.overloaded ? "overloaded" : "complete",
       quiet: { ok: quietOk, before, during },
       gc: {
@@ -1322,34 +1572,58 @@ async function oneRun(
 }
 
 /**
- * The header of a samples file to append to. Refuses a file that is not a
- * guard samples file, or that already holds a backend and size this
- * invocation would measure (a cell measured twice would pool two runs' worth
- * of one size under one key).
+ * Runs the harness into `out`, each record appended as it is complete (a
+ * cell's runs when the cell ends), so a stopped run leaves a file that
+ * `append` continues. Without `append` the file is begun afresh. With it, the
+ * file's header must name the same workload and code hash as now (cells
+ * measured under another are never mixed), the cells, probes, seeds and skips
+ * it holds are skipped, and a part record stands for this invocation's
+ * header. Returns the records written.
  */
-export function appendable(text: string, sizes: readonly number[], backends: readonly Backend[]) {
-  const lines = text
-    .split("\n")
-    .filter((l) => l !== "")
-    .map((l) => JSON.parse(l) as GuardRecord);
-  const header = lines[0];
-  if (header?.record !== "guard-header")
-    throw new Error("--append: the file is no guard samples file");
-  for (const r of lines)
-    if (
-      r.record === "guard-seed" &&
-      backends.includes(r.backend as Backend) &&
-      sizes.includes(Number(r.size))
-    )
+export async function writeSamples(options: {
+  configPath: string;
+  out: string;
+  append: boolean;
+  overrides?: Overrides;
+  pgUrl?: string;
+  say?: (line: string) => void;
+}): Promise<number> {
+  const { block } = loadGuard(options.configPath);
+  mkdirSync(dirname(resolve(options.out)), { recursive: true });
+  const done =
+    options.append && existsSync(options.out)
+      ? measuredSoFar(readFileSync(options.out, "utf8"))
+      : undefined;
+  if (done !== undefined) {
+    if (done.header.workload_sha256 !== block.workload.sha256)
       throw new Error(
-        `--append: the file already holds ${String(r.backend)} at ${String(r.size)} items`,
+        "--append: the file's cells were measured on another workload (its sha256 differs)",
       );
-  return header;
+    if (done.header.code_sha256 !== codeHash())
+      throw new Error(
+        "--append: the file's cells were measured under another code hash; a changed harness, core, server or adapter starts a new table",
+      );
+  } else writeFileSync(options.out, "", "utf8");
+  let n = 0;
+  for await (const record of runGuardBench({
+    configPath: options.configPath,
+    ...(options.overrides === undefined ? {} : { overrides: options.overrides }),
+    ...(options.pgUrl === undefined ? {} : { pgUrl: options.pgUrl }),
+    ...(options.say === undefined ? {} : { say: options.say }),
+    ...(done === undefined ? {} : { done }),
+  })) {
+    const line =
+      done !== undefined && record.record === "guard-header"
+        ? partRecord(done.header, record)
+        : record;
+    appendFileSync(options.out, `${JSON.stringify(line)}\n`, "utf8");
+    n++;
+  }
+  return n;
 }
-
 /** The part record that stands for an appended invocation's header, which must agree with the file's. */
 export function partRecord(earlier: GuardRecord, header: GuardRecord): GuardRecord {
-  for (const field of ["workload_sha256", "protocol", "quiet", "node", "machine"])
+  for (const field of ["workload_sha256", "code_sha256", "protocol", "quiet", "node", "machine"])
     if (JSON.stringify(earlier[field]) !== JSON.stringify(header[field]))
       throw new Error(`--append: this invocation's ${field} differs from the file's header`);
   return { record: "guard-part", overrides: header.overrides, backends: header.backends };
@@ -1394,42 +1668,17 @@ async function main() {
     ...(values["warmup-calls"] === undefined ? {} : { warmupCalls: int(values["warmup-calls"]) }),
     ...(values["allow-loaded"] ? { allowLoaded: true } : {}),
   };
-  mkdirSync(dirname(resolve(values.out)), { recursive: true });
-  const partial = `${values.out}.partial`;
-  // --append continues a samples file another invocation wrote (a table
-  // measured in parts, each under the time one command may take): its header
-  // stays, this invocation's header must agree with it, and a part record
-  // states what this invocation narrowed.
-  const existing = values.append && existsSync(values.out) ? readFileSync(values.out, "utf8") : "";
-  const { block, workload } = loadGuard(values.config);
-  const earlier =
-    existing === ""
-      ? undefined
-      : appendable(
-          existing,
-          overrides.sizes ?? workload.items,
-          overrides.backends ?? block.protocol.backends,
-        );
-  writeFileSync(partial, existing, "utf8");
-  let n = 0;
   const started = Date.now();
-  for await (const record of runGuardBench({
+  const n = await writeSamples({
     configPath: values.config,
+    out: values.out,
+    append: values.append === true,
     overrides,
     ...(values["pg-url"] === undefined ? {} : { pgUrl: values["pg-url"] }),
     say: (line) => console.error(`gv2: ${line}`),
-  })) {
-    const line =
-      earlier !== undefined && record.record === "guard-header"
-        ? partRecord(earlier, record)
-        : record;
-    appendFileSync(partial, `${JSON.stringify(line)}\n`, "utf8");
-    n++;
-  }
-  renameSync(partial, values.out);
+  });
   console.error(
     `gv2: wrote ${n} records to ${values.out} in ${Math.round((Date.now() - started) / 1000)} s`,
   );
 }
-
 if (import.meta.main) await main();
