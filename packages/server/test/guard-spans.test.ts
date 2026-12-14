@@ -213,9 +213,9 @@ describe("a guard's stage spans (card GV23)", () => {
     const dir = await temp();
     const file = join(dir, "spans.jsonl");
     // engram serve's configuration with no flag and no ENGRAM_ variable: no sink.
-    expect(
-      exportConfig({}, { OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:4318" }, dir),
-    ).toEqual({});
+    expect(exportConfig({}, { OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:4318" }, dir)).toEqual(
+      {},
+    );
     const { post, errors } = guardApp();
     await writeAndGuard(post);
     expect(errors).toEqual([]);
@@ -236,7 +236,9 @@ describe("a guard's stage spans (card GV23)", () => {
     await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
     try {
       const { port } = server.address() as AddressInfo;
-      const { post, decisions, errors } = guardApp([otlpSink(`http://127.0.0.1:${port}/v1/traces`)]);
+      const { post, decisions, errors } = guardApp([
+        otlpSink(`http://127.0.0.1:${port}/v1/traces`),
+      ]);
       const decisionId = await writeAndGuard(post);
       await decisions?.close();
       expect(errors).toEqual([]);
@@ -248,9 +250,9 @@ describe("a guard's stage spans (card GV23)", () => {
         startTimeUnixNano: string;
         endTimeUnixNano: string;
       };
-      const spans = (
-        got as { resourceSpans: { scopeSpans: { spans: Span[] }[] }[] }[]
-      ).flatMap((b) => b.resourceSpans.flatMap((r) => r.scopeSpans.flatMap((s) => s.spans)));
+      const spans = (got as { resourceSpans: { scopeSpans: { spans: Span[] }[] }[] }[]).flatMap(
+        (b) => b.resourceSpans.flatMap((r) => r.scopeSpans.flatMap((s) => s.spans)),
+      );
       const hex = decisionId.replaceAll("-", "");
       const tree = spans.filter((s) => s.traceId === hex);
       expect(tree.map((s) => s.name)).toEqual([

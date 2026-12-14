@@ -111,8 +111,8 @@ describe("engram guard stats", () => {
       expect(r.code, r.err).toBe(0);
       expect(r.out).toMatch(/research[\\/]configs[\\/]perf-budget\.json/);
       expect(r.out).toMatch(/not the registered measurement/);
-      expect(r.out).toMatch(/^  served p50 .* limit 10 ms/m);
-      expect(r.out).toMatch(/^  served p99 .* limit 50 ms/m);
+      expect(r.out).toMatch(/^ {2}served p50 .* limit 10 ms/m);
+      expect(r.out).toMatch(/^ {2}served p99 .* limit 50 ms/m);
       for (const [stage, limit] of [
         ["resolve", 2],
         ["fetch", 15],
@@ -122,7 +122,7 @@ describe("engram guard stats", () => {
       ])
         expect(r.out).toMatch(new RegExp(`^  ${stage} p99 .* limit ${limit} ms`, "m"));
       // One warm guard: too few for a p99 to say anything.
-      expect(r.out).toMatch(/^  served p99 .*too few guards/m);
+      expect(r.out).toMatch(/^ {2}served p99 .*too few guards/m);
       expect(r.out).not.toMatch(/\bmet\b/);
     } finally {
       await s.close();
@@ -137,7 +137,13 @@ describe("engram guard stats", () => {
       JSON.stringify({
         guard: {
           level: { p50_ms: 0.0001, p99_ms: 0.0001 },
-          stages_ms: { resolve: 0.0001, fetch: 0.0001, filter: 0.0001, rank: 0.0001, record: 0.0001 },
+          stages_ms: {
+            resolve: 0.0001,
+            fetch: 0.0001,
+            filter: 0.0001,
+            rank: 0.0001,
+            record: 0.0001,
+          },
         },
       }),
     );
@@ -148,7 +154,7 @@ describe("engram guard stats", () => {
       const r = await cli(["guard", "stats", "--slo", "--budget", budget, "--server", s.url]);
       expect(r.code, r.err).toBe(0);
       expect(r.out).toContain(budget);
-      expect(r.out).toMatch(/^  served p50 .*over the proposed level/m);
+      expect(r.out).toMatch(/^ {2}served p50 .*over the proposed level/m);
     } finally {
       await s.close();
     }

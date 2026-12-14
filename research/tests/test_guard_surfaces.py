@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -83,7 +84,9 @@ def config() -> dict[str, Any]:
     return load_config(CONFIG)
 
 
-def test_the_config_names_the_workload_and_the_quiet_limits_by_their_hashes(config: Mapping[str, Any]) -> None:
+def test_the_config_names_the_workload_and_the_quiet_limits_by_their_hashes(
+    config: Mapping[str, Any],
+) -> None:
     limits = guard_surfaces.quiet_limits(config)
     assert limits["path"] == "research/configs/guard-quiet-limits.json"
     assert config["surfaces"] == ALL
@@ -125,9 +128,14 @@ def test_a_loaded_surface_makes_the_run_no_result(config: dict[str, Any], tmp_pa
     assert result["surfaces"]["http"]["load"]["during_other_mean"] == 14.0
 
 
-def test_allow_loaded_errors_and_missing_surfaces_are_no_result(config: dict[str, Any], tmp_path: Path) -> None:
+def test_allow_loaded_errors_and_missing_surfaces_are_no_result(
+    config: dict[str, Any], tmp_path: Path
+) -> None:
     quiet = [surface(s) for s in ALL]
-    assert guard_surfaces.build(config, samples(tmp_path, quiet, allow_loaded=True))["is_result"] is False
+    assert (
+        guard_surfaces.build(config, samples(tmp_path, quiet, allow_loaded=True))["is_result"]
+        is False
+    )
     errored = [surface(s, errors=1 if s == "mcp_stdio" else 0) for s in ALL]
     assert guard_surfaces.build(config, samples(tmp_path, errored))["is_result"] is False
     short = guard_surfaces.build(config, samples(tmp_path, quiet[:2]))
@@ -175,17 +183,17 @@ def test_measure_writes_research_results_only_from_a_quiet_run(
     }
     loaded = [surface(s) for s in ALL]
     loaded[0] = surface("in_process", mean=16.0, worst=20.0)
-    monkeypatch.setattr(guard_surfaces.subprocess, "run", _fake_bench(loaded, False))
+    monkeypatch.setattr(subprocess, "run", _fake_bench(loaded, False))
     assert guard_surfaces.measure(CONFIG, config, allow_loaded=False) == 0
     assert not (tmp_path / "results").exists()
     table = json.loads((tmp_path / "loaded" / "table.json").read_text(encoding="utf-8"))
     assert table["status"] == "not quiet: not a result"
     # --allow-loaded never writes a result, quiet or not.
-    monkeypatch.setattr(guard_surfaces.subprocess, "run", _fake_bench([surface(s) for s in ALL], True))
+    monkeypatch.setattr(subprocess, "run", _fake_bench([surface(s) for s in ALL], True))
     guard_surfaces.measure(CONFIG, config, allow_loaded=True)
     assert not (tmp_path / "results").exists()
     # A quiet, clean run: its samples beside its result.
-    monkeypatch.setattr(guard_surfaces.subprocess, "run", _fake_bench([surface(s) for s in ALL], False))
+    monkeypatch.setattr(subprocess, "run", _fake_bench([surface(s) for s in ALL], False))
     guard_surfaces.measure(CONFIG, config, allow_loaded=False)
     result = json.loads((tmp_path / "results" / "result.json").read_text(encoding="utf-8"))
     assert result["is_result"] is True

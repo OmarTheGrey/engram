@@ -1,8 +1,10 @@
 """Card GV23: the guard through its three surfaces, cold and warm, from a run's samples.
 
 Usage:
-  uv run python research/scripts/guard_surfaces.py --config research/configs/guard-surfaces.json --out research/results/gv-guard-surfaces.json
-  uv run python research/scripts/guard_surfaces.py --config research/configs/guard-surfaces.json --measure [--allow-loaded]
+  uv run python research/scripts/guard_surfaces.py \
+    --config research/configs/guard-surfaces.json --out research/results/gv-guard-surfaces.json
+  uv run python research/scripts/guard_surfaces.py \
+    --config research/configs/guard-surfaces.json --measure [--allow-loaded]
 
 Without --measure it writes the result from the committed samples (the
 config's `samples`), as make test-repro reruns a row. With --measure it first
@@ -64,7 +66,9 @@ def quiet_limits(config: Mapping[str, Any]) -> dict[str, Any]:
     workload = json.loads((REPO / config["workload"]["path"]).read_text(encoding="utf-8"))
     if sha256_file(REPO / config["workload"]["path"]) != config["workload"]["sha256"]:
         raise ValueError("the workload file's sha256 differs from the config's")
-    return perf_budget.load_quiet_limits({"guard": {"quiet_limits": config["quiet_limits"]}}, workload)
+    return perf_budget.load_quiet_limits(
+        {"guard": {"quiet_limits": config["quiet_limits"]}}, workload
+    )
 
 
 def _server(record: Mapping[str, Any]) -> dict[str, Any] | None:
@@ -181,7 +185,10 @@ def measure(config_path: Path, config: Mapping[str, Any], allow_loaded: bool) ->
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(samples, target)
     write_result(REPO / config["result"], build(config, target))
-    print("guard-surfaces: a quiet run; its samples and result are in research/results", file=sys.stderr)
+    print(
+        "guard-surfaces: a quiet run; its samples and result are in research/results",
+        file=sys.stderr,
+    )
     return 0
 
 
@@ -201,7 +208,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     samples = args.samples if args.samples is not None else REPO / config["samples"]
     if not samples.exists():
         print(
-            f"guard-surfaces: {samples} does not exist: no quiet run has been committed (make guard-surfaces on a quiet machine)",
+            f"guard-surfaces: {samples} does not exist: no quiet run has been committed"
+            " (make guard-surfaces on a quiet machine)",
             file=sys.stderr,
         )
         return 1
