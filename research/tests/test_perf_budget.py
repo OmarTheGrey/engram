@@ -279,7 +279,11 @@ def test_the_committed_samples_match_the_committed_config() -> None:
 # tested without node and without timing.
 
 STAGES = ["resolve", "fetch", "filter", "rank", "record"]
-QUIET = {"other_cores_mean_max": 0.5, "other_cores_worst_second_max": 2.0, "calibration_seconds": 60}
+QUIET = {
+    "other_cores_mean_max": 0.5,
+    "other_cores_worst_second_max": 2.0,
+    "calibration_seconds": 60,
+}
 SWEEP = {"runs": 3, "seconds": 30, "min_guards_per_run": 150, "min_samples": 400, "min_runs": 3}
 WORKLOAD = {
     "name": "guard-workload",
@@ -960,9 +964,7 @@ def test_a_table_with_no_calibration_never_says_met(tmp_path: Path) -> None:
     assert c["verdict"] == NOT_CONFIRMED
     assert table["quiet_limits"]["why_not_confirmed"] == "this table records no calibration"
     other = CALIBRATION | {"other_mean": 0.06}
-    c, table = judged_cell(
-        tmp_path, [other, *cell_runs(100000, 20, 5.0)], confirmed(tmp_path)
-    )
+    c, table = judged_cell(tmp_path, [other, *cell_runs(100000, 20, 5.0)], confirmed(tmp_path))
     assert c["verdict"] == NOT_CONFIRMED
     assert table["quiet_limits"]["why_not_confirmed"] == (
         "the limits were confirmed from another calibration than this table's"
@@ -987,9 +989,10 @@ def test_a_calibration_and_confirmed_limits_say_met_where_the_figures_allow(
     assert c["verdict"] == "met"
     q = table["quiet_limits"]
     assert q["confirmed_for_this_table"] is True and q["why_not_confirmed"] is None
-    assert q["judged_under"]["sha256"] == hashlib.sha256(
-        json.dumps(limits).encode("utf-8")
-    ).hexdigest()
+    assert (
+        q["judged_under"]["sha256"]
+        == hashlib.sha256(json.dumps(limits).encode("utf-8")).hexdigest()
+    )
     assert q["judged_under"]["confirmed_from"] == q["calibration"]
     assert q["changed_after_measurement"] is False
     loaded = cell_runs(100000, 20, 5.0, quiet=False)
@@ -1032,9 +1035,9 @@ def test_confirmed_limits_looser_than_the_rule_allows_are_refused(tmp_path: Path
         perf_budget.build(cfg, samples, guard)
 
     build(confirmed(tmp_path, mean=0.05, worst=0.3))  # at the calibration: allowed
-    with pytest.raises(ValueError, match="looser than the 0.5 registered"):
+    with pytest.raises(ValueError, match=r"looser than the 0\.5 registered"):
         build(confirmed(tmp_path, mean=0.8))
-    with pytest.raises(ValueError, match="looser than the 2.0 registered"):
+    with pytest.raises(ValueError, match=r"looser than the 2\.0 registered"):
         build(confirmed(tmp_path, worst=2.5))
     with pytest.raises(ValueError, match="below the idle calibration"):
         build(confirmed(tmp_path, mean=0.04))
