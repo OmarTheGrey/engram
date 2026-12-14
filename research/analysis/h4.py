@@ -14,7 +14,9 @@ beside it):
 - The equivalence test's intersection-union p over those pairs (`analysis.equivalence`), for
   reference only: H4 decides nothing.
 - Muse Glimmer 30B (`in_test` false) beside the test, never inside it.
-- E1's pairing: each model's C4 minus C5 on the same items, where C4 rows exist.
+- E1's pairing: each model's C4 minus C5 on the same items, where C4 rows exist, on E1's items
+  (`e1_items`, the first 300 of H4's draw), so M1's column, H1's C4 rows on every item, is cut
+  to the items the members ran.
 - Every result again without the interim items.
 
 The file carries `"decides": false` and no `primary`, `holm` or `decision` block.
@@ -51,13 +53,15 @@ class H4Model:
 @dataclass(frozen=True)
 class H4Config:
     """What H4's table is built for. `items` are H4's drawn checkpoints (M1's column is H1's C5
-    rows restricted to them); `c2_model` names the model whose C2 rows are printed beside."""
+    rows restricted to them); `e1_items` E1's (the first 300 of them); `c2_model` names the
+    model whose C2 rows are printed beside."""
 
     models: tuple[H4Model, ...]
     store: str
     seed: int
     seeds: tuple[int, ...]
     items: frozenset[str] | None = None
+    e1_items: frozenset[str] | None = None
     c2_model: str | None = None
     margin: float = MARGIN
     preset: str = "medium"
@@ -182,15 +186,17 @@ def _parts(
                 }
             )
     e1 = []
+    on_e1 = config.e1_items
     for m in config.models:
-        c4 = of(m.label, "C4")
+        c4 = [s for s in of(m.label, "C4") if on_e1 is None or s.item in on_e1]
         if not c4:
             continue
+        c5 = [s for s in of(m.label, "C5") if on_e1 is None or s.item in on_e1]
         e1.append(
             {
                 "model": m.label,
                 "c4": _rate(c4, clusters, config, m.label, "C4", tag),
-                "c4_minus_c5": _paired(c4, of(m.label, "C5"), clusters, config, m.label, "E1", tag),
+                "c4_minus_c5": _paired(c4, c5, clusters, config, m.label, "E1", tag),
             }
         )
     c2_beside = None

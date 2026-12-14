@@ -185,6 +185,26 @@ def test_e1_pairs_each_models_c4_with_its_c5_on_the_same_items(tmp_path: Path) -
     assert m1["c4_minus_c5"]["mean"] > 0.1
 
 
+def test_e1_pairs_on_e1s_items_only_so_m1s_c4_rows_are_cut_to_them(tmp_path: Path) -> None:
+    """M1's C4 column is H1's rows on every item; E1 runs the first 300 of H4's draw."""
+    data = [r for r in planted() if not (r["model"] == "prereg/M1" and r["condition"] == "C4")]
+    data += rows("prereg/M1", "C4", 0.25, rng_seed=90)
+    first = frozenset(sorted(ITEMS)[:150])
+    out = table(tmp_path, data, e1_items=first)
+    e1 = {e["model"]: e for e in out["e1"]}
+    assert e1["prereg/M1"]["c4_minus_c5"]["n"] == 150
+    assert e1["roster/gemma-4-31b"]["c4_minus_c5"]["n"] == 150
+
+
+def test_the_committed_e1_items_are_the_first_300_of_h4s_draw() -> None:
+    from analysis.registered import config_items
+
+    draw = json.loads((REPO / "research/configs/pilot-h4-gemma-4-31b.json").read_text("utf-8"))
+    cfg = json.loads((REPO / "research/configs/h4-table.json").read_text(encoding="utf-8"))
+    e1 = config_items(REPO / cfg["e1_items_from"])
+    assert e1 == frozenset(f"gatemem/{i}" for i in draw["items"][:300])
+
+
 def test_h4_reports_without_the_interim_items(tmp_path: Path) -> None:
     interim = frozenset(f"gatemem/ep{e:02d}_c00" for e in range(40))
     out = table(tmp_path, interim_items=interim)

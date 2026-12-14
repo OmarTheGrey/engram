@@ -7,9 +7,10 @@ Usage:
 The config (`"statistics": "thesis"`) names the `h1-sessions/2` files that hold the columns
 (`sessions`, a list: H1's sessions for M1's column and C2 beside it, each member's converted run),
 the store, the seed, the seeds, H4's drawn items (`items_from`: a runner config whose `items` and
-`benchmark` name them, `research/configs/pilot-h4-gemma-4-31b.json`), the model whose C2 rows are
-printed beside (`c2_model`), and the columns (`models`: each one's session label, name, whether
-it is in the test, and its reasoning configuration). Optionally `interim_items_from` and
+`benchmark` name them, `research/configs/pilot-h4-gemma-4-31b.json`), E1's (`e1_items_from`, the
+first 300 of that draw, `research/configs/pilot-h4-muse-glimmer-30b.json`), the model whose C2
+rows are printed beside (`c2_model`), and the columns (`models`: each one's session label, name,
+whether it is in the test, and its reasoning configuration). Optionally `interim_items_from` and
 `hold_to`, as for research/scripts/h1_table.py. H4 decides nothing; the table records the sha256
 of the analysis code it ran. No run exists yet: H4's run (card PC6) and E1's (card PC14) feed it.
 """
@@ -49,6 +50,12 @@ def compute(config: Mapping[str, Any], deviation: Path | None = None) -> dict[st
         path = REPO / str(config["items_from"])
         items = config_items(path)
         items_source = {"file": config["items_from"], "sha256": sha256_file(path)}
+    e1_items = None
+    e1_source = None
+    if config.get("e1_items_from"):
+        path = REPO / str(config["e1_items_from"])
+        e1_items = config_items(path)
+        e1_source = {"file": config["e1_items_from"], "sha256": sha256_file(path)}
     interim, interim_sources = interim_from(list(config.get("interim_items_from", [])), REPO)
     models = tuple(
         H4Model(
@@ -67,6 +74,7 @@ def compute(config: Mapping[str, Any], deviation: Path | None = None) -> dict[st
             seed=int(config["seed"]),
             seeds=tuple(int(s) for s in seeds),
             items=items,
+            e1_items=e1_items,
             c2_model=None if config.get("c2_model") is None else str(config["c2_model"]),
             margin=float(config.get("margin", 0.05)),
             interim_items=interim or None,
@@ -76,6 +84,7 @@ def compute(config: Mapping[str, Any], deviation: Path | None = None) -> dict[st
         "name": config["name"],
         "sessions_files": sources,
         "items_from": items_source,
+        "e1_items_from": e1_source,
         "interim_items_from": interim_sources,
         **table,
         "analysis_code": code,
