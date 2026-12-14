@@ -232,6 +232,8 @@ export interface GuardWorkload {
   quiet: {
     other_cores_mean_max: number;
     other_cores_worst_second_max: number;
+    /** The idle calibration's length, the measured run's first step. */
+    calibration_seconds: number;
     sample_seconds: number;
     wait_seconds: number;
     recheck_seconds: number;

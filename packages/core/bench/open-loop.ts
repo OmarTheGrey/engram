@@ -178,15 +178,15 @@ export type OverloadPolicy =
 
 /**
  * One second of CPU, in cores, from every process's own processor time:
- * others' (every process outside the harness's tree), the harness's tree's
- * (this process, its client thread, its Postgres, its sampler) and the
- * sampler's provider host's (Windows' WMI host serving the reading).
+ * others' (every process outside the harness's tree) and the harness's
+ * tree's (this process, its client thread, its Postgres, its sampler); and,
+ * for each watched pid, its own cores and the side it was counted on.
  */
 export interface LoadSecond {
   t: number;
   others: number;
   harness: number;
-  sampler: number;
+  watched?: Record<number, { cores: number; side: "others" | "harness" }>;
 }
 
 export interface OpenResult {
@@ -218,7 +218,7 @@ type ToWorker =
       maxMs: number;
       timeoutMs: number;
     }
-  | { op: "load-start" }
+  | { op: "load-start"; watch: number[] }
   | { op: "load-read" }
   | { op: "load-stop" };
 
@@ -311,8 +311,8 @@ export class OpenLoopClient {
   }
 
   /** Starts sampling CPU each second on the client thread, following this process's tree. */
-  loadStart(): Promise<LoadSecond[]> {
-    return this.ask({ op: "load-start" }, (m) => (m.op === "load" ? m.series : undefined));
+  loadStart(watch: number[] = []): Promise<LoadSecond[]> {
+    return this.ask({ op: "load-start", watch }, (m) => (m.op === "load" ? m.series : undefined));
   }
 
   /** The seconds sampled so far. */
@@ -446,30 +446,33 @@ export function treeOf(processes: ReadonlyMap<number, ProcessTime>, root: number
   return tree;
 }
 
-/** The Windows WMI provider host, which serves the sampler's own reading (any instance, WmiPrvSE#2). */
-const SAMPLER_HOST = /^wmiprvse(#\d+)?$/i;
-
 /**
  * One second of load from two readings: each process's processor time
  * between them, a process present only in the later one counted whole (it
  * began within the interval), one gone from the later one dropped (its last
  * fraction is lost, the second is not). The harness is `root` and its tree in
- * the later reading, so a Postgres it started since is subtracted; the
- * sampler's provider host is apart; every other process is others' load.
+ * the later reading, so a Postgres it started since, and the sampler itself,
+ * are the harness's; every other process is others' load, none set aside by
+ * name. `watch` pids are reported one by one with the side they were counted
+ * on (a test's burner).
  */
-export function loadBetween(prev: ProcessReading, cur: ProcessReading, root: number): LoadSecond {
+export function loadBetween(
+  prev: ProcessReading,
+  cur: ProcessReading,
+  root: number,
+  watch: readonly number[] = [],
+): LoadSecond {
   const seconds = (cur.t - prev.t) / 1000;
+  const cores = (ms: number) => (seconds > 0 ? ms / 1000 / seconds : 0);
   const tree = treeOf(cur.processes, root);
   let others = 0;
   let harness = 0;
-  let sampler = 0;
+  const watched: Record<number, { cores: number; side: "others" | "harness" }> = {};
   for (const [pid, p] of cur.processes) {
     const before = prev.processes.get(pid);
-    // By pid alone: Windows renumbers a counter instance's name (Code#4 becomes
-    // Code#3) when a process of the same name exits. A pid not in the earlier
-    // reading began within the interval, unless its time says otherwise (more
-    // than two cores for the whole interval): then it was only missed, and it
-    // counts from this reading on.
+    // By pid alone. A pid not in the earlier reading began within the
+    // interval, unless its time says otherwise (more than two cores for the
+    // whole interval): then it was only missed, and it counts from now on.
     const intervalMs = cur.t - prev.t;
     const used =
       before !== undefined
@@ -477,33 +480,70 @@ export function loadBetween(prev: ProcessReading, cur: ProcessReading, root: num
         : p.cpu_ms <= 2 * intervalMs
           ? p.cpu_ms
           : 0;
-    if (tree.has(pid)) harness += used;
-    else if (SAMPLER_HOST.test(p.name)) sampler += used;
+    const side = tree.has(pid) ? "harness" : "others";
+    if (side === "harness") harness += used;
     else others += used;
+    if (watch.includes(pid)) watched[pid] = { cores: cores(used), side };
   }
-  const cores = (ms: number) => (seconds > 0 ? ms / 1000 / seconds : 0);
-  return { t: cur.t, others: cores(others), harness: cores(harness), sampler: cores(sampler) };
+  return {
+    t: cur.t,
+    others: cores(others),
+    harness: cores(harness),
+    ...(watch.length > 0 ? { watched } : {}),
+  };
 }
 
 /**
- * A source of process readings: on Windows the raw process counters
- * (Win32_PerfRawData_PerfProc_Process: every process's processor time, its
- * parent and the counters' own time base, protected processes included, read
- * by one PowerShell process about once a second); on Linux /proc; elsewhere
- * `ps`. `onReading` gets each reading as it comes.
+ * Windows' process list, read the way Task Manager reads it: one call of
+ * NtQuerySystemInformation (SystemProcessInformation) returns every process
+ * with its parent, its image name and its user and kernel time, protected
+ * processes included, with no WMI host in between, so the sampler's own cost
+ * stays in its PowerShell process, inside the harness's tree. The layout is
+ * the 64-bit SYSTEM_PROCESS_INFORMATION's.
+ */
+const PROCESS_LIST_CS = `
+using System; using System.Runtime.InteropServices; using System.Text;
+public static class EngramProcessList {
+  [DllImport("ntdll.dll")] static extern int NtQuerySystemInformation(int c, IntPtr b, int l, out int r);
+  public static string Read() {
+    int len = 1 << 20; IntPtr buf;
+    while (true) {
+      buf = Marshal.AllocHGlobal(len); int need;
+      int status = NtQuerySystemInformation(5, buf, len, out need);
+      if (status == unchecked((int)0xC0000004)) { Marshal.FreeHGlobal(buf); len = Math.Max(len * 2, need + 65536); continue; }
+      if (status != 0) { Marshal.FreeHGlobal(buf); return ""; }
+      break;
+    }
+    var sb = new StringBuilder(); sb.Append(DateTime.UtcNow.Ticks).Append('|');
+    long offset = 0;
+    while (true) {
+      IntPtr p = new IntPtr(buf.ToInt64() + offset);
+      int next = Marshal.ReadInt32(p, 0);
+      long user = Marshal.ReadInt64(p, 0x28), kernel = Marshal.ReadInt64(p, 0x30);
+      int nameBytes = Marshal.ReadInt16(p, 0x38) & 0xFFFF; IntPtr namePtr = Marshal.ReadIntPtr(p, 0x40);
+      long pid = Marshal.ReadIntPtr(p, 0x50).ToInt64(), ppid = Marshal.ReadIntPtr(p, 0x58).ToInt64();
+      string name = namePtr == IntPtr.Zero ? "" : Marshal.PtrToStringUni(namePtr, nameBytes / 2);
+      if (pid != 0) sb.Append(pid).Append(',').Append(ppid).Append(',').Append(user + kernel).Append(',').Append(name.Replace(",", "_").Replace(";", "_")).Append(';');
+      if (next == 0) break; offset += next;
+    }
+    Marshal.FreeHGlobal(buf);
+    return sb.ToString();
+  }
+}`;
+
+/**
+ * A source of process readings: Windows' process list (above), read by one
+ * PowerShell process about once a second; /proc on Linux; `ps` elsewhere.
+ * `onReading` gets each reading as it comes.
  */
 function processSource(onReading: (r: ProcessReading) => void): { close(): void } {
   if (process.platform === "win32") {
-    const script =
-      "$ErrorActionPreference='SilentlyContinue'; while ($true) { " +
-      "$r = Get-CimInstance Win32_PerfRawData_PerfProc_Process -Property Name,IDProcess,CreatingProcessID,PercentProcessorTime,Timestamp_Sys100NS; " +
-      "$ts = ($r | Select-Object -First 1).Timestamp_Sys100NS; " +
-      "$s = ($r | Where-Object { $_.Name -ne '_Total' -and $_.Name -ne 'Idle' } | ForEach-Object { \"$($_.IDProcess),$($_.CreatingProcessID),$($_.PercentProcessorTime),$($_.Name)\" }) -join ';'; " +
-      '[Console]::Out.WriteLine("$ts|$s"); [Console]::Out.Flush(); Start-Sleep -Milliseconds 700 }';
-    const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
-      stdio: ["ignore", "pipe", "ignore"],
+    const script = `$ErrorActionPreference='Stop'; Add-Type -TypeDefinition @'\n${PROCESS_LIST_CS}\n'@; while ($true) { [Console]::Out.WriteLine([EngramProcessList]::Read()); [Console]::Out.Flush(); Start-Sleep -Milliseconds 1000 }`;
+    const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "-"], {
+      stdio: ["pipe", "pipe", "ignore"],
       windowsHide: true,
     });
+    child.stdin.end(script);
     let buffer = "";
     child.stdout.on("data", (c: Buffer) => {
       buffer += c.toString("utf8");
@@ -516,7 +556,7 @@ function processSource(onReading: (r: ProcessReading) => void): { close(): void 
         for (const row of rows.split(";")) {
           const [pid, ppid, cpu, ...name] = row.split(",");
           if (pid === undefined || ppid === undefined || cpu === undefined) continue;
-          // Processor time and the time base are in 100-nanosecond units.
+          // Processor time and the clock's ticks are in 100-nanosecond units.
           processes.set(Number(pid), {
             ppid: Number(ppid),
             name: name.join(","),
@@ -567,13 +607,13 @@ function processSource(onReading: (r: ProcessReading) => void): { close(): void 
   return { close: () => clearInterval(timer) };
 }
 
-/** The sampler: each second, others' CPU, the harness's tree's and the sampler host's, in cores. */
-function loadSampler(root: number) {
+/** The sampler: each second, others' CPU and the harness's tree's, in cores. */
+function loadSampler(root: number, watch: readonly number[] = []) {
   const series: LoadSecond[] = [];
   let prev: ProcessReading | undefined;
   const source = processSource((cur) => {
     if (prev !== undefined && cur.t > prev.t)
-      series.push({ ...loadBetween(prev, cur, root), t: now() });
+      series.push({ ...loadBetween(prev, cur, root, watch), t: now() });
     prev = cur;
   });
   return { series, stop: () => source.close() };
@@ -596,7 +636,7 @@ function client() {
   port.on("message", async (m: ToWorker) => {
     if (m.op === "load-start") {
       load?.stop();
-      load = loadSampler(process.pid);
+      load = loadSampler(process.pid, m.watch);
       port.postMessage({ op: "load", series: [] } satisfies FromWorker);
       return;
     }
@@ -635,6 +675,9 @@ function client() {
     let sent = 0;
     let shed = 0;
     let timedOutCount = 0;
+    // `stopped`: nothing more is sent (the schedule ran out, or an overload
+    // stopped it). The run ends only when nothing is in flight, and the
+    // overload check runs until then (third review, finding 1).
     let stopped = false;
     let refusingSince = Number.POSITIVE_INFINITY;
     let overloaded = false;
@@ -676,12 +719,11 @@ function client() {
       } satisfies FromWorker);
     };
     const stop = () => {
-      if (stopped) return;
       stopped = true;
       finish();
     };
     const check = () => {
-      if (stopped) return;
+      if (done || (overloaded && refusingSince !== Number.POSITIVE_INFINITY)) return;
       const oldest = inFlight.values().next();
       const late = now() - origin > m.maxMs;
       if (
@@ -696,6 +738,7 @@ function client() {
           stop();
         }
       }
+      finish();
     };
     const watch = setInterval(check, 20);
     const fire = (k: number) => {

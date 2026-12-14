@@ -265,8 +265,6 @@ export interface LoadFigures {
   other_mean: number;
   other_worst: number;
   harness_mean: number;
-  /** The sampler's provider host (Windows' WMI host), counted apart. */
-  sampler_mean: number;
 }
 
 /**
@@ -283,7 +281,6 @@ export function loadFigures(series: readonly LoadSecond[], from: number, to: num
     other_mean: mean(other),
     other_worst: Math.max(0, ...other),
     harness_mean: mean(window.map((s) => s.harness)),
-    sampler_mean: mean(window.map((s) => s.sampler)),
   };
 }
 
@@ -333,8 +330,25 @@ async function waitQuiet(
   }
 }
 
-// The sweep.
+/**
+ * The idle calibration (the measured run's first step): others' load, from
+ * the same sampler, over `seconds` with nothing of the harness's running but
+ * the sampler; the quiet limits stay proposed until a decision entry
+ * confirms or revises them from it. The caller stops the sampler.
+ */
+export async function calibrate(client: OpenLoopClient, seconds: number): Promise<LoadFigures> {
+  await client.loadStart();
+  const deadline = Date.now() + (seconds + 60) * 1000;
+  let series = await client.loadRead();
+  while (series.length < seconds && Date.now() < deadline) {
+    await sleep(500);
+    series = await client.loadRead();
+  }
+  const window = series.slice(-seconds);
+  return loadFigures(window, window[0]?.t ?? 0, window.at(-1)?.t ?? 0);
+}
 
+// The sweep.
 /**
  * The next rate of the sweep, given the cells run so far in order, or null
  * when the sweep is done: from `start`, up by `factor` while each cell holds
@@ -1046,7 +1060,7 @@ export function estimate(
     role: "judged" | "sweep";
     seconds: number;
   }[] = [];
-  let setup = 0;
+  let setup = done.size === 0 ? workload.quiet.calibration_seconds : 0;
   const pr = block.protocol.probe;
   for (const backend of backends)
     for (const size of sizes) {
@@ -1112,60 +1126,85 @@ function treeHash(dirs: readonly string[], kinds = /\.(ts|js|json|yaml|yml)$/): 
 /** The plane under test: core, the server and the adapters (the fake store), whose code a guard runs. */
 const PLANE = ["packages/core/src", "packages/server/src", "packages/adapters/src"];
 
-/** The commit the plane's code is at, with "+changed" when its files differ from it. */
-function planeCommit(): string {
+/** The commit the repository is at, recorded for the reader and never compared. */
+function headCommit(): string {
   try {
-    const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: REPO, encoding: "utf8" }).trim();
-    const changed = execFileSync("git", ["status", "--porcelain", "--", ...PLANE], {
-      cwd: REPO,
-      encoding: "utf8",
-    }).trim();
-    return changed === "" ? head : `${head}+changed`;
+    return execFileSync("git", ["rev-parse", "HEAD"], { cwd: REPO, encoding: "utf8" }).trim();
   } catch {
     return "unknown";
   }
 }
 
+/** What configures a backend beyond the plane's own code: the embedded Postgres's flags. */
+const BACKEND_CONFIG = ["packages/core/test/db/embedded-postgres.ts"];
+
 /**
  * What every part of one table must share, each recorded apart so that a
  * later card can say what changed and what a baseline still shares: the
  * workload file; the harness's own measurement code (packages/core/bench);
- * the plane under test (its files' hash and the commit they are at); the
- * policy presets it loads (packages/core/policies); the lockfile (every
- * dependency's version); Node, SQLite and Postgres (null when no Postgres
- * runs); the machine. `engines` fills SQLite's and Postgres's from the
- * backends started.
+ * the plane under test (the hash of its own paths); what configures a
+ * backend (the embedded Postgres helper); the policy presets
+ * (packages/core/policies); the lockfile (every dependency's version); Node;
+ * SQLite's version and settings (journal mode, synchronous); Postgres's
+ * version and settings (synchronous_commit, fsync, wal_sync_method,
+ * full_page_writes), null until a part runs it; the machine. The commit the
+ * repository is at (`head_commit`) is recorded and never compared: a commit
+ * of anything else between parts changes nothing measured.
  */
 export interface Identity {
   workload_sha256: string;
   harness_sha256: string;
   plane_sha256: string;
-  plane_commit: string;
+  backend_config_sha256: string;
   presets_sha256: string;
   lockfile_sha256: string;
+  head_commit: string;
   node: string;
   sqlite: string | null;
+  sqlite_settings: Record<string, unknown> | null;
   postgres: string | null;
+  postgres_settings: Record<string, unknown> | null;
   machine: Record<string, unknown>;
 }
 
-/** The identity of a table measured now (see Identity); the engines' versions from the backends' info. */
+/** The fields compared only once a part has run that backend: null until then, binding after. */
+const ENGINE_FIELDS = ["sqlite", "sqlite_settings", "postgres", "postgres_settings"];
+/** Recorded, never compared. */
+const NOT_COMPARED = ["head_commit"];
+
+/** The identity of a table measured now (see Identity); the engines from the backends' info. */
 export function identityNow(
   block: GuardBlock,
-  engines: { sqlite?: string | null; postgres?: string | null } = {},
+  backends: Record<string, Record<string, unknown>> = {},
 ): Identity {
+  const sqlite = backends.sqlite;
+  const pg = backends.postgres;
   return {
     workload_sha256: block.workload.sha256,
     harness_sha256: treeHash(["packages/core/bench"]),
     plane_sha256: treeHash(PLANE),
-    plane_commit: planeCommit(),
+    backend_config_sha256: treeHash(BACKEND_CONFIG),
     presets_sha256: treeHash(["packages/core/policies"]),
     lockfile_sha256: createHash("sha256")
       .update(readFileSync(join(REPO, "pnpm-lock.yaml")))
       .digest("hex"),
+    head_commit: headCommit(),
     node: process.version,
-    sqlite: engines.sqlite ?? null,
-    postgres: engines.postgres ?? null,
+    sqlite: sqlite === undefined ? null : String(sqlite.sqlite_version),
+    sqlite_settings:
+      sqlite === undefined
+        ? null
+        : { journal_mode: sqlite.journal_mode, synchronous: sqlite.synchronous },
+    postgres: pg === undefined ? null : String(pg.server_version),
+    postgres_settings:
+      pg === undefined
+        ? null
+        : {
+            synchronous_commit: pg.synchronous_commit,
+            fsync: pg.fsync,
+            wal_sync_method: pg.wal_sync_method,
+            full_page_writes: pg.full_page_writes,
+          },
     machine: machine(),
   };
 }
@@ -1176,9 +1215,39 @@ export function identityDiff(a: Record<string, unknown>, b: Record<string, unkno
   return fields.filter((f) => JSON.stringify(a[f]) !== JSON.stringify(b[f]));
 }
 
+/**
+ * Folds a table's identities in order (its header, then each part): a field
+ * compared everywhere must be equal; an engine's field null so far binds to
+ * the first value a part shows, and must then be equal; `head_commit` is not
+ * compared. Returns the bound identity, or throws naming the fields that differ.
+ */
+export function boundIdentity(
+  identities: readonly Record<string, unknown>[],
+): Record<string, unknown> {
+  let bound: Record<string, unknown> = { ...(identities[0] ?? {}) };
+  for (const next of identities.slice(1)) {
+    const differ = identityDiff(bound, next).filter(
+      (f) =>
+        !NOT_COMPARED.includes(f) &&
+        !(ENGINE_FIELDS.includes(f) && (bound[f] === null || next[f] === null)),
+    );
+    if (differ.length > 0)
+      throw new Error(
+        `${differ.join(", ")} differs from an earlier part of the table; a table's parts share every recorded identity`,
+      );
+    bound = Object.fromEntries(
+      Object.keys({ ...bound, ...next }).map((f) => [f, bound[f] ?? next[f] ?? null]),
+    );
+  }
+  return bound;
+}
 /** What a samples file already holds: its header, the cells it measured, its probes and seeds. */
 export interface MeasuredSoFar {
   header: GuardRecord;
+  /** The part records, in order: each binds what it first shows (boundIdentity). */
+  parts: GuardRecord[];
+  /** Whether the idle calibration is already recorded. */
+  calibrated: boolean;
   cells: Set<string>;
   runs: GuardRecord[];
   probes: Map<string, GuardRecord>;
@@ -1236,6 +1305,8 @@ export function measuredSoFar(text: string): MeasuredSoFar {
   const at = (r: GuardRecord) => `${String(r.backend)}/${String(r.size)}/${String(r.history)}`;
   return {
     header,
+    parts: lines.filter((r) => r.record === "guard-part"),
+    calibrated: lines.some((r) => r.record === "guard-calibration"),
     runs: lines.filter((r) => r.record === "guard-run"),
     cells: new Set(lines.filter((r) => r.record === "guard-cell-end").map(keyOf)),
     probes: new Map(lines.filter((r) => r.record === "guard-probe").map((r) => [at(r), r])),
@@ -1304,10 +1375,7 @@ export async function* runGuardBench(options: BenchOptions): AsyncGenerator<Guar
     for (const b of backends)
       hosts.push(b === "sqlite" ? await sqliteHost() : await postgresHost(options.pgUrl));
     const overrides = Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
-    const pg = hosts.find((h) => h.name === "postgres");
-    const identity = identityNow(block, {
-      ...(pg === undefined ? {} : { postgres: String(pg.info.server_version) }),
-    });
+    const identity = identityNow(block, Object.fromEntries(hosts.map((h) => [h.name, h.info])));
     yield {
       record: "guard-header",
       identity,
@@ -1319,6 +1387,18 @@ export async function* runGuardBench(options: BenchOptions): AsyncGenerator<Guar
       machine: machine(),
       backends: Object.fromEntries(hosts.map((h) => [h.name, h.info])),
     };
+    // The first step: the idle calibration, once a table.
+    if (done?.calibrated !== true) {
+      const client = new OpenLoopClient();
+      try {
+        say(`the idle calibration: ${workload.quiet.calibration_seconds} seconds of others' load`);
+        const figures = await calibrate(client, workload.quiet.calibration_seconds);
+        yield { record: "guard-calibration", ...figures };
+      } finally {
+        await client.loadStop();
+        await client.close();
+      }
+    }
     for (const host of hosts) {
       for (const size of sizes) {
         const left = histories.filter((h) => remains(host.name, size, h, workload, block, o, done));
@@ -1760,22 +1840,30 @@ export async function writeSamples(options: {
       // A stop inside a cell, or a torn last line: the file is cut back to its
       // last whole cell, written to a new file and moved over the old one.
       say(
-        `the file ends inside a cell: ${repaired.dropped} run lines dropped${repaired.torn ? ", a torn last line dropped" : ""}; that cell is measured again`,
+        [
+          repaired.dropped > 0
+            ? `${repaired.dropped} run lines of a cell cut short dropped; that cell is measured again`
+            : "",
+          repaired.torn ? "a torn last line dropped" : "",
+        ]
+          .filter((s) => s !== "")
+          .join("; "),
       );
       writeFileSync(`${options.out}.repair`, repaired.text, "utf8");
       renameSync(`${options.out}.repair`, options.out);
     }
     done = measuredSoFar(repaired.text);
     // What can be checked before a backend starts; the engines are checked by the part record.
-    const now = identityNow(block);
-    const differ = identityDiff(
-      (done.header.identity ?? {}) as Record<string, unknown>,
-      now as unknown as Record<string, unknown>,
-    ).filter((f) => f !== "sqlite" && f !== "postgres");
-    if (differ.length > 0)
+    try {
+      boundIdentity([
+        ...[done.header, ...done.parts].map((r) => (r.identity ?? {}) as Record<string, unknown>),
+        identityNow(block) as unknown as Record<string, unknown>,
+      ]);
+    } catch (e) {
       throw new Error(
-        `--append: the file's cells were measured under another ${differ.join(", ")}; a table's parts share every recorded identity, so this starts a new table`,
+        `--append: the file's cells were measured under another identity: ${(e as Error).message}`,
       );
+    }
   } else writeFileSync(options.out, "", "utf8");
   let n = 0;
   let cell: string[] = [];
@@ -1788,7 +1876,7 @@ export async function writeSamples(options: {
   })) {
     const line =
       done !== undefined && record.record === "guard-header"
-        ? partRecord(done.header, record)
+        ? partRecord([done.header, ...done.parts], record)
         : record;
     cell.push(JSON.stringify(line));
     n++;
@@ -1811,27 +1899,26 @@ function syncedAppend(path: string, text: string): void {
   }
 }
 
-/** Whether two identities agree; an engine a part did not run (null) agrees with any. */
-function identityConflicts(a: Record<string, unknown>, b: Record<string, unknown>): string[] {
-  return identityDiff(a, b).filter(
-    (f) => !((f === "sqlite" || f === "postgres") && (a[f] === null || b[f] === null)),
+/** The part record that stands for an appended invocation's header: its identity must fold with every earlier part's. */
+export function partRecord(earlier: readonly GuardRecord[], header: GuardRecord): GuardRecord {
+  const first = earlier[0];
+  try {
+    boundIdentity([...earlier, header].map((r) => (r.identity ?? {}) as Record<string, unknown>));
+  } catch (e) {
+    throw new Error(`--append: this invocation's ${(e as Error).message}`);
+  }
+  const differ = ["protocol", "quiet"].filter(
+    (f) => JSON.stringify(first?.[f]) !== JSON.stringify(header[f]),
   );
-}
-/** The part record that stands for an appended invocation's header, which must share its identity. */
-export function partRecord(earlier: GuardRecord, header: GuardRecord): GuardRecord {
-  const differ = identityConflicts(
-    (earlier.identity ?? {}) as Record<string, unknown>,
-    (header.identity ?? {}) as Record<string, unknown>,
-  );
-  for (const field of ["protocol", "quiet"])
-    if (JSON.stringify(earlier[field]) !== JSON.stringify(header[field])) differ.push(field);
   if (differ.length > 0)
     throw new Error(
-      `--append: this invocation's ${differ.join(", ")} differs from the file's header; a table's parts share every recorded identity`,
+      `--append: this invocation's ${differ.join(", ")} differs from the file's header`,
     );
   return {
     record: "guard-part",
     identity: header.identity,
+    protocol: header.protocol,
+    quiet: header.quiet,
     overrides: header.overrides,
     backends: header.backends,
   };
@@ -1853,6 +1940,7 @@ async function main() {
       "allow-loaded": { type: "boolean" },
       "pg-url": { type: "string" },
       append: { type: "boolean" },
+      calibrate: { type: "boolean" },
     },
   });
   if (!values.config || !values.out) {
@@ -1860,6 +1948,24 @@ async function main() {
       "usage: node packages/core/bench/guard.ts --config <file> --out <samples.jsonl> [--append] [overrides]",
     );
     process.exitCode = 2;
+    return;
+  }
+  if (values.calibrate) {
+    // The idle calibration alone: others' load over the workload's stated time.
+    const { workload } = loadGuard(values.config);
+    const client = new OpenLoopClient();
+    try {
+      const figures = await calibrate(client, workload.quiet.calibration_seconds);
+      const record = { record: "guard-calibration", ...figures, limits: workload.quiet };
+      mkdirSync(dirname(resolve(values.out)), { recursive: true });
+      writeFileSync(values.out, `${JSON.stringify(record, null, 2)}\n`, "utf8");
+      console.error(
+        `gv2: others' load over ${figures.seconds} s: ${figures.other_mean.toFixed(2)} cores on average, ${figures.other_worst.toFixed(2)} at worst; written to ${values.out}`,
+      );
+    } finally {
+      await client.loadStop();
+      await client.close();
+    }
     return;
   }
   const list = (v: string | undefined) => (v === undefined ? undefined : v.split(",").map(Number));

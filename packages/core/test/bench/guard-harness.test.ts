@@ -599,7 +599,7 @@ describe("the two samples and the plan (the coordinator's change of 2026-12-14)"
       expect(id[k]).toMatch(/^[0-9a-f]{64}$/);
     expect(new Set([id.harness_sha256, id.plane_sha256, id.presets_sha256]).size).toBe(3);
     expect(id.workload_sha256).toBe(block.workload.sha256);
-    expect(id.plane_commit).toMatch(/^[0-9a-f]{40}(\+changed)?$/);
+    expect(id.head_commit).toMatch(/^[0-9a-f]{40}$/);
     expect(identityNow(block)).toEqual(id);
   }, 180_000);
 });
@@ -615,7 +615,7 @@ describe("the harness, run tiny", () => {
   const smallSweep = { runs: 1, seconds: 1, min_guards_per_run: 20, min_samples: 20, min_runs: 1 };
   const quickWorkload = {
     ...workload,
-    quiet: { ...workload.quiet, sample_seconds: 0.5, wait_seconds: 0 },
+    quiet: { ...workload.quiet, sample_seconds: 0.5, wait_seconds: 0, calibration_seconds: 2 },
     verdict: { ...workload.verdict, sweep: smallSweep },
   };
   const workloadPath = join(dir, "guard-workload.json");
