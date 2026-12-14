@@ -306,7 +306,7 @@ QUIET_FIGURES = {
     "other_mean": 0.1,
     "other_worst": 0.4,
     "harness_mean": 1.5,
-    "children_measured": True,
+    "sampler_mean": 0.2,
     "seconds": 10,
 }
 
@@ -644,7 +644,7 @@ def test_each_cell_records_its_load_figures_in_cores(tmp_path: Path) -> None:
         "during_other_mean_cores": 0.3,
         "during_other_worst_second_cores": 1.7,
         "harness_mean_cores": 1.5,
-        "children_measured": True,
+        "sampler_mean_cores": 0.2,
     }
     assert c["adoption"]["passes"] == 10
 
@@ -662,11 +662,13 @@ def test_the_highest_rate_at_which_p99_holds_per_history(tmp_path: Path) -> None
         "size": 1000,
         "history": 0,
         "guards_per_second": 40,
-        "next_tried": 80,
-        "how": "the highest rate whose p99 interval lay under 50 ms, a sweep cell of 3600 guards "
-        "over 3 runs; the next rate tried, 80 a second, did not hold",
+        "status": "indicative: sweep, not judged",
         "guards": 3600,
         "runs": 3,
+        "next_tried": 80,
+        "next_holds": "no",
+        "how": "the highest rate whose p99 held under 50 ms, from 3600 guards over 3 runs "
+        "(indicative: sweep, not judged); the next rate tried, 80 a second, did not hold",
     }
 
 

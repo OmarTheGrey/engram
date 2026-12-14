@@ -263,7 +263,7 @@ def read_guard_samples(path: Path) -> dict[str, Any]:
     lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
     if not lines or lines[0].get("record") != "guard-header":
         raise ValueError(f"{path}: the first line is not the guard harness's header")
-    kinds = ("seed", "probe", "run", "skip", "part")
+    kinds = ("seed", "probe", "run", "skip", "part", "cell-end")
     out: dict[str, Any] = {"header": lines[0], **{k: [] for k in kinds}}
     for r in lines[1:]:
         kind = str(r.get("record", "")).removeprefix("guard-")
@@ -434,7 +434,9 @@ def _load(runs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         "harness_mean_cores": float(
             np.mean([float(r["quiet"]["during"]["harness_mean"]) for r in runs])
         ),
-        "children_measured": all(bool(r["quiet"]["during"]["children_measured"]) for r in runs),
+        "sampler_mean_cores": float(
+            np.mean([float(r["quiet"]["during"]["sampler_mean"]) for r in runs])
+        ),
     }
 
 
@@ -442,6 +444,7 @@ def verdict_of(
     level: Mapping[str, Any],
     cell: Mapping[str, Any],
     probe_breaks: str | None,
+    probe_not_quiet: bool = False,
 ) -> str:
     """The workload file's verdict rule for a judged cell (see its `verdict`)."""
     if cell["status"] == "errored":
@@ -450,6 +453,8 @@ def verdict_of(
         return "missed: overloaded"
     if probe_breaks is not None:
         return f"missed: {probe_breaks}"
+    if probe_not_quiet:
+        return "not judged: the probe was not quiet"
     if not cell["quiet"]:
         return "not judged: the machine was not quiet"
     if cell["status"] == "insufficient":
@@ -551,28 +556,53 @@ def guard_cell(
         and history == int(level["history"])
         and rate == float(level["guards_per_second"])
     )
+    # A miss read from the unloaded probe (second review, finding 4) stands
+    # when the probe ran quiet, or when it is at least twice past the limit;
+    # otherwise load could explain it, and the cell is not judged.
     breaks: str | None = None
+    unquiet_probe = False
     if probe is not None:
         work = _median(probe["guards"]["service_ms"])
         capacity = probe.get("capacity")
-        if work is not None and work > float(level["p50_ms"]):
-            breaks = (
-                f"the probe's median work per guard, {work:.1f} ms, is above the median's limit"
-            )
+        quiet_probe = bool(probe["quiet"]["ok"])
+        limit_ms = float(level["p50_ms"])
+        if work is not None and work > limit_ms:
+            if quiet_probe or work >= 2 * limit_ms:
+                breaks = (
+                    f"the probe's median work per guard, {work:.1f} ms, is above the median's limit"
+                )
+            else:
+                unquiet_probe = True
         elif capacity is not None and float(capacity) < rate:
-            breaks = (
-                f"the probe's capacity, {float(capacity):.2f} guards a second, is below the rate"
-            )
+            if quiet_probe or float(capacity) <= rate / 2:
+                breaks = (
+                    f"the probe's capacity, {float(capacity):.2f} guards a second, "
+                    "is below the rate"
+                )
+            else:
+                unquiet_probe = True
     cell["probe_breaks_level"] = breaks
+    cell["probe_not_quiet"] = unquiet_probe
     cell["verdict"] = (
-        "sweep, not judged" if sweep else verdict_of(level, cell, breaks) if judged else "no target"
+        "sweep, not judged"
+        if sweep
+        else verdict_of(level, cell, breaks, unquiet_probe)
+        if judged
+        else "no target"
     )
     return cell
 
 
 def highest_rates(cells: Sequence[Mapping[str, Any]], limit: float) -> list[dict[str, Any]]:
-    """Per backend, size and history: the highest rate whose p99 interval lay under the limit,
-    with how it was found and from how many guards."""
+    """Per backend, size and history: capacity, indicative (second review, finding 5).
+
+    The highest rate whose p99 held, the guards and runs it rests on, no
+    interval, and whether it is a sweep cell (indicative: sweep, not judged);
+    the next rate tried labelled as it came out (no, inconclusive or
+    insufficient); and a warning when the judged cell at 20 a second does not
+    hold, or is insufficient, while a sweep cell above it appears to.
+    """
+    label = {"yes": "held", "no": "did not hold", "inconclusive": "was inconclusive"}
     rows = []
     for backend, size, history in sorted({(c["backend"], c["size"], c["history"]) for c in cells}):
         mine = [
@@ -595,20 +625,29 @@ def highest_rates(cells: Sequence[Mapping[str, Any]], limit: float) -> list[dict
             )
         else:
             nxt = _number(min(above, default=None))
-            row["next_tried"] = nxt
             cell = next(c for c in mine if c["rate"] == best)
-            kind = "a sweep cell" if cell["role"] == "sweep, not judged" else "a judged cell"
-            then = (
-                f"the next rate tried, {nxt} a second, did not hold"
-                if nxt is not None
-                else "no higher rate was tried"
-            )
-            row["how"] = (
-                f"the highest rate whose p99 interval lay under {limit:g} ms, {kind} of "
-                f"{cell['n']} guards over {cell['runs']} runs; {then}"
-            )
+            sweep = cell["role"] == "sweep, not judged"
+            row["status"] = "indicative: sweep, not judged" if sweep else "judged sample"
             row["guards"] = cell["n"]
             row["runs"] = cell["runs"]
+            row["next_tried"] = nxt
+            then = "no higher rate was tried"
+            if nxt is not None:
+                after = next(c for c in mine if c["rate"] == nxt)
+                row["next_holds"] = after["holds_p99"] or "insufficient"
+                said = label.get(str(after["holds_p99"]), "was insufficient")
+                then = f"the next rate tried, {nxt} a second, {said}"
+            row["how"] = (
+                f"the highest rate whose p99 held under {limit:g} ms, from {cell['n']} guards "
+                f"over {cell['runs']} runs ({row['status']}); {then}"
+            )
+            judged = [c for c in mine if c["role"] == "judged sample"]
+            if sweep and judged and judged[0]["holds_p99"] != "yes":
+                state = "insufficient" if judged[0]["holds_p99"] is None else "not holding"
+                row["warning"] = (
+                    f"the judged cell at {_number(judged[0]['rate'])} a second is {state} "
+                    "while a sweep cell above it appears to hold"
+                )
         rows.append(row)
     return rows
 
@@ -691,10 +730,41 @@ def work_rows(
     return rows
 
 
+ENGINES = ("sqlite", "postgres")
+
+
+def identity_conflicts(a: Mapping[str, Any], b: Mapping[str, Any]) -> list[str]:
+    """The recorded identities' fields that differ; an engine a part did not run (None) agrees."""
+    fields = sorted(set(a) | set(b))
+    return [
+        f
+        for f in fields
+        if a.get(f) != b.get(f) and not (f in ENGINES and (a.get(f) is None or b.get(f) is None))
+    ]
+
+
+def check_cells(records: Mapping[str, Any]) -> None:
+    """Every cell ends with its end record, and every part and cell shares the header's identity."""
+    header_identity = records["header"]["identity"]
+    ended = {(e["backend"], e["size"], e["history"], e["rate"]) for e in records["cell-end"]}
+    for r in records["run"]:
+        k = (r["backend"], r["size"], r["history"], r["rate"])
+        if k not in ended:
+            raise ValueError(f"the cell {k} has runs and no end record: it was cut short")
+    for other in [*records["part"], *records["cell-end"]]:
+        differ = identity_conflicts(header_identity, other.get("identity", {}))
+        if differ:
+            raise ValueError(
+                f"a part of the table differs from its header in {', '.join(differ)}; "
+                "a table's parts share every recorded identity"
+            )
+
+
 def build_guard(config: Mapping[str, Any], path: Path) -> dict[str, Any]:
     records = read_guard_samples(path)
     header = records["header"]
     workload = check_workload(config, header)
+    check_cells(records)
     g = config["guard"]
     by_cell: dict[GuardKey, list[Mapping[str, Any]]] = {}
     for r in records["run"]:
@@ -741,6 +811,7 @@ def build_guard(config: Mapping[str, Any], path: Path) -> dict[str, Any]:
         "overrides": header["overrides"],
         "parts": parts,
         "narrowed": narrowed,
+        "identity": header["identity"],
         "node": header["node"],
         "machine": header["machine"],
         "backends": {
