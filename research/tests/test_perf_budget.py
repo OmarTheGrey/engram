@@ -279,7 +279,7 @@ def test_the_committed_samples_match_the_committed_config() -> None:
 # tested without node and without timing.
 
 STAGES = ["resolve", "fetch", "filter", "rank", "record"]
-QUIET = {"other_cores_mean_max": 0.5, "other_cores_worst_second_max": 2.0}
+QUIET = {"other_cores_mean_max": 0.5, "other_cores_worst_second_max": 2.0, "calibration_seconds": 60}
 SWEEP = {"runs": 3, "seconds": 30, "min_guards_per_run": 150, "min_samples": 400, "min_runs": 3}
 WORKLOAD = {
     "name": "guard-workload",
@@ -310,13 +310,51 @@ QUIET_FIGURES = {
 }
 
 
-def guard_config(tmp_path: Path, workload: Mapping[str, Any] = WORKLOAD) -> dict[str, Any]:
+PROPOSED = {"status": "proposed", **QUIET, "confirmed_from": None, "decision": None}
+CALIBRATION = {
+    "record": "guard-calibration",
+    "seconds": 60,
+    "other_mean": 0.05,
+    "other_worst": 0.3,
+    "harness_mean": 0.02,
+}
+
+
+def confirmed(
+    tmp_path: Path,
+    mean: float = 0.5,
+    worst: float = 2.0,
+    source: Mapping[str, Any] = CALIBRATION,
+) -> dict[str, Any]:
+    """Confirmed quiet limits, from the calibration `source`, with their decision entry."""
+    decision = tmp_path / "decision.md"
+    decision.write_text("confirms the limits\n", encoding="utf-8")
+    return {
+        "status": "confirmed",
+        "other_cores_mean_max": mean,
+        "other_cores_worst_second_max": worst,
+        "confirmed_from": {k: v for k, v in source.items() if k != "record"},
+        "decision": str(decision),
+    }
+
+
+def guard_config(
+    tmp_path: Path,
+    workload: Mapping[str, Any] = WORKLOAD,
+    limits: Mapping[str, Any] = PROPOSED,
+) -> dict[str, Any]:
     path = tmp_path / "guard-workload.json"
     path.write_text(json.dumps(workload), encoding="utf-8")
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    limits_path = tmp_path / "guard-quiet-limits.json"
+    limits_path.write_text(json.dumps(limits), encoding="utf-8")
     base = config()
     base["guard"] = {
         "workload": {"path": str(path), "sha256": digest},
+        "quiet_limits": {
+            "path": str(limits_path),
+            "sha256": hashlib.sha256(limits_path.read_bytes()).hexdigest(),
+        },
         "samples": "guard-samples.jsonl",
         "level": LEVEL,
         "stages_ms": {
@@ -453,13 +491,14 @@ def probe(
     quiet: bool = True,
 ) -> dict[str, Any]:
     n = 30
+    figures = QUIET_FIGURES if quiet else QUIET_FIGURES | {"other_mean": 1.2}
     return {
         "record": "guard-probe",
         "backend": "sqlite",
         "size": size,
         "history": history,
         "calls": n,
-        "quiet": {"ok": quiet, "before": QUIET_FIGURES, "during": QUIET_FIGURES},
+        "quiet": {"ok": quiet, "before": figures, "during": figures},
         "route_ms": [sum(stages.values()) + 1] * n,
         "guards": {
             "service_ms": [work if work is not None else sum(stages.values())] * n,
@@ -483,8 +522,10 @@ def cell_runs(
     return [guard_run(size, rate, r, spread, **kw) for r in range(runs)]
 
 
-def guard_result(tmp_path: Path, records: list[dict[str, Any]]) -> dict[str, Any]:
-    cfg = guard_config(tmp_path)
+def guard_result(
+    tmp_path: Path, records: list[dict[str, Any]], limits: Mapping[str, Any] = PROPOSED
+) -> dict[str, Any]:
+    cfg = guard_config(tmp_path, limits=limits)
     samples = write(tmp_path / "s.jsonl", records_x15())
     guard = write(tmp_path / "g.jsonl", [guard_header(cfg), *ends(records)])
     return perf_budget.build(cfg, samples, guard)
@@ -566,7 +607,9 @@ def test_the_verdict_is_given_only_at_100000_items_100000_read_events_and_20_a_s
     no_history = cell_runs(100000, 20, 5.0, history=0)
     other_rate = cell_runs(100000, 40, 5.0)
     result = guard_result(
-        tmp_path, [*good, *small, *no_history, *other_rate, probe(100000, GOOD_PROBE)]
+        tmp_path,
+        [CALIBRATION, *good, *small, *no_history, *other_rate, probe(100000, GOOD_PROBE)],
+        confirmed(tmp_path),
     )
     assert gcell(result, 100000, 20)["verdict"] == "met"
     assert gcell(result, 1000, 20)["verdict"] == "no target"
@@ -579,15 +622,18 @@ def test_the_verdict_is_given_only_at_100000_items_100000_read_events_and_20_a_s
 def test_met_missed_and_inconclusive_by_the_intervals(tmp_path: Path) -> None:
     """Finding 5: met only when both upper ends are under; missed when a lower end is over."""
     p = probe(100000, GOOD_PROBE)
-    clearly_under = cell_runs(100000, 20, 5.0)
-    assert gcell(guard_result(tmp_path, [*clearly_under, p]), 100000, 20)["verdict"] == "met"
-    slow_median = cell_runs(100000, 20, 12.0)
-    assert gcell(guard_result(tmp_path, [*slow_median, p]), 100000, 20)["verdict"] == "missed"
+    limits = confirmed(tmp_path)
+
+    def verdict(runs: list[dict[str, Any]]) -> dict[str, Any]:
+        return gcell(guard_result(tmp_path, [CALIBRATION, *runs, p], limits), 100000, 20)
+
+    assert verdict(cell_runs(100000, 20, 5.0))["verdict"] == "met"
+    assert verdict(cell_runs(100000, 20, 12.0))["verdict"] == "missed"
     # Half the runs a little under the median's limit, half a little over: the interval spans it.
     spans = [*cell_runs(100000, 20, 9.0, runs=5), *cell_runs(100000, 20, 11.0, runs=5)]
     for k, run in enumerate(spans):
         run["run"] = k
-    c = gcell(guard_result(tmp_path, [*spans, p]), 100000, 20)
+    c = verdict(spans)
     lo, hi = c["latency"]["p50_interval_ms"]
     assert lo < 10 < hi
     assert c["verdict"] == "inconclusive"
@@ -631,7 +677,7 @@ def test_a_probe_that_breaks_the_level_is_missed_whatever_the_machine(tmp_path: 
 
 def test_a_loaded_machine_explains_only_what_it_could(tmp_path: Path) -> None:
     runs = cell_runs(100000, 20, 12.0)
-    runs[2]["quiet"]["ok"] = False
+    runs[2]["quiet"]["during"] = QUIET_FIGURES | {"other_mean": 1.2}
     c = gcell(guard_result(tmp_path, [*runs, probe(100000, GOOD_PROBE)]), 100000, 20)
     assert c["quiet"] is False and c["verdict"] == "not judged: the machine was not quiet"
 
@@ -858,7 +904,6 @@ def test_the_idle_calibration_is_a_field_of_the_table(tmp_path: Path) -> None:
         "other_mean_cores": 0.42,
         "other_worst_second_cores": 1.1,
         "harness_mean_cores": 0.3,
-        "limits_status": "proposed until a decision entry confirms or revises them from this",
     }
     none = guard_result(tmp_path, cell_runs(1000, 20, 5.0, history=0))["guard"]
     assert none["calibration"] is None
@@ -891,6 +936,127 @@ def test_each_part_binds_what_it_first_shows_and_the_head_commit_is_not_compared
     )
     with pytest.raises(ValueError, match="postgres"):
         perf_budget.build(cfg, samples, moved)
+
+
+# Fourth review, finding 1: met needs a recorded calibration and confirmed
+# limits; quiet is recomputed from each run's figures under the limits in force.
+
+NOT_CONFIRMED = "within the target, limits not confirmed"
+
+
+def judged_cell(
+    tmp_path: Path, records: list[dict[str, Any]], limits: Mapping[str, Any] = PROPOSED
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    result = guard_result(tmp_path, [*records, probe(100000, GOOD_PROBE)], limits)
+    return gcell(result, 100000, 20), result["guard"]
+
+
+def test_a_table_with_no_calibration_never_says_met(tmp_path: Path) -> None:
+    c, table = judged_cell(tmp_path, cell_runs(100000, 20, 5.0))
+    assert c["verdict"] == NOT_CONFIRMED and c["latency"]["p99_ms"] < 50
+    assert table["quiet_limits"]["confirmed_for_this_table"] is False
+    # Limits confirmed from a calibration this table does not hold change nothing.
+    c, table = judged_cell(tmp_path, cell_runs(100000, 20, 5.0), confirmed(tmp_path))
+    assert c["verdict"] == NOT_CONFIRMED
+    assert table["quiet_limits"]["why_not_confirmed"] == "this table records no calibration"
+    other = CALIBRATION | {"other_mean": 0.06}
+    c, table = judged_cell(
+        tmp_path, [other, *cell_runs(100000, 20, 5.0)], confirmed(tmp_path)
+    )
+    assert c["verdict"] == NOT_CONFIRMED
+    assert table["quiet_limits"]["why_not_confirmed"] == (
+        "the limits were confirmed from another calibration than this table's"
+    )
+
+
+def test_a_calibration_with_proposed_limits_never_says_met(tmp_path: Path) -> None:
+    c, table = judged_cell(tmp_path, [CALIBRATION, *cell_runs(100000, 20, 5.0)])
+    assert c["verdict"] == NOT_CONFIRMED
+    assert table["quiet_limits"]["why_not_confirmed"] == "the limits are proposed"
+    assert table["quiet_limits"]["judged_under"]["status"] == "proposed"
+    # The misses stand whatever the limits' status.
+    c, _ = judged_cell(tmp_path, [CALIBRATION, *cell_runs(100000, 20, 12.0)])
+    assert c["verdict"] == "missed"
+
+
+def test_a_calibration_and_confirmed_limits_say_met_where_the_figures_allow(
+    tmp_path: Path,
+) -> None:
+    limits = confirmed(tmp_path)
+    c, table = judged_cell(tmp_path, [CALIBRATION, *cell_runs(100000, 20, 5.0)], limits)
+    assert c["verdict"] == "met"
+    q = table["quiet_limits"]
+    assert q["confirmed_for_this_table"] is True and q["why_not_confirmed"] is None
+    assert q["judged_under"]["sha256"] == hashlib.sha256(
+        json.dumps(limits).encode("utf-8")
+    ).hexdigest()
+    assert q["judged_under"]["confirmed_from"] == q["calibration"]
+    assert q["changed_after_measurement"] is False
+    loaded = cell_runs(100000, 20, 5.0, quiet=False)
+    c, _ = judged_cell(tmp_path, [CALIBRATION, *loaded], limits)
+    assert c["verdict"] == "not judged: the machine was not quiet"
+
+
+def test_quiet_is_recomputed_under_the_limits_in_force_not_read_from_the_flag(
+    tmp_path: Path,
+) -> None:
+    """A run quiet under the proposed limits (0.5) and loaded under the confirmed ones (0.3)."""
+    runs = cell_runs(100000, 20, 5.0)
+    runs[6]["quiet"]["during"] = QUIET_FIGURES | {"other_mean": 0.4}
+    assert runs[6]["quiet"]["ok"] is True
+    tight = confirmed(tmp_path, mean=0.3)
+    c, table = judged_cell(tmp_path, [CALIBRATION, *runs], tight)
+    assert c["quiet_at_measurement"] is True and c["quiet"] is False
+    assert c["verdict"] == "not judged: the machine was not quiet"
+    assert table["quiet_limits"]["changed_after_measurement"] is True
+    assert table["quiet_limits"]["at_measurement"]["other_cores_mean_max"] == 0.5
+    # The frozen flag is not judged by either way: recorded loaded, figures quiet.
+    flagged = cell_runs(100000, 20, 5.0)
+    flagged[1]["quiet"]["ok"] = False
+    c, _ = judged_cell(tmp_path, [CALIBRATION, *flagged], confirmed(tmp_path))
+    assert c["quiet_at_measurement"] is False and c["quiet"] is True and c["verdict"] == "met"
+    # So is the probe's.
+    loud = probe(100000, GOOD_PROBE, work=15.0)
+    loud["quiet"]["during"] = QUIET_FIGURES | {"other_mean": 0.4}
+    result = guard_result(tmp_path, [CALIBRATION, *cell_runs(100000, 20, 5.0), loud], tight)
+    assert gcell(result, 100000, 20)["verdict"] == "not judged: the probe was not quiet"
+    assert result["guard"]["work"][0]["quiet"] is False
+
+
+def test_confirmed_limits_looser_than_the_rule_allows_are_refused(tmp_path: Path) -> None:
+    samples = write(tmp_path / "s.jsonl", records())
+
+    def build(limits: Mapping[str, Any]) -> None:
+        cfg = guard_config(tmp_path, limits=limits)
+        guard = write(tmp_path / "g.jsonl", [guard_header(cfg), CALIBRATION])
+        perf_budget.build(cfg, samples, guard)
+
+    build(confirmed(tmp_path, mean=0.05, worst=0.3))  # at the calibration: allowed
+    with pytest.raises(ValueError, match="looser than the 0.5 registered"):
+        build(confirmed(tmp_path, mean=0.8))
+    with pytest.raises(ValueError, match="looser than the 2.0 registered"):
+        build(confirmed(tmp_path, worst=2.5))
+    with pytest.raises(ValueError, match="below the idle calibration"):
+        build(confirmed(tmp_path, mean=0.04))
+    with pytest.raises(ValueError, match="decision entry"):
+        build(confirmed(tmp_path) | {"decision": str(tmp_path / "missing.md")})
+    with pytest.raises(ValueError, match="confirmed_from"):
+        build(confirmed(tmp_path) | {"confirmed_from": None})
+    with pytest.raises(ValueError, match="calibration of at least"):
+        build(confirmed(tmp_path, source=CALIBRATION | {"seconds": 10}))
+    with pytest.raises(ValueError, match="proposed limits are the workload's own"):
+        build(PROPOSED | {"other_cores_mean_max": 0.9})
+
+
+def test_the_quiet_limits_files_hash_is_checked_against_the_config(tmp_path: Path) -> None:
+    cfg = guard_config(tmp_path)
+    Path(cfg["guard"]["quiet_limits"]["path"]).write_text(
+        json.dumps(PROPOSED | {"note": "edited"}), encoding="utf-8"
+    )
+    samples = write(tmp_path / "s.jsonl", records())
+    guard = write(tmp_path / "g.jsonl", [guard_header(cfg)])
+    with pytest.raises(ValueError, match="quiet limits file's sha256"):
+        perf_budget.build(cfg, samples, guard)
 
 
 def test_the_guard_result_is_byte_stable(tmp_path: Path) -> None:

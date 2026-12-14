@@ -312,6 +312,123 @@ def check_workload(config: Mapping[str, Any], header: Mapping[str, Any]) -> dict
     return workload
 
 
+# Fourth review, finding 1: the quiet limits a table is judged under live in a
+# file of their own (the config names it by path and sha256), outside what the
+# workload's sha256 covers, so confirming them needs no new measurement; the
+# limits the harness waited under at measurement stay the workload's (proposed,
+# registered before measuring) and the samples header records them.
+LIMIT_FIELDS = (
+    ("other_cores_mean_max", "other_mean"),
+    ("other_cores_worst_second_max", "other_worst"),
+)
+CALIBRATION_FIELDS = ("seconds", "other_mean", "other_worst", "harness_mean")
+NOT_CONFIRMED = "within the target, limits not confirmed"
+LIMITS_RULE = (
+    "Limits are proposed (the workload's own, registered before measuring) until confirmed. "
+    "Confirmed limits name the idle calibration they were confirmed from (its seconds, at "
+    "least the workload's calibration_seconds, and its figures) and the decision entry that "
+    "confirms them; each limit lies between the calibration's figure (the idle machine passes) "
+    "and the workload's proposed limit (never looser than what was registered before "
+    "measuring: loosening is a new workload and a new measurement). A cell is met only when "
+    "the limits are confirmed from the calibration this table records."
+)
+
+
+def _resolve(named: str) -> Path:
+    path = Path(named)
+    return path if path.is_absolute() else REPO / path
+
+
+def load_quiet_limits(config: Mapping[str, Any], workload: Mapping[str, Any]) -> dict[str, Any]:
+    """The quiet limits file the config names, checked by its sha256 and by LIMITS_RULE."""
+    named = config["guard"]["quiet_limits"]
+    path = _resolve(str(named["path"]))
+    actual = sha256_file(path)
+    if actual != named["sha256"]:
+        raise ValueError(
+            f"the quiet limits file's sha256 is {actual}, not the config's {named['sha256']}"
+        )
+    limits: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    proposed = workload["quiet"]
+    status = limits.get("status")
+    if status == "proposed":
+        if (
+            any(limits[k] != proposed[k] for k, _ in LIMIT_FIELDS)
+            or limits.get("confirmed_from") is not None
+        ):
+            raise ValueError(
+                "proposed limits are the workload's own, registered before measuring; "
+                "other limits must be confirmed from a calibration"
+            )
+    elif status == "confirmed":
+        source = limits.get("confirmed_from")
+        if not isinstance(source, Mapping) or any(f not in source for f in CALIBRATION_FIELDS):
+            raise ValueError(
+                "confirmed limits must name the calibration they were confirmed from "
+                f"(confirmed_from: {', '.join(CALIBRATION_FIELDS)})"
+            )
+        if float(source["seconds"]) < float(proposed["calibration_seconds"]):
+            raise ValueError(
+                f"confirmed limits need a calibration of at least "
+                f"{proposed['calibration_seconds']} seconds, not {source['seconds']}"
+            )
+        decision = limits.get("decision")
+        if not decision or not _resolve(str(decision)).is_file():
+            raise ValueError(
+                f"confirmed limits must name the decision entry that confirms them; "
+                f"{decision!r} is no file"
+            )
+        for limit, figure in LIMIT_FIELDS:
+            value = float(limits[limit])
+            if value > float(proposed[limit]):
+                raise ValueError(
+                    f"the confirmed {limit}, {value}, is looser than the {proposed[limit]} "
+                    "registered in the workload before measuring: loosening a limit is a new "
+                    "workload and a new measurement"
+                )
+            if value < float(source[figure]):
+                raise ValueError(
+                    f"the confirmed {limit}, {value}, is below the idle calibration's "
+                    f"{figure}, {source[figure]}: the idle machine itself would not be quiet"
+                )
+    else:
+        raise ValueError(f"the quiet limits' status is {status!r}, not proposed or confirmed")
+    return {
+        "path": str(named["path"]),
+        "sha256": actual,
+        "status": status,
+        **{k: limits[k] for k, _ in LIMIT_FIELDS},
+        "confirmed_from": limits.get("confirmed_from"),
+        "decision": limits.get("decision"),
+    }
+
+
+def quiet_by(limits: Mapping[str, Any], figures: Mapping[str, Any]) -> bool:
+    """A window quiet under `limits`, as the harness's quietBy decides it."""
+    return float(figures["seconds"]) > 0 and all(
+        float(figures[f]) <= float(limits[k]) for k, f in LIMIT_FIELDS
+    )
+
+
+def recorded_quiet(limits: Mapping[str, Any], quiet: Mapping[str, Any]) -> bool:
+    """A run's or probe's quiet, recomputed from its recorded figures, before and during."""
+    return quiet_by(limits, quiet["before"]) and quiet_by(limits, quiet["during"])
+
+
+def quiet_judgement(
+    limits: Mapping[str, Any], calibration: Mapping[str, Any] | None
+) -> tuple[bool, str | None]:
+    """Whether the limits are confirmed from this table's calibration, and why not."""
+    if limits["status"] != "confirmed":
+        return False, "the limits are proposed"
+    if calibration is None:
+        return False, "this table records no calibration"
+    source = limits["confirmed_from"]
+    if any(calibration[f] != source[f] for f in CALIBRATION_FIELDS):
+        return False, "the limits were confirmed from another calibration than this table's"
+    return True, None
+
+
 Arrays = dict[str, list[np.ndarray]]
 
 
@@ -442,8 +559,13 @@ def verdict_of(
     cell: Mapping[str, Any],
     probe_breaks: str | None,
     probe_not_quiet: bool = False,
+    confirmed: bool = False,
 ) -> str:
-    """The workload file's verdict rule for a judged cell (see its `verdict`)."""
+    """The workload file's verdict rule for a judged cell (see its `verdict`).
+
+    Met only under limits confirmed from this table's calibration; within the
+    target otherwise, never met (fourth review, finding 1).
+    """
     if cell["status"] == "errored":
         return "missed: a request errored"
     if cell["status"] == "overloaded":
@@ -464,7 +586,7 @@ def verdict_of(
     if p50_lo > float(level["p50_ms"]) or p99_lo > float(level["p99_ms"]):
         return "missed"
     if p50_hi <= float(level["p50_ms"]) and p99_hi <= float(level["p99_ms"]):
-        return "met"
+        return "met" if confirmed else NOT_CONFIRMED
     return "inconclusive"
 
 
@@ -474,6 +596,8 @@ def guard_cell(
     runs: Sequence[Mapping[str, Any]],
     position: int,
     probe: Mapping[str, Any] | None,
+    limits: Mapping[str, Any],
+    confirmed: bool,
 ) -> dict[str, Any]:
     g = config["guard"]
     protocol = g["protocol"]
@@ -486,7 +610,8 @@ def guard_cell(
     outcomes = [o for r in runs for part in ("guards", "writes") for o in r[part]["outcome"]]
     errored = sum(1 for o in outcomes if o == "errored")
     overloaded = any(r["status"] == "overloaded" for r in runs)
-    quiet = all(bool(r["quiet"]["ok"]) for r in runs)
+    # Recomputed under the limits in force; the flag frozen at measurement is kept, not judged by.
+    quiet = all(recorded_quiet(limits, r["quiet"]) for r in runs)
     per_run = _arrays(runs)
     n = int(sum(len(a) for a in per_run["latency"]))
     cell: dict[str, Any] = {
@@ -501,6 +626,7 @@ def guard_cell(
         "errored": errored,
         "abandoned": sum(1 for o in outcomes if o == "abandoned"),
         "quiet": quiet,
+        "quiet_at_measurement": all(bool(r["quiet"]["ok"]) for r in runs),
         "load": _load(runs),
         "gc": _gc(runs),
         "adoption": _adoption(runs),
@@ -571,7 +697,7 @@ def guard_cell(
     if probe is not None:
         work = _median(probe["guards"]["service_ms"])
         capacity = probe.get("capacity")
-        quiet_probe = bool(probe["quiet"]["ok"])
+        quiet_probe = recorded_quiet(limits, probe["quiet"])
         limit_ms = float(level["p50_ms"])
         if work is not None and work > limit_ms:
             if quiet_probe or work >= 2 * limit_ms:
@@ -593,7 +719,7 @@ def guard_cell(
     cell["verdict"] = (
         "sweep, not judged"
         if sweep
-        else verdict_of(level, cell, breaks, unquiet_probe)
+        else verdict_of(level, cell, breaks, unquiet_probe, confirmed)
         if judged
         else "no target"
     )
@@ -689,7 +815,9 @@ def _paired(on: Sequence[float], off: Sequence[float], seed: int) -> dict[str, A
 
 
 def work_rows(
-    config: Mapping[str, Any], probes: Sequence[Mapping[str, Any]]
+    config: Mapping[str, Any],
+    probes: Sequence[Mapping[str, Any]],
+    limits: Mapping[str, Any],
 ) -> list[dict[str, Any]]:
     """Per backend, size and history, the work of one call alone (the probe).
 
@@ -709,7 +837,8 @@ def work_rows(
                 "size": p["size"],
                 "history": p["history"],
                 "calls": p["calls"],
-                "quiet": bool(p["quiet"]["ok"]),
+                "quiet": recorded_quiet(limits, p["quiet"]),
+                "quiet_at_measurement": bool(p["quiet"]["ok"]),
                 "load_other_mean_cores": float(p["quiet"]["during"]["other_mean"]),
                 "guard_work_p50_ms": _median(g["service_ms"]),
                 "write_work_p50_ms": _median(p["writes"]["service_ms"]),
@@ -786,8 +915,7 @@ def check_cells(records: Mapping[str, Any]) -> None:
 
 
 def calibration_of(records: Sequence[Mapping[str, Any]]) -> dict[str, Any] | None:
-    """The idle calibration, the measured run's first step; the limits stay proposed until a
-    decision entry confirms or revises them from it."""
+    """The idle calibration, the measured run's first step, in cores."""
     if not records:
         return None
     c = records[0]
@@ -796,8 +924,31 @@ def calibration_of(records: Sequence[Mapping[str, Any]]) -> dict[str, Any] | Non
         "other_mean_cores": c["other_mean"],
         "other_worst_second_cores": c["other_worst"],
         "harness_mean_cores": c["harness_mean"],
-        "limits_status": "proposed until a decision entry confirms or revises them from this",
     }
+
+
+def quiet_limits_block(
+    header: Mapping[str, Any],
+    limits: Mapping[str, Any],
+    calibration: Mapping[str, Any] | None,
+) -> tuple[dict[str, Any], bool]:
+    """Which limits the table was judged under, those the harness waited under, and whether
+    the judging limits are confirmed from this table's calibration."""
+    confirmed, why = quiet_judgement(limits, calibration)
+    at_measurement = header["quiet"]
+    return {
+        "judged_under": dict(limits),
+        "at_measurement": at_measurement,
+        "changed_after_measurement": any(
+            float(limits[k]) != float(at_measurement[k]) for k, _ in LIMIT_FIELDS
+        ),
+        "calibration": (
+            None if calibration is None else {f: calibration[f] for f in CALIBRATION_FIELDS}
+        ),
+        "confirmed_for_this_table": confirmed,
+        "why_not_confirmed": why,
+        "rule": LIMITS_RULE,
+    }, confirmed
 
 
 def build_guard(config: Mapping[str, Any], path: Path) -> dict[str, Any]:
@@ -805,6 +956,9 @@ def build_guard(config: Mapping[str, Any], path: Path) -> dict[str, Any]:
     header = records["header"]
     workload = check_workload(config, header)
     check_cells(records)
+    limits = load_quiet_limits(config, workload)
+    calibration = records["calibration"][0] if records["calibration"] else None
+    quiet_limits, confirmed = quiet_limits_block(header, limits, calibration)
     g = config["guard"]
     by_cell: dict[GuardKey, list[Mapping[str, Any]]] = {}
     for r in records["run"]:
@@ -812,7 +966,15 @@ def build_guard(config: Mapping[str, Any], path: Path) -> dict[str, Any]:
         by_cell.setdefault(k, []).append(r)
     probes = {(str(p["backend"]), int(p["size"]), int(p["history"])): p for p in records["probe"]}
     cells = [
-        guard_cell(config, k, sorted(by_cell[k], key=lambda r: int(r["run"])), i, probes.get(k[:3]))
+        guard_cell(
+            config,
+            k,
+            sorted(by_cell[k], key=lambda r: int(r["run"])),
+            i,
+            probes.get(k[:3]),
+            limits,
+            confirmed,
+        )
         for i, k in enumerate(sorted(by_cell))
     ]
     for c in cells:
@@ -843,7 +1005,7 @@ def build_guard(config: Mapping[str, Any], path: Path) -> dict[str, Any]:
         ),
         "workload": g["workload"],
         "verdict_rule": workload["verdict"]["rule"],
-        "quiet_limits": workload["quiet"],
+        "quiet_limits": quiet_limits,
         "samples": g["samples"],
         "samples_sha256": sha256_file(path),
         "level": level,
@@ -864,7 +1026,7 @@ def build_guard(config: Mapping[str, Any], path: Path) -> dict[str, Any]:
             for s in sorted(records["seed"], key=lambda s: (s["backend"], s["size"], s["history"]))
         ],
         "calibration": calibration_of(records["calibration"]),
-        "work": work_rows(config, records["probe"]),
+        "work": work_rows(config, records["probe"], limits),
         "cells": cells,
         "skipped": [
             {

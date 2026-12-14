@@ -1,0 +1,12 @@
+{
+  "name": "guard-quiet-limits",
+  "card": "GV2",
+  "kind": "quiet limits",
+  "description": "The quiet limits card GV2's guard table is judged under (the fourth review of 2026-12-14). research/scripts/perf_budget.py reads it; research/configs/perf-budget.json names it by path and sha256. It lies outside what the workload file's sha256 covers, so confirming the limits needs no new measurement; the limits the harness waited under at measurement stay the workload's own (its quiet block), recorded in the samples header, and the table states both and whether they differ. Each run's quiet is recomputed from its recorded figures under these limits.",
+  "status": "proposed",
+  "other_cores_mean_max": 1.0,
+  "other_cores_worst_second_max": 2.5,
+  "confirmed_from": null,
+  "decision": null,
+  "rule": "Limits are proposed (the workload's own, registered before measuring) until confirmed. To confirm: set status to confirmed, copy the table's guard-calibration record (seconds, other_mean, other_worst, harness_mean) into confirmed_from, name the decision entry under docs/log that confirms them in decision, and set each limit between the calibration's figure (other_mean for the mean, other_worst for the worst second: the idle machine passes) and the workload's proposed limit (never looser than what was registered before measuring: loosening is a new workload and a new measurement). The script refuses anything else. A cell is met only when the limits are confirmed from the calibration its table records; otherwise its strongest verdict is within the target, limits not confirmed."
+}

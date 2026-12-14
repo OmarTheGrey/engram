@@ -89,10 +89,14 @@
   ],
   "guard": {
     "card": "GV2",
-    "what": "Card GV2's guard table (ADR 0073, decision 14): the guard served on loopback, driven open-loop on the workload the workload file states, per backend, size, read history and arrival rate. Its samples are their own file; research/scripts/perf_budget.py adds the table to the result as its `guard` block only when that file exists, so card X15's result above is unchanged byte for byte until the guard table is measured. The quiet-machine limits and the verdict rule are in the workload file. Card GV23's `engram guard stats --slo` reads `level` and `stages_ms` from here.",
+    "what": "Card GV2's guard table (ADR 0073, decision 14): the guard served on loopback, driven open-loop on the workload the workload file states, per backend, size, read history and arrival rate. Its samples are their own file; research/scripts/perf_budget.py adds the table to the result as its `guard` block only when that file exists, so card X15's result above is unchanged byte for byte until the guard table is measured. The verdict rule and the quiet limits the harness waits under are in the workload file; the quiet limits the table is judged under, and whether they are confirmed, are in quiet_limits' file. Card GV23's `engram guard stats --slo` reads `level` and `stages_ms` from here.",
     "workload": {
       "path": "research/configs/guard-workload.json",
-      "sha256": "36ee5de96514c45cb653f2995994dc3f265367bc10a2ed8b7b6afb51415bd378"
+      "sha256": "19bd7aee7e3401e3386259ff3fd81e44dce9f36514e8d48b3f35cc61557d9e29"
+    },
+    "quiet_limits": {
+      "path": "research/configs/guard-quiet-limits.json",
+      "sha256": "fc4f3f97b689814b54e8bfa62d672604032d0c973511e848bbda5ed431ca66e7"
     },
     "samples": "research/results/h2-perf-budget-guard-samples.jsonl",
     "level": {

@@ -334,8 +334,8 @@ async function waitQuiet(
 /**
  * The idle calibration (the measured run's first step): others' load, from
  * the same sampler, over `seconds` with nothing of the harness's running but
- * the sampler; the quiet limits stay proposed until a decision entry
- * confirms or revises them from it. The caller stops the sampler.
+ * the sampler; the table is met only under limits confirmed from it
+ * (research/configs/guard-quiet-limits.json). The caller stops the sampler.
  */
 export async function calibrate(client: OpenLoopClient, seconds: number): Promise<LoadFigures> {
   await client.loadStart();
