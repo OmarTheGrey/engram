@@ -39,4 +39,6 @@ const aiSdk: KitAdapterSubject = {
 
 describe("the AI SDK adapter on the kit", () => {
   for (const c of kitConformance(aiSdk)) test(c.name, c.run);
+  // Card GV31's fix pass: the same suite against a server under responses.noninterference.
+  for (const c of kitConformance(aiSdk, { noninterference: true })) test(c.name, c.run);
 });

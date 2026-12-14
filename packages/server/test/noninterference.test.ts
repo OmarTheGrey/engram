@@ -48,6 +48,7 @@ import {
   declaredFor,
   fieldDiffs,
   type HiddenOp,
+  hiddenItemId,
   type Plant,
   requestCoverage,
   runCase,
@@ -368,6 +369,9 @@ describe("GV31: the declared list and the kit", () => {
       if (e.unexercised !== undefined)
         expect(e.unexercised.length, entryKey(e)).toBeGreaterThan(20);
       if (e.under === "redacted") expect(e.pattern, entryKey(e)).toBeDefined();
+      // A kept free-text field is kept by the pattern of what may differ, never whole.
+      if (e.under === "kept" && /(reason|plan|line|text)$/.test(e.field))
+        expect(e.pattern, `${entryKey(e)} is kept whole`).toBeDefined();
     }
     expect(disclosureLines().length).toBeGreaterThanOrEqual(ROUTES.length);
   });
@@ -511,6 +515,23 @@ describe("GV31: the kit bites", () => {
             }),
       // Declared and removed: under the option the field is still answered.
       caught: "guard filtered",
+      option: true,
+    },
+    // The second review's plant: on a write under a held id only, the held
+    // item's scope size after the gate's own clause.
+    "the held item's scope size appended to the reason of a write under a held id": {
+      plant: (route, answer, db) => {
+        if (route !== "write" || answer.status !== 200) return answer;
+        const body = JSON.parse(answer.text) as { event: { item_id: string | null; reason: string } };
+        if (body.event.item_id !== hiddenItemId(1)) return answer;
+        const held = currentItems(db).find((i) => i.id === hiddenItemId(1));
+        const size = currentItems(db).filter((i) => i.scope === held?.scope).length;
+        return withBody(answer, (b) => {
+          const e = b.event as { reason: string };
+          e.reason = `${e.reason}; ${size} items in its scope`;
+        });
+      },
+      caught: "write event.reason",
       option: true,
     },
     "a count of every item appended to a plan": {

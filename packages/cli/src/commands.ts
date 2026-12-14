@@ -531,7 +531,7 @@ export const READ = plane({
     ];
     if (sync) lines.push(...syncLines(sync));
     lines.push(
-      `${plural(r.items.length, "item")} returned, ${r.filtered} filtered`,
+      `${plural(r.items.length, "item")} returned${filteredText(r.filtered)}`,
       `  ${r.event.reason}`,
     );
     for (const { item, explanation } of rows) {
@@ -690,7 +690,7 @@ export const GUARD = plane({
       };
     const lines = [
       `guard ${g.decision_id} as ${a.id} (${a.level}) under ${g.policy}, rule ${g.policy_id}`,
-      `${plural(g.items.length, "item")} returned${p.k === undefined ? "" : ` (k ${p.k})`}, ${g.filtered} filtered${g.complete ? "" : ", cut short"}`,
+      `${plural(g.items.length, "item")} returned${p.k === undefined ? "" : ` (k ${p.k})`}${filteredText(g.filtered)}${g.complete ? "" : ", cut short"}`,
       ...guardLines(g),
     ];
     const rows = g.items.map((item, i) => ({ item, explanation: g.explanations[i] }));
@@ -2435,6 +2435,13 @@ export const EXPLAIN = plane({
  * POST /events, the events the actor may see. The log must exist, as for
  * explain; nothing is appended. Exit 0.
  */
+/**
+ * A read's filtered count as a line says it: absent from a server under
+ * --noninterference, which removes the count (card GV31), so nothing is said.
+ */
+export const filteredText = (filtered: number | undefined) =>
+  typeof filtered === "number" ? `, ${filtered} filtered` : "";
+
 export const EVENTS = plane({
   options: OPTIONS.events,
   allowPositionals: false,
@@ -4348,19 +4355,20 @@ export function subjectText(r: SubjectAccessReport): string {
   ];
   for (const [op, by] of Object.entries(r.decisions.by_op)) lines.push(`    ${op}: ${counts(by)}`);
   const d = r.derived;
-  lines.push(`derived items in other scopes: ${d.shown.length + d.withheld}`);
+  // A server under --noninterference answers no withheld counts (card GV31): only the named items are counted.
+  lines.push(`derived items in other scopes: ${d.shown.length + (d.withheld ?? 0)}`);
   for (const x of d.shown)
     lines.push(
       `  ${x.id} (${x.portability})${x.from.length === 0 ? "" : ` from ${x.from.join(", ")}`}`,
     );
-  if (d.withheld > 0) lines.push(`  ${d.withheld} more out of your reach: counted, not named`);
+  if ((d.withheld ?? 0) > 0) lines.push(`  ${d.withheld} more out of your reach: counted, not named`);
   for (const [label, a] of [
     ["your own items in scopes not read", r.owned_elsewhere],
     ["items granted to you outside the bundle", r.granted],
   ] as const) {
-    lines.push(`${label}: ${a.shown.length + a.withheld}`);
+    lines.push(`${label}: ${a.shown.length + (a.withheld ?? 0)}`);
     for (const id of a.shown) lines.push(`  ${id}`);
-    if (a.withheld > 0) lines.push(`  ${a.withheld} more out of your reach: counted, not named`);
+    if ((a.withheld ?? 0) > 0) lines.push(`  ${a.withheld} more out of your reach: counted, not named`);
   }
   lines.push(`your own events the bundle does not carry: ${r.own_events_elsewhere.total}`);
   for (const [op, by] of Object.entries(r.own_events_elsewhere.by_op))

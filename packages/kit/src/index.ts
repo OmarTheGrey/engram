@@ -28,6 +28,18 @@
 import type { Actor, EngramClient, MemoryEvent, MemoryItem } from "@engram/sdk";
 import { type RecallDetails, recallDetails, tagRecall } from "@engram/tag";
 
+/**
+ * The memory tag as the kit gives it (card GV31's fix pass). A server under
+ * responses.noninterference answers no filtered count, and the registered tag
+ * (packages/tag, its bytes pinned as condition C5's) writes the count it is
+ * given, so the attribute it would write for an absent one is taken out here;
+ * with a count the tag is the registered one, byte for byte.
+ */
+export function tagShown(details: RecallDetails): string {
+  const text = tagRecall(details);
+  return details.filtered === undefined ? text.replace(' filtered="undefined"', "") : text;
+}
+
 /** The scope levels a namespace may name (packages/core's ScopeLevel). */
 export const SCOPE_LEVELS = ["person", "role", "team", "org"] as const;
 export type ScopeLevelName = (typeof SCOPE_LEVELS)[number];
@@ -338,7 +350,7 @@ export function createKit(options: KitOptions): EngramKit {
         r.items as never,
         r.explanations as never,
       );
-      return { details, text: tagRecall(details), event: r.event };
+      return { details, text: tagShown(details), event: r.event };
     },
     async get(itemId) {
       await ready();

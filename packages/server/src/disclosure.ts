@@ -71,11 +71,31 @@ const declaredSeq: DisclosedField = {
   under: "removed",
   reason: `the seq of the event that declared the asker's own opt-out: ${SEQ}`,
 };
+/**
+ * The decision clause the write gate opens a reason with, as it writes it
+ * (packages/core/src/policy/evaluate.ts, plane/write.ts): an allowed write's
+ * rule, or a refusal of a held or erased id. A kept reason may differ in
+ * this clause alone; the rest must match across the pair (card GV31's
+ * second fix pass).
+ */
+const GATE_CLAUSE = [
+  "^\\w+ item from source \\w+ passes the \\w+ write rule",
+  "^\\w+ scope requires review; stored as a candidate until promoted",
+  "^\\S+ cannot write item [0-9a-f-]+: (?:the item id is held by an item you cannot access|its lineage names an item you cannot access)",
+  "^item id [0-9a-f-]+ belonged to an item erased with \\S+ at an offboarding; an erased id is never used again, so a new memory takes a new id",
+  "^item id [0-9a-f-]+ was swept out of the store of \\S+ by [^;]*; an id taken out of the store is never used again, so a new memory takes a new id",
+  "^item [0-9a-f-]+ names in its lineage item [0-9a-f-]+, which [^;]* took out; content traced to it is not written again",
+].join("|");
+/** The budget refusal's clause (plane/retention.ts budgetRefusal), beside the gate's. */
+const BUDGET_CLAUSE = `${GATE_CLAUSE}|^a \\w+ write would have to evict an item more trusted than it from \\S+(?:: [^;]*)?; a budget eviction never removes a more trusted item \\(trust\\.protect_trusted\\), so the write is denied`;
+/** A free-text field the decision clause of which may differ: kept by pattern, never whole. */
+const REASON_FIELDS = new Set(["event.reason", "reason"]);
 /** A request naming an id only the other log holds, refused alike by most routes, not by the write gate. */
 const heldId = (field: string): DisclosedField => ({
   field,
   under: "kept",
   when: "hidden-id",
+  ...(REASON_FIELDS.has(field) ? { pattern: GATE_CLAUSE } : {}),
   reason:
     "an existence oracle on ids: the write gate decides against the item held under the id (engram/write/membership, the id is held by an item the writer cannot access; engram/write/erased, the id was an item an offboarding erased), where an unknown id is written, so a write or its check tells whether an id exists and whether its owner was erased. An id reaches an asker by a grant later withheld, revoked or ended, by an item's lineage, by a subject access export's derived list, or by an eviction or plan naming it. The two refusals keep their own rules (AGENTS.md rule 3: the rule is the decision's record), so the decision itself moves and the fields stay",
 });
@@ -89,6 +109,7 @@ const budget = (field: string): DisclosedField => ({
   field,
   under: "kept",
   when: "unread-scope",
+  ...(REASON_FIELDS.has(field) ? { pattern: BUDGET_CLAUSE } : {}),
   reason:
     "a write into a scope the asker may write to but not read: under trust.protect_trusted a write that would have to evict a more trusted item is refused (budgetRefusal, card E2.11), and otherwise the budget check evicts (card E2.4); how many items others hold there decides which, so the decision and the count of evictions move (making them blind is out of card GV31's scope); the reason counts nothing there (P4-4)",
 });

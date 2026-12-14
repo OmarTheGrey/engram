@@ -296,7 +296,7 @@ export class ReadScreen extends RichScreen {
     const e = answer.event;
     out.push(
       cut(
-        ` read ${e.id}  ${t.status(e.decision, e.decision)}   ${plural(answer.items.length, "item")} returned, ${answer.filtered} filtered${wide ? ` at ${e.ts} under ${oneLine(answer.policy)}` : ""}`,
+        ` read ${e.id}  ${t.status(e.decision, e.decision)}   ${plural(answer.items.length, "item")} returned${typeof answer.filtered === "number" ? `, ${answer.filtered} filtered` : ""}${wide ? ` at ${e.ts} under ${oneLine(answer.policy)}` : ""}`,
         width,
       ),
     );

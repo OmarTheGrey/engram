@@ -109,13 +109,17 @@ function check(ok: boolean, message: string): asserts ok {
  * A workspace over the fake store, the medium preset and a fixed clock; with
  * `auth`, its app serves with it, and with `bearer` the client sends that credential.
  */
-function workspace(auth?: AppAuth, bearer?: string) {
+function workspace(auth?: AppAuth, bearer?: string, noninterference = false) {
   const db = openSqlite(":memory:");
   migrate(db);
   const store = createFakeAdapter();
   let n = 0;
   const newId = () => `01970000-0000-7000-8000-${String(++n).padStart(12, "0")}`;
-  const ws = workspaceOf({ db, adapter: store, policy: loadPreset("medium"), newId });
+  const ws = workspaceOf(
+    { db, adapter: store, policy: loadPreset("medium"), newId },
+    // Card GV31's fix pass: the suite run against a server under the option too.
+    noninterference ? { responses: { noninterference: true } } : {},
+  );
   const app = createApp(ws, { port: 7313, now: () => NOW, ...(auth ? { auth } : {}) });
   const client = createEngramClient({
     baseUrl: "http://127.0.0.1:7313",
@@ -333,19 +337,37 @@ export function staticViolations(root: string): string[] {
   return problems;
 }
 
-export function kitConformance(subject: KitAdapterSubject): ConformanceCase[] {
+export function kitConformance(
+  subject: KitAdapterSubject,
+  options: { noninterference?: boolean } = {},
+): ConformanceCase[] {
+  const shaped = options.noninterference === true;
   const c = (name: string, run: () => Promise<void>) => ({
-    name: `${subject.name}: ${name}`,
+    name: `${subject.name}${shaped ? " (noninterference)" : ""}: ${name}`,
     run,
   });
+  const wsOf = () => workspace(undefined, undefined, shaped);
   return [
+    ...(shaped
+      ? [
+          c("under responses.noninterference a read writes no undefined count into the memory tag", async () => {
+            const w = wsOf();
+            await seed(w);
+            const { instance } = build(subject, w);
+            const shown = await instance.read({ query: "deploys" });
+            check(shown.includes(DANA_FACT), `the read did not show the reader's own fact: ${shown}`);
+            check(!shown.includes("undefined"), `the read wrote undefined: ${shown}`);
+            check(!shown.includes('filtered="'), `the read wrote a count the server did not answer: ${shown}`);
+          }),
+        ]
+      : []),
     c("its dependency closure and imports reach no store and no pi", async () => {
       const problems = staticViolations(subject.root);
       check(problems.length === 0, `store or pi reached: ${problems.join("; ")}`);
     }),
 
     c("a read shows the reader's own memory and nothing another person's scope holds", async () => {
-      const w = workspace();
+      const w = wsOf();
       await seed(w);
       const { instance } = build(subject, w);
       const shown = await instance.read({ query: "deploys" });
@@ -354,7 +376,7 @@ export function kitConformance(subject: KitAdapterSubject): ConformanceCase[] {
     }),
 
     c("a denied write surfaces as EngramRejected carrying the log's deny event", async () => {
-      const w = workspace();
+      const w = wsOf();
       const { instance } = build(subject, w);
       // A member of team:platform, but the medium preset takes no model writes there.
       const error = await rejection(
@@ -377,7 +399,7 @@ export function kitConformance(subject: KitAdapterSubject): ConformanceCase[] {
     }),
 
     c("model output cannot change the actor, its source or the item's provenance", async () => {
-      const w = workspace();
+      const w = wsOf();
       await seed(w);
       const { instance, actor } = build(subject, w);
       await instance.write({ ...FORGED, content: "dana likes tea", scope: "person:dana" });

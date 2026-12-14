@@ -388,6 +388,17 @@ describe("engram serve", () => {
       const bySeq = await cli(["events", "--after", "0", ...as], { env: {} });
       expect(bySeq.code).toBe(1);
       expect(bySeq.err).toContain("responses.noninterference");
+      // A read and a guard under the option: no count the server did not answer, no "undefined".
+      for (const args of [
+        ["read", "anything"],
+        ["guard", "anything"],
+      ]) {
+        const r = await cli([...args, ...as], { env: {} });
+        expect(r.code, `${args[0]}: ${r.err}`).toBe(0);
+        expect(r.out, args[0]).not.toContain("undefined");
+        expect(r.out, args[0]).not.toContain("filtered");
+        expect(r.out, args[0]).toMatch(/\d+ items? returned/);
+      }
     } finally {
       stop.abort();
       await running;
