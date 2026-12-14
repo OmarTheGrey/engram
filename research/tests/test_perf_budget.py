@@ -306,7 +306,6 @@ QUIET_FIGURES = {
     "other_mean": 0.1,
     "other_worst": 0.4,
     "harness_mean": 1.5,
-    "sampler_mean": 0.2,
     "seconds": 10,
 }
 
@@ -391,12 +390,15 @@ IDENTITY = {
     "workload_sha256": "w",
     "harness_sha256": "h",
     "plane_sha256": "p",
-    "plane_commit": "c",
+    "backend_config_sha256": "b",
+    "head_commit": "c",
     "presets_sha256": "s",
     "lockfile_sha256": "l",
     "node": "v24",
     "sqlite": "3.51.2",
+    "sqlite_settings": {"journal_mode": "wal", "synchronous": 2},
     "postgres": None,
+    "postgres_settings": None,
     "machine": MACHINE,
 }
 
@@ -644,7 +646,6 @@ def test_each_cell_records_its_load_figures_in_cores(tmp_path: Path) -> None:
         "during_other_mean_cores": 0.3,
         "during_other_worst_second_cores": 1.7,
         "harness_mean_cores": 1.5,
-        "sampler_mean_cores": 0.2,
     }
     assert c["adoption"]["passes"] == 10
 
@@ -830,6 +831,66 @@ def test_every_cell_needs_its_end_record_and_one_identity(tmp_path: Path) -> Non
     )
     with pytest.raises(ValueError, match="presets_sha256"):
         perf_budget.build(cfg, samples, mixed)
+
+
+def test_an_abandoned_request_in_a_run_not_overloaded_makes_the_cell_missed(tmp_path: Path) -> None:
+    """Third review, finding 1: no outcome is left out of a percentile silently."""
+    runs = cell_runs(100000, 20, 5.0)
+    runs[4]["guards"]["outcome"][-1] = "abandoned"
+    runs[4]["guards"]["status"][-1] = 0
+    c = gcell(guard_result(tmp_path, [*runs, probe(100000, GOOD_PROBE)]), 100000, 20)
+    assert c["status"] == "abandoned" and c["abandoned"] == 1
+    assert c["verdict"] == "missed: a request was abandoned"
+    assert "latency" not in c and c["holds_p99"] == "no"
+
+
+def test_the_idle_calibration_is_a_field_of_the_table(tmp_path: Path) -> None:
+    calibration = {
+        "record": "guard-calibration",
+        "seconds": 60,
+        "other_mean": 0.42,
+        "other_worst": 1.1,
+        "harness_mean": 0.3,
+    }
+    table = guard_result(tmp_path, [calibration, *cell_runs(1000, 20, 5.0, history=0)])["guard"]
+    assert table["calibration"] == {
+        "seconds": 60,
+        "other_mean_cores": 0.42,
+        "other_worst_second_cores": 1.1,
+        "harness_mean_cores": 0.3,
+        "limits_status": "proposed until a decision entry confirms or revises them from this",
+    }
+    none = guard_result(tmp_path, cell_runs(1000, 20, 5.0, history=0))["guard"]
+    assert none["calibration"] is None
+
+
+def test_each_part_binds_what_it_first_shows_and_the_head_commit_is_not_compared(
+    tmp_path: Path,
+) -> None:
+    cfg = guard_config(tmp_path)
+    samples = write(tmp_path / "s.jsonl", records())
+    pg = IDENTITY | {"postgres": "17.6", "postgres_settings": {"fsync": "on"}}
+    part = {"record": "guard-part", "overrides": {}, "backends": {}}
+    later = {"record": "guard-part", "overrides": {}, "backends": {}}
+    ok = write(
+        tmp_path / "ok.jsonl",
+        [
+            guard_header(cfg),
+            part | {"identity": pg | {"head_commit": "d"}},
+            *ends(cell_runs(1000, 20, 5.0), identity=pg),
+        ],
+    )
+    perf_budget.build(cfg, samples, ok)
+    moved = write(
+        tmp_path / "moved.jsonl",
+        [
+            guard_header(cfg),
+            part | {"identity": pg},
+            later | {"identity": pg | {"postgres": "17.7"}},
+        ],
+    )
+    with pytest.raises(ValueError, match="postgres"):
+        perf_budget.build(cfg, samples, moved)
 
 
 def test_the_guard_result_is_byte_stable(tmp_path: Path) -> None:
