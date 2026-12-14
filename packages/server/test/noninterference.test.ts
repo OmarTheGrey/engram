@@ -55,36 +55,67 @@ import {
 const RUNS = Number(process.env.ENGRAM_NONINTERFERENCE_RUNS ?? 12);
 
 /**
- * The entries the option changes that the kit's pairs never make differ,
- * each with why; every other removed, redacted or refused entry must differ
- * in some run of report mode, so the option is shown closing a leak that is
- * there. A stale name here fails the suite.
+ * The routes no call of which reaches its real branch (a 200 that is no
+ * refusal and carries something), each with why; any other route must, and
+ * a stale name here fails the suite.
  */
-const UNEXERCISED: Record<string, string> = {
-  "approvalsBatch **.seq":
-    "an event reaches the answer only through a planned request of an ingest batch of the asker's own staged rows (card TW24); the kit stages none",
-  "seeConsent **.declared_seq":
-    "only an agent's declaration is marked seen (card TW40's review, F6); the kit's asker acts as the person, so its mark is refused with no opt-out in the answer",
-  "auditExport statement.predicate.log.head_signed":
-    "it differs only when a signed checkpoint sits at one log's head and not the other's; the kit's operator checkpoint is unsigned",
-  "conflicts **.seq":
-    "a conflict is an open contradiction finding, which only the model-based lints make (card L3); the kit calls no model",
-  "resolveConflict **.seq":
-    "a conflict is an open contradiction finding, which only the model-based lints make (card L3); the kit calls no model",
-  "twinAnswer **.seq":
-    "an answer is recorded only for another actor's ask of the asker's twin, which the asker's own record of disclosures shows (card TW14): an ask only L2 holds breaks the pair's agreement, and the shared history holds none",
-  "twinHoldMarks **.set_seq":
+const NOT_REACHED: Record<string, string> = {
+  viewer:
+    "in process no credential names a viewer and the kit serves none (engram serve --as), so the answer is null by design",
+  bypass: "recording a bypass a surface blocked is a deny event by design (ADR 0014)",
+  refuse:
+    "a refusal needs the policy's approval block (ADR 0053); no registered preset has one, so every refusal is engram/approval/off",
+  distill:
+    "Plane.distill is not implemented: the route answers 501 before it reads anything (docs/tasks/backlog.md)",
+  twinAnswer:
+    "an answer needs another actor's ask of the asker's twin, which the asker's own record of disclosures shows (card TW14), so an ask only one log holds breaks the pair's agreement, and the shared history holds none",
+  twinHoldMark:
     "a review-first mark needs an approval route for person scopes naming owner (card TW18); no registered preset has one",
-  "twinHoldMark **.set_seq":
+  twinHoldUnmark:
     "a review-first mark needs an approval route for person scopes naming owner (card TW18); no registered preset has one",
-  "twinHoldUnmark **.set_seq":
-    "a review-first mark needs an approval route for person scopes naming owner (card TW18); no registered preset has one",
-  "twinGrantFacet **.seq":
-    "the act's entries name events by id; an event is answered only in `stopped`, when a store failure stops the act, which the kit's fake store never does",
-  "notices **.seq":
-    "a notice is an act an agent made for the asker under delegated authority (card TW62); the kit's asker makes its acts itself",
+  twinHeldRelease:
+    "a held answer needs a review-first mark (twinHoldMark), which no registered preset allows",
+  twinHeldEdit:
+    "a held answer needs a review-first mark (twinHoldMark), which no registered preset allows",
+  twinDelivered: "a delivery is a held answer released, which needs a review-first mark",
+  answerAsk:
+    "an answer needs a question asked of the asker (card TW16), which needs an approval route for person scopes",
+  seeNotice:
+    "a notice is an agent's act under delegated authority (card TW62); the kit's asker acts itself",
+  seeConsent: "only an agent's declaration is marked seen (card TW40's review, F6)",
+  twinAskPerson:
+    "a question to a person needs an approval route for person scopes naming owner (card TW16)",
+  twinAsks:
+    "the asker's questions to others are refused without an approval route (see twinAskPerson)",
 };
-const CALLS = callPlan({ asker: askerOf("person"), hidden: [] }).length;
+
+/**
+ * Which Plane operations the hidden side generates (HiddenOp in
+ * noninterference-kit.ts), against those card E1.4's stateful model
+ * generates (packages/core/test/property/stateful.test.ts: write, read,
+ * grant change, promote, retain, offboard, adopt, reopen, advance) and the
+ * acts others can make out of A's reach:
+ * - write: `write` (another person's scope or a team A is not in, granted to
+ *   others or not, episodic or semantic), `denied` (a write the gate
+ *   refuses), `matrix` and `fill` (a scope A's level may not read), `derive`
+ *   (an item whose lineage names A's), `import` (a row imported as another's
+ *   own), `fact` (a twin slot fact, card TW7), `supersede` (card L6's close);
+ * - read: `read`; grant change: `regrant` (to others), `revoked` (a grant to
+ *   A taken back), `expired` (a grant to A already ended), `withheld` and
+ *   `paused` (a grant to A kept back by its owner, card TW11);
+ * - promote: `promote`, and `approval` (a widening that opens a request);
+ * - retain: `retain` (a ttl sweep) and `fill` (a budget eviction);
+ * - offboard: `offboard` (someone who shared nothing with A);
+ * - adopt: `adopt` (a record put in a store outside the plane, adopted);
+ * - lint: `lint`; consent: `consent`.
+ * Not generated, with why: reopen (the served app holds one handle; a second
+ * handle's acts are the same operations, which the core invariants cover
+ * across handles); advance (the clock: hidden acts run between A's calls at
+ * a time of their own, and A's calls at times keyed by A's calls, so a
+ * hidden advance of A's clock would be a difference in A's own input); an
+ * approval's expiry (it needs an approval route with an expiry, which no
+ * registered preset has).
+ */ const CALLS = callPlan({ asker: askerOf("person"), hidden: [] }).length;
 
 /**
  * Cases run before the random ones in both modes, so the rarer pairs are
@@ -113,6 +144,25 @@ const WITNESSES: Case[] = [
       { at: CALLS - 2, op: { kind: "lint" } },
     ],
   },
+  // The review's cases (card GV31's fix pass): an item built on A's own, a
+  // grant to A ended or taken back, and every other act others can make out
+  // of A's reach, early and spread.
+  {
+    policy: "medium",
+    level: "person",
+    hidden: [
+      { at: 0, op: { kind: "expired" } },
+      { at: 0, op: { kind: "revoked" } },
+      { at: 2, op: { kind: "derive" } },
+      { at: 3, op: { kind: "supersede" } },
+      { at: 3, op: { kind: "approval" } },
+      { at: 4, op: { kind: "fact" } },
+      { at: 4, op: { kind: "import" } },
+      { at: 5, op: { kind: "adopt" } },
+      { at: Math.floor(CALLS / 2), op: { kind: "derive" } },
+    ],
+  },
+  { policy: "strict", level: "person", hidden: [{ at: 0, op: { kind: "expired" } }] },
 ];
 
 /** Every property name a JSON Schema declares, at any depth. */
@@ -147,6 +197,8 @@ interface Tally {
   ran: Map<HiddenOp["kind"], number>;
   /** Removed fields still present in an answer under the option. */
   present: Set<string>;
+  /** Routes some call of which reached its real branch. */
+  reached: Set<string>;
 }
 
 const entryKey = (e: { route: string; field: string; when?: string }) =>
@@ -159,13 +211,14 @@ function tally(): Tally {
     used: new Map(),
     ran: new Map(),
     present: new Set(),
+    reached: new Set(),
   };
 }
 
 /** Runs one case and folds what it found into `t`. */
 async function judge(open: () => Db, c: Case, option: boolean, t: Tally, plant?: Plant) {
   t.runs++;
-  const removed = DISCLOSURES.filter((e) => e.under === "removed" && e.when === undefined);
+  const removed = DISCLOSURES.filter((e) => e.under === "removed");
   const result = await runCase(open, c, option, {
     ...(plant === undefined ? {} : { plant }),
     inspect: (route, a, b) => {
@@ -184,6 +237,7 @@ async function judge(open: () => Db, c: Case, option: boolean, t: Tally, plant?:
     },
   });
   for (const k of result.ran) t.ran.set(k, (t.ran.get(k) ?? 0) + 1);
+  for (const r of result.reached) t.reached.add(r);
   for (const d of result.diffs) {
     const e = declaredFor(d, option);
     if (e !== undefined) {
@@ -211,8 +265,10 @@ function report(t: Tally, mode: string) {
     exposed: Object.fromEntries([...t.used.entries()].sort()),
     undeclared,
     removed_still_present: [...t.present].sort(),
-    // The entries no difference used in these runs.
+    // The entries no difference used in these runs, and those of them the list marks unexercised.
     unused: DISCLOSURES.map(entryKey).filter((k) => !t.used.has(k)),
+    unexercised: DISCLOSURES.filter((e) => e.unexercised !== undefined).length,
+    not_reached: ROUTES.map((r) => r.id).filter((id) => !t.reached.has(id)),
     hidden_ops_ran: Object.fromEntries([...t.ran.entries()].sort()),
   };
   const out = process.env.ENGRAM_NONINTERFERENCE_OUT;
@@ -228,8 +284,8 @@ describe("GV31: the declared list and the kit", () => {
     const ids = ROUTES.map((r) => r.id);
     expect(disclosureCoverage(ids)).toEqual({ missing: [], stale: [] });
     expect(requestCoverage(ROUTES)).toEqual({ missing: [], stale: [] });
-    const keys = new Set(DISCLOSURES.map(entryKey));
-    expect(Object.keys(UNEXERCISED).filter((k) => !keys.has(k))).toEqual([]);
+    const known = new Set(ids);
+    expect(Object.keys(NOT_REACHED).filter((k) => !known.has(k))).toEqual([]);
   });
 
   test("every route whose answer can carry a log position removes it under the option, reached by the kit or not", () => {
@@ -257,8 +313,9 @@ describe("GV31: the declared list and the kit", () => {
   test("every entry has a reason; one limited to a request kind is kept or refuses it; a redaction names its pattern", () => {
     for (const e of DISCLOSURES) {
       expect(e.reason.length, entryKey(e)).toBeGreaterThan(20);
-      if (e.when !== undefined) expect(["kept", "refused"], entryKey(e)).toContain(e.under);
       if (e.under === "refused") expect(e.when, entryKey(e)).toBe("seq-addressed");
+      if (e.unexercised !== undefined)
+        expect(e.unexercised.length, entryKey(e)).toBeGreaterThan(20);
       if (e.under === "redacted") expect(e.pattern, entryKey(e)).toBeDefined();
     }
     expect(disclosureLines().length).toBeGreaterThanOrEqual(ROUTES.length);
@@ -309,8 +366,22 @@ describe("GV31: the declared list and the kit", () => {
     });
     expect(noninterferent("health", { status: "ok" })).toEqual({ status: "ok" });
     // A route with nothing declared is answered as it is.
-    expect(DISCLOSURE.explain).toEqual([]);
-    expect(noninterferent("explain", { read_id: "r", seq: 3 })).toEqual({ read_id: "r", seq: 3 });
+    expect(DISCLOSURE.explainAbsent).toEqual([]);
+    expect(noninterferent("explainAbsent", { item_id: "r", seq: 3 })).toEqual({
+      item_id: "r",
+      seq: 3,
+    });
+    // A read reason keeps what it returned and loses its counts.
+    expect(
+      noninterferent("read", {
+        event: {
+          reason:
+            "returned 6 of 9 candidates; 3 filtered (1 outside the validity window, 0 not active, 0 past their ttl, 2 by a grant's class or expiry); items outside the reader's reach are not counted",
+        },
+      }),
+    ).toEqual({
+      event: { reason: "returned 6; items outside the reader's reach are not counted" },
+    });
     expect(noninterferenceRefusal("events", { actor: {}, after: 3 })).toContain("after");
     expect(noninterferenceRefusal("eventAttestations", { actor: {}, seqs: [1] })).toContain("seqs");
     expect(
@@ -359,6 +430,59 @@ describe("GV31: the kit bites", () => {
       ])
         expect(keys, k).toContain(k);
     });
+
+  // The review's three plants (card GV31's fix pass): each a leak the first
+  // declared list let through, as broad kept entries covered it.
+  const count = (db: Db) => currentItems(db).length;
+  const withBody = (answer: Answer, change: (b: Record<string, unknown>) => void): Answer => {
+    const body = JSON.parse(answer.text) as Record<string, unknown>;
+    change(body);
+    return { ...answer, text: JSON.stringify(body) };
+  };
+  const PLANTS: Record<string, { plant: Plant; caught: string; option: boolean }> = {
+    "a count of every item appended to a write's event reason": {
+      plant: (route, answer, db) =>
+        route !== "write" || answer.status !== 200
+          ? answer
+          : withBody(answer, (b) => {
+              const e = b.event as { reason: string };
+              e.reason = `${e.reason}; ${count(db)} items`;
+            }),
+      caught: "write event.reason",
+      option: false,
+    },
+    "the guard's filtered set to a count of every item": {
+      plant: (route, answer, db) =>
+        route !== "guard" || answer.status !== 200
+          ? answer
+          : withBody(answer, (b) => {
+              b.filtered = count(db);
+            }),
+      // Declared and removed: under the option the field is still answered.
+      caught: "guard filtered",
+      option: true,
+    },
+    "a count of every item appended to a plan": {
+      plant: (route, answer, db) =>
+        route !== "actsPlan" || answer.status !== 200
+          ? answer
+          : withBody(answer, (b) => {
+              if (typeof b.plan === "string") b.plan = `${b.plan}; ${count(db)} items`;
+            }),
+      caught: "actsPlan plan",
+      option: false,
+    },
+  };
+  for (const [name, { plant, caught, option }] of Object.entries(PLANTS))
+    test(`the review's plant is caught: ${name}`, async () => {
+      const t = tally();
+      await judge(() => sqliteBackend.open(), one, option, t, plant);
+      const found = [...t.undeclared.keys(), ...t.present];
+      expect(
+        found.some((k) => k.startsWith(caught)),
+        `${caught} in ${JSON.stringify(found)}`,
+      ).toBe(true);
+    });
 });
 
 describe("GV31: the option closes what it removes", () => {
@@ -380,7 +504,7 @@ describe("GV31: the option closes what it removes", () => {
       ...new Set(
         DISCLOSURES.filter((e) => ["removed", "redacted", "nulled"].includes(e.under))
           .map((e) => e.route)
-          .filter((r) => !Object.keys(UNEXERCISED).some((k) => k.startsWith(`${r} `))),
+          .filter((r) => !DISCLOSURES.some((e) => e.route === r && e.unexercised !== undefined)),
       ),
     ].sort();
     console.info(
@@ -413,15 +537,50 @@ describe("GV31: noninterference over the served app", () => {
       const r = report(t, `report-${backend.name}`);
       console.info(`[GV31] ${backend.name} report mode: ${JSON.stringify(r, null, 2)}`);
       expect(r.undeclared, "differences outside the declared list").toEqual([]);
-      // The option closes leaks that exist: each field it removes or redacts,
-      // and each request kind it refuses, differed in some run (but the few
-      // listed in UNEXERCISED, each with why the kit cannot reach it).
-      for (const e of DISCLOSURES.filter((x) => x.under !== "kept")) {
-        if (Object.hasOwn(UNEXERCISED, entryKey(e))) continue;
-        expect(t.used.get(entryKey(e)) ?? 0, `${entryKey(e)} never differed`).toBeGreaterThan(0);
-      }
-      // Not vacuous: hidden operations of each kind ran.
-      for (const k of ["write", "withheld", "paused", "regrant", "read", "offboard"] as const)
+      // Every entry differed in some run, or says why no pair reaches it; an
+      // entry that says so and differed is stale. The count is printed.
+      const silent = DISCLOSURES.filter((e) => !t.used.has(entryKey(e)));
+      console.info(
+        `[GV31] ${backend.name}: ${DISCLOSURES.length} entries, ${silent.length} exercised by no pair, ${r.unexercised} marked so`,
+      );
+      expect(
+        silent.filter((e) => e.unexercised === undefined).map(entryKey),
+        "entries no pair exercised that do not say so",
+      ).toEqual([]);
+      expect(
+        DISCLOSURES.filter((e) => e.unexercised !== undefined && t.used.has(entryKey(e))).map(
+          entryKey,
+        ),
+        "entries marked unexercised that a pair exercised",
+      ).toEqual([]);
+      // Every route reached its real branch in some call, but those named with why.
+      expect(
+        r.not_reached.filter((id) => !Object.hasOwn(NOT_REACHED, id)),
+        "routes every call of which was a refusal or empty",
+      ).toEqual([]);
+      expect(
+        Object.keys(NOT_REACHED).filter((id) => t.reached.has(id)),
+        "routes named as not reached that were",
+      ).toEqual([]);
+      // Not vacuous: hidden operations of every kind ran.
+      for (const k of [
+        "write",
+        "withheld",
+        "paused",
+        "regrant",
+        "read",
+        "offboard",
+        "derive",
+        "expired",
+        "revoked",
+        "supersede",
+        "approval",
+        "fact",
+        "import",
+        "adopt",
+        "fill",
+        "matrix",
+      ] as const)
         expect(t.ran.get(k) ?? 0, `${k} never ran`).toBeGreaterThan(0);
     }, 900_000);
 

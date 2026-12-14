@@ -32,9 +32,15 @@
 // hidden operation before call i runs half a second before it, so the clock
 // both logs see moves forward as a server's does.
 import { createHash } from "node:crypto";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
 import {
   type Actor,
+  acceptedClosures,
+  adoptStoreItems,
+  appendEvent,
   createPlane,
   type Db,
   FACETS,
@@ -47,12 +53,18 @@ import {
   type PlaneDeps,
   type Policy,
   parsePolicy,
+  planSupersession,
+  REPLAY_THRESHOLD,
   readableScope,
+  strictContentHash,
   writeCheckpoint,
+  writeClosures,
+  writeFact,
 } from "@engram/core";
 import fc from "fast-check";
 import { createApp } from "../src/app.ts";
 import { covers, DISCLOSURES, type Disclosure, requestKind, type When } from "../src/disclosure.ts";
+import { createKey } from "../src/keys.ts";
 import { API_PREFIX, ROUTES, type Route } from "../src/routes.ts";
 import { workspaceOf } from "../src/workspace.ts";
 
@@ -161,6 +173,12 @@ export const SHARED = {
   bobRole: sharedId(6),
   annOld: sharedId(7),
   annNew: sharedId(8),
+  teamOld: sharedId(9),
+  proc: sharedId(10),
+  conflict: sharedId(11),
+  guess: sharedId(12),
+  candA: sharedId(13),
+  candB: sharedId(14),
 } as const;
 
 // ----------------------------------------------------------------- policies
@@ -221,7 +239,15 @@ export type HiddenOp =
   | { kind: "lint" }
   | { kind: "consent" }
   | { kind: "offboard" }
-  | { kind: "fill" };
+  | { kind: "fill" }
+  | { kind: "derive" }
+  | { kind: "expired" }
+  | { kind: "revoked" }
+  | { kind: "supersede" }
+  | { kind: "approval" }
+  | { kind: "fact" }
+  | { kind: "import" }
+  | { kind: "adopt" };
 
 export interface Case {
   policy: PolicyName;
@@ -259,6 +285,14 @@ const arbOp: fc.Arbitrary<HiddenOp> = fc.oneof(
   { weight: 1, arbitrary: fc.constant({ kind: "consent" as const }) },
   { weight: 1, arbitrary: fc.constant({ kind: "offboard" as const }) },
   { weight: 4, arbitrary: fc.constant({ kind: "fill" as const }) },
+  { weight: 2, arbitrary: fc.constant({ kind: "derive" as const }) },
+  { weight: 2, arbitrary: fc.constant({ kind: "expired" as const }) },
+  { weight: 2, arbitrary: fc.constant({ kind: "revoked" as const }) },
+  { weight: 1, arbitrary: fc.constant({ kind: "supersede" as const }) },
+  { weight: 1, arbitrary: fc.constant({ kind: "approval" as const }) },
+  { weight: 1, arbitrary: fc.constant({ kind: "fact" as const }) },
+  { weight: 1, arbitrary: fc.constant({ kind: "import" as const }) },
+  { weight: 1, arbitrary: fc.constant({ kind: "adopt" as const }) },
 );
 
 /** A case: a policy, A's level, and one to eight hidden operations at random calls. */
@@ -316,6 +350,14 @@ const HIDDEN_ITEMS: Record<HiddenOp["kind"], number> = {
   consent: 0,
   offboard: 2,
   fill: 2,
+  derive: 1,
+  expired: 1,
+  revoked: 1,
+  supersede: 2,
+  approval: 1,
+  fact: 0,
+  import: 1,
+  adopt: 1,
 };
 
 /** Whether a hidden operation is one A cannot see under this case (else it is skipped). */
@@ -383,12 +425,16 @@ async function servedLog(
   const newId = () => next();
   const deps = { db, adapter, policy, newId };
   const plane = createPlane(deps);
+  let clock = T_SHARED;
+  // The background adoption (card GV1) on the kit's own monotonic clock: its
+  // passes run when the kit asks, and its age is the same in both logs.
+  let monotonic = 0;
   const workspace = workspaceOf(deps, {
     store: { name: "fake", root: "(memory)", adapter, owner: "ann", scope: "person:ann" },
     viewer: null,
+    adoption: { clock: { now: () => monotonic, every: () => () => {} }, now: () => clock },
     ...(noninterference ? { responses: { noninterference: true } } : {}),
   });
-  let clock = T_SHARED;
   const errors: unknown[] = [];
   const app = createApp(workspace, {
     port: 7313,
@@ -405,6 +451,9 @@ async function servedLog(
       let k = 0;
       next = () => callId(i, ++k);
       clock = callTime(i);
+      monotonic = i * 1000;
+      // The first call starts the adoption loop, as the opener does when the log opens.
+      if (i === 0) await workspace.adoption?.start();
       const path = route.path.replace(/\{(\w+)\}/g, (_, p: string) => req.params?.[p] ?? "");
       const response = await app.fetch(
         new Request(`http://127.0.0.1:7313${API_PREFIX}${path}`, {
@@ -475,8 +524,67 @@ async function writeShared(s: Served): Promise<void> {
       lineage: [SHARED.annOld],
     }),
   );
+  // An earlier team note the runbook contradicts, and the contradiction
+  // finding a model lint records (card L3), planted as Plane.lint writes it,
+  // so the conflict routes have an open conflict to show and resolve.
+  await w(
+    BOB,
+    item(SHARED.teamOld, BOB, "team:x", "the old team deploy runbook", {
+      valid_from: "2026-10-01T00:00:00.000Z",
+    }),
+  );
+  appendEvent(s.db, {
+    id: SHARED.conflict,
+    ts: T_SHARED,
+    op: "lint",
+    item_id: SHARED.bobTeam,
+    actor: BOB.id,
+    scope_from: null,
+    scope_to: "team:x",
+    decision: "allow",
+    reason: `contradiction (warn): it contradicts ${SHARED.teamOld}, an earlier active semantic item in team:x, as scripted/judge judged it; evidence: contradicts ${SHARED.teamOld}; model scripted/judge, seed 1; reason: scripted`,
+    policy_id: `${s.policy.id}/lint/contradiction`,
+    schema_version: 1,
+  });
+  // A procedural candidate in team:x, for the procedure queue, check and admission.
+  await w(BOB, PROCEDURE);
+  // A guess of ann's own (model content, card TW8), for her confirmation.
+  await w(
+    { ...ANN, source: "model" },
+    item(SHARED.guess, ANN, "person:ann", "ann deploys on tuesdays", {
+      provenance: { kind: "model", ref: "gv31", hash: ZERO, actor: ANN.id },
+      confidence: 0.6,
+    }),
+  );
+  // Two candidates of bob's in team:x, held for review: one for ann to approve, one to refuse.
+  for (const id of [SHARED.candA, SHARED.candB])
+    await w(
+      BOB,
+      item(id, BOB, "team:x", `a team deploy step held for review ${id.slice(-2)}`, {
+        status: "candidate",
+      }),
+    );
   await s.plane.read(ANN, { text: "deploy", at: T_SHARED });
 }
+
+/** The procedural candidate of the shared history, and a replay that passes 5 of 5 for it. */
+const PROCEDURE = item(SHARED.proc, BOB, "team:x", "", {
+  class: "procedural",
+  status: "candidate",
+  content: {
+    body: "# Deploy the service\n\nUse when shipping.\n\n## Steps\n\n1. Run the deploy.\n2. Watch the error rate.\n",
+    tools: [],
+  },
+} as Partial<MemoryItem>);
+export const PASSING_REPLAY = {
+  item_id: SHARED.proc,
+  content_hash: strictContentHash(PROCEDURE.content),
+  induced_from: [],
+  threshold: REPLAY_THRESHOLD,
+  outcomes: ["t1", "t2", "t3", "t4", "t5"].flatMap((task) =>
+    [1, 2, 3].map((seed) => ({ task, seed, without: 0, with: 1 })),
+  ),
+};
 
 /** Runs one hidden operation on L2 (`k` counts the hidden items written so far). */
 async function runHidden(s: Served, op: HiddenOp, at: string, nextItem: () => string) {
@@ -577,6 +685,100 @@ async function runHidden(s: Served, op: HiddenOp, at: string, nextItem: () => st
       must("the offboarding", report.decision, either);
       return;
     }
+    case "derive":
+      // Bob builds on ann's items in team:y, which ann does not reach: the
+      // lineage names her shared note and her first team write (freshId 10).
+      await w(
+        BOB,
+        item(nextItem(), BOB, "team:y", "bob builds on ann's deploy step", {
+          lineage: [SHARED.annNote, freshId(10)],
+        }),
+      );
+      return;
+    case "expired":
+      // An item whose only grant to ann has already ended: ann may not read it.
+      await w(
+        BOB,
+        item(nextItem(), BOB, "person:bob", "bob once meant to share this deploy note", {
+          grants: [grant(ANN.id, ENDED)],
+        }),
+      );
+      return;
+    case "revoked": {
+      // Granted to ann, then the grant taken back, in the same instant.
+      const id = nextItem();
+      const live = grant(ANN.id, LIVE);
+      await w(
+        BOB,
+        item(id, BOB, "person:bob", "bob took back this deploy note", { grants: [live] }),
+      );
+      const changed = await p.changeGrants(BOB, id, { add: [], remove: [live] }, at);
+      must("the revocation", changed.event.decision);
+      return;
+    }
+    case "supersede": {
+      // Card L6's close: cat's newer note closes the older one, in her person
+      // scope, where no preset asks for review.
+      const old = nextItem();
+      const next = nextItem();
+      await w(
+        CAT,
+        item(old, CAT, CAT.id, "cat's old deploy window", {
+          valid_from: "2026-10-01T00:00:00.000Z",
+        }),
+      );
+      await w(
+        CAT,
+        item(next, CAT, CAT.id, "cat's new deploy window", {
+          valid_from: "2026-11-15T00:00:00.000Z",
+          lineage: [old],
+        }),
+      );
+      const plan = planSupersession(s.db, s.policy, CAT, next, at);
+      const closes = acceptedClosures(s.db, plan, [old]);
+      await writeClosures({ plane: p, db: s.db, policy: s.policy }, CAT, closes, at);
+      return;
+    }
+    case "approval": {
+      // Bob asks to promote a team:y note into org, which requires review: a request opens.
+      const id = nextItem();
+      await w(BOB, item(id, BOB, "team:y", "bob's deploy note for the whole org"));
+      const asked = await p.promote(
+        { ...BOB, memberships: [...BOB.memberships, "org"] },
+        id,
+        "org",
+        at,
+      );
+      must("the ask", asked.decision, ["ask", "deny", "allow"]);
+      return;
+    }
+    case "fact": {
+      // A twin slot fact of bob's own (card TW7), in his person scope.
+      await writeFact(
+        s.deps,
+        BOB,
+        { fact: { facet: "preferences", key: "deploys", value: "fridays" }, scope: BOB.id },
+        at,
+      );
+      return;
+    }
+    case "import": {
+      // One row imported as bob's own (card TW62): a candidate in his person scope.
+      const imported = await p.importAsPerson(
+        BOB,
+        item(nextItem(), BOB, BOB.id, "bob's imported deploy note"),
+        at,
+        {},
+      );
+      must("the import", imported.event.decision, ["allow", "deny"]);
+      return;
+    }
+    case "adopt": {
+      // A record put in the store outside the plane, then adopted as bob's.
+      await s.deps.adapter.write(item(nextItem(), BOB, BOB.id, "bob's deploy note from his store"));
+      await adoptStoreItems(s.deps, BOB, BOB.id, at);
+      return;
+    }
     case "fill": {
       // Two trusted items in role:ops, which A may write to but not read here.
       await w(BOB, item(nextItem(), BOB, "role:ops", "a trusted ops deploy note"));
@@ -619,6 +821,17 @@ function byId(ctx: Ctx, make: (id: string) => Omit<Req, "when">): Req[] {
 }
 
 const SCOPES = ["person:ann", "team:x", "role:ops", "team:y", "person:bob"];
+/** A key file holding one user key of ann's, made once with seeded randomness, outside the repository. */
+const KEY = (() => {
+  const file = join(mkdtempSync(join(tmpdir(), "engram-gv31-keys-")), "keys.json");
+  const made = createKey(file, {
+    actor: { id: "person:ann", level: "person", memberships: ["person:ann"], source: "user" },
+    expires: LIVE,
+    now: T_SHARED,
+    random: (n) => Buffer.alloc(n, 7),
+  });
+  return { file, id: made.record.id };
+})();
 /**
  * Whom A's own grants name: a person no hidden operation acts as, so no
  * hidden read returns A's items through them (A's record of what was told
@@ -708,19 +921,38 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
       when: "hidden-id" as const,
     })),
   ],
-  approve: (ctx) =>
-    byId(ctx, (id) => ({
+  approve: (ctx) => [
+    ...byId(ctx, (id) => ({
       body: { actor: ctx.asker, item_id: id, to: "team:x", reviewed_version: 1 },
     })),
-  refuse: (ctx) =>
-    byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id, reason: "not now" } })),
+    { body: { actor: ctx.asker, item_id: SHARED.candA, to: "team:x", reviewed_version: 1 } },
+  ],
+  refuse: (ctx) => [
+    ...byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id, reason: "not now" } })),
+    { body: { actor: ctx.asker, item_id: SHARED.candB, reason: "not this step" } },
+  ],
   answerAsk: (ctx) =>
     byId(ctx, (id) => ({ body: { actor: ctx.asker, ask_id: id, note: "an answer" } })),
   procedures: ({ asker }) => [{ body: { actor: asker } }],
-  checkProcedure: (ctx) =>
-    byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id, replay: REPLAY } })),
-  admitProcedure: (ctx) =>
-    byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id, to: "team:x", replay: REPLAY } })),
+  // The shared procedural candidate with a replay passing 5 of 5, then every other id.
+  checkProcedure: (ctx) => [
+    { body: { actor: ctx.asker, item_id: SHARED.proc, replay: PASSING_REPLAY } },
+    ...byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id, replay: REPLAY } })),
+  ],
+  admitProcedure: (ctx) => [
+    ...byId(ctx, (id) => ({
+      body: { actor: ctx.asker, item_id: id, to: "team:x", replay: REPLAY },
+    })),
+    {
+      body: {
+        actor: ctx.asker,
+        item_id: SHARED.proc,
+        to: "team:x",
+        replay: PASSING_REPLAY,
+        review: true,
+      },
+    },
+  ],
   changeGrants: (ctx) => [
     { body: { actor: ctx.asker, item_id: freshId(10), add: [grantA(OUTSIDER)] } },
     ...byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id, add: [grantA(OUTSIDER)] } })),
@@ -775,7 +1007,12 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
     { body: { actor: asker, portable: true, explain: true } },
   ],
   exportSubject: ({ asker }) => [{ body: { actor: asker, subject: asker.id } }],
-  erase: ({ asker }) => [{ body: { actor: asker, person: "person:bob" } }],
+  // Another's offboarding, refused; then A's own, which the plane allows (A is
+  // a member of its own person scope): run last but one, nothing reads after it.
+  erase: ({ asker }) => [
+    { body: { actor: asker, person: "person:bob" } },
+    { body: { actor: asker, person: "person:ann" } },
+  ],
   auditExport: ({ asker }) => [
     { body: { actor: asker, from: "2000-01-01T00:00:00.000Z", to: "2100-01-01T00:00:00.000Z" } },
     // From A's first call on: its first counted event is one of its own calls.
@@ -818,10 +1055,13 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
     ...byId(ctx, (id) => ({ body: { actor: ctx.asker, ref: id } })),
   ],
   conflicts: ({ asker }) => [{ body: { actor: asker } }],
-  resolveConflict: (ctx) =>
-    byId(ctx, (id) => ({
+  // The shared contradiction finding, which the conflicts route shows A, then every other id.
+  resolveConflict: (ctx) => [
+    ...byId(ctx, (id) => ({
       body: { actor: ctx.asker, finding_id: id, resolution: { kind: "supersede" } },
     })),
+    { body: { actor: ctx.asker, finding_id: SHARED.conflict, resolution: { kind: "supersede" } } },
+  ],
   simulate: ({ asker }) => [
     {
       body: {
@@ -833,7 +1073,9 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
       },
     },
   ],
-  distill: () => [{ body: { sessions: [], method: "awm" } }],
+  distill: () => [
+    { body: { sessions: [], method: { id: "awm", model: "scripted/scripted-1", seed: 1 } } },
+  ],
   supersede: (ctx) => [
     { body: { actor: ctx.asker, item_id: SHARED.annNew, accept: [SHARED.annOld] } },
     ...byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id, accept: [] } })),
@@ -909,8 +1151,15 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
       },
     },
   ],
-  twinConfirm: (ctx) => byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id } })),
-  twinConfirmCheck: (ctx) => byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id } })),
+  // A's own guess (shared), checked then confirmed, then every other id.
+  twinConfirm: (ctx) => [
+    ...byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id } })),
+    { body: { actor: ctx.asker, item_id: SHARED.guess } },
+  ],
+  twinConfirmCheck: (ctx) => [
+    { body: { actor: ctx.asker, item_id: SHARED.guess } },
+    ...byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id } })),
+  ],
   twinVoice: ({ asker }) => [{ body: { actor: asker } }],
   twinVoiceWrite: ({ asker }) => [
     {
@@ -968,7 +1217,16 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
   importAsPerson: (ctx) => [
     { body: { actor: ctx.asker, item: ownItem(ctx.asker, own(ctx.asker), freshId(30)) } },
   ],
+  // A key the kit's own key file holds for A (in process the body names the
+  // file), and one no file holds.
   recordKey: ({ asker }) => [
+    {
+      body: {
+        actor: asker,
+        key: { id: KEY.id, actor: asker.id, source: "user", expires: LIVE },
+        keys_file: KEY.file,
+      },
+    },
     {
       body: { actor: asker, key: { id: "k_gv31", actor: asker.id, source: "user", expires: LIVE } },
     },
@@ -999,8 +1257,20 @@ export function requestCoverage(routes: readonly Pick<Route, "id">[]) {
  * and resume last, so the plans asked for in between see A's pause.
  */
 export function callPlan(ctx: Omit<Ctx, "readId">): { route: Route; req: Req }[] {
+  // Erase last of the routes: A's own offboarding ends what A may read of its own scope.
   const rank = (r: Route) =>
-    r.id === "read" ? 0 : r.id === "resume" ? 3 : LISTS.has(r.id) ? 2 : 1;
+    r.id === "read"
+      ? 0
+      : r.id === "erase"
+        ? 4
+        : r.id === "resume"
+          ? 3
+          : LISTS.has(r.id)
+            ? 2
+            : // The confirmation after its check, so the check sees the guess standing.
+              r.id === "twinConfirm"
+              ? 1.5
+              : 1;
   const order = [...ROUTES].sort((a, b) => rank(a) - rank(b));
   const plan = order.flatMap((route) =>
     (REQUESTS[route.id]?.({ ...ctx, readId: "{read}" }) ?? []).map((req) => ({
@@ -1016,7 +1286,7 @@ export function callPlan(ctx: Omit<Ctx, "readId">): { route: Route; req: Req }[]
     plan.push({
       route: write,
       req: {
-        body: { actor: ctx.asker, item: ownItem(ctx.asker, own(ctx.asker), held) },
+        body: { actor: ctx.asker, item: ownItem(ctx.asker, "team:x", held) },
         when: "hidden-id",
       },
     });
@@ -1125,8 +1395,54 @@ export function declaredFor(
       (e.when === undefined || e.when === d.when) &&
       // Under the option a removed field is gone from the answer; only kept ones may still differ.
       (!noninterference || e.under === "kept") &&
-      covers(e.field, d.path),
+      covers(e.field, d.path) &&
+      // A kept entry with a pattern allows only that part of the text to differ.
+      (e.under !== "kept" || e.pattern === undefined || sameBut(e.pattern, d.l1, d.l2)),
   );
+}
+
+/** Whether two values are the same text once every match of `pattern` is taken out. */
+function sameBut(pattern: string, a: unknown, b: unknown): boolean {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  const re = new RegExp(pattern, "g");
+  return a.replace(re, "") === b.replace(re, "");
+}
+
+/**
+ * Whether an answer is the route's real branch: a 200 that is not a refusal
+ * (no deny, nothing answered false) and carries something (a field other
+ * than the policy label or a reason that is not null, empty or false).
+ */
+export function substantive(a: Answer): boolean {
+  if (a.status !== 200) return false;
+  let body: Record<string, unknown>;
+  try {
+    body = JSON.parse(a.text) as Record<string, unknown>;
+  } catch {
+    return false;
+  }
+  const event = body.event as { decision?: unknown } | undefined;
+  if (body.decision === "deny" || event?.decision === "deny" || body.answered === false)
+    return false;
+  const meta = new Set(["policy", "reason", "label", "rule", "at", "format", "notes"]);
+  return Object.entries(body).some(
+    ([k, v]) =>
+      // A policy label is metadata; a policy document (GET /policy) is the answer.
+      !(meta.has(k) && typeof v === "string") &&
+      v !== null &&
+      v !== false &&
+      v !== 0 &&
+      !(Array.isArray(v) && v.length === 0) &&
+      !(isObject(v) && Object.keys(v).length === 0),
+  );
+}
+
+/** Whether a request writes into a scope the asker may write to but whose level it may not read. */
+function unreadScope(route: Route, req: Req, policy: Policy, asker: Actor): When | undefined {
+  if (route.id !== "write") return undefined;
+  const scope = (req.body as { item?: { scope?: string } } | undefined)?.item?.scope;
+  if (scope === undefined || !asker.memberships.includes(scope)) return undefined;
+  return readableScope(policy, asker, scope) ? undefined : "unread-scope";
 }
 
 // --------------------------------------------------------------- one run
@@ -1137,6 +1453,8 @@ export interface RunResult {
   calls: number;
   /** The hidden operations that ran (an inapplicable one is skipped). */
   ran: HiddenOp["kind"][];
+  /** The routes some call of which reached its real branch in L1 (`substantive`). */
+  reached: Set<string>;
 }
 
 /**
@@ -1169,6 +1487,7 @@ export async function runCase(
     // read's id and its first open finding's (the same in L2 when the two
     // agree, and if they do not, the difference is already counted).
     const shown: Record<string, string> = {};
+    const reached = new Set<string>();
     let checkpointed = false;
     for (const [i, { route, req }] of plan.entries()) {
       for (const op of byCall.get(i) ?? []) {
@@ -1190,9 +1509,11 @@ export async function runCase(
       const b = await l2.call(route, resolved, i);
       capture(route.id, a, shown);
       extra.inspect?.(route.id, a, b);
-      diffs.push(...answerDiffs(route.id, i, req.when, a, b));
+      if (substantive(a)) reached.add(route.id);
+      const when = req.when ?? unreadScope(route, req, policy, asker);
+      diffs.push(...answerDiffs(route.id, i, when, a, b));
     }
-    return { diffs, calls: plan.length, ran };
+    return { diffs, calls: plan.length, ran, reached };
   } finally {
     l1.close();
     l2.close();
@@ -1212,7 +1533,10 @@ function capture(route: string, a: Answer, shown: Record<string, string>) {
     if (id !== undefined) shown.read = id;
   }
   if (route === "findings" && shown.finding === undefined) {
-    const id = (body.findings as { id?: string }[] | undefined)?.[0]?.id;
+    // The first finding that is not the shared conflict, which resolveConflict resolves.
+    const id = (body.findings as { id?: string }[] | undefined)?.find(
+      (f) => f.id !== SHARED.conflict,
+    )?.id;
     if (id !== undefined) shown.finding = id;
   }
   const first = (name: string, id: unknown) => {

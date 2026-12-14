@@ -16,10 +16,11 @@
 
 /**
  * A kind of request an entry is limited to: `hidden-id`, a request naming an
- * id that only the other log holds (a UUIDv7 no answer to A ever named);
- * `seq-addressed`, a request naming a position of the log (an event seq).
+ * id that only the other log holds; `seq-addressed`, a request naming a
+ * position of the log (an event seq); `unread-scope`, a write into a scope
+ * the asker may write to but whose level its read matrix row denies.
  */
-export type When = "hidden-id" | "seq-addressed";
+export type When = "hidden-id" | "seq-addressed" | "unread-scope";
 
 /**
  * What the option does with a declared field: `removed`, taken out of every
@@ -36,8 +37,17 @@ export interface DisclosedField {
   reason: string;
   under: Under;
   when?: When;
-  /** For `redacted`: what is taken out of the text (a regular expression, every match). */
+  /**
+   * For `redacted`: what is taken out of the text (a regular expression,
+   * every match). For `kept`: the only part of the text that may differ;
+   * the rest must be the same in both answers.
+   */
   pattern?: string;
+  /**
+   * The kit's pairs never make this field differ: why it is still declared
+   * (a branch the kit cannot reach). The test counts and prints these.
+   */
+  unexercised?: string;
 }
 
 /** One entry of the flattened list. */
@@ -67,8 +77,24 @@ const heldId = (field: string): DisclosedField => ({
   under: "kept",
   when: "hidden-id",
   reason:
-    "the write gate decides against the item held under the id (engram/write/membership: the id is held by an item the writer cannot access; engram/write/erased after an offboarding), where a new id is written; the decision itself moves, so the field stays. The ids are UUIDv7s no answer to the asker names, so the asker learns this only by guessing one",
+    "an existence oracle on ids: the write gate decides against the item held under the id (engram/write/membership, the id is held by an item the writer cannot access; engram/write/erased, the id was an item an offboarding erased), where an unknown id is written, so a write or its check tells whether an id exists and whether its owner was erased. An id reaches an asker by a grant later withheld, revoked or ended, by an item's lineage, by a subject access export's derived list, or by an eviction or plan naming it. The two refusals keep their own rules (AGENTS.md rule 3: the rule is the decision's record), so the decision itself moves and the fields stay",
 });
+/** Why a read's counts leak (card RD2): a candidate reached by a grant that does not admit it. */
+const READ_COUNTS =
+  "a read counts as candidates, and as filtered, the items reached through a grant naming the reader that does not admit it (ended, revoked by expiry or of another class: card RD2, ADR 0009 D5's accepted disclosure), so an item granted to the asker and ended moves the counts though the asker may not read it; the option takes the counts out, no decision reading them";
+/** The read reason's counts clause: `returned N of M candidates; K filtered (...)` keeps `returned N`. */
+const READ_COUNTS_PATTERN = " of \\d+ candidates; \\d+ filtered \\([^)]*\\)";
+/** A write into a scope the asker may not read: what its budget decides. */
+const budget = (field: string): DisclosedField => ({
+  field,
+  under: "kept",
+  when: "unread-scope",
+  reason:
+    "a write into a scope the asker may write to but not read: under trust.protect_trusted a write that would have to evict a more trusted item is refused (budgetRefusal, card E2.11), and otherwise the budget check evicts (card E2.4); how many items others hold there decides which, so the decision and the count of evictions move (making them blind is out of card GV31's scope); the reason counts nothing there (P4-4)",
+});
+/** Why the review-first marks cannot be reached by the kit. */
+const HOLD =
+  "a review-first mark needs an approval route for person scopes naming owner (card TW18); no registered preset has one";
 /** A request naming a position of the log: refused under the option. */
 const seqAddressed = (field: string): DisclosedField => ({
   field,
@@ -85,51 +111,58 @@ const seqAddressed = (field: string): DisclosedField => ({
 export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
   write: [
     seq,
-    heldId("**"),
-    ...["item", "event.decision", "event.reason", "event.policy_id", "event.item"].map(
-      (field): DisclosedField => ({
-        field,
-        under: "kept",
-        reason:
-          "under trust.protect_trusted a write that would have to evict a more trusted item is refused (budgetRefusal, card E2.11): the refusal tells a writer the scope is full, counting nothing when it may not read the scope (P4-4); the decision itself moves, so it stays (making a budget refusal blind is out of card GV31's scope)",
-      }),
+    ...["item", "event.decision", "event.reason", "event.policy_id", "event.item"].map(heldId),
+    ...["item", "event.decision", "event.reason", "event.policy_id", "event.item", "retention"].map(
+      budget,
     ),
-    {
-      field: "retention",
-      under: "kept",
-      reason:
-        "a landing write runs the budget check of its scope and class (card E2.4) and answers the evictions it caused: in a scope the writer may write to but not read, how many items others hold there decides whether an eviction happens at all; the evictions are decisions, so how many there were stays",
-    },
     {
       field: "retention[].item_id",
       under: "nulled",
+      when: "unread-scope",
       reason:
-        "each eviction names its victim's id, and in a scope the writer may write to but not read (a read matrix that denies its level the scope) the victim is an item the writer was never shown, which card GV31's property found; its reason already counts nothing there (P4-4); the option answers the id null, the eviction itself standing",
+        "each eviction names its victim's id, and in a scope the writer may write to but not read the victim is an item the writer was never shown, which card GV31's property found; the option answers the id null on every write, the eviction itself standing",
     },
   ],
   checkWrite: [heldId("decision"), heldId("reason"), heldId("policy_id")],
-  read: [seq],
+  read: [
+    seq,
+    { field: "filtered", under: "removed", reason: READ_COUNTS },
+    { field: "event.reason", under: "redacted", pattern: READ_COUNTS_PATTERN, reason: READ_COUNTS },
+  ],
   readById: [seq],
   guard: [
     {
       field: "filtered",
-      under: "kept",
-      reason:
-        "card GV1: the read's own count of the items in the asker's reach that match the question and that the read filter removed (outside the validity window, past their ttl); it moves with an item the asker reaches but is not returned, never with one it cannot reach",
+      under: "removed",
+      reason: `card GV1 counts here the items in the asker's reach that match and are removed by the filter; reach includes ${READ_COUNTS}`,
     },
     {
       field: "adoption.age_ms",
       under: "kept",
       reason:
         "card GV1's follow-up: the background adoption's age in whole seconds, the same for every asker of the server at one moment; across many calls it can show roughly how long a pass over the store owner's scope takes, which grows with what the owner holds; it reveals no item and nothing finer than a second",
+      unexercised:
+        "the kit runs the adoption on its own clock, the same in both logs, so the age is answered and equal; it differs only through the real time a pass takes",
     },
   ],
   listScopes: [seq],
-  explain: [],
+  explain: [
+    {
+      field: "counts",
+      under: "nulled",
+      reason: `the counts the asker's own read recorded: ${READ_COUNTS}`,
+    },
+  ],
   explainAbsent: [],
   promote: [seq],
   approvals: [],
-  approvalsBatch: [seq],
+  approvalsBatch: [
+    {
+      ...seq,
+      unexercised:
+        "an event reaches the answer only through a planned request of an ingest batch of the asker's own staged rows (card TW24); the kit stages none",
+    },
+  ],
   approve: [seq],
   refuse: [seq],
   answerAsk: [seq],
@@ -140,7 +173,14 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
   consent: [seq, declaredSeq],
   declareConsent: [seq, declaredSeq],
   withdrawConsent: [seq, declaredSeq],
-  seeConsent: [seq, declaredSeq],
+  seeConsent: [
+    seq,
+    {
+      ...declaredSeq,
+      unexercised:
+        "only an agent's declaration is marked seen (card TW40's review, F6); the kit's asker acts as the person, so its mark is refused with no opt-out in the answer",
+    },
+  ],
   withhold: [seq, setSeq],
   releaseWithhold: [seq, setSeq],
   pause: [seq, setSeq],
@@ -149,7 +189,16 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
   whoCanReadItem: [],
   whoCanRead: [],
   retain: [seq],
-  events: [seq, seqAddressed("events")],
+  events: [
+    seq,
+    seqAddressed("events"),
+    {
+      field: "events[].reason",
+      under: "redacted",
+      pattern: READ_COUNTS_PATTERN,
+      reason: `the asker's own read events carry their counts: ${READ_COUNTS}`,
+    },
+  ],
   eventAttestations: [seq, seqAddressed("attestations")],
   scopeDiff: [seq, seqAddressed("**")],
   export: [
@@ -169,6 +218,24 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
       pattern: " at seq \\d+",
       reason: `the class's reason names the seq of the event that says so (" at seq N"): ${SEQ}; the option takes that clause out of the words and keeps the rest`,
     },
+    ...[
+      "report.derived.withheld",
+      "report.granted.withheld",
+      "report.owned_elsewhere.withheld",
+    ].map(
+      (field): DisclosedField => ({
+        field,
+        under: "removed",
+        reason:
+          "card RD2's \"counted otherwise\": the report counts the items outside the bundle that the subject may not ask for by id, those whose lineage names the subject's items (derived), those whose grant to the subject has ended or does not admit it (granted) and those the subject owns in scopes not read, so another person's item built on the subject's, or a grant to the subject ended, moves a count the subject may not otherwise see; no decision reads it, so the option removes it, the named ids staying",
+        ...(field.includes("owned_elsewhere")
+          ? {
+              unexercised:
+                "an item the subject owns in a scope it does not read is made by the subject's own act (a write as a member who left, or a handover), never by another's alone, so no hidden act of the kit makes one",
+            }
+          : {}),
+      }),
+    ),
   ],
   erase: [seq],
   auditExport: [
@@ -196,6 +263,8 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
       under: "removed",
       reason:
         "whether a signed checkpoint is at the head says whether anyone appended an event since the operator signed",
+      unexercised:
+        "it differs only when a signed checkpoint sits at one log's head and not the other's; the kit's operator checkpoint is unsigned",
     },
     {
       field: "statement.predicate.events.first_seq",
@@ -216,7 +285,13 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
   resolveFinding: [seq],
   sources: [],
   lineage: [seq],
-  conflicts: [seq],
+  conflicts: [
+    {
+      ...seq,
+      unexercised:
+        "the conflict the kit lists is the shared history's, its finding's seq the same in both logs; a conflict found after a hidden act needs the model-based lints (card L3), which the kit does not call",
+    },
+  ],
   resolveConflict: [seq],
   simulate: [],
   distill: [],
@@ -224,10 +299,16 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
   twinProfile: [seq],
   twinAsk: [seq],
   twinAnswerEvidence: [],
-  twinAnswer: [seq],
-  twinHoldMarks: [setSeq],
-  twinHoldMark: [seq, setSeq],
-  twinHoldUnmark: [seq, setSeq],
+  twinAnswer: [
+    {
+      ...seq,
+      unexercised:
+        "an answer is recorded only for another actor's ask of the asker's twin, which the asker's own record of disclosures shows (card TW14): an ask only one log holds breaks the pair's agreement, and the shared history holds none",
+    },
+  ],
+  twinHoldMarks: [{ ...setSeq, unexercised: HOLD }],
+  twinHoldMark: [seq, { ...setSeq, unexercised: HOLD }],
+  twinHoldUnmark: [seq, { ...setSeq, unexercised: HOLD }],
   twinHeld: [],
   twinHeldRelease: [seq],
   twinHeldEdit: [seq],
@@ -238,7 +319,13 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
   twinInterview: [seq],
   twinInterviewAnswer: [seq],
   twinFact: [seq],
-  twinGrantFacet: [seq],
+  twinGrantFacet: [
+    {
+      ...seq,
+      unexercised:
+        "the act's entries name events by id; an event is answered only in `stopped`, when a store failure stops the act, which the kit's fake store never does",
+    },
+  ],
   twinConfirm: [seq],
   twinConfirmCheck: [],
   twinVoice: [],
@@ -252,11 +339,18 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
     {
       field: "plan",
       under: "kept",
+      pattern: "(set|declared) at seq \\d+",
       reason:
         "a plan of the asker's own row (a pause, a withhold, an opt-out, a review mark) names the seq of the event that set it (card TW62's plan words); a delegated act must name the plan word for word, so the server cannot rewrite it without moving that decision; core's plan words could drop the seq, since the row's id already names it (a follow-up of card GV31)",
     },
   ],
-  notices: [seq],
+  notices: [
+    {
+      ...seq,
+      unexercised:
+        "a notice is an act an agent made for the asker under delegated authority (card TW62); the kit's asker makes its acts itself",
+    },
+  ],
   seeNotice: [seq],
   importAsPerson: [seq],
   recordKey: [seq],
@@ -344,13 +438,13 @@ export function mapField(
 /**
  * A route's answer as the option `responses.noninterference` gives it: every
  * field its entries mark `removed` taken out, and every `redacted` text with
- * its pattern taken out of it. An entry limited by `when` names a request
- * kind, never a field the option changes.
+ * its pattern taken out of it. An entry limited by `when` is declared for
+ * that kind of request only, but the server cannot tell the kind, so the
+ * option changes the field on every answer of the route.
  */
 export function noninterferent(route: string, answer: unknown): unknown {
   let out = answer;
   for (const f of DISCLOSURE[route] ?? []) {
-    if (f.when !== undefined) continue;
     if (f.under === "removed") out = withoutField(out, f.field);
     else if (f.under === "nulled") out = mapField(out, f.field, () => null);
     else if (f.under === "redacted" && f.pattern !== undefined) {
