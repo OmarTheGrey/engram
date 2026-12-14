@@ -324,6 +324,25 @@ CALIBRATION = {
 }
 
 
+def calibration_sha(source: Mapping[str, Any]) -> str:
+    """The calibration's sha256: its four figures as canonical JSON (sorted keys, no spaces)."""
+    figures = {k: source[k] for k in ("seconds", "other_mean", "other_worst", "harness_mean")}
+    text = json.dumps(figures, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def decision_entry(tmp_path: Path, kind: str, body: str, name: str = "limits") -> Path:
+    """A log entry in a docs/log folder, of type `kind`, whose body is `body`."""
+    folder = tmp_path / "docs" / "log"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"2026-12-15-gv2-{kind}-{name}.md"
+    path.write_text(
+        f"---\ndate: 2026-12-15\ntype: {kind}\ncard: GV2\n---\n\n**What.** {body}\n",
+        encoding="utf-8",
+    )
+    return path
+
+
 def confirmed(
     tmp_path: Path,
     mean: float = 0.5,
@@ -331,8 +350,7 @@ def confirmed(
     source: Mapping[str, Any] = CALIBRATION,
 ) -> dict[str, Any]:
     """Confirmed quiet limits, from the calibration `source`, with their decision entry."""
-    decision = tmp_path / "decision.md"
-    decision.write_text("confirms the limits\n", encoding="utf-8")
+    decision = decision_entry(tmp_path, "decision", calibration_sha(source))
     return {
         "status": "confirmed",
         "other_cores_mean_max": mean,
@@ -1060,6 +1078,45 @@ def test_the_quiet_limits_files_hash_is_checked_against_the_config(tmp_path: Pat
     guard = write(tmp_path / "g.jsonl", [guard_header(cfg)])
     with pytest.raises(ValueError, match="quiet limits file's sha256"):
         perf_budget.build(cfg, samples, guard)
+
+
+# The fourth verification's two points: the decision entry is checked, and
+# the calibration counts only as the measured run's first step.
+
+
+def test_the_decision_entry_must_be_a_decision_in_docs_log_naming_the_calibrations_sha(
+    tmp_path: Path,
+) -> None:
+    samples = write(tmp_path / "s.jsonl", records())
+
+    def build(decision: Path) -> dict[str, Any]:
+        cfg = guard_config(tmp_path, limits=confirmed(tmp_path) | {"decision": str(decision)})
+        guard = write(tmp_path / "g.jsonl", [guard_header(cfg), CALIBRATION])
+        table: dict[str, Any] = perf_budget.build(cfg, samples, guard)["guard"]
+        return table
+
+    sha = calibration_sha(CALIBRATION)
+    with pytest.raises(ValueError, match="decision entry"):
+        build(REPO / "README.md")
+    with pytest.raises(ValueError, match="decision entry"):
+        build(decision_entry(tmp_path, "change", f"confirms the limits from {sha}"))
+    with pytest.raises(ValueError, match="decision entry"):
+        build(decision_entry(tmp_path, "decision", "confirms the limits", name="vague"))
+    proper = decision_entry(tmp_path, "decision", f"confirms the limits from {sha}")
+    table = build(proper)
+    assert table["quiet_limits"]["confirmed_for_this_table"] is True
+    assert table["quiet_limits"]["calibration_sha256"] == sha
+
+
+def test_a_calibration_recorded_after_a_measured_run_never_gives_met(tmp_path: Path) -> None:
+    runs = [*cell_runs(100000, 20, 5.0), probe(100000, GOOD_PROBE)]
+    c, table = judged_cell(tmp_path, [*runs[:3], CALIBRATION, *runs[3:]], confirmed(tmp_path))
+    assert c["verdict"] == NOT_CONFIRMED
+    assert table["quiet_limits"]["why_not_confirmed"] == (
+        "the calibration was recorded after a measured run, not as its first step"
+    )
+    c, _ = judged_cell(tmp_path, [CALIBRATION, *runs], confirmed(tmp_path))
+    assert c["verdict"] == "met"
 
 
 def test_the_guard_result_is_byte_stable(tmp_path: Path) -> None:

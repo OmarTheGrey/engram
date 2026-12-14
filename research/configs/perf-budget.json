@@ -96,7 +96,7 @@
     },
     "quiet_limits": {
       "path": "research/configs/guard-quiet-limits.json",
-      "sha256": "fc4f3f97b689814b54e8bfa62d672604032d0c973511e848bbda5ed431ca66e7"
+      "sha256": "506b2c4a0a1e4d8ae8b20cc264d56dd688fc1918e3a770c9481db013ede713bd"
     },
     "samples": "research/results/h2-perf-budget-guard-samples.jsonl",
     "level": {

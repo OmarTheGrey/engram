@@ -56,6 +56,7 @@ GUARD_ENTRY for how the table is computed.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import shlex
@@ -265,10 +266,17 @@ def read_guard_samples(path: Path) -> dict[str, Any]:
         raise ValueError(f"{path}: the first line is not the guard harness's header")
     kinds = ("seed", "probe", "run", "skip", "part", "cell-end", "calibration")
     out: dict[str, Any] = {"header": lines[0], **{k: [] for k in kinds}}
+    # Whether the first calibration came before any measurement (a seed, a probe
+    # or a run): the measured run's first step, the only one that confirms limits.
+    measured_yet = False
+    out["calibration_first"] = False
     for r in lines[1:]:
         kind = str(r.get("record", "")).removeprefix("guard-")
         if kind not in kinds:
             raise ValueError(f"{path}: a record of unknown kind {r.get('record')!r}")
+        if kind == "calibration" and not out["calibration"]:
+            out["calibration_first"] = not measured_yet
+        measured_yet = measured_yet or kind in ("seed", "probe", "run")
         out[kind].append(r)
     return out
 
@@ -327,16 +335,54 @@ LIMITS_RULE = (
     "Limits are proposed (the workload's own, registered before measuring) until confirmed. "
     "Confirmed limits name the idle calibration they were confirmed from (its seconds, at "
     "least the workload's calibration_seconds, and its figures) and the decision entry that "
-    "confirms them; each limit lies between the calibration's figure (the idle machine passes) "
-    "and the workload's proposed limit (never looser than what was registered before "
+    "confirms them: a file in docs/log whose frontmatter type is decision and whose body names "
+    "the calibration's sha256 (its four figures as canonical JSON, sorted keys and no spaces; "
+    "the table prints it); each limit lies between the calibration's figure (the idle machine "
+    "passes) and the workload's proposed limit (never looser than what was registered before "
     "measuring: loosening is a new workload and a new measurement). A cell is met only when "
-    "the limits are confirmed from the calibration this table records."
+    "the limits are confirmed from the calibration this table records as its first step, "
+    "before any seed, probe or run."
 )
 
 
 def _resolve(named: str) -> Path:
     path = Path(named)
     return path if path.is_absolute() else REPO / path
+
+
+def calibration_sha256(calibration: Mapping[str, Any]) -> str:
+    """The calibration's sha256: its four figures as canonical JSON (sorted keys, no spaces)."""
+    figures = {f: calibration[f] for f in CALIBRATION_FIELDS}
+    text = json.dumps(figures, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def decision_problem(decision: Any, calibration_sha: str) -> str | None:
+    """Why `decision` is not the entry that confirms limits from this calibration, if not.
+
+    The rule: a file in a docs/log folder whose frontmatter type is decision and
+    whose body names the calibration's sha256 (the table prints it).
+    """
+    if not decision:
+        return "none is named"
+    path = _resolve(str(decision))
+    if not path.is_file():
+        return f"{decision!r} is no file"
+    if path.parent.name != "log" or path.parent.parent.name != "docs":
+        return f"{decision!r} is not in a docs/log folder"
+    text = path.read_text(encoding="utf-8")
+    parts = text.split("---", 2)
+    if not text.startswith("---") or len(parts) < 3:
+        return f"{decision!r} has no frontmatter"
+    front, body = parts[1], parts[2]
+    kinds = [
+        line.split(":", 1)[1].strip() for line in front.splitlines() if line.startswith("type:")
+    ]
+    if kinds != ["decision"]:
+        return f"{decision!r} is not a decision entry (type {', '.join(kinds) or 'none'})"
+    if calibration_sha not in body:
+        return f"{decision!r} does not name the calibration's sha256, {calibration_sha}"
+    return None
 
 
 def load_quiet_limits(config: Mapping[str, Any], workload: Mapping[str, Any]) -> dict[str, Any]:
@@ -373,10 +419,10 @@ def load_quiet_limits(config: Mapping[str, Any], workload: Mapping[str, Any]) ->
                 f"{proposed['calibration_seconds']} seconds, not {source['seconds']}"
             )
         decision = limits.get("decision")
-        if not decision or not _resolve(str(decision)).is_file():
+        problem = decision_problem(decision, calibration_sha256(source))
+        if problem is not None:
             raise ValueError(
-                f"confirmed limits must name the decision entry that confirms them; "
-                f"{decision!r} is no file"
+                f"confirmed limits must name the decision entry that confirms them: {problem}"
             )
         for limit, figure in LIMIT_FIELDS:
             value = float(limits[limit])
@@ -416,13 +462,17 @@ def recorded_quiet(limits: Mapping[str, Any], quiet: Mapping[str, Any]) -> bool:
 
 
 def quiet_judgement(
-    limits: Mapping[str, Any], calibration: Mapping[str, Any] | None
+    limits: Mapping[str, Any],
+    calibration: Mapping[str, Any] | None,
+    calibration_first: bool = True,
 ) -> tuple[bool, str | None]:
     """Whether the limits are confirmed from this table's calibration, and why not."""
     if limits["status"] != "confirmed":
         return False, "the limits are proposed"
     if calibration is None:
         return False, "this table records no calibration"
+    if not calibration_first:
+        return False, "the calibration was recorded after a measured run, not as its first step"
     source = limits["confirmed_from"]
     if any(calibration[f] != source[f] for f in CALIBRATION_FIELDS):
         return False, "the limits were confirmed from another calibration than this table's"
@@ -931,10 +981,11 @@ def quiet_limits_block(
     header: Mapping[str, Any],
     limits: Mapping[str, Any],
     calibration: Mapping[str, Any] | None,
+    calibration_first: bool = True,
 ) -> tuple[dict[str, Any], bool]:
     """Which limits the table was judged under, those the harness waited under, and whether
     the judging limits are confirmed from this table's calibration."""
-    confirmed, why = quiet_judgement(limits, calibration)
+    confirmed, why = quiet_judgement(limits, calibration, calibration_first)
     at_measurement = header["quiet"]
     return {
         "judged_under": dict(limits),
@@ -945,6 +996,8 @@ def quiet_limits_block(
         "calibration": (
             None if calibration is None else {f: calibration[f] for f in CALIBRATION_FIELDS}
         ),
+        "calibration_sha256": None if calibration is None else calibration_sha256(calibration),
+        "calibration_first": calibration_first if calibration is not None else None,
         "confirmed_for_this_table": confirmed,
         "why_not_confirmed": why,
         "rule": LIMITS_RULE,
@@ -958,7 +1011,9 @@ def build_guard(config: Mapping[str, Any], path: Path) -> dict[str, Any]:
     check_cells(records)
     limits = load_quiet_limits(config, workload)
     calibration = records["calibration"][0] if records["calibration"] else None
-    quiet_limits, confirmed = quiet_limits_block(header, limits, calibration)
+    quiet_limits, confirmed = quiet_limits_block(
+        header, limits, calibration, bool(records["calibration_first"])
+    )
     g = config["guard"]
     by_cell: dict[GuardKey, list[Mapping[str, Any]]] = {}
     for r in records["run"]:
