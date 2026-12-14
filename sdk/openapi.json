@@ -6010,12 +6010,6 @@
                   "$ref": "#/components/schemas/TwinAnswerResponse"
                 }
               }
-            },
-            "x-engram-noninterference": {
-              "description": "the answer of a server under responses.noninterference (engram serve --noninterference): the declared fields of this route removed, redacted or answered null (engram doctor --disclosure)",
-              "schema": {
-                "$ref": "#/components/schemas/NI_TwinAnswerResponse"
-              }
             }
           },
           "400": {
@@ -31791,105 +31785,6 @@
         ],
         "additionalProperties": false,
         "description": "A twin's answer as its reader is shown it (card TW15): the AI label first, the body, the cited items with their trust labels, the gaps and conflicts, and the stamp."
-      },
-      "NI_TwinAnswerResponse": {
-        "type": "object",
-        "properties": {
-          "outcome": {
-            "type": "string",
-            "enum": [
-              "answered",
-              "refused",
-              "held",
-              "denied",
-              "checked"
-            ]
-          },
-          "released": {
-            "type": "boolean"
-          },
-          "message": {
-            "type": "string"
-          },
-          "answer": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/NI_TwinAnswer"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "check": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/NI_CitationCheck"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "item_id": {
-            "anyOf": [
-              {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "event_id": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "decision": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "allow",
-                  "deny",
-                  "ask"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "policy_id": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "policy": {
-            "type": "string",
-            "description": "The policy the record was decided under: <id> v<version>."
-          }
-        },
-        "required": [
-          "outcome",
-          "released",
-          "message",
-          "answer",
-          "check",
-          "item_id",
-          "event_id",
-          "decision",
-          "policy_id",
-          "policy"
-        ],
-        "additionalProperties": false,
-        "description": "A twin's answer to one ask (card TW17): core's citation check on the prose, the answer labelled and stamped (card TW15), and its record as model content in the actor's own scope. Only an answer recorded active is given (`released`)."
       },
       "NI_TwinAskResponse": {
         "type": "object",

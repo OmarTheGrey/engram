@@ -6474,21 +6474,6 @@ export interface components {
             }[];
             stamp: components["schemas"]["TwinStamp"];
         };
-        /** @description A twin's answer to one ask (card TW17): core's citation check on the prose, the answer labelled and stamped (card TW15), and its record as model content in the actor's own scope. Only an answer recorded active is given (`released`). */
-        NI_TwinAnswerResponse: {
-            /** @enum {string} */
-            outcome: "answered" | "refused" | "held" | "denied" | "checked";
-            released: boolean;
-            message: string;
-            answer: components["schemas"]["NI_TwinAnswer"] | null;
-            check: components["schemas"]["NI_CitationCheck"] | null;
-            item_id: (string | null) | null;
-            event_id: string | null;
-            decision: ("allow" | "deny" | "ask") | null;
-            policy_id: string | null;
-            /** @description The policy the record was decided under: <id> v<version>. */
-            policy: string;
-        };
         /** @description The twin's evidence or its one refusal, the read that made it, and, with a store, what the workspace did before the read as its owner (as for /read). */
         NI_TwinAskResponse: {
             evidence: components["schemas"]["NI_TwinEvidence"];

@@ -344,7 +344,6 @@ export type NI_StoreSync = Schemas["NI_StoreSync"];
 export type NI_SupersedeResponse = Schemas["NI_SupersedeResponse"];
 export type NI_SupersessionProposal = Schemas["NI_SupersessionProposal"];
 export type NI_TwinAnswer = Schemas["NI_TwinAnswer"];
-export type NI_TwinAnswerResponse = Schemas["NI_TwinAnswerResponse"];
 export type NI_TwinAskResponse = Schemas["NI_TwinAskResponse"];
 export type NI_TwinConfirmResponse = Schemas["NI_TwinConfirmResponse"];
 export type NI_TwinDraftAnswer = Schemas["NI_TwinDraftAnswer"];
