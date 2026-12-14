@@ -22,6 +22,6 @@ supersedes: none
 
 **Why.** Card GV3: every call read whole tables (card X15's three backlog rows, now closed).
 
-**Result.** The oracle test, both backends, both erasure modes: every decision, event and explanation byte for byte the scans'. Presets unchanged; no option, no `schema_version` move. Pilot-run code edited: read.ts, write.ts, retention.ts, events.ts, items.ts, migration 14. Registered bytes: the fixture replays and GateMem bench make zero new calls; test-repro moved only the two erasure-residue rows (measurement entry).
+**Result.** The oracle test, both backends, both erasure modes: every decision, event and explanation byte for byte the scans'. Presets unchanged; no option, no `schema_version` move. Pilot-run code edited: read.ts, write.ts, retention.ts, events.ts, items.ts, migration 14. Registered bytes: replays and bench make zero new calls; test-repro moved only the erasure-residue rows (measurement entry).
 
 **Consequence.** GV4 to GV6 build on these indexes.
