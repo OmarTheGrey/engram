@@ -1597,6 +1597,15 @@ export const OPTIONS = {
     member: { ...MEMBER, card: "E8.19" },
     ...CLIENT_OPTIONS,
     ...MCP_OFFERS,
+    // Card GV31's fix pass: carried into the harness's entry, as engram mcp takes it.
+    noninterference: flag({
+      type: "boolean",
+      label: "Noninterference",
+      help: "the entry launches engram mcp --noninterference: every tool answered without the declared fields that can change without moving a decision",
+      control: "toggle",
+      advanced: true,
+      card: "GV31",
+    }),
     ...MCP_INSTALL_OWN,
   },
   hook: {

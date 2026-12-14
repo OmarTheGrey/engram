@@ -250,7 +250,8 @@ describe("engram doctor on this checkout", () => {
       (json as unknown as { noninterference_limits: string[] }).noninterference_limits.length,
     ).toBeGreaterThan(3);
     expect(JSON.parse((await doctor({}, "--json")).out)).not.toHaveProperty("disclosure");
-  });
+    // Four runs of every check: more than the shared 30 seconds on a busy machine.
+  }, 180_000);
 });
 
 const pg = postgresTarget();
