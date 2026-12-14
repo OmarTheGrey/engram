@@ -8,6 +8,7 @@
 // tiny on SQLite and on embedded Postgres, writes the records
 // research/scripts/perf_budget.py reads. Timings are never asserted beyond
 // bounds a stall makes certain; shapes, counts and decisions are.
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -22,9 +23,12 @@ import {
   type GuardRecord,
   loadFigures,
   loadGuard,
+  measuredSoFar,
   mixCapacity,
   nextRate,
+  partRecord,
   quietBy,
+  repairSamples,
   runGuardBench,
   runShape,
   writeSamples,
@@ -138,12 +142,14 @@ describe("the open-loop schedule", () => {
 });
 
 /** A stub server on loopback: answers a guard at once, or stalls the event loop when told to. */
-async function stub(stallAt: number | null, stallMs: number) {
+async function stub(stallAt: number | null, stallMs: number, hangAt: number | null = null) {
   let n = 0;
   const server: Server = createServer((req, res) => {
     req.resume();
     req.on("end", () => {
       n++;
+      // A request that is never answered.
+      if (n === hangAt) return;
       if (n === stallAt) {
         // A synchronous stall: nothing else on this thread runs meanwhile.
         const until = performance.now() + stallMs;
@@ -250,6 +256,151 @@ describe("the client, against a stub server (fix pass, findings 8 and 10)", () =
   });
 });
 
+describe("the second review's fixes (findings 1, 2, 3 and 6)", () => {
+  test("a request that never answers times out, is recorded abandoned, and the run goes on", async () => {
+    const server = await stub(null, 0, 3);
+    const client = new OpenLoopClient();
+    try {
+      const result = await client.open(
+        server.transport,
+        evenly(10, 20),
+        { policy: "stop", oldest_ms: 5000, outstanding: 1000 },
+        60_000,
+        300,
+      );
+      const third = result.samples[2] as (typeof result.samples)[number];
+      expect(third.outcome).toBe("abandoned");
+      expect(third.error).toMatch(/timed out after 300 ms/);
+      expect(result.timed_out).toBe(1);
+      expect(result.samples.filter((x) => x.outcome === "completed")).toHaveLength(9);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  }, 60_000);
+
+  /** Seconds of samples until at least `n` are in, then the figures of the last `n`. */
+  async function lastSeconds(client: OpenLoopClient, n: number) {
+    const started = Date.now();
+    let series = await client.loadRead();
+    const from = series.length;
+    while (series.length < from + n + 1 && Date.now() - started < 60_000) {
+      await new Promise((r) => setTimeout(r, 500));
+      series = await client.loadRead();
+    }
+    const window = series.slice(-n);
+    return loadFigures(window, window[0]?.t ?? 0, window.at(-1)?.t ?? 0);
+  }
+
+  const burn = "const e=Date.now()+90000;while(Date.now()<e){}";
+
+  test("an outside process burning one core is seen, and the check refuses", async () => {
+    const client = new OpenLoopClient();
+    let pid = 0;
+    try {
+      await client.loadStart();
+      const idle = await lastSeconds(client, 5);
+      // An outside process: its parent exits at once, so it is in no tree of the harness's.
+      const launcher = spawn(
+        process.execPath,
+        [
+          "-e",
+          `const c=require("child_process").spawn(process.execPath,["-e",${JSON.stringify(burn)}],{detached:true,stdio:"ignore"});c.unref();console.log(c.pid)`,
+        ],
+        { stdio: ["ignore", "pipe", "ignore"] },
+      );
+      pid = await new Promise<number>((done) =>
+        launcher.stdout.on("data", (c: Buffer) => done(Number(c.toString().trim()))),
+      );
+      await new Promise((r) => setTimeout(r, 2000));
+      const busy = await lastSeconds(client, 5);
+      expect(busy.other_mean - idle.other_mean).toBeGreaterThan(0.6);
+      expect(quietBy(workload.quiet, busy)).toBe(false);
+    } finally {
+      if (pid > 0) process.kill(pid);
+      await client.loadStop();
+      await client.close();
+    }
+  }, 120_000);
+
+  test("the harness's own process tree is never counted as others' load", async () => {
+    const client = new OpenLoopClient();
+    const child = spawn(process.execPath, ["-e", burn], { stdio: "ignore" });
+    try {
+      await client.loadStart();
+      await new Promise((r) => setTimeout(r, 2000));
+      const busy = await lastSeconds(client, 5);
+      child.kill();
+      await new Promise((r) => setTimeout(r, 2000));
+      const after = await lastSeconds(client, 5);
+      expect(busy.harness_mean - after.harness_mean).toBeGreaterThan(0.6);
+      expect(busy.other_mean - after.other_mean).toBeLessThan(0.4);
+    } finally {
+      child.kill();
+      await client.loadStop();
+      await client.close();
+    }
+  }, 120_000);
+
+  const header = { record: "guard-header", identity: { workload_sha256: "w", sqlite: "3.51.2" } };
+  const run = (rate: number, run: number) =>
+    JSON.stringify({ record: "guard-run", backend: "sqlite", size: 1000, history: 0, rate, run });
+  const end = (rate: number) =>
+    JSON.stringify({ record: "guard-cell-end", backend: "sqlite", size: 1000, history: 0, rate });
+
+  test("resuming: a cell with its end record stands; runs with no end are dropped; a torn line is tolerated", () => {
+    const between = [JSON.stringify(header), run(20, 0), run(20, 1), end(20)].join("\n") + "\n";
+    expect(repairSamples(between)).toEqual({ text: between, dropped: 0, torn: false });
+    expect([...measuredSoFar(between).cells]).toEqual(["sqlite/1000/0/20"]);
+    const inside = `${between}${run(40, 0)}\n${run(40, 1)}\n`;
+    expect(repairSamples(inside)).toEqual({ text: between, dropped: 2, torn: false });
+    expect([...measuredSoFar(repairSamples(inside).text).cells]).toEqual(["sqlite/1000/0/20"]);
+    const torn = `${between}${run(40, 0)}\n{"record":"guard-run","backend":"sql`;
+    expect(repairSamples(torn)).toEqual({ text: between, dropped: 1, torn: true });
+  });
+
+  test("a table's parts share every recorded identity: workload, harness, plane, commit, presets, lockfile, engines, machine", () => {
+    const identity = {
+      workload_sha256: "w",
+      harness_sha256: "h",
+      plane_sha256: "p",
+      plane_commit: "c",
+      presets_sha256: "s",
+      lockfile_sha256: "l",
+      node: "v24",
+      sqlite: "3.51.2",
+      postgres: "17.6",
+      machine: { cpu: "x" },
+    };
+    const a = { record: "guard-header", identity, overrides: {}, backends: {} };
+    expect(partRecord(a, { ...a })).toMatchObject({ record: "guard-part" });
+    for (const [field, value] of [
+      ["sqlite", "3.52.0"],
+      ["postgres", "18.0"],
+      ["presets_sha256", "other"],
+      ["lockfile_sha256", "other"],
+      ["plane_commit", "other"],
+      ["harness_sha256", "other"],
+    ] as const)
+      expect(() => partRecord(a, { ...a, identity: { ...identity, [field]: value } })).toThrow(
+        new RegExp(field),
+      );
+  });
+
+  test("the estimate at 100,000 items counts the warm-up's 15-second cap in every run", () => {
+    const { block } = loadGuard(CONFIG);
+    const plan = estimate(workload, block, {
+      sizes: [100_000],
+      histories: [0],
+      backends: ["sqlite"],
+    });
+    const judged = plan.cells.find((c) => c.role === "judged");
+    const arrivals = 1200 / 20 / 0.9;
+    expect(judged?.seconds).toBeGreaterThanOrEqual(
+      10 * (arrivals + workload.quiet.sample_seconds + block.protocol.warmup.seconds),
+    );
+  });
+});
 describe("the statistics and checks the harness computes", () => {
   test("percentile is numpy's linear interpolation", () => {
     const xs = [3, 1, 7.5, 2.25, 10, 0.5, 4];
@@ -278,22 +429,26 @@ describe("the statistics and checks the harness computes", () => {
     expect(descendants(table, 10)).toEqual([20, 21, 30]);
   });
 
-  test("quiet is others' CPU in cores: the machine's less the harness's, mean and worst second", () => {
+  test("quiet is others' CPU in cores, from per-process times: mean and worst second", () => {
     const series = [
-      { t: 1000, total: 2.0, self: 1.2, children: 0.5 },
-      { t: 2000, total: 3.5, self: 1.0, children: 0.2 },
-      { t: 3000, total: 1.5, self: 1.4, children: 0.2 },
+      { t: 1000, others: 0.3, harness: 1.7, sampler: 0.1 },
+      { t: 2000, others: 2.3, harness: 1.2, sampler: 0.1 },
+      { t: 3000, others: 0, harness: 1.6, sampler: 0.2 },
     ];
     const f = loadFigures(series, 0, 5000);
     expect(f.seconds).toBe(3);
     expect(f.other_mean).toBeCloseTo((0.3 + 2.3 + 0) / 3, 10);
     expect(f.other_worst).toBeCloseTo(2.3, 10);
     expect(f.harness_mean).toBeCloseTo((1.7 + 1.2 + 1.6) / 3, 10);
-    expect(f.children_measured).toBe(true);
-    // The worst second, 2.3 cores, passes the 2-core limit; the first second alone is quiet.
-    expect(quietBy(workload.quiet, f)).toBe(false);
-    expect(quietBy(workload.quiet, loadFigures(series, 0, 1500))).toBe(true);
-    expect(quietBy(workload.quiet, loadFigures([], 0, 1))).toBe(false);
+    expect(f.sampler_mean).toBeCloseTo(0.4 / 3, 10);
+    const limits = {
+      ...workload.quiet,
+      other_cores_mean_max: 0.5,
+      other_cores_worst_second_max: 2.0,
+    };
+    expect(quietBy(limits, f)).toBe(false);
+    expect(quietBy(limits, loadFigures(series, 0, 1500))).toBe(true);
+    expect(quietBy(limits, loadFigures([], 0, 1))).toBe(false);
   });
 
   test("the sweep: up from 20 while p99 holds, down while it does not, skipping above capacity", () => {

@@ -387,9 +387,50 @@ def guard_run(
     }
 
 
+IDENTITY = {
+    "workload_sha256": "w",
+    "harness_sha256": "h",
+    "plane_sha256": "p",
+    "plane_commit": "c",
+    "presets_sha256": "s",
+    "lockfile_sha256": "l",
+    "node": "v24",
+    "sqlite": "3.51.2",
+    "postgres": None,
+    "machine": MACHINE,
+}
+
+
+def ends(
+    records: list[dict[str, Any]], identity: Mapping[str, Any] = IDENTITY
+) -> list[dict[str, Any]]:
+    """The records with an end-of-cell record after each cell's runs, as the harness writes them."""
+    out: list[dict[str, Any]] = []
+    keys: list[tuple[Any, ...]] = []
+    for r in records:
+        out.append(r)
+        if r.get("record") == "guard-run":
+            k = (r["backend"], r["size"], r["history"], r["rate"])
+            if k not in keys:
+                keys.append(k)
+    for backend, size, history, rate in keys:
+        out.append(
+            {
+                "record": "guard-cell-end",
+                "backend": backend,
+                "size": size,
+                "history": history,
+                "rate": rate,
+                "identity": dict(identity),
+            }
+        )
+    return out
+
+
 def guard_header(cfg: Mapping[str, Any]) -> dict[str, Any]:
     return {
         "record": "guard-header",
+        "identity": IDENTITY,
         "workload_sha256": cfg["guard"]["workload"]["sha256"],
         "protocol": cfg["guard"]["protocol"],
         "quiet": QUIET,
@@ -407,6 +448,7 @@ def probe(
     history: int = 100000,
     work: float | None = None,
     capacity: float = 100.0,
+    quiet: bool = True,
 ) -> dict[str, Any]:
     n = 30
     return {
@@ -415,7 +457,7 @@ def probe(
         "size": size,
         "history": history,
         "calls": n,
-        "quiet": {"ok": True, "before": QUIET_FIGURES, "during": QUIET_FIGURES},
+        "quiet": {"ok": quiet, "before": QUIET_FIGURES, "during": QUIET_FIGURES},
         "route_ms": [sum(stages.values()) + 1] * n,
         "guards": {
             "service_ms": [work if work is not None else sum(stages.values())] * n,
@@ -442,7 +484,7 @@ def cell_runs(
 def guard_result(tmp_path: Path, records: list[dict[str, Any]]) -> dict[str, Any]:
     cfg = guard_config(tmp_path)
     samples = write(tmp_path / "s.jsonl", records_x15())
-    guard = write(tmp_path / "g.jsonl", [guard_header(cfg), *records])
+    guard = write(tmp_path / "g.jsonl", [guard_header(cfg), *ends(records)])
     return perf_budget.build(cfg, samples, guard)
 
 
@@ -715,16 +757,77 @@ def test_a_narrowed_protocol_is_marked_a_smoke(tmp_path: Path) -> None:
 
 def test_the_guard_rerun_check_compares_measured_cells_within_the_bands(tmp_path: Path) -> None:
     cfg = guard_config(tmp_path)
-    old = write(tmp_path / "old.jsonl", [guard_header(cfg), *cell_runs(1000, 20, 5.0)])
-    near = write(tmp_path / "near.jsonl", [guard_header(cfg), *cell_runs(1000, 20, 8.0)])
+    old = write(tmp_path / "old.jsonl", [guard_header(cfg), *ends(cell_runs(1000, 20, 5.0))])
+    near = write(tmp_path / "near.jsonl", [guard_header(cfg), *ends(cell_runs(1000, 20, 8.0))])
     assert perf_budget.guard_rerun_check(cfg, old, near) == []
-    far = write(tmp_path / "far.jsonl", [guard_header(cfg), *cell_runs(1000, 20, 20.0)])
+    far = write(tmp_path / "far.jsonl", [guard_header(cfg), *ends(cell_runs(1000, 20, 20.0))])
     problems = perf_budget.guard_rerun_check(cfg, old, far)
     assert len(problems) == 2 and all("outside 1/" in p for p in problems)
     other = guard_header(cfg) | {"machine": MACHINE | {"cpu": "another"}}
-    elsewhere = write(tmp_path / "elsewhere.jsonl", [other, *cell_runs(1000, 20, 5.0)])
+    elsewhere = write(tmp_path / "elsewhere.jsonl", [other, *ends(cell_runs(1000, 20, 5.0))])
     [problem] = perf_budget.guard_rerun_check(cfg, old, elsewhere)
     assert problem.startswith("cpu differs")
+
+
+def test_a_probe_on_a_loaded_machine_gives_missed_only_at_twice_the_limit(tmp_path: Path) -> None:
+    """Second review, finding 4: load can explain a probe near the limit, not one far past it."""
+    runs = cell_runs(100000, 20, 5.0)
+    near_loaded = probe(100000, GOOD_PROBE, work=15.0, quiet=False)
+    c = gcell(guard_result(tmp_path, [*runs, near_loaded]), 100000, 20)
+    assert c["verdict"] == "not judged: the probe was not quiet"
+    near_quiet = probe(100000, GOOD_PROBE, work=15.0, quiet=True)
+    c = gcell(guard_result(tmp_path, [*runs, near_quiet]), 100000, 20)
+    assert c["verdict"].startswith("missed: the probe's median work per guard, 15.0 ms")
+    far_loaded = probe(100000, GOOD_PROBE, work=25.0, quiet=False)
+    c = gcell(guard_result(tmp_path, [*runs, far_loaded]), 100000, 20)
+    assert c["verdict"].startswith("missed: the probe's median work per guard, 25.0 ms")
+    slow_loaded = probe(100000, GOOD_PROBE, work=5.0, capacity=15.0, quiet=False)
+    c = gcell(guard_result(tmp_path, [*runs, slow_loaded]), 100000, 20)
+    assert c["verdict"] == "not judged: the probe was not quiet"
+    no_room = probe(100000, GOOD_PROBE, work=5.0, capacity=9.0, quiet=False)
+    c = gcell(guard_result(tmp_path, [*runs, no_room]), 100000, 20)
+    assert c["verdict"].startswith("missed: the probe's capacity")
+
+
+def test_capacity_is_indicative_and_says_what_it_rests_on(tmp_path: Path) -> None:
+    """Second review, finding 5: no interval, its guards, sweep, not judged; inconclusive said."""
+    runs = [
+        *cell_runs(1000, 20, 5.0, history=0, runs=3, per_run=150),
+        *cell_runs(1000, 40, 5.0, history=0, runs=3, per_run=150),
+    ]
+    spans = [
+        *cell_runs(1000, 80, 45.0, history=0, runs=1, per_run=150),
+        *cell_runs(1000, 80, 56.0, history=0, runs=2, per_run=150),
+    ]
+    for k, run in enumerate(spans):
+        run["run"] = k
+    result = guard_result(tmp_path, [*runs, *spans])
+    [row] = result["guard"]["highest_rate"]
+    assert row["guards_per_second"] == 40
+    assert row["status"] == "indicative: sweep, not judged"
+    assert row["guards"] == 450 and row["runs"] == 3
+    assert "interval" not in json.dumps(row)
+    assert row["next_tried"] == 80 and row["next_holds"] == "inconclusive"
+    assert "was inconclusive" in row["how"] and "did not hold" not in row["how"]
+    assert row["warning"] == (
+        "the judged cell at 20 a second is insufficient while a sweep cell above it appears to hold"
+    )
+
+
+def test_every_cell_needs_its_end_record_and_one_identity(tmp_path: Path) -> None:
+    """Second review, findings 2 and 3: no cell without its end, none of another identity."""
+    cfg = guard_config(tmp_path)
+    samples = write(tmp_path / "s.jsonl", records())
+    torn = write(tmp_path / "torn.jsonl", [guard_header(cfg), *cell_runs(1000, 20, 5.0)])
+    with pytest.raises(ValueError, match="end record"):
+        perf_budget.build(cfg, samples, torn)
+    other = IDENTITY | {"presets_sha256": "another"}
+    mixed = write(
+        tmp_path / "mixed.jsonl",
+        [guard_header(cfg), *ends(cell_runs(1000, 20, 5.0), identity=other)],
+    )
+    with pytest.raises(ValueError, match="presets_sha256"):
+        perf_budget.build(cfg, samples, mixed)
 
 
 def test_the_guard_result_is_byte_stable(tmp_path: Path) -> None:
