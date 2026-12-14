@@ -18,9 +18,11 @@
  * A kind of request an entry is limited to: `hidden-id`, a request naming an
  * id that only the other log holds; `seq-addressed`, a request naming a
  * position of the log (an event seq); `unread-scope`, a write into a scope
- * the asker may write to but whose level its read matrix row denies.
+ * the asker may write to but whose level its read matrix row denies;
+ * `whole-log`, a request for a statement about the whole log (an erasure
+ * receipt), which the option refuses (card GV31's third fix pass).
  */
-export type When = "hidden-id" | "seq-addressed" | "unread-scope";
+export type When = "hidden-id" | "seq-addressed" | "unread-scope" | "whole-log";
 
 /**
  * What the option does with a declared field: `removed`, taken out of every
@@ -44,11 +46,40 @@ export interface DisclosedField {
    */
   pattern?: string;
   /**
+   * For a `kept` field that is not free text: what each side of a pair may
+   * hold (card GV31's third fix pass). A kept entry carries a pattern or a
+   * constraint, never neither, so nothing is kept whole.
+   */
+  constraint?: Constraint;
+  /**
    * The kit's pairs never make this field differ: why it is still declared
    * (a branch the kit cannot reach). The test counts and prints these.
    */
   unexercised?: string;
 }
+
+/**
+ * What a kept field may hold on each side of a pair, beyond being equal:
+ * `enum`, one of the values; `match`, a text the whole of which matches the
+ * pattern; `own-item`, null or the request's own item as the plane records
+ * it (each field as sent, but those the plane sets, each constrained);
+ * `range`, a number in [min, max] (a multiple of `step` when given), with
+ * why; `nullable`, null or the inner constraint; `object`, an object whose
+ * every key is named, each leaf constrained; `array`, at most `max`
+ * elements, each constrained; `declared`, a leaf another entry declares.
+ * Values and patterns may name `{actor}`, `{item}` and `{scope}` (the
+ * request's actor id, item id and item scope), `{policy}` (the policy in
+ * force) and `{now}` (the call's time), each standing for exactly that text.
+ */
+export type Constraint =
+  | { kind: "enum"; values: readonly string[] }
+  | { kind: "match"; pattern: string }
+  | { kind: "own-item" }
+  | { kind: "range"; min: number; max: number; step?: number; why: string }
+  | { kind: "nullable"; of: Constraint }
+  | { kind: "object"; fields: Readonly<Record<string, Constraint>> }
+  | { kind: "array"; max: number; of: Constraint }
+  | { kind: "declared" };
 
 /** One entry of the flattened list. */
 export interface Disclosure extends DisclosedField {
@@ -78,16 +109,92 @@ const declaredSeq: DisclosedField = {
  * this clause alone; the rest must match across the pair (card GV31's
  * second fix pass).
  */
+/** An id as the plane makes one (a UUID). */
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+/** A scope id: org, or a level and a name. */
+const SCOPE_ID = "(?:org|(?:person|team|role):[A-Za-z0-9._@-]+)";
+/** A policy id: a name and its path (preset/write/person, engram/write/erased). */
+const POLICY_ID = "[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)+";
+const CLASSES = "(?:semantic|episodic|procedural)";
+const SOURCES = "(?:user|document|tool|model|import|compaction|external)";
+const LEVELS = "(?:person|team|role|org)";
+/** Who took an id out, as plane/write.ts removedReason names it. */
+const OFFBOARDING = "an offboarding(?: of person:[A-Za-z0-9._@-]+)?";
+/**
+ * The decision clause the write gate opens a reason with, as it writes it
+ * (packages/core/src/policy/evaluate.ts, plane/write.ts removedReason): every
+ * part pinned to what the gate can write there (card GV31's third fix pass),
+ * the writer's id and the item's id to the request's own.
+ */
 const GATE_CLAUSE = [
-  "^\\w+ item from source \\w+ passes the \\w+ write rule",
-  "^\\w+ scope requires review; stored as a candidate until promoted",
-  "^\\S+ cannot write item [0-9a-f-]+: (?:the item id is held by an item you cannot access|its lineage names an item you cannot access)",
-  "^item id [0-9a-f-]+ belonged to an item erased with \\S+ at an offboarding; an erased id is never used again, so a new memory takes a new id",
-  "^item id [0-9a-f-]+ was swept out of the store of \\S+ by [^;]*; an id taken out of the store is never used again, so a new memory takes a new id",
-  "^item [0-9a-f-]+ names in its lineage item [0-9a-f-]+, which [^;]* took out; content traced to it is not written again",
+  `^${CLASSES} item from source ${SOURCES} passes the ${LEVELS} write rule`,
+  `^${LEVELS} scope requires review; stored as a candidate until promoted`,
+  "^{actor} cannot write item {item}: (?:the item id is held by an item you cannot access|its lineage names an item you cannot access)",
+  `^item id {item} belonged to an item erased with ${SCOPE_ID} at an offboarding; an erased id is never used again, so a new memory takes a new id`,
+  `^item id {item} was swept out of the store of ${SCOPE_ID} by ${OFFBOARDING} \\(${POLICY_ID}\\); an id taken out of the store is never used again, so a new memory takes a new id`,
+  `^item {item} names in its lineage item ${UUID}, which ${OFFBOARDING} took out; content traced to it is not written again`,
 ].join("|");
-/** The budget refusal's clause (plane/retention.ts budgetRefusal), beside the gate's. */
-const BUDGET_CLAUSE = `${GATE_CLAUSE}|^a \\w+ write would have to evict an item more trusted than it from \\S+(?:: [^;]*)?; a budget eviction never removes a more trusted item \\(trust\\.protect_trusted\\), so the write is denied`;
+/**
+ * The budget refusal's clause (plane/retention.ts budgetRefusal), beside the
+ * gate's: in a scope the writer may not read it counts nothing, and the
+ * scope is the request's own.
+ */
+const BUDGET_CLAUSE = `${GATE_CLAUSE}|^a ${SOURCES} write would have to evict an item more trusted than it from {scope}; a budget eviction never removes a more trusted item \\(trust\\.protect_trusted\\), so the write is denied`;
+/** The write gate's rules, by id, as an allowed or refused write names them. */
+const WRITE_RULES: Constraint = {
+  kind: "enum",
+  values: [
+    ...["person", "team", "role", "org"].map((l) => `{policy}/write/${l}`),
+    "engram/write/membership",
+    "engram/write/version",
+    "engram/write/erased",
+    "engram/write/downgrade",
+  ],
+};
+const DECISION: Constraint = { kind: "enum", values: ["allow", "deny"] };
+/**
+ * An eviction a write into a scope its writer may not read caused, as its
+ * event is answered (core's retention budget check, redacted there: P4-4):
+ * every field pinned, the victim's id and its state each declared apart.
+ */
+const EVICTION: Constraint = {
+  kind: "object",
+  fields: {
+    id: { kind: "match", pattern: UUID },
+    seq: { kind: "declared" },
+    ts: { kind: "match", pattern: "{now}" },
+    op: { kind: "enum", values: ["evict"] },
+    item_id: { kind: "declared" },
+    actor: { kind: "match", pattern: "{actor}" },
+    scope_from: { kind: "nullable", of: { kind: "match", pattern: "{scope}" } },
+    scope_to: { kind: "nullable", of: { kind: "match", pattern: "{scope}" } },
+    decision: { kind: "enum", values: ["allow", "deny", "ask"] },
+    reason: {
+      kind: "match",
+      pattern: `scope {scope} is over its ${CLASSES} budget(?:; an item was evicted by (?:recency|utility); retired, kept in the log and the store|; eviction is manual, so nothing is evicted and a person decides|; the items left over its ${CLASSES} budget are more trusted than the eviction's source, and trust\\.protect_trusted keeps them: a person, or a source as trusted, decides)`,
+    },
+    policy_id: {
+      kind: "match",
+      pattern: `{policy}/retention/${LEVELS}/${CLASSES}|engram/retention/protected`,
+    },
+    item: { kind: "declared" },
+    schema_version: { kind: "range", min: 1, max: 1, why: "the event schema's version" },
+  },
+};
+/** What a kept field of a write or its check may hold, by field: none is kept whole. */
+const WRITE_CONSTRAINTS: Readonly<Record<string, Constraint>> = {
+  item: { kind: "own-item" },
+  "event.item": { kind: "own-item" },
+  "event.decision": DECISION,
+  decision: DECISION,
+  "event.policy_id": WRITE_RULES,
+  policy_id: WRITE_RULES,
+  retention: {
+    kind: "array",
+    max: 2,
+    of: EVICTION,
+  },
+};
 /** A free-text field the decision clause of which may differ: kept by pattern, never whole. */
 const REASON_FIELDS = new Set(["event.reason", "reason"]);
 /** A request naming an id only the other log holds, refused alike by most routes, not by the write gate. */
@@ -96,6 +203,7 @@ const heldId = (field: string): DisclosedField => ({
   under: "kept",
   when: "hidden-id",
   ...(REASON_FIELDS.has(field) ? { pattern: GATE_CLAUSE } : {}),
+  ...(WRITE_CONSTRAINTS[field] === undefined ? {} : { constraint: WRITE_CONSTRAINTS[field] }),
   reason:
     "an existence oracle on ids: the write gate decides against the item held under the id (engram/write/membership, the id is held by an item the writer cannot access; engram/write/erased, the id was an item an offboarding erased), where an unknown id is written, so a write or its check tells whether an id exists and whether its owner was erased. An id reaches an asker by a grant later withheld, revoked or ended, by an item's lineage, by a subject access export's derived list, or by an eviction or plan naming it. The two refusals keep their own rules (AGENTS.md rule 3: the rule is the decision's record), so the decision itself moves and the fields stay",
 });
@@ -110,6 +218,7 @@ const budget = (field: string): DisclosedField => ({
   under: "kept",
   when: "unread-scope",
   ...(REASON_FIELDS.has(field) ? { pattern: BUDGET_CLAUSE } : {}),
+  ...(WRITE_CONSTRAINTS[field] === undefined ? {} : { constraint: WRITE_CONSTRAINTS[field] }),
   reason:
     "a write into a scope the asker may write to but not read: under trust.protect_trusted a write that would have to evict a more trusted item is refused (budgetRefusal, card E2.11), and otherwise the budget check evicts (card E2.4); how many items others hold there decides which, so the decision and the count of evictions move (making them blind is out of card GV31's scope); the reason counts nothing there (P4-4)",
 });
@@ -169,6 +278,13 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
     {
       field: "adoption.age_ms",
       under: "kept",
+      constraint: {
+        kind: "range",
+        min: 0,
+        max: Number.MAX_SAFE_INTEGER,
+        step: 1000,
+        why: "the last pass's age in whole seconds (packages/server/src/workspace.ts backgroundAdoption), never negative",
+      },
       reason:
         "card GV1's follow-up: the background adoption's age in whole seconds, the same for every asker of the server at one moment; across many calls it can show roughly how long a pass over the store owner's scope takes, which grows with what the owner holds; it reveals no item and nothing finer than a second",
       unexercised:
@@ -260,7 +376,16 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
       }),
     ),
   ],
-  erase: [seq],
+  erase: [
+    seq,
+    {
+      field: "statement",
+      under: "refused",
+      when: "whole-log",
+      reason:
+        "a receipt's statement is signed evidence about the whole log by design: the chain head's size, hash and seq, the offboarding's seqs (begin_seq, report_seq) and a root over what was redacted, so every event anyone appends moves it; stripping fields from a signed statement would leave a receipt that cannot be verified, so the option refuses a request for one (400) and the operator takes it on the machine (engram erase --receipt)",
+    },
+  ],
   auditExport: [
     seq,
     {
@@ -495,13 +620,22 @@ const SEQ_ADDRESSED: Readonly<
       : undefined,
 };
 
-/** The kind of `body`'s request on `route`: whether it names a position of the log. */
+/**
+ * The request fields that ask for a statement about the whole log, by route:
+ * an erasure's receipt (card GV31's third fix pass).
+ */
+const WHOLE_LOG: Readonly<Record<string, (body: Record<string, unknown>) => string | undefined>> =
+  {
+    erase: (b) => (b.receipt === true ? "a signed erasure receipt" : undefined),
+  };
+
+/** The kind of `body`'s request on `route`: whether it names a position of the log, or asks for a statement of the whole log. */
 export function requestKind(route: string, body: unknown): When | undefined {
-  const named =
-    typeof body === "object" && body !== null
-      ? SEQ_ADDRESSED[route]?.(body as Record<string, unknown>)
-      : undefined;
-  return named === undefined ? undefined : "seq-addressed";
+  if (typeof body !== "object" || body === null) return undefined;
+  const b = body as Record<string, unknown>;
+  if (SEQ_ADDRESSED[route]?.(b) !== undefined) return "seq-addressed";
+  if (WHOLE_LOG[route]?.(b) !== undefined) return "whole-log";
+  return undefined;
 }
 
 /**
@@ -510,9 +644,14 @@ export function requestKind(route: string, body: unknown): When | undefined {
  * before the route runs, so it answers alike whatever others appended.
  */
 export function noninterferenceRefusal(route: string, body: unknown): string | undefined {
-  if (requestKind(route, body) !== "seq-addressed") return undefined;
-  if (!(DISCLOSURE[route] ?? []).some((f) => f.under === "refused" && f.when === "seq-addressed"))
+  const kind = requestKind(route, body);
+  if (kind === undefined) return undefined;
+  if (!(DISCLOSURE[route] ?? []).some((f) => f.under === "refused" && f.when === kind))
     return undefined;
+  if (kind === "whole-log") {
+    const what = WHOLE_LOG[route]?.(body as Record<string, unknown>) ?? "a statement of the whole log";
+    return `this server answers under responses.noninterference (engram serve --noninterference), and ${what} is signed evidence about the whole log, which no asker is given here; ask without it, and the operator takes it on the machine (engram erase --receipt)`;
+  }
   const what = SEQ_ADDRESSED[route]?.(body as Record<string, unknown>) ?? "a seq";
   return `this server answers under responses.noninterference (engram serve --noninterference), which gives no asker a position of the log, so a request naming one (${what}) is refused; ask without it`;
 }

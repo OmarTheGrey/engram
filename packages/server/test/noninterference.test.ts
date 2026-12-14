@@ -360,14 +360,30 @@ describe("GV31: the declared list and the kit", () => {
   test("every entry has a reason; one limited to a request kind is kept or refuses it; a redaction names its pattern", () => {
     for (const e of DISCLOSURES) {
       expect(e.reason.length, entryKey(e)).toBeGreaterThan(20);
-      if (e.under === "refused") expect(e.when, entryKey(e)).toBe("seq-addressed");
+      if (e.under === "refused")
+        expect(["seq-addressed", "whole-log"], entryKey(e)).toContain(e.when);
       if (e.unexercised !== undefined)
         expect(e.unexercised.length, entryKey(e)).toBeGreaterThan(20);
-      if (e.under === "redacted") expect(e.pattern, entryKey(e)).toBeDefined();
-      // A kept free-text field is kept by the pattern of what may differ, never whole.
-      if (e.under === "kept" && /(reason|plan|line|text)$/.test(e.field))
-        expect(e.pattern, `${entryKey(e)} is kept whole`).toBeDefined();
+      // The server applies a redaction's pattern as it stands: no placeholder.
+      if (e.under === "redacted") {
+        expect(e.pattern, entryKey(e)).toBeDefined();
+        expect(e.pattern, entryKey(e)).not.toMatch(/\{(actor|item|scope|ref|policy|now)\}/);
+      }
+      // Card GV31's third fix pass: nothing is kept whole. A free-text field
+      // is kept by the pattern of what may differ, any other field by a
+      // constraint on what each side may hold.
+      if (e.under === "kept") {
+        expect(
+          e.pattern !== undefined || e.constraint !== undefined,
+          `${entryKey(e)} is kept whole`,
+        ).toBe(true);
+        if (/(reason|plan|line|text)$/.test(e.field))
+          expect(e.pattern, `${entryKey(e)} is free text kept whole`).toBeDefined();
+      }
     }
+    // Every loose part of a kept pattern is pinned: no `[^;]*`, `.*` or `\S+`.
+    for (const e of DISCLOSURES.filter((x) => x.under === "kept" && x.pattern !== undefined))
+      expect(e.pattern, entryKey(e)).not.toMatch(/\[\^;\]\*|\.\*|\\S\+|\\w\+/);
     expect(disclosureLines().length).toBeGreaterThanOrEqual(ROUTES.length);
   });
 
@@ -484,11 +500,19 @@ describe("GV31: the kit bites", () => {
   // The review's three plants (card GV31's fix pass): each a leak the first
   // declared list let through, as broad kept entries covered it.
   const count = (db: Db) => currentItems(db).length;
+  /** How many events the log holds, which every act appends to. */
+  const logSize = (db: Db) => Number(db.prepare("SELECT count(*) AS n FROM events").get()?.n ?? 0);
   const withBody = (answer: Answer, change: (b: Record<string, unknown>) => void): Answer => {
     const body = JSON.parse(answer.text) as Record<string, unknown>;
     change(body);
     return { ...answer, text: JSON.stringify(body) };
   };
+  /** The write under the first hidden id, the one call whose answer kept entries cover. */
+  const heldWrite = (route: string, answer: Answer) =>
+    route === "write" &&
+    answer.status === 200 &&
+    (JSON.parse(answer.text) as { event: { item_id: string | null } }).event.item_id ===
+      hiddenItemId(1);
   const PLANTS: Record<string, { plant: Plant; caught: string; option: boolean }> = {
     "a count of every item appended to a write's event reason": {
       plant: (route, answer, db) =>
@@ -530,6 +554,40 @@ describe("GV31: the kit bites", () => {
       },
       caught: "write event.reason",
       option: true,
+    },
+    // The third review's plant, and two of ours, on the kept fields of a write
+    // under a held id that are not text: an object, a number and a key.
+    "the held-id write's event item replaced by an object carrying the log's size": {
+      plant: (route, answer, db) =>
+        heldWrite(route, answer)
+          ? withBody(answer, (b) => {
+              (b.event as Record<string, unknown>).item = { events_in_log: logSize(db) };
+            })
+          : answer,
+      caught: "write event.item",
+      option: true,
+    },
+    "the held-id write's item confidence set from the log's size": {
+      plant: (route, answer, db) =>
+        heldWrite(route, answer)
+          ? withBody(answer, (b) => {
+              const item = b.item as Record<string, unknown> | null;
+              if (item !== null) item.confidence = logSize(db) / 1000;
+            })
+          : answer,
+      caught: "write item",
+      option: true,
+    },
+    "a key carrying the log's size added to the held-id write's item": {
+      plant: (route, answer, db) =>
+        heldWrite(route, answer)
+          ? withBody(answer, (b) => {
+              const item = b.item as Record<string, unknown> | null;
+              if (item !== null) item.in_log = logSize(db);
+            })
+          : answer,
+      caught: "write item",
+      option: false,
     },
     "a count of every item appended to a plan": {
       plant: (route, answer, db) =>
