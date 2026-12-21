@@ -65,6 +65,7 @@ import {
   type Verdict,
   verifyChain,
 } from "../log/verify.ts";
+import { OFFBOARD_REPORT_ID } from "../plane/commit.ts";
 import { withholdRowsAt } from "../plane/withheld.ts";
 import { withheldFrom } from "../policy/withhold.ts";
 import {
@@ -581,6 +582,36 @@ function parseStatement(bytes: Buffer): AuditStatement | string {
   return value as unknown as AuditStatement;
 }
 
+/**
+ * Whether a facet withhold in force at the head (rebuilt from `history`) is
+ * of a person an offboarding after the head erased (card GV31's seventh fix
+ * pass): it matched items by their content (policy/withhold.ts covers),
+ * which the erasure redacted in every earlier copy, so a viewer's recount can
+ * no longer tell which items it held. An item withhold or a pause matches by
+ * id, scope and owner, which a redaction keeps, so it recounts as signed.
+ */
+function facetsErased(db: Db, history: readonly MemoryEvent[], headSeq: number): boolean {
+  const persons = new Set(
+    withholdRowsAt(history)
+      .filter((r) => r.target === "facet")
+      .map((r) => r.person),
+  );
+  if (persons.size === 0) return false;
+  return db
+    .prepare("SELECT body FROM events WHERE seq > ? ORDER BY seq")
+    .all(headSeq)
+    .some((row) => {
+      const e = parseEvent(db, row.body);
+      return (
+        e.op === "retire" &&
+        e.decision === "allow" &&
+        e.policy_id === OFFBOARD_REPORT_ID &&
+        e.scope_from !== null &&
+        persons.has(e.scope_from)
+      );
+    });
+}
+
 /** The top-level predicate fields where two statements differ, sorted. */
 function differences(a: AuditStatement, b: AuditStatement): string[] {
   const out: string[] = [];
@@ -694,10 +725,12 @@ export function verifyAuditReport(
   pass("checkpoint");
 
   let recomputed: AuditStatement;
+  let history: MemoryEvent[] = [];
   try {
+    history = eventsTo(db, head.seq);
     recomputed = auditStatementOf(
       auditPredicate({
-        events: eventsTo(db, head.seq),
+        events: history,
         start: genesis.start,
         log: genesis.log,
         head,
@@ -717,7 +750,11 @@ export function verifyAuditReport(
   if (differ.length > 0)
     return fail(
       "counts",
-      `the statement recomputed from the log differs in ${differ.join(", ")}: the log was edited, or another policy or viewer is given`,
+      `the statement recomputed from the log differs in ${differ.join(", ")}: ${
+        options.viewer !== undefined && counting > 1 && facetsErased(db, history, head.seq)
+          ? "a facet withhold of a person offboarded after the report's head held items by their content, which the erasure took, so which of them it held cannot be recounted; this report cannot be checked against the log as it now stands"
+          : "the log was edited, or another policy or viewer is given"
+      }`,
     );
   pass("counts");
 

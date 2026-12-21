@@ -39,7 +39,7 @@ import { keepChain, readGenesis, readHead } from "../../../src/log/chain.ts";
 import { writeCheckpoint } from "../../../src/log/verify.ts";
 import { offboard } from "../../../src/plane/offboard.ts";
 import { createPlane } from "../../../src/plane.ts";
-import type { Policy } from "../../../src/schema.ts";
+import type { MemoryItem, Policy } from "../../../src/schema.ts";
 import { forEachBackend, sqliteBackend } from "../../db/backends.ts";
 import { fakeKeyProvider } from "../../fakes/key-provider.ts";
 import {
@@ -812,8 +812,8 @@ const W_ISSUED = "2026-11-01T12:30:00Z";
 
 forEachBackend((backend) => {
   describe("a viewer's report and withholds changed after it (card GV31's seventh fix pass)", () => {
-    /** dana's two items, the first withheld when `held`, a signed checkpoint, and helper's report. */
-    const issued = async (held: boolean, shred = false) => {
+    /** dana's two items, the first withheld when `held` (by its facet when `facet`), a signed checkpoint, and helper's report. */
+    const issued = async (held: boolean, shred = false, facet = false) => {
       const db = backend.open();
       migrate(db);
       keepChain(db, seededKeeper(731));
@@ -828,12 +828,18 @@ forEachBackend((backend) => {
         ...(shred ? { keyProvider: fakeKeyProvider({ seed: "gv31-7" }) } : {}),
       };
       const plane = createPlane(deps);
-      const mine = (k: number) => item(k, { scope: "person:dana", owner: "person:dana" });
-      await plane.write(danaUser, mine(1), "2026-11-01T09:00:00Z");
+      const mine = (k: number, over: Partial<MemoryItem> = {}) =>
+        item(k, { scope: "person:dana", owner: "person:dana", ...over });
+      const fact = { content: { facet: "expertise", key: "databases", value: "Postgres" } };
+      await plane.write(danaUser, mine(1, facet ? fact : {}), "2026-11-01T09:00:00Z");
       await plane.write(danaUser, mine(2), "2026-11-01T10:00:00Z");
       let row: string | undefined;
       if (held) {
-        const c = await plane.withhold(danaUser, { item_id: id(1) }, "2026-11-01T11:00:00Z");
+        const c = await plane.withhold(
+          danaUser,
+          facet ? { facet: "expertise" } : { item_id: id(1) },
+          "2026-11-01T11:00:00Z",
+        );
         expect(c.decision, c.event.reason).toBe("allow");
         row = c.withhold?.id;
       }
@@ -894,6 +900,27 @@ forEachBackend((backend) => {
         expect(gone.erased.side_table_rows).toMatchObject({ withholds: 1 });
         expect(r.check().checks.filter((c) => !c.ok)).toEqual([]);
       });
+
+    // A facet withhold matches an item by its content, which the erasure
+    // takes: once its person is offboarded, which items it held cannot be
+    // recounted, and verify says so rather than that the log was edited.
+    test("a facet withhold of a person offboarded after the export fails at counts, naming why", async () => {
+      const r = await issued(true, false, true);
+      const gone = await offboard(
+        r.deps,
+        danaUser,
+        { person: "person:dana", roles: [] },
+        "2026-11-01T13:00:00Z",
+      );
+      expect(gone.decision, gone.reason).toBe("allow");
+      const v = r.check();
+      expect(v.verdict).toBe("FAILED");
+      expect(v.checks.at(-1)).toMatchObject({ name: "counts", ok: false });
+      expect(v.checks.at(-1)?.detail).toMatch(
+        /a facet withhold of a person offboarded after the report's head/,
+      );
+      expect(v.checks.at(-1)?.detail).not.toMatch(/the log was edited|person:dana/);
+    });
 
     test("a report counted by the first rule (signed before the rule changed) still verifies", async () => {
       const r = await issued(true);
