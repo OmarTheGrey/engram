@@ -341,7 +341,7 @@ export const ERASE: CliTool = {
   example: { person: "person:dana" },
   command: "erase",
   description:
-    "Offboard a person: hand each role scope to a successor and erase their person scope, every version, with a signed content-free receipt when receipt and key are given (refused under --noninterference: the operator runs engram erase --receipt). A person's act; the plane decides. Irreversible: a plan and a confirm token first.",
+    "Offboard a person: hand each role scope to a successor and erase their whole person scope, with a signed content-free receipt when receipt and key are given (refused under --noninterference). A person's act. Irreversible: a plan and a confirm token first.",
   inputSchema: schema(
     {
       person: str("the person scope to erase, person:<id>"),
