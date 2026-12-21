@@ -21,6 +21,6 @@ supersedes: docs/log/2026-12-13-gv1-measurement-leakage-suites.md
 
 **Why.** Every route and command holds a probe; the new ones change the counts.
 
-**Result.** 9,746 probes, 0 leaks (was 9,698): the HTTP API's 4,454 (was 4,438), the CLI's 2,344 and the TUI's 2,348 (were 2,328 and 2,332), MCP's condition C7 suite 552 and pi's 48 unchanged. `memory_guard_stats`'s probes run in the agent-profile suite, outside the row. sha256 5623eed1ea54ebeea610aff36b95bc3b5712429bcae0300aa34094097d54de7a; the MANIFEST row names commit fee4c5a3b.
+**Result.** 9,746 probes, 0 leaks (was 9,698): the HTTP API's 4,454 (was 4,438), the CLI's 2,344 and the TUI's 2,348 (were 2,328 and 2,332), MCP's condition C7 suite 552 and pi's 48 unchanged. `memory_guard_stats`'s probes run in the agent-profile suite, outside the row. sha256 5623eed1ea54ebeea610aff36b95bc3b5712429bcae0300aa34094097d54de7a; the MANIFEST row names commit 4f2f23308.
 
 **Consequence.** The register, the results page and the claims ledger regenerated.

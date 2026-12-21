@@ -20,6 +20,6 @@ supersedes: none
 
 **Why.** The lead: as good and as fast as it can be.
 
-**Result.** Pilot-run code edited: `routes.ts`, `contract.ts`, `app.ts`, `export.ts`, `otel.ts`, `packages/core/bench/guard.ts`. Registered bytes: export off unless named; fixture replays and the leakage row in the pull request.
+**Result.** Pilot-run code edited: `routes.ts`, `contract.ts`, `app.ts`, `export.ts`, `otel.ts`, `packages/core/bench/guard.ts`. Registered bytes: unmoved; the 14 fixture replays made 0 new calls, gatemem's predictions kept sha256 9f24b09c, the leakage row reran to the same bytes (its cell names the rebased 4f2f23308).
 
 **Consequence.** Four plants, each caught.
