@@ -21,6 +21,7 @@ import {
   readerActor,
   scopeCount,
 } from "../../bench/workload.ts";
+import type { Db, Statement } from "../../src/db/db.ts";
 import { migrate } from "../../src/db/migrate.ts";
 import { openSqlite } from "../../src/db/sqlite.ts";
 import { accessTime } from "../../src/plane/read.ts";
@@ -114,6 +115,8 @@ async function fresh(size: number, outside = 0) {
     raw,
     counting,
     plane: (preset: PresetName) => planeOver(counting.db, adapter, loadPreset(preset), next),
+    /** A plane over db, another view of the same log. */
+    planeOn: (db: Db, preset: PresetName) => planeOver(db, adapter, loadPreset(preset), next),
   };
 }
 
@@ -167,16 +170,18 @@ describe("queries per call (card X15; bounded since card GV3)", () => {
     expect(await freshCounts(100)).toEqual(EXPECTED_100);
   });
 
-  test("statements do not grow with the store, and rows read grow only with what the reader reaches: 2,000 items over two scopes", async () => {
+  test("statements do not grow with the store, and rows returned grow only with what the reader reaches: 2,000 items over two scopes", async () => {
     expect(scopeCount(2000)).toBe(2);
     const small = await sequentialCounts(100);
     const large = await sequentialCounts(2000);
     expect(withoutRows(large)).toEqual(withoutRows(EXPECTED_100));
     expect(withoutRows(small)).toEqual(withoutRows(EXPECTED_100));
     // Card GV3 (finding X15-2 closed): a write, a denied write and a read by
-    // id read no more rows at 2,000 items than at 100; a read reads the
-    // reader's reach once (it reaches every background item, 1,900 more),
-    // and the second look under the lock reads only what changed since.
+    // id return no more rows at 2,000 items than at 100; a read returns the
+    // columns of the reader's reach once (it reaches every background item,
+    // 1,900 more), and the second look under the lock reads only what
+    // changed since. Rows returned, not read: guard-plans.test.ts checks
+    // what each statement reads.
     for (const preset of PRESETS) {
       const grew = (op: Op | "by-id") =>
         (large[`${preset} ${op}`]?.rows ?? 0) - (small[`${preset} ${op}`]?.rows ?? 0);
@@ -206,6 +211,52 @@ describe("queries per call (card X15; bounded since card GV3)", () => {
   }, 300_000);
 });
 
+/** A Db over `db` that counts the item bodies its statements return (rows with a `body`). */
+function bodyCounting(db: Db) {
+  let bodies = 0;
+  const wrapped: Db = {
+    dialect: db.dialect,
+    exec: (sql) => db.exec(sql),
+    transaction: (fn) => db.transaction(fn),
+    close: () => db.close(),
+    prepare(sql): Statement {
+      const s = db.prepare(sql);
+      const count = (rows: Record<string, unknown>[]) => {
+        if (/\bFROM items\b|\bitems i\b/.test(sql))
+          for (const r of rows) if (r.body !== null && r.body !== undefined) bodies++;
+        return rows;
+      };
+      return {
+        run: (...p) => s.run(...p),
+        get: (...p) => {
+          const r = s.get(...p);
+          if (r) count([r]);
+          return r;
+        },
+        all: (...p) => count(s.all(...p)),
+      };
+    },
+  };
+  return { db: wrapped, bodies: () => bodies, reset: () => (bodies = 0) };
+}
+
+describe("bodies read per call (review of card GV3, its speed work)", () => {
+  test("a read reads whole only the items the store hit, whatever the reader reaches: 2,000 items, ten returned", async () => {
+    for (const size of [100, 2000]) {
+      const store = await fresh(size);
+      const counted = bodyCounting(store.raw);
+      const plane = store.planeOn(counted.db, "medium");
+      // The read with text the suite runs: ten hits among every item reached.
+      await call(plane, "read", "medium", size, 10, AT)(0);
+      expect(counted.bodies(), `size ${size}`).toBe(10);
+      counted.reset();
+      const r = await plane.readById(readerActor(size), backgroundItem(1, size, 10).id, { at: AT });
+      expect(r.items).toHaveLength(1);
+      expect(counted.bodies(), `by id, size ${size}`).toBe(1);
+      store.raw.close();
+    }
+  }, 300_000);
+});
 describe("the suite", () => {
   const suite: SuiteConfig = {
     stores: ["fake"],
@@ -248,16 +299,19 @@ describe("the suite", () => {
 });
 
 // One call's queries on a fresh store of 100 items, on a warm handle. Before
-// card GV3 (finding X15-2): a write read 305 rows (the projection three
+// card GV3 (finding X15-2): a write returned 305 rows (the projection three
 // times, 101 items each, and two more) in 17 statements; a denied write 102
 // (the projection once) in 6; a read 202 (the projection twice) in 16; a
-// read by id 202 in 7. Since card GV3: a write reads 5 rows in 17 statements
-// in 3 transactions (the retired-content lookup by digest reads no row, the
-// budget check one count); a denied write 3 rows in 7 statements; a read 105
-// rows (the 100 items its reader reaches, once, and five more) in 30
-// statements, ten of them the read counts of the ten items it returns; a
-// read by id 6 rows in 11 statements, its reach counted, never read. The
-// same under every preset.
+// read by id 202 in 7. Since card GV3 (rows returned, not rows read: what
+// a statement reads is what guard-plans.test.ts plans): a write returns 5
+// rows in 17 statements in 3 transactions (the budget check one count); a
+// denied write 3 rows in 7 statements; a read 116 rows in 23 statements:
+// the columns of the 100 items its reader reaches, once, the bodies of the
+// ten the store hit (one statement), the log's last event before and after
+// its snapshot, the head and the events since it, and the read counts of the
+// ten it returns in one statement (its review's speed work: 30 statements,
+// 105 rows, every reached body); a read by id 6 rows in 11 statements, its
+// reach counted, never read. The same under every preset.
 const q = (prepares: number, statements: number, rows: number, transactions: number) => ({
   prepares,
   statements,
@@ -267,7 +321,7 @@ const q = (prepares: number, statements: number, rows: number, transactions: num
 });
 const write = q(18, 17, 5, 3);
 const deny = q(7, 7, 3, 1);
-const read = q(12, 30, 105, 2);
+const read = q(14, 23, 116, 2);
 const byId = q(11, 11, 6, 2);
 const EXPECTED_100 = Object.fromEntries(
   PRESETS.flatMap((p) => [

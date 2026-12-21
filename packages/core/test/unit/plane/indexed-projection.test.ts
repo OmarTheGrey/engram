@@ -40,7 +40,6 @@ import {
   reachableCount,
   reachableItems,
   scopeRetention,
-  useProjectionReads,
 } from "../../../src/items.ts";
 import { canonical } from "../../../src/plane/commit.ts";
 import { logHead, withholdMarked } from "../../../src/plane/read.ts";
@@ -68,6 +67,7 @@ import {
   sideState,
   UNINDEXED,
   usageScan,
+  useProjectionReads,
 } from "../../helpers/projection.ts";
 
 const TWIN = parsePolicy(
@@ -317,7 +317,7 @@ function checkIndexed(w: World, at: string, where: string): void {
     }
     expect([...looked].sort(), `${where}: retired map of ${scope}`).toEqual([...scanned].sort());
     for (const cls of ["semantic", "episodic", "procedural"] as const) {
-      const r = scopeRetention(db, scope, cls);
+      const r = scopeRetention(db, scope, cls) as NonNullable<ReturnType<typeof scopeRetention>>;
       const own = items.filter((i) => i.scope === scope && i.class === cls);
       expect(
         r.items.map((i) => i.id),
@@ -885,6 +885,27 @@ forEachBackend((backend: Backend) => {
       ],
       ["a retirement", DANA, (w) => w.plane.retain(DANA, PERSON, LATER)],
       ["a grant", SAM, (w) => w.plane.changeGrants(DANA, uuid(1), { add: [grantTo(SAM.id)] }, at)],
+      // Review of card GV3, finding 1: Kim reaches the team; item 1 is
+      // outside Kim's reach at the snapshot and granted to Kim during the
+      // search. The read before the card judged it by the whole projection
+      // it read first, where it held the content it holds now: no candidate.
+      [
+        "a grant to an item outside the snapshot",
+        KIM,
+        (w) => w.plane.changeGrants(DANA, uuid(1), { add: [grantTo(KIM.id)] }, at),
+      ],
+      // And one rewritten as it is granted: its content changed, so the
+      // plane matches it over its content now.
+      [
+        "a rewrite granting an item outside the snapshot",
+        KIM,
+        (w) =>
+          w.plane.write(
+            DANA,
+            item(2, { version: 2, content: "fact release rewritten", grants: [grantTo(KIM.id)] }),
+            at,
+          ),
+      ],
       [
         "a grant removed",
         SUE,

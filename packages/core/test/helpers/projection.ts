@@ -7,15 +7,21 @@
 // the plane over the scans, and compares side state with expectedSideState.
 import { createHash, createHmac } from "node:crypto";
 import type { Actor } from "../../src/actor.ts";
-import { contentHash } from "../../src/content-hash.ts";
+import { contentHash, strictContentHash } from "../../src/content-hash.ts";
 import { projectionKey } from "../../src/crypto/digest-key.ts";
 import { parseItem } from "../../src/crypto/sealed.ts";
 import type { Db } from "../../src/db/db.ts";
 import { allEvents, currentItems } from "../../src/events.ts";
-import type { ProjectionReads } from "../../src/items.ts";
 import { reachable } from "../../src/policy/evaluate.ts";
 import { ITEM_TTL_ID, type RetentionUsage } from "../../src/policy/retention.ts";
-import { WITHHOLD_PAUSE_ID, WITHHOLD_SET_ID } from "../../src/policy/withhold.ts";
+import { WITHHOLD_PAUSE_ID, WITHHOLD_SET_ID, type Withheld } from "../../src/policy/withhold.ts";
+import {
+  type Match,
+  PROJECTION_OVERRIDES,
+  type ProjectionReads,
+  type Reach,
+  type ReachNow,
+} from "../../src/projection-seam.ts";
 import type { MemoryEvent, MemoryItem, Policy } from "../../src/schema.ts";
 import { addSeconds, compareTimestamps } from "../../src/time.ts";
 
@@ -77,25 +83,103 @@ export function headScan(db: Db): { max: string | undefined; withheld: boolean }
   return { max, withheld };
 }
 
-const reachScan = (db: Db, policy: Policy, actor: Actor) =>
-  currentItems(db).filter((i) => reachable(policy, actor, i));
+/** read.ts termShare before the card, verbatim. */
+function termShare(items: MemoryItem[], terms: string[]): Map<string, number> {
+  const contentText = (item: MemoryItem) =>
+    (typeof item.content === "string" ? item.content : JSON.stringify(item.content)).toLowerCase();
+  const share = new Map<string, number>();
+  for (const item of items) {
+    const body = contentText(item);
+    const matched = terms.filter((t) => body.includes(t)).length;
+    if (matched > 0) share.set(item.id, matched / terms.length);
+  }
+  return share;
+}
+
+/**
+ * read.ts current before the card, verbatim: the match restated against the
+ * projection read under the lock, `snapshot` the whole projection read
+ * before the store's search (review of card GV3, finding 1: the oracle must
+ * feed it the whole projection, as the read did).
+ */
+function current(
+  searched: Match | undefined,
+  snapshot: MemoryItem[],
+  live: MemoryItem[],
+  text: string | undefined,
+): Match | undefined {
+  if (!searched) return undefined;
+  const before = new Map(snapshot.map((i) => [i.id, strictContentHash(i.content)]));
+  const changed = live.filter((i) => before.get(i.id) !== strictContentHash(i.content));
+  const stale = new Set(changed.map((i) => i.id));
+  const terms = (text ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  const share = new Map([...searched.share].filter(([id]) => !stale.has(id)));
+  for (const [id, s] of termShare(changed, terms)) share.set(id, s);
+  const hits = searched.order.filter((id) => !searched.share.has(id) && !stale.has(id));
+  return { order: [...hits, ...share.keys()], share };
+}
+
+/** The projection under the lock as the read used it before the card: whole, filtered by the rule. */
+function wholeNow(
+  db: Db,
+  policy: Policy,
+  actor: Actor,
+  withheld: Withheld | undefined,
+  snapshot: MemoryItem[],
+): ReachNow {
+  const projected = currentItems(db);
+  const live = projected.filter(
+    (i) => reachable(policy, actor, i) && (withheld === undefined || !withheld(actor, i)),
+  );
+  const byItem = new Map(projected.map((i) => [i.id, i]));
+  return {
+    live,
+    outOfReach: projected.length - live.length,
+    whole: (ids) =>
+      new Map(ids.flatMap((id) => (byItem.has(id) ? [[id, byItem.get(id) as MemoryItem]] : []))),
+    current: (id) => byItem.get(id),
+    restate: (searched, text) => current(searched, snapshot, live, text),
+  };
+}
+
+/**
+ * The reach as the read made it before the card: the whole projection read
+ * (the snapshot), filtered by the rule; matching's map of every reached
+ * item's strict content hash; under the lock the whole projection read again.
+ */
+function scanReach(db: Db, policy: Policy, actor: Actor): Reach {
+  const snapshot = currentItems(db);
+  const items = snapshot.filter((i) => reachable(policy, actor, i));
+  const held = new Map(items.map((i) => [i.id, strictContentHash(i.content)]));
+  const byItem = new Map(snapshot.map((i) => [i.id, i]));
+  return {
+    items,
+    contents: (ids) =>
+      new Map(
+        ids.flatMap((id) => {
+          const i = byItem.get(id);
+          return i === undefined ? [] : [[id, i.content] as const];
+        }),
+      ),
+    hashOf: (id) => held.get(id),
+    now: (withheld) => wholeNow(db, policy, actor, withheld, snapshot),
+  };
+}
+
+/** Registers `reads` on `db` in place of the indexed reads (projection-seam.ts): the oracle's only entry. */
+export function useProjectionReads(db: Db, reads: Partial<ProjectionReads>): void {
+  PROJECTION_OVERRIDES.set(db, reads);
+}
 
 /** The unindexed reads: every one a scan of the projection or the log, as before the card. */
 export const UNINDEXED: ProjectionReads = {
-  reach: reachScan,
-  reachCount: (db, policy, actor) => reachScan(db, policy, actor).length,
-  // The whole projection read again under the lock, every item judged as changed.
-  reachSince: (db, policy, actor) => ({ items: reachScan(db, policy, actor), changed: null }),
-  total: (db) => currentItems(db).length,
-  retention: (db, scope, cls) => ({
-    items: currentItems(db).filter(
-      (i) => i.scope === scope && (cls === undefined || i.class === cls),
-    ),
-    usage: usageScan(db),
-  }),
-  activeCount: (db, scope, cls) =>
-    currentItems(db).filter((i) => i.scope === scope && i.class === cls && i.status === "active")
-      .length,
+  reach: scanReach,
+  // A read by id read the whole projection under the lock, and kept its item.
+  one: (db, policy, actor, _id, withheld) => wholeNow(db, policy, actor, withheld, []),
+  // Every projected item, as a budget check read them before the card (the
+  // evaluator keeps its scope's and class's), and never null: the indexed
+  // read's skip when the counts show nothing over budget is not the oracle's.
+  retention: (db) => ({ items: currentItems(db), usage: usageScan(db) }),
   retired: retiredScan,
   head: headScan,
 };
@@ -150,7 +234,7 @@ export function sideState(db: Db) {
     head: (() => {
       const r = db
         .prepare(
-          "SELECT seq, event_id, max_ts, withheld, items, digest_key FROM projection_head WHERE k = 0",
+          "SELECT seq, event_id, max_ts, withheld, items, digest_key, unkeyed FROM projection_head WHERE k = 0",
         )
         .get();
       return r === undefined
@@ -162,6 +246,7 @@ export function sideState(db: Db) {
             withheld: Number(r.withheld),
             items: Number(r.items),
             digest_key: text(r.digest_key),
+            unkeyed: Number(r.unkeyed),
           };
     })(),
   };
@@ -253,6 +338,7 @@ export function expectedSideState(db: Db, digestKey: string | null) {
           withheld: h.withheld ? 1 : 0,
           items: stored.length,
           digest_key: digestKey,
+          unkeyed: items.filter((i) => i.content_digest === null).length,
         };
   return { items, grants, counts, reads, head };
 }

@@ -129,17 +129,21 @@ const SCENARIOS: Record<string, Scenario> = {
  * reads of the items it returns, a read reads the head and what changed
  * since its snapshot, and the retired-content rule looks a content up by
  * the head's digest key; each statement reads a few rows where a scan read
- * the projection whole (count.test.ts).
+ * the projection whole (count.test.ts). Its review (2026-12-21): a model's
+ * write or check looks its content up among the retired by the head's key and
+ * the digest index, two statements, where the map's size had read the whole
+ * scope in one; a read reads its snapshot's last event again (to know the
+ * snapshot whole) and counts its reads in one statement.
  */
 const EXPECTED: Record<string, { main: number; branch: number; now: number }> = {
-  "allowed person write": { main: 17, branch: 17, now: 18 },
-  "its check": { main: 5, branch: 5, now: 5 },
+  "allowed person write": { main: 17, branch: 17, now: 19 },
+  "its check": { main: 5, branch: 5, now: 6 },
   "team write": { main: 15, branch: 15, now: 15 },
   "person write denied after the consent check": { main: 6, branch: 6, now: 7 },
   "its check, denied": { main: 3, branch: 3, now: 2 },
   "non-member denial": { main: 6, branch: 6, now: 7 },
   "owner's acceptance": { main: 23, branch: 22, now: 24 },
-  read: { main: 8, branch: 8, now: 14 },
+  read: { main: 8, branch: 8, now: 15 },
   // Card TW11: one more, the DELETE of the person's rows of withholds (side-tables.ts).
   // Card TW19: one more, the DELETE of the person's row of voice_locks.
   // Card TW18: one more, the DELETE of the rows of review_marks naming the person.
