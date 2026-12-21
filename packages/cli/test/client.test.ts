@@ -441,6 +441,26 @@ describe("engram serve", () => {
         method: "tools/call",
         params: { name: "engram_log_verify", arguments: {} },
       },
+      // Card GV31's third fix pass: one call of each other class over stdio,
+      // a stripped tool, a listed limit and one answering the caller's own data.
+      {
+        jsonrpc: "2.0",
+        id: 6,
+        method: "tools/call",
+        params: { name: "engram_doctor", arguments: {} },
+      },
+      {
+        jsonrpc: "2.0",
+        id: 7,
+        method: "tools/call",
+        params: { name: "engram_discover", arguments: {} },
+      },
+      {
+        jsonrpc: "2.0",
+        id: 8,
+        method: "tools/call",
+        params: { name: "engram_signing_key_create", arguments: {} },
+      },
     ];
     const { Readable, Writable } = await import("node:stream");
     const { run } = await import("../src/run.ts");
@@ -462,7 +482,8 @@ describe("engram serve", () => {
           out: () => undefined,
           err: () => undefined,
           cwd: HOME,
-          home: HOME,
+          // Each session its own home, so its signing key's default file is new.
+          home: await tempDir(),
           now: () => NOW,
           newId: () => testId(930_000 + ++n),
           env: {},
@@ -481,7 +502,7 @@ describe("engram serve", () => {
       await wait(2);
       stdin.push(`${JSON.stringify(messages[3])}\n`);
       await wait(3);
-      for (const id of [4, 5]) {
+      for (const id of [4, 5, 6, 7, 8]) {
         stdin.push(`${JSON.stringify(messages[id])}\n`);
         await wait(id);
       }
@@ -507,7 +528,14 @@ describe("engram serve", () => {
         | Record<string, unknown>[]
         | undefined;
       const verify = answer.find((m) => m.id === 5)?.result;
+      const called = (id: number) => {
+        const r = answer.find((m) => m.id === id)?.result;
+        return { error: r?.isError === true, text: r?.content?.[0]?.text ?? "" };
+      };
       return {
+        doctor: called(6),
+        discover: called(7),
+        signing: called(8),
         read: read?.structuredContent,
         tag: read?.content?.[0]?.text ?? "",
         events,
@@ -535,6 +563,19 @@ describe("engram serve", () => {
     expect(shaped.verify.error).toBe(true);
     expect(shaped.verify.text).toContain("refused under engram mcp --noninterference");
     expect(shaped.verify.text).toContain("next: the operator runs engram log verify");
+    // Stripped: doctor answers the declared list and its limits alone under the option.
+    expect(plain.doctor.error, plain.doctor.text).toBe(false);
+    expect(shaped.doctor.error, shaped.doctor.text).toBe(false);
+    expect(shaped.doctor.text).toContain("noninterference");
+    expect(shaped.doctor.text).not.toEqual(plain.doctor.text);
+    // A listed limit: discover answers in both, from the machine, never the log.
+    expect(plain.discover.error, plain.discover.text).toBe(false);
+    expect(shaped.discover.error, shaped.discover.text).toBe(false);
+    // The caller's own data: a new key pair, answered in both, never its private key.
+    for (const s of [plain.signing, shaped.signing]) {
+      expect(s.error, s.text).toBe(false);
+      expect(s.text).not.toContain("PRIVATE KEY");
+    }
     const served = await cli(
       ["mcp", "--as", "person:dana", "--noninterference", "--server", "http://127.0.0.1:1"],
       {

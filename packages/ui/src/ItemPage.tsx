@@ -15,6 +15,7 @@
 // viewer's and one never held.
 
 import {
+  eventName,
   type GraphNode,
   type ItemNode,
   itemEvents,
@@ -234,7 +235,7 @@ function Versions({ versions }: { versions: Version[] }) {
             </p>
           ) : (
             <p data-testid="version-event" data-event={after.event.id}>
-              Made by event {after.event.seq}, {after.event.op}{" "}
+              Made by {eventName(after.event)}, {after.event.op}{" "}
               <span className={`decision ${after.event.decision}`}>{after.event.decision}</span>, by{" "}
               {after.event.actor} at {after.event.ts}, under <code>{after.event.policy_id}</code>:{" "}
               {after.event.reason}

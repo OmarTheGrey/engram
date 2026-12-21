@@ -536,7 +536,8 @@ export class ExplainScreen extends RichScreen {
       ` read ${String(this.form.get("pos:readId"))}: ${plural(v.rows.length, "explanation")}`,
       "",
     );
-    if (v.counts === null) out.push(" This read's reason predates the counted format.");
+    // Card GV31: the view words why the counts are not answered.
+    if (v.counts === null) out.push(` ${v.countsNote ?? ""}`);
     else {
       const c = v.counts;
       out.push(` Returned ${c.returned} of ${c.candidates} candidates; ${c.filtered} filtered.`);

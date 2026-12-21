@@ -5,10 +5,12 @@
 // core's visibleEvents gives the viewer, and the explain view's filtered count
 // is the read event's.
 import { readCounts } from "@engram/core";
+import { createApp, workspaceOf } from "@engram/server";
+import { COUNTS_NOT_ANSWERED } from "@engram/view";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../src/api/index.ts";
 import { fetchExplain, fetchTimeline, fetchViewer, inspect } from "../src/data.ts";
-import { inspectorWorkspace } from "./workspace.ts";
+import { clientOf, inspectorWorkspace, PORT } from "./workspace.ts";
 
 const ids = (n: number[]) => n.map((k) => `01940000-0000-7000-8000-${String(k).padStart(12, "0")}`);
 
@@ -66,6 +68,29 @@ describe("the inspector's calls on the fixture workspace", () => {
       expired: 1,
     });
     expect(view.rows.map((r) => r.itemId)).toEqual(read.explanations.map((e) => e.item_id));
+  });
+
+  // Card GV31's third fix pass: under the option the counts are answered
+  // null, and the inspector asks GET /viewer why, so it never says a read
+  // predates the counted format when the server withholds its counts.
+  it("under --noninterference says the counts are not answered, from the server's own signal", async () => {
+    const { workspace, viewer, reads } = await inspectorWorkspace();
+    const read = reads.get("dana");
+    if (!read) throw new Error("no read by dana");
+    const shaped = workspaceOf(workspace.deps, { viewer, responses: { noninterference: true } });
+    const client = clientOf(createApp(shaped, { port: PORT, now: () => read.event.ts }));
+    const signal = await client.GET("/api/v1/viewer");
+    expect(signal.data?.noninterference).toBe(true);
+    const view = await fetchExplain(client, viewer, read.event);
+    if (view.kind !== "own") throw new Error(view.kind);
+    expect(view.counts).toBeNull();
+    expect(view.countsNote).toBe(COUNTS_NOT_ANSWERED);
+    // Without the option the signal is absent and the counts are shown.
+    const plain = clientOf(createApp(workspace, { port: PORT, now: () => read.event.ts }));
+    expect((await plain.GET("/api/v1/viewer")).data).not.toHaveProperty("noninterference");
+    const counted = await fetchExplain(plain, viewer, read.event);
+    if (counted.kind !== "own") throw new Error(counted.kind);
+    expect(counted.countsNote).toBeNull();
   });
 
   it("does not explain another actor's read: its event and the line only", async () => {

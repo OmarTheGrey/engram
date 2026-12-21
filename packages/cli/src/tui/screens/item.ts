@@ -12,6 +12,7 @@ import { erases } from "@engram/core";
 import type { MemoryEvent, MemoryItem } from "@engram/sdk";
 import {
   eventFields,
+  eventName,
   type GraphEdge,
   type ItemNode,
   itemEvents,
@@ -245,7 +246,7 @@ export class ItemScreen extends RichScreen {
       const kids: string[] = [];
       for (const e of decisions(id))
         kids.push(
-          `${e.op === "write" ? "written" : e.op} by event ${e.seq}, ${e.op} ${t.symbol(e.decision === "allow" ? "allow" : e.decision === "ask" ? "ask" : "deny")} ${e.decision}, ${e.actor}`,
+          `${e.op === "write" ? "written" : e.op} by ${eventName(e)}, ${e.op} ${t.symbol(e.decision === "allow" ? "allow" : e.decision === "ask" ? "ask" : "deny")} ${e.decision}, ${e.actor}`,
         );
       const from = lineage.filter((e) => e.target === id && !seen.has(e.source));
       const later = n.focus ? lineage.filter((e) => e.source === id && !seen.has(e.target)) : [];
@@ -362,7 +363,7 @@ export class ItemScreen extends RichScreen {
         ? [" no event you may see names this item"]
         : events.map((e) =>
             cut(
-              ` ${String(e.seq).padStart(4)}  ${fit(e.op, 8)} ${t.status(e.decision === "allow" ? "allow" : e.decision === "ask" ? "ask" : "deny", fit(e.decision, 6))}  ${safe(e.policy_id)}`,
+              ` ${(typeof e.seq === "number" ? String(e.seq) : "-").padStart(4)}  ${fit(e.op, 8)} ${t.status(e.decision === "allow" ? "allow" : e.decision === "ask" ? "ask" : "deny", fit(e.decision, 6))}  ${safe(e.policy_id)}`,
               width - 2,
             ),
           );
@@ -372,10 +373,10 @@ export class ItemScreen extends RichScreen {
       out.push(
         ...box(
           t,
-          `Event ${chosen.seq}  enter goes back to the list`,
+          `${eventName(chosen)}  enter goes back to the list`,
           [
             cut(
-              ` event ${chosen.seq}  ${chosen.op}  ${t.status(statusOf(chosen.decision), chosen.decision)}  by ${chosen.actor}`,
+              ` ${eventName(chosen)}  ${chosen.op}  ${t.status(statusOf(chosen.decision), chosen.decision)}  by ${chosen.actor}`,
               width - 2,
             ),
             ...para(`reason     ${oneLine(chosen.reason)}`, width - 2, "   "),

@@ -22,7 +22,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { reviewCouldLand } from "@engram/core";
 import type { MemoryEvent } from "@engram/sdk";
-import { parseMemberships } from "@engram/view";
+import { eventName, parseMemberships } from "@engram/view";
 import { type CommandSpec, command, type Values } from "../../registry.ts";
 import { buildActor } from "../../setup.ts";
 import { TextField } from "../fields.ts";
@@ -340,7 +340,7 @@ export class WriteScreen extends RichScreen {
       const e = eventOf(r);
       const d = decisionOf(r);
       if (e !== undefined && d !== "allow")
-        out.push("", ` Nothing was stored. The decision is event ${e.seq} in the log.`);
+        out.push("", ` Nothing was stored. The decision is ${eventName(e)} in the log.`);
       out.push(
         "",
         ` ${this.button(ctx, "retry", "Edit and retry")}   ${this.button(ctx, "event", "Open the event")}   ${this.button(ctx, "new", "New write")}`,

@@ -266,7 +266,7 @@ export function EventTable({
                     }
                   }}
                 >
-                  <td>{e.seq}</td>
+                  <td>{typeof e.seq === "number" ? e.seq : "-"}</td>
                   <td>{e.ts}</td>
                   <td>{e.op}</td>
                   <td className={`decision ${e.decision}`}>{e.decision}</td>

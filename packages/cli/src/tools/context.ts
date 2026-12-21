@@ -117,6 +117,20 @@ export function noninterferenceRefusal(
   );
 }
 
+/**
+ * Whether the session's server answers under --noninterference (card GV31's
+ * third fix pass): this launch's own flag, or GET /viewer's signal from the
+ * server it calls; a tool then says what is not answered, never reading a
+ * field's absence as zero.
+ */
+export async function servedNoninterference(
+  ctx: Pick<ToolContext, "launch" | "client">,
+): Promise<boolean> {
+  if (ctx.launch.noninterference === true) return true;
+  const { data } = await ctx.client.GET("/api/v1/viewer");
+  return data?.noninterference === true;
+}
+
 /** What a tool runs with: the launch's Io, flags, client and actors. */
 export interface ToolContext {
   /** The launch's Io: cwd is the project, home the user's home, env the launch's environment. */

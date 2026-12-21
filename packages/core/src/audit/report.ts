@@ -165,7 +165,8 @@ export interface AuditInput {
   declared?: readonly Actor[];
 }
 
-const NOTES = {
+/** The notes an audit statement carries, by name (a served one under card GV31's option rewords those naming the head). */
+export const AUDIT_NOTES = {
   content:
     "content-free by construction: counts, rule ids from a fixed list, hashes and seqs only; no content, item id, actor, scope, grant, reason or lineage id",
   window: "the window is half-open on the events' own times: from <= ts < to",
@@ -183,6 +184,7 @@ const NOTES = {
   limit:
     "the report vouches for the log as the chain holds it; an erasure the chain verifies may still have left content in a store (card E1.5, finding E1.5-1)",
 } as const;
+const NOTES = AUDIT_NOTES;
 
 const bump = (m: Record<string, number>, k: string) => {
   m[k] = (m[k] ?? 0) + 1;

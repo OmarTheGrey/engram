@@ -109,7 +109,14 @@ async function log(keys: string, hidden: boolean, noninterference: boolean) {
   const conn = connect(
     io,
     flags,
-    () => ({ db, root, owner: "dana", requireStore: false }),
+    // As engram mcp --noninterference opens its workspace (packages/cli/src/mcp.ts).
+    () => ({
+      db,
+      root,
+      owner: "dana",
+      requireStore: false,
+      ...(noninterference ? { responses: { noninterference: true } } : {}),
+    }),
     (ws) => ws.open(),
   );
   open.push(conn);
@@ -150,6 +157,7 @@ const CALLS: [string, (eve: string) => Record<string, unknown>][] = [
   ["engram_audit_verify", () => ({ report: "audit.json" })],
   ["engram_verify_receipt", () => ({ receipt: "receipt.json" })],
   ["engram_operator_key_rotate", () => ({})],
+  ["memory_erase", () => ({ person: DANA.id, receipt: "receipt.json", key: "signing.pem" })],
   [
     "engram_audit_export",
     () => ({
@@ -217,5 +225,25 @@ describe("GV31: the tools that read the whole log, in a pair of logs", () => {
     ])
       expect(differs, name).toContain(name);
     expect(plain.find((x) => x.name === "engram_key_revoke")?.b).toContain("person:eve");
+  }, 300_000);
+
+  // Card GV31's third fix pass: the subject export's report under the option
+  // counts nothing out of the subject's reach; the tool and the report's own
+  // note say so, from the session's signal, never reading absence as zero.
+  it("under --noninterference the subject export says what it does not count; without it, nothing of the kind", async () => {
+    const keys = await danaKeys();
+    const shaped = JSON.parse(await (await log(keys, true, true)).call("memory_export_subject"));
+    expect(shaped.text).toContain("does not count the items out of your reach");
+    expect(shaped.structured).toMatchObject({ noninterference: true, withheld_counted: false });
+    const notes = (shaped.structured.report.notes as string[]).join("\n");
+    expect(notes).toContain("the others are not counted");
+    expect(notes).not.toContain("and counted otherwise");
+    expect(JSON.stringify(shaped.structured.report)).not.toContain('"withheld"');
+    const plain = JSON.parse(await (await log(keys, true, false)).call("memory_export_subject"));
+    expect(plain.text).not.toContain("--noninterference");
+    expect(plain.structured).not.toHaveProperty("noninterference");
+    expect((plain.structured.report.notes as string[]).join("\n")).toContain(
+      "and counted otherwise",
+    );
   }, 300_000);
 });

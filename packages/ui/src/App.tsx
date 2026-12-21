@@ -800,7 +800,9 @@ function Explain({ view }: { view: ExplainView }) {
     <section className="explain" data-testid="explain">
       <h2>Explain</h2>
       {counts === null ? (
-        <p className="muted">This read's reason predates the counted format.</p>
+        <p className="muted" data-testid="explain-counts-note">
+          {view.countsNote}
+        </p>
       ) : (
         <>
           <p>

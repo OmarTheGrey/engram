@@ -70,6 +70,7 @@ import {
 import fc from "fast-check";
 import { z } from "zod";
 import { fakeKeyProvider } from "../../core/test/fakes/key-provider.ts";
+import { ed25519Check, fixedSigner } from "../../core/test/helpers/chain.ts";
 import { type AppAuth, createApp } from "../src/app.ts";
 import { attestingDb, DELEGATION_HEADER } from "../src/attest.ts";
 import { openCredentials } from "../src/auth.ts";
@@ -338,6 +339,8 @@ export const SETUPS: readonly Setup[] = [
   "delegate",
   "minted",
 ];
+/** The operator's checkpoint signer in the keyed setup: a fixed test key, never a real one. */
+const OPERATOR = fixedSigner("gv31 operator");
 /** The plan the minted setup's key of A's was made on (card TW62). */
 const mintPlan = (a: Actor) => `make a key for ${a.id}, which outranks the agent`;
 /** The setups served with credentials: an API key of A's of each kind. */
@@ -2378,6 +2381,17 @@ export async function runCase(
     let checkpointed = false;
     let agentActed = false;
     for (const [i, { route, req }] of plan.entries()) {
+      // The operator's checkpoint before the first audit statement, in both
+      // logs at the same moment, before the others' acts of that call: a
+      // server-wide act, not a hidden one; signed on a keyed log (a fixed test
+      // key), so whether it is at the head moves with any act after it.
+      if (route.id === "auditExport" && !checkpointed) {
+        checkpointed = true;
+        const at = new Date(T_CALLS + i * 1000 - 750).toISOString();
+        for (const l of [l1, l2])
+          if (setup === "keyed") writeCheckpoint(l.db, at, OPERATOR, { verify: ed25519Check });
+          else writeCheckpoint(l.db, at);
+      }
       for (const op of byCall.get(i) ?? []) {
         l2.hiddenNow(i);
         if (applicable(c, op, policy)) {
@@ -2400,13 +2414,6 @@ export async function runCase(
           );
           must("the agent's act for A", act.event.decision, ["allow", "deny"]);
         }
-      }
-      // The operator's checkpoint before the first audit statement, in both
-      // logs at the same moment: a server-wide act, not a hidden one.
-      if (route.id === "auditExport" && !checkpointed) {
-        checkpointed = true;
-        writeCheckpoint(l1.db, callTime(i));
-        writeCheckpoint(l2.db, callTime(i));
       }
       const resolved = substitute(req, shown);
       const { r1, r2, plans } =

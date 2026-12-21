@@ -720,7 +720,41 @@ export type ExplainView =
       rows: ExplainRow[];
       counts: ReadCounts | null;
       categories: { key: keyof ReadCounts; label: string; count: number }[];
+      /** What to say when `counts` is null (countsNote), else null. */
+      countsNote: string | null;
     };
+
+/** Why a read's counts are not shown, when the server says it answers under --noninterference (card GV31). */
+export const COUNTS_NOT_ANSWERED =
+  "This server answers under --noninterference, which does not answer a read's counts: they depend on items outside your reach.";
+/** Why they are not shown, on a server that answers them. */
+export const COUNTS_PREDATE = "This read's reason predates the counted format.";
+/** Why, when the client was not told which (a terminal that never asked GET /viewer). */
+export const COUNTS_EITHER =
+  "This read's counts are not answered: its reason predates the counted format, or the server answers under --noninterference.";
+
+/**
+ * What a client says of a read whose counts the explain route answered null
+ * (card GV31's third fix pass): the server's own signal (GET /viewer's
+ * `noninterference`) decides, never the counts' absence; `undefined` when the
+ * client was not told, so its words are true either way.
+ */
+export function countsNote(noninterference: boolean | undefined): string {
+  return noninterference === true
+    ? COUNTS_NOT_ANSWERED
+    : noninterference === false
+      ? COUNTS_PREDATE
+      : COUNTS_EITHER;
+}
+
+/**
+ * How a view names an event: by its seq where the server answered one, else
+ * by its id (a server under --noninterference answers no seq, card GV31), so
+ * no view prints "event undefined".
+ */
+export function eventName(e: { id: string; seq?: number | null | undefined }): string {
+  return typeof e.seq === "number" ? `event ${e.seq}` : `event ${e.id}`;
+}
 
 /**
  * Whether the viewer may ask to explain `event`: its own read, another
@@ -762,6 +796,8 @@ export function explainView(
   event: MemoryEvent,
   response: ExplainResponse | null,
   contents: ReadonlyMap<string, string> = new Map(),
+  /** GET /viewer's `noninterference`, when the client asked it (countsNote). */
+  noninterference?: boolean,
 ): ExplainView {
   const target = explainTarget(viewer, event);
   if (target === "not-read") return { kind: "not-read", event };
@@ -779,6 +815,7 @@ export function explainView(
       counts === null
         ? []
         : FILTER_CATEGORIES.map(([key, label]) => ({ key, label, count: counts[key] })),
+    countsNote: counts === null ? countsNote(noninterference) : null,
   };
 }
 

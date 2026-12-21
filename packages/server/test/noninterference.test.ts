@@ -98,6 +98,15 @@ const NOT_REACHED: Record<string, string> = {
  * approval's expiry (it needs an approval route with an expiry, which no
  * registered preset has).
  */ const CALLS = callPlan({ asker: askerOf("person"), hidden: [] }).length;
+/**
+ * The index of A's first audit statement call, before which the operator
+ * checkpoints, in a case whose hidden acts write two items or more (as the
+ * keyed witness does): its requests name two hidden ids.
+ */
+const AUDIT = callPlan({
+  asker: askerOf("person"),
+  hidden: [hiddenItemId(1), hiddenItemId(2)],
+}).findIndex((c) => c.route.id === "auditExport");
 
 /**
  * Cases run before the random ones in both modes, so the rarer pairs are
@@ -189,6 +198,10 @@ const WITNESSES: Case[] = [
           at: CALLS - 4,
           op: { kind: "write", who: "dan", scope: "team:y", episodic: false, grantTo: "none" },
         },
+        // On the keyed log, an act after the operator signs, before the first statement.
+        ...(setup === "keyed"
+          ? [{ at: AUDIT, op: { kind: "read" as const, who: "bob" as const } }]
+          : []),
       ],
     }),
   ),
@@ -634,8 +647,11 @@ describe("GV31: the declared list and the kit", () => {
         expect(e.unexercised.length, entryKey(e)).toBeGreaterThan(20);
       // The server applies a redaction's pattern as it stands: no placeholder.
       if (e.under === "redacted" || e.under === "reworded") {
-        expect(e.pattern, entryKey(e)).toBeDefined();
-        expect(e.pattern, entryKey(e)).not.toMatch(/\{(actor|item|scope|ref|policy|now|plan)\}/);
+        // A reworded list (a statement's notes) is pinned by a constraint instead.
+        if (e.under === "redacted" || e.constraint === undefined)
+          expect(e.pattern, entryKey(e)).toBeDefined();
+        if (e.pattern !== undefined)
+          expect(e.pattern, entryKey(e)).not.toMatch(/\{(actor|item|scope|ref|policy|now|plan)\}/);
       }
       // Card GV31's third fix pass: nothing is kept whole. A free-text field
       // is kept by the pattern of what may differ, any other field by a

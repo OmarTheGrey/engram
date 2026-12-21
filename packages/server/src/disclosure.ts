@@ -14,6 +14,8 @@
 // A field path is dot separated; `name[]` is every element of an array
 // field, `*` any one key and `**` any depth.
 
+import { AUDIT_NOTES } from "@engram/core";
+
 /**
  * A kind of request an entry is limited to: `hidden-id`, a request naming an
  * id that only the other log holds; `seq-addressed`, a request naming a
@@ -254,6 +256,13 @@ const seqAddressed = (field: string): DisclosedField => ({
 });
 
 /**
+ * The note a served audit statement carries under the option in place of
+ * those naming the chain head (card GV31's third fix pass).
+ */
+export const AUDIT_OPTION_NOTE =
+  "served under responses.noninterference: the chain head, its checkpoint, whether a signed checkpoint is at the head, the subject's digest and the window's first and last seqs are not answered, so this statement cannot be verified against the log; the operator takes the verifiable one on the machine (engram audit export)";
+
+/**
  * The declared list by route id. Every route of the table has an entry; an
  * empty one says the route answers A alike whatever A may not read.
  */
@@ -429,8 +438,27 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
       under: "removed",
       reason:
         "whether a signed checkpoint is at the head says whether anyone appended an event since the operator signed",
-      unexercised:
-        "it differs only when a signed checkpoint sits at one log's head and not the other's; the kit's operator checkpoint is unsigned",
+    },
+    {
+      field: "statement.predicate.notes",
+      under: "reworded",
+      constraint: {
+        kind: "array",
+        max: 6,
+        of: {
+          kind: "enum",
+          values: [
+            AUDIT_NOTES.content,
+            AUDIT_NOTES.window,
+            AUDIT_NOTES.viewer,
+            AUDIT_NOTES.policy,
+            AUDIT_NOTES.limit,
+            AUDIT_OPTION_NOTE,
+          ],
+        },
+      },
+      reason:
+        "a statement's notes say whether a signed checkpoint is at the head (core adds the unsigned note when none is), so an event anyone appends after the operator signs adds a note, which card GV31's third fix pass found once the kit signed its checkpoint; under the option the route leaves out the notes naming the head and adds one saying what is not answered, each note one of a fixed list",
     },
     {
       field: "statement.predicate.events.first_seq",
@@ -523,10 +551,38 @@ export const NONINTERFERENCE_LIMITS: readonly string[] = [
   'a person act\'s plan names its row by id alone (no "set at seq" or "declared at seq" clause), so a plan worded before the option was turned on is stale and its act refused: ask for a fresh plan',
   "typed clients generated from the route schemas read the removed fields as present; the answer's own schema is each route's x-engram-noninterference",
   "engram mcp --tools c7, a registered condition whose memory tag writes the read's filtered count, refuses the option",
-  "engram mcp --noninterference refuses the tools that answer from the whole log (engram_log_verify, engram_log_checkpoint, engram_audit_verify, engram_verify_receipt, engram_operator_key_rotate, and engram_audit_export with viewer whole_log), each with a next line: the operator runs their commands on the machine",
+  "engram mcp --noninterference refuses the tools that answer from the whole log (engram_log_verify, engram_log_checkpoint, engram_audit_verify, engram_verify_receipt, engram_operator_key_rotate, engram_audit_export with viewer whole_log, and memory_erase with a receipt), each with a next line: the operator runs their commands on the machine",
+  "an erasure's signed receipt is refused (400) over POST /erase, as by memory_erase: it is signed evidence about the whole log (its chain head, the offboarding's seqs and a root over what was redacted); the operator takes it on the machine (engram erase --receipt)",
+  "a served audit statement's notes leave out the two that speak of the chain head and say instead that it is not answered; a subject access report's note says the items out of the subject's reach are not counted",
+  "GET /viewer answers noninterference true, the signal a client reads to say a field is not answered; the inspector does, the MCP export and audit tools do, and the terminal interface, which does not ask, words a read's missing counts so they are true either way",
   "under it engram_doctor answers the declared list and these limits alone, engram_audit_ropa the policy's fields without counts, engram_key_list this principal's own keys, and engram_key_revoke refuses another's key as one the key file never held",
   "engram_discover still counts harness memory files on this machine (paths, sizes and times, never the log), which no act in the log moves",
 ];
+
+/**
+ * A served audit statement's notes under the option: the two that speak of
+ * the head (whether a signed checkpoint is at it, which an event anyone
+ * appends changes; how it is named, which the option no longer answers)
+ * left out, and the option's own note added.
+ */
+export function auditNotesUnderOption(notes: readonly string[]): string[] {
+  const head = new Set<string>([AUDIT_NOTES.unsigned, AUDIT_NOTES.root]);
+  return [...notes.filter((n) => !head.has(n)), AUDIT_OPTION_NOTE];
+}
+
+/**
+ * A subject access report's notes under the option (card GV31's third fix
+ * pass): the note that says items out of the subject's reach are counted is
+ * reworded, since the option answers no such count, so the report says
+ * nothing untrue of itself.
+ */
+export function subjectNotesUnderOption(notes: readonly string[]): string[] {
+  return notes.map((n) =>
+    n.includes("and counted otherwise")
+      ? "items outside the bundle (derived from it, owned in scopes not read, granted to the subject) are named only where the subject may ask for them by id; under responses.noninterference (card GV31) the others are not counted, since how many there are depends on what the subject may not read"
+      : n,
+  );
+}
 
 /** The declared list flattened, in route order. */
 export const DISCLOSURES: readonly Disclosure[] = Object.entries(DISCLOSURE).flatMap(

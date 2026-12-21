@@ -2682,6 +2682,10 @@ export const ViewerResponse = z.strictObject({
     description:
       "True when the credential is an API key an agent made for its person on a plan (card TW62: `engram key create --minted-plan`): every act made with it is attested under method `delegated` and named with that plan. `engram mcp --server` refuses it as ENGRAM_AUTHORITY_TOKEN, which takes a key marked for delegation.",
   }),
+  noninterference: z.literal(true).optional().meta({
+    description:
+      "Present, and true, when the server answers under responses.noninterference (`engram serve --noninterference`, card GV31): the fields its declared list removes are not answered (an event's seq, a read's counts, a subject report's withheld counts, a statement's chain head), so a client says they are not answered rather than reading their absence as zero or as an older format. Absent otherwise, so the answer is as before.",
+  }),
 });
 
 export const HealthResponse = z.strictObject({
