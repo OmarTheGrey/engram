@@ -1086,10 +1086,21 @@ describe("GV31: budget evictions in a scope the asker reads", () => {
           }
           if (variant === "utility-withhold") {
             expect([...used]).toContain("retention");
-            // A sweep that retires a withheld item answers one more event, naming none.
-            expect([...used]).toContain("events");
+            // A sweep that retires a withheld item answers nothing of it (the sixth check).
           }
           if (variant === "protect-withhold") expect([...used]).toContain("event.decision");
+          // The sixth check: for A, the world with a withheld victim is the world
+          // without it; only the log's positions differ, and those not under the option.
+          if (variant === "withheld-victim") {
+            if (option) expect(diffs).toEqual([]);
+            // Only the log's positions: no eviction, decision, event or count of it.
+            else
+              for (const d of diffs)
+                expect(
+                  ["retention", "retention[].item_id", "events[]", "event.decision"],
+                  `${d.route} ${d.path}`,
+                ).not.toContain(declaredFor(d, option)?.field);
+          }
           if (variant === "utility-coread" && option) expect([...used]).toContain("events[]");
           if (variant === "recency" && !option) expect([...used]).toContain("retention[].reason");
           if (option)
@@ -1109,6 +1120,37 @@ describe("GV31: budget evictions in a scope the asker reads", () => {
       );
       expect(declared.length).toBeGreaterThanOrEqual(12);
       expect(declared.filter((f) => !used.has(f))).toEqual([]);
+    });
+    // The sixth check: an event's id is pinned to an item the asker may read,
+    // and a reworded event accepts only the wording core gives, so a pair whose
+    // other side names any other id, or says anything else, is undeclared.
+    test("an events[] difference naming an item the asker may not read, or worded otherwise, is undeclared", async () => {
+      const stranger = "00000000-0000-4000-8000-0000000000ff";
+      const bend = (d: Diff, change: (e: Record<string, unknown>) => void): Diff => {
+        const b2 = structuredClone(d.ctx?.b2) as { events?: Record<string, unknown>[] };
+        for (const e of b2.events ?? []) change(e);
+        return { ...d, ctx: { ...(d.ctx as NonNullable<Diff["ctx"]>), b2 } };
+      };
+      for (const option of [false, true]) {
+        const hits: Diff[] = [];
+        for (const variant of EVICTION_VARIANTS)
+          for (const d of await evictionCase(() => backend.open(), variant, option))
+            if (d.route === "events" && declaredFor(d, option)?.field === "events[]") hits.push(d);
+        expect(
+          hits.length,
+          `events[] differences ${option ? "under" : "without"} the option`,
+        ).toBeGreaterThan(0);
+        for (const d of hits) {
+          const named = bend(d, (e) => {
+            if (e.item_id !== null) e.item_id = stranger;
+          });
+          expect(declaredFor(named, option), `${d.path} with a stranger's id`).toBeUndefined();
+          const worded = bend(d, (e) => {
+            e.reason = "any other words at all";
+          });
+          expect(declaredFor(worded, option), `${d.path} worded otherwise`).toBeUndefined();
+        }
+      }
     });
   });
 });

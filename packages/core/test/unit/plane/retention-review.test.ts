@@ -3,13 +3,18 @@
 // probe and fails on the code it was written against.
 import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
+import { auditStatement } from "../../../src/audit/report.ts";
 import { migrate } from "../../../src/db/migrate.ts";
 import { openSqlite } from "../../../src/db/sqlite.ts";
+import { scopeDiff } from "../../../src/diff.ts";
 import { currentItems } from "../../../src/events.ts";
+import { keepChain } from "../../../src/log/chain.ts";
+import { withholdLookup } from "../../../src/plane/withheld.ts";
 import { type Actor, adoptStoreItems, createPlane, inWriteQueue } from "../../../src/plane.ts";
 import { RETIRED_CONTENT_ID } from "../../../src/policy/evaluate.ts";
 import { mayRetireByTtl } from "../../../src/policy/retention.ts";
 import type { MemoryItem, Policy } from "../../../src/schema.ts";
+import { visibleEvents } from "../../../src/visible.ts";
 import { AT, fresh, id, item, testPolicy } from "./helpers.ts";
 
 const omar: Actor = {
@@ -360,10 +365,13 @@ describe("GV31: eviction reasons that name nothing the writer may not know", () 
       if (withhold)
         expect((await plane.withhold(sam, { item_id: id(1) }, AT)).event.decision).toBe("allow");
       await plane.write(hr, own(2, hr, "beta"), AT);
+      // Sam reads alpha once, so utility retires hr's beta, an item hr may read.
+      await plane.read(sam, { text: "alpha", at: AT });
       return (await plane.write(hr, own(3, hr, "gamma"), AT)).retention;
     };
     const held = await run(true);
     expect(held).toHaveLength(1);
+    expect(held[0]?.item_id).toBe(id(2));
     const reason = held[0]?.reason ?? "";
     expect(reason).not.toContain(id(1));
     expect(reason).not.toMatch(/holds \d+ active/);
@@ -395,6 +403,12 @@ describe("GV31: a withheld victim on every eviction surface", () => {
   };
   const own = (n: number, owner: Actor, content: string) =>
     item(n, { scope: "person:sam", owner: owner.id, content });
+  const hrView = (env: ReturnType<typeof fresh>) => ({
+    policy: env.policy,
+    at: AT,
+    current: (k: string) => currentItems(env.db).find((i) => i.id === k),
+    withheld: withholdLookup(env.db, AT),
+  });
   const world = async (withhold: boolean) => {
     const env = fresh(open([rule({ budget: 2, eviction: "utility" })]));
     await env.plane.write(sam, own(1, sam, "sam's alpha"), AT);
@@ -403,29 +417,83 @@ describe("GV31: a withheld victim on every eviction surface", () => {
     return env;
   };
 
-  test("the write's answer, the sweep's lists and the timeline name no withheld id; without a withhold they do", async () => {
+  test("a withheld victim is left out of the write's answer and the timeline; without a withhold it is there", async () => {
     for (const withhold of [true, false]) {
       const env = await world(withhold);
       const third = await env.plane.write(hr, own(3, hr, "gamma"), AT);
-      const victim = third.retention[0];
-      expect(victim?.op).toBe("evict");
       // The victim is sam's alpha (least read, oldest) either way: the decision stands.
       expect(statusOf(env.db)[id(1)]).toBe("retired");
-      expect(victim?.item_id).toBe(withhold ? null : id(1));
-      const shown = env.plane.events().filter((e) => e.item_id === id(1));
-      const timeline = (await import("../../../src/visible.ts")).visibleEvents(hr, shown, {
-        policy: env.policy,
-        at: AT,
-        current: (k) => currentItems(env.db).find((i) => i.id === k),
-        withheld: (await import("../../../src/plane/withheld.ts")).withholdLookup(env.db, AT),
-      });
-      // Sam's write of it is not shown; hr's own eviction is, its item id null.
+      expect(third.retention.map((e) => e.item_id)).toEqual(withhold ? [] : [id(1)]);
+      const timeline = visibleEvents(hr, env.plane.events(), hrView(env));
       expect(timeline.some((e) => e.item_id === id(1))).toBe(!withhold);
-      expect(timeline.some((e) => e.op === "write")).toBe(!withhold);
-      expect(timeline.some((e) => e.op === "evict")).toBe(true);
+      expect(timeline.some((e) => e.op === "evict")).toBe(!withhold);
     }
   });
 
+  // The sixth check: a withhold set after the eviction drops that eviction
+  // from hr's timeline too, whose stored reason names the victim's id.
+  test("an eviction of an item withheld later is dropped from the timeline, reason and all", async () => {
+    const env = await world(false);
+    await env.plane.write(hr, own(3, hr, "gamma"), AT);
+    const named = () =>
+      visibleEvents(hr, env.plane.events(), hrView(env)).filter(
+        (e) => e.item_id === id(1) || e.reason.includes(id(1)),
+      );
+    expect(named().length).toBeGreaterThan(0);
+    expect((await env.plane.withhold(sam, { item_id: id(1) }, AT)).event.decision).toBe("allow");
+    expect(named()).toEqual([]);
+  });
+
+  // The sixth check: hr's answers in the world with sam's withheld victim
+  // equal hr's answers in the world where sam's item never existed.
+  test("for hr, the world with a withheld victim is the world without it", async () => {
+    const shape = async (exists: boolean) => {
+      const env = fresh(open([rule({ budget: 2, eviction: "utility" })]));
+      // A chained log, as a served one is, so its audit statement is given.
+      let salts = 0;
+      keepChain(env.db, { salt: () => Buffer.alloc(32, ++salts) });
+      if (exists) {
+        await env.plane.write(sam, own(1, sam, "sam's alpha"), AT);
+        await env.plane.withhold(sam, { item_id: id(1) }, AT);
+      }
+      const w2 = await env.plane.write(hr, own(2, hr, "beta"), AT);
+      const w3 = await env.plane.write(hr, own(3, hr, "gamma"), AT);
+      const timeline = visibleEvents(hr, env.plane.events(), hrView(env)).map(
+        (e) => `${e.op} ${e.decision} ${e.actor} ${e.item_id ?? "-"}`,
+      );
+      const audit = auditStatement(env.db, {
+        from: "2026-01-01T00:00:00Z",
+        to: "2027-01-01T00:00:00Z",
+        at: AT,
+        policy: env.policy,
+        viewer: hr,
+      }).predicate;
+      return {
+        retention: [w2.retention.length, w3.retention.length],
+        timeline,
+        counted: audit.events.counted,
+        by_op: audit.by_op,
+        by_decision: audit.by_decision,
+      };
+    };
+    expect(await shape(true)).toEqual(await shape(false));
+  });
+  // The sixth check: a scope diff's side position is read from the events the
+  // timeline shows, so a later event of a withheld item does not move it.
+  test("a scope diff's side seq is the last event hr is shown, not a withheld item's", async () => {
+    const env = await world(true);
+    const { event } = await env.plane.write(
+      sam,
+      { ...own(1, sam, "sam's alpha, v2"), version: 2 },
+      AT,
+    );
+    expect(event.decision, event.reason).toBe("allow");
+    const shown = visibleEvents(hr, env.plane.events(), hrView(env)).map((e) => e.seq);
+    const d = scopeDiff(env.db, env.policy, hr, { scope: "person:sam", from: { seq: -1 } }, AT);
+    expect(d.answered).toBe(true);
+    expect(d.to.seq).toBe(Math.max(...shown));
+    expect(d.to.seq).toBeLessThan(event.seq);
+  });
   test("a sweep lists no withheld id it retires, and lists it with no withhold", async () => {
     for (const withhold of [true, false]) {
       const env = fresh(open([rule({ ttl: 60 })]));

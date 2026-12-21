@@ -55,6 +55,7 @@ import type { Actor } from "../actor.ts";
 import { parseEvent } from "../crypto/sealed.ts";
 import type { Db } from "../db/db.ts";
 import { dogfoodReport, parseEventRows, printableRules } from "../dogfood.ts";
+import { currentItems } from "../events.ts";
 import { type ChainHead, chainCanonical, readGenesis, readHead } from "../log/chain.ts";
 import {
   type Checkpoint,
@@ -63,9 +64,10 @@ import {
   type Verdict,
   verifyChain,
 } from "../log/verify.ts";
+import { withholdLookup } from "../plane/withheld.ts";
 import { type MemoryEvent, type Policy, SCHEMA_VERSION, Timestamp } from "../schema.ts";
 import { compareTimestamps } from "../time.ts";
-import { eventVisibleTo } from "../visible.ts";
+import { type EventView, shownInLogOrder } from "../visible.ts";
 import {
   type Envelope,
   envelopeSignedBy,
@@ -161,6 +163,12 @@ export interface AuditInput {
   at: string;
   /** The reader the counts are for; absent for the operator's whole log. */
   viewer?: Actor;
+  /**
+   * The items and withholds the viewer's timeline is judged against (card
+   * GV31's sixth fix pass, visible.ts shownInLogOrder); absent, no item is
+   * known and nothing is withheld.
+   */
+  view?: EventView;
   /** The actors the oracle judges readers as (the dogfood report's declared actors); any other as --as alone builds it. */
   declared?: readonly Actor[];
 }
@@ -204,6 +212,18 @@ function timestamp(what: string, ts: string): string {
   return ts;
 }
 
+/** A viewer's view of the log at `at`: its items and the withholds in force (card TW11). */
+function viewerView(db: Db, policy: Policy, at: string): EventView {
+  const items = new Map(currentItems(db).map((i) => [i.id, i]));
+  const withheld = withholdLookup(db, at);
+  return {
+    policy,
+    at,
+    current: (id) => items.get(id),
+    ...(withheld === undefined ? {} : { withheld }),
+  };
+}
+
 /** The sha256 of a declared set: each actor's id, level and sorted memberships, sorted by id, in canonical form. */
 export function declaredSha256(declared: readonly Actor[]): string {
   const set = [...declared]
@@ -225,7 +245,13 @@ export function auditPredicate(input: AuditInput): AuditPredicate {
     e.seq <= input.head.seq &&
     compareTimestamps(e.ts, from) >= 0 &&
     compareTimestamps(e.ts, to) < 0;
-  const reached = (e: MemoryEvent) => viewer === undefined || eventVisibleTo(viewer, e, policy);
+  // Card GV31's sixth fix pass: a viewer's counts are its timeline's, by the
+  // timeline's own predicate (called once per event in log order), so an
+  // event of an item withheld from the viewer is counted by neither.
+  const shown =
+    viewer === undefined
+      ? undefined
+      : shownInLogOrder(viewer, input.view ?? { policy, at, current: () => undefined });
 
   const counted = new Set<number>();
   let unchained = 0;
@@ -233,7 +259,8 @@ export function auditPredicate(input: AuditInput): AuditPredicate {
   const byOp: Record<string, Record<string, number>> = {};
   const byRule: Record<string, Record<string, number>> = {};
   for (const e of input.events) {
-    if (!inWindow(e) || !reached(e)) continue;
+    const seen = shown === undefined || shown(e);
+    if (!inWindow(e) || !seen) continue;
     if (e.seq < input.start) {
       unchained++;
       continue;
@@ -429,7 +456,9 @@ function exportedStatement(db: Db, options: AuditExportOptions): AuditStatement 
       from: options.from,
       to: options.to,
       at: options.at,
-      ...(options.viewer === undefined ? {} : { viewer: options.viewer }),
+      ...(options.viewer === undefined
+        ? {}
+        : { viewer: options.viewer, view: viewerView(db, options.policy, options.at) }),
       ...(options.declared === undefined ? {} : { declared: options.declared }),
     }),
   );
@@ -624,7 +653,9 @@ export function verifyAuditReport(
         from: p.window.from,
         to: p.window.to,
         at: p.issued_at,
-        ...(options.viewer === undefined ? {} : { viewer: options.viewer }),
+        ...(options.viewer === undefined
+          ? {}
+          : { viewer: options.viewer, view: viewerView(db, options.policy, p.issued_at) }),
         ...(options.declared === undefined ? {} : { declared: options.declared }),
       }),
     );

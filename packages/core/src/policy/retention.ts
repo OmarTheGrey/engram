@@ -186,9 +186,10 @@ export function evaluateRetention(
     const own = items.filter((i) => i.scope === scope && i.class === cls).sort(byId);
     // Items past their ttl hold no slot, retired here or not (P4-2).
     const active = own.filter((i) => i.status === "active" && !isExpired(policy, i, at));
-    // Card GV31's fourth fix pass: a class holding an item withheld from the
-    // actor is worded as for a scope the actor may not read.
-    const quiet = redact || own.some(hidden);
+    // Card GV31's fourth and sixth fix passes: a class whose budget counts an
+    // item withheld from the actor (an active one) is worded as for a scope
+    // the actor may not read; one retired already counts for nothing.
+    const quiet = redact || active.some(hidden);
     if (options.expiry !== false) {
       for (const item of own) {
         if (item.status === "retired") continue;

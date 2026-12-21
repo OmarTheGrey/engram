@@ -197,14 +197,14 @@ export function enforceBudget(
 }
 
 /**
- * Retention events as `actor` is answered them (card GV31's fifth fix pass):
- * an event naming an item withheld from the actor (card TW11) answers its id
- * null, as for an item never shared; the log keeps the id. The same events
- * where no withhold is in force.
+ * Retention events as `actor` is answered them (card GV31's fifth and sixth
+ * fix passes): an event of an item withheld from the actor (card TW11) is
+ * left out, as for an item never shared, so nothing counts it either; the log
+ * keeps it. The same events where no withhold is in force.
  */
 function shownTo(deps: PlaneDeps, actor: Actor, at: string, events: MemoryEvent[]): MemoryEvent[] {
   const held = heldFrom(deps, actor, at);
-  return events.map((e) => (e.item_id !== null && held(e.item_id) ? { ...e, item_id: null } : e));
+  return events.filter((e) => e.item_id === null || !held(e.item_id));
 }
 
 /** Whether the item with this id is withheld from `actor` now (card TW11). */

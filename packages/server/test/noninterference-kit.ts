@@ -43,6 +43,7 @@ import {
   answerTwin,
   appendEvent,
   createPlane,
+  currentItems,
   type Db,
   FACETS,
   keepChain,
@@ -64,6 +65,7 @@ import {
   strictContentHash,
   twinEvidence,
   useSealing,
+  withholdLookup,
   writeCheckpoint,
   writeClosures,
   writeFact,
@@ -2084,6 +2086,14 @@ export interface DiffContext {
   policy: string;
   /** The plan the request's key was made on, when an agent minted it (the minted setup). */
   plan?: string;
+  /**
+   * The ids of the items the asker may read in each log (card GV31's sixth
+   * fix pass): an `asker-item` constraint holds on a side only for one of its
+   * own; absent, it holds for none.
+   */
+  readable?: [ReadonlySet<string>, ReadonlySet<string>];
+  /** The side a constraint is judged on (set by constraintHolds). */
+  side?: 0 | 1;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -2164,7 +2174,11 @@ export function declaredFor(
       // Under the option a removed field is gone from the answer; only kept ones may still differ.
       (!noninterference || e.under === "kept") &&
       covers(e.field, d.path) &&
-      (e.under !== "kept" || keptHolds(e, d)),
+      (e.under !== "kept" || keptHolds(e, d)) &&
+      // A reworded entry with a constraint accepts only what it states (card
+      // GV31's sixth fix pass), the descriptive wording core gives without
+      // the option.
+      (e.under !== "reworded" || e.constraint === undefined || constraintHolds(e, d)),
   );
 }
 
@@ -2185,8 +2199,10 @@ function keptHolds(e: Disclosure, d: Diff): boolean {
 function constraintHolds(e: Disclosure, d: Diff): boolean {
   const ctx = d.ctx;
   if (ctx === undefined || e.constraint === undefined) return false;
-  return [ctx.b1, ctx.b2].every((body) =>
-    valuesAt(body, e.field).every((v) => satisfies(e.constraint as Constraint, v, ctx)),
+  return ([ctx.b1, ctx.b2] as const).every((body, side) =>
+    valuesAt(body, e.field).every((v) =>
+      satisfies(e.constraint as Constraint, v, { ...ctx, side: side as 0 | 1 }),
+    ),
   );
 }
 
@@ -2291,6 +2307,20 @@ export function satisfies(c: Constraint, v: unknown, ctx: DiffContext): boolean 
         Object.entries(v).every(
           ([k, x]) => Object.hasOwn(c.fields, k) && satisfies(c.fields[k] as Constraint, x, ctx),
         )
+      );
+    case "record":
+      return (
+        isObject(v) &&
+        Object.entries(v).every(
+          ([k, x]) => new RegExp(`^(?:${c.key})$`).test(k) && satisfies(c.of, x, ctx),
+        )
+      );
+    case "asker-item":
+      return (
+        typeof v === "string" &&
+        ctx.readable !== undefined &&
+        ctx.side !== undefined &&
+        ctx.readable[ctx.side].has(v)
       );
     case "own-item": {
       if (v === null) return true;
@@ -2667,17 +2697,22 @@ export async function settingsOf(setup: Setup, option = false): Promise<Record<s
  * reach moving only the log's seqs. `protect-withhold`: the person scope under
  * trust.protect_trusted, where A's second write is a model's: it lands in L1
  * and is refused in L2, whose withheld item fills the budget.
+ * `withheld-victim` (card GV31's sixth fix pass): bob's item, withheld from
+ * every other reader, is written before A's first and is the victim A's
+ * second write evicts; for A, L2 must be L1, the world where it never existed.
  */
 export type EvictionVariant =
   | "utility-coread"
   | "utility-withhold"
   | "recency"
-  | "protect-withhold";
+  | "protect-withhold"
+  | "withheld-victim";
 export const EVICTION_VARIANTS: readonly EvictionVariant[] = [
   "utility-coread",
   "utility-withhold",
   "recency",
   "protect-withhold",
+  "withheld-victim",
 ];
 
 /**
@@ -2695,7 +2730,10 @@ export async function evictionCase(
   variant: EvictionVariant,
   noninterference: boolean,
 ): Promise<Diff[]> {
-  const person = variant === "utility-withhold" || variant === "protect-withhold";
+  const person =
+    variant === "utility-withhold" ||
+    variant === "protect-withhold" ||
+    variant === "withheld-victim";
   const scope = person ? "person:bob" : "team:x";
   const level = person ? "person" : "team";
   const base = loadPreset("medium");
@@ -2736,13 +2774,38 @@ export async function evictionCase(
   const ask = async (r: Route, req: Req, i: number) => {
     const a = await l1.call(r, req, i);
     const b = await l2.call(r, req, i);
-    const context = { req: req.body, now: callTime(i), policy: policy.id };
+    // The items A may read in each log now: its scopes' items, less any withheld from it.
+    const readableIn = (s: Served) => {
+      const withheld = withholdLookup(s.db, callTime(i));
+      // And the ids A named in its own refused acts (a write the gate denied): its own input.
+      const named = s.plane
+        .events()
+        .filter((e) => e.actor === asker.id && e.decision === "deny" && e.item_id !== null)
+        .map((e) => e.item_id as string);
+      return new Set([
+        ...currentItems(s.db)
+          .filter((x) => readableScope(policy, asker, x.scope) && withheld(asker, x) !== true)
+          .map((x) => x.id),
+        ...named,
+      ]);
+    };
+    const context = {
+      req: req.body,
+      now: callTime(i),
+      policy: policy.id,
+      readable: [readableIn(l1), readableIn(l2)] as [ReadonlySet<string>, ReadonlySet<string>],
+    };
     diffs.push(...answerDiffs(r.id, i, "eviction-choice", a, b, context));
     return { ...context, b1: JSON.parse(a.text), b2: JSON.parse(b.text) };
   };
   try {
     // Recency's act before A's first write, so every seq A's items carry moves.
-    const hiddenBefore = variant === "utility-coread" ? 2 : variant === "recency" ? 0 : 1;
+    const hiddenBefore =
+      variant === "utility-coread"
+        ? 2
+        : variant === "recency" || variant === "withheld-victim"
+          ? 0
+          : 1;
     const writes = variant === "protect-withhold" ? 2 : 3;
     for (let i = 0; i < writes; i++) {
       if (i === hiddenBefore) {
@@ -2794,8 +2857,18 @@ export async function evictionCase(
         )
         .all()
         .map((r) => r.item_id);
-    const v1 = victim(l1.db);
-    const v2 = victim(l2.db);
+    // Only the victims A may read: one withheld from A is left out of every
+    // answer A is given (card GV31's sixth fix pass), so it is no channel.
+    const ofA = (s: Served, ids: unknown[]) => {
+      const withheld = withholdLookup(s.db, callTime(writes));
+      const items = new Map(currentItems(s.db).map((x) => [x.id, x]));
+      return ids.filter((id) => {
+        const x = items.get(String(id));
+        return x === undefined || withheld(asker, x) !== true;
+      });
+    };
+    const v1 = ofA(l1, victim(l1.db));
+    const v2 = ofA(l2, victim(l2.db));
     if (JSON.stringify(v1) !== JSON.stringify(v2))
       diffs.push({
         route: "write",
@@ -2809,6 +2882,15 @@ export async function evictionCase(
     // A's sweep of the scope, then A's timeline.
     await ask(route("retain"), { body: { actor: asker, scope }, when: "eviction-choice" }, writes);
     await ask(route("events"), { body: { actor: asker }, when: "eviction-choice" }, writes + 1);
+    // And A's audit statement of the window, counted for A (card GV31's sixth fix pass).
+    await ask(
+      route("auditExport"),
+      {
+        body: { actor: asker, from: "2000-01-01T00:00:00.000Z", to: "2100-01-01T00:00:00.000Z" },
+        when: "eviction-choice",
+      },
+      writes + 2,
+    );
     return diffs;
   } finally {
     l1.close();

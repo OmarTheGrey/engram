@@ -425,13 +425,33 @@ export function moveSources(events: readonly MemoryEvent[]): Map<string, string>
 }
 
 /**
- * eventVisibleTo with moves out, as a predicate to be called once per event
- * of the log in seq order (card E8.10's diff cuts its points by it, so it
- * counts exactly the events visibleEvents shows).
+ * Whether `event` is dropped for `viewer` because it is of an item withheld
+ * from it (card TW11; card GV31's fifth and sixth fix passes): a by-id read
+ * answers that id unknown, so no event of it is shown, a retention decision
+ * the viewer's own write or sweep caused among them (dropped, not answered
+ * with its id null, so nothing counts it either). The viewer's own other acts
+ * naming the id (a refused write, a promotion) stay: that id is its own input,
+ * and dropping them would tell it from an unknown one. Where no withhold is
+ * in force (view.withheld absent or false), nothing is dropped.
  */
-export function visibleInLogOrder(viewer: Actor, policy: Policy): (event: MemoryEvent) => boolean {
+export function droppedFor(viewer: Actor, event: MemoryEvent, view: EventView): boolean {
+  if (view.withheld === undefined || event.item_id === null) return false;
+  const named = view.current(event.item_id) ?? event.item ?? undefined;
+  if (named === undefined || !view.withheld(viewer, named)) return false;
+  const retention = (event.op === "evict" || event.op === "retire") && event.decision === "allow";
+  return event.actor !== viewer.id || retention;
+}
+
+/**
+ * The timeline's predicate, to be called once per event of the log in seq
+ * order: eventVisibleTo with moves out, less the events droppedFor drops.
+ * visibleEvents filters by it, and the scope diff (card E8.10) and a viewer's
+ * audit statement (card E9.15) count by it, so all three count exactly the
+ * events the timeline shows.
+ */
+export function shownInLogOrder(viewer: Actor, view: EventView): (event: MemoryEvent) => boolean {
   const track = moveTracker();
-  return (e) => eventVisibleTo(viewer, e, policy, track(e));
+  return (e) => eventVisibleTo(viewer, e, view.policy, track(e)) && !droppedFor(viewer, e, view);
 }
 
 /** Whether `viewer` may see `event` at all under `policy` (see the module comment); `movedFrom` is the scope a move out left (moveSources). */
@@ -511,34 +531,17 @@ export function visibleEvents(
   const moves = moveSources(events);
   const reads = (scope: string | null) =>
     scope !== null && readableScope(view.policy, viewer, scope);
-  // Card GV31's fifth fix pass: an event of an item withheld from the viewer
-  // (card TW11) is not shown, as a by-id read answers its id unknown. The
-  // viewer's own acts stay: one it made naming the id (a refused write, a
-  // promotion) is its own input, and hiding it would tell the id from an
-  // unknown one; a retention decision its write or sweep caused (op evict
-  // or retire) is shown with its item id null, as the write's answer gives
-  // it. Where no withhold is in force, every event is as before.
-  const held = (event: MemoryEvent) => {
-    if (view.withheld === undefined || event.item_id === null) return false;
-    const named = view.current(event.item_id) ?? event.item ?? undefined;
-    return named !== undefined && view.withheld(viewer, named);
-  };
-  // A retention decision the plane made of the item (an allowed eviction or
-  // retirement), not an act that named the id and was refused.
-  const retention = (event: MemoryEvent) =>
-    (event.op === "evict" || event.op === "retire") && event.decision === "allow";
-  return events
-    .filter((event) => eventVisibleTo(viewer, event, view.policy, moves.get(event.id)))
-    .filter((event) => !held(event) || event.actor === viewer.id)
-    .map((event) => (retention(event) && held(event) ? { ...event, item_id: null } : event))
-    .map((event) => {
-      const left = moves.get(event.id);
-      // Seen only as a move out of a scope the viewer reads (V-1).
-      if (left !== undefined && !reads(event.scope_from) && !reads(event.scope_to))
-        return movedOutEvent(event, left);
-      if (!event.item || itemVisibleTo(viewer, event.item, view))
-        return disclosedEvent(viewer, event, view);
-      const { item: _withheld, ...rest } = event;
-      return disclosedEvent(viewer, rest, view);
-    });
+  // Card GV31's sixth fix pass: the timeline's own predicate (shownInLogOrder),
+  // the one the audit export and the scope diff count by too.
+  const shown = shownInLogOrder(viewer, view);
+  return events.filter(shown).map((event) => {
+    const left = moves.get(event.id);
+    // Seen only as a move out of a scope the viewer reads (V-1).
+    if (left !== undefined && !reads(event.scope_from) && !reads(event.scope_to))
+      return movedOutEvent(event, left);
+    if (!event.item || itemVisibleTo(viewer, event.item, view))
+      return disclosedEvent(viewer, event, view);
+    const { item: _withheld, ...rest } = event;
+    return disclosedEvent(viewer, rest, view);
+  });
 }

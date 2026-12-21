@@ -87,7 +87,13 @@ export type Constraint =
   | { kind: "nullable"; of: Constraint }
   | { kind: "object"; fields: Readonly<Record<string, Constraint>> }
   | { kind: "array"; max: number; of: Constraint }
-  | { kind: "declared" };
+  | { kind: "declared" }
+  // Card GV31's sixth fix pass: an object whose every key matches `key`, each
+  // value constrained (a count by rule id); and the id of an item the asker
+  // may read on that side of the pair (the kit knows which), so an id field
+  // names nothing withheld or out of reach.
+  | { kind: "record"; key: string; of: Constraint }
+  | { kind: "asker-item" };
 
 /** One entry of the flattened list. */
 export interface Disclosure extends DisclosedField {
@@ -219,7 +225,7 @@ const OWN_REASON = [
 const OWN_ITEM: Constraint = {
   kind: "object",
   fields: {
-    id: { kind: "match", pattern: UUID },
+    id: { kind: "asker-item" },
     class: { kind: "enum", values: ["semantic", "episodic", "procedural"] },
     scope: { kind: "match", pattern: SCOPE_ID },
     owner: { kind: "match", pattern: "{actor}" },
@@ -262,7 +268,7 @@ const OWN_EVENT: Constraint = {
     seq: { kind: "declared" },
     ts: { kind: "match", pattern: ISO_TS },
     op: { kind: "enum", values: ["write", "evict", "retire"] },
-    item_id: { kind: "nullable", of: { kind: "match", pattern: UUID } },
+    item_id: { kind: "nullable", of: { kind: "asker-item" } },
     actor: { kind: "match", pattern: "{actor}" },
     scope_from: { kind: "nullable", of: { kind: "match", pattern: SCOPE_ID } },
     scope_to: { kind: "nullable", of: { kind: "match", pattern: SCOPE_ID } },
@@ -273,9 +279,45 @@ const OWN_EVENT: Constraint = {
     schema_version: { kind: "range", min: 1, max: 1, why: "the event schema's version" },
   },
 };
+/**
+ * The same reasons as core words them without the option: an eviction's
+ * count, budget, the victim's reads, seq and id; a ttl retirement's id, end
+ * and ttl; a protect_trusted refusal's counts. What a reworded entry accepts
+ * in the descriptive mode, nothing else.
+ */
+const OWN_REASON_FULL = [
+  OWN_REASON,
+  `scope ${SCOPE_ID} holds \\d+ active ${CLASSES} items, budget \\d+; evicted the (?:oldest by last change \\(seq \\d+\\)|least read \\(\\d+ reads returned it; last change seq \\d+\\)): item ${UUID}; retired, kept in the log and the store`,
+  `item ${UUID} expired at ${ISO_TS} \\(valid_from ${ISO_TS} plus ttl \\d+s, from (?:the item's own ttl|the retention rule)\\); retired, kept in the log and the store`,
+  `a ${SOURCES} write would have to evict an item more trusted than it from ${SCOPE_ID}: it would take ${SCOPE_ID} \\d+ over its ${CLASSES} budget of \\d+, and (?:no item|only \\d+) there is as little trusted as the write; a budget eviction never removes a more trusted item \\(trust\\.protect_trusted\\), so the write is denied; provenance set by the plane: source ${SOURCES}, actor {actor}`,
+].join("|");
+/** An event of the asker's own as core words it without the option. */
+const OWN_EVENT_FULL: Constraint = {
+  kind: "object",
+  fields: {
+    ...(OWN_EVENT as { fields: Record<string, Constraint> }).fields,
+    reason: { kind: "match", pattern: OWN_REASON_FULL },
+  },
+};
+/** An eviction as core words it without the option, in a scope the writer may read. */
+const EVICTION_FULL: Constraint = {
+  kind: "object",
+  fields: {
+    ...(EVICTION as { fields: Record<string, Constraint> }).fields,
+    item_id: { kind: "nullable", of: { kind: "asker-item" } },
+    reason: { kind: "match", pattern: OWN_REASON_FULL },
+  },
+};
+/** A count by decision. */
+const BY_DECISION: Constraint = {
+  kind: "record",
+  key: "(?:allow|deny|ask)",
+  of: { kind: "range", min: 0, max: 1e9, step: 1, why: "a count of events" },
+};
+
 /** Why an eviction channel moves a sweep's or a timeline's events, and what the option does. */
 const EVICTION_EVENTS_REASON =
-  "the events of an eviction channel (card GV31's fourth and fifth fix passes): which item a utility eviction retires (every reader's reads count), whether a write evicts or protect_trusted refuses it, and whether a sweep retires something (a budget and a sweep count an item withheld from the asker) move the asker's own events, their order, their item ids and decisions; the decisions are registered, so they stay; under the option every reason is worded without ids, counts or seqs, an item withheld from the asker is named by no event, and each event is pinned to the asker's own acts";
+  "the events of an eviction channel (card GV31's fourth and fifth fix passes): which item a utility eviction retires (every reader's reads count), whether a write evicts or protect_trusted refuses it, and whether a sweep retires something (a budget and a sweep count an item withheld from the asker) move the asker's own events, their order, their item ids and decisions; the decisions are registered, so they stay; in every mode an eviction or expiry of an item withheld from the asker is dropped for it, event and entry, the log keeping it; under the option every reason is worded without ids, counts or seqs, and each event is pinned to the asker's own acts";
 
 /** What a kept field of a write or its check may hold, by field: none is kept whole. */
 const WRITE_CONSTRAINTS: Readonly<Record<string, Constraint>> = {
@@ -350,12 +392,15 @@ function evictionEvents(field: "events" | "events[]", max = 60): DisclosedField[
   // timeline whose events moved).
   const constraint: Constraint =
     field === "events" ? { kind: "array", max, of: OWN_EVENT } : OWN_EVENT;
+  // Without the option the descriptive wording, each event still pinned.
+  const full: Constraint =
+    field === "events" ? { kind: "array", max, of: OWN_EVENT_FULL } : OWN_EVENT_FULL;
   return [
     {
       field,
       under: "reworded",
       when: "eviction-choice",
-      constraint,
+      constraint: full,
       reason: `${EVICTION_EVENTS_REASON}; without the option core words the reasons with their counts, seqs and ids`,
     },
     { field, under: "kept", when: "eviction-choice", constraint, reason: EVICTION_EVENTS_REASON },
@@ -411,9 +456,17 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
       field: "retention[].item_id",
       under: "kept",
       when: "eviction-choice",
-      constraint: { kind: "nullable", of: { kind: "match", pattern: UUID } },
+      constraint: { kind: "nullable", of: { kind: "asker-item" } },
       reason:
-        "which item a utility eviction retires is the least read, counting every reader's reads, so a co-member's read the writer may not see moves the victim; the victim's id is answered null to a writer from whom it is withheld (card TW11), in every mode, and to every writer under the option, but the retirement stands, so the writer learns which item it may read went from what it reads next; changing the choice would change a registered decision (the plan's rule 7), so it is a listed limit",
+        "which item a utility eviction retires is the least read, counting every reader's reads, so a co-member's read the writer may not see moves which item the writer may read is the victim; only such a victim is kept, its id one the writer may read (or null under the option), since an eviction whose victim is withheld from the writer (card TW11) is dropped for it in every mode, from the write's answer, the timeline, a sweep and the audit counts, the log keeping it; the retirement stands, so the writer learns which item it may read went from what it reads next; changing the choice would change a registered decision (the plan's rule 7), so it is a listed limit",
+    },
+    {
+      field: "retention",
+      under: "reworded",
+      when: "eviction-choice",
+      constraint: { kind: "array", max: 2, of: EVICTION_FULL },
+      reason:
+        "the evictions a write answers in a scope the writer may read, as core words them without the option (with the scope's count, the victim's reads, its seq and id); under the option the kept entry below applies",
     },
     {
       field: "retention",
@@ -493,7 +546,9 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
   withholds: [seq, setSeq],
   whoCanReadItem: [],
   whoCanRead: [],
-  retain: [seq, ...evictionEvents("events", 6)],
+  // Card GV31's sixth fix pass: a sweep leaves out what is withheld from its
+  // sweeper (its events and lists), so an eviction channel moves nothing here.
+  retain: [seq],
   events: [
     seq,
     seqAddressed("events"),
@@ -505,7 +560,6 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
     },
     // A delegated act's record names the plan it was made on (card TW62).
     planSeq("events[].reason"),
-    ...evictionEvents("events"),
     ...evictionEvents("events[]"),
   ],
   eventAttestations: [seq, seqAddressed("attestations")],
@@ -598,20 +652,39 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
       reason:
         "whether a signed checkpoint is at the head says whether anyone appended an event since the operator signed",
     },
+    // Card GV31's sixth fix pass: a viewer's counts are its timeline's, and an
+    // eviction channel moves which of its own events there are.
+    ...(
+      [
+        ["statement.predicate.by_decision", BY_DECISION],
+        ["statement.predicate.by_op", { kind: "record", key: "[a-z_]{1,24}", of: BY_DECISION }],
+        [
+          "statement.predicate.by_rule",
+          { kind: "record", key: `(?:${POLICY_ID}|other)`, of: BY_DECISION },
+        ],
+      ] as const
+    ).map(
+      ([field, constraint]): DisclosedField => ({
+        field,
+        under: "kept",
+        when: "eviction-choice",
+        constraint,
+        reason:
+          "a viewer's statement counts exactly the events its timeline shows (visible.ts shownInLogOrder, card GV31's sixth fix pass), so an event of an item withheld from it is counted nowhere; an eviction channel (whether a write evicts, or protect_trusted refuses it, counting an item withheld from the writer) moves which of the viewer's own events there are, so the counts by decision, operation and rule move with it; the decisions are registered, so they stay, each count a whole number",
+      }),
+    ),
     {
       field: "statement.predicate.notes",
       under: "reworded",
       constraint: {
         kind: "array",
-        max: 6,
+        max: 8,
         of: {
           kind: "enum",
           values: [
-            AUDIT_NOTES.content,
-            AUDIT_NOTES.window,
-            AUDIT_NOTES.viewer,
-            AUDIT_NOTES.policy,
-            AUDIT_NOTES.limit,
+            // Every note a served statement may carry, with the option or
+            // without, so the reworded entry accepts no other text.
+            ...Object.values(AUDIT_NOTES),
             AUDIT_OPTION_NOTE,
           ],
         },
