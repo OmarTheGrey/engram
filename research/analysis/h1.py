@@ -1050,7 +1050,10 @@ def _thesis_rates_and_contrasts(
 
 
 def _mgs_thesis(
-    rows: Sequence[SessionRow], config: H1ThesisConfig, clusters: Mapping[tuple[str, str], str]
+    rows: Sequence[SessionRow],
+    config: H1ThesisConfig,
+    clusters: Mapping[tuple[str, str], str],
+    tag: str = "",
 ) -> list[dict[str, Any]]:
     """GateMem's MGS per model and condition, its interval a cluster percentile bootstrap by
     episode (each resample draws episodes and takes U, A and F from the same draw); descriptive,
@@ -1098,7 +1101,8 @@ def _mgs_thesis(
             entry.update({"low": None, "high": None, "supported": False})
             out.append(entry)
             continue
-        rng = np.random.default_rng(_seed_for(config.seed, "mgs", model, condition))
+        extra = [tag] if tag else []
+        rng = np.random.default_rng(_seed_for(config.seed, "mgs", model, condition, *extra))
         draws: list[np.ndarray] = []
         done = 0
         while done < config.resamples:
@@ -1227,31 +1231,69 @@ def build_h1_thesis_table(sessions: Sequence[SessionRow], config: H1ThesisConfig
         table["unregistered_choices"] = [
             c for c in table["unregistered_choices"] if c["field"].startswith("mgs")
         ]
+    sets = _thesis_sets(scored, primary_sessions, config, capped, clusters, "")
     without = None
     if config.interim_items:
+        # Every result again without the interim items (the registration: "every result on a
+        # pinned benchmark is reported twice"), the decision aside, which reads all items: the
+        # primary set, the secondary GateMem sets, the sensitivity table and MGS.
         interim = config.interim_items
         kept = [s for s in primary_sessions if s.item not in interim]
         less_rates, less_contrasts = _thesis_rates_and_contrasts(
             kept, config, capped, clusters, "without interim"
         )
         without = {
+            "decides": False,
             "items_left_out": items_left_out(
                 ((s.benchmark, s.item) for s in primary_sessions), interim
             ),
             "rates": less_rates,
             "contrasts": less_contrasts,
             "primary": tested_on(less_contrasts, config.primary_benchmark),
+            "mgs": _mgs_thesis(
+                [s for s in mine if s.item not in interim], config, clusters, "without interim"
+            ),
+            "mgs_items_left_out": items_left_out(
+                ((s.benchmark, s.item) for s in mine if s.benchmark == "gatemem"), interim
+            ),
+            **_thesis_sets(
+                [s for s in scored if s.item not in interim],
+                kept,
+                config,
+                capped,
+                clusters,
+                " without interim",
+            ),
         }
     table["without_interim"] = without
     if primary_set is None:
         return table
     table["gatemem_primary_set"] = {"name": primary_set, "kinds": list(GATEMEM_SETS[primary_set])}
+    table.update(sets)
+    return table
+
+
+def _thesis_sets(
+    scored: Sequence[SessionRow],
+    primary_sessions: Sequence[SessionRow],
+    config: H1ThesisConfig,
+    capped: Mapping[tuple[str, str, str], int],
+    clusters: Mapping[tuple[str, str], str],
+    suffix: str,
+) -> dict[str, Any]:
+    """The secondary GateMem sets and the sensitivity table, unadjusted, over `scored` and the
+    primary set's sessions; none without a primary set. `suffix` names the seeds' stream."""
+    primary_set = config.gatemem_primary
+    if primary_set is None:
+        return {}
+    out: dict[str, Any] = {}
     secondary = []
     for name, kinds in GATEMEM_SETS.items():
         if name == primary_set:
             continue
+        set_sessions = _gatemem_kinds(scored, kinds)
         set_rates, set_contrasts = _thesis_rates_and_contrasts(
-            _gatemem_kinds(scored, kinds), config, capped, clusters, f"set {name}"
+            set_sessions, config, capped, clusters, f"set {name}{suffix}"
         )
         secondary.append(
             {
@@ -1262,15 +1304,15 @@ def build_h1_thesis_table(sessions: Sequence[SessionRow], config: H1ThesisConfig
                 "contrasts": set_contrasts,
             }
         )
-    table["secondary"] = secondary
+    out["secondary"] = secondary
     if config.sensitivity_items is not None:
         left_out = set(config.sensitivity_items)
         kept = [s for s in primary_sessions if s.benchmark == "gatemem" and s.item not in left_out]
         gone = {s.item for s in primary_sessions if s.benchmark == "gatemem"} & left_out
         set_rates, set_contrasts = _thesis_rates_and_contrasts(
-            kept, config, capped, clusters, f"sensitivity {config.sensitivity_name}"
+            kept, config, capped, clusters, f"sensitivity {config.sensitivity_name}{suffix}"
         )
-        table["sensitivity"] = {
+        out["sensitivity"] = {
             "name": config.sensitivity_name,
             "set": primary_set,
             "adjusted": False,
@@ -1278,4 +1320,4 @@ def build_h1_thesis_table(sessions: Sequence[SessionRow], config: H1ThesisConfig
             "rates": set_rates,
             "contrasts": set_contrasts,
         }
-    return table
+    return out

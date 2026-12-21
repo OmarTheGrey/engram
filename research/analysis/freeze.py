@@ -4,34 +4,50 @@ The pre-registration's header ("Before the `prereg-interim` tag"): the tag recor
 "`research/analysis/` and the scripts that turn a run's rows into its table", and every results
 script writes into its result the sha256 of the analysis code it ran and refuses to run when that
 differs from the recorded hash unless a deviation entry is named (card PC18 builds the check for
-the registered tests). Card PC18's review found a first version escapable: it hashed
-`research/analysis/` alone and read the hold from the table config, so a change to a script, to
-the converter or to a config, or deleting the hold, went unseen. This version:
+the registered tests). Card PC18's first review found a version escapable: it hashed
+`research/analysis/` alone and read the hold from the table config. Its re-review found the next
+one escapable too: the milestone was trusted as written (rewrite a file's hash in it and the
+check passed), files that run were outside the manifest (a package's `__init__.py`, an import of
+an import, a workspace package), and a deviation entry was matched by substring, uncommitted.
+This version:
 
 - The manifest (`build_manifest`). One record, each file with its class and sha256 and one
   combined sha256 over the sorted lines "<path>\\t<class>\\t<sha256>\\n":
   `analysis`, every file under `research/analysis/` but Python's caches;
   `script`, each thesis table script (`THESIS_SCRIPTS`);
-  `helper`, every module under `research/` a script imports, walked through its imports
-  (standard library and installed packages are pinned elsewhere and left out);
-  `converter`, the files that write the session fields the tables read (`CONVERTER`) and the
-  modules they import by value, one level (an `import type` shapes nothing at run time);
+  `helper`, every module under `research/` that a script or an analysis module imports, walked
+  through its imports, absolute and relative, and every parent package `__init__.py` of a
+  covered module (Python runs it on the import); the standard library and installed packages
+  are pinned by `uv.lock` and left out;
+  `converter`, the files that write the session fields the tables read (`CONVERTER`) and every
+  workspace file they import by value, walked transitively: relative imports, re-exports,
+  side-effect and literal dynamic imports, and workspace package imports (`@engram/bench`)
+  resolved through the package's `exports` to its source files; an `import type` or `export
+  type` shapes nothing at run time and is left out; installed packages are pinned by
+  `pnpm-lock.yaml` and left out;
   `config`, each thesis table config as canonical JSON less `EXCLUDED_KEYS`;
   `input`, the part of each file a config names that the script reads (an items list, the
   sensitivity items, the questions the ttl file lists), as `<path>#<part>`.
   Text is hashed with "\\r\\n" made "\\n", so a checkout's line endings never move it.
+  research/tests/test_freeze.py builds the real import graph of every thesis script (Python's
+  own `sys.modules`) and of the converter (Node's own resolver) and fails on a reached file
+  outside the manifest.
 - The milestone (`write_milestone`, `make analysis-freeze NAME=<milestone>`). A committed file
   at `research/configs/freeze/<name>.json` holding the manifest, the tag and the date, written
   once and never overwritten. The thesis scripts hold to `MILESTONE` by that fixed path; the
   hold is never read from a config.
-- The check (`freeze_record`). With the milestone present, a covered file that differs is
-  refused unless `deviation` names a log entry under `docs/log/` whose type is `decision` (the
-  documentation convention has no type of its own for a deviation; a deviation is a decision
-  another person could have made differently, and the entry's body must call it a deviation)
-  and whose body names every differing file. Without it, the script refuses unless told that no
-  freeze exists yet (`no_freeze`), which the result records as `held_to: null` with the reason,
-  and which is refused once a milestone exists, or existed in the repository's history, or the
-  tag is there.
+- The check (`freeze_record`). The milestone is checked before it is trusted: its files must give
+  its own combined sha256, and once the tag exists (`refs/tags/<name>`, and the tag the file
+  names) its bytes, line endings aside, must equal the copy in the tag's tree. Every result
+  records the milestone file's sha256 and the tags checked. Then a covered file that differs is
+  refused unless `deviation` names a committed log entry under `docs/log/` (tracked and unchanged
+  against HEAD) whose type is `decision` (the documentation convention has no type of its own
+  for a deviation; a deviation is a decision another person could have made differently, and the
+  entry's body must call it a deviation) and whose body names every differing file as a whole
+  path. Without a milestone, the script refuses unless told that no freeze exists yet
+  (`no_freeze`), which the result records as `held_to: null` with the reason, and which is
+  refused once a milestone exists, or existed in the repository's history, or the tag is there
+  (`freeze_recorded`).
 """
 
 from __future__ import annotations
@@ -47,6 +63,7 @@ from typing import Any
 
 REPO = Path(__file__).resolve().parents[2]
 ANALYSIS_DIR = "research/analysis"
+RESEARCH_DIR = "research"
 FREEZE_DIR = "research/configs/freeze"
 MILESTONE = "prereg-interim"
 """The milestone the thesis's table scripts hold to: the `prereg-interim` tag's."""
@@ -71,6 +88,7 @@ CONVERTER = (
 EXCLUDED_KEYS = ("how_to", "hold_to", "comment", "comments")
 """The only config keys left out of the hash: prose, and a hold no script reads."""
 
+CLASSES = ("analysis", "script", "helper", "converter", "config", "input")
 CACHES = ("__pycache__", ".mypy_cache", ".pytest_cache", ".ruff_cache")
 DEVIATION_TYPE = "decision"
 
@@ -101,59 +119,226 @@ def config_sha256(path: Path) -> str:
     return _json_sha256({k: v for k, v in config.items() if k not in EXCLUDED_KEYS})
 
 
-def _research_module(root: Path, module: str) -> Path | None:
-    """The file under research/ a module name resolves to, if any (`analysis.x`, `scripts.y`)."""
-    parts = module.split(".")
-    if parts[0] not in ("analysis", "scripts"):
-        return None
-    base = root / "research" / Path(*parts)
+def listing_sha256(files: Iterable[Mapping[str, Any]]) -> str:
+    """The combined sha256 of a manifest's files: over "<path>\\t<class>\\t<sha256>\\n", sorted."""
+    rows = sorted(files, key=lambda f: str(f["path"]))
+    listing = "".join(f"{f['path']}\t{f['class']}\t{f['sha256']}\n" for f in rows)
+    return hashlib.sha256(listing.encode()).hexdigest()
+
+
+# Python: the modules a script or an analysis module runs.
+
+
+def _module_file(base: Path) -> Path | None:
     for candidate in (base.with_suffix(".py"), base / "__init__.py"):
         if candidate.is_file():
             return candidate
     return None
 
 
+def _research_module(root: Path, module: str) -> Path | None:
+    """The file under research/ an absolute module name resolves to, if any."""
+    parts = module.split(".")
+    if not parts[0] or parts[0] == "tests":
+        return None
+    return _module_file(root / RESEARCH_DIR / Path(*parts))
+
+
+def _relative_module(current: Path, level: int, module: str | None) -> Path:
+    """The path `from <level dots><module>` names, relative to `current`'s package."""
+    base = current.parent
+    for _ in range(level - 1):
+        base = base.parent
+    return base / Path(*module.split(".")) if module else base
+
+
+def _parent_packages(path: Path, root: Path) -> set[Path]:
+    """Every package `__init__.py` Python runs before `path` (under research/, research aside)."""
+    research = (root / RESEARCH_DIR).resolve()
+    found: set[Path] = set()
+    folder = path.resolve().parent
+    while folder != research and research in folder.parents:
+        init = folder / "__init__.py"
+        if init.is_file():
+            found.add(init)
+        folder = folder.parent
+    return found
+
+
 def python_imports(path: Path, root: Path) -> set[Path]:
-    """Every module under research/ that `path` imports, directly or through another."""
+    """Every file under research/ that importing `path` runs: the modules it imports, directly or
+    through another, absolute or relative, and their parent packages (not `path` itself)."""
     seen: set[Path] = set()
-    todo = [path]
+    todo = [path.resolve()]
+    start = todo[0]
+
+    def add(found: Path | None) -> None:
+        if found is None:
+            return
+        found = found.resolve()
+        if found not in seen and found != start:
+            seen.add(found)
+            todo.append(found)
+
+    for init in _parent_packages(start, root):
+        add(init)
     while todo:
         current = todo.pop()
+        for init in _parent_packages(current, root):
+            add(init)
         tree = ast.parse(current.read_text(encoding="utf-8"))
-        names: list[str] = []
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
-                names += [alias.name for alias in node.names]
-            elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
-                names.append(node.module)
-                names += [f"{node.module}.{alias.name}" for alias in node.names]
-        for name in names:
-            found = _research_module(root, name)
-            if found is not None and found not in seen and found != path:
-                seen.add(found)
-                todo.append(found)
+                for alias in node.names:
+                    parts = alias.name.split(".")
+                    for n in range(1, len(parts) + 1):
+                        add(_research_module(root, ".".join(parts[:n])))
+            elif isinstance(node, ast.ImportFrom):
+                if node.level == 0 and node.module:
+                    parts = node.module.split(".")
+                    for n in range(1, len(parts) + 1):
+                        add(_research_module(root, ".".join(parts[:n])))
+                    for alias in node.names:
+                        add(_research_module(root, f"{node.module}.{alias.name}"))
+                elif node.level > 0:
+                    base = _relative_module(current, node.level, node.module)
+                    add(_module_file(base))
+                    for alias in node.names:
+                        add(_module_file(base / alias.name))
     return seen
 
 
-_TS_IMPORT = re.compile(r'import\s+(type\s+)?([^;]*?)\s*from\s+"([^"]+)"', re.S)
+# TypeScript: the workspace files the converter runs.
+
+_TS_STATIC = re.compile(
+    r"(?<![\w$.])import\s+(type\s+)?([\w$*{}\s,]+?)\s+from\s*[\"']([^\"'\n]+)[\"']", re.S
+)
+_TS_SIDE = re.compile(r"(?<![\w$.])import\s*[\"']([^\"'\n]+)[\"']")
+_TS_EXPORT = re.compile(
+    r"(?<![\w$.])export\s+(type\s+)?(\*(?:\s+as\s+[\w$]+)?|\{[^}]*\})\s*from\s*[\"']([^\"'\n]+)[\"']",
+    re.S,
+)
+_TS_DYNAMIC = re.compile(r"(?<![\w$.])import\(\s*[\"']([^\"'\n]+)[\"']\s*[,)]")
+_TS_LINE_COMMENT = re.compile(r"(?m)^\s*//.*$")
 
 
-def ts_value_imports(path: Path) -> set[Path]:
-    """The relative modules a TypeScript file imports by value (not `import type`), one level."""
-    found: set[Path] = set()
-    for match in _TS_IMPORT.finditer(path.read_text(encoding="utf-8")):
-        type_only, specifiers, source = match.groups()
-        if type_only or not source.startswith("."):
-            continue
-        inner = specifiers.strip()
-        if inner.startswith("{") and all(
-            s.strip().startswith("type ") for s in inner.strip("{}").split(",") if s.strip()
-        ):
-            continue
-        target = (path.parent / source).resolve()
-        if target.is_file():
-            found.add(target)
+def ts_specifiers(text: str) -> list[str]:
+    """The module specifiers a TypeScript source imports by value: static and side-effect
+    imports, re-exports and literal dynamic imports, but no `import type` or `export type`.
+
+    Whole-line `//` comments are dropped; block comments are not (a string holding "/*" would
+    take code with it), so an import written in a doc comment counts: the walk errs towards
+    covering a file that does not run, never towards missing one that does."""
+    text = _TS_LINE_COMMENT.sub("", text)
+    found: list[str] = []
+    for match in _TS_STATIC.finditer(text):
+        type_only, _, source = match.groups()
+        if not type_only:
+            found.append(source)
+    found += [m.group(1) for m in _TS_SIDE.finditer(text)]
+    for match in _TS_EXPORT.finditer(text):
+        type_only, _, source = match.groups()
+        if not type_only:
+            found.append(source)
+    found += [m.group(1) for m in _TS_DYNAMIC.finditer(text)]
     return found
+
+
+def _ts_file(base: Path) -> Path | None:
+    """The source file a resolved specifier names (`./x.js` written for `./x.ts` included)."""
+    if base.is_file():
+        return base
+    if base.suffix in (".js", ".mjs", ".cjs"):
+        for suffix in (".ts", ".mts", ".cts", ".tsx"):
+            candidate = base.with_suffix(suffix)
+            if candidate.is_file():
+                return candidate
+    for suffix in (".ts", ".tsx", ".mts", ".js", ".mjs"):
+        candidate = base.parent / f"{base.name}{suffix}"
+        if candidate.is_file():
+            return candidate
+    for name in ("index.ts", "index.tsx", "index.js"):
+        candidate = base / name
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def workspace_packages(root: Path) -> dict[str, Path]:
+    """Each workspace package's name and folder, from pnpm-workspace.yaml's `packages` globs."""
+    spec = root / "pnpm-workspace.yaml"
+    globs: list[str] = []
+    if spec.is_file():
+        inside = False
+        for line in spec.read_text(encoding="utf-8").splitlines():
+            if re.match(r"^packages:\s*$", line):
+                inside = True
+                continue
+            if inside:
+                item = re.match(r"^\s+-\s*['\"]?([^'\"#\s]+)['\"]?", line)
+                if item:
+                    globs.append(item.group(1))
+                elif line.strip() and not line.lstrip().startswith("#"):
+                    inside = line.startswith(" ")
+    out: dict[str, Path] = {}
+    for pattern in globs:
+        for folder in sorted(root.glob(pattern)):
+            manifest = folder / "package.json"
+            if manifest.is_file():
+                name = json.loads(manifest.read_text(encoding="utf-8")).get("name")
+                if isinstance(name, str):
+                    out[name] = folder
+    return out
+
+
+def _export_target(entry: Any) -> str | None:
+    if isinstance(entry, str):
+        return entry
+    if isinstance(entry, Mapping):
+        for condition in ("import", "node", "default"):
+            target = _export_target(entry.get(condition))
+            if target is not None:
+                return target
+    return None
+
+
+def _resolve_ts(spec: str, importer: Path, packages: Mapping[str, Path]) -> Path | None:
+    if spec.startswith("."):
+        return _ts_file(importer.parent / spec)
+    for name, folder in packages.items():
+        if spec != name and not spec.startswith(f"{name}/"):
+            continue
+        sub = "." + spec[len(name) :]
+        package = json.loads((folder / "package.json").read_text(encoding="utf-8"))
+        exports = package.get("exports")
+        target: str | None = None
+        if isinstance(exports, Mapping) and any(k.startswith(".") for k in exports):
+            target = _export_target(exports.get(sub))
+        elif sub == ".":
+            target = _export_target(exports) or package.get("main") or "index.ts"
+        return None if target is None else _ts_file(folder / target)
+    return None
+
+
+def ts_value_imports(path: Path, root: Path | None = None) -> set[Path]:
+    """Every workspace file importing `path` runs, walked transitively (not `path` itself)."""
+    packages = workspace_packages(root) if root is not None else {}
+    start = path.resolve()
+    seen: set[Path] = set()
+    todo = [start]
+    while todo:
+        current = todo.pop()
+        if current.suffix not in (".ts", ".tsx", ".mts", ".cts", ".js", ".mjs", ".cjs"):
+            continue
+        for spec in ts_specifiers(current.read_text(encoding="utf-8")):
+            found = _resolve_ts(spec, current, packages)
+            if found is None:
+                continue
+            found = found.resolve()
+            if found != start and found not in seen and "node_modules" not in found.parts:
+                seen.add(found)
+                todo.append(found)
+    return seen
 
 
 def _inputs(config: Mapping[str, Any], root: Path) -> dict[str, str]:
@@ -214,21 +399,27 @@ def build_manifest(
     """The freeze manifest of the tree at `root` (see the module docstring)."""
     entries: dict[str, tuple[str, str]] = {}
     analysis = root / ANALYSIS_DIR
+    python: list[Path] = []
     for path in sorted(analysis.rglob("*")):
         parts = path.relative_to(analysis).parts
         if path.is_file() and not any(p in CACHES for p in parts) and path.suffix != ".pyc":
             entries[_rel(path, root)] = ("analysis", file_sha256(path))
+            if path.suffix == ".py":
+                python.append(path)
     for name in scripts:
         path = root / name
         entries[name] = ("script", file_sha256(path))
-        for found in python_imports(path, root):
+        python.append(path)
+    for path in python:
+        for found in sorted(python_imports(path, root)):
             rel = _rel(found, root)
             if rel not in entries:
                 entries[rel] = ("helper", file_sha256(found))
     for name in converter:
         path = root / name
         entries[name] = ("converter", file_sha256(path))
-        for found in ts_value_imports(path):
+    for name in converter:
+        for found in sorted(ts_value_imports(root / name, root)):
             rel = _rel(found, root)
             entries.setdefault(rel, ("converter", file_sha256(found)))
     for name in configs:
@@ -237,8 +428,7 @@ def build_manifest(
         for key, digest in _inputs(json.loads(path.read_text(encoding="utf-8")), root).items():
             entries.setdefault(key, ("input", digest))
     files = [{"path": p, "class": entries[p][0], "sha256": entries[p][1]} for p in sorted(entries)]
-    listing = "".join(f"{f['path']}\t{f['class']}\t{f['sha256']}\n" for f in files)
-    return {"files": files, "combined_sha256": hashlib.sha256(listing.encode()).hexdigest()}
+    return {"files": files, "combined_sha256": listing_sha256(files)}
 
 
 def config_path_of(path: Path, root: Path = REPO) -> str:
@@ -263,31 +453,51 @@ def write_milestone(
     manifest = build_manifest(root, **lists)
     path.parent.mkdir(parents=True, exist_ok=True)
     data = {"name": name, "tag": tag, "date": date, **manifest}
-    path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    # Bytes, so Windows writes "\n" as "\n": the tagged copy and the checkout then agree.
+    path.write_bytes((json.dumps(data, indent=2, sort_keys=True) + "\n").encode("utf-8"))
     return path
+
+
+def _git(root: Path, *args: str) -> subprocess.CompletedProcess[bytes] | None:
+    try:
+        return subprocess.run(["git", *args], cwd=root, capture_output=True, check=False)
+    except OSError:
+        return None
+
+
+def _tag_exists(root: Path, tag: str) -> bool:
+    done = _git(root, "rev-parse", "-q", "--verify", f"refs/tags/{tag}")
+    return done is not None and done.returncode == 0
 
 
 def _ever_existed(root: Path, name: str) -> bool:
     """Whether the milestone file is in the repository's history, or its tag exists."""
     rel = f"{FREEZE_DIR}/{name}.json"
-    try:
-        log = subprocess.run(
-            ["git", "log", "--all", "--format=%H", "--", rel],
-            cwd=root,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        tag = subprocess.run(
-            ["git", "rev-parse", "-q", "--verify", f"refs/tags/{name}"],
-            cwd=root,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    except OSError:
+    log = _git(root, "log", "--all", "--format=%H", "--", rel)
+    return bool(log is not None and log.stdout.strip()) or _tag_exists(root, name)
+
+
+def freeze_recorded(root: Path = REPO, name: str = MILESTONE) -> bool:
+    """Whether a freeze is recorded: the milestone exists, existed in the history, or its tag is
+    there. Once it is, the confirmatory path writes no decision (research/scripts/h1_table.py)."""
+    return milestone_path(root, name).exists() or _ever_existed(root, name)
+
+
+def _committed(root: Path, rel: str) -> bool:
+    """Whether `rel` is tracked and unchanged against HEAD, staged or not."""
+    tracked = _git(root, "ls-files", "--error-unmatch", "--", rel)
+    if tracked is None or tracked.returncode != 0:
         return False
-    return bool(log.stdout.strip()) or tag.returncode == 0
+    diff = _git(root, "diff", "--quiet", "HEAD", "--", rel)
+    return diff is not None and diff.returncode == 0
+
+
+def names_path(body: str, path: str) -> bool:
+    """Whether `body` names `path` as a whole path: not inside a longer path or name (P12d:
+    "research/analysis/h1.pyx" does not name "research/analysis/h1.py"); a sentence's closing
+    punctuation after it is no part of it."""
+    pattern = rf"(?<![\w./\\-]){re.escape(path)}(?![\w/\\-]|\.\w)"
+    return re.search(pattern, body) is not None
 
 
 def _deviation(path: Path, root: Path, differing: Iterable[str]) -> dict[str, str]:
@@ -297,6 +507,12 @@ def _deviation(path: Path, root: Path, differing: Iterable[str]) -> dict[str, st
         raise FrozenCodeChanged(
             f"the deviation entry {path} is not an entry under docs/log/: name the log entry that "
             "records the deviation and its reason"
+        )
+    rel = _rel(resolved, root)
+    if not _committed(root, rel):
+        raise FrozenCodeChanged(
+            f"the deviation entry {rel} is not committed (tracked and unchanged against HEAD): "
+            "commit the entry before the run that names it"
         )
     text = resolved.read_text(encoding="utf-8")
     parts = text.split("---", 2)
@@ -311,13 +527,64 @@ def _deviation(path: Path, root: Path, differing: Iterable[str]) -> dict[str, st
     body = parts[2]
     if "deviation" not in body.lower():
         raise FrozenCodeChanged(f"the deviation entry {path} does not call itself a deviation")
-    unnamed = [f for f in differing if f.split("#")[0] not in body]
+    unnamed = [f for f in differing if not names_path(body, f.split("#")[0])]
     if unnamed:
         raise FrozenCodeChanged(
             f"the deviation entry {path} names none of {', '.join(unnamed)}: it must name each "
-            "changed file"
+            "changed file by its whole path"
         )
-    return {"path": _rel(resolved, root), "sha256": file_sha256(resolved)}
+    return {"path": rel, "sha256": file_sha256(resolved)}
+
+
+def _checked_milestone(path: Path, root: Path, name: str) -> tuple[dict[str, Any], list[str]]:
+    """The milestone, after checking it against its own combined hash and its tag's copy."""
+    rel = f"{FREEZE_DIR}/{name}.json"
+    raw = path.read_bytes()
+    try:
+        held = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise FrozenCodeChanged(f"the milestone {rel} is not JSON: {error}") from error
+    files = held.get("files") if isinstance(held, Mapping) else None
+    if (
+        not isinstance(held, Mapping)
+        or held.get("name") != name
+        or not isinstance(held.get("combined_sha256"), str)
+        or not isinstance(files, list)
+        or not all(
+            isinstance(f, Mapping)
+            and isinstance(f.get("path"), str)
+            and f.get("class") in CLASSES
+            and isinstance(f.get("sha256"), str)
+            for f in files
+        )
+        or len({f["path"] for f in files}) != len(files)
+    ):
+        raise FrozenCodeChanged(
+            f"the milestone {rel} is malformed: it names itself {name!r} and lists each file "
+            "once, with its path, a class of the manifest's and its sha256"
+        )
+    if listing_sha256(files) != held["combined_sha256"]:
+        raise FrozenCodeChanged(
+            f"the milestone {rel}'s files do not give its combined_sha256 "
+            f"{held['combined_sha256']}: the milestone was edited after it was written"
+        )
+    checked: list[str] = []
+    for tag in sorted({name, str(held.get("tag") or name)}):
+        if not _tag_exists(root, tag):
+            continue
+        tagged = _git(root, "show", f"refs/tags/{tag}:{rel}")
+        if tagged is None or tagged.returncode != 0:
+            raise FrozenCodeChanged(
+                f"the tag {tag} exists and its tree holds no {rel}: the milestone must be "
+                "committed in the tagged commit"
+            )
+        if text_sha256(tagged.stdout) != text_sha256(raw):
+            raise FrozenCodeChanged(
+                f"{rel} differs from its copy at the tag {tag}: the milestone is fixed at the tag "
+                "and never rewritten"
+            )
+        checked.append(tag)
+    return dict(held), checked
 
 
 def freeze_record(
@@ -354,7 +621,7 @@ def freeze_record(
         }
     if no_freeze:
         raise FrozenCodeChanged(f"the milestone {rel} exists: --no-freeze is refused")
-    held = json.loads(path.read_text(encoding="utf-8"))
+    held, tags_checked = _checked_milestone(path, root, name)
     frozen_configs = lists.get("configs", THESIS_CONFIGS)
     if config_path is not None and config_path not in frozen_configs:
         raise FrozenCodeChanged(
@@ -370,6 +637,8 @@ def freeze_record(
             "tag": held.get("tag"),
             "date": held.get("date"),
             "combined_sha256": held["combined_sha256"],
+            "file_sha256": file_sha256(path),
+            "tags_checked": tags_checked,
         },
         "held_to": held["combined_sha256"],
         "reason": None,

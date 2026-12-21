@@ -31,17 +31,25 @@ test reads), optionally `interim_items_from` (the interim configs whose items
 every result is reported again without) and `h2_result` (`{"file": ...}`,
 H2's committed result, whose p-value Holm reads at `primary_p` once the file
 exists and its sha256 matches its MANIFEST row, or a `sha256` the config
-names; `analysis.partner`), and no key the script does not read: a p-value
+names, and once H2's result was held to this run's milestone;
+`analysis.partner`), and no key the script does not read: a p-value
 typed into the config is refused. The script holds to the freeze milestone
 `research/configs/freeze/prereg-interim.json` (`analysis.freeze`): with it,
-it refuses when a covered file differs unless `--deviation docs/log/<entry>`
-names the deviation and each changed file; without it, it refuses unless
-`--no-freeze` says no freeze is recorded yet. The table records the freeze
-(`freeze`) and the partner it read (`partner`). A config with no
-`statistics` is the confirmatory design's (the registered
-`research/configs/h1-table.json` and `h1-table-gate-by-action.json`, which
-predate the field), and its table is built exactly as before, byte for byte;
-any other value is refused.
+checked against its own combined hash and, once the tag exists, its tagged
+copy, it refuses when a covered file differs unless `--deviation
+docs/log/<entry>` names a committed decision entry calling itself a
+deviation and naming each changed file by its whole path; without it, it
+refuses unless `--no-freeze` says no freeze is recorded yet. The table
+records the freeze (`freeze`), the sessions file's sha256 (`sessions_file`)
+and the partner it read (`partner`: its p-value, file sha256, hold and
+deviation). A config with no `statistics` is the confirmatory design's (the
+registered `research/configs/h1-table.json` and
+`h1-table-gate-by-action.json`, which predate the field), and its table is
+built exactly as before, byte for byte, until a freeze is recorded; from then
+on (card PC18's re-review) a config the freeze covers is refused unless it
+names `"statistics": "thesis"`, and a confirmatory table that would carry a
+decision is refused, since only the thesis path writes a decision, beside its
+freeze block. Any other value of `statistics` is refused.
 
 No H1 run exists yet: this is the command the H1 runs feed once the
 pre-registration is tagged (`make h1-table`, and `make h1-thesis-table` for
@@ -56,7 +64,13 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from analysis.freeze import config_path_of, freeze_record
+from analysis.freeze import (
+    THESIS_CONFIGS,
+    FrozenCodeChanged,
+    config_path_of,
+    freeze_record,
+    freeze_recorded,
+)
 from analysis.h1 import (
     H1Config,
     H1ThesisConfig,
@@ -111,19 +125,21 @@ def compute_thesis(
     deviation: Path | None,
     no_freeze: bool,
     config_path: str | None,
+    root: Path = REPO,
 ) -> dict[str, Any]:
     """The thesis's H1 table (card PC18), with the freeze and the partner it read recorded."""
     check_keys(config, THESIS_KEYS, "the thesis's H1 table")
-    freeze = freeze_record(no_freeze=no_freeze, deviation=deviation, config_path=config_path)
+    freeze = freeze_record(root, no_freeze=no_freeze, deviation=deviation, config_path=config_path)
     items, source = _sensitivity(config)
     sensitivity = config.get("sensitivity")
     interim, interim_sources = interim_from(list(config.get("interim_items_from", [])), REPO)
-    partner = read_partner(config.get("h2_result"), hypothesis="H2", key="primary_p")
+    partner = read_partner(config.get("h2_result"), hypothesis="H2", key="primary_p", held=freeze)
     seeds = config.get("seeds")
     if not isinstance(seeds, list) or not seeds:
         raise ValueError("the thesis's H1 table names the seeds its test reads (`seeds`)")
+    sessions = REPO / str(config["sessions"])
     table = build_h1_thesis_table(
-        read_sessions(REPO / str(config["sessions"])),
+        read_sessions(sessions),
         H1ThesisConfig(
             primary_model=str(config["primary_model"]),
             store=str(config["store"]),
@@ -142,6 +158,7 @@ def compute_thesis(
     return {
         "name": config["name"],
         "sessions": config["sessions"],
+        "sessions_file": {"file": config["sessions"], "sha256": sha256_file(sessions)},
         **source,
         "interim_items_from": interim_sources,
         **table,
@@ -156,6 +173,7 @@ def compute(
     *,
     no_freeze: bool = False,
     config_path: str | None = None,
+    root: Path = REPO,
 ) -> dict[str, Any]:
     statistics = config.get("statistics")
     if statistics is not None and statistics not in STATISTICS:
@@ -165,8 +183,20 @@ def compute(
         )
     if statistics == "thesis":
         return compute_thesis(
-            config, deviation=deviation, no_freeze=no_freeze, config_path=config_path
+            config, deviation=deviation, no_freeze=no_freeze, config_path=config_path, root=root
         )
+    # The confirmatory design's path consults no freeze. Once one is recorded (card PC18's
+    # re-review, finding 3), a config the freeze covers must take the thesis path, and no table
+    # without a freeze block may carry a decision.
+    frozen = freeze_recorded(root)
+    if frozen and config_path in THESIS_CONFIGS:
+        raise FrozenCodeChanged(
+            f"{config_path} is a config the freeze covers and names no statistics: thesis; a "
+            "freeze is recorded, so it runs only on the thesis path, held to the milestone"
+        )
+    decides = not bool(config.get("gate_by_action", False))
+    if frozen and decides:
+        raise FrozenCodeChanged(_UNFROZEN_DECISION)
     others = config.get("other_primary_p")
     items, source = _sensitivity(config)
     sensitivity = config.get("sensitivity")
@@ -187,7 +217,15 @@ def compute(
             gate_by_action=bool(config.get("gate_by_action", False)),
         ),
     )
+    if frozen and "decision" in table:
+        raise FrozenCodeChanged(_UNFROZEN_DECISION)
     return {"name": config["name"], "sessions": config["sessions"], **source, **table}
+
+
+_UNFROZEN_DECISION = (
+    "a freeze is recorded and the confirmatory design's table would carry an H1 decision with no "
+    "freeze block: a decision is written only by the thesis path, held to the milestone"
+)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

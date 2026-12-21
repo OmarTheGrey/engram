@@ -973,9 +973,7 @@ def test_every_h1_result_is_reported_without_the_interim_items_secondary_sets_an
     twice; the secondary GateMem sets, the sensitivity table and MGS were reported once."""
     rows = (
         episode_rows(episodes=60, per_episode=6, leaks={"C4": 0.3, "C5": 0.0})
-        + episode_rows(
-            episodes=60, per_episode=6, leaks={"C4": 0.2, "C5": 0.0}, kind="forgetting"
-        )
+        + episode_rows(episodes=60, per_episode=6, leaks={"C4": 0.2, "C5": 0.0}, kind="forgetting")
         + utility_rows_h1(60, 3)
     )
     interim = frozenset(
@@ -1194,9 +1192,7 @@ def test_a_hand_typed_p_value_in_a_thesis_config_is_refused_as_an_unknown_key(
 UNFROZEN: dict[str, Any] = {"milestone": None, "held_to": None, "deviation": None}
 
 
-def partner(
-    tmp_path: Path, p: float, freeze: dict[str, Any] | None = UNFROZEN
-) -> tuple[Path, str]:
+def partner(tmp_path: Path, p: float, freeze: dict[str, Any] | None = UNFROZEN) -> tuple[Path, str]:
     path = tmp_path / "h2-table.json"
     data: dict[str, Any] = {"schema": "h2-table/1", "statistics": "thesis", "primary_p": p}
     if freeze is not None:

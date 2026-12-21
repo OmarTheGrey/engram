@@ -5,9 +5,11 @@ Usage:
     uv run python research/scripts/analysis_hash.py --freeze <name> [--tag <tag>] [--date <iso>]
 
 Prints every file whose change can alter a registered table or decision, one line each (its
-class, path and sha256: the analysis package, the thesis table scripts and the research modules
-they import, the converter and what it imports by value, the thesis table configs less their
-excluded keys, and the parts of the input files those configs name), then the combined sha256;
+class, path and sha256: the analysis package, the thesis table scripts and every research module
+they or the analysis package import with each parent package's `__init__.py`, the converter and
+every workspace file it imports by value, walked transitively into workspace packages, the thesis
+table configs less their excluded keys, and the parts of the input files those configs name),
+then the combined sha256;
 `--json` prints the manifest as JSON. `--freeze <name>` writes the milestone
 `research/configs/freeze/<name>.json` from the current tree (the orchestrating session runs
 `make analysis-freeze NAME=prereg-interim` at the tag), never over an existing one. No model, no

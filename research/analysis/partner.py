@@ -7,10 +7,14 @@
   rule 9 says no number is real unless a script regenerates it, so the value is never typed into a
   config: it is read from the other table's committed result file, at a fixed key path, after the
   file's sha256 is checked against its row in `research/results/MANIFEST.md` (or against a sha256
-  the config names for a file not yet in the MANIFEST). A file that does not exist yet gives no
-  p-value, and the decision waits. Each table computes its own p-value without the other's; only
-  the Holm step reads the partner, and the result records the value read, not the partner file's
-  hash, so regenerating one table never moves the other's bytes.
+  the config names for a file not yet in the MANIFEST). The partner must be held to the freeze
+  this run is held to (card PC18's re-review, finding 4): its result's `freeze.held_to` must equal
+  this run's, so a partner written with `--no-freeze` is refused once a milestone exists, and
+  with a milestone its record of the milestone file's sha256 must equal this run's. A partner
+  written under a deviation is read, and its deviation recorded beside the p-value. A file that
+  does not exist yet gives no p-value, and the decision waits. Each table computes its own p-value
+  without the other's; only the Holm step reads the partner, and the result records what it read:
+  the value, the partner file's sha256, its hold, its milestone file's sha256 and its deviation.
 """
 
 from __future__ import annotations
@@ -58,16 +62,28 @@ def _at(data: Any, key: str) -> Any:
     return data
 
 
+def _milestone_file(freeze: Mapping[str, Any]) -> Any:
+    milestone = freeze.get("milestone")
+    return milestone.get("file_sha256") if isinstance(milestone, Mapping) else None
+
+
 def read_partner(
-    spec: Mapping[str, Any] | None, *, hypothesis: str, key: str, root: Path = REPO
+    spec: Mapping[str, Any] | None,
+    *,
+    hypothesis: str,
+    key: str,
+    held: Mapping[str, Any],
+    root: Path = REPO,
 ) -> dict[str, Any]:
-    """The partner's p-value from its committed result (see the module docstring)."""
+    """The partner's p-value from its committed result (see the module docstring); `held` is
+    this run's freeze record (`analysis.freeze.freeze_record`)."""
+    absent = {"p": None, "sha256": None, "held_to": None, "milestone_file_sha256": None}
     if spec is None:
-        return {"hypothesis": hypothesis, "file": None, "key": key, "p": None}
+        return {"hypothesis": hypothesis, "file": None, "key": key, **absent, "deviation": None}
     file = str(spec["file"])
     path = root / file
     if not path.is_file():
-        return {"hypothesis": hypothesis, "file": file, "key": key, "p": None}
+        return {"hypothesis": hypothesis, "file": file, "key": key, **absent, "deviation": None}
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     expected = spec.get("sha256") or manifest_sha256(file, root)
     if expected is None:
@@ -83,7 +99,35 @@ def read_partner(
     data = json.loads(path.read_text(encoding="utf-8"))
     if data.get("statistics") != "thesis":
         raise ValueError(f"{file} is not a thesis table (statistics: thesis)")
+    freeze = data.get("freeze")
+    if not isinstance(freeze, Mapping) or "held_to" not in freeze:
+        raise ValueError(
+            f"{file} records no freeze: {hypothesis}'s p-value is read only from a result that "
+            "records the freeze it was held to"
+        )
+    ours = held.get("held_to")
+    if freeze["held_to"] != ours:
+        raise ValueError(
+            f"{file} was held to {freeze['held_to']!r}, this run to {ours!r}: a partner's "
+            "p-value is read only from a result held to this run's milestone (rerun it by its "
+            "script under the freeze)"
+        )
+    theirs_file = _milestone_file(freeze)
+    if ours is not None and theirs_file != _milestone_file(held):
+        raise ValueError(
+            f"{file} records the milestone file's sha256 as {theirs_file!r}, not this run's "
+            f"{_milestone_file(held)!r}: the two were held to different milestone files"
+        )
     p = _at(data, key)
     if isinstance(p, bool) or not isinstance(p, int | float) or not 0.0 <= float(p) <= 1.0:
         raise ValueError(f"{file}'s {key} is {p!r}, not a p-value")
-    return {"hypothesis": hypothesis, "file": file, "key": key, "p": float(p)}
+    return {
+        "hypothesis": hypothesis,
+        "file": file,
+        "key": key,
+        "p": float(p),
+        "sha256": digest,
+        "held_to": freeze["held_to"],
+        "milestone_file_sha256": theirs_file,
+        "deviation": freeze.get("deviation"),
+    }

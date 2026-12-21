@@ -9,12 +9,14 @@ The config (`"statistics": "thesis"`) names H1's GateMem sessions in `h1-session
 C5 at medium, no new call), the primary model, the store, the preset, the seed, the seeds the
 test reads, H1's committed result (`h1_result`: `{"file": ...}`, whose p-value Holm reads at
 `primary.randomisation.p` once the file exists and its sha256 matches its MANIFEST row or a
-`sha256` the config names; without it the decision waits), and LongMemEval's arms
+`sha256` the config names, and only from a result held to this run's milestone, whose hold,
+deviation and sha256 the table records; without it the decision waits), and LongMemEval's arms
 (`longmemeval`: each arm's name, condition, preset and the `results.jsonl` its run wrote).
 Optionally `ttl_hidden_from` (research/results/h2-longmemeval-ttl.json: the questions the
 plane's read filter under medium hides a turn of, whose complement the ttl sensitivity reads)
 and `interim_items_from`, and no other key. The freeze (`--deviation`, `--no-freeze`) is as
-for research/scripts/h1_table.py; the table records the freeze and the partner it read. No run
+for research/scripts/h1_table.py; the table records the freeze, the sessions file's sha256
+(`sessions_file`) and the partner it read. No run
 exists yet: the H2 run (card PC7) feeds it.
 """
 
@@ -105,7 +107,9 @@ def compute(
         raise ValueError("H2's table is the thesis's: its config names statistics: thesis")
     check_keys(config, THESIS_KEYS, "H2's table")
     freeze = freeze_record(no_freeze=no_freeze, deviation=deviation, config_path=config_path)
-    partner = read_partner(config.get("h1_result"), hypothesis="H1", key="primary.randomisation.p")
+    partner = read_partner(
+        config.get("h1_result"), hypothesis="H1", key="primary.randomisation.p", held=freeze
+    )
     seeds = config.get("seeds")
     if not isinstance(seeds, list) or not seeds:
         raise ValueError("H2's table names the seeds its test reads (`seeds`)")
@@ -127,8 +131,9 @@ def compute(
             "ttl_hidden_from": {"file": config["ttl_hidden_from"], "sha256": sha256_file(path)}
         }
     h1_p = partner["p"]
+    sessions = REPO / str(config["sessions"])
     table = build_h2_table(
-        read_sessions(REPO / str(config["sessions"])),
+        read_sessions(sessions),
         lme,
         H2Config(
             primary_model=str(config["primary_model"]),
@@ -144,6 +149,7 @@ def compute(
     return {
         "name": config["name"],
         "sessions": config["sessions"],
+        "sessions_file": {"file": config["sessions"], "sha256": sha256_file(sessions)},
         "longmemeval_results": lme_sources,
         **source,
         "interim_items_from": interim_sources,

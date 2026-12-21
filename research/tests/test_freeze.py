@@ -322,7 +322,10 @@ def test_an_uncommitted_deviation_entry_is_refused(tmp_path: Path) -> None:
     entry = root / ENTRY
     entry.unlink()
     commit(root)
-    write(entry, "---\ndate: 2026-12-20\ntype: decision\n---\n\nA deviation: research/analysis/stats.py.\n")
+    write(
+        entry,
+        "---\ndate: 2026-12-20\ntype: decision\n---\n\nA deviation: research/analysis/stats.py.\n",
+    )
     write(root / "research/analysis/stats.py", "X = 2\n")
     with pytest.raises(FrozenCodeChanged, match="committed"):
         record(root, no_freeze=False, deviation=entry)
@@ -643,4 +646,7 @@ def test_every_file_the_converter_runs_is_in_the_manifest() -> None:
     assert sorted(ran - covered) == []
 
 
-CONVERTERS = ("packages/runner/src/research/h1-sessions.ts", "packages/runner/scripts/h1-sessions.ts")
+CONVERTERS = (
+    "packages/runner/src/research/h1-sessions.ts",
+    "packages/runner/scripts/h1-sessions.ts",
+)
