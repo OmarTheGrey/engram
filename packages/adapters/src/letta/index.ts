@@ -90,14 +90,7 @@ import {
   sleep,
 } from "../fs-safe.ts";
 import { createStoreLock, LOCK_WAIT_MS, type LockSeams } from "../lock.ts";
-import {
-  GIT_TIMEOUT_MS,
-  type GitOptions,
-  type GitResult,
-  git,
-  gitFailure,
-  runGit,
-} from "./git.ts";
+import { GIT_TIMEOUT_MS, type GitOptions, type GitResult, git, gitFailure, runGit } from "./git.ts";
 
 export { GitMissingError, gitVersion } from "./git.ts";
 
