@@ -54,9 +54,11 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import importlib.machinery
 import json
 import re
 import subprocess
+import sys
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -96,6 +98,16 @@ DEVIATION_TYPE = "decision"
 class FrozenCodeChanged(RuntimeError):
     """The code or a config differs from the milestone and no deviation entry names it, or the
     freeze cannot be checked."""
+
+
+class ShadowedModule(FrozenCodeChanged):
+    """A file or package in a covered script's folder is named after a top-level module the
+    covered code imports, which Python would load in its place when the script runs."""
+
+
+THESIS_TARGETS = ("h1-thesis-table", "h2-table", "h4-table", "residual-leaks")
+"""The Makefile targets that run the converter and the thesis scripts; their recipes are run-time
+inputs, recorded in each result beside the manifest (`runtime_inputs`)."""
 
 
 def text_sha256(data: bytes) -> str:
@@ -144,6 +156,19 @@ def _research_module(root: Path, module: str) -> Path | None:
     return _module_file(root / RESEARCH_DIR / Path(*parts))
 
 
+def _absolute_module(root: Path, module: str, first: Path | None) -> Path | None:
+    """The file an absolute module name resolves to as Python finds it for a script run as
+    `python <first>/<script>.py`: the script's own folder first (any name, a library's
+    included), then research/. The top-level package is found once and its submodules within
+    it, as Python's import system does."""
+    parts = module.split(".")
+    if not parts[0]:
+        return None
+    if first is not None and _module_file(first / parts[0]) is not None:
+        return _module_file(first / Path(*parts))
+    return _research_module(root, module)
+
+
 def _relative_module(current: Path, level: int, module: str | None) -> Path:
     """The path `from <level dots><module>` names, relative to `current`'s package."""
     base = current.parent
@@ -165,9 +190,11 @@ def _parent_packages(path: Path, root: Path) -> set[Path]:
     return found
 
 
-def python_imports(path: Path, root: Path) -> set[Path]:
+def python_imports(path: Path, root: Path, *, script_dir: Path | None = None) -> set[Path]:
     """Every file under research/ that importing `path` runs: the modules it imports, directly or
-    through another, absolute or relative, and their parent packages (not `path` itself)."""
+    through another, absolute or relative, and their parent packages (not `path` itself). With
+    `script_dir`, `path` is run as a script from that folder, so every absolute import, in `path`
+    and in each module it reaches, is looked for there first (Python's `sys.path[0]`)."""
     seen: set[Path] = set()
     todo = [path.resolve()]
     start = todo[0]
@@ -192,20 +219,62 @@ def python_imports(path: Path, root: Path) -> set[Path]:
                 for alias in node.names:
                     parts = alias.name.split(".")
                     for n in range(1, len(parts) + 1):
-                        add(_research_module(root, ".".join(parts[:n])))
+                        add(_absolute_module(root, ".".join(parts[:n]), script_dir))
             elif isinstance(node, ast.ImportFrom):
                 if node.level == 0 and node.module:
                     parts = node.module.split(".")
                     for n in range(1, len(parts) + 1):
-                        add(_research_module(root, ".".join(parts[:n])))
+                        add(_absolute_module(root, ".".join(parts[:n]), script_dir))
                     for alias in node.names:
-                        add(_research_module(root, f"{node.module}.{alias.name}"))
+                        add(_absolute_module(root, f"{node.module}.{alias.name}", script_dir))
                 elif node.level > 0:
                     base = _relative_module(current, node.level, node.module)
                     add(_module_file(base))
                     for alias in node.names:
                         add(_module_file(base / alias.name))
     return seen
+
+
+def top_level_imports(path: Path) -> set[str]:
+    """The top-level module names a Python file imports absolutely (`numpy`, `analysis`)."""
+    names: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            names |= {alias.name.split(".")[0] for alias in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            names.add(node.module.split(".")[0])
+    return names
+
+
+def _found_elsewhere(name: str, root: Path, folder: Path) -> bool:
+    """Whether `name` is a module Python would find without `folder`: built in, under research/,
+    or anywhere else on this process's path (the standard library, an installed package)."""
+    if name in sys.builtin_module_names or _research_module(root, name) is not None:
+        return True
+    others = []
+    for entry in sys.path:
+        try:
+            if entry and Path(entry).resolve() != folder.resolve():
+                others.append(entry)
+        except OSError:
+            continue
+    try:
+        return importlib.machinery.PathFinder.find_spec(name, others) is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def shadowing(root: Path, folders: Iterable[Path], names: Iterable[str]) -> list[str]:
+    """Each file or package in a script folder named after a top-level module the covered code
+    imports that Python would otherwise find elsewhere: it would be loaded in that module's place
+    when the script runs (`python research/scripts/<x>.py` puts its folder first)."""
+    found: list[str] = []
+    for folder in sorted({f.resolve() for f in folders}):
+        for name in sorted(set(names)):
+            for candidate in (folder / f"{name}.py", folder / name):
+                if candidate.exists() and _found_elsewhere(name, root, folder):
+                    found.append(_rel(candidate, root))
+    return found
 
 
 # TypeScript: the workspace files the converter runs.
@@ -406,15 +475,28 @@ def build_manifest(
             entries[_rel(path, root)] = ("analysis", file_sha256(path))
             if path.suffix == ".py":
                 python.append(path)
+    walks: list[tuple[Path, Path | None]] = [(path, None) for path in python]
     for name in scripts:
         path = root / name
         entries[name] = ("script", file_sha256(path))
-        python.append(path)
-    for path in python:
-        for found in sorted(python_imports(path, root)):
+        walks.append((path, path.parent))
+    covered_python = [path for path, _ in walks]
+    for path, script_dir in walks:
+        for found in sorted(python_imports(path, root, script_dir=script_dir)):
             rel = _rel(found, root)
+            covered_python.append(found)
             if rel not in entries:
                 entries[rel] = ("helper", file_sha256(found))
+    names: set[str] = set()
+    for path in covered_python:
+        names |= top_level_imports(path)
+    shadows = shadowing(root, [(root / name).parent for name in scripts], names)
+    if shadows:
+        raise ShadowedModule(
+            f"{', '.join(shadows)} in a thesis script's folder bears the name of a module the "
+            "covered code imports: `python research/scripts/<script>.py` would load it in that "
+            "module's place; rename or remove it (shadowing a library is never intended)"
+        )
     for name in converter:
         path = root / name
         entries[name] = ("converter", file_sha256(path))
@@ -484,12 +566,15 @@ def freeze_recorded(root: Path = REPO, name: str = MILESTONE) -> bool:
 
 
 def _committed(root: Path, rel: str) -> bool:
-    """Whether `rel` is tracked and unchanged against HEAD, staged or not."""
+    """Whether `rel` is tracked and its text unchanged against HEAD, staged or not (line endings
+    aside, so a checkout's line-ending setting cannot decide it)."""
     tracked = _git(root, "ls-files", "--error-unmatch", "--", rel)
     if tracked is None or tracked.returncode != 0:
         return False
-    diff = _git(root, "diff", "--quiet", "HEAD", "--", rel)
-    return diff is not None and diff.returncode == 0
+    head = _git(root, "show", f"HEAD:./{rel}")
+    if head is None or head.returncode != 0:
+        return False
+    return text_sha256(head.stdout) == file_sha256(root / rel)
 
 
 def names_path(body: str, path: str) -> bool:
@@ -500,7 +585,7 @@ def names_path(body: str, path: str) -> bool:
     return re.search(pattern, body) is not None
 
 
-def _deviation(path: Path, root: Path, differing: Iterable[str]) -> dict[str, str]:
+def _deviation(path: Path, root: Path, differing: Iterable[str]) -> dict[str, Any]:
     log = (root / "docs" / "log").resolve()
     resolved = path.resolve()
     if not resolved.is_file() or log not in resolved.parents:
@@ -524,6 +609,19 @@ def _deviation(path: Path, root: Path, differing: Iterable[str]) -> dict[str, st
             f"the deviation entry {path} is not of type {DEVIATION_TYPE}: the documentation "
             "convention records a deviation as a decision"
         )
+    declared = frontmatter_list(parts[1], "deviation")
+    if not declared:
+        raise FrozenCodeChanged(
+            f"the deviation entry {path} declares no deviation in its frontmatter: a `deviation:` "
+            "field lists each changed path (docs/conventions/documentation.md)"
+        )
+    bare = {d.split("#")[0] for d in declared}
+    undeclared = [f for f in differing if f.split("#")[0] not in bare]
+    if undeclared:
+        raise FrozenCodeChanged(
+            f"the deviation entry {path}'s frontmatter declares {', '.join(declared)}, not "
+            f"{', '.join(undeclared)}: its `deviation:` field lists each changed path"
+        )
     body = parts[2]
     if "deviation" not in body.lower():
         raise FrozenCodeChanged(f"the deviation entry {path} does not call itself a deviation")
@@ -533,7 +631,59 @@ def _deviation(path: Path, root: Path, differing: Iterable[str]) -> dict[str, st
             f"the deviation entry {path} names none of {', '.join(unnamed)}: it must name each "
             "changed file by its whole path"
         )
-    return {"path": rel, "sha256": file_sha256(resolved)}
+    return {"path": rel, "sha256": file_sha256(resolved), "declared": declared}
+
+
+check_deviation = _deviation
+"""The deviation check, for a partner's recorded deviation (`analysis.partner`)."""
+
+
+def frontmatter_list(frontmatter: str, key: str) -> list[str]:
+    """The items of a `key:` list in a log entry's frontmatter ("  - item" lines), or []."""
+    items: list[str] = []
+    inside = False
+    for line in frontmatter.splitlines():
+        if re.match(rf"^{re.escape(key)}:\s*$", line):
+            inside = True
+            continue
+        if inside:
+            item = re.match(r"^\s+-\s+(.*?)\s*$", line)
+            if item is None:
+                break
+            items.append(item.group(1).strip('"'))
+    return items
+
+
+def runtime_inputs(root: Path, frozen_configs: Sequence[str]) -> list[dict[str, str]]:
+    """What the converter's and the scripts' commands read that the manifest does not hold, each
+    path with its sha256: each thesis target's Makefile recipe (`Makefile#<target>`), the runner
+    configs those recipes name, and each benchmark fixture's manifest.json. Recorded in every
+    result so a reader sees the inputs; never frozen, since a pilot config's spend fields move."""
+    out: list[dict[str, str]] = []
+    makefile = root / "Makefile"
+    configs: list[str] = []
+    if makefile.is_file():
+        lines = makefile.read_text(encoding="utf-8").replace("\r\n", "\n").split("\n")
+        for target in THESIS_TARGETS:
+            start = next((i for i, x in enumerate(lines) if x.startswith(f"{target}:")), None)
+            if start is None:
+                continue
+            recipe = []
+            for line in lines[start + 1 :]:
+                if not line.startswith("\t"):
+                    break
+                recipe.append(line)
+            text = "\n".join([lines[start], *recipe]) + "\n"
+            out.append({"path": f"Makefile#{target}", "sha256": text_sha256(text.encode())})
+            for found in re.findall(r"research/configs/[\w./-]+?\.json", "\n".join(recipe)):
+                if found not in frozen_configs and found not in configs:
+                    configs.append(found)
+    for name in configs:
+        path = root / name
+        out.append({"path": name, "sha256": file_sha256(path) if path.is_file() else "missing"})
+    for path in sorted(root.glob("fixtures/bench/*/manifest.json")):
+        out.append({"path": _rel(path, root), "sha256": file_sha256(path)})
+    return out
 
 
 def _checked_milestone(path: Path, root: Path, name: str) -> tuple[dict[str, Any], list[str]]:
@@ -584,6 +734,11 @@ def _checked_milestone(path: Path, root: Path, name: str) -> tuple[dict[str, Any
                 "and never rewritten"
             )
         checked.append(tag)
+    if not _committed(root, rel):
+        raise FrozenCodeChanged(
+            f"the milestone {rel} is not committed (tracked and unchanged against HEAD): before "
+            "the tag, HEAD is its only anchor; commit it as written, never rewritten"
+        )
     return dict(held), checked
 
 
@@ -598,6 +753,7 @@ def freeze_record(
 ) -> dict[str, Any]:
     """What a thesis script records of the freeze; refuses what the module docstring says."""
     manifest = build_manifest(root, **lists)
+    frozen_configs = lists.get("configs", THESIS_CONFIGS)
     path = milestone_path(root, name)
     rel = f"{FREEZE_DIR}/{name}.json"
     if not path.exists():
@@ -618,11 +774,11 @@ def freeze_record(
             "manifest": manifest,
             "differing": [],
             "deviation": None,
+            "runtime_inputs": runtime_inputs(root, frozen_configs),
         }
     if no_freeze:
         raise FrozenCodeChanged(f"the milestone {rel} exists: --no-freeze is refused")
     held, tags_checked = _checked_milestone(path, root, name)
-    frozen_configs = lists.get("configs", THESIS_CONFIGS)
     if config_path is not None and config_path not in frozen_configs:
         raise FrozenCodeChanged(
             f"the config {config_path} is not one the freeze covers ({', '.join(frozen_configs)})"
@@ -638,13 +794,23 @@ def freeze_record(
             "date": held.get("date"),
             "combined_sha256": held["combined_sha256"],
             "file_sha256": file_sha256(path),
+            "committed": True,
             "tags_checked": tags_checked,
+            "tag_check": {"ran": True, "reason": None}
+            if tags_checked
+            else {
+                "ran": False,
+                "reason": f"no tag {name} in this clone (not yet made, or tags not fetched): the "
+                "milestone was checked against its own combined sha256 and HEAD only; fetch the "
+                "tags and rerun to check it against the tag",
+            },
         },
         "held_to": held["combined_sha256"],
         "reason": None,
         "manifest": manifest,
         "differing": differing,
         "deviation": None,
+        "runtime_inputs": runtime_inputs(root, frozen_configs),
     }
     if differing:
         if deviation is None:

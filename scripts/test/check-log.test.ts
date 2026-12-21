@@ -76,9 +76,9 @@ describe("checkLogEntry deviation field", () => {
   });
 
   test("refuses a deviation given as a scalar, empty, or naming a path that does not exist", () => {
-    expect(check(decision.replace("supersedes: none\n", "supersedes: none\ndeviation: Makefile\n"))).toEqual([
-      `${PATH}: deviation must be a list of paths`,
-    ]);
+    expect(
+      check(decision.replace("supersedes: none\n", "supersedes: none\ndeviation: Makefile\n")),
+    ).toEqual([`${PATH}: deviation must be a list of paths`]);
     expect(check(declare(decision, ""))).toEqual([`${PATH}: deviation must be a list of paths`]);
     expect(check(declare(decision, "  - research/x.py\n"))).toEqual([
       `${PATH}: deviation path does not exist: research/x.py`,

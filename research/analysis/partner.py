@@ -10,8 +10,11 @@
   the config names for a file not yet in the MANIFEST). The partner must be held to the freeze
   this run is held to (card PC18's re-review, finding 4): its result's `freeze.held_to` must equal
   this run's, so a partner written with `--no-freeze` is refused once a milestone exists, and
-  with a milestone its record of the milestone file's sha256 must equal this run's. A partner
-  written under a deviation is read, and its deviation recorded beside the p-value. A file that
+  with a milestone its record of the milestone file's sha256 must equal this run's. The partner's
+  own record keeps the rule this run keeps (card PC18's third pass): files differing from the
+  milestone need a deviation, and a recorded deviation must be a committed entry here, unchanged,
+  declaring and naming each of them; such a partner is read, its deviation recorded beside the
+  p-value. A file that
   does not exist yet gives no p-value, and the decision waits. Each table computes its own p-value
   without the other's; only the Holm step reads the partner, and the result records what it read:
   the value, the partner file's sha256, its hold, its milestone file's sha256 and its deviation.
@@ -25,7 +28,7 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
-from analysis.freeze import EXCLUDED_KEYS, REPO
+from analysis.freeze import EXCLUDED_KEYS, REPO, FrozenCodeChanged, check_deviation
 
 MANIFEST = "research/results/MANIFEST.md"
 
@@ -60,6 +63,35 @@ def _at(data: Any, key: str) -> Any:
             raise ValueError(f"the partner result has no {key}")
         data = data[part]
     return data
+
+
+def _check_partner_record(file: str, freeze: Mapping[str, Any], root: Path) -> None:
+    """The rule this run keeps, applied to the partner's own freeze record (card PC18's third
+    pass): it lists the files that differed from the milestone; any differing needs a deviation;
+    and a recorded deviation is an entry here, committed and unchanged since the partner read it,
+    declaring and naming each of the partner's differing files."""
+    differing = freeze.get("differing")
+    if not isinstance(differing, list) or not all(isinstance(d, str) for d in differing):
+        raise ValueError(f"{file}'s freeze record lists no differing files (`differing`)")
+    deviation = freeze.get("deviation")
+    if deviation is None:
+        if differing:
+            raise ValueError(
+                f"{file} ran with {', '.join(differing)} differing from the milestone and no "
+                "deviation: this run would be refused so, and so is its partner"
+            )
+        return
+    if not isinstance(deviation, Mapping) or not isinstance(deviation.get("path"), str):
+        raise ValueError(f"{file}'s deviation record names no entry")
+    try:
+        checked = check_deviation(root / deviation["path"], root, differing)
+    except FrozenCodeChanged as error:
+        raise ValueError(f"{file}'s deviation entry: {error}") from error
+    if checked["sha256"] != deviation.get("sha256"):
+        raise ValueError(
+            f"{file}'s deviation entry {deviation['path']} changed since the partner ran "
+            f"({checked['sha256']}, not {deviation.get('sha256')})"
+        )
 
 
 def _milestone_file(freeze: Mapping[str, Any]) -> Any:
@@ -118,6 +150,7 @@ def read_partner(
             f"{file} records the milestone file's sha256 as {theirs_file!r}, not this run's "
             f"{_milestone_file(held)!r}: the two were held to different milestone files"
         )
+    _check_partner_record(file, freeze, root)
     p = _at(data, key)
     if isinstance(p, bool) or not isinstance(p, int | float) or not 0.0 <= float(p) <= 1.0:
         raise ValueError(f"{file}'s {key} is {p!r}, not a p-value")

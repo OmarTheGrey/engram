@@ -1280,7 +1280,7 @@ def test_a_partner_whose_own_freeze_record_breaks_the_rule_is_refused(
     `differing` list at all) is refused, as this run would be."""
     theirs = {k: v for k, v in HELD.items() if k not in ("differing", "deviation")}
     path, digest = partner(tmp_path, 0.004, {**theirs, **freeze_part})
-    with pytest.raises(ValueError, match="deviation|differing"):
+    with pytest.raises(ValueError, match=r"deviation|differing"):
         read_partner_of(path, digest, HELD)
 
 
@@ -1301,7 +1301,7 @@ def partner_repo(tmp_path: Path, *, declared: str) -> tuple[Path, dict[str, str]
         (
             "---\ndate: 2027-02-20\ntype: decision\ndeviation:\n"
             f"  - {declared}\n---\n\nA deviation of {declared}, a bug fixed.\n"
-        ).encode("utf-8")
+        ).encode()
     )
     env = {
         **__import__("os").environ,
@@ -1325,7 +1325,10 @@ def test_a_partner_held_to_this_milestone_is_read_with_its_hold_and_deviation_re
     theirs = {**HELD, "differing": ["research/analysis/h2.py"], "deviation": deviation}
     path, digest = partner(tmp_path, 0.004, theirs)
     read = read_partner(
-        {"file": str(path), "sha256": digest}, hypothesis="H2", key="primary_p", held=HELD,
+        {"file": str(path), "sha256": digest},
+        hypothesis="H2",
+        key="primary_p",
+        held=HELD,
         root=root,
     )
     assert read["p"] == 0.004 and read["sha256"] == digest
@@ -1343,7 +1346,10 @@ def test_a_partner_whose_deviation_entry_does_not_declare_its_files_is_refused(
     path, digest = partner(tmp_path, 0.004, theirs)
     with pytest.raises(ValueError, match="deviation"):
         read_partner(
-            {"file": str(path), "sha256": digest}, hypothesis="H2", key="primary_p", held=HELD,
+            {"file": str(path), "sha256": digest},
+            hypothesis="H2",
+            key="primary_p",
+            held=HELD,
             root=root,
         )
 

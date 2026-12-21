@@ -24,6 +24,8 @@ supersedes: none      # path of an earlier entry this one replaces
 ---
 ```
 
+One optional field (card PC18): a `decision` entry recording a deviation from the analysis freeze adds `deviation:`, a list of each path the deviation changed (a `#part` suffix as the freeze manifest lists an input), and names each path whole in its body. The thesis table scripts accept such an entry for `--deviation` only once it is committed; no other entry type may carry the field.
+
 Then the body, in this order, 150 words at most:
 
 1. **What.** One sentence stating the step.

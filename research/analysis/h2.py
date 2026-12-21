@@ -91,6 +91,9 @@ UNREGISTERED: tuple[dict[str, str], ...] = (
         "gave no verdict; ...), when the turn limit capped it, or when the provider refused its "
         "answer call (the Statistics section); a session whose `utility_ok` is null stays out of "
         "U (H1's Metric)",
+        "status": "a choice about which sessions enter a confirmatory co-primary test: it awaits "
+        "the lead's approval, together with the three pending corrections to the registration, "
+        "before the prereg-interim tag",
     },
 )
 

@@ -18,6 +18,10 @@ export const LOG_FIELDS = [
   "supersedes",
 ] as const;
 
+// Optional fields: `deviation`, on a decision entry only, lists the paths a deviation from the
+// analysis freeze changed (card PC18; research/analysis/freeze.py reads it).
+export const OPTIONAL_LOG_FIELDS = ["deviation"] as const;
+
 const ENUMS: Record<string, readonly string[]> = {
   type: ["decision", "finding", "failure", "measurement", "change", "milestone"],
   chapter: [
@@ -101,6 +105,20 @@ function checkFields(
       problems.push(`${path}: supersedes must be none or an existing docs/log entry`);
     }
   }
+
+  const deviation = fields.get("deviation");
+  if (deviation !== undefined) {
+    if (scalar("type") !== "decision") {
+      problems.push(`${path}: deviation is declared only on a decision entry`);
+    } else if (typeof deviation === "string" || deviation.length === 0) {
+      problems.push(`${path}: deviation must be a list of paths`);
+    } else {
+      for (const item of deviation) {
+        const file = item.split("#")[0] ?? "";
+        if (!exists(file)) problems.push(`${path}: deviation path does not exist: ${item}`);
+      }
+    }
+  }
   return problems;
 }
 
@@ -128,7 +146,7 @@ export function checkLogEntry(path: string, text: string, opts: CheckOptions = {
   }
   const { fields, body } = parsed;
   const problems: string[] = [];
-  const known = new Set<string>(LOG_FIELDS);
+  const known = new Set<string>([...LOG_FIELDS, ...OPTIONAL_LOG_FIELDS]);
   for (const f of LOG_FIELDS) if (!fields.has(f)) problems.push(`${path}: missing field ${f}`);
   for (const f of fields.keys()) if (!known.has(f)) problems.push(`${path}: unknown field ${f}`);
   const date = fields.get("date");

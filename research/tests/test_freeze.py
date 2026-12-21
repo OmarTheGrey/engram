@@ -84,7 +84,9 @@ def tree(tmp_path: Path) -> Path:
     )
     write(
         root / "docs/log/2026-12-20-x-decision-deviation.md",
-        entry_text("A deviation: research/analysis/stats.py changed after the tag, because of a bug."),
+        entry_text(
+            "A deviation: research/analysis/stats.py changed after the tag, because of a bug."
+        ),
     )
     return root
 
@@ -108,9 +110,7 @@ def record(root: Path, **kwargs: Any) -> dict[str, Any]:
 
 def freeze(root: Path, *, committed: bool = True) -> Path:
     """Write the milestone and, as the orchestrating session does at the tag, commit it."""
-    path = write_milestone(
-        "prereg-interim", root, tag="prereg-interim", date="2026-12-20", **LISTS
-    )
+    path = write_milestone("prereg-interim", root, tag="prereg-interim", date="2026-12-20", **LISTS)
     if committed:
         commit(root, "the freeze")
     return path
@@ -289,7 +289,7 @@ def test_a_deviation_entry_naming_the_changed_file_lets_it_run_and_is_recorded(
 def test_a_deviation_entry_that_names_another_file_is_refused(tmp_path: Path) -> None:
     root, entry = changed_and_committed(tmp_path)
     write(root / SCRIPT, "import json\nfrom analysis.stats import X\n")
-    with pytest.raises(FrozenCodeChanged, match="names"):
+    with pytest.raises(FrozenCodeChanged, match=r"declares|names"):
         record(root, no_freeze=False, deviation=entry)
 
 
@@ -569,9 +569,10 @@ def test_the_converters_run_time_inputs_are_recorded_beside_the_manifest(tmp_pat
     assert not any(f["path"].startswith("Makefile") for f in held["manifest"]["files"])
     before = inputs["Makefile#h1-thesis-table"]
     write(root / "Makefile", (root / "Makefile").read_text() + "\n# a comment elsewhere\n")
-    again = {i["path"]: i["sha256"] for i in record(root, no_freeze=True, deviation=None)[
-        "runtime_inputs"
-    ]}
+    again = {
+        i["path"]: i["sha256"]
+        for i in record(root, no_freeze=True, deviation=None)["runtime_inputs"]
+    }
     assert again["Makefile#h1-thesis-table"] == before
 
 
