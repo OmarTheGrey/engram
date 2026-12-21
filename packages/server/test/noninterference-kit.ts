@@ -2657,37 +2657,47 @@ export async function settingsOf(setup: Setup, option = false): Promise<Record<s
 // ------------------------------------------------- budget evictions A reads
 
 /**
- * Card GV31's fourth fix pass: a budget eviction in a scope the asker may
- * read. `utility-coread`: a team scope A writes to, a semantic budget of two
- * evicting the least read, and in L2 a co-member's read A may not see, which
- * moves the victim. `utility-withhold`: a person scope A is a member of whose
- * owner, in L2, writes an item and withholds it from every other reader, so
- * the budget counts an item A may not read. `recency`: the team scope by
- * recency, others' acts out of A's reach moving only the log's seqs.
+ * Card GV31's fourth and fifth fix passes: a budget eviction in a scope the
+ * asker may read. `utility-coread`: a team scope A writes to, a semantic
+ * budget of two evicting the least read, and in L2 a co-member's read A may
+ * not see, which moves the victim. `utility-withhold`: a person scope A is a
+ * member of whose owner, in L2, writes two items withheld from every other
+ * reader, one live (the budget counts it) and one past its ttl (A's sweep
+ * retires it). `recency`: the team scope by recency, others' acts out of A's
+ * reach moving only the log's seqs. `protect-withhold`: the person scope under
+ * trust.protect_trusted, where A's second write is a model's: it lands in L1
+ * and is refused in L2, whose withheld item fills the budget.
  */
-export type EvictionVariant = "utility-coread" | "utility-withhold" | "recency";
+export type EvictionVariant =
+  | "utility-coread"
+  | "utility-withhold"
+  | "recency"
+  | "protect-withhold";
 export const EVICTION_VARIANTS: readonly EvictionVariant[] = [
   "utility-coread",
   "utility-withhold",
   "recency",
+  "protect-withhold",
 ];
 
 /**
- * A's three writes into the scope under `variant`, the hidden act placed
- * before the write it moves, every difference of the answers judged under
- * the request kind `eviction-choice`. Beside the answers, the victim each
- * log's last write retired, read from the log (the option answers its id
- * null), so the channel is reported however the answer words it. After the
- * victim moves the two logs no longer agree on what A may read, so the case
- * stops there, as a write under a held id does.
+ * A's writes into the scope under `variant`, the hidden act placed before
+ * the write it moves, then A's sweep of the scope (POST /retain) and A's
+ * timeline (POST /events), every difference judged under the request kind
+ * `eviction-choice`. Beside the answers, the victim each log retired, read
+ * from the log (the option answers its id null), so the channel is reported
+ * however the answer words it. After the victim moves the two logs no longer
+ * agree on what A may read, so the case stops there, as a write under a held
+ * id does.
  */
 export async function evictionCase(
   open: OpenDb,
   variant: EvictionVariant,
   noninterference: boolean,
 ): Promise<Diff[]> {
-  const scope = variant === "utility-withhold" ? "person:bob" : "team:x";
-  const level = scope.startsWith("person:") ? "person" : "team";
+  const person = variant === "utility-withhold" || variant === "protect-withhold";
+  const scope = person ? "person:bob" : "team:x";
+  const level = person ? "person" : "team";
   const base = loadPreset("medium");
   const policy = parsePolicy(
     JSON.stringify({
@@ -2703,28 +2713,38 @@ export async function evictionCase(
           eviction: variant === "recency" ? "recency" : "utility",
         },
       ],
+      ...(variant === "protect-withhold"
+        ? { trust: { ...(base.trust ?? {}), protect_trusted: "on" } }
+        : {}),
     }),
     `gv31-evict-${variant}`,
   );
-  // A member of bob's person scope for the withhold variant; ann otherwise.
-  const asker: Actor =
-    variant === "utility-withhold"
-      ? {
-          id: "person:hr",
-          level: "person",
-          memberships: ["person:hr", "person:bob"],
-          source: "user",
-        }
-      : askerOf("person");
+  // A member of bob's person scope for the person variants; ann otherwise.
+  const asker: Actor = person
+    ? {
+        id: "person:hr",
+        level: "person",
+        memberships: ["person:hr", "person:bob"],
+        source: "user",
+      }
+    : askerOf("person");
   const l1 = await servedLog(open, policy, noninterference, asker);
   const l2 = await servedLog(open, policy, noninterference, asker);
-  const write = ROUTES.find((r) => r.id === "write") as Route;
+  const route = (id: string) => ROUTES.find((r) => r.id === id) as Route;
   const diffs: Diff[] = [];
   let last: DiffContext | undefined;
+  const ask = async (r: Route, req: Req, i: number) => {
+    const a = await l1.call(r, req, i);
+    const b = await l2.call(r, req, i);
+    const context = { req: req.body, now: callTime(i), policy: policy.id };
+    diffs.push(...answerDiffs(r.id, i, "eviction-choice", a, b, context));
+    return { ...context, b1: JSON.parse(a.text), b2: JSON.parse(b.text) };
+  };
   try {
     // Recency's act before A's first write, so every seq A's items carry moves.
-    const hiddenBefore = variant === "utility-coread" ? 2 : variant === "utility-withhold" ? 1 : 0;
-    for (const i of [0, 1, 2]) {
+    const hiddenBefore = variant === "utility-coread" ? 2 : variant === "recency" ? 0 : 1;
+    const writes = variant === "protect-withhold" ? 2 : 3;
+    for (let i = 0; i < writes; i++) {
       if (i === hiddenBefore) {
         l2.hiddenNow(i);
         const at = hiddenTime(i);
@@ -2732,27 +2752,40 @@ export async function evictionCase(
         else if (variant === "recency")
           await l2.plane.write(BOB, item(hiddenItemId(1), BOB, "team:y", "bob's note"), at);
         else {
-          await l2.plane.write(BOB, item(hiddenItemId(1), BOB, "person:bob", "bob's own note"), at);
-          must(
-            "bob's withhold",
-            (await l2.plane.withhold(BOB, { item_id: hiddenItemId(1) }, at)).event.decision,
-          );
+          const own = (k: number, over: Partial<MemoryItem> = {}) =>
+            item(hiddenItemId(k), BOB, "person:bob", `bob's own note ${k}`, over);
+          await l2.plane.write(BOB, own(1), at);
+          // A second one already past its ttl, which A's sweep retires.
+          if (variant === "utility-withhold")
+            await l2.plane.write(
+              BOB,
+              own(2, { ttl: 1, valid_from: "2026-10-01T00:00:00.000Z" }),
+              at,
+            );
+          for (const k of variant === "utility-withhold" ? [1, 2] : [1])
+            must(
+              "bob's withhold",
+              (await l2.plane.withhold(BOB, { item_id: hiddenItemId(k) }, at)).event.decision,
+            );
         }
       }
       const words = ["first", "second", "third"][i] as string;
-      const req: Req = {
-        body: {
-          actor: asker,
-          item: ownItem(asker, scope, freshId(60 + i), `a ${words} deploy step`),
+      // Under protect_trusted A's second write is a model's.
+      const writer =
+        variant === "protect-withhold" && i === 1 ? { ...asker, source: "model" } : asker;
+      last = await ask(
+        route("write"),
+        {
+          body: {
+            actor: writer,
+            item: ownItem(asker, scope, freshId(60 + i), `a ${words} deploy step`),
+          },
+          when: "eviction-choice",
         },
-        when: "eviction-choice",
-      };
-      const a = await l1.call(write, req, i);
-      const b = await l2.call(write, req, i);
-      const context = { req: req.body, now: callTime(i), policy: policy.id };
-      diffs.push(...answerDiffs("write", i, "eviction-choice", a, b, context));
-      last = { ...context, b1: JSON.parse(a.text), b2: JSON.parse(b.text) };
+        i,
+      );
     }
+    const lastWrite = last;
     // The victim each log retired, whatever the answer says of it.
     const victim = (db: Db) =>
       db
@@ -2766,20 +2799,22 @@ export async function evictionCase(
     if (JSON.stringify(v1) !== JSON.stringify(v2))
       diffs.push({
         route: "write",
-        call: 2,
+        call: writes - 1,
         when: "eviction-choice",
         path: "retention[].item_id",
         l1: v1.at(-1) ?? null,
         l2: v2.at(-1) ?? null,
-        ...(last === undefined ? {} : { ctx: last }),
+        ...(lastWrite === undefined ? {} : { ctx: lastWrite }),
       });
+    // A's sweep of the scope, then A's timeline.
+    await ask(route("retain"), { body: { actor: asker, scope }, when: "eviction-choice" }, writes);
+    await ask(route("events"), { body: { actor: asker }, when: "eviction-choice" }, writes + 1);
     return diffs;
   } finally {
     l1.close();
     l2.close();
   }
 }
-
 /** What a later request may name from an answer A was given in L1. */
 function capture(route: string, a: Answer, shown: Record<string, string>) {
   let body: Record<string, unknown>;

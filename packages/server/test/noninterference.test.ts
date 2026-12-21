@@ -1084,21 +1084,30 @@ describe("GV31: budget evictions in a scope the asker reads", () => {
             expect([...used]).toContain("retention[].item_id");
             if (!option) expect([...used]).toContain("retention[].reason");
           }
-          if (variant === "utility-withhold") expect([...used]).toContain("retention");
+          if (variant === "utility-withhold") {
+            expect([...used]).toContain("retention");
+            // A sweep that retires a withheld item answers one more event, naming none.
+            expect([...used]).toContain("events");
+          }
+          if (variant === "protect-withhold") expect([...used]).toContain("event.decision");
+          if (variant === "utility-coread" && option) expect([...used]).toContain("events[]");
           if (variant === "recency" && !option) expect([...used]).toContain("retention[].reason");
           if (option)
             for (const d of diffs)
               expect(JSON.stringify([d.l1, d.l2])).not.toMatch(/holds \d+|reads returned|seq \d+/);
         });
-    test("every eviction-choice entry of the declared list is used by some variant without the option", async () => {
+    test("every eviction-choice entry of the declared list is used by some variant, reworded ones without the option and kept ones under it", async () => {
       const used = new Set<string>();
-      for (const variant of EVICTION_VARIANTS)
-        for (const d of await evictionCase(() => backend.open(), variant, false)) {
-          const e = declaredFor(d, false);
-          if (e?.when === "eviction-choice") used.add(e.field);
-        }
-      const declared = DISCLOSURES.filter((e) => e.when === "eviction-choice").map((e) => e.field);
-      expect(declared.length).toBe(3);
+      for (const option of [false, true])
+        for (const variant of EVICTION_VARIANTS)
+          for (const d of await evictionCase(() => backend.open(), variant, option)) {
+            const e = declaredFor(d, option);
+            if (e?.when === "eviction-choice") used.add(`${e.field} ${e.under}`);
+          }
+      const declared = DISCLOSURES.filter((e) => e.when === "eviction-choice").map(
+        (e) => `${e.field} ${e.under}`,
+      );
+      expect(declared.length).toBeGreaterThanOrEqual(12);
       expect(declared.filter((f) => !used.has(f))).toEqual([]);
     });
   });

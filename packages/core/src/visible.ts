@@ -511,8 +511,26 @@ export function visibleEvents(
   const moves = moveSources(events);
   const reads = (scope: string | null) =>
     scope !== null && readableScope(view.policy, viewer, scope);
+  // Card GV31's fifth fix pass: an event of an item withheld from the viewer
+  // (card TW11) is not shown, as a by-id read answers its id unknown. The
+  // viewer's own acts stay: one it made naming the id (a refused write, a
+  // promotion) is its own input, and hiding it would tell the id from an
+  // unknown one; a retention decision its write or sweep caused (op evict
+  // or retire) is shown with its item id null, as the write's answer gives
+  // it. Where no withhold is in force, every event is as before.
+  const held = (event: MemoryEvent) => {
+    if (view.withheld === undefined || event.item_id === null) return false;
+    const named = view.current(event.item_id) ?? event.item ?? undefined;
+    return named !== undefined && view.withheld(viewer, named);
+  };
+  // A retention decision the plane made of the item (an allowed eviction or
+  // retirement), not an act that named the id and was refused.
+  const retention = (event: MemoryEvent) =>
+    (event.op === "evict" || event.op === "retire") && event.decision === "allow";
   return events
     .filter((event) => eventVisibleTo(viewer, event, view.policy, moves.get(event.id)))
+    .filter((event) => !held(event) || event.actor === viewer.id)
+    .map((event) => (retention(event) && held(event) ? { ...event, item_id: null } : event))
     .map((event) => {
       const left = moves.get(event.id);
       // Seen only as a move out of a scope the viewer reads (V-1).

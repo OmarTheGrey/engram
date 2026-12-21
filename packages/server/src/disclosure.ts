@@ -201,6 +201,82 @@ const EVICTION: Constraint = {
  */
 const EVICTION_DETAIL = ` holds \\d+ active ${CLASSES} items, budget \\d+|: \\d+ over(?:, \\d+ left over after this sweep)?|; evicted the (?:oldest by last change \\(seq \\d+\\)|least read \\(\\d+ reads returned it; last change seq \\d+\\)): item ${UUID}`;
 
+/** A time as the plane stamps one. */
+const ISO_TS = "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z";
+/**
+ * Every reason an event of the asker's own may carry in a scope it reads
+ * while an eviction channel is open, as the option words it (card GV31's
+ * fifth fix pass): a write the gate allows, a write protect_trusted refuses,
+ * a budget eviction and a ttl retirement, each without ids, counts or seqs.
+ */
+const OWN_REASON = [
+  `${CLASSES} item from source ${SOURCES} passes the ${LEVELS} write rule; provenance set by the plane: source ${SOURCES}, actor {actor}`,
+  `a ${SOURCES} write would have to evict an item more trusted than it from ${SCOPE_ID}; a budget eviction never removes a more trusted item \\(trust\\.protect_trusted\\), so the write is denied; provenance set by the plane: source ${SOURCES}, actor {actor}`,
+  `scope ${SCOPE_ID} is over its ${CLASSES} budget; an item was evicted by (?:recency|utility); retired, kept in the log and the store`,
+  `an item in ${SCOPE_ID} passed its ttl \\(from (?:the item's own ttl|the retention rule)\\); retired, kept in the log and the store`,
+].join("|");
+/** An item of the asker's own as an event of its own carries it: every field pinned. */
+const OWN_ITEM: Constraint = {
+  kind: "object",
+  fields: {
+    id: { kind: "match", pattern: UUID },
+    class: { kind: "enum", values: ["semantic", "episodic", "procedural"] },
+    scope: { kind: "match", pattern: SCOPE_ID },
+    owner: { kind: "match", pattern: "{actor}" },
+    content: { kind: "match", pattern: "[a-z' ]{1,80}" },
+    provenance: {
+      kind: "object",
+      fields: {
+        kind: { kind: "enum", values: ["user", "document", "tool", "model", "import"] },
+        ref: { kind: "match", pattern: "[A-Za-z0-9._-]{1,40}" },
+        hash: { kind: "match", pattern: "sha256:[0-9a-f]{64}" },
+        actor: { kind: "match", pattern: "{actor}" },
+      },
+    },
+    confidence: { kind: "range", min: 0, max: 1, why: "a confidence" },
+    valid_from: { kind: "match", pattern: ISO_TS },
+    valid_to: { kind: "nullable", of: { kind: "match", pattern: ISO_TS } },
+    ttl: { kind: "nullable", of: { kind: "range", min: 0, max: 1e10, why: "a ttl in seconds" } },
+    grants: { kind: "array", max: 0, of: { kind: "declared" } },
+    version: { kind: "range", min: 1, max: 1, why: "a new item's first version" },
+    lineage: { kind: "array", max: 0, of: { kind: "declared" } },
+    status: { kind: "enum", values: ["active", "candidate", "retired"] },
+    store_ref: {
+      kind: "nullable",
+      of: {
+        kind: "object",
+        fields: {
+          adapter: { kind: "enum", values: ["fake", "files"] },
+          key: { kind: "match", pattern: `${UUID}(?:\\.md)?` },
+        },
+      },
+    },
+    schema_version: { kind: "range", min: 1, max: 1, why: "the item schema's version" },
+  },
+};
+/** An event of the asker's own act, every field pinned (its seq another entry's). */
+const OWN_EVENT: Constraint = {
+  kind: "object",
+  fields: {
+    id: { kind: "match", pattern: UUID },
+    seq: { kind: "declared" },
+    ts: { kind: "match", pattern: ISO_TS },
+    op: { kind: "enum", values: ["write", "evict", "retire"] },
+    item_id: { kind: "nullable", of: { kind: "match", pattern: UUID } },
+    actor: { kind: "match", pattern: "{actor}" },
+    scope_from: { kind: "nullable", of: { kind: "match", pattern: SCOPE_ID } },
+    scope_to: { kind: "nullable", of: { kind: "match", pattern: SCOPE_ID } },
+    decision: { kind: "enum", values: ["allow", "deny", "ask"] },
+    reason: { kind: "match", pattern: OWN_REASON },
+    policy_id: { kind: "match", pattern: POLICY_ID },
+    item: { kind: "nullable", of: OWN_ITEM },
+    schema_version: { kind: "range", min: 1, max: 1, why: "the event schema's version" },
+  },
+};
+/** Why an eviction channel moves a sweep's or a timeline's events, and what the option does. */
+const EVICTION_EVENTS_REASON =
+  "the events of an eviction channel (card GV31's fourth and fifth fix passes): which item a utility eviction retires (every reader's reads count), whether a write evicts or protect_trusted refuses it, and whether a sweep retires something (a budget and a sweep count an item withheld from the asker) move the asker's own events, their order, their item ids and decisions; the decisions are registered, so they stay; under the option every reason is worded without ids, counts or seqs, an item withheld from the asker is named by no event, and each event is pinned to the asker's own acts";
+
 /** What a kept field of a write or its check may hold, by field: none is kept whole. */
 const WRITE_CONSTRAINTS: Readonly<Record<string, Constraint>> = {
   item: { kind: "own-item" },
@@ -264,6 +340,40 @@ const seqAddressed = (field: string): DisclosedField => ({
 });
 
 /**
+ * A sweep's or a timeline's events under an eviction channel (card GV31's
+ * fifth fix pass): reworded without the option (the descriptive mode, where
+ * core words the reasons with their detail), and under it kept, each event
+ * pinned to the asker's own acts (OWN_EVENT), at most `max` of them.
+ */
+function evictionEvents(field: "events" | "events[]", max = 60): DisclosedField[] {
+  // The list whole (a sweep that retires one more), or each event of it (a
+  // timeline whose events moved).
+  const constraint: Constraint =
+    field === "events" ? { kind: "array", max, of: OWN_EVENT } : OWN_EVENT;
+  return [
+    {
+      field,
+      under: "reworded",
+      when: "eviction-choice",
+      constraint,
+      reason: `${EVICTION_EVENTS_REASON}; without the option core words the reasons with their counts, seqs and ids`,
+    },
+    { field, under: "kept", when: "eviction-choice", constraint, reason: EVICTION_EVENTS_REASON },
+  ];
+}
+
+/** A write protect_trusted refuses because the budget counts an item withheld from the writer. */
+const protectWithheld = (field: string): DisclosedField => ({
+  field,
+  under: "kept",
+  when: "eviction-choice",
+  ...(REASON_FIELDS.has(field) ? { pattern: BUDGET_CLAUSE } : {}),
+  ...(WRITE_CONSTRAINTS[field] === undefined ? {} : { constraint: WRITE_CONSTRAINTS[field] }),
+  reason:
+    "under trust.protect_trusted a write that would have to evict an item more trusted than it is refused (budgetRefusal, card E2.11), and the budget counts an item withheld from the writer (card TW11), so the decision moves with an item the writer may not read; the decision is registered, so it stays; while such an item is in the scope, and under the option always, the refusal is worded without counts",
+});
+
+/**
  * The note a served audit statement carries under the option in place of
  * those naming the chain head (card GV31's third fix pass).
  */
@@ -303,7 +413,7 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
       when: "eviction-choice",
       constraint: { kind: "nullable", of: { kind: "match", pattern: UUID } },
       reason:
-        "which item a utility eviction retires is the least read, counting every reader's reads, so a co-member's read the writer may not see moves the victim (an item the writer may read either way); the option answers the id null but the retirement stands, so the writer learns it from what it reads next; changing the choice would change a registered decision (the plan's rule 7), so it is a listed limit",
+        "which item a utility eviction retires is the least read, counting every reader's reads, so a co-member's read the writer may not see moves the victim; the victim's id is answered null to a writer from whom it is withheld (card TW11), in every mode, and to every writer under the option, but the retirement stands, so the writer learns which item it may read went from what it reads next; changing the choice would change a registered decision (the plan's rule 7), so it is a listed limit",
     },
     {
       field: "retention",
@@ -313,6 +423,10 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
       reason:
         "a budget counts every active item of its scope and class, an item withheld from the writer (card TW11) among them, so whether a write evicts, and so how many evictions it answers, moves with an item the writer may not read; counting only what the writer may read would change a registered decision, so it is a listed limit, each eviction worded without ids, counts or seqs under the option",
     },
+    // Card GV31's fifth fix pass: protect_trusted's refusal counts an item withheld from the writer.
+    ...["item", "event.decision", "event.reason", "event.policy_id", "event.item"].map(
+      protectWithheld,
+    ),
   ],
   checkWrite: [heldId("decision"), heldId("reason"), heldId("policy_id")],
   read: [
@@ -379,7 +493,7 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
   withholds: [seq, setSeq],
   whoCanReadItem: [],
   whoCanRead: [],
-  retain: [seq],
+  retain: [seq, ...evictionEvents("events", 6)],
   events: [
     seq,
     seqAddressed("events"),
@@ -391,6 +505,8 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
     },
     // A delegated act's record names the plan it was made on (card TW62).
     planSeq("events[].reason"),
+    ...evictionEvents("events"),
+    ...evictionEvents("events[]"),
   ],
   eventAttestations: [seq, seqAddressed("attestations")],
   scopeDiff: [seq, seqAddressed("**")],
@@ -596,7 +712,7 @@ export const NONINTERFERENCE_LIMITS: readonly string[] = [
   "engram mcp --tools c7, a registered condition whose memory tag writes the read's filtered count, refuses the option",
   "engram mcp --noninterference refuses the tools that answer from the whole log (engram_log_verify, its projection check included, engram_log_checkpoint, engram_audit_verify, engram_verify_receipt, engram_operator_key_rotate, engram_audit_export with viewer whole_log, and memory_erase with a receipt), each with a next line: the operator runs their commands on the machine",
   "an erasure's signed receipt is refused (400) over POST /erase, as by memory_erase: it is signed evidence about the whole log (its chain head, the offboarding's seqs and a root over what was redacted); the operator takes it on the machine (engram erase --receipt)",
-  "a budget eviction in a scope the writer may read: which item utility retires counts every reader's reads, so a co-member's read moves it, and a budget counts an item withheld from the writer, so whether a write evicts moves with it; both decisions stand (registered), each reason worded without ids, counts or seqs, and the victim's id answered null",
+  "a budget eviction in a scope the writer may read: which item utility retires counts every reader's reads, so a co-member's read moves it, and a budget counts an item withheld from the writer, so whether a write evicts, whether protect_trusted refuses it and whether a sweep retires something move with it; the decisions stand (registered), each reason worded without ids, counts or seqs, the victim's id answered null, and an item withheld from the asker named by no answer or event (in every mode)",
   "POST /guard/stats (card GV23, engram guard stats, memory_guard_stats) is refused (400) to every caller: its histograms count every asker's guards; the operator reads them from a server without the option or from the decision export",
   "a served audit statement's notes leave out the two that speak of the chain head and say instead that it is not answered; a subject access report's note says the items out of the subject's reach are not counted",
   "GET /viewer answers noninterference true, the signal a client reads to say a field is not answered; the inspector does, the MCP export and audit tools do, and the terminal interface, which does not ask, words a read's missing counts so they are true either way",

@@ -376,3 +376,143 @@ describe("GV31: eviction reasons that name nothing the writer may not know", () 
     );
   });
 });
+
+// Card GV31's fifth fix pass: a withheld item is answered as never shared on
+// every eviction surface, and a protect_trusted refusal names no count while
+// one is in the scope or under the option.
+describe("GV31: a withheld victim on every eviction surface", () => {
+  const sam: Actor = {
+    id: "person:sam",
+    level: "person",
+    memberships: ["person:sam"],
+    source: "user",
+  };
+  const hr: Actor = {
+    id: "person:hr",
+    level: "person",
+    memberships: ["person:sam"],
+    source: "user",
+  };
+  const own = (n: number, owner: Actor, content: string) =>
+    item(n, { scope: "person:sam", owner: owner.id, content });
+  const world = async (withhold: boolean) => {
+    const env = fresh(open([rule({ budget: 2, eviction: "utility" })]));
+    await env.plane.write(sam, own(1, sam, "sam's alpha"), AT);
+    if (withhold) await env.plane.withhold(sam, { item_id: id(1) }, AT);
+    await env.plane.write(hr, own(2, hr, "beta"), AT);
+    return env;
+  };
+
+  test("the write's answer, the sweep's lists and the timeline name no withheld id; without a withhold they do", async () => {
+    for (const withhold of [true, false]) {
+      const env = await world(withhold);
+      const third = await env.plane.write(hr, own(3, hr, "gamma"), AT);
+      const victim = third.retention[0];
+      expect(victim?.op).toBe("evict");
+      // The victim is sam's alpha (least read, oldest) either way: the decision stands.
+      expect(statusOf(env.db)[id(1)]).toBe("retired");
+      expect(victim?.item_id).toBe(withhold ? null : id(1));
+      const shown = env.plane.events().filter((e) => e.item_id === id(1));
+      const timeline = (await import("../../../src/visible.ts")).visibleEvents(hr, shown, {
+        policy: env.policy,
+        at: AT,
+        current: (k) => currentItems(env.db).find((i) => i.id === k),
+        withheld: (await import("../../../src/plane/withheld.ts")).withholdLookup(env.db, AT),
+      });
+      // Sam's write of it is not shown; hr's own eviction is, its item id null.
+      expect(timeline.some((e) => e.item_id === id(1))).toBe(!withhold);
+      expect(timeline.some((e) => e.op === "write")).toBe(!withhold);
+      expect(timeline.some((e) => e.op === "evict")).toBe(true);
+    }
+  });
+
+  test("a sweep lists no withheld id it retires, and lists it with no withhold", async () => {
+    for (const withhold of [true, false]) {
+      const env = fresh(open([rule({ ttl: 60 })]));
+      // Past its ttl at AT; the sweep retires it.
+      await env.plane.write(sam, own(1, sam, "sam's alpha"), AT);
+      await env.plane.write(
+        sam,
+        item(4, {
+          scope: "person:sam",
+          owner: sam.id,
+          content: "sam's old note",
+          valid_from: "2026-10-25T11:58:00Z",
+        }),
+        AT,
+      );
+      if (withhold) await env.plane.withhold(sam, { item_id: id(4) }, AT);
+      const swept = await env.plane.retain(hr, "person:sam", AT);
+      expect(statusOf(env.db)[id(4)]).toBe("retired");
+      expect(swept.expired.includes(id(4))).toBe(!withhold);
+      expect(swept.events.some((e) => e.item_id === id(4))).toBe(!withhold);
+    }
+  });
+  test("protect_trusted's refusal names no count while a withheld item is in the scope, nor under the option", async () => {
+    const policy = (() => {
+      const base = open([rule({ budget: 2, eviction: "utility" })]);
+      return { ...base, trust: { ...(base.trust ?? {}), protect_trusted: "on" as const } };
+    })();
+    const model: Actor = { ...hr, source: "model" };
+    const refusal = async (withhold: boolean, redactRetention: boolean) => {
+      const env = fresh(policy);
+      const plane = redactRetention
+        ? createPlane({ ...env.deps, redactRetention: true })
+        : env.plane;
+      await plane.write(sam, own(1, sam, "sam's alpha"), AT);
+      if (withhold) await plane.withhold(sam, { item_id: id(1) }, AT);
+      await plane.write(hr, own(2, hr, "beta"), AT);
+      return (await plane.write(model, own(3, hr, "a model's gamma"), AT)).event;
+    };
+    const counted = await refusal(false, false);
+    expect(counted.decision).toBe("deny");
+    expect(counted.reason).toMatch(/over its semantic budget of 2/);
+    for (const [withhold, flag] of [
+      [true, false],
+      [false, true],
+      [true, true],
+    ] as const) {
+      const e = await refusal(withhold, flag);
+      expect(e.decision).toBe("deny");
+      expect(e.reason).not.toMatch(/\d/);
+    }
+  });
+});
+
+describe("GV31: a withhold is judged at the log's access time", () => {
+  test("a write dated inside a withhold that the log's clock has passed sees it ended, as a by-id read does", async () => {
+    const sam: Actor = {
+      id: "person:sam",
+      level: "person",
+      memberships: ["person:sam"],
+      source: "user",
+    };
+    const hr: Actor = {
+      id: "person:hr",
+      level: "person",
+      memberships: ["person:sam"],
+      source: "user",
+    };
+    const own = (n: number, owner: Actor, content: string) =>
+      item(n, { scope: "person:sam", owner: owner.id, content });
+    const { plane, db } = fresh(open([rule({ budget: 2, eviction: "utility" })]));
+    await plane.write(sam, own(1, sam, "sam's alpha"), AT);
+    const until = "2026-10-25T13:00:00Z";
+    expect((await plane.withhold(sam, { item_id: id(1), until }, AT)).event.decision).toBe("allow");
+    // The log's clock moves past the withhold's end.
+    await plane.write(
+      sam,
+      item(9, { scope: "person:sam", owner: sam.id, content: "later", class: "episodic" }),
+      "2026-10-26T00:00:00Z",
+    );
+    // A by-id read at a time inside the window sees the item again (unlessHeld, at the access time).
+    const { unlessHeld } = await import("../../../src/plane/withheld.ts");
+    const sams = currentItems(db).find((i) => i.id === id(1));
+    expect(unlessHeld(db, hr, sams, AT)?.id).toBe(id(1));
+    // So does the budget's wording: the withhold has ended, and the victim is named.
+    await plane.write(hr, own(2, hr, "beta"), AT);
+    const third = await plane.write(hr, own(3, hr, "gamma"), AT);
+    expect(third.retention[0]?.item_id).toBe(id(1));
+    expect(third.retention[0]?.reason ?? "").toContain(id(1));
+  });
+});

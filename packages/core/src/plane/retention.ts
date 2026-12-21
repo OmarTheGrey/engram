@@ -23,7 +23,7 @@
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import type { Db } from "../db/db.ts";
 import { appendEvent } from "../events.ts";
-import { scopeRetention } from "../items.ts";
+import { itemById, scopeRetention } from "../items.ts";
 import type { PlaneDeps, RetentionReport } from "../plane.ts";
 import { readableScope } from "../policy/evaluate.ts";
 import {
@@ -40,6 +40,7 @@ import {
 import { DOWNGRADE_ID, evictable, evictionKind } from "../policy/trust.ts";
 import { type MemoryEvent, type MemoryItem, Scope } from "../schema.ts";
 import { inWriteQueue } from "./queue.ts";
+import { accessTime } from "./read.ts";
 import { withholdLookup } from "./withheld.ts";
 
 /**
@@ -116,7 +117,9 @@ function decide(
   // (PlaneDeps.redactRetention), and in any mode a class holding an item
   // withheld from the actor (card TW11) is too.
   const redact = deps.redactRetention === true || !readableScope(deps.policy, actor, scope);
-  const withheld = withholdLookup(deps.db, at);
+  // At the log's access time, as unlessHeld judges a withhold (a call dated
+  // before a withhold still sees it in force).
+  const withheld = withholdLookup(deps.db, accessTime(deps.db, at));
   const out = evaluateRetention(deps.policy, scope, items, at, usage, {
     ...options,
     redact,
@@ -187,8 +190,32 @@ export function enforceBudget(
       ...(protect === undefined ? {} : { protect }),
       ...(mayEvict ? { mayEvict } : {}),
     });
-    return retirements.length === 0 ? [] : commit(deps, actor, scope, at, retirements);
+    return retirements.length === 0
+      ? []
+      : shownTo(deps, actor, at, commit(deps, actor, scope, at, retirements));
   });
+}
+
+/**
+ * Retention events as `actor` is answered them (card GV31's fifth fix pass):
+ * an event naming an item withheld from the actor (card TW11) answers its id
+ * null, as for an item never shared; the log keeps the id. The same events
+ * where no withhold is in force.
+ */
+function shownTo(deps: PlaneDeps, actor: Actor, at: string, events: MemoryEvent[]): MemoryEvent[] {
+  const held = heldFrom(deps, actor, at);
+  return events.map((e) => (e.item_id !== null && held(e.item_id) ? { ...e, item_id: null } : e));
+}
+
+/** Whether the item with this id is withheld from `actor` now (card TW11). */
+function heldFrom(deps: PlaneDeps, actor: Actor, at: string): (id: string) => boolean {
+  const withheld = withholdLookup(deps.db, accessTime(deps.db, at));
+  const byId = new Map<string, MemoryItem | null>();
+  return (id) => {
+    if (!byId.has(id)) byId.set(id, itemById(deps.db, id) ?? null);
+    const found = byId.get(id);
+    return found !== null && found !== undefined && withheld(actor, found);
+  };
 }
 
 /**
@@ -239,10 +266,15 @@ function sweep(deps: PlaneDeps, actor: Actor, scope: string, at: string): Retent
     expiry: mayRetireByTtl(actor, scope),
     ...(mayEvict ? { mayEvict } : {}),
   });
-  const events = retirements.length === 0 ? [] : commit(deps, actor, scope, at, retirements);
+  const committed = retirements.length === 0 ? [] : commit(deps, actor, scope, at, retirements);
+  const events = shownTo(deps, actor, at, committed);
+  // Card GV31's fifth fix pass: an item withheld from the sweeper is not listed.
+  const held = heldFrom(deps, actor, at);
   const ids = (op: Retirement["op"]) =>
     retirements.flatMap((r) =>
-      r.op === op && r.decision === "allow" && r.item_id !== null ? [r.item_id] : [],
+      r.op === op && r.decision === "allow" && r.item_id !== null && !held(r.item_id)
+        ? [r.item_id]
+        : [],
     );
   return { decision: "allow", events, expired: ids("retire"), evicted: ids("evict") };
 }
@@ -290,7 +322,14 @@ export function budgetRefusal(
     mayEvict,
   );
   if (!short) return null;
-  const counts = readableScope(deps.policy, actor, item.scope)
+  // Card GV31's fifth fix pass: no counts under the option, nor while an item
+  // withheld from the writer is in the scope (the decision is the same).
+  const withheld = withholdLookup(deps.db, accessTime(deps.db, at));
+  const counted =
+    deps.redactRetention !== true &&
+    readableScope(deps.policy, actor, item.scope) &&
+    !others.some((i) => withheld(actor, i));
+  const counts = counted
     ? `: it would take ${item.scope} ${short.over} over its ${item.class} budget of ${short.budget}, and ${short.eligible === 0 ? "no item" : `only ${short.eligible}`} there is as little trusted as the write`
     : "";
   return {
