@@ -306,3 +306,73 @@ describe("P4-16: the nesting guard refuses only real nesting", () => {
     ).rejects.toThrow(/inside the write queue/);
   });
 });
+
+// Card GV31's fourth fix pass: an eviction reason in a scope the writer may
+// read counted every reader's reads and named seqs and ids; under the
+// server's option (PlaneDeps.redactRetention) every reason is worded as for
+// a scope the writer may not read, and in any mode a class holding an item
+// withheld from the writer names none.
+describe("GV31: eviction reasons that name nothing the writer may not know", () => {
+  const team = (n: number, owner: Actor, content: string) =>
+    item(n, { scope: "team:platform", owner: owner.id, content });
+  const sam: Actor = {
+    id: "person:sam",
+    level: "person",
+    memberships: ["person:sam", "team:platform"],
+    source: "user",
+  };
+  const teamRule = rule({ scope: "team", budget: 2, eviction: "utility" });
+
+  test("without the flag a readable scope's reason counts reads and names ids and seqs; with it, none", async () => {
+    const plain = fresh(open([teamRule]));
+    await plain.plane.write(user, team(1, user, "alpha"), AT);
+    await plain.plane.write(user, team(2, user, "beta"), AT);
+    const before = await plain.plane.write(user, team(3, user, "gamma"), AT);
+    expect(before.retention[0]?.reason).toMatch(
+      /holds 3 active semantic items.*reads returned it.*seq \d+.*item /,
+    );
+    const env = fresh(open([teamRule]));
+    const shaped = createPlane({ ...env.deps, redactRetention: true });
+    await shaped.write(user, team(1, user, "alpha"), AT);
+    await shaped.write(user, team(2, user, "beta"), AT);
+    const after = await shaped.write(user, team(3, user, "gamma"), AT);
+    // The same victim, the decision unchanged; the words name nothing.
+    expect(after.retention.map((e) => e.item_id)).toEqual(before.retention.map((e) => e.item_id));
+    expect(after.retention[0]?.reason).toBe(
+      "scope team:platform is over its semantic budget; an item was evicted by utility; retired, kept in the log and the store",
+    );
+  });
+
+  test("a withheld item in the class is never named, nor counted, in the writer's reason; a log with no withhold is as before", async () => {
+    // A withhold keeps an item of the person's own scope (card TW11) from every
+    // other reader, a member of that scope among them, who writes there.
+    const hr: Actor = {
+      id: "person:hr",
+      level: "person",
+      memberships: ["person:sam"],
+      source: "user",
+    };
+    const own = (n: number, owner: Actor, content: string) =>
+      item(n, { scope: "person:sam", owner: owner.id, content });
+    const run = async (withhold: boolean) => {
+      const { plane } = fresh(open([rule({ budget: 2, eviction: "utility" })]));
+      await plane.write(sam, own(1, sam, "sam's alpha"), AT);
+      if (withhold)
+        expect((await plane.withhold(sam, { item_id: id(1) }, AT)).event.decision).toBe("allow");
+      await plane.write(hr, own(2, hr, "beta"), AT);
+      return (await plane.write(hr, own(3, hr, "gamma"), AT)).retention;
+    };
+    const held = await run(true);
+    expect(held).toHaveLength(1);
+    const reason = held[0]?.reason ?? "";
+    expect(reason).not.toContain(id(1));
+    expect(reason).not.toMatch(/holds \d+ active/);
+    expect(reason).toBe(
+      "scope person:sam is over its semantic budget; an item was evicted by utility; retired, kept in the log and the store",
+    );
+    // With no withhold the reason is the full one, as before.
+    expect((await run(false))[0]?.reason).toMatch(
+      /^scope person:sam holds 3 active semantic items, budget 2; evicted the least read/,
+    );
+  });
+});

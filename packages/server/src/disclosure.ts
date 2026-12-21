@@ -24,7 +24,7 @@ import { AUDIT_NOTES } from "@engram/core";
  * `whole-log`, a request for a statement about the whole log (an erasure
  * receipt), which the option refuses (card GV31's third fix pass).
  */
-export type When = "hidden-id" | "seq-addressed" | "unread-scope" | "whole-log";
+export type When = "hidden-id" | "seq-addressed" | "unread-scope" | "whole-log" | "eviction-choice";
 
 /**
  * What the option does with a declared field: `removed`, taken out of every
@@ -193,6 +193,14 @@ const EVICTION: Constraint = {
     schema_version: { kind: "range", min: 1, max: 1, why: "the event schema's version" },
   },
 };
+/**
+ * The detail an eviction reason in a scope its writer may read gives and the
+ * redacted wording does not (policy/retention.ts evaluateRetention): the
+ * scope's count and budget, the overage, the victim's read count, its last
+ * change's seq and its id.
+ */
+const EVICTION_DETAIL = ` holds \\d+ active ${CLASSES} items, budget \\d+|: \\d+ over(?:, \\d+ left over after this sweep)?|; evicted the (?:oldest by last change \\(seq \\d+\\)|least read \\(\\d+ reads returned it; last change seq \\d+\\)): item ${UUID}`;
+
 /** What a kept field of a write or its check may hold, by field: none is kept whole. */
 const WRITE_CONSTRAINTS: Readonly<Record<string, Constraint>> = {
   item: { kind: "own-item" },
@@ -279,6 +287,31 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
       when: "unread-scope",
       reason:
         "each eviction names its victim's id, and in a scope the writer may write to but not read the victim is an item the writer was never shown, which card GV31's property found; the option answers the id null on every write, the eviction itself standing",
+    },
+    // Card GV31's fourth fix pass: a budget eviction in a scope the writer may read.
+    {
+      field: "retention[].reason",
+      under: "reworded",
+      when: "eviction-choice",
+      pattern: EVICTION_DETAIL,
+      reason:
+        "an eviction's reason in a scope the writer may read named how many active items the scope holds (others' items it may not see among them), how many reads returned the victim (every reader's, which ADR 0047 decision 4 and card TW14 hide even from the owner), the seq of its last change and its id; under the option core words every retention reason without them (PlaneDeps.redactRetention), and in any mode a class holding an item withheld from the writer is worded so (card TW11)",
+    },
+    {
+      field: "retention[].item_id",
+      under: "kept",
+      when: "eviction-choice",
+      constraint: { kind: "nullable", of: { kind: "match", pattern: UUID } },
+      reason:
+        "which item a utility eviction retires is the least read, counting every reader's reads, so a co-member's read the writer may not see moves the victim (an item the writer may read either way); the option answers the id null but the retirement stands, so the writer learns it from what it reads next; changing the choice would change a registered decision (the plan's rule 7), so it is a listed limit",
+    },
+    {
+      field: "retention",
+      under: "kept",
+      when: "eviction-choice",
+      constraint: { kind: "array", max: 2, of: EVICTION },
+      reason:
+        "a budget counts every active item of its scope and class, an item withheld from the writer (card TW11) among them, so whether a write evicts, and so how many evictions it answers, moves with an item the writer may not read; counting only what the writer may read would change a registered decision, so it is a listed limit, each eviction worded without ids, counts or seqs under the option",
     },
   ],
   checkWrite: [heldId("decision"), heldId("reason"), heldId("policy_id")],
@@ -563,6 +596,7 @@ export const NONINTERFERENCE_LIMITS: readonly string[] = [
   "engram mcp --tools c7, a registered condition whose memory tag writes the read's filtered count, refuses the option",
   "engram mcp --noninterference refuses the tools that answer from the whole log (engram_log_verify, engram_log_checkpoint, engram_audit_verify, engram_verify_receipt, engram_operator_key_rotate, engram_audit_export with viewer whole_log, and memory_erase with a receipt), each with a next line: the operator runs their commands on the machine",
   "an erasure's signed receipt is refused (400) over POST /erase, as by memory_erase: it is signed evidence about the whole log (its chain head, the offboarding's seqs and a root over what was redacted); the operator takes it on the machine (engram erase --receipt)",
+  "a budget eviction in a scope the writer may read: which item utility retires counts every reader's reads, so a co-member's read moves it, and a budget counts an item withheld from the writer, so whether a write evicts moves with it; both decisions stand (registered), each reason worded without ids, counts or seqs, and the victim's id answered null",
   "POST /guard/stats (card GV23, engram guard stats, memory_guard_stats) is refused (400) to every caller: its histograms count every asker's guards; the operator reads them from a server without the option or from the decision export",
   "a served audit statement's notes leave out the two that speak of the chain head and say instead that it is not answered; a subject access report's note says the items out of the subject's reach are not counted",
   "GET /viewer answers noninterference true, the signal a client reads to say a field is not answered; the inspector does, the MCP export and audit tools do, and the terminal interface, which does not ask, words a read's missing counts so they are true either way",

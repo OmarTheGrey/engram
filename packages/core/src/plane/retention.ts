@@ -40,6 +40,7 @@ import {
 import { DOWNGRADE_ID, evictable, evictionKind } from "../policy/trust.ts";
 import { type MemoryEvent, type MemoryItem, Scope } from "../schema.ts";
 import { inWriteQueue } from "./queue.ts";
+import { withholdLookup } from "./withheld.ts";
 
 /**
  * Recency and utility as the log records them: the seq of the event that
@@ -110,8 +111,17 @@ function decide(
   usage: RetentionUsage,
   options: RetentionOptions,
 ): Retirement[] {
-  const redact = !readableScope(deps.policy, actor, scope);
-  const out = evaluateRetention(deps.policy, scope, items, at, usage, { ...options, redact });
+  // Card GV31's fourth fix pass: under the server's responses.noninterference
+  // every reason is worded as for a scope the actor may not read
+  // (PlaneDeps.redactRetention), and in any mode a class holding an item
+  // withheld from the actor (card TW11) is too.
+  const redact = deps.redactRetention === true || !readableScope(deps.policy, actor, scope);
+  const withheld = withholdLookup(deps.db, at);
+  const out = evaluateRetention(deps.policy, scope, items, at, usage, {
+    ...options,
+    redact,
+    hidden: (item) => withheld(actor, item),
+  });
   const once = (r: Retirement) => r.item_id === null && r.decision !== "allow";
   if (!out.some(once)) return out;
   const asks = deps.db

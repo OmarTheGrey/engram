@@ -14,7 +14,7 @@ import type {
   ResolveConflictResponse,
   SourceSummary,
 } from "@engram/sdk";
-import { contentText, validityText } from "./view.ts";
+import { contentText, eventName, validityText } from "./view.ts";
 
 /** The Knowledge screens' location hash. */
 export const KNOWLEDGE_HASH = "#/knowledge";
@@ -71,12 +71,12 @@ export interface LineageRow {
 export function versionLabel(v: LineageVersion, sourceRef: string): string {
   const cites =
     v.ref === sourceRef ? `source ${shortHash(v.hash)}` : `cited ${v.ref} at ${shortHash(v.hash)}`;
-  return `v${v.version}, ${v.op} by ${v.actor} at ${v.ts} (event ${v.seq}), ${v.status}, ${validityText(v)}, ${cites}`;
+  return `v${v.version}, ${v.op} by ${v.actor} at ${v.ts} (${eventName({ id: v.event_id, seq: v.seq })}), ${v.status}, ${validityText(v)}, ${cites}`;
 }
 
 /** One of the viewer's reads as one line. */
 export function readLabel(r: LineageRead): string {
-  return `your ${r.by_id ? "read by id" : "read"} at ${r.ts} (event ${r.seq}) returned it at rank ${r.rank}`;
+  return `your ${r.by_id ? "read by id" : "read"} at ${r.ts} (${eventName({ id: r.event_id, seq: r.seq })}) returned it at rank ${r.rank}`;
 }
 
 /** The lineage panel's rows, in the answer's order, each link marked by whether the panel lists it. */

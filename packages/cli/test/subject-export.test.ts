@@ -10,7 +10,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { MemoryItem } from "@engram/core";
 import { describe, expect, it } from "vitest";
-import { subjectText } from "../src/commands.ts";
+import { confirmLinkLine, subjectText } from "../src/commands.ts";
 import { cli, fixtureCopy, REPO, tempDir } from "./helpers.ts";
 
 const DANA = ["--as", "person:dana", "--member", "person:dana", "--member", "team:platform"];
@@ -293,6 +293,20 @@ describe("the subject report without its withheld counts (card GV31)", () => {
     const counted = subjectText(report(2));
     expect(counted).toContain("derived items in other scopes: 2\n");
     expect(counted).toContain("items granted to you outside the bundle: 3\n");
+  });
+});
+
+// Card GV31's fourth review: twin confirm printed "seq undefined" from a
+// server under --noninterference.
+describe("twin confirm's link without a seq (card GV31)", () => {
+  it("names the statement's event by its seq, or by its time where none is answered", () => {
+    const link = { item_id: "i2", proposal_id: "i1", confirmed_at: "2026-12-21T09:00:00.000Z" };
+    expect(confirmLinkLine({ ...link, seq: 7 })).toContain(
+      "(read from the statement's event, seq 7)",
+    );
+    expect(confirmLinkLine(link)).toBe(
+      "link: i2 states i1 (read from the statement's event, at 2026-12-21T09:00:00.000Z)",
+    );
   });
 });
 

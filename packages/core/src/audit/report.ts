@@ -360,7 +360,10 @@ function eventsTo(db: Db, seq: number): MemoryEvent[] {
   // under erasure.mode shred a person scope's content is stored sealed, which
   // the event schema refuses as stored (card GV31's kit found the statement
   // refused on every shredding log). A row that does not parse stays as
-  // stored, and is counted bad below.
+  // stored, and is counted bad below. The opened bodies live in memory for
+  // the counts alone (decision, operation, rule): nothing is written back,
+  // no content enters the statement, and a scope whose key an offboarding
+  // shredded opens to REDACTED, never to its words.
   const opened = rows.map((r) => {
     try {
       return { seq: r.seq, body: JSON.stringify(parseEvent(db, r.body)) };

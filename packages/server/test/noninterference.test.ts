@@ -20,12 +20,22 @@
 // is written to as JSON. A failure prints fast-check's seed and path.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { currentItems, type Db } from "@engram/core";
+import { createFakeAdapter } from "@engram/adapters";
+import {
+  type Actor,
+  createPlane,
+  currentItems,
+  type Db,
+  keepChain,
+  loadPreset,
+  migrate,
+} from "@engram/core";
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { type Backend, forEachBackend, sqliteBackend } from "../../core/test/db/backends.ts";
 import { seedFor } from "../../core/test/generators.ts";
+import { createApp } from "../src/app.ts";
 import {
   covers,
   DISCLOSURE,
@@ -38,6 +48,7 @@ import {
 } from "../src/disclosure.ts";
 import { openApiDocument } from "../src/openapi.ts";
 import { ROUTES } from "../src/routes.ts";
+import { workspaceOf } from "../src/workspace.ts";
 import {
   type Answer,
   arbCase,
@@ -46,6 +57,8 @@ import {
   callPlan,
   type Diff,
   declaredFor,
+  EVICTION_VARIANTS,
+  evictionCase,
   fieldDiffs,
   type HiddenOp,
   hiddenItemId,
@@ -55,6 +68,7 @@ import {
   runCase,
   SETUPS,
   type Setup,
+  settingsOf,
 } from "./noninterference-kit.ts";
 
 const RUNS = Number(process.env.ENGRAM_NONINTERFERENCE_RUNS ?? 12);
@@ -317,7 +331,7 @@ const SETTINGS: Record<string, readonly (Setup | "option")[] | string> = {
   // them (allowed in process and under the waiver, refused to a credential
   // --stats-reader does not name); and the guard's report into them.
   guardStats: ["plain"],
-  statsAllowed: ["plain", "waiver", "keys"],
+  statsAllowed: ["plain", "keys"],
   observeGuard: ["plain"],
   annotate:
     "the decision export's span attributes (card GV1's stage timings), the operator's surface: the route passes them to the export and never to the answer, so no answer reads it",
@@ -338,6 +352,7 @@ const SETTINGS: Record<string, readonly (Setup | "option")[] | string> = {
   newId: ["plain"],
   timer: ["plain"],
   planSeqs: ["option"],
+  redactRetention: ["option"],
   retrieval:
     "the core retrieval pipeline of the research runs (ADR 0009's proposed amendment); no served workspace sets it (openWorkspace and workspaceOf build deps without it)",
   lintModel:
@@ -628,6 +643,32 @@ describe("GV31: the declared list and the kit", () => {
       if (typeof by === "string") expect(by.length, name).toBeGreaterThan(20);
       else for (const s of by) expect([...SETUPS, "option"], `${name} served by ${s}`).toContain(s);
   });
+
+  // Card GV31's fourth review: a name map alone passes a setting no setup
+  // really changes. Each setup a setting is mapped to must give the handler
+  // a value other than the plain setup's (the option against no option).
+  test("the selector test: each setup a setting is mapped to changes what the handler is given", async () => {
+    const plain = await settingsOf("plain");
+    const shaped = await settingsOf("plain", true);
+    const bySetup = new Map<Setup, Record<string, string>>();
+    const of = async (s: Setup) => {
+      const known = bySetup.get(s);
+      if (known !== undefined) return known;
+      const got = await settingsOf(s);
+      bySetup.set(s, got);
+      return got;
+    };
+    const unchanged: string[] = [];
+    for (const [name, by] of Object.entries(SETTINGS)) {
+      if (typeof by === "string") continue;
+      for (const s of by) {
+        if (s === "plain") continue;
+        const value = s === "option" ? shaped[name] : (await of(s))[name];
+        if (value === plain[name]) unchanged.push(`${name} by ${s}: ${value}`);
+      }
+    }
+    expect(unchanged, "settings a mapped setup leaves as the plain setup has them").toEqual([]);
+  }, 120_000);
 
   test("a route added to the table without an entry fails the coverage check", () => {
     const ids = [...ROUTES.map((r) => r.id), "newRoute"];
@@ -939,6 +980,130 @@ describe("GV31: the option closes what it removes", () => {
   }, 600_000);
 });
 
+// Card GV31's fourth review: a budget eviction in a scope the asker may read
+// counted every reader's reads and named counts, seqs and ids, and the
+// random cases never met one (the only budget was in a scope the asker could
+// not read). Each variant is a pair of its own: without the option every
+// difference is declared, the reworded reason among them; under it only the
+// kept channels (which item utility retires, whether a write evicts) differ,
+// and every reason is the redacted wording.
+// Card GV31's fourth review: the audit route's refusal of a broken log named
+// the break's check and detail (a chain position, a seq) under the option.
+describe("GV31: a broken log's refusal under the option", () => {
+  test("names no chain position or seq under the option, and the break without it", async () => {
+    const answer = async (option: boolean) => {
+      const db = sqliteBackend.open();
+      migrate(db);
+      let salts = 0;
+      keepChain(db, { salt: () => Buffer.alloc(32, ++salts) });
+      let n = 0;
+      const deps = {
+        db,
+        adapter: createFakeAdapter(),
+        policy: loadPreset("medium"),
+        newId: () => `01930009-0000-7000-8000-${String(++n).padStart(12, "0")}`,
+      };
+      const ann: Actor = {
+        id: "person:ann",
+        level: "person",
+        memberships: ["person:ann"],
+        source: "user",
+      };
+      const plane = createPlane(deps);
+      for (const k of [1, 2])
+        await plane.write(
+          ann,
+          {
+            id: `01930009-0000-7000-8000-1000000000${k}0`,
+            class: "semantic",
+            scope: "person:ann",
+            owner: "person:ann",
+            content: `note ${k}`,
+            provenance: {
+              kind: "user",
+              ref: "t",
+              hash: `sha256:${"0".repeat(64)}`,
+              actor: "person:ann",
+            },
+            confidence: 0.9,
+            valid_from: "2026-11-01T00:00:00.000Z",
+            valid_to: null,
+            ttl: null,
+            grants: [],
+            version: 1,
+            lineage: [],
+            status: "active",
+            store_ref: null,
+            schema_version: 1,
+          } as never,
+          "2026-12-01T00:00:00.000Z",
+        );
+      // An edit of the first event's stored body: the chain breaks there.
+      db.prepare("UPDATE events SET body = replace(body, 'note 1', 'note 9') WHERE seq = 0").run();
+      const app = createApp(
+        workspaceOf(deps, option ? { responses: { noninterference: true } } : {}),
+        { port: 7313, now: () => "2026-12-02T00:00:00.000Z" },
+      );
+      const r = await app.fetch(
+        new Request("http://127.0.0.1:7313/api/v1/audit/export", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            actor: ann,
+            from: "2000-01-01T00:00:00.000Z",
+            to: "2100-01-01T00:00:00.000Z",
+          }),
+        }),
+      );
+      db.close();
+      return { status: r.status, text: await r.text() };
+    };
+    const plain = await answer(false);
+    expect(plain.status).toBe(400);
+    expect(plain.text).toMatch(/does not verify \(\w+/);
+    const shaped = await answer(true);
+    expect(shaped.status).toBe(400);
+    expect(shaped.text).toContain("the log does not verify, so no statement is given");
+    expect(shaped.text).not.toMatch(/\d/);
+  });
+});
+
+describe("GV31: budget evictions in a scope the asker reads", () => {
+  forEachBackend((backend: Backend) => {
+    for (const variant of EVICTION_VARIANTS)
+      for (const option of [false, true])
+        test(`${variant} ${option ? "under" : "without"} the option: every difference is declared${option ? ", and only kept channels differ" : ""}`, async () => {
+          const diffs = await evictionCase(() => backend.open(), variant, option);
+          const undeclared = diffs.filter((d) => declaredFor(d, option) === undefined);
+          expect(
+            undeclared.map((d) => `${d.path}: ${JSON.stringify(d.l1)} | ${JSON.stringify(d.l2)}`),
+          ).toEqual([]);
+          const used = new Set(diffs.map((d) => declaredFor(d, option)?.field));
+          if (variant === "utility-coread") {
+            // The channel is reported in both modes: the victim moved.
+            expect([...used]).toContain("retention[].item_id");
+            if (!option) expect([...used]).toContain("retention[].reason");
+          }
+          if (variant === "utility-withhold") expect([...used]).toContain("retention");
+          if (variant === "recency" && !option) expect([...used]).toContain("retention[].reason");
+          if (option)
+            for (const d of diffs)
+              expect(JSON.stringify([d.l1, d.l2])).not.toMatch(/holds \d+|reads returned|seq \d+/);
+        });
+    test("every eviction-choice entry of the declared list is used by some variant without the option", async () => {
+      const used = new Set<string>();
+      for (const variant of EVICTION_VARIANTS)
+        for (const d of await evictionCase(() => backend.open(), variant, false)) {
+          const e = declaredFor(d, false);
+          if (e?.when === "eviction-choice") used.add(e.field);
+        }
+      const declared = DISCLOSURES.filter((e) => e.when === "eviction-choice").map((e) => e.field);
+      expect(declared.length).toBe(3);
+      expect(declared.filter((f) => !used.has(f))).toEqual([]);
+    });
+  });
+});
+
 describe("GV31: noninterference over the served app", () => {
   forEachBackend((backend: Backend) => {
     // A run is some 230 calls on each of two logs; on Postgres every
@@ -958,7 +1123,10 @@ describe("GV31: noninterference over the served app", () => {
       expect(r.undeclared, "differences outside the declared list").toEqual([]);
       // Every entry differed in some run, or says why no pair reaches it; an
       // entry that says so and differed is stale. The count is printed.
-      const silent = DISCLOSURES.filter((e) => !t.used.has(entryKey(e)));
+      // The eviction channels are the eviction cases' own (their suite checks each is used).
+      const silent = DISCLOSURES.filter(
+        (e) => !t.used.has(entryKey(e)) && e.when !== "eviction-choice",
+      );
       console.info(
         `[GV31] ${backend.name}: ${DISCLOSURES.length} entries, ${silent.length} exercised by no pair, ${r.unexercised} marked so`,
       );

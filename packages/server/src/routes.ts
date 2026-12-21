@@ -1311,7 +1311,11 @@ export const ROUTES: readonly Route[] = [
       const chain = verifyChain(db, { verify: signatureCheck, ...pin });
       if (chain.first_break !== null)
         throw new InvalidCallError(
-          `the log does not verify (${chain.first_break.check}: ${chain.first_break.detail}); no statement is given`,
+          // Card GV31's fourth review: under the option the break's detail
+          // (a chain position, a seq) is not given, only that it broke.
+          workspace.responses?.noninterference === true
+            ? "the log does not verify, so no statement is given; the operator runs engram log verify on the machine"
+            : `the log does not verify (${chain.first_break.check}: ${chain.first_break.detail}); no statement is given`,
         );
       const { id, level, memberships } = body.actor;
       const statement = auditStatement(db, {

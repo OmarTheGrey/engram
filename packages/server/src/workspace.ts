@@ -920,12 +920,14 @@ export function backgroundAdoption(
 }
 
 /**
- * `deps` with planSeqs false (card GV31), every property copied as it is
+ * `deps` with planSeqs false and redactRetention true (card GV31), every property copied as it is
  * defined, so a getter (the opener's lazy log) stays a getter.
  */
 function planningWithoutSeqs(deps: PlaneDeps): PlaneDeps {
   const copy = Object.defineProperties({}, Object.getOwnPropertyDescriptors(deps)) as PlaneDeps;
   copy.planSeqs = false;
+  // Card GV31's fourth fix pass: every retention reason worded without ids, counts or seqs.
+  copy.redactRetention = true;
   return copy;
 }
 
@@ -1179,7 +1181,9 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
     // Card GV1: the guard's stage timings, on the process's monotonic clock.
     timer: () => performance.now(),
     // Card GV31: under responses.noninterference a plan names its row by id alone.
-    ...(options.responses?.noninterference === true ? { planSeqs: false } : {}),
+    ...(options.responses?.noninterference === true
+      ? { planSeqs: false, redactRetention: true }
+      : {}),
   };
   const plane = createPlane(deps);
   adoption =

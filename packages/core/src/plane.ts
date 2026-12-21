@@ -1199,6 +1199,14 @@ export interface PlaneDeps {
    * decision is the same, only the words are.
    */
   planSeqs?: boolean;
+  /**
+   * Whether every retention reason is worded as for a scope its actor may not
+   * read: no item id, seq, read count or item count (card GV31's fourth fix
+   * pass, the server's responses.noninterference). Unset: only for an actor
+   * who may not read the scope, as before. The decisions (which item is
+   * evicted) are the same either way; only the words are.
+   */
+  redactRetention?: boolean;
 }
 
 export function createPlane(deps: PlaneDeps): Plane {

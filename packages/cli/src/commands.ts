@@ -3831,11 +3831,7 @@ export const TWIN_CONFIRM = plane({
                   `guess ${c.retired.item_id} ${c.retired.decision}: retired (${c.retired.policy_id})`,
                 ]),
             ...(c.ended.length === 0 ? [] : [`the slot's facts ended: ${c.ended.join(", ")}`]),
-            ...(c.link === null
-              ? []
-              : [
-                  `link: ${c.link.item_id} states ${c.link.proposal_id}${c.link.delegated ? ", delegated" : ""} (read from the statement's event, seq ${c.link.seq})`,
-                ]),
+            ...(c.link === null ? [] : [confirmLinkLine(c.link)]),
             logHint(conn),
           ]),
     };
@@ -4338,6 +4334,22 @@ export function leftOutLines(rows: readonly NotPortable[]): string {
     ...(r.next === null ? [] : [`    next: ${r.next}`]),
   ]);
   return `${lines.join("\n")}\n`;
+}
+
+/**
+ * A confirmation's link as `engram twin confirm` prints it: the statement's
+ * event by its seq, or, from a server under --noninterference, which answers
+ * none (card GV31), by its time.
+ */
+export function confirmLinkLine(link: {
+  item_id: string;
+  proposal_id: string;
+  delegated?: boolean;
+  seq?: number;
+  confirmed_at: string;
+}): string {
+  const at = typeof link.seq === "number" ? `seq ${link.seq}` : `at ${link.confirmed_at}`;
+  return `link: ${link.item_id} states ${link.proposal_id}${link.delegated ? ", delegated" : ""} (read from the statement's event, ${at})`;
 }
 
 /** The subject access report as `engram export --subject` prints it. */

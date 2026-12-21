@@ -2,9 +2,12 @@
 // TUI share, on events a server under responses.noninterference answers
 // (no seq): each event keeps its own attestation, and findings keep the
 // order they were found in.
-import type { EventAttestation, MemoryEvent } from "@engram/sdk";
+import type { EventAttestation, MemoryEvent, MemoryItem } from "@engram/sdk";
 import { describe, expect, it } from "vitest";
+import { sideText } from "../src/diff.ts";
 import { findingGroups, foundOrder } from "../src/findings.ts";
+import { readLabel, versionLabel } from "../src/knowledge.ts";
+import { itemVersions } from "../src/provenance.ts";
 import {
   attestationBadge,
   attestationChips,
@@ -104,6 +107,69 @@ describe("what the views say of fields the option does not answer", () => {
     expect(eventName({ id: "e1", seq: 4 })).toBe("event 4");
     expect(eventName({ id: "e1" })).toBe("event e1");
     expect(eventName(event("e2", "person:ann", "t1"))).not.toContain("undefined");
+  });
+});
+
+// Card GV31's fourth review: the Knowledge lineage, the item page's versions
+// and the scope diff's sides printed "undefined" where the option answers no
+// seq; each now names an event by its id, or the log as it stood.
+describe("lineage, versions and diff sides without a seq", () => {
+  it("a lineage version and a read name their event by id", () => {
+    const v = {
+      version: 1,
+      op: "write",
+      actor: "person:ann",
+      ts: "t1",
+      event_id: "e7",
+      status: "active",
+      valid_from: "2026-11-01T00:00:00.000Z",
+      valid_to: null,
+      ref: "doc",
+      hash: `sha256:${"0".repeat(64)}`,
+    } as unknown as Parameters<typeof versionLabel>[0];
+    expect(versionLabel(v, "doc")).toContain("(event e7)");
+    expect(versionLabel(v, "doc")).not.toContain("undefined");
+    const r = { by_id: false, ts: "t2", event_id: "e8", rank: 1 } as unknown as Parameters<
+      typeof readLabel
+    >[0];
+    expect(readLabel(r)).toBe("your read at t2 (event e8) returned it at rank 1");
+  });
+
+  it("an item's version names its event by id", () => {
+    const it1 = {
+      id: "i1",
+      class: "semantic",
+      scope: "person:ann",
+      owner: "person:ann",
+      content: "a note",
+      provenance: { kind: "user", ref: "x", hash: `sha256:${"0".repeat(64)}`, actor: "person:ann" },
+      confidence: 0.9,
+      valid_from: "2026-11-01T00:00:00.000Z",
+      valid_to: null,
+      ttl: null,
+      grants: [],
+      version: 1,
+      lineage: [],
+      status: "active",
+      store_ref: null,
+      schema_version: 1,
+    } as unknown as MemoryItem;
+    const written = {
+      ...event("e9", "person:ann", "t3"),
+      op: "write",
+      item_id: "i1",
+      item: it1,
+    } as MemoryEvent;
+    const labels = itemVersions("i1", [it1], [written]).map((v) => v.label);
+    expect(labels.join(" ")).toContain("event e9 (write)");
+    expect(labels.join(" ")).not.toContain("undefined");
+  });
+
+  it("a diff side with no seq says the log as it stood", () => {
+    const side = { point: { at: "t0" }, at: "t0", items: 2 } as unknown as Parameters<
+      typeof sideText
+    >[0];
+    expect(sideText(side)).toBe("at t0: the log as it stood, judged at t0; 2 items you could read");
   });
 });
 

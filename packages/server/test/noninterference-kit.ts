@@ -52,6 +52,7 @@ import {
   markReviewFirst,
   migrate,
   offboard,
+  openSqlite,
   type Plane,
   type PlaneDeps,
   type Policy,
@@ -2576,6 +2577,207 @@ function topFields(route: Pick<Route, "id" | "request">): Set<string> {
     topFieldsOf.set(route.id, out);
   }
   return out;
+}
+
+// ---------------------------------------------- what each setup really sets
+
+/** A value as the settings check compares it: absent, a function, an object's shape, or the value. */
+function fingerprint(name: string, v: unknown): string {
+  if (v === undefined || v === null) return "absent";
+  // Who may read the statistics is a function; what it answers is what varies.
+  if (name === "statsAllowed" && typeof v === "function")
+    return `answers ${String((v as () => unknown)())}`;
+  if (typeof v === "function") return "function";
+  if (typeof v === "object") {
+    const ctor = (v as object).constructor?.name ?? "object";
+    // A wrapper marks itself with a symbol (the attesting log handle).
+    const marks = Object.getOwnPropertySymbols(v).length;
+    return `${ctor}:${Object.keys(v as object)
+      .sort()
+      .join(",")}${marks > 0 ? `+${marks} marks` : ""}`;
+  }
+  return JSON.stringify(v);
+}
+
+/**
+ * What one call's handler is given under `setup` (and the option): every
+ * RouteContext member, every workspace field and every deps field, each as
+ * `fingerprint` writes it (card GV31's fourth review: the selector test
+ * checks that each setup a setting is mapped to really changes it). Taken by
+ * wrapping POST /scopes' handler for one call, then restoring it.
+ */
+export async function settingsOf(setup: Setup, option = false): Promise<Record<string, string>> {
+  const asker = askerOf("person");
+  const s = await servedLog(
+    () => openSqlite(":memory:"),
+    setupPolicy(policyOf("medium"), setup),
+    option,
+    asker,
+    setup,
+  );
+  // POST /scopes, and the guard statistics, whose handler alone is told who may read them.
+  type Wrapped = Route & { handler: Route["handler"] };
+  const routes = ["listScopes", "guardStats"].map(
+    (id) => ROUTES.find((r) => r.id === id) as Wrapped,
+  );
+  const originals = routes.map((r) => r.handler);
+  let seen: Record<string, unknown> | undefined;
+  routes.forEach((r, n) => {
+    const original = originals[n] as Route["handler"];
+    r.handler = (ctx: Parameters<Route["handler"]>[0]) => {
+      seen = { ...(seen ?? {}), ...(ctx as unknown as Record<string, unknown>) };
+      return original(ctx);
+    };
+  });
+  try {
+    await s.call(routes[0] as Route, { body: { actor: asker } }, 0);
+    await s.call(routes[1] as Route, { body: {} }, 1);
+  } finally {
+    routes.forEach((r, n) => {
+      r.handler = originals[n] as Route["handler"];
+    });
+    s.close();
+  }
+  if (seen === undefined) throw new Error(`kit: no handler call under ${setup}`);
+  const out: Record<string, string> = {};
+  const workspace = seen.workspace as Record<string, unknown>;
+  const deps = workspace.deps as Record<string, unknown>;
+  for (const [k, v] of Object.entries(seen)) out[k] = fingerprint(k, v);
+  for (const k of Object.keys(workspace)) out[k] = fingerprint(k, workspace[k]);
+  for (const k of [...Object.keys(deps), "keyProvider", "digest"]) out[k] = fingerprint(k, deps[k]);
+  // The store's adapter and root, which the files setup changes.
+  const store = workspace.store as { name?: string; root?: string } | null;
+  out.store = `${store?.name ?? "none"}:${store?.root ?? ""}`;
+  out.adapter = String(
+    (deps.adapter as { name?: unknown } | undefined)?.name ?? fingerprint("adapter", deps.adapter),
+  );
+  return out;
+}
+
+// ------------------------------------------------- budget evictions A reads
+
+/**
+ * Card GV31's fourth fix pass: a budget eviction in a scope the asker may
+ * read. `utility-coread`: a team scope A writes to, a semantic budget of two
+ * evicting the least read, and in L2 a co-member's read A may not see, which
+ * moves the victim. `utility-withhold`: a person scope A is a member of whose
+ * owner, in L2, writes an item and withholds it from every other reader, so
+ * the budget counts an item A may not read. `recency`: the team scope by
+ * recency, others' acts out of A's reach moving only the log's seqs.
+ */
+export type EvictionVariant = "utility-coread" | "utility-withhold" | "recency";
+export const EVICTION_VARIANTS: readonly EvictionVariant[] = [
+  "utility-coread",
+  "utility-withhold",
+  "recency",
+];
+
+/**
+ * A's three writes into the scope under `variant`, the hidden act placed
+ * before the write it moves, every difference of the answers judged under
+ * the request kind `eviction-choice`. Beside the answers, the victim each
+ * log's last write retired, read from the log (the option answers its id
+ * null), so the channel is reported however the answer words it. After the
+ * victim moves the two logs no longer agree on what A may read, so the case
+ * stops there, as a write under a held id does.
+ */
+export async function evictionCase(
+  open: OpenDb,
+  variant: EvictionVariant,
+  noninterference: boolean,
+): Promise<Diff[]> {
+  const scope = variant === "utility-withhold" ? "person:bob" : "team:x";
+  const level = scope.startsWith("person:") ? "person" : "team";
+  const base = loadPreset("medium");
+  const policy = parsePolicy(
+    JSON.stringify({
+      ...base,
+      id: `test.gv31-evict-${variant}`,
+      retention: [
+        ...base.retention.filter((r) => !(r.scope === level && r.class === "semantic")),
+        {
+          scope: level,
+          class: "semantic",
+          ttl: null,
+          budget: 2,
+          eviction: variant === "recency" ? "recency" : "utility",
+        },
+      ],
+    }),
+    `gv31-evict-${variant}`,
+  );
+  // A member of bob's person scope for the withhold variant; ann otherwise.
+  const asker: Actor =
+    variant === "utility-withhold"
+      ? {
+          id: "person:hr",
+          level: "person",
+          memberships: ["person:hr", "person:bob"],
+          source: "user",
+        }
+      : askerOf("person");
+  const l1 = await servedLog(open, policy, noninterference, asker);
+  const l2 = await servedLog(open, policy, noninterference, asker);
+  const write = ROUTES.find((r) => r.id === "write") as Route;
+  const diffs: Diff[] = [];
+  let last: DiffContext | undefined;
+  try {
+    // Recency's act before A's first write, so every seq A's items carry moves.
+    const hiddenBefore = variant === "utility-coread" ? 2 : variant === "utility-withhold" ? 1 : 0;
+    for (const i of [0, 1, 2]) {
+      if (i === hiddenBefore) {
+        l2.hiddenNow(i);
+        const at = hiddenTime(i);
+        if (variant === "utility-coread") await l2.plane.read(BOB, { text: "first", at });
+        else if (variant === "recency")
+          await l2.plane.write(BOB, item(hiddenItemId(1), BOB, "team:y", "bob's note"), at);
+        else {
+          await l2.plane.write(BOB, item(hiddenItemId(1), BOB, "person:bob", "bob's own note"), at);
+          must(
+            "bob's withhold",
+            (await l2.plane.withhold(BOB, { item_id: hiddenItemId(1) }, at)).event.decision,
+          );
+        }
+      }
+      const words = ["first", "second", "third"][i] as string;
+      const req: Req = {
+        body: {
+          actor: asker,
+          item: ownItem(asker, scope, freshId(60 + i), `a ${words} deploy step`),
+        },
+        when: "eviction-choice",
+      };
+      const a = await l1.call(write, req, i);
+      const b = await l2.call(write, req, i);
+      const context = { req: req.body, now: callTime(i), policy: policy.id };
+      diffs.push(...answerDiffs("write", i, "eviction-choice", a, b, context));
+      last = { ...context, b1: JSON.parse(a.text), b2: JSON.parse(b.text) };
+    }
+    // The victim each log retired, whatever the answer says of it.
+    const victim = (db: Db) =>
+      db
+        .prepare(
+          "SELECT item_id FROM events WHERE op = 'evict' AND decision = 'allow' ORDER BY seq",
+        )
+        .all()
+        .map((r) => r.item_id);
+    const v1 = victim(l1.db);
+    const v2 = victim(l2.db);
+    if (JSON.stringify(v1) !== JSON.stringify(v2))
+      diffs.push({
+        route: "write",
+        call: 2,
+        when: "eviction-choice",
+        path: "retention[].item_id",
+        l1: v1.at(-1) ?? null,
+        l2: v2.at(-1) ?? null,
+        ...(last === undefined ? {} : { ctx: last }),
+      });
+    return diffs;
+  } finally {
+    l1.close();
+    l2.close();
+  }
 }
 
 /** What a later request may name from an answer A was given in L1. */
