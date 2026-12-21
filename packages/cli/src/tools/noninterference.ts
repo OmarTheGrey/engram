@@ -21,6 +21,8 @@ export const AGENT_PROFILE_TOOLS = [
   "memory_explain",
   "memory_why_not",
   "memory_guard",
+  // Card GV23: POST /guard/stats, which the option refuses (400) to every caller.
+  "memory_guard_stats",
   "memory_supersede",
   "memory_simulate",
   "memory_events",

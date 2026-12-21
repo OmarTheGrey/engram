@@ -19,9 +19,9 @@ policy: 35 consent list  36 consent declare  37 consent withdraw  38 consent see
  policy test  51 policy diff                                                                                            
 audit: 52 events  53 log verify  54 log checkpoint  55 audit export  56 audit verify  57 audit ropa  58 verify-receipt  
 data: 59 export  60 export --subject  61 import  62 erase  63 ingest scan  64 ingest stage                              
-surfaces: 65 serve  66 mcp setup  67 mcp install  68 hook setup  69 codex hook setup  70 hook install  71 key create  72
- key list  73 key revoke                                                                                                
-machine: 74 operator-key create  75 operator-key rotate  76 doctor  77 discover                                         
+surfaces: 65 guard stats  66 serve  67 mcp setup  68 mcp install  69 hook setup  70 codex hook setup  71 hook install  7
+2 key create  73 key list  74 key revoke                                                                                
+machine: 75 operator-key create  76 operator-key rotate  77 doctor  78 discover                                         
 command: &gt; write                                                                                                        
 write one item through the plane's write gate                                                                           
 content: &gt; The deploy key rotates every 90 days.                                                                        

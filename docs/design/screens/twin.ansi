@@ -7,6 +7,8 @@
  [ Ask the person ]  send what the twin refused to the person   [ Your questions ]  what you asked, and the answers
  [ Answer an ask ]  your twin answers a colleague's ask in prose, checked, labelled and recorded
  [ Voice ]  how you write: drafts in your voice, labelled, and its lock
+ [ Notices ]  what your agent did for you   [ Mark a notice seen ]  you saw it
+ [ Held answers ] [ Released to you ] [ Review-first ] [ Mark ] [ Clear a mark ]  held for you first
    guess 1 of 1: after_hours: no calls after 18:00 (01960000-0000-7000-8000-000000000905)
    ▸ Advanced: id, the test clock and this command's workspace flags
 
@@ -14,8 +16,6 @@
    read by person:sam: 1 line; read by members of team:core: 2 lines; 1 held back
    read 01960000-0000-7000-8000-000000005017; 637 of 8000 characters, nothing omitted
 
-       your own words · only you: held back (engram/withhold/set)
- [1mpreferences[0m
    [38;2;0;166;122m✓[0m confirmed  meetings: afternoons
        your own words · only you
  [1mtone[0m
