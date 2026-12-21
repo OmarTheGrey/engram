@@ -593,7 +593,7 @@ export const LOG_VERIFY: CliTool = {
   example: {},
   command: "log verify",
   description:
-    "Verify the log's hash chain, read only: OK (a checkpoint kept outside the log, signed under the pinned key, covers the head), FAILED (the first broken link named) or UNSIGNED. With projection, instead rebuild the projection decisions read from the events and name the first difference: OK or DIFFERS.",
+    "Verify the log, read only: the hash chain (OK: a checkpoint kept outside, signed under the pinned key, covers the head; FAILED; UNSIGNED), or with projection its decision tables.",
   inputSchema: schema({
     db: DB_ARG,
     key: str("the operator's Ed25519 public key (PEM) to pin; without it at best UNSIGNED"),

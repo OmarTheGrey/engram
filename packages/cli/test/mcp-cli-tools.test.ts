@@ -233,6 +233,27 @@ describe("through the MCP client", () => {
     expect(JSON.stringify(list)).not.toContain(secret);
   });
 
+  // Card GV3's review, finding 5: the projection check through the same tool.
+  it("engram_log_verify with projection rebuilds the projection from the events and answers OK, then DIFFERS on a tampered grant row", async () => {
+    const { call, db } = await served();
+    const ok = await call("engram_log_verify", { projection: true });
+    expect(ok.isError, ok.text).toBe(false);
+    expect(ok.structured.verdict).toBe("OK");
+    const handle = openSqlite(db);
+    try {
+      handle
+        .prepare(
+          "INSERT INTO item_grants (item_id, pos, holder, class, expires) SELECT id, 99, 'person:eve', NULL, NULL FROM items LIMIT 1",
+        )
+        .run();
+    } finally {
+      handle.close();
+    }
+    const bad = await call("engram_log_verify", { projection: true });
+    expect(bad.structured.verdict).toBe("DIFFERS");
+    expect(bad.structured.first).toMatchObject({ table: "item_grants", column: "row" });
+  });
+
   it("an erasure is two calls: a plan and a token bound to its arguments, then the act, attested as delegated", async () => {
     const { call, log } = await served();
     const first = await call("memory_erase", { person: "person:dana" });

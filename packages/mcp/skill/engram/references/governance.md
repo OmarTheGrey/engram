@@ -79,6 +79,18 @@ args: {"paths": ["thread.mbox"], "me": ["dana@example.org"], "include_received":
 expect: deny
 ```
 
+## Check the tables decisions read
+
+<!-- engram-call cli: [] -->
+
+The log's hash chain covers its events, not the tables a read and a write decide from (the items, their grants, the counts, the head with its withhold flag). Where the server lists `engram_log_verify`, `projection` rebuilds those tables from the events into a temporary copy and answers OK, or DIFFERS with the first table, row and column that differ; it names no content and writes nothing to the log. Say what it found; never repair the tables yourself.
+
+```engram-call
+tool: engram_log_verify
+args: {"projection": true}
+expect: ok
+```
+
 ## Secrets
 
 A tool that creates a secret (an API key, a private key) writes it to a file with owner-only permissions and returns its path and a masked id. Never copy a secret into a memory, an argument or a reply.

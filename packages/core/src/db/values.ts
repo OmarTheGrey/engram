@@ -1,0 +1,33 @@
+// One parameter for a list of values (card GV3's review): a JSON array, read
+// back one value per row by the backend's JSON functions.
+import type { Db } from "./db.ts";
+
+/**
+ * A list of values as one parameter (a JSON array) and the subquery that
+ * reads it back, one value per row in a column named value: a statement over many ids binds one
+ * parameter, never one per item (read-erasure.test.ts), and is one statement
+ * however long the list.
+ */
+// On Postgres the parameter is text, cast to jsonb in SQL: bound as jsonb, the
+// driver would encode the JSON text again, as one string.
+export function valueList(db: Pick<Db, "dialect">): string {
+  return db.dialect === "postgres"
+    ? "(SELECT value FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value))"
+    : "(SELECT value FROM json_each(?))";
+}
+
+/**
+ * The statement reading `columns` of the projected items whose ids a JSON
+ * array (one parameter) lists. On Postgres each id is a lateral seek of the
+ * key (kept apart by OFFSET 0, compared in the key's collation), so it is
+ * planned as a seek whatever the statistics say; `id IN (subquery)` was
+ * planned as a hash join scanning the items on a log not yet analysed.
+ */
+export function itemsByIdsSql(db: Pick<Db, "dialect">, columns: readonly string[]): string {
+  if (db.dialect === "postgres")
+    return `SELECT ${columns.map((c) => `i.${c}`).join(", ")}
+      FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)
+      CROSS JOIN LATERAL (SELECT ${columns.join(", ")} FROM items
+        WHERE id = t.value COLLATE "C" OFFSET 0) i`;
+  return `SELECT ${columns.join(", ")} FROM items WHERE id IN (SELECT value FROM json_each(?))`;
+}

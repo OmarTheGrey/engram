@@ -6,6 +6,7 @@
 import { contentDigest, projectionKey, refillDigests, storedDigest } from "./crypto/digest-key.ts";
 import { parseEvent, parseItem, plainContent, storedEvent } from "./crypto/sealed.ts";
 import type { Db, Row } from "./db/db.ts";
+import { valueList } from "./db/values.ts";
 import { linkEvent } from "./log/chain.ts";
 import { clauseIn } from "./policy/person-acts.ts";
 import { WITHHOLD_PAUSE_ID, WITHHOLD_SET_ID } from "./policy/withhold.ts";
@@ -408,19 +409,17 @@ function projectItem(
 /**
  * Adds a read event's returned ids to `read_counts`: one statement for the
  * read (review of card GV3, its speed work), an id the event names twice
- * counted twice, a chunk of ids per statement.
+ * counted twice, the ids one parameter.
  */
 function countReads(db: Db, ids: readonly string[]): void {
-  const times = new Map<string, number>();
-  for (const id of ids) times.set(id, (times.get(id) ?? 0) + 1);
-  const all = [...times];
-  for (let i = 0; i < all.length; i += BATCH) {
-    const part = all.slice(i, i + BATCH);
-    db.prepare(
-      `INSERT INTO read_counts (item_id, n) VALUES ${part.map(() => "(?, ?)").join(", ")}
-       ON CONFLICT (item_id) DO UPDATE SET n = read_counts.n + excluded.n`,
-    ).run(...part.flat());
-  }
+  if (ids.length === 0) return;
+  // The list as one parameter (db/values.ts), grouped by id; `WHERE true`
+  // keeps SQLite from reading ON CONFLICT as a join's.
+  db.prepare(
+    `INSERT INTO read_counts (item_id, n)
+     SELECT v.value, count(*) FROM ${valueList(db)} AS v WHERE true GROUP BY v.value
+     ON CONFLICT (item_id) DO UPDATE SET n = read_counts.n + excluded.n`,
+  ).run(JSON.stringify(ids));
 }
 
 /**

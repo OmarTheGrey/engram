@@ -27,6 +27,7 @@ import type { StoreRef } from "./adapter.ts";
 import { strictContentHash } from "./content-hash.ts";
 import { openItem, parseItem } from "./crypto/sealed.ts";
 import type { Db, Row } from "./db/db.ts";
+import { itemsByIdsSql } from "./db/values.ts";
 import { erases } from "./events.ts";
 import { reachable, readableScope } from "./policy/evaluate.ts";
 import type { RetentionUsage } from "./policy/retention.ts";
@@ -40,16 +41,6 @@ type MemoryClass = MemoryItem["class"];
 const parse = (db: Db, row: Row | undefined) => (row ? parseItem(db, row.body) : undefined);
 
 const marks = (n: number) => Array.from({ length: n }, () => "?").join(", ");
-
-/** Ids a statement names at a time (`id IN (...)`): well under every backend's parameter limit. */
-const CHUNK = 500;
-
-/** `ids` split into lists of at most CHUNK. */
-function chunks<T>(ids: readonly T[]): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < ids.length; i += CHUNK) out.push(ids.slice(i, i + CHUNK));
-  return out;
-}
 
 /** The readable scopes `actor` is a member of, sorted: the store is searched only in these. */
 export function readableScopes(policy: Policy, actor: Actor): string[] {
@@ -145,11 +136,11 @@ function reachRows(db: Db, policy: Policy, actor: Actor): MemoryItem[] {
 /** The projected items under `ids`, whole, as they stand now: one seek of the key per id. */
 export function itemsById(db: Db, ids: readonly string[]): Map<string, MemoryItem> {
   const out = new Map<string, MemoryItem>();
-  for (const part of chunks([...new Set(ids)]))
-    for (const r of db
-      .prepare(`SELECT id, body FROM items WHERE id IN (${marks(part.length)})`)
-      .all(...part))
-      out.set(String(r.id), parseItem(db, r.body));
+  if (ids.length === 0) return out;
+  for (const r of db
+    .prepare(itemsByIdsSql(db, ["id", "body"]))
+    .all(JSON.stringify([...new Set(ids)])))
+    out.set(String(r.id), parseItem(db, r.body));
   return out;
 }
 
@@ -330,10 +321,10 @@ class IndexedReach implements Reach {
       }
       return true;
     });
-    for (const part of chunks(unread))
+    if (unread.length > 0)
       for (const r of this.#db
-        .prepare(`SELECT id, seq, body FROM items WHERE id IN (${marks(part.length)})`)
-        .all(...part))
+        .prepare(itemsByIdsSql(this.#db, ["id", "seq", "body"]))
+        .all(JSON.stringify(unread)))
         rows.set(String(r.id), r);
     for (const id of unread) {
       const r = rows.get(id);

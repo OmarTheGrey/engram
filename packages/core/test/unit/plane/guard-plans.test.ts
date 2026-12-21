@@ -198,8 +198,12 @@ const GUARD_PATH: readonly string[] = [
   "INSERT INTO events (seq, id, op, item_id, actor, scope_from, scope_to, decision, body) VALUES (?)",
   "SELECT seq, event_id, max_ts, withheld, items, digest_key, unkeyed FROM projection_head WHERE k = 0",
   "INSERT INTO projection_head (k, seq, event_id, max_ts, withheld, items, digest_key, unkeyed) VALUES (0, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (k) DO UPDATE SET seq = excluded.seq, event_id = excluded.event_id, max_ts = excluded.max_ts, withheld = excluded.withheld, items = excluded.items, digest_key = excluded.digest_key, unkeyed = excluded.unkeyed",
-  "SELECT id, body FROM items WHERE id IN (?)",
-  "INSERT INTO read_counts (item_id, n) VALUES (?) ON CONFLICT (item_id) DO UPDATE SET n = read_counts.n + excluded.n",
+  "sqlite: SELECT id, body FROM items WHERE id IN (SELECT value FROM json_each(?))",
+  "sqlite: SELECT id, seq, body FROM items WHERE id IN (SELECT value FROM json_each(?))",
+  "sqlite: INSERT INTO read_counts (item_id, n) SELECT v.value, count(*) FROM (SELECT value FROM json_each(?)) AS v WHERE true GROUP BY v.value ON CONFLICT (item_id) DO UPDATE SET n = read_counts.n + excluded.n",
+  'postgres: SELECT i.id, i.body FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value) CROSS JOIN LATERAL (SELECT id, body FROM items WHERE id = t.value COLLATE "C" OFFSET 0) i',
+  'postgres: SELECT i.id, i.seq, i.body FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value) CROSS JOIN LATERAL (SELECT id, seq, body FROM items WHERE id = t.value COLLATE "C" OFFSET 0) i',
+  "postgres: INSERT INTO read_counts (item_id, n) SELECT v.value, count(*) FROM (SELECT value FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)) AS v WHERE true GROUP BY v.value ON CONFLICT (item_id) DO UPDATE SET n = read_counts.n + excluded.n",
   "INSERT INTO explanations (read_id, rank, item_id, body) VALUES (?)",
   "SELECT body FROM items WHERE id = ?",
   "SELECT body FROM events WHERE scope_from = ? AND op IN (\u0027retire\u0027, \u0027gate\u0027) AND item_id IS NULL AND decision = \u0027allow\u0027 ORDER BY seq",
@@ -226,7 +230,14 @@ function fullScans(dialect: Db["dialect"], plan: string[], sql: string): string[
   if (dialect === "sqlite")
     return plan.filter((line) => {
       const m = /^SCAN (\w+)/.exec(line.trim());
-      return m !== null && names.has(m[1] as string) && !line.includes("items_unkeyed");
+      if (m !== null) return names.has(m[1] as string) && !line.includes("items_unkeyed");
+      // A seek from a lower bound the statement does not give walks the rest
+      // of the index: `item_id IS NOT NULL` is planned as (item_id>?), which
+      // read every event naming an item (review of card GV3, finding 2).
+      const range = /^SEARCH (\w+) USING .*\((\w+)>\?\)$/.exec(line.trim());
+      if (range === null || !names.has(range[1] as string)) return false;
+      const col = range[2] === "rowid" ? "seq" : (range[2] as string);
+      return !new RegExp(`\\b${col} > \\?`).test(sql);
     });
   const out: string[] = [];
   plan.forEach((line, i) => {
@@ -265,11 +276,18 @@ forEachBackend((backend: Backend) => {
   test("every statement of a read and a write seeks an index, never scans the items or the events, before and after ANALYZE", async () => {
     const raw = backend.open();
     seeded(raw);
+    // The store holds the reader's team's items, so a read with text has
+    // hits whose bodies it reads (the contents at the snapshot).
+    const adapter = createFakeAdapter();
+    for (let i = 0; i < PER_TEAM; i++) {
+      const n = 3 * PER_TEAM + i;
+      await adapter.write(item(n, `team:t3`, `person:p${i % PERSONS}`));
+    }
     const rec = recording(raw);
     let n = 0;
     const plane = createPlane({
       db: rec.db,
-      adapter: createFakeAdapter(),
+      adapter,
       policy: POLICY,
       newId: () => uuid(5_000_000 + ++n),
     });
@@ -312,6 +330,11 @@ forEachBackend((backend: Backend) => {
       const scans: string[] = [];
       for (const [sql, params] of rec.seen) {
         const plan = planOf(raw, sql, params);
+        // ENGRAM_PRINT_PLANS=1 prints every plan, for a log entry or a review.
+        if (process.env.ENGRAM_PRINT_PLANS)
+          process.stdout.write(
+            `PLAN ${raw.dialect} ${analyzed ? "analyzed" : "fresh"}: ${shape(sql)}\n  ${plan.join("\n  ")}\n`,
+          );
         for (const line of fullScans(raw.dialect, plan, sql))
           scans.push(
             `${analyzed ? "analyzed" : "fresh"}: ${shape(sql)}\n  ${line.trim()}\n  ${plan.join("\n  ")}`,

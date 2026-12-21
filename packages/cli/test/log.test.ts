@@ -37,6 +37,30 @@ async function fixtureLog() {
   return { dir, db };
 }
 
+describe("engram log verify --projection (card GV3's review, finding 5)", () => {
+  it("rebuilds the projection from the events: OK on the fixture log, DIFFERS naming a tampered withhold flag, exit 1", async () => {
+    const { db } = await fixtureLog();
+    const ok = await cli(["log", "verify", "--projection", "--db", db]);
+    expect(ok.code, ok.out + ok.err).toBe(0);
+    expect(ok.out).toMatch(/^engram log verify --projection: OK\n/);
+    expect(ok.out).toMatch(/note: the projection is not covered by the hash chain/);
+    const handle = openSqlite(db);
+    try {
+      handle.exec("UPDATE projection_head SET withheld = 1 - withheld WHERE k = 0");
+    } finally {
+      handle.close();
+    }
+    const bad = await cli(["log", "verify", "--projection", "--db", db, "--json"]);
+    expect(bad.code).toBe(1);
+    const json = JSON.parse(bad.out);
+    expect(json.verdict).toBe("DIFFERS");
+    expect(json.first).toMatchObject({ table: "projection_head", column: "withheld" });
+    // A projection check is not a chain check: no key, no checkpoint.
+    const mixed = await cli(["log", "verify", "--projection", "--db", db, "--checkpoint", db]);
+    expect(mixed.code).toBe(2);
+  });
+});
+
 describe("engram log verify", () => {
   it("verifies a fixture log UNSIGNED with no checkpoint, exit 3", async () => {
     const { db } = await fixtureLog();

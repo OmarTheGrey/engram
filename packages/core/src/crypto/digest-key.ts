@@ -32,15 +32,21 @@
 // The projection's content digest (card GV3). The item projection keeps, per
 // item, a digest of its content that the retired-content rule looks up by
 // index (plane/write.ts retiredContent). It is keyed under the log's first
-// digest key, `hmac-sha256:<id>:<hex>`, so a reader of the database cannot
-// confirm a guessed content by hashing it; on a log that keeps no key it is
-// the plain `sha256:<hex>`, as an adoption note is (plane/commit.ts). The
+// digest key, `hmac-sha256:<id>:<hex>`. That stops a reader of the database
+// confirming a guessed content by hashing it only where the reader cannot
+// read the key too: under an operator key (card OKP) the key is held wrapped
+// and a database reader cannot open it; without one the key sits unwrapped in
+// this database's digest_keys table, and the HMAC then protects nothing from
+// someone who reads the database (review of card GV3; it still equals no
+// hash an event or a lint names). On a log that keeps no key it is the plain
+// `sha256:<hex>`, as an adoption note is (plane/commit.ts). The
 // first key, never the current one, so a rotation leaves every digest valid;
 // `projection_head.digest_key` names it. When a log first gets a key, every
 // digest the projection holds is rewritten under it in the same transaction,
 // so no plain digest of content stays beside a key. A handle that cannot open
-// the key (wrapped, and no provider) records null, and a lookup reads those
-// rows' bodies instead.
+// the key (wrapped, and no provider) records null, a lookup reads those rows'
+// bodies instead, and the first handle that opens the key fills them
+// (refillDigests, review of card GV3, finding 3).
 import { createHash, createHmac } from "node:crypto";
 import { contentHash } from "../content-hash.ts";
 import type { Db } from "../db/db.ts";
