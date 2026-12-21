@@ -59,6 +59,7 @@
 import { z } from "zod";
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import { currentItems } from "../events.ts";
+import { wholeReach } from "../items.ts";
 import type { PlaneDeps, ReadQuery } from "../plane.ts";
 import { evaluateRead, reachable, readableScope } from "../policy/evaluate.ts";
 import { Id, type MemoryItem, Timestamp } from "../schema.ts";
@@ -171,7 +172,7 @@ export async function readOutcomes(
   const scopes = [
     ...new Set(actor.memberships.filter((s) => readableScope(policy, actor, s))),
   ].sort();
-  const searched = core ? undefined : await matching(deps, live, scopes, query.text);
+  const searched = core ? undefined : await matching(deps, wholeReach(live), scopes, query.text);
   const matched = new Set(
     (core
       ? live.filter((i) => matchesQuery(i, terms))

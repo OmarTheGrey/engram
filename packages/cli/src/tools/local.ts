@@ -585,6 +585,7 @@ export const OPERATOR_KEY_ROTATE: CliTool = {
 };
 
 const VERIFY_VERDICTS = { 0: "OK", 1: "FAILED", 3: "UNSIGNED" } as const;
+const PROJECTION_VERDICTS = { 0: "OK", 1: "DIFFERS" } as const;
 
 export const LOG_VERIFY: CliTool = {
   name: "engram_log_verify",
@@ -592,15 +593,26 @@ export const LOG_VERIFY: CliTool = {
   example: {},
   command: "log verify",
   description:
-    "Verify the log's hash chain, read only: OK (a checkpoint kept outside the log, signed under the pinned key, covers the head), FAILED (the first broken link named) or UNSIGNED.",
+    "Verify the log, read only: the hash chain (OK: a checkpoint kept outside, signed under the pinned key, covers the head; FAILED; UNSIGNED), or with projection its decision tables.",
   inputSchema: schema({
     db: DB_ARG,
     key: str("the operator's Ed25519 public key (PEM) to pin; without it at best UNSIGNED"),
     checkpoint: CHECKPOINT_ARG,
+    projection: bool(
+      "check the unchained projection (items, grants, counts, the head) against the events instead of the chain",
+    ),
   }),
   annotations: notes("Verify the log", { readOnly: true, idempotent: true }),
   authority: false,
   async run(args, ctx) {
+    // Card GV3's review, finding 5: the projection check, the same command.
+    if (args.projection === true) {
+      const r = await runCli(
+        ["log", "verify", "--projection", "--json", ...flag("db", logArg(ctx, args))],
+        ctx,
+      );
+      return answerOf(this.name, r, PROJECTION_VERDICTS);
+    }
     const r = await runCli(
       [
         "log",

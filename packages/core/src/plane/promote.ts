@@ -302,9 +302,8 @@ export function promotionDecision(
           : { personItems: itemsInScope(db, item.scope) }),
       },
       // A restore is judged without its own retirement (card D4).
-      restore === undefined
-        ? retiredContent(db, toScope)
-        : new Map([...retiredContent(db, toScope)].filter(([, id]) => id !== item.id)),
+      // Looked up by index, one content at a time (card GV3).
+      restore === undefined ? retiredContent(db, toScope) : retiredContent(db, toScope, item.id),
     ),
     { release: options.release, target: toScope, authors: () => authorsOf(deps, item) },
   );

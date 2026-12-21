@@ -3,12 +3,16 @@
 // transaction; rebuild() recomputes it from the log alone, and the replay test
 // requires the two to agree; both go through applyEvent, the one projection
 // rule. Nothing here reads the clock: callers supply ids and timestamps.
-import { parseEvent, parseItem, storedEvent } from "./crypto/sealed.ts";
+import { contentDigest, projectionKey, refillDigests, storedDigest } from "./crypto/digest-key.ts";
+import { parseEvent, parseItem, plainContent, storedEvent } from "./crypto/sealed.ts";
 import type { Db, Row } from "./db/db.ts";
+import { valueList } from "./db/values.ts";
 import { linkEvent } from "./log/chain.ts";
 import { clauseIn } from "./policy/person-acts.ts";
+import { WITHHOLD_PAUSE_ID, WITHHOLD_SET_ID } from "./policy/withhold.ts";
 import { reasonContext, withTail } from "./reason-context.ts";
 import { type MemoryEvent, MemoryEvent as MemoryEventSchema, type MemoryItem } from "./schema.ts";
+import { addSeconds, compareTimestamps } from "./time.ts";
 
 export type EventInput = Omit<MemoryEvent, "seq">;
 
@@ -140,35 +144,302 @@ export function applyEvent(
   return before;
 }
 
-/** The projected item as stored: sealed where sealing is on (crypto/sealed.ts), never opened. */
-function storedItem(db: Db, id: string): MemoryItem | undefined {
-  const row = db.prepare("SELECT body FROM items WHERE id = ?").get(id);
-  return row ? (JSON.parse(String(row.body)) as MemoryItem) : undefined;
+// The indexed projection (card GV3, migration 14). Beside each projected
+// item's body the items table keeps columns copied from it (scope, owner,
+// class, validity, the expiry of its own ttl), the keyed digest of its
+// content (crypto/digest-key.ts) and the rule of the retire or evict event
+// that last changed it; `item_grants` holds one row per grant; `item_counts`
+// the items per scope, class and status; `read_counts` how many read events
+// returned each item; and `projection_head` the log's last event, its
+// highest ts, whether it ever held an allowed withhold or pause, the items in
+// all and the digest key. `project` keeps every one in appendEvent's
+// transaction and rebuild() recomputes every one from the events alone, so
+// they are projections of the log (ADR 0003, ADR 0072 decision 7). A read
+// count is kept for an erased item too: the read events that returned it
+// keep its id (an erasure redacts content, not ids), and an id an erasure
+// left in a store may be adopted again, whose utility counts those reads.
+
+/** The one row of `projection_head`, as project and logHead read it. */
+export interface ProjectionHead {
+  /** The last event projected; -1 before any. */
+  seq: number;
+  /** Its id; empty before any. */
+  id: string;
+  /** The highest ts of any event, compared as instants. */
+  max: string | undefined;
+  /** Whether any event was an allowed withhold or pause (card TW11). */
+  withheld: boolean;
+  /** The projected items in all. */
+  items: number;
+  /** The digest key the content digests are keyed under; null: plain digests. */
+  key: string | null;
+  /** Projected items whose digest this log does not hold yet (null): filled by a handle that opens them. */
+  unkeyed: number;
 }
 
-/** Projects `event` as stored, so the projection holds the stored (sealed) form too. */
-function project(db: Db, event: MemoryEvent): void {
-  // checkConsistency guarantees an event carrying an item names it in item_id.
-  if (!event.item_id) return;
-  if (erases(event)) {
-    db.prepare("DELETE FROM items WHERE id = ?").run(event.item_id);
-    return;
-  }
-  const before = storedItem(db, event.item_id);
-  const after = applyEvent(before, event);
-  if (!after || after === before) return;
-  db.prepare(
-    `INSERT INTO items (id, status, body, store_adapter, store_key, seq) VALUES (?, ?, ?, ?, ?, ?)
-     ON CONFLICT (id) DO UPDATE SET status = excluded.status, body = excluded.body,
-       store_adapter = excluded.store_adapter, store_key = excluded.store_key, seq = excluded.seq`,
-  ).run(
-    after.id,
-    after.status,
-    JSON.stringify(after),
-    after.store_ref?.adapter ?? null,
-    after.store_ref?.key ?? null,
-    event.seq,
+const EMPTY_HEAD: ProjectionHead = {
+  seq: -1,
+  id: "",
+  max: undefined,
+  withheld: false,
+  items: 0,
+  key: null,
+  unkeyed: 0,
+};
+
+/** The head row as stored, or undefined when the log has none (an empty or emptied log). */
+export function storedHead(db: Db): ProjectionHead | undefined {
+  const row = db
+    .prepare(
+      "SELECT seq, event_id, max_ts, withheld, items, digest_key, unkeyed FROM projection_head WHERE k = 0",
+    )
+    .get();
+  if (!row) return undefined;
+  return {
+    seq: Number(row.seq),
+    id: String(row.event_id),
+    max: row.max_ts === null || row.max_ts === undefined ? undefined : String(row.max_ts),
+    withheld: Number(row.withheld) === 1,
+    items: Number(row.items),
+    key: row.digest_key === null || row.digest_key === undefined ? null : String(row.digest_key),
+    unkeyed: Number(row.unkeyed ?? 0),
+  };
+}
+
+/** Whether the event is an allowed withhold or pause (card TW11), after which reads read the withhold rows. */
+function setsWithhold(event: Pick<MemoryEvent, "decision" | "policy_id">): boolean {
+  return (
+    event.decision === "allow" &&
+    (event.policy_id === WITHHOLD_SET_ID || event.policy_id === WITHHOLD_PAUSE_ID)
   );
+}
+
+/** `head` moved past one more event, as stored (ts, decision and policy id are never sealed). */
+export function headAfter(
+  head: ProjectionHead,
+  event: Pick<MemoryEvent, "seq" | "id" | "ts" | "decision" | "policy_id">,
+): ProjectionHead {
+  const ts = typeof event.ts === "string" ? event.ts : undefined;
+  return {
+    ...head,
+    seq: event.seq,
+    id: event.id,
+    max:
+      ts !== undefined && (head.max === undefined || compareTimestamps(ts, head.max) > 0)
+        ? ts
+        : head.max,
+    withheld: head.withheld || setsWithhold(event),
+  };
+}
+
+/** Rows a scan of the log or the projection reads at a time (rebuild, the migration's fill, a head recount). */
+const BATCH = 500;
+
+/**
+ * The head as the log stands up to `upTo`, counted from the events and the
+ * projection: for a head row left behind (rows written outside appendEvent,
+ * a log cut back by hand). Read a batch at a time.
+ */
+function countedHead(db: Db, upTo: number, key: string | null): ProjectionHead {
+  let head: ProjectionHead = { ...EMPTY_HEAD, key };
+  const page = db.prepare(
+    `SELECT seq, body FROM events WHERE seq > ? AND seq <= ? ORDER BY seq LIMIT ${BATCH}`,
+  );
+  for (let after = -1; ; ) {
+    const rows = page.all(after, upTo);
+    for (const r of rows) head = headAfter(head, JSON.parse(String(r.body)) as MemoryEvent);
+    if (rows.length < BATCH) break;
+    after = Number(rows[rows.length - 1]?.seq);
+  }
+  const n = db.prepare("SELECT count(*) AS n FROM items").get();
+  const u = db.prepare("SELECT count(*) AS n FROM items WHERE content_digest IS NULL").get();
+  return { ...head, items: Number(n?.n ?? 0), unkeyed: Number(u?.n ?? 0) };
+}
+
+function writeHead(db: Db, head: ProjectionHead): void {
+  db.prepare(
+    `INSERT INTO projection_head (k, seq, event_id, max_ts, withheld, items, digest_key, unkeyed)
+     VALUES (0, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (k) DO UPDATE SET seq = excluded.seq, event_id = excluded.event_id,
+       max_ts = excluded.max_ts, withheld = excluded.withheld, items = excluded.items,
+       digest_key = excluded.digest_key, unkeyed = excluded.unkeyed`,
+  ).run(
+    head.seq,
+    head.id,
+    head.max ?? null,
+    head.withheld ? 1 : 0,
+    head.items,
+    head.key,
+    head.unkeyed,
+  );
+}
+
+/** Adds `delta` to the count of `scope`, `cls` and `status`; a count reaching zero is deleted. */
+function count(db: Db, scope: string, cls: string, status: string, delta: number): void {
+  db.prepare(
+    `INSERT INTO item_counts (scope, class, status, n) VALUES (?, ?, ?, ?)
+     ON CONFLICT (scope, class, status) DO UPDATE SET n = item_counts.n + excluded.n`,
+  ).run(scope, cls, status, delta);
+  if (delta < 0)
+    db.prepare(
+      "DELETE FROM item_counts WHERE scope = ? AND class = ? AND status = ? AND n <= 0",
+    ).run(scope, cls, status);
+}
+
+/** The expiry of the item's own ttl (valid_from plus ttl), or null; the rule's ttl is the policy's. */
+export function ownTtlExpiry(item: Pick<MemoryItem, "valid_from" | "ttl">): string | null {
+  return item.ttl === null ? null : addSeconds(item.valid_from, item.ttl);
+}
+
+/** The projected item's row: its body, and whether it holds no content digest yet. */
+function storedRow(db: Db, id: string): { item: MemoryItem; unkeyed: boolean } | undefined {
+  const row = db.prepare("SELECT body, content_digest FROM items WHERE id = ?").get(id);
+  return row
+    ? {
+        item: JSON.parse(String(row.body)) as MemoryItem,
+        unkeyed: row.content_digest === null || row.content_digest === undefined,
+      }
+    : undefined;
+}
+
+/** The grant rows of `item`, replacing any it had. */
+function writeGrants(db: Db, item: MemoryItem, had: boolean): void {
+  if (had) db.prepare("DELETE FROM item_grants WHERE item_id = ?").run(item.id);
+  const insert = db.prepare(
+    "INSERT INTO item_grants (item_id, pos, holder, class, expires) VALUES (?, ?, ?, ?, ?)",
+  );
+  item.grants.forEach((g, pos) => {
+    insert.run(item.id, pos, g.to, g.class ?? null, g.expires ?? null);
+  });
+}
+
+/**
+ * Projects `event` as stored, so the projection holds the stored (sealed)
+ * form too; `plain` is the item's content as its writer gave it, for the
+ * keyed digest (undefined when it does not open on this handle). Returns
+ * the change in the number of projected items, and in those that hold no
+ * content digest.
+ */
+function projectItem(
+  db: Db,
+  event: MemoryEvent,
+  plain: MemoryItem["content"] | undefined,
+  key: string | null,
+): { items: number; unkeyed: number } {
+  const none = { items: 0, unkeyed: 0 };
+  // checkConsistency guarantees an event carrying an item names it in item_id.
+  if (!event.item_id) return none;
+  const row = storedRow(db, event.item_id);
+  const before = row?.item;
+  const was = row?.unkeyed === true ? 1 : 0;
+  if (erases(event)) {
+    if (!before) return none;
+    db.prepare("DELETE FROM items WHERE id = ?").run(event.item_id);
+    if (before.grants.length > 0)
+      db.prepare("DELETE FROM item_grants WHERE item_id = ?").run(event.item_id);
+    count(db, before.scope, before.class, before.status, -1);
+    return { items: -1, unkeyed: -was };
+  }
+  const after = applyEvent(before, event);
+  if (!after || after === before) return none;
+  let unkeyed = 0;
+  // Only an allowed write, update, promote, retire or evict changes an item
+  // (applyEvent), so this event is the item's last change: its rule when it
+  // retires the item, else none.
+  const retiredBy = RETIRES_ITEM.has(event.op) ? event.policy_id : null;
+  if (event.item) {
+    // A new version: every column from it, its digest from its plaintext.
+    const digest =
+      plain === undefined
+        ? null
+        : key === null
+          ? contentDigest(undefined, plain)
+          : ((k) => (k === undefined ? null : contentDigest(k, plain)))(projectionKey(db, key));
+    db.prepare(
+      `INSERT INTO items (id, status, body, store_adapter, store_key, seq, scope, owner, class,
+         valid_from, valid_to, ttl_expires, content_digest, retired_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET status = excluded.status, body = excluded.body,
+         store_adapter = excluded.store_adapter, store_key = excluded.store_key, seq = excluded.seq,
+         scope = excluded.scope, owner = excluded.owner, class = excluded.class,
+         valid_from = excluded.valid_from, valid_to = excluded.valid_to,
+         ttl_expires = excluded.ttl_expires, content_digest = excluded.content_digest,
+         retired_by = excluded.retired_by`,
+    ).run(
+      after.id,
+      after.status,
+      JSON.stringify(after),
+      after.store_ref?.adapter ?? null,
+      after.store_ref?.key ?? null,
+      event.seq,
+      after.scope,
+      after.owner,
+      after.class,
+      after.valid_from,
+      after.valid_to,
+      ownTtlExpiry(after),
+      digest,
+      retiredBy,
+    );
+    writeGrants(db, after, (before?.grants.length ?? 0) > 0);
+    unkeyed = (digest === null ? 1 : 0) - was;
+  } else {
+    // A retirement: the status, body and seq change; the content, its
+    // digest, the columns and the grants stay as they were.
+    db.prepare("UPDATE items SET status = ?, body = ?, seq = ?, retired_by = ? WHERE id = ?").run(
+      after.status,
+      JSON.stringify(after),
+      event.seq,
+      retiredBy,
+      after.id,
+    );
+  }
+  const same =
+    before !== undefined &&
+    before.scope === after.scope &&
+    before.class === after.class &&
+    before.status === after.status;
+  if (!same) {
+    if (before) count(db, before.scope, before.class, before.status, -1);
+    count(db, after.scope, after.class, after.status, 1);
+  }
+  return { items: before ? 0 : 1, unkeyed };
+}
+
+/**
+ * Adds a read event's returned ids to `read_counts`: one statement for the
+ * read (review of card GV3, its speed work), an id the event names twice
+ * counted twice, the ids one parameter.
+ */
+function countReads(db: Db, ids: readonly string[]): void {
+  if (ids.length === 0) return;
+  // The list as one parameter (db/values.ts), grouped by id; `WHERE true`
+  // keeps SQLite from reading ON CONFLICT as a join's.
+  db.prepare(
+    `INSERT INTO read_counts (item_id, n)
+     SELECT v.value, count(*) FROM ${valueList(db)} AS v WHERE true GROUP BY v.value
+     ON CONFLICT (item_id) DO UPDATE SET n = read_counts.n + excluded.n`,
+  ).run(JSON.stringify(ids));
+}
+
+/**
+ * Projects `stored` (the event as stored) into the item projection and the
+ * indexed projection's side tables, in the caller's transaction. `plain` is
+ * the event's item content as its writer gave it, or undefined when it does
+ * not open on this handle.
+ */
+function project(db: Db, stored: MemoryEvent, plain: MemoryItem["content"] | undefined): void {
+  let head = storedHead(db) ?? EMPTY_HEAD;
+  // A head row left behind by rows written outside appendEvent is counted again.
+  if (head.seq !== stored.seq - 1) head = countedHead(db, stored.seq - 1, head.key);
+  const delta = projectItem(db, stored, plain, head.key);
+  if (stored.op === "read" && Array.isArray(stored.item_ids)) countReads(db, stored.item_ids);
+  // A handle that opens what earlier handles could not fills their digests,
+  // a batch at a time, under this append's lock (review of card GV3,
+  // finding 3); with none missing this reads nothing.
+  let unkeyed = head.unkeyed + delta.unkeyed;
+  if (unkeyed > 0) unkeyed -= refillDigests(db, head.key, BATCH, unkeyed);
+  writeHead(db, { ...headAfter(head, stored), items: head.items + delta.items, unkeyed });
 }
 
 /**
@@ -254,7 +525,7 @@ export function appendEvent(db: Db, given: EventInput): MemoryEvent {
       event.decision,
       JSON.stringify(stored),
     );
-    project(db, stored);
+    project(db, stored, event.item?.content);
     // The hash chain (card E1.6, ADR 0038), in this transaction, when this
     // handle keeps it; otherwise nothing. It commits to the stored form.
     linkEvent(db, stored);
@@ -338,11 +609,59 @@ export function itemsInScope(db: Db, scope: string): MemoryItem[] {
     .filter((i) => i.scope === scope);
 }
 
-/** Recomputes the item projection from the event log alone, from the events as stored. */
+/**
+ * Recomputes the item projection from the event log alone, from the events
+ * as stored: the items, their columns, the grant index, the counts and the
+ * head (card GV3), the digest key the head names kept. Read a batch at a
+ * time.
+ */
 export function rebuild(db: Db): void {
   db.transaction(() => {
-    db.exec("DELETE FROM items");
-    for (const r of db.prepare("SELECT body FROM events ORDER BY seq").all())
-      project(db, JSON.parse(String(r.body)) as MemoryEvent);
+    const key = storedHead(db)?.key ?? null;
+    db.exec("DELETE FROM items; DELETE FROM item_grants; DELETE FROM item_counts;");
+    db.exec("DELETE FROM read_counts; DELETE FROM projection_head;");
+    if (key !== null) writeHead(db, { ...EMPTY_HEAD, key });
+    replayInto(db, -1);
   });
+}
+
+/** Projects every event after `after`, as stored, a batch at a time. */
+function replayInto(db: Db, after: number): void {
+  const page = db.prepare(`SELECT seq, body FROM events WHERE seq > ? ORDER BY seq LIMIT ${BATCH}`);
+  for (let from = after; ; ) {
+    const rows = page.all(from);
+    for (const r of rows) {
+      const stored = JSON.parse(String(r.body)) as MemoryEvent;
+      project(db, stored, stored.item ? plainContent(db, stored.item) : undefined);
+    }
+    if (rows.length < BATCH) break;
+    from = Number(rows[rows.length - 1]?.seq);
+  }
+}
+
+/**
+ * Migration 14's fill (card GV3), after its SQL copied the columns, the
+ * grants and the counts from the bodies: the expiry of each item's own ttl
+ * and its content digest, keyed under the log's first digest key when it
+ * keeps one, and the head, each computed a batch at a time so a large log is
+ * never read whole. On a handle that cannot open the key or a sealed body
+ * the digest is left null, and a lookup reads that row's body instead.
+ */
+export function fillIndexedProjection(db: Db): void {
+  const first = db.prepare("SELECT id FROM digest_keys ORDER BY pos LIMIT 1").get();
+  const key = first ? String(first.id) : null;
+  const page = db.prepare(`SELECT id, body FROM items WHERE id > ? ORDER BY id LIMIT ${BATCH}`);
+  const set = db.prepare("UPDATE items SET ttl_expires = ?, content_digest = ? WHERE id = ?");
+  for (let after = ""; ; ) {
+    const rows = page.all(after);
+    for (const r of rows) {
+      const item = JSON.parse(String(r.body)) as MemoryItem;
+      set.run(ownTtlExpiry(item), storedDigest(db, key, item), String(r.id));
+    }
+    if (rows.length < BATCH) break;
+    after = String(rows[rows.length - 1]?.id);
+  }
+  const last = db.prepare("SELECT coalesce(max(seq), -1) AS seq FROM events").get();
+  const upTo = Number(last?.seq ?? -1);
+  if (upTo >= 0 || key !== null) writeHead(db, countedHead(db, upTo, key));
 }

@@ -10,13 +10,18 @@ import {
   backgroundScope,
   call,
   holdsNeedle,
+  item,
+  itemId,
+  NEEDLE,
   OPS,
   type Op,
   openBaseline,
   planeOver,
   populate,
+  readerActor,
   scopeCount,
 } from "../../bench/workload.ts";
+import type { Db, Statement } from "../../src/db/db.ts";
 import { migrate } from "../../src/db/migrate.ts";
 import { openSqlite } from "../../src/db/sqlite.ts";
 import { accessTime } from "../../src/plane/read.ts";
@@ -78,44 +83,68 @@ describe("the workload", () => {
   });
 });
 
-/** A fresh log and fake store of `size` background items, and a counting Db over the log. */
-async function fresh(size: number) {
+/**
+ * A fresh log and fake store of `size` background items, `outside` more in a
+ * team scope the reader is not a member of, and a counting Db over the log.
+ */
+async function fresh(size: number, outside = 0) {
   const raw = openSqlite(":memory:");
   migrate(raw);
   const adapter = createFakeAdapter();
   let ids = 0;
   const next = () => ++ids;
-  await populate(planeOver(raw, adapter, loadPreset("medium"), next), size, 10, AT);
+  const seeder = planeOver(raw, adapter, loadPreset("medium"), next);
+  await populate(seeder, size, 10, AT);
+  const other = {
+    id: "person:other",
+    level: "team" as const,
+    memberships: [ELSEWHERE],
+    source: "user" as const,
+  };
+  for (let n = 0; n < outside; n++) {
+    const it = item(itemId(7, n), ELSEWHERE, other.id, `elsewhere ${n} and the ${NEEDLE}`);
+    const { event } = await seeder.write(other, it, AT);
+    if (event.decision !== "allow") throw new Error(event.reason);
+  }
   const counting = countingDb(raw);
-  // The counting handle's first look at the log's head reads every event
-  // (plane/read.ts, logHead); take it here, as the suite does, so the
-  // counts are a steady call's.
+  // The head is one row since card GV3; the first look is taken here, as the
+  // suite does, so the counts are a steady call's.
   accessTime(counting.db, AT);
   return {
     size,
     raw,
     counting,
     plane: (preset: PresetName) => planeOver(counting.db, adapter, loadPreset(preset), next),
+    /** A plane over db, another view of the same log. */
+    planeOn: (db: Db, preset: PresetName) => planeOver(db, adapter, loadPreset(preset), next),
   };
 }
 
-/** One call of `op` under `preset`, numbered `n`, and what it asked of the Db. */
+/** One call of `op` (or a read by id of a background item) under `preset`, numbered `n`, and what it asked of the Db. */
 async function countOne(
   store: Awaited<ReturnType<typeof fresh>>,
   preset: PresetName,
-  op: Op,
+  op: Op | "by-id",
   n = 0,
 ) {
   store.counting.reset();
-  await call(store.plane(preset), op, preset, store.size, 10, AT)(n);
+  if (op === "by-id") {
+    const r = await store
+      .plane(preset)
+      .readById(readerActor(store.size), backgroundItem(n, store.size, 10).id, { at: AT });
+    if (r.items.length !== 1) throw new Error("the read by id returned nothing");
+  } else await call(store.plane(preset), op, preset, store.size, 10, AT)(n);
   return store.counting.counts();
 }
+
+const ELSEWHERE = "team:elsewhere";
+const ALL: readonly (Op | "by-id")[] = [...OPS, "by-id"];
 
 /** The counts of each op under each preset, every call on its own fresh store, as the suite runs them. */
 async function freshCounts(size: number) {
   const out: Record<string, QueryCounts> = {};
   for (const preset of PRESETS)
-    for (const op of OPS) {
+    for (const op of ALL) {
       const store = await fresh(size);
       out[`${preset} ${op}`] = await countOne(store, preset, op);
       store.raw.close();
@@ -124,11 +153,11 @@ async function freshCounts(size: number) {
 }
 
 /** The counts of every op under every preset, one after another on one store. */
-async function sequentialCounts(size: number) {
-  const store = await fresh(size);
+async function sequentialCounts(size: number, outside = 0) {
+  const store = await fresh(size, outside);
   const out: Record<string, QueryCounts> = {};
   for (const preset of PRESETS)
-    for (const op of OPS) out[`${preset} ${op}`] = await countOne(store, preset, op);
+    for (const op of ALL) out[`${preset} ${op}`] = await countOne(store, preset, op);
   store.raw.close();
   return out;
 }
@@ -136,52 +165,98 @@ async function sequentialCounts(size: number) {
 const withoutRows = (counts: Record<string, QueryCounts>) =>
   Object.fromEntries(Object.entries(counts).map(([k, { rows: _, ...rest }]) => [k, rest]));
 
-describe("queries per call (card X15)", () => {
+describe("queries per call (card X15; bounded since card GV3)", () => {
   test("are exactly these on a fresh store of 100 items, under every preset", async () => {
     expect(await freshCounts(100)).toEqual(EXPECTED_100);
   });
 
-  test("statements do not grow with the store: 2,000 items over two scopes ask what 100 ask, while the rows read grow", async () => {
+  test("statements do not grow with the store, and rows returned grow only with what the reader reaches: 2,000 items over two scopes", async () => {
     expect(scopeCount(2000)).toBe(2);
     const small = await sequentialCounts(100);
     const large = await sequentialCounts(2000);
     expect(withoutRows(large)).toEqual(withoutRows(EXPECTED_100));
     expect(withoutRows(small)).toEqual(withoutRows(EXPECTED_100));
-    // Finding X15-2: every call reads whole tables, so 1,900 more items
-    // are 1,900 more rows per full scan of the projection: three scans in
-    // an allowed write, one in a denied write, two in a read.
+    // Card GV3 (finding X15-2 closed): a write, a denied write and a read by
+    // id return no more rows at 2,000 items than at 100; a read returns the
+    // columns of the reader's reach once (it reaches every background item,
+    // 1,900 more), and the second look under the lock reads only what
+    // changed since. Rows returned, not read: guard-plans.test.ts checks
+    // what each statement reads.
     for (const preset of PRESETS) {
-      const grew = (op: Op) =>
+      const grew = (op: Op | "by-id") =>
         (large[`${preset} ${op}`]?.rows ?? 0) - (small[`${preset} ${op}`]?.rows ?? 0);
-      expect(grew("write"), preset).toBe(3 * 1900);
-      expect(grew("write-deny"), preset).toBe(1900);
-      expect(grew("read"), preset).toBe(2 * 1900);
+      expect(grew("write"), preset).toBe(0);
+      expect(grew("write-deny"), preset).toBe(0);
+      expect(grew("by-id"), preset).toBe(0);
+      expect(grew("read"), preset).toBe(1900);
     }
   }, 300_000);
 
-  test("finding X15-2, a characterisation of today's plane: an allowed write reads every earlier read event, so after 50 reads it reads 50 more rows in the same statements", async () => {
-    const before = await fresh(100);
-    const cold = await countOne(before, "medium", "write");
-    before.raw.close();
-    const after = await fresh(100);
-    for (let n = 1; n <= 50; n++) await countOne(after, "medium", "read", n);
-    const warm = await countOne(after, "medium", "write");
-    // A fix of retentionUsage's scan of every read event makes this equal.
-    expect({ ...warm, rows: warm.rows - 50 }).toEqual(cold);
-    after.raw.close();
-  });
+  test("items out of the reader's reach cost no call a row: 1,000 of them in another scope change no count", async () => {
+    const without = await sequentialCounts(100);
+    const beside = await sequentialCounts(100, 1000);
+    expect(beside).toEqual(without);
+  }, 300_000);
 
-  test("a denied write's work does not grow with the read history", async () => {
-    const before = await fresh(100);
-    const cold = await countOne(before, "medium", "write-deny");
-    before.raw.close();
-    const after = await fresh(100);
-    for (let n = 1; n <= 50; n++) await countOne(after, "medium", "read", n);
-    expect(await countOne(after, "medium", "write-deny")).toEqual(cold);
-    after.raw.close();
-  });
+  test("no call's work grows with the read history: after 50 reads, a write, a denied write, a read and a read by id ask exactly what they asked before", async () => {
+    for (const op of ALL) {
+      const before = await fresh(100);
+      const cold = await countOne(before, "medium", op);
+      before.raw.close();
+      const after = await fresh(100);
+      for (let n = 1; n <= 50; n++) await countOne(after, "medium", "read", n);
+      expect(await countOne(after, "medium", op), op).toEqual(cold);
+      after.raw.close();
+    }
+  }, 300_000);
 });
 
+/** A Db over `db` that counts the item bodies its statements return (rows with a `body`). */
+function bodyCounting(db: Db) {
+  let bodies = 0;
+  const wrapped: Db = {
+    dialect: db.dialect,
+    exec: (sql) => db.exec(sql),
+    transaction: (fn) => db.transaction(fn),
+    close: () => db.close(),
+    prepare(sql): Statement {
+      const s = db.prepare(sql);
+      const count = (rows: Record<string, unknown>[]) => {
+        if (/\bFROM items\b|\bitems i\b/.test(sql))
+          for (const r of rows) if (r.body !== null && r.body !== undefined) bodies++;
+        return rows;
+      };
+      return {
+        run: (...p) => s.run(...p),
+        get: (...p) => {
+          const r = s.get(...p);
+          if (r) count([r]);
+          return r;
+        },
+        all: (...p) => count(s.all(...p)),
+      };
+    },
+  };
+  return { db: wrapped, bodies: () => bodies, reset: () => (bodies = 0) };
+}
+
+describe("bodies read per call (review of card GV3, its speed work)", () => {
+  test("a read reads whole only the items the store hit, whatever the reader reaches: 2,000 items, ten returned", async () => {
+    for (const size of [100, 2000]) {
+      const store = await fresh(size);
+      const counted = bodyCounting(store.raw);
+      const plane = store.planeOn(counted.db, "medium");
+      // The read with text the suite runs: ten hits among every item reached.
+      await call(plane, "read", "medium", size, 10, AT)(0);
+      expect(counted.bodies(), `size ${size}`).toBe(10);
+      counted.reset();
+      const r = await plane.readById(readerActor(size), backgroundItem(1, size, 10).id, { at: AT });
+      expect(r.items).toHaveLength(1);
+      expect(counted.bodies(), `by id, size ${size}`).toBe(1);
+      store.raw.close();
+    }
+  }, 300_000);
+});
 describe("the suite", () => {
   const suite: SuiteConfig = {
     stores: ["fake"],
@@ -223,15 +298,20 @@ describe("the suite", () => {
   });
 });
 
-// One call's queries on a fresh store of 100 items, on a warm handle. A
-// write: 17 statements in 3 transactions (the decision, the commit, the
-// budget check; one more since card E1.7, the lookup that refuses a write
-// under an id an offboarding swept), reading 305 rows (the projection three times, 101 items
-// each, and two more); a denied write: 6 statements in 1, 102 rows (the
-// projection once); a read: 16 in 2, 202 rows (the projection twice). The
-// same under every preset. (Card X15's first version counted one statement
-// fewer on a strict read: strict ran first, on a handle that had not yet
-// looked at the log's head; review finding X15-1.)
+// One call's queries on a fresh store of 100 items, on a warm handle. Before
+// card GV3 (finding X15-2): a write returned 305 rows (the projection three
+// times, 101 items each, and two more) in 17 statements; a denied write 102
+// (the projection once) in 6; a read 202 (the projection twice) in 16; a
+// read by id 202 in 7. Since card GV3 (rows returned, not rows read: what
+// a statement reads is what guard-plans.test.ts plans): a write returns 5
+// rows in 17 statements in 3 transactions (the budget check one count); a
+// denied write 3 rows in 7 statements; a read 116 rows in 23 statements:
+// the columns of the 100 items its reader reaches, once, the bodies of the
+// ten the store hit (one statement), the log's last event before and after
+// its snapshot, the head and the events since it, and the read counts of the
+// ten it returns in one statement (its review's speed work: 30 statements,
+// 105 rows, every reached body); a read by id 6 rows in 11 statements, its
+// reach counted, never read. The same under every preset.
 const q = (prepares: number, statements: number, rows: number, transactions: number) => ({
   prepares,
   statements,
@@ -239,13 +319,15 @@ const q = (prepares: number, statements: number, rows: number, transactions: num
   execs: 0,
   transactions,
 });
-const write = q(18, 17, 305, 3);
-const deny = q(7, 6, 102, 1);
-const read = q(7, 16, 202, 2);
+const write = q(18, 17, 5, 3);
+const deny = q(7, 7, 3, 1);
+const read = q(14, 23, 116, 2);
+const byId = q(11, 11, 6, 2);
 const EXPECTED_100 = Object.fromEntries(
   PRESETS.flatMap((p) => [
     [`${p} write`, write],
     [`${p} write-deny`, deny],
     [`${p} read`, read],
+    [`${p} by-id`, byId],
   ]),
 );

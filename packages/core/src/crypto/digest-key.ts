@@ -28,9 +28,31 @@
 // chained, so the key cannot protect them after the fact; engram doctor
 // counts them. The key never leaves the table: no event, export, bundle,
 // span, report or doctor line holds it.
-import { createHash } from "node:crypto";
+//
+// The projection's content digest (card GV3). The item projection keeps, per
+// item, a digest of its content that the retired-content rule looks up by
+// index (plane/write.ts retiredContent). It is keyed under the log's first
+// digest key, `hmac-sha256:<id>:<hex>`. That stops a reader of the database
+// confirming a guessed content by hashing it only where the reader cannot
+// read the key too: under an operator key (card OKP) the key is held wrapped
+// and a database reader cannot open it; without one the key sits unwrapped in
+// this database's digest_keys table, and the HMAC then protects nothing from
+// someone who reads the database (review of card GV3; it still equals no
+// hash an event or a lint names). On a log that keeps no key it is the plain
+// `sha256:<hex>`, as an adoption note is (plane/commit.ts). The
+// first key, never the current one, so a rotation leaves every digest valid;
+// `projection_head.digest_key` names it. When a log first gets a key, every
+// digest the projection holds is rewritten under it in the same transaction,
+// so no plain digest of content stays beside a key. A handle that cannot open
+// the key (wrapped, and no provider) records null, a lookup reads those rows'
+// bodies instead, and the first handle that opens the key fills them
+// (refillDigests, review of card GV3, finding 3).
+import { createHash, createHmac } from "node:crypto";
+import { contentHash } from "../content-hash.ts";
 import type { Db } from "../db/db.ts";
+import type { MemoryItem } from "../schema.ts";
 import { checkLiveOperatorKey, type KeyProvider } from "./keys.ts";
+import { plainContent, sealingProvider } from "./sealed.ts";
 
 /** The bytes of a key the opener draws: 256 bits. */
 export const DIGEST_KEY_BYTES = 32;
@@ -75,13 +97,195 @@ function keyId(key: Uint8Array): string {
   return createHash("sha256").update(`${AAD_TAG}.id\u0000`).update(key).digest("hex").slice(0, 8);
 }
 
-/** Whether the log has the table (migration 8). */
-function hasTable(db: Pick<Db, "dialect" | "prepare">): boolean {
+/** Whether the log has the table `name` (digest_keys: migration 8; projection_head: 14). */
+function hasTable(db: Pick<Db, "dialect" | "prepare">, name = "digest_keys"): boolean {
   const sql =
     db.dialect === "postgres"
-      ? "SELECT count(*)::int AS n FROM pg_tables WHERE schemaname = current_schema() AND tablename = 'digest_keys'"
-      : "SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'digest_keys'";
-  return Number(db.prepare(sql).get()?.n) > 0;
+      ? "SELECT count(*)::int AS n FROM pg_tables WHERE schemaname = current_schema() AND tablename = ?"
+      : "SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name = ?";
+  return Number(db.prepare(sql).get(name)?.n) > 0;
+}
+
+/** The key bytes this handle has opened, by key id (keepDigestKey, rotateDigestKey, readDigestKeyring). */
+const opened_ = new WeakMap<Db, Map<string, Uint8Array>>();
+
+function remember(db: Db, ring: DigestKeyring | undefined): DigestKeyring | undefined {
+  if (ring === undefined) return ring;
+  let known = opened_.get(db);
+  if (!known) {
+    known = new Map();
+    opened_.set(db, known);
+  }
+  for (const k of [ring.current, ...ring.earlier]) known.set(k.id, k.key);
+  return ring;
+}
+
+/**
+ * The projection's digest key `id` as this handle can open it (card GV3):
+ * one it opened already, else the log's row read, its key as stored or
+ * unwrapped by the handle's key provider; undefined when it cannot be opened
+ * here. Never throws.
+ */
+export function projectionKey(db: Db, id: string): DigestKey | undefined {
+  const known = opened_.get(db)?.get(id);
+  if (known) return { id, key: known };
+  try {
+    const row = db
+      .prepare("SELECT pos, id, key, kek, alg, wrapped FROM digest_keys WHERE id = ?")
+      .get(id);
+    if (!row) return undefined;
+    const key = opened(
+      {
+        pos: Number(row.pos),
+        id: String(row.id),
+        key: text(row.key),
+        kek: text(row.kek),
+        alg: text(row.alg),
+        wrapped: text(row.wrapped),
+      },
+      sealingProvider(db),
+    );
+    if (key.key.length < MIN_DIGEST_KEY_BYTES) return undefined;
+    remember(db, { current: key, earlier: [] });
+    return key;
+  } catch {
+    return undefined;
+  }
+}
+
+const CONTENT_TAG = "engram.content-digest.v1\u0000";
+
+/**
+ * The digest of `content` the projection keeps (card GV3): an HMAC-SHA256
+ * under `key`, `hmac-sha256:<id>:<hex>`, or the plain `sha256:<hex>` without
+ * one, both over a tagged contentHash (the merging hash the retired-content
+ * rule compares), so it equals no content hash an event or a lint names.
+ */
+export function contentDigest(key: DigestKey | undefined, content: MemoryItem["content"]): string {
+  return hashDigest(key, contentHash(content));
+}
+
+/** contentDigest of a content whose contentHash is `hash`. */
+export function hashDigest(key: DigestKey | undefined, hash: string): string {
+  const input = `${CONTENT_TAG}${hash}`;
+  if (key === undefined) return `sha256:${createHash("sha256").update(input).digest("hex")}`;
+  return `hmac-sha256:${key.id}:${createHmac("sha256", key.key).update(input).digest("hex")}`;
+}
+
+/** Rows a rewrite of the projection's digests reads at a time. */
+export const DIGEST_BATCH = 500;
+
+/**
+ * The digest a stored item's row holds under the projection's key `keyId`
+ * (null: no key), or null when this handle cannot open the key or the content.
+ */
+export function storedDigest(db: Db, keyId: string | null, item: MemoryItem): string | null {
+  const content = plainContent(db, item);
+  if (content === undefined) return null;
+  if (keyId === null) return contentDigest(undefined, content);
+  const key = projectionKey(db, keyId);
+  return key === undefined ? null : contentDigest(key, content);
+}
+
+/**
+ * Keys the projection's digests under `key`, the log's first digest key
+ * (card GV3): the head names it and every row's digest is rewritten, a batch
+ * at a time, in the caller's transaction. A log not yet migrated to the
+ * indexed projection (migration 14) is left alone.
+ */
+function keyProjection(db: Db, key: DigestKey): void {
+  if (!hasTable(db, "projection_head")) return;
+  remember(db, { current: key, earlier: [] });
+  db.prepare(
+    `INSERT INTO projection_head (k, seq, event_id, max_ts, withheld, items, digest_key)
+     VALUES (0, -1, '', NULL, 0, 0, ?) ON CONFLICT (k) DO UPDATE SET digest_key = excluded.digest_key`,
+  ).run(key.id);
+  const page = db.prepare(
+    `SELECT id, body FROM items WHERE id > ? ORDER BY id LIMIT ${DIGEST_BATCH}`,
+  );
+  const set = db.prepare("UPDATE items SET content_digest = ? WHERE id = ?");
+  for (let after = ""; ; ) {
+    const rows = page.all(after);
+    for (const r of rows)
+      set.run(storedDigest(db, key.id, JSON.parse(String(r.body)) as MemoryItem), String(r.id));
+    if (rows.length < DIGEST_BATCH) break;
+    after = String(rows[rows.length - 1]?.id);
+  }
+  db.prepare(
+    "UPDATE projection_head SET unkeyed = (SELECT count(*) FROM items WHERE content_digest IS NULL) WHERE k = 0",
+  ).run();
+}
+
+/** Where a handle's refill stands (refillDigests): what it could open, and the last row it read. */
+const refills = new WeakMap<Db, { state: string; after: string; done: boolean; left: number }>();
+
+/**
+ * Fills, in the caller's transaction, up to `limit` content digests the
+ * projection lacks (null: a handle that could not open the key or a sealed
+ * content wrote the row, a migration among them; review of card GV3, finding
+ * 3), keyed under `keyId` (null: plain), each row this handle can open.
+ * Read by items_unkeyed in id order from where this handle last stopped, so
+ * a row it cannot open is read once while what it can open stays as it is;
+ * a provider or key attached since starts it over, as do rows missing since
+ * it last read to the end (unkeyed, the head's count, above what it left
+ * then). Returns the rows filled.
+ * Nothing when this handle cannot open the key.
+ */
+export function refillDigests(
+  db: Db,
+  keyId: string | null,
+  limit: number,
+  unkeyed: number,
+): number {
+  if (keyId !== null && projectionKey(db, keyId) === undefined) return 0;
+  const state = `${keyId ?? ""}|${sealingProvider(db) === undefined ? 0 : 1}`;
+  let at = refills.get(db);
+  if (at === undefined || at.state !== state || (at.done && unkeyed > at.left)) {
+    at = { state, after: "", done: false, left: 0 };
+    refills.set(db, at);
+  }
+  if (at.done) return 0;
+  const batch = Math.min(limit, DIGEST_BATCH);
+  const rows = db
+    .prepare(
+      `SELECT id, body FROM items WHERE content_digest IS NULL AND id > ? ORDER BY id LIMIT ${batch}`,
+    )
+    .all(at.after);
+  const set = db.prepare("UPDATE items SET content_digest = ? WHERE id = ?");
+  let filled = 0;
+  for (const r of rows) {
+    const digest = storedDigest(db, keyId, JSON.parse(String(r.body)) as MemoryItem);
+    if (digest === null) continue;
+    set.run(digest, String(r.id));
+    filled++;
+  }
+  if (rows.length < batch) {
+    at.done = true;
+    at.left = unkeyed - filled;
+  } else at.after = String(rows[rows.length - 1]?.id);
+  return filled;
+}
+
+/**
+ * Fills every digest the projection lacks that this handle can open, a batch
+ * at a time in the caller's transaction, and corrects the head's count: run
+ * when a handle first keeps or reads the log's key with what it can open
+ * (keepDigestKey). A log not migrated to the indexed projection, or with
+ * none missing, is left alone.
+ */
+function refillAll(db: Db): void {
+  if (!hasTable(db, "projection_head")) return;
+  const head = db.prepare("SELECT digest_key, unkeyed FROM projection_head WHERE k = 0").get();
+  if (head === undefined || Number(head.unkeyed ?? 0) === 0) return;
+  const keyId =
+    head.digest_key === null || head.digest_key === undefined ? null : String(head.digest_key);
+  if (keyId !== null && projectionKey(db, keyId) === undefined) return;
+  let filled = 0;
+  const unkeyed = Number(head.unkeyed);
+  do filled += refillDigests(db, keyId, DIGEST_BATCH, unkeyed - filled);
+  while (refills.get(db)?.done === false);
+  if (filled > 0)
+    db.prepare("UPDATE projection_head SET unkeyed = unkeyed - ? WHERE k = 0").run(filled);
 }
 
 interface Row {
@@ -176,7 +380,13 @@ export function keepDigestKey(db: Db, source: DigestKeySource): DigestKeyring {
   return db.transaction(() => {
     const found = rows(db);
     if (found.length === 0) insert(db, 0, source);
-    return ring(rows(db), source.provider) as DigestKeyring;
+    const made = remember(db, ring(rows(db), source.provider)) as DigestKeyring;
+    // The log's first key: the projection's digests are keyed under it now;
+    // else those a handle could not open before are filled where this one
+    // can (review of card GV3, finding 3).
+    if (found.length === 0) keyProjection(db, made.current);
+    else refillAll(db);
+    return made;
   });
 }
 
@@ -186,14 +396,16 @@ export function rotateDigestKey(db: Db, source: DigestKeySource): DigestKeyring 
   return db.transaction(() => {
     const found = rows(db);
     insert(db, found.length === 0 ? 0 : (found[found.length - 1] as Row).pos + 1, source);
-    return ring(rows(db), source.provider) as DigestKeyring;
+    const made = remember(db, ring(rows(db), source.provider)) as DigestKeyring;
+    if (found.length === 0) keyProjection(db, made.current);
+    return made;
   });
 }
 
 /** The log's keyring, or undefined when it keeps none (or has no table); never makes one. */
 export function readDigestKeyring(db: Db, provider?: KeyProvider): DigestKeyring | undefined {
   if (!hasTable(db)) return undefined;
-  return ring(rows(db), provider);
+  return remember(db, ring(rows(db), provider));
 }
 
 /** Whether the log keeps a digest key: an adoption over it must use it. */

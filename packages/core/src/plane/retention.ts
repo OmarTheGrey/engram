@@ -22,7 +22,8 @@
 // from the log, or a log replayed elsewhere, decides a utility eviction again.
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import type { Db } from "../db/db.ts";
-import { appendEvent, currentItems } from "../events.ts";
+import { appendEvent } from "../events.ts";
+import { scopeRetention } from "../items.ts";
 import type { PlaneDeps, RetentionReport } from "../plane.ts";
 import { readableScope } from "../policy/evaluate.ts";
 import {
@@ -47,15 +48,17 @@ import { inWriteQueue } from "./queue.ts";
  * version 1; migration 4 filled them in for older reads from the
  * explanation rows). Both come from the event log, so a database rebuilt
  * from it decides a utility eviction as the original did (finding P4-5).
+ * Since card GV3 the read counts are the projection's `read_counts`, kept
+ * as each read event is appended, not a scan of every read event; a sweep
+ * or a budget check reads only its scope's (items.ts scopeRetention).
  */
 export function retentionUsage(db: Db): RetentionUsage {
   const lastChanged = new Map<string, number>();
   for (const row of db.prepare("SELECT id, seq FROM items").all())
     if (row.seq !== null && row.seq !== undefined) lastChanged.set(String(row.id), Number(row.seq));
   const reads = new Map<string, number>();
-  for (const row of db.prepare("SELECT body FROM events WHERE op = 'read'").all())
-    for (const id of (JSON.parse(String(row.body)) as MemoryEvent).item_ids ?? [])
-      reads.set(id, (reads.get(id) ?? 0) + 1);
+  for (const row of db.prepare("SELECT item_id, n FROM read_counts").all())
+    reads.set(String(row.item_id), Number(row.n));
   return { lastChanged, reads };
 }
 
@@ -104,9 +107,9 @@ function decide(
   scope: string,
   at: string,
   items: MemoryItem[],
+  usage: RetentionUsage,
   options: RetentionOptions,
 ): Retirement[] {
-  const usage = retentionUsage(deps.db);
   const redact = !readableScope(deps.policy, actor, scope);
   const out = evaluateRetention(deps.policy, scope, items, at, usage, { ...options, redact });
   const once = (r: Retirement) => r.item_id === null && r.decision !== "allow";
@@ -157,12 +160,19 @@ export function enforceBudget(
   protect?: string,
 ): MemoryEvent[] {
   // No budget for this scope level and class: nothing to read or decide.
-  if ((retentionRule(deps.policy, scope, cls)?.budget ?? null) === null) return [];
+  const budget = retentionRule(deps.policy, scope, cls)?.budget ?? null;
+  if (budget === null) return [];
   return deps.db.transaction(() => {
-    const items = currentItems(deps.db).filter((i) => i.scope === scope && i.class === cls);
+    // Within its budget by the projection's count of active items (card
+    // GV3): with expiry left to Plane.retain, the evaluator would retire and
+    // evict nothing and ask nothing, so nothing is read (items.ts
+    // scopeRetention's `within`).
+    const inputs = scopeRetention(deps.db, scope, cls, budget);
+    if (inputs === null) return [];
+    const { items, usage } = inputs;
     const written = items.find((i) => i.id === protect);
     const mayEvict = evictable(deps.policy, actor, evictionKind(actor, written));
-    const retirements = decide(deps, actor, scope, at, items, {
+    const retirements = decide(deps, actor, scope, at, items, usage, {
       expiry: false,
       ...(protect === undefined ? {} : { protect }),
       ...(mayEvict ? { mayEvict } : {}),
@@ -210,10 +220,12 @@ function sweep(deps: PlaneDeps, actor: Actor, scope: string, at: string): Retent
     ]);
     return { decision: "deny", events: denied ? [denied] : [], expired: [], evicted: [] };
   }
-  const items = currentItems(deps.db).filter((i) => i.scope === scope);
+  const { items, usage } = scopeRetention(deps.db, scope) as NonNullable<
+    ReturnType<typeof scopeRetention>
+  >;
   // A sweep evicts at its sweeper's trust (card E2.11): its attested source.
   const mayEvict = evictable(deps.policy, actor, evictionKind(actor));
-  const retirements = decide(deps, actor, scope, at, items, {
+  const retirements = decide(deps, actor, scope, at, items, usage, {
     expiry: mayRetireByTtl(actor, scope),
     ...(mayEvict ? { mayEvict } : {}),
   });
@@ -243,7 +255,20 @@ export function budgetRefusal(
 ): { reason: string; policy_id: string } | null {
   const mayEvict = evictable(deps.policy, actor, evictionKind(actor, item));
   if (!mayEvict) return null;
-  const others = currentItems(deps.db).filter((i) => i.id !== item.id);
+  // Nothing can be over a recency or utility budget the item's landing
+  // leaves one active item clear of (card GV3): the projection's count says
+  // so without reading the scope.
+  // evictionShortfall finds no shortfall without a recency or utility
+  // budget, so nothing is read (within Infinity); the oracle's reads give the
+  // items anyway and the evaluator decides (review of card GV3, finding 1).
+  const rule = retentionRule(deps.policy, item.scope, item.class);
+  const within =
+    !rule || rule.budget === null || rule.eviction === "manual"
+      ? Number.POSITIVE_INFINITY
+      : rule.budget - 1;
+  const inputs = scopeRetention(deps.db, item.scope, item.class, within);
+  if (inputs === null) return null;
+  const others = inputs.items.filter((i) => i.id !== item.id);
   const landed = [...others, { ...item, status } as MemoryItem];
   const short = evictionShortfall(
     deps.policy,

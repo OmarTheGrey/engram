@@ -83,6 +83,10 @@ def rerun_row(root: Path, row: Row) -> tuple[list[str], str | None]:
             check=False,
             stderr=subprocess.PIPE,
             text=True,
+            # A script's output is UTF-8; Windows would decode it as cp1252 and fail
+            # on the first byte that is not (card GV3's review).
+            encoding="utf-8",
+            errors="replace",
         )
         sys.stderr.write(run.stderr)
         if run.returncode == TOOL_MISSING:

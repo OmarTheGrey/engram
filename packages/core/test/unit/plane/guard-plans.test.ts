@@ -1,0 +1,347 @@
+// Card GV3's review, finding 2: every statement a read and a write run (the
+// guard path) is planned as an index seek, never a full scan of the items,
+// the events, the grant index, the read counts or the explanations, on
+// SQLite and on embedded Postgres, at a few thousand items, before and after
+// the backend gathers statistics (ANALYZE). A count of rows returned cannot
+// see a scan that returns little; the plan does.
+//
+// GUARD_PATH lists every statement those calls prepare, in one place: a
+// statement a change adds to the path fails this test until it is listed
+// here, and so planned and checked; one listed and no longer run fails too.
+// A list of ids or values (`IN (?, ?, ...)`, `VALUES (?, ?), (?, ?)`) is
+// written as one; a statement one backend alone runs starts with its name
+// (`postgres: `).
+import { readFileSync } from "node:fs";
+import { createFakeAdapter } from "@engram/adapters";
+import { expect, test } from "vitest";
+import type { Actor } from "../../../src/actor.ts";
+import type { Db, Param, Statement } from "../../../src/db/db.ts";
+import { migrate } from "../../../src/db/migrate.ts";
+import { appendEvent } from "../../../src/events.ts";
+import { createPlane } from "../../../src/plane.ts";
+import { parsePolicy } from "../../../src/policy/load.ts";
+import type { MemoryItem } from "../../../src/schema.ts";
+import { type Backend, forEachBackend } from "../../db/backends.ts";
+
+const POLICY = parsePolicy(
+  readFileSync(new URL("../../../../pi-package/profiles/twin.yaml", import.meta.url), "utf8"),
+  "twin.yaml",
+);
+const TEAMS = 30;
+const PER_TEAM = 100;
+const PERSONS = 30;
+const PER_PERSON = 10;
+const READS = 600;
+const AT = "2026-11-02T09:00:00Z";
+const uuid = (n: number) => `01960000-0000-7000-8000-${String(n).padStart(12, "0")}`;
+
+const READER: Actor = {
+  id: "person:p3",
+  level: "person",
+  memberships: ["person:p3", "team:t3"],
+  source: "user",
+};
+/** Reaches only what grants name. */
+const GRANTEE: Actor = {
+  id: "person:g1",
+  level: "person",
+  memberships: ["person:g1"],
+  source: "user",
+};
+
+function item(n: number, scope: string, owner: string, over: Partial<MemoryItem> = {}): MemoryItem {
+  return {
+    id: uuid(n),
+    class: "semantic",
+    scope,
+    owner,
+    content: `note ${n} about release ${n % 17}`,
+    provenance: { kind: "user", ref: "doc/1", hash: `sha256:${"0".repeat(64)}`, actor: owner },
+    confidence: 0.9,
+    valid_from: "2026-10-01T00:00:00Z",
+    valid_to: null,
+    ttl: n % 7 === 0 ? 86_400 * 400 : null,
+    // A grant on every item, to one of 300 holders, and on every tenth to a
+    // grantee of five, so the grant index is as large as the projection.
+    grants: [
+      {
+        to: `person:h${n % 300}`,
+        class: "semantic",
+        mode: "read",
+        expires: "2027-06-01T00:00:00Z",
+      },
+      ...(n % 10 === 0
+        ? [
+            {
+              to: `person:g${n % 5}`,
+              class: "semantic" as const,
+              mode: "read" as const,
+              expires: "2027-06-01T00:00:00Z",
+            },
+          ]
+        : []),
+    ],
+    version: 1,
+    lineage: [],
+    status: n % 13 === 0 ? "retired" : "active",
+    store_ref: null,
+    schema_version: 1,
+    ...over,
+  } as MemoryItem;
+}
+
+/** A log of TEAMS x PER_TEAM team items, PERSONS x PER_PERSON person items and READS read events, appended as the plane appends. */
+function seeded(db: Db): void {
+  migrate(db);
+  let seq = 0;
+  const append = (e: Parameters<typeof appendEvent>[1]) => appendEvent(db, e);
+  db.transaction(() => {
+    const ids: string[] = [];
+    const write = (it: MemoryItem) => {
+      ids.push(it.id);
+      append({
+        id: uuid(1_000_000 + seq++),
+        ts: "2026-11-01T09:00:00Z",
+        op: "write",
+        item_id: it.id,
+        actor: it.owner,
+        scope_from: null,
+        scope_to: it.scope,
+        decision: "allow",
+        reason: "seeded",
+        policy_id: "seed/write",
+        item: it,
+        schema_version: 1,
+      });
+    };
+    let n = 0;
+    for (let t = 0; t < TEAMS; t++)
+      for (let i = 0; i < PER_TEAM; i++) write(item(n++, `team:t${t}`, `person:p${i % PERSONS}`));
+    for (let p = 0; p < PERSONS; p++)
+      for (let i = 0; i < PER_PERSON; i++) write(item(n++, `person:p${p}`, `person:p${p}`));
+    for (let r = 0; r < READS; r++)
+      append({
+        id: uuid(1_000_000 + seq++),
+        ts: "2026-11-01T10:00:00Z",
+        op: "read",
+        item_id: null,
+        actor: READER.id,
+        scope_from: null,
+        scope_to: null,
+        decision: "allow",
+        reason: "seeded",
+        policy_id: "seed/read",
+        item_ids: [ids[r % ids.length] as string, ids[(r * 7) % ids.length] as string],
+        schema_version: 1,
+      });
+  });
+}
+
+/** A Db that records each statement prepared, with the parameters of its first run. */
+function recording(db: Db) {
+  const seen = new Map<string, Param[]>();
+  const note = (sql: string, params: Param[]) => {
+    if (!seen.has(sql)) seen.set(sql, params);
+  };
+  const wrapped: Db = {
+    dialect: db.dialect,
+    exec: (sql) => db.exec(sql),
+    transaction: (fn) => db.transaction(fn),
+    close: () => db.close(),
+    prepare(sql): Statement {
+      const s = db.prepare(sql);
+      return {
+        run: (...p) => {
+          note(sql, p);
+          return s.run(...p);
+        },
+        get: (...p) => {
+          note(sql, p);
+          return s.get(...p);
+        },
+        all: (...p) => {
+          note(sql, p);
+          return s.all(...p);
+        },
+      };
+    },
+  };
+  return { db: wrapped, seen };
+}
+
+/** A statement's text with lists of marks written as one, and spacing as one space. */
+export function shape(sql: string): string {
+  return sql
+    .replace(/\s+/g, " ")
+    .replace(/\(\?(, \?)+\)/g, "(?)")
+    .replace(/\(\?\)(, \(\?\))+/g, "(?)")
+    .replace(/\(\?, \?\)(, \(\?, \?\))+/g, "(?, ?)")
+    .trim();
+}
+
+/**
+ * Every statement a read (with text, without, by id, a guard's) and a write
+ * (allowed, denied) prepares on this log, by shape. Add a statement here when
+ * a change puts it on the path; this test then plans it.
+ */
+const GUARD_PATH: readonly string[] = [
+  "SELECT coalesce(max(seq), -1) AS seq FROM events",
+  "sqlite: SELECT id, scope, owner, class, status, NULL AS body FROM items WHERE scope IN (?) UNION ALL SELECT i.id, i.scope, i.owner, i.class, i.status, i.body FROM item_grants g JOIN items i ON i.id = g.item_id AND g.holder IN (?) WHERE i.scope NOT IN (?) ORDER BY id",
+  "sqlite: SELECT (SELECT coalesce(sum(n), 0) FROM item_counts WHERE scope IN (?)) + (SELECT count(DISTINCT i.id) FROM item_grants g JOIN items i ON i.id = g.item_id AND g.holder IN (?) WHERE i.scope NOT IN (?)) AS n",
+  "postgres: SELECT id, scope, owner, class, status, NULL AS body FROM items WHERE scope IN (?) UNION ALL SELECT i.id, i.scope, i.owner, i.class, i.status, i.body FROM (VALUES (?)) AS h(holder) CROSS JOIN LATERAL (SELECT item_id FROM item_grants WHERE holder = h.holder OFFSET 0) g CROSS JOIN LATERAL (SELECT * FROM items WHERE id = g.item_id OFFSET 0) i WHERE i.scope NOT IN (?) ORDER BY id",
+  "postgres: SELECT (SELECT coalesce(sum(n), 0) FROM item_counts WHERE scope IN (?)) + (SELECT count(DISTINCT i.id) FROM (VALUES (?)) AS h(holder) CROSS JOIN LATERAL (SELECT item_id FROM item_grants WHERE holder = h.holder OFFSET 0) g CROSS JOIN LATERAL (SELECT * FROM items WHERE id = g.item_id OFFSET 0) i WHERE i.scope NOT IN (?)) AS n",
+  "SELECT h.seq, h.event_id, h.max_ts, h.withheld, e.id AS at_seq FROM projection_head h LEFT JOIN events e ON e.seq = h.seq WHERE h.k = 0",
+  "SELECT seq, id, body FROM events WHERE seq \u003e ? ORDER BY seq",
+  "SELECT seq, item_id FROM events WHERE seq \u003e ? ORDER BY seq LIMIT 500",
+  "SELECT items FROM projection_head WHERE k = 0",
+  "SELECT coalesce(max(seq) + 1, 0) AS seq FROM events",
+  "INSERT INTO events (seq, id, op, item_id, actor, scope_from, scope_to, decision, body) VALUES (?)",
+  "SELECT seq, event_id, max_ts, withheld, items, digest_key, unkeyed FROM projection_head WHERE k = 0",
+  "INSERT INTO projection_head (k, seq, event_id, max_ts, withheld, items, digest_key, unkeyed) VALUES (0, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (k) DO UPDATE SET seq = excluded.seq, event_id = excluded.event_id, max_ts = excluded.max_ts, withheld = excluded.withheld, items = excluded.items, digest_key = excluded.digest_key, unkeyed = excluded.unkeyed",
+  "sqlite: SELECT id, body FROM items WHERE id IN (SELECT value FROM json_each(?))",
+  "sqlite: SELECT id, seq, body FROM items WHERE id IN (SELECT value FROM json_each(?))",
+  "sqlite: INSERT INTO read_counts (item_id, n) SELECT v.value, count(*) FROM (SELECT value FROM json_each(?)) AS v WHERE true GROUP BY v.value ON CONFLICT (item_id) DO UPDATE SET n = read_counts.n + excluded.n",
+  'postgres: SELECT i.id, i.body FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value) CROSS JOIN LATERAL (SELECT id, body FROM items WHERE id = t.value COLLATE "C" OFFSET 0) i',
+  'postgres: SELECT i.id, i.seq, i.body FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value) CROSS JOIN LATERAL (SELECT id, seq, body FROM items WHERE id = t.value COLLATE "C" OFFSET 0) i',
+  "postgres: INSERT INTO read_counts (item_id, n) SELECT v.value, count(*) FROM (SELECT value FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)) AS v WHERE true GROUP BY v.value ON CONFLICT (item_id) DO UPDATE SET n = read_counts.n + excluded.n",
+  "INSERT INTO explanations (read_id, rank, item_id, body) VALUES (?)",
+  "SELECT body FROM items WHERE id = ?",
+  "SELECT body FROM events WHERE scope_from = ? AND op IN (\u0027retire\u0027, \u0027gate\u0027) AND item_id IS NULL AND decision = \u0027allow\u0027 ORDER BY seq",
+  "SELECT body FROM events WHERE item_id = ? ORDER BY seq",
+  "SELECT body FROM events WHERE item_id = ? AND seq \u003e ? AND op IN (\u0027write\u0027, \u0027update\u0027, \u0027promote\u0027, \u0027retire\u0027, \u0027evict\u0027)",
+  "SELECT body FROM items WHERE store_adapter = ? AND store_key = ? ORDER BY seq DESC NULLS LAST",
+  "SELECT body, content_digest FROM items WHERE id = ?",
+  "INSERT INTO items (id, status, body, store_adapter, store_key, seq, scope, owner, class, valid_from, valid_to, ttl_expires, content_digest, retired_by) VALUES (?) ON CONFLICT (id) DO UPDATE SET status = excluded.status, body = excluded.body, store_adapter = excluded.store_adapter, store_key = excluded.store_key, seq = excluded.seq, scope = excluded.scope, owner = excluded.owner, class = excluded.class, valid_from = excluded.valid_from, valid_to = excluded.valid_to, ttl_expires = excluded.ttl_expires, content_digest = excluded.content_digest, retired_by = excluded.retired_by",
+  "INSERT INTO item_counts (scope, class, status, n) VALUES (?) ON CONFLICT (scope, class, status) DO UPDATE SET n = item_counts.n + excluded.n",
+  "SELECT n FROM item_counts WHERE scope = ? AND class = ? AND status = \u0027active\u0027",
+  "SELECT seq, id, body FROM events WHERE item_id = ? AND decision = \u0027allow\u0027 AND op IN (\u0027write\u0027, \u0027promote\u0027) ORDER BY seq",
+  "SELECT id, status, retired_by, content_digest, NULL AS body FROM items WHERE scope = ? AND content_digest IN (?) UNION ALL SELECT id, status, retired_by, content_digest, body FROM items WHERE scope = ? AND content_digest IS NULL ORDER BY id",
+];
+
+const TABLES = ["items", "events", "item_grants", "read_counts", "explanations"];
+
+/** The full scans of a guarded table a plan holds, as lines of the plan. */
+function fullScans(dialect: Db["dialect"], plan: string[], sql: string): string[] {
+  // The aliases a statement gives a guarded table (`items i`, `item_grants g`).
+  const names = new Set(TABLES);
+  for (const t of TABLES)
+    for (const m of sql.matchAll(new RegExp(`\\b${t}\\s+(?:AS\\s+)?([a-z])\\b`, "g")))
+      if (m[1] !== undefined) names.add(m[1]);
+  if (dialect === "sqlite")
+    return plan.filter((line) => {
+      const m = /^SCAN (\w+)/.exec(line.trim());
+      if (m !== null) return names.has(m[1] as string) && !line.includes("items_unkeyed");
+      // A seek from a lower bound the statement does not give walks the rest
+      // of the index: `item_id IS NOT NULL` is planned as (item_id>?), which
+      // read every event naming an item (review of card GV3, finding 2).
+      const range = /^SEARCH (\w+) USING .*\((\w+)>\?\)$/.exec(line.trim());
+      if (range === null || !names.has(range[1] as string)) return false;
+      const col = range[2] === "rowid" ? "seq" : (range[2] as string);
+      return !new RegExp(`\\b${col} > \\?`).test(sql);
+    });
+  const out: string[] = [];
+  plan.forEach((line, i) => {
+    const seq = /Seq Scan on (\w+)/.exec(line);
+    if (seq && names.has(seq[1] as string)) out.push(line);
+    const idx = /Index (?:Only )?Scan(?: Backward)? using (\w+) on (\w+)/.exec(line);
+    // Under a Limit (max(seq), its first row) an index read stops at once;
+    // items_unkeyed holds only the rows that lack a digest (migration 14),
+    // so reading it whole reads those rows and no other.
+    const limited = i > 0 && (plan[i - 1] as string).includes("Limit");
+    const partial = idx?.[1] === "items_unkeyed";
+    if (idx && TABLES.includes(idx[2] as string) && !limited && !partial) {
+      // A node's details follow it, until the next node (`->`).
+      let cond = false;
+      for (let j = i + 1; j < plan.length && !(plan[j] as string).includes("->"); j++)
+        if ((plan[j] as string).includes("Index Cond:")) cond = true;
+      if (!cond) out.push(line);
+    }
+  });
+  return out;
+}
+
+function planOf(db: Db, sql: string, params: Param[]): string[] {
+  if (db.dialect === "sqlite")
+    return db
+      .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+      .all(...params)
+      .map((r) => String(r.detail));
+  return db
+    .prepare(`EXPLAIN ${sql}`)
+    .all(...params)
+    .map((r) => String(r["QUERY PLAN"]));
+}
+
+forEachBackend((backend: Backend) => {
+  test("every statement of a read and a write seeks an index, never scans the items or the events, before and after ANALYZE", async () => {
+    const raw = backend.open();
+    seeded(raw);
+    // The store holds the reader's team's items, so a read with text has
+    // hits whose bodies it reads (the contents at the snapshot).
+    const adapter = createFakeAdapter();
+    for (let i = 0; i < PER_TEAM; i++) {
+      const n = 3 * PER_TEAM + i;
+      await adapter.write(item(n, `team:t3`, `person:p${i % PERSONS}`));
+    }
+    const rec = recording(raw);
+    let n = 0;
+    const plane = createPlane({
+      db: rec.db,
+      adapter,
+      policy: POLICY,
+      newId: () => uuid(5_000_000 + ++n),
+    });
+    await plane.read(READER, { text: "release 3", at: AT });
+    await plane.read(READER, { at: AT });
+    await plane.read(GRANTEE, { text: "release", at: AT });
+    await plane.readById(READER, uuid(301), { at: AT });
+    await plane.readById(GRANTEE, uuid(10), { at: AT });
+    await plane.guard(READER, { question: "release 5", at: AT });
+    const mine = item(9_000_001, READER.id, READER.id, { grants: [] });
+    expect((await plane.write(READER, mine, AT)).event.decision).toBe("allow");
+    await plane.write(
+      READER,
+      { ...mine, version: 2, content: "release notes rewritten" } as MemoryItem,
+      AT,
+    );
+    // A model's write: the relearning rule looks its content up among the retired.
+    const agent: Actor = { ...READER, source: "model" };
+    const guess = item(9_000_003, READER.id, READER.id, {
+      grants: [],
+      content: "note 13 about release 13",
+    });
+    guess.provenance = { ...guess.provenance, kind: "model" };
+    await plane.write(agent, guess, AT);
+    const theirs = item(9_000_002, "team:t4", READER.id, { grants: [] });
+    expect((await plane.write(READER, theirs, AT)).event.decision).toBe("deny");
+
+    const shapes = [...rec.seen.keys()].map(shape);
+    const others = raw.dialect === "sqlite" ? "postgres: " : "sqlite: ";
+    const listed = GUARD_PATH.filter((s) => !s.startsWith(others)).map((s) =>
+      s.replace(/^(sqlite|postgres): /, ""),
+    );
+    const unlisted = [...new Set(shapes)].filter((s) => !listed.includes(s));
+    expect(unlisted, "statements on the guard path that GUARD_PATH does not list").toEqual([]);
+    const stale = listed.filter((s) => !shapes.includes(s));
+    expect(stale, "statements GUARD_PATH lists that no longer run").toEqual([]);
+
+    for (const analyzed of [false, true]) {
+      if (analyzed) raw.exec("ANALYZE");
+      const scans: string[] = [];
+      for (const [sql, params] of rec.seen) {
+        const plan = planOf(raw, sql, params);
+        // ENGRAM_PRINT_PLANS=1 prints every plan, for a log entry or a review.
+        if (process.env.ENGRAM_PRINT_PLANS)
+          process.stdout.write(
+            `PLAN ${raw.dialect} ${analyzed ? "analyzed" : "fresh"}: ${shape(sql)}\n  ${plan.join("\n  ")}\n`,
+          );
+        for (const line of fullScans(raw.dialect, plan, sql))
+          scans.push(
+            `${analyzed ? "analyzed" : "fresh"}: ${shape(sql)}\n  ${line.trim()}\n  ${plan.join("\n  ")}`,
+          );
+      }
+      expect(scans, "full scans of a guarded table").toEqual([]);
+    }
+    raw.close();
+  }, 300_000);
+});

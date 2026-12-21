@@ -510,7 +510,10 @@ function writeRules(
       "below-floor",
       `confidence ${item.confidence} is below the ${level} floor ${rule.confidence_floor}`,
     );
-  if (RELEARNING_SOURCES.has(kind) && retired.size > 0) {
+  // One content looked up, never the map's size: an empty map holds none,
+  // and its size would read the whole scope (plane/write.ts retiredContent,
+  // review of card GV3).
+  if (RELEARNING_SOURCES.has(kind)) {
     const was = retired.get(contentHash(item.content));
     // The retired item is named only to a writer who may read its scope
     // (as finding N3 keeps what a writer cannot read out of the reason).

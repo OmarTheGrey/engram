@@ -265,9 +265,13 @@ forEachBackend((backend) => {
 
     test("a log before migration 11 has no act column, and reads, chains and verifies as before", () => {
       const raw = backend.open();
+      // Every migration but 11: since card GV3 an append keeps migration
+      // 14's projection tables, and migration 11 touches only the
+      // attestations table, so applying it last is applying it to the log
+      // as it stood before it.
       migrate(
         raw,
-        MIGRATIONS.filter((m) => m.id < 11),
+        MIGRATIONS.filter((m) => m.id !== 11),
       );
       const db = attestingHandle(raw);
       keepChain(db, seededKeeper(11));

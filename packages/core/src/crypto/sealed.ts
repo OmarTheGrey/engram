@@ -350,6 +350,22 @@ export function openItem(db: Db, item: MemoryItem): MemoryItem {
   return withText(bare, "shredded" in r ? REDACTED : UNOPENABLE);
 }
 
+/**
+ * A stored item's content as its writer gave it (card GV3, the projection's
+ * keyed content digest): an unmarked item's content, a marked one's opened,
+ * or undefined when it does not open to plaintext (shredded, no provider on
+ * this handle, an edited body). Never the redaction marker or UNOPENABLE.
+ */
+export function plainContent(db: Db, item: MemoryItem): MemoryItem["content"] | undefined {
+  const marked = item as MemoryItem & { [ITEM_MARK]?: unknown };
+  if (marked?.[ITEM_MARK] !== true) return item.content;
+  const { [ITEM_MARK]: _mark, ...rest } = marked;
+  const bare = rest as MemoryItem;
+  if (sealedContentText(bare.content) === null) return bare.content;
+  const r = openContent(db, bare);
+  return "item" in r ? r.item.content : undefined;
+}
+
 /** A stored event opened for core's readers: its item's content and its lint evidence, without the marks. */
 export function openEvent(db: Db, event: MemoryEvent): MemoryEvent {
   let out = event;

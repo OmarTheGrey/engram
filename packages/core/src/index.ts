@@ -44,6 +44,7 @@ export * from "./lint/supersession.ts";
 export * from "./lint.ts";
 export * from "./log/chain.ts";
 export * from "./log/merkle.ts";
+export * from "./log/projection-verify.ts";
 export * from "./log/redact.ts";
 export * from "./log/sqlite-bytes.ts";
 export * from "./log/verify.ts";

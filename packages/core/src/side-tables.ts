@@ -102,4 +102,12 @@ export const TABLES_NOT_PERSON_KEYED: Readonly<Record<string, string>> = {
   data_keys:
     "a person scope's data keys: shredded in place at offboarding, a content-free tombstone kept on purpose (ADR 0051)",
   digest_keys: "the log's own digest key of adoption notes, no person's",
+  item_grants:
+    "the projection's grant index (card GV3): one row per grant on a projected item, deleted with the item when an offboarding erases it",
+  item_counts:
+    "the projection's counts of items per scope, class and status (card GV3): numbers, a count reaching zero deleted",
+  read_counts:
+    "how many read events returned each item (card GV3): an id and a number, as the read events themselves keep the id",
+  projection_head:
+    "the projection's one head row (card GV3): the last event's seq and id, the highest ts, a flag, a count and a key id",
 };

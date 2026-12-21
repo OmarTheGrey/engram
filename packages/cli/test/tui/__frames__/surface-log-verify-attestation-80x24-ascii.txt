@@ -1,5 +1,5 @@
  engram  Verify the log                        in process  person:dana (person)
-   3 more above: pgup
+   4 more above: pgup
  [ Verify ]  [ Checkpoint the log ]  [ Export an audit report ]
  [ Verify an audit report ]  [ Record of processing ]
  [ Verify an erasure receipt ]
