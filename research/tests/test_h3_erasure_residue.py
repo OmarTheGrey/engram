@@ -7,6 +7,8 @@ the reduction on it, and check the reduction's rules on a hand-built outcome.
 
 from __future__ import annotations
 
+import json
+import re
 from typing import Any
 
 import pytest
@@ -162,3 +164,68 @@ def test_the_mode_of_each_outcome_must_be_the_configs() -> None:
     }
     plain = h3_erasure_residue.compute(load_config(CONFIG), {"sqlite/files": o})
     assert "erasure" not in plain and "keys" not in plain["runs"]["sqlite/files"]
+
+
+# The rows' log-other count holds one schema_migrations row per migration,
+# once per person scan, so a card that adds a migration moves both rows. Cards
+# TW18 (migration 13) and others before it did not rerun them, and the rows
+# drifted unnoticed until make test-repro (docs/log/2026-12-21-residue-rows-
+# failure-drift-unnoticed.md). This pin fails in make test instead.
+ROWS_GENERATED_AT_MIGRATIONS = 13
+MIGRATE = REPO / "packages" / "core" / "src" / "db" / "migrate.ts"
+RERUN = (
+    "rerun both rows by their script, each alone: uv run python "
+    "research/scripts/h3_erasure_residue.py --config research/configs/{name}.json "
+    "--out research/results/{name}.json (for h3-erasure-residue and "
+    "h3-erasure-residue-shred), update their sha256 in research/results/MANIFEST.md, "
+    "write a measurement entry, then set ROWS_GENERATED_AT_MIGRATIONS"
+)
+
+
+def migration_ids(source: str) -> list[int]:
+    """The ids of core's MIGRATIONS array, read from its source."""
+    start = source.index("export const MIGRATIONS")
+    body = source[start : source.index("\n];\n", start)]
+    return [int(x) for x in re.findall(r"^    id: (\d+),$", body, re.MULTILINE)]
+
+
+def committed(name: str) -> dict[str, Any]:
+    path = REPO / "research" / "results" / f"{name}.json"
+    result: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    return result
+
+
+def test_migration_ids_are_read_from_the_array_alone() -> None:
+    source = (
+        "const before = { id: 99 };\nexport const MIGRATIONS = [\n  {\n    id: 1,\n  },\n"
+        "  {\n    id: 2,\n  },\n];\nconst after = [\n  {\n    id: 7,\n  },\n];\n"
+    )
+    assert migration_ids(source) == [1, 2]
+
+
+def test_the_residue_rows_were_generated_at_the_current_migration_count() -> None:
+    ids = migration_ids(MIGRATE.read_text(encoding="utf-8"))
+    assert ids == list(range(1, len(ids) + 1)), ids
+    assert len(ids) == ROWS_GENERATED_AT_MIGRATIONS, (
+        f"core has {len(ids)} migrations; the erasure-residue rows were generated at "
+        f"{ROWS_GENERATED_AT_MIGRATIONS}, so their searched.log-other is stale: {RERUN}"
+    )
+
+
+def test_the_pin_agrees_with_the_committed_rows() -> None:
+    redact = committed("h3-erasure-residue")
+    shred = committed("h3-erasure-residue-shred")
+    persons = int(redact["persons"])
+    assert int(shred["persons"]) == persons
+    assert set(redact["runs"]) == set(shred["runs"])
+    for run, r in redact["runs"].items():
+        # Under redaction log-other is the migration rows alone.
+        assert r["searched"]["log-other"] == persons * ROWS_GENERATED_AT_MIGRATIONS, (
+            f"{run}: {RERUN}"
+        )
+        # Under shred it holds the same rows and, besides, one data_keys row
+        # per shredded person scope, so the two rows move together or one of
+        # them is stale.
+        s = shred["runs"][run]
+        extra = persons * int(s["keys"]["shredded"])
+        assert s["searched"]["log-other"] == r["searched"]["log-other"] + extra, f"{run}: {RERUN}"
