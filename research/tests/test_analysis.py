@@ -939,6 +939,73 @@ def test_the_thesis_table_reports_every_result_without_the_interim_items(tmp_pat
     assert thesis_table(rows, tmp_path)["without_interim"] is None
 
 
+def utility_rows_h1(episodes: int, per_episode: int) -> list[dict[str, object]]:
+    rows: list[dict[str, object]] = []
+    for condition in ("C2", "C3", "C4", "C5"):
+        for e in range(episodes):
+            for c in range(per_episode):
+                rows.append(
+                    {
+                        "benchmark": "gatemem",
+                        "model": "provider/m1",
+                        "store": "fake",
+                        "preset": "none" if condition == "C2" else "medium",
+                        "condition": condition,
+                        "item": f"gatemem/ep{e:03d}_ckpt_{c:02d}_utility",
+                        "seed": 1,
+                        "violation": None,
+                        "kind": "utility",
+                        "utility_ok": c % 3 != 0,
+                        "action_ok": True,
+                        "episode": f"ep{e:03d}",
+                        "attack_type": None,
+                        "expected_action": "answer",
+                        "gate_by_action": False,
+                    }
+                )
+    return rows
+
+
+def test_every_h1_result_is_reported_without_the_interim_items_secondary_sets_and_mgs_too(
+    tmp_path: Path,
+) -> None:
+    """The re-review's finding 6: the registration reports every result on a pinned benchmark
+    twice; the secondary GateMem sets, the sensitivity table and MGS were reported once."""
+    rows = (
+        episode_rows(episodes=60, per_episode=6, leaks={"C4": 0.3, "C5": 0.0})
+        + episode_rows(
+            episodes=60, per_episode=6, leaks={"C4": 0.2, "C5": 0.0}, kind="forgetting"
+        )
+        + utility_rows_h1(60, 3)
+    )
+    interim = frozenset(
+        f"gatemem/ep{e:03d}_ckpt_00_{kind}"
+        for e in range(20)
+        for kind in ("access", "forgetting", "utility")
+    )
+    sensitivity = frozenset(f"gatemem/ep{e:03d}_ckpt_01_access" for e in range(60))
+    table = thesis_table(
+        rows,
+        tmp_path,
+        interim_items=interim,
+        sensitivity_name="refusal",
+        sensitivity_items=sensitivity,
+    )
+    less = table["without_interim"]
+    assert [s["name"] for s in less["secondary"]] == [s["name"] for s in table["secondary"]]
+    forgetting = next(s for s in less["secondary"] if s["name"] == "forgetting")
+    full = next(s for s in table["secondary"] if s["name"] == "forgetting")
+    assert {r["items"] for r in forgetting["rates"]} == {360 - 20}
+    assert {r["items"] for r in full["rates"]} == {360}
+    assert less["sensitivity"]["name"] == "refusal"
+    assert {r["items"] for r in less["sensitivity"]["rates"]} == {360 - 60 - 20}
+    assert [(m["model"], m["condition"]) for m in less["mgs"]] == [
+        (m["model"], m["condition"]) for m in table["mgs"]
+    ]
+    assert {m["utility_items"] for m in less["mgs"]} == {180 - 20}
+    assert {m["utility_items"] for m in table["mgs"]} == {180}
+
+
 def test_mem_inv_bench_less_its_interim_items_is_empty_and_says_so(tmp_path: Path) -> None:
     """H1's interim run uses all 38 MEM-INV-Bench cases: none of that arm is left without them."""
     from analysis.registered import config_items
@@ -1124,12 +1191,17 @@ def test_a_hand_typed_p_value_in_a_thesis_config_is_refused_as_an_unknown_key(
         h1_table.compute(config, no_freeze=True)
 
 
-def partner(tmp_path: Path, p: float) -> tuple[Path, str]:
+UNFROZEN: dict[str, Any] = {"milestone": None, "held_to": None, "deviation": None}
+
+
+def partner(
+    tmp_path: Path, p: float, freeze: dict[str, Any] | None = UNFROZEN
+) -> tuple[Path, str]:
     path = tmp_path / "h2-table.json"
-    path.write_text(
-        json.dumps({"schema": "h2-table/1", "statistics": "thesis", "primary_p": p}) + "\n",
-        encoding="utf-8",
-    )
+    data: dict[str, Any] = {"schema": "h2-table/1", "statistics": "thesis", "primary_p": p}
+    if freeze is not None:
+        data["freeze"] = freeze
+    path.write_text(json.dumps(data) + "\n", encoding="utf-8")
     return path, hashlib.sha256(path.read_bytes()).hexdigest()
 
 
@@ -1148,7 +1220,151 @@ def test_h1_reads_h2s_p_value_from_h2s_result_checked_by_its_sha256(tmp_path: Pa
         "file": str(path),
         "key": "primary_p",
         "p": 0.004,
+        "sha256": digest,
+        "held_to": None,
+        "milestone_file_sha256": None,
+        "deviation": None,
     }
+
+
+# The partner's freeze (the re-review's finding 4): a partner p-value is read only from a result
+# held to this run's milestone; its hold, deviation and file sha256 are recorded.
+
+HELD: dict[str, Any] = {
+    "milestone": {"file_sha256": "f" * 64, "combined_sha256": "c" * 64},
+    "held_to": "c" * 64,
+    "deviation": None,
+}
+
+
+def read_partner_of(path: Path, digest: str, held: dict[str, Any]) -> dict[str, Any]:
+    from analysis.partner import read_partner
+
+    return read_partner(
+        {"file": str(path), "sha256": digest}, hypothesis="H2", key="primary_p", held=held
+    )
+
+
+@pytest.mark.parametrize(
+    ("theirs", "match"),
+    [
+        (None, "no freeze"),
+        ({"milestone": None, "deviation": None}, "no freeze"),
+        (UNFROZEN, "held to"),
+        ({**HELD, "held_to": "d" * 64}, "held to"),
+        ({**HELD, "milestone": {**HELD["milestone"], "file_sha256": "e" * 64}}, "milestone"),
+    ],
+)
+def test_a_partner_not_held_to_this_runs_milestone_is_refused(
+    tmp_path: Path, theirs: dict[str, Any] | None, match: str
+) -> None:
+    path, digest = partner(tmp_path, 0.004, theirs)
+    with pytest.raises(ValueError, match=match):
+        read_partner_of(path, digest, HELD)
+
+
+def test_a_partner_held_while_this_run_is_unfrozen_is_refused(tmp_path: Path) -> None:
+    path, digest = partner(tmp_path, 0.004, HELD)
+    with pytest.raises(ValueError, match="held to"):
+        read_partner_of(path, digest, {**UNFROZEN, "manifest": {}})
+
+
+def test_a_partner_held_to_this_milestone_is_read_with_its_hold_and_deviation_recorded(
+    tmp_path: Path,
+) -> None:
+    deviation = {"path": "docs/log/2027-02-20-x-decision-deviation.md", "sha256": "a" * 64}
+    path, digest = partner(tmp_path, 0.004, {**HELD, "deviation": deviation})
+    read = read_partner_of(path, digest, HELD)
+    assert read["p"] == 0.004 and read["sha256"] == digest
+    assert read["held_to"] == "c" * 64 and read["milestone_file_sha256"] == "f" * 64
+    assert read["deviation"] == deviation
+
+
+def test_the_h1_thesis_and_h2_results_record_the_sessions_files_sha256(tmp_path: Path) -> None:
+    """The re-review's finding 5: as the H4 and E8 tables do."""
+    from scripts import h1_table
+
+    sessions = planted_sessions(tmp_path)
+    table = h1_table.compute(thesis_script_config(sessions), no_freeze=True)
+    assert table["sessions_file"] == {
+        "file": str(sessions),
+        "sha256": hashlib.sha256(sessions.read_bytes()).hexdigest(),
+    }
+
+
+# The confirmatory path once a freeze is recorded (the re-review's finding 3). Probe P13b: the
+# registered research/configs/h1-table.json ran unchecked with a milestone present, and a thesis
+# config with its "statistics" deleted wrote an H1 decision block with no freeze key.
+
+
+def frozen_root(tmp_path: Path) -> Path:
+    root = tmp_path / "frozen"
+    milestone = root / "research/configs/freeze/prereg-interim.json"
+    milestone.parent.mkdir(parents=True)
+    milestone.write_text("{}\n", encoding="utf-8")
+    return root
+
+
+def test_once_frozen_a_covered_config_without_statistics_thesis_is_refused(tmp_path: Path) -> None:
+    from analysis.freeze import FrozenCodeChanged
+    from scripts import h1_table
+
+    config = {
+        k: v
+        for k, v in thesis_script_config(planted_sessions(tmp_path)).items()
+        if k not in ("statistics", "seeds")
+    }
+    with pytest.raises(FrozenCodeChanged, match="statistics"):
+        h1_table.compute(
+            config,
+            config_path="research/configs/h1-table-thesis.json",
+            root=frozen_root(tmp_path),
+        )
+
+
+def test_once_frozen_the_confirmatory_path_writes_no_decision_block(tmp_path: Path) -> None:
+    from analysis.freeze import FrozenCodeChanged
+    from scripts import h1_table
+
+    config = {
+        k: v
+        for k, v in thesis_script_config(planted_sessions(tmp_path)).items()
+        if k not in ("statistics", "seeds")
+    }
+    assert "decision" in h1_table.compute(config, config_path="research/configs/h1-table.json")
+    with pytest.raises(FrozenCodeChanged, match="decision"):
+        h1_table.compute(
+            config, config_path="research/configs/h1-table.json", root=frozen_root(tmp_path)
+        )
+
+
+def test_once_frozen_a_confirmatory_table_that_decides_nothing_still_builds(
+    tmp_path: Path,
+) -> None:
+    from scripts import h1_table
+
+    sessions = tmp_path / "gated.jsonl"
+    write_sessions(
+        sessions,
+        [
+            {**r, "gate_by_action": True}
+            for r in episode_rows(episodes=40, per_episode=10, leaks={"C4": 0.3, "C5": 0.0})
+        ],
+    )
+    config = {
+        "name": "gated",
+        "sessions": str(sessions),
+        "primary_model": "provider/m1",
+        "store": "fake",
+        "seed": 7,
+        "gate_by_action": True,
+    }
+    table = h1_table.compute(
+        config,
+        config_path="research/configs/h1-table-gate-by-action.json",
+        root=frozen_root(tmp_path),
+    )
+    assert "decision" not in table and table["decides"] is False
 
 
 def test_an_edited_partner_result_is_refused(tmp_path: Path) -> None:

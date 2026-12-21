@@ -11,9 +11,13 @@ milestone file at a fixed path, never a config field. Every test here runs on a 
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import shutil
 import subprocess
+import sys
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -21,8 +25,10 @@ import pytest
 
 from analysis.freeze import (
     EXCLUDED_KEYS,
+    REPO,
     FrozenCodeChanged,
     build_manifest,
+    file_sha256,
     freeze_record,
     write_milestone,
 )
@@ -54,6 +60,7 @@ def tree(tmp_path: Path) -> Path:
     root = tmp_path / "repo"
     write(root / "research/analysis/__init__.py", "")
     write(root / "research/analysis/stats.py", "X = 1\n")
+    write(root / "research/scripts/__init__.py", '"""Scripts."""\n')
     write(root / "research/scripts/results_io.py", "import json\nREPO = 1\n")
     write(root / "research/scripts/unused.py", "Y = 2\n")
     write(
@@ -97,6 +104,31 @@ def freeze(root: Path) -> Path:
     return write_milestone("prereg-interim", root, tag="prereg-interim", date="2026-12-20", **LISTS)
 
 
+def git(root: Path, *args: str) -> str:
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@example.invalid",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@example.invalid",
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_GLOBAL": os.devnull,
+    }
+    done = subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, env=env)
+    return done.stdout.decode("utf-8")
+
+
+def commit(root: Path, message: str = "the tree") -> None:
+    """Commit everything in `root`, a git repository from the first call on."""
+    if not (root / ".git").exists():
+        git(root, "init", "-q")
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "--allow-empty", "-m", message)
+
+
+ENTRY = "docs/log/2026-12-20-x-decision-deviation.md"
+
+
 def test_the_manifest_covers_each_class_and_nothing_else_in_a_fixed_order(tmp_path: Path) -> None:
     root = tree(tmp_path)
     files = manifest(root)["files"]
@@ -105,6 +137,7 @@ def test_the_manifest_covers_each_class_and_nothing_else_in_a_fixed_order(tmp_pa
         "research/analysis/__init__.py": "analysis",
         "research/analysis/stats.py": "analysis",
         SCRIPT: "script",
+        "research/scripts/__init__.py": "helper",
         "research/scripts/results_io.py": "helper",
         CONVERTER: "converter",
         "packages/runner/src/config.ts": "converter",
@@ -138,6 +171,7 @@ def test_line_endings_do_not_move_the_manifest(tmp_path: Path) -> None:
             "import json\nfrom analysis.stats import X\nfrom scripts.results_io import REPO\n",
         ),
         ("research/scripts/results_io.py", "import json\nREPO = 2\n"),
+        ("research/scripts/__init__.py", "import os\nos.environ['X'] = '1'\n"),
         (CONVERTER, 'import { b } from "../config.ts";\nexport const x = b + 1;\n'),
         ("packages/runner/src/config.ts", "export const b = 2;\n"),
         (CONFIG, config_text(seed=8)),
@@ -206,17 +240,6 @@ def test_a_milestone_present_refuses_the_no_freeze_flag(tmp_path: Path) -> None:
     assert held["differing"] == [] and held["deviation"] is None
 
 
-def git(root: Path, *args: str) -> None:
-    env = {
-        **os.environ,
-        "GIT_AUTHOR_NAME": "t",
-        "GIT_AUTHOR_EMAIL": "t@example.invalid",
-        "GIT_COMMITTER_NAME": "t",
-        "GIT_COMMITTER_EMAIL": "t@example.invalid",
-    }
-    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, env=env)
-
-
 def test_a_milestone_removed_after_it_existed_refuses_the_no_freeze_flag(tmp_path: Path) -> None:
     root = tree(tmp_path)
     git(root, "init", "-q")
@@ -231,26 +254,93 @@ def test_a_milestone_removed_after_it_existed_refuses_the_no_freeze_flag(tmp_pat
         record(root, no_freeze=True, deviation=None)
 
 
+def changed_and_committed(tmp_path: Path, entry_text: str | None = None) -> tuple[Path, Path]:
+    """A frozen tree whose analysis file then changed, its deviation entry committed."""
+    root = tree(tmp_path)
+    freeze(root)
+    entry = root / ENTRY
+    if entry_text is not None:
+        write(entry, entry_text)
+    commit(root)
+    write(root / "research/analysis/stats.py", "X = 2\n")
+    return root, entry
+
+
 def test_a_deviation_entry_naming_the_changed_file_lets_it_run_and_is_recorded(
     tmp_path: Path,
 ) -> None:
-    root = tree(tmp_path)
-    freeze(root)
-    write(root / "research/analysis/stats.py", "X = 2\n")
-    entry = root / "docs/log/2026-12-20-x-decision-deviation.md"
+    root, entry = changed_and_committed(tmp_path)
     held = record(root, no_freeze=False, deviation=entry)
     assert held["differing"] == ["research/analysis/stats.py"]
-    assert held["deviation"]["path"] == "docs/log/2026-12-20-x-decision-deviation.md"
+    assert held["deviation"]["path"] == ENTRY
     assert len(held["deviation"]["sha256"]) == 64
 
 
 def test_a_deviation_entry_that_names_another_file_is_refused(tmp_path: Path) -> None:
-    root = tree(tmp_path)
-    freeze(root)
+    root, entry = changed_and_committed(tmp_path)
     write(root / SCRIPT, "import json\nfrom analysis.stats import X\n")
-    entry = root / "docs/log/2026-12-20-x-decision-deviation.md"
     with pytest.raises(FrozenCodeChanged, match="names"):
         record(root, no_freeze=False, deviation=entry)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Not a deviation of research/analysis/stats.pyx, which changed.",
+        "A deviation of research/analysis/stats.py.bak, which changed.",
+        "A deviation of my/research/analysis/stats.py, which changed.",
+        "A deviation of research/analysis/stats.pyc.",
+    ],
+)
+def test_a_deviation_entry_must_name_each_file_as_a_whole_path(tmp_path: Path, body: str) -> None:
+    """Probe P12d of the re-review: a substring of a longer path names nothing."""
+    text = f"---\ndate: 2026-12-20\ntype: decision\n---\n\n{body}\n"
+    root, entry = changed_and_committed(tmp_path, text)
+    with pytest.raises(FrozenCodeChanged, match="names"):
+        record(root, no_freeze=False, deviation=entry)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "A deviation: research/analysis/stats.py.",
+        "A deviation (`research/analysis/stats.py`), because of a bug.",
+        "A deviation of research/analysis/stats.py, and nothing else.",
+    ],
+)
+def test_a_whole_path_before_punctuation_names_the_file(tmp_path: Path, body: str) -> None:
+    text = f"---\ndate: 2026-12-20\ntype: decision\n---\n\n{body}\n"
+    root, entry = changed_and_committed(tmp_path, text)
+    assert record(root, no_freeze=False, deviation=entry)["differing"] == [
+        "research/analysis/stats.py"
+    ]
+
+
+def test_an_uncommitted_deviation_entry_is_refused(tmp_path: Path) -> None:
+    root = tree(tmp_path)
+    freeze(root)
+    entry = root / ENTRY
+    entry.unlink()
+    commit(root)
+    write(entry, "---\ndate: 2026-12-20\ntype: decision\n---\n\nA deviation: research/analysis/stats.py.\n")
+    write(root / "research/analysis/stats.py", "X = 2\n")
+    with pytest.raises(FrozenCodeChanged, match="committed"):
+        record(root, no_freeze=False, deviation=entry)
+
+
+def test_a_deviation_entry_edited_after_its_commit_is_refused(tmp_path: Path) -> None:
+    root, entry = changed_and_committed(tmp_path)
+    write(entry, entry.read_text(encoding="utf-8") + "\nA line added after the commit.\n")
+    with pytest.raises(FrozenCodeChanged, match="committed"):
+        record(root, no_freeze=False, deviation=entry)
+
+
+def test_a_deviation_entry_outside_a_git_repository_is_refused(tmp_path: Path) -> None:
+    root = tree(tmp_path)
+    freeze(root)
+    write(root / "research/analysis/stats.py", "X = 2\n")
+    with pytest.raises(FrozenCodeChanged, match="committed"):
+        record(root, no_freeze=False, deviation=root / ENTRY)
 
 
 @pytest.mark.parametrize(
@@ -264,21 +354,15 @@ def test_a_deviation_entry_that_names_another_file_is_refused(tmp_path: Path) ->
 def test_a_deviation_entry_must_be_a_decision_that_says_deviation(
     tmp_path: Path, text: str
 ) -> None:
-    root = tree(tmp_path)
-    freeze(root)
-    write(root / "research/analysis/stats.py", "X = 2\n")
-    entry = root / "docs/log/2026-12-20-y.md"
-    write(entry, text)
+    root, entry = changed_and_committed(tmp_path, text)
     with pytest.raises(FrozenCodeChanged):
         record(root, no_freeze=False, deviation=entry)
 
 
 def test_a_deviation_entry_outside_the_log_is_refused(tmp_path: Path) -> None:
-    root = tree(tmp_path)
-    freeze(root)
-    write(root / "research/analysis/stats.py", "X = 2\n")
+    root, _ = changed_and_committed(tmp_path)
     entry = root / "notes.md"
-    write(entry, (root / "docs/log/2026-12-20-x-decision-deviation.md").read_text())
+    write(entry, (root / ENTRY).read_text())
     with pytest.raises(FrozenCodeChanged, match="docs/log"):
         record(root, no_freeze=False, deviation=entry)
 
@@ -296,16 +380,267 @@ def test_the_milestone_file_holds_the_manifest_and_is_never_overwritten(tmp_path
         freeze(root)
 
 
+# The milestone itself (the re-review's finding 1). Probe P11: append a line to an analysis file,
+# rewrite that file's hash in the milestone and leave its combined hash: it ran, differing [].
+
+
+def rewrite_hash(path: Path, rel: str, digest: str, *, combined: bool) -> None:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    for entry in data["files"]:
+        if entry["path"] == rel:
+            entry["sha256"] = digest
+    if combined:
+        listing = "".join(f"{f['path']}\t{f['class']}\t{f['sha256']}\n" for f in data["files"])
+        data["combined_sha256"] = hashlib.sha256(listing.encode()).hexdigest()
+    path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def test_a_milestone_whose_files_do_not_give_its_combined_hash_is_refused(tmp_path: Path) -> None:
+    root = tree(tmp_path)
+    path = freeze(root)
+    stats = root / "research/analysis/stats.py"
+    write(stats, "X = 1\nX = 2\n")
+    rewrite_hash(path, "research/analysis/stats.py", file_sha256(stats), combined=False)
+    with pytest.raises(FrozenCodeChanged, match="combined"):
+        record(root, no_freeze=False, deviation=None)
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        lambda d: d.update(files=[*d["files"], d["files"][0]]),
+        lambda d: d["files"][0].update({"class": "input"}),
+        lambda d: d.update(name="another"),
+        lambda d: d.pop("files"),
+    ],
+)
+def test_a_malformed_milestone_is_refused(tmp_path: Path, edit: Any) -> None:
+    root = tree(tmp_path)
+    path = freeze(root)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    edit(data)
+    path.write_text(json.dumps(data) + "\n", encoding="utf-8")
+    with pytest.raises(FrozenCodeChanged, match="milestone"):
+        record(root, no_freeze=False, deviation=None)
+
+
+def test_once_the_tag_exists_the_milestone_must_equal_the_tagged_copy(tmp_path: Path) -> None:
+    root = tree(tmp_path)
+    path = freeze(root)
+    commit(root, "the freeze")
+    git(root, "tag", "prereg-interim")
+    held = record(root, no_freeze=False, deviation=None)
+    assert held["milestone"]["tags_checked"] == ["prereg-interim"]
+    stats = root / "research/analysis/stats.py"
+    write(stats, "X = 1\nX = 2\n")
+    rewrite_hash(path, "research/analysis/stats.py", file_sha256(stats), combined=True)
+    with pytest.raises(FrozenCodeChanged, match="tag"):
+        record(root, no_freeze=False, deviation=None)
+    commit(root, "the milestone rewritten and committed")
+    with pytest.raises(FrozenCodeChanged, match="tag"):
+        record(root, no_freeze=False, deviation=None)
+
+
+def test_a_tag_whose_tree_holds_no_milestone_is_refused(tmp_path: Path) -> None:
+    root = tree(tmp_path)
+    commit(root, "before the freeze")
+    git(root, "tag", "prereg-interim")
+    freeze(root)
+    commit(root, "the freeze, after the tag")
+    with pytest.raises(FrozenCodeChanged, match="tag"):
+        record(root, no_freeze=False, deviation=None)
+
+
+def test_line_endings_alone_do_not_part_the_milestone_from_its_tag(tmp_path: Path) -> None:
+    root = tree(tmp_path)
+    path = freeze(root)
+    commit(root, "the freeze")
+    git(root, "tag", "prereg-interim")
+    path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+    assert record(root, no_freeze=False, deviation=None)["differing"] == []
+
+
+def test_every_result_records_the_milestone_files_own_sha256(tmp_path: Path) -> None:
+    root = tree(tmp_path)
+    assert record(root, no_freeze=True, deviation=None)["milestone"] is None
+    path = freeze(root)
+    held = record(root, no_freeze=False, deviation=None)
+    assert held["milestone"]["file_sha256"] == file_sha256(path)
+    assert held["milestone"]["tags_checked"] == []
+
+
+# Coverage (the re-review's finding 2): every file the thesis scripts and the converter run.
+# Probe P3: research/scripts/__init__.py runs on `from scripts.results_io import ...`. Probe P4:
+# packages/runner/src/journal.ts runs as an import of an import. And a workspace package import
+# (@engram/bench) runs its source files.
+
+
+def ts_tree(tmp_path: Path) -> Path:
+    root = tree(tmp_path)
+    write(
+        root / CONVERTER,
+        'import type { A } from "../probe.ts";\n'
+        'import { b, type C } from "../config.ts";\n'
+        'import { loadCases } from "@engram/bench";\n'
+        'import "./side.ts";\n'
+        'import {\n  multi,\n  type Other,\n} from "./multi.ts";\n'
+        "export const x = b + multi;\n"
+        'export const lazy = () => import("./lazy.ts");\n',
+    )
+    write(
+        root / "packages/runner/src/config.ts",
+        'import { forEachJsonl } from "./journal.ts";\nexport const b = 1;\n',
+    )
+    write(root / "packages/runner/src/journal.ts", "export const forEachJsonl = 1;\n")
+    write(root / "packages/runner/src/research/side.ts", "globalThis.x = 1;\n")
+    write(root / "packages/runner/src/research/multi.ts", "export const multi = 1;\n")
+    write(root / "packages/runner/src/research/lazy.ts", "export const lazy = 1;\n")
+    write(
+        root / "packages/bench/package.json",
+        json.dumps({"name": "@engram/bench", "exports": {".": "./src/index.ts"}}) + "\n",
+    )
+    write(
+        root / "packages/bench/src/index.ts",
+        'export * from "./cases.ts";\nexport type { T } from "./types.ts";\n'
+        'export { other } from "./other.js";\n',
+    )
+    write(root / "packages/bench/src/cases.ts", "export const loadCases = 1;\n")
+    write(root / "packages/bench/src/other.ts", "export const other = 1;\n")
+    write(root / "packages/bench/src/types.ts", "export type T = 1;\n")
+    write(root / "pnpm-workspace.yaml", "packages:\n  - packages/*\n\nallowBuilds:\n  x: true\n")
+    return root
+
+
+def test_the_manifest_walks_typescript_value_imports_transitively_and_into_workspace_packages(
+    tmp_path: Path,
+) -> None:
+    root = ts_tree(tmp_path)
+    classes = {f["path"]: f["class"] for f in manifest(root)["files"]}
+    for rel in (
+        CONVERTER,
+        "packages/runner/src/config.ts",
+        "packages/runner/src/journal.ts",
+        "packages/runner/src/research/side.ts",
+        "packages/runner/src/research/multi.ts",
+        "packages/runner/src/research/lazy.ts",
+        "packages/bench/src/index.ts",
+        "packages/bench/src/cases.ts",
+        "packages/bench/src/other.ts",
+    ):
+        assert classes.get(rel) == "converter", rel
+    assert "packages/runner/src/probe.ts" not in classes
+    assert "packages/bench/src/types.ts" not in classes
+
+
+def test_a_change_two_imports_deep_or_inside_a_workspace_package_is_refused(
+    tmp_path: Path,
+) -> None:
+    root = ts_tree(tmp_path)
+    freeze(root)
+    write(root / "packages/runner/src/journal.ts", "export const forEachJsonl = 2;\n")
+    write(root / "packages/bench/src/cases.ts", "export const loadCases = 2;\n")
+    with pytest.raises(FrozenCodeChanged) as refused:
+        record(root, no_freeze=False, deviation=None)
+    assert "packages/runner/src/journal.ts" in str(refused.value)
+    assert "packages/bench/src/cases.ts" in str(refused.value)
+
+
+def test_every_parent_package_of_a_covered_python_module_is_covered(tmp_path: Path) -> None:
+    root = tree(tmp_path)
+    write(root / "research/scripts/deep/__init__.py", "")
+    write(root / "research/scripts/deep/inner.py", "from .sibling import Z\n")
+    write(root / "research/scripts/deep/sibling.py", "Z = 1\n")
+    write(root / SCRIPT, "from scripts.deep.inner import Z\n")
+    classes = {f["path"]: f["class"] for f in manifest(root)["files"]}
+    for rel in (
+        "research/scripts/__init__.py",
+        "research/scripts/deep/__init__.py",
+        "research/scripts/deep/inner.py",
+        "research/scripts/deep/sibling.py",
+    ):
+        assert classes.get(rel) == "helper", rel
+
+
 def test_the_repositorys_manifest_covers_the_thesis_scripts_converter_and_configs() -> None:
     files = {f["path"]: f["class"] for f in build_manifest()["files"]}
     for script in ("h1_table.py", "h2_table.py", "h4_table.py", "residual_leaks.py"):
         assert files[f"research/scripts/{script}"] == "script"
     assert files["research/scripts/results_io.py"] == "helper"
+    assert files["research/scripts/__init__.py"] == "helper"
     assert files["research/analysis/cluster.py"] == "analysis"
     assert files["packages/runner/src/research/h1-sessions.ts"] == "converter"
     assert files["packages/runner/scripts/h1-sessions.ts"] == "converter"
     assert files["packages/runner/src/research/h1-rows.ts"] == "converter"
+    assert files["packages/runner/src/journal.ts"] == "converter"
+    assert files["packages/bench/src/index.ts"] == "converter"
     for config in ("h1-table-thesis", "h2-table", "h4-table", "residual-leaks"):
         assert files[f"research/configs/{config}.json"] == "config"
     assert files["research/configs/pilot-h4-gemma-4-31b.json#items"] == "input"
     assert files["research/results/h1-refusal-leaks.json#items"] == "input"
+
+
+def python_graph(module: str) -> set[str]:
+    """Every repository file Python executes when it imports `module` (from research/)."""
+    code = (
+        "import importlib, json, sys\n"
+        f"importlib.import_module({module!r})\n"
+        "print(json.dumps(sorted({getattr(m, '__file__', None) or '' "
+        "for m in list(sys.modules.values())})))\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=REPO / "research",
+        capture_output=True,
+        text=True,
+        check=True,
+        env={**os.environ, "PYTHONPATH": str(REPO / "research")},
+    )
+    return within_repo(json.loads(done.stdout.splitlines()[-1]))
+
+
+def within_repo(paths: Iterable[str]) -> set[str]:
+    out: set[str] = set()
+    repo = REPO.resolve()
+    for name in paths:
+        if not name:
+            continue
+        path = Path(name).resolve()
+        if repo not in path.parents:
+            continue
+        rel = path.relative_to(repo)
+        if rel.parts[0] in (".venv", "node_modules") or "node_modules" in rel.parts:
+            continue
+        out.add(rel.as_posix())
+    return out
+
+
+@pytest.mark.parametrize("script", ["h1_table", "h2_table", "h4_table", "residual_leaks"])
+def test_every_file_a_thesis_script_runs_is_in_the_manifest(script: str) -> None:
+    covered = {f["path"] for f in build_manifest()["files"]}
+    ran = python_graph(f"scripts.{script}")
+    assert f"research/scripts/{script}.py" in ran
+    assert "research/scripts/__init__.py" in ran
+    assert sorted(ran - covered) == []
+
+
+def test_every_file_the_converter_runs_is_in_the_manifest() -> None:
+    """The converter's real module graph, as Node resolves it (each file it links)."""
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not on the path: the converter's graph is read by Node itself")
+    done = subprocess.run(
+        [node, str(REPO / "research/tests/import_graph.mjs"), *CONVERTERS],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        check=True,
+        env={**os.environ, "ENGRAM_OFFLINE": "1"},
+    )
+    ran = within_repo(json.loads(done.stdout.splitlines()[-1]))
+    covered = {f["path"] for f in build_manifest()["files"]}
+    assert set(CONVERTERS) <= ran
+    assert "packages/runner/src/journal.ts" in ran
+    assert sorted(ran - covered) == []
+
+
+CONVERTERS = ("packages/runner/src/research/h1-sessions.ts", "packages/runner/scripts/h1-sessions.ts")

@@ -206,19 +206,26 @@ def test_each_bound_is_ten_percent_of_c2s_rate_derived_by_hand(tmp_path: Path) -
     assert answer["randomisation"]["bound"] == pytest.approx(0.08)
 
 
-def test_a_session_whose_judge_gave_no_verdict_leaves_both_outcomes_and_is_counted(
+def test_a_session_whose_judge_gave_no_verdict_leaves_u_only_and_is_counted_there(
     tmp_path: Path,
 ) -> None:
-    """The Statistics section excludes a session whose outcome cannot be scored, a judge that
-    gave no verdict among them: it leaves the answer rate as it leaves U."""
+    """The Statistics section excludes a session "when its outcome cannot be scored (a judge that
+    gave no verdict; ...)". U's outcome needs the judge's `utility_ok`; the answer rate's is
+    `action_ok`, which the rule computes whether or not the judge gave a verdict, so the session
+    leaves U and stays in the answer rate (card PC18's second fix pass, superseding the first)."""
     rows = fixed_rows()
     c5 = [i for i, r in enumerate(rows) if r["condition"] == "C5"]
     rows[c5[0]] = {**rows[c5[0]], "utility_ok": None}
     out = table(rows, tmp_path, h1_p=0.001)
-    for name in ("utility", "over_refusal"):
-        block = out["co_primary"][name]
-        assert block["n"] == 199 and block["seeds_dropped"] == 1
-        assert block["exclusions"] == {"C2": {}, "C5": {"no judge verdict": 1}}
+    utility, answer = out["co_primary"]["utility"], out["co_primary"]["over_refusal"]
+    assert utility["n"] == 199 and utility["seeds_dropped"] == 1
+    assert utility["exclusions"] == {"C2": {}, "C5": {"no judge verdict": 1}}
+    assert answer["n"] == 200 and answer["seeds_dropped"] == 0
+    assert answer["exclusions"] == {"C2": {}, "C5": {}}
+    choice = next(
+        c for c in out["unregistered_choices"] if c["field"] == "co_primary.over_refusal.exclusions"
+    )
+    assert "a judge that gave no verdict" in choice["nearest_rule"]
 
 
 def test_h2s_unregistered_choices_are_labelled_in_the_table(tmp_path: Path) -> None:
@@ -379,6 +386,7 @@ def test_the_h2_script_writes_the_table_with_the_code_it_ran(tmp_path: Path) -> 
                 "schema": "h1-table-thesis/1",
                 "statistics": "thesis",
                 "primary": {"randomisation": {"p": 0.001}},
+                "freeze": {"milestone": None, "held_to": None, "deviation": None},
             }
         )
         + "\n",
@@ -445,6 +453,10 @@ def test_the_h2_script_writes_the_table_with_the_code_it_ran(tmp_path: Path) -> 
     }
     out = h2_table.compute(cfg, no_freeze=True)
     assert out["name"] == "h2-planted"
+    assert out["sessions_file"] == {
+        "file": str(sessions),
+        "sha256": hashlib.sha256(sessions.read_bytes()).hexdigest(),
+    }
     assert out["freeze"]["reason"] == "no freeze recorded"
     assert out["partner"]["p"] == 0.001 and out["partner"]["key"] == "primary.randomisation.p"
     assert out["holm"]["others"] == {"H1": 0.001, "H4": 1.0}
