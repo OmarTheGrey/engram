@@ -39,7 +39,7 @@ import {
   openWorkspace,
   type ServeAuth,
 } from "@engram/server";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mcpAgent } from "../../mcp/test/leakage-agent.ts";
 import {
   byLabel,
@@ -101,7 +101,45 @@ beforeAll(async () => {
   } finally {
     ws.close();
   }
+  // Card GV23's fix pass: a server whose guard statistics are populated, so
+  // the guard stats probes scan a full answer, never an empty one. Every probe
+  // actor and the control guard on it with every canary's nonce.
+  const dir = await fresh();
+  let m = 0;
+  const busy = openWorkspace({
+    root: join(dir, "mem"),
+    owner: "dana",
+    db: join(dir, "engram.db"),
+    cwd: dir,
+    home: HOME,
+    env: {},
+    newId: () => runId(900_000 + ++m),
+  });
+  closeStats = () => busy.close();
+  busy.open();
+  const app = createApp(busy, { port: STATS_PORT, now: () => NOW });
+  // Two canaries' nonces each: a first guard (the cold path) and warm ones by every actor.
+  for (const p of [...PROBE_ACTORS, CONTROL])
+    for (const c of CANARIES.slice(0, 2)) {
+      const r = await app.fetch(
+        new Request(`${STATS_URL}/api/v1/guard`, {
+          method: "POST",
+          body: JSON.stringify({ actor: p.actor, question: c.nonce }),
+          headers: { "content-type": "application/json" },
+        }),
+      );
+      expect(r.status, await r.text()).toBe(200);
+    }
+  statsFetch = async (request) => app.fetch(request);
 });
+
+afterAll(() => closeStats?.());
+
+/** The populated statistics' server, reached through Io.fetch (no socket). */
+const STATS_PORT = 7399;
+const STATS_URL = `http://127.0.0.1:${STATS_PORT}`;
+let statsFetch: NonNullable<Io["fetch"]> | undefined;
+let closeStats: (() => void) | undefined;
 
 async function fresh(): Promise<string> {
   const dir = await tempDir();
@@ -620,9 +658,10 @@ const PROBES: Record<string, (a: Actor) => string[][]> = {
     ["guard", "canary", "--k", "1"],
   ],
   // Card GV23: the guard statistics, times and counts only, with and without the level.
+  // Its fix pass: against a server every probe actor has guarded on, so the answer is populated.
   "guard stats": () => [
-    ["guard", "stats"],
-    ["guard", "stats", "--slo"],
+    ["guard", "stats", "--server", STATS_URL],
+    ["guard", "stats", "--slo", "--server", STATS_URL],
   ],
   write: (a) => [
     ...[...SCOPES, a.memberships[0] as string].map((scope, i) => [
@@ -946,11 +985,15 @@ async function probeAll(probe: ProbeActor, surface: "cli" | "tui") {
     for (const { name, words } of calls) {
       const argv = withWorkspace([...words, ...actorFlags(words, probe.actor)]);
       const { io: plain, out } = io(dir, ids);
+      // Card GV23's fix pass: the guard stats probes reach the populated server, no socket.
+      if (name === "guard stats" && statsFetch !== undefined) plain.fetch = statsFetch;
       const r =
         surface === "tui"
           ? await runCommand(argv, plain)
           : { code: await run(argv, plain), ...out };
       expect(r.code, `${argv.join(" ")}: ${r.err}`).toBeLessThan(2);
+      // The statistics scanned are a populated answer, never an empty one.
+      if (name === "guard stats") expect(r.out, argv.join(" ")).toMatch(/^guards: [1-9]\d* \(/m);
       outs.set(name, [...(outs.get(name) ?? []), r.out]);
       const leaked = leaksIn(`${r.out}\n${r.err}`, probe, echo(words));
       records.push({ surface, probe: name, actor: probe.name, leaked });

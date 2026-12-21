@@ -3,24 +3,34 @@
 // each guard's stages take on this server, kept in process since the app
 // started. Fixed-bucket histograms per stage (the five stages, the plane's
 // whole call and the served time, from the request reaching the app to its
-// answer built), no sample of anything but a time; the cold paths kept apart
-// (the first guard after start today; a policy reload and a reach epoch's
-// move once a card makes them happen); each guard's surface counted; and the
-// guards that released nothing, by reason. Never per actor, scope or item.
+// answer built), counts per bucket and nothing else: no exact time, no sum,
+// no maximum, no sample of anything (card GV23's fix pass, its decision on
+// what a reader learns). The cold paths kept apart (the first guard after
+// start today; a policy reload and a reach epoch's move once a card makes
+// them happen); each guard's surface counted; and the guards that released
+// nothing because the log could not answer. Never per actor, scope or item.
 //
-// Who reads them (card GV23's decision entry): a histogram of fetch times
+// Who reads them (card GV23's decision entries): a histogram of fetch times
 // across all askers moves with what every other asker holds and asks, so the
-// statistics are the operator's, never an asker's. statsAllowed answers in
+// statistics are the operator's, never an asker's. A request may read them in
 // process (the operator's own process, which holds the log itself), under the
 // waiver (which already believes any local caller as any actor), and on a
-// server with credentials only to the actors `--stats-reader` names. Anyone
-// else gets one refusal, the same bytes whatever the log holds.
+// server with credentials, or an MCP session over HTTP with credentials, only
+// as an actor `--stats-reader` names. Anyone else gets one refusal, the same
+// bytes whatever the log holds. What a reader can still infer: STATS_NOTES.
+//
+// The work each guard costs is kept small and counted by tests: the per
+// request plumbing (GuardStats.request) is built only for the guard and the
+// statistics routes, whether a request may read them is decided only when
+// the statistics route asks, and each stage's bucket is found once, by a
+// binary search over the bounds, for the warm and the per-surface histograms
+// alike.
 import { readFileSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import type { GuardTimings } from "@engram/core";
 import type { z } from "zod";
 import type { AppAuth } from "./app.ts";
-import type { Attestation } from "./attest.ts";
+import { type Attestation, currentAttestation } from "./attest.ts";
 import type { Principal } from "./auth.ts";
 import {
   GUARD_STATS_BUCKETS_MS,
@@ -38,11 +48,36 @@ export { GUARD_STATS_BUCKETS_MS, STATS_STAGES };
 export type Surface = z.infer<typeof StatsSurface>;
 export type Stage = (typeof STATS_STAGES)[number];
 export type ColdPath = "first_after_start" | "after_policy_reload" | "after_reach_epoch";
-export type ReleasedNothing = "deadline" | "overload" | "unavailable";
+/**
+ * The reasons a guard released nothing that this server can observe today:
+ * a log that could not answer. A deadline that left nothing (card GV7) and an
+ * overloaded server's refusal (card GV22) are not measured until those cards
+ * land, and their counts are answered as null, never as an observed zero.
+ */
+export type ReleasedNothing = "unavailable";
 type Histogram = z.infer<typeof GuardHistogram>;
 type Bound = z.infer<typeof PercentileBound>;
 type Budget = z.infer<typeof GuardBudget>;
 type Snapshot = z.infer<typeof GuardStatsResponse>;
+
+/** The five stages in the plane's order, as GuardTimings names them. */
+const PLANE_STAGES = ["resolve", "fetch", "filter", "rank", "record"] as const;
+
+/**
+ * The bucket `v` falls in: the first index whose bound is at least `v`, or
+ * `bounds.length` for above the last. A binary search, so at most
+ * ceil(log2(bounds.length + 1)) bounds are read (5 for the 22 bounds).
+ */
+export function bucketIndex(bounds: ArrayLike<number>, v: number): number {
+  let lo = 0;
+  let hi = bounds.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (v <= (bounds[mid] as number)) hi = mid;
+    else lo = mid + 1;
+  }
+  return lo;
+}
 
 /**
  * The bucket that holds the q-th quantile of `counts` (nearest rank), as
@@ -66,50 +101,44 @@ export function percentileBound(
   return { above_ms: bounds.at(-1) ?? 0, at_most_ms: null };
 }
 
-/** One histogram's running state. */
+/** One histogram's running state: a count per bucket, nothing exact. */
 class Running {
-  readonly counts: number[] = Array(GUARD_STATS_BUCKETS_MS.length + 1).fill(0);
+  readonly counts: number[];
   count = 0;
-  sum = 0;
-  max = 0;
-  observe(ms: number) {
-    const v = Math.max(0, ms);
-    const found = GUARD_STATS_BUCKETS_MS.findIndex((b) => v <= b);
-    const i = found < 0 ? GUARD_STATS_BUCKETS_MS.length : found;
-    this.counts[i] = (this.counts[i] ?? 0) + 1;
-    this.count++;
-    this.sum += v;
-    this.max = Math.max(this.max, v);
+  constructor(buckets: number) {
+    this.counts = Array(buckets).fill(0);
   }
-  shown(): Histogram {
+  add(bucket: number) {
+    this.counts[bucket] = (this.counts[bucket] as number) + 1;
+    this.count++;
+  }
+  shown(bounds: readonly number[]): Histogram {
     return {
       count: this.count,
-      sum_ms: this.sum,
-      max_ms: this.max,
       counts: [...this.counts],
-      p50_ms: percentileBound(this.counts, GUARD_STATS_BUCKETS_MS, 0.5),
-      p99_ms: percentileBound(this.counts, GUARD_STATS_BUCKETS_MS, 0.99),
+      p50_ms: percentileBound(this.counts, bounds, 0.5),
+      p99_ms: percentileBound(this.counts, bounds, 0.99),
     };
   }
 }
 
-/** A set of histograms, one per stage. */
+/** A set of histograms, one per stage, in STATS_STAGES' order. */
 class Stages {
-  readonly by = Object.fromEntries(STATS_STAGES.map((s) => [s, new Running()])) as Record<
-    Stage,
-    Running
-  >;
-  observe(times: Partial<Record<Stage, number>>) {
-    for (const s of STATS_STAGES) {
-      const t = times[s];
-      if (t !== undefined) this.by[s].observe(t);
+  readonly by: Running[];
+  constructor(buckets: number) {
+    this.by = STATS_STAGES.map(() => new Running(buckets));
+  }
+  /** One guard's buckets, -1 where a stage has no time. */
+  add(buckets: readonly number[]) {
+    for (let s = 0; s < buckets.length; s++) {
+      const b = buckets[s] as number;
+      if (b >= 0) (this.by[s] as Running).add(b);
     }
   }
-  shown() {
-    return Object.fromEntries(STATS_STAGES.map((s) => [s, this.by[s].shown()])) as Record<
-      Stage,
-      Histogram
-    >;
+  shown(bounds: readonly number[]) {
+    return Object.fromEntries(
+      STATS_STAGES.map((s, i) => [s, (this.by[i] as Running).shown(bounds)]),
+    ) as Record<Stage, Histogram>;
   }
 }
 
@@ -117,23 +146,33 @@ class Stages {
 class Group {
   guards = 0;
   readonly surfaces = new Map<Surface, number>();
-  readonly stages = new Stages();
+  readonly stages: Stages;
   readonly bySurface = new Map<Surface, Stages>();
-  add(surface: Surface, times: Partial<Record<Stage, number>>) {
+  private readonly buckets: number;
+  constructor(buckets: number) {
+    this.buckets = buckets;
+    this.stages = new Stages(buckets);
+  }
+  /** One guard, its buckets found once and shared by both histogram sets. */
+  add(surface: Surface, buckets: readonly number[]) {
     this.guards++;
     this.surfaces.set(surface, (this.surfaces.get(surface) ?? 0) + 1);
-    this.stages.observe(times);
+    this.stages.add(buckets);
     let s = this.bySurface.get(surface);
     if (s === undefined) {
-      s = new Stages();
+      s = new Stages(this.buckets);
       this.bySurface.set(surface, s);
     }
-    s.observe(times);
+    s.add(buckets);
   }
 }
 
 const sortedEntries = <V>(m: Map<Surface, V>): [Surface, V][] =>
   [...m.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+
+/** A time a histogram takes: finite and not negative (a negative one is 0); anything else none. */
+const timeOf = (v: number | null | undefined): number | null =>
+  typeof v === "number" && Number.isFinite(v) ? Math.max(0, v) : null;
 
 /** What one guard tells the statistics: its stage times (null without a timer) and its served time. */
 export interface GuardObservation {
@@ -142,15 +181,47 @@ export interface GuardObservation {
   served_ms: number | null;
 }
 
-/** The notes every snapshot carries: what the numbers are, and the cold paths that cannot happen yet. */
+/** What the guard route reports of one guard (routes.ts), before the app adds its served time. */
+export interface GuardReport {
+  timings: GuardTimings | null;
+  released: number;
+  complete: boolean;
+}
+
+/** The notes every snapshot carries: what the numbers are, what a reader can infer, and what is not measured yet. */
 export const STATS_NOTES = [
   "A percentile is the bucket that holds it (nearest rank over fixed buckets): above above_ms and at most at_most_ms; the buckets are buckets_ms, then one for above the last.",
-  "served runs from the request reaching the app to its answer built, credential check included; guard is the plane's own call, the five stages' sum.",
-  "The first guard after start is kept apart (cold.first_after_start): it pays what the process does once.",
+  "served runs from the request reaching the app to its answer built, credential check included; it ends before the response leaves and before the decision export, which is flushed after the response. guard is the plane's own call, the five stages' sum.",
+  "No exact time is kept or answered: counts per bucket only, so a reader learns each guard's stage times to its bucket, never to the microsecond.",
+  "What a reader can still infer, so trust a stats reader as you would a reader of the export: by polling between guards, each guard's bucket per stage and roughly when it ran; how many guards every asker made and through which surface; and, since fetch and filter grow with how many of the asker's reachable items matched, how much an asker's question matched. Never an actor, a scope, an item or a word.",
+  "The first guard after start is kept apart (cold.first_after_start), bucketed like the rest: it pays what the process does once.",
   "after_policy_reload stays null: the server reads its policy once, at start, and never reloads it.",
   "after_reach_epoch stays null: there is no reach epoch until card GV4.",
-  "Times and counts only, the operator's: never per actor, scope or item, and never in an asker's answer.",
+  "released_nothing.deadline and released_nothing.overload are null: not yet measured (cards GV7 and GV22); unavailable counts guards the log could not answer.",
 ] as const;
+
+/** Per request, what the guard and the statistics routes need of the statistics (GuardStats.request). */
+export interface StatsPlumbing {
+  /** Whether this request may read the statistics (statsAllowed); decided once, when first asked. */
+  allowed(): boolean;
+  /** The guard route's report of its guard; recorded once the answer is built. */
+  observe(report: GuardReport): void;
+  /** The answer is built: records the reported guard, if any, with its served time. */
+  answered(servedMs: number | null): void;
+  /** The route failed with `status`: a guard the log could not answer released nothing. */
+  failed(status: number): void;
+}
+
+/** What GuardStats.request is told of a request. */
+export interface StatsRequest {
+  auth: AppAuth | undefined;
+  principal: Principal | undefined;
+  readers: readonly string[];
+  /** The in-process app's surface (AppOptions.surface). */
+  inProcess: Surface | undefined;
+  /** True for the guard route, whose failures count as unavailable. */
+  guard: boolean;
+}
 
 /**
  * A server's guard statistics since `since` (see the module comment). One
@@ -158,21 +229,29 @@ export const STATS_NOTES = [
  */
 export class GuardStats {
   readonly since: string;
-  private readonly warm = new Group();
+  private readonly bounds: ArrayLike<number>;
+  private readonly shownBounds: readonly number[];
+  private readonly buckets: number;
+  private readonly warm: Group;
   private readonly cold: Record<ColdPath, Group | null> = {
     first_after_start: null,
     after_policy_reload: null,
     after_reach_epoch: null,
   };
   private next: ColdPath | null = "first_after_start";
-  private readonly released: Record<ReleasedNothing, number> = {
-    deadline: 0,
-    overload: 0,
-    unavailable: 0,
-  };
+  private unavailable = 0;
 
-  constructor(since: string) {
+  /**
+   * `bounds` are the buckets' upper bounds, GUARD_STATS_BUCKETS_MS unless a
+   * test passes its own (a counting proxy, to hold the bucket search to its
+   * reads).
+   */
+  constructor(since: string, bounds: ArrayLike<number> = GUARD_STATS_BUCKETS_MS) {
     this.since = since;
+    this.bounds = bounds;
+    this.shownBounds = Array.from({ length: bounds.length }, (_, i) => bounds[i] as number);
+    this.buckets = bounds.length + 1;
+    this.warm = new Group(this.buckets);
   }
 
   /**
@@ -183,35 +262,84 @@ export class GuardStats {
     if (this.next === null) this.next = path;
   }
 
-  /** One guard answered. */
+  /** One guard answered. Each stage's bucket is found once; a time that is no finite number is left out. */
   record(o: GuardObservation): void {
-    const times: Partial<Record<Stage, number>> = {};
+    const found = STATS_STAGES.map(() => -1);
     if (o.timings !== null) {
       let sum = 0;
-      for (const stage of ["resolve", "fetch", "filter", "rank", "record"] as const) {
-        times[stage] = o.timings[stage];
-        sum += o.timings[stage];
+      for (let i = 0; i < PLANE_STAGES.length; i++) {
+        const t = timeOf(o.timings[PLANE_STAGES[i] as (typeof PLANE_STAGES)[number]]);
+        if (t === null) {
+          sum = Number.NaN;
+          continue;
+        }
+        found[i] = bucketIndex(this.bounds, t);
+        sum += t;
       }
-      times.guard = sum;
+      const guard = timeOf(sum);
+      if (guard !== null) found[5] = bucketIndex(this.bounds, guard);
     }
-    if (o.served_ms !== null) times.served = o.served_ms;
+    const served = timeOf(o.served_ms);
+    if (served !== null) found[6] = bucketIndex(this.bounds, served);
     const path = this.next;
     this.next = null;
     if (path === null) {
-      this.warm.add(o.surface, times);
+      this.warm.add(o.surface, found);
       return;
     }
     let group = this.cold[path];
     if (group === null) {
-      group = new Group();
+      group = new Group(this.buckets);
       this.cold[path] = group;
     }
-    group.add(o.surface, times);
+    group.add(o.surface, found);
   }
 
-  /** One guard that released nothing, by reason. */
-  releasedNothing(reason: ReleasedNothing): void {
-    this.released[reason]++;
+  /** One guard that released nothing because the log could not answer. */
+  releasedNothing(_reason: ReleasedNothing): void {
+    this.unavailable++;
+  }
+
+  /**
+   * The plumbing of one request to the guard or the statistics route (the
+   * app builds it for no other route). Whether the request may read the
+   * statistics is decided only when `allowed` is first called, which only the
+   * statistics route does.
+   */
+  request(r: StatsRequest): StatsPlumbing {
+    let report: GuardReport | undefined;
+    let decided: boolean | undefined;
+    return {
+      allowed: () => {
+        if (decided === undefined)
+          decided = statsAllowed({
+            auth: r.auth,
+            principal: r.principal,
+            attestation: currentAttestation(),
+            readers: r.readers,
+          });
+        return decided;
+      },
+      observe: (o) => {
+        report = o;
+      },
+      answered: (servedMs) => {
+        if (report === undefined) return;
+        this.record({
+          surface: surfaceOf({
+            auth: r.auth,
+            attestation: currentAttestation(),
+            inProcess: r.inProcess,
+          }),
+          timings: report.timings,
+          served_ms: servedMs,
+        });
+      },
+      failed: (status) => {
+        // A refused call (400, 403, 501) is no outage (plan rule 5).
+        if (r.guard && (status === 500 || status === 503)) this.releasedNothing("unavailable");
+      },
+    };
   }
 
   /** The statistics as POST /guard/stats answers them; `adoption` is the background loop's own counts. */
@@ -221,27 +349,28 @@ export class GuardStats {
     last_error: string | null;
     stopped_hung: boolean;
   }): Snapshot {
+    const bounds = this.shownBounds;
     const coldShown = (g: Group | null) =>
       g === null
         ? null
         : {
             guards: g.guards,
             surfaces: Object.fromEntries(sortedEntries(g.surfaces)),
-            stages: g.stages.shown(),
+            stages: g.stages.shown(bounds),
           };
     const surfaces = new Map<Surface, number>(this.warm.surfaces);
     for (const g of Object.values(this.cold))
       for (const [s, n] of g?.surfaces ?? []) surfaces.set(s, (surfaces.get(s) ?? 0) + n);
     return {
       since: this.since,
-      buckets_ms: [...GUARD_STATS_BUCKETS_MS],
+      buckets_ms: [...bounds],
       guards: [...surfaces.values()].reduce((a, b) => a + b, 0),
       surfaces: Object.fromEntries(sortedEntries(surfaces)),
       warm: {
         guards: this.warm.guards,
-        stages: this.warm.stages.shown(),
+        stages: this.warm.stages.shown(bounds),
         by_surface: Object.fromEntries(
-          sortedEntries(this.warm.bySurface).map(([s, st]) => [s, st.shown()]),
+          sortedEntries(this.warm.bySurface).map(([s, st]) => [s, st.shown(bounds)]),
         ),
       },
       cold: {
@@ -249,7 +378,7 @@ export class GuardStats {
         after_policy_reload: coldShown(this.cold.after_policy_reload),
         after_reach_epoch: coldShown(this.cold.after_reach_epoch),
       },
-      released_nothing: { ...this.released },
+      released_nothing: { deadline: null, overload: null, unavailable: this.unavailable },
       adoption:
         adoption === undefined
           ? null
@@ -269,23 +398,25 @@ export class GuardStats {
 }
 
 /**
- * What --slo prints above its rows (card GV23's decision entry): an
- * observed service time compared with a proposed level is not the level's
- * measurement, which only card GV2's table judges, under its workload, a
- * recorded calibration and confirmed quiet limits.
+ * What --slo prints above its rows (card GV23's decision entries): an
+ * observed service time compared with a proposed level the way card GV2's
+ * table compares, which is not the level's measurement.
  */
 export const SLO_WHAT =
-  "observed service times on this server since it started, compared with card GV2's proposed level; not the registered measurement, which only card GV2's table judges under its workload, its recorded calibration and confirmed quiet limits (research/configs/guard-quiet-limits.json); cold paths left out";
+  "observed service times on this server since it started, compared with card GV2's proposed level as card GV2's table compares them: each stage's median against its proposed share, the served time's median and p99 against the level, a bucket taken as the interval (within when it ends at or under the limit, over when it starts at or above it); served ends when the answer is built, so the response leaving, the transport and the decision export after it are not in it; not the registered measurement, which only card GV2's table judges under its workload, its recorded calibration and confirmed quiet limits (research/configs/guard-quiet-limits.json); cold paths left out";
 
 /** The fewest warm guards a percentile needs before its bucket says anything: 2 for p50, 100 for p99. */
 const NEEDS = { p50: 2, p99: 100 } as const;
 
 /**
- * The warm guards' p50 and p99 against `budget`, one row each: the served
- * time's p50 and p99 against the level, then each stage's p99 against its
- * proposed share. A row is within when its percentile's bucket ends at or
- * under the limit, over when it starts at or above it, spans when the limit
- * lies inside it, too_few below NEEDS.
+ * The warm guards against `budget`, as card GV2's table sets them
+ * (research/scripts/perf_budget.py: verdict_of for the level, work_rows'
+ * stage medians beside their shares): the served time's p50 and p99 against
+ * the level, then each stage's p50 against its proposed share. A row is
+ * within when its percentile's bucket ends at or under the limit, over when
+ * it starts at or above it (a bucket's lower bound is exclusive, so every
+ * guard in it is above the limit), spans when the limit lies inside it,
+ * too_few below NEEDS.
  */
 export function sloReport(
   s: { buckets_ms: readonly number[]; warm: { guards: number; stages: Record<Stage, Histogram> } },
@@ -310,9 +441,7 @@ export function sloReport(
     rows: [
       row("served", "p50", budget.p50_ms),
       row("served", "p99", budget.p99_ms),
-      ...(["resolve", "fetch", "filter", "rank", "record"] as const).map((stage) =>
-        row(stage, "p99", budget.stages_ms[stage]),
-      ),
+      ...PLANE_STAGES.map((stage) => row(stage, "p50", budget.stages_ms[stage])),
     ],
   };
 }
@@ -372,7 +501,7 @@ export function readGuardBudget(path?: string, cwd = process.cwd()): Budget {
 
 /** Why the route refuses: one message, naming no caller and no reader. */
 export const STATS_REFUSAL =
-  "the guard statistics are the operator's: a server with credentials answers them only to the actors its --stats-reader flag names (card GV23); read them in process, or with a reader's credential";
+  "the guard statistics are the operator's: a server with credentials answers them only to the actors its operator named with --stats-reader when starting it (engram serve, engram mcp --http; card GV23); read them in process, or with a reader's credential";
 
 /** A caller the statistics are not shown to (app.ts answers 403 forbidden_actor). */
 export class StatsRefusedError extends Error {

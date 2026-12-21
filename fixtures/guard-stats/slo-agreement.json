@@ -1,0 +1,70 @@
+{
+  "about": "Card GV23's fix pass: one fixture both sides read. packages/server/test/guard-stats.test.ts feeds each case's samples to the guard statistics and checks engram guard stats --slo's verdicts; research/tests/test_guard_stats_slo.py feeds the same samples to research/scripts/perf_budget.py (work_rows for the stage medians beside their shares, verdict_of for the level) and checks it reaches the same expectations. Samples are [milliseconds, how many] pairs, each stage's and the served time's of equal length, read in order as one guard each. The budget is research/configs/perf-budget.json's guard block; every limit is a bucket bound, so the bucket rule never spans for it, and the cases keep every median and p99 away from a bucket's edge, where a nearest-rank bucket and numpy's interpolated point could part.",
+  "budget": {
+    "p50_ms": 10,
+    "p99_ms": 50,
+    "stages_ms": { "resolve": 2, "fetch": 15, "filter": 5, "rank": 10, "record": 8 }
+  },
+  "cases": [
+    {
+      "name": "every stage within its share, the served time within the level",
+      "stages": {
+        "resolve": [[0.4, 120]],
+        "fetch": [[4, 120]],
+        "filter": [[0.2, 120]],
+        "rank": [[1.5, 120]],
+        "record": [[3, 120]]
+      },
+      "served": [[6, 119], [40, 1]],
+      "expect": {
+        "resolve": "within",
+        "fetch": "within",
+        "filter": "within",
+        "rank": "within",
+        "record": "within",
+        "served_p50": "within",
+        "served_p99": "within"
+      }
+    },
+    {
+      "name": "every stage over its share, the served time over the level",
+      "stages": {
+        "resolve": [[2.5, 120]],
+        "fetch": [[22, 120]],
+        "filter": [[6, 120]],
+        "rank": [[12, 120]],
+        "record": [[9, 120]]
+      },
+      "served": [[25, 60], [60, 60]],
+      "expect": {
+        "resolve": "over",
+        "fetch": "over",
+        "filter": "over",
+        "rank": "over",
+        "record": "over",
+        "served_p50": "over",
+        "served_p99": "over"
+      }
+    },
+    {
+      "name": "fetch over its share, the rest within; the median within the level, the p99 over",
+      "stages": {
+        "resolve": [[1.8, 120]],
+        "fetch": [[16, 120]],
+        "filter": [[4.9, 120]],
+        "rank": [[9, 120]],
+        "record": [[7.5, 120]]
+      },
+      "served": [[9, 110], [80, 10]],
+      "expect": {
+        "resolve": "within",
+        "fetch": "over",
+        "filter": "within",
+        "rank": "within",
+        "record": "within",
+        "served_p50": "within",
+        "served_p99": "over"
+      }
+    }
+  ]
+}

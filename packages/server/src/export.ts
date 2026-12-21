@@ -59,10 +59,23 @@ export interface DecisionSink {
   close(): Promise<void>;
 }
 
-/** The export: `flush` sends what the log gained since the last flush. */
+/**
+ * The export: `flush` sends what the log gained since the last flush, now;
+ * `later` asks for that flush after the current turn, so the app's answer
+ * leaves first (card GV23's fix pass); `close` sends what is pending, then
+ * stops the sinks.
+ */
 export interface DecisionExport {
   readonly sinks: readonly DecisionSink[];
   flush(): void;
+  /**
+   * Schedules one flush after the current turn of the event loop (after the
+   * answers built in it have been handed to their sockets); calls in the same
+   * turn share it. Ordered: a flush sends events in the log's order, by its
+   * cursor, whenever it runs.
+   */
+  later(): void;
+  /** Flushes anything `later` left pending, then stops the sinks. No span pending is lost. */
   close(): Promise<void>;
   /**
    * Adds attributes to the span of the event `eventId` when it is flushed
@@ -308,6 +321,21 @@ export function startExport(
     );
     return { ...span, attributes };
   };
+  // The flush `later` scheduled, until it runs; flush cancels it, having done its work.
+  let pending: ReturnType<typeof setImmediate> | undefined;
+  const flush = () => {
+    if (pending !== undefined) {
+      clearImmediate(pending);
+      pending = undefined;
+    }
+    const events = eventsAfter(db, cursor);
+    if (events.length === 0) return;
+    cursor = (events.at(-1) as (typeof events)[number]).seq;
+    // A guard's span is followed by its five stage spans (card GV23).
+    send(events.map(decisionSpan).map(annotated).flatMap(withGuardStages));
+    // An annotation whose event was not in this flush is dropped, never held.
+    extra.clear();
+  };
   return {
     sinks,
     annotate(eventId, attributes) {
@@ -316,16 +344,28 @@ export function startExport(
     note(span) {
       send([span]);
     },
-    flush() {
-      const events = eventsAfter(db, cursor);
-      if (events.length === 0) return;
-      cursor = (events.at(-1) as (typeof events)[number]).seq;
-      // A guard's span is followed by its five stage spans (card GV23).
-      send(events.map(decisionSpan).map(annotated).flatMap(withGuardStages));
-      // An annotation whose event was not in this flush is dropped, never held.
-      extra.clear();
+    flush,
+    later() {
+      if (pending !== undefined) return;
+      pending = setImmediate(() => {
+        pending = undefined;
+        try {
+          flush();
+        } catch (e) {
+          onError(e);
+        }
+      });
     },
     async close() {
+      // A flush `later` left pending runs now, before the sinks stop (a clean
+      // shutdown loses no span); with none pending the log is not read again.
+      if (pending !== undefined) {
+        try {
+          flush();
+        } catch (e) {
+          onError(e);
+        }
+      }
       await Promise.all(sinks.map((s) => s.close().catch(onError)));
     },
   };

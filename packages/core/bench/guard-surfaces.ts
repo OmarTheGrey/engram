@@ -6,14 +6,15 @@
 // One fixed question, asked through each surface a team uses, each in a
 // fresh process over a fresh copy of one fixture log:
 //
-//   in_process  the CLI's own path: the workspace opened and the app called
-//               in process (a child process of this one, `--child`);
+//   in_process  the workspace opener and the app the CLI's in-process path
+//               uses (openWorkspace and createApp), called with no socket,
+//               in a child process of this one (`--child`);
 //   http        `engram serve --insecure-loopback` on loopback;
 //   http_key    `engram serve --keys`, every guard with a bearer API key, so
 //               the credential check (scrypt) is in each guard's time;
 //   mcp_stdio   `engram mcp` over stdio, memory_guard as a tool call.
 //
-// For each, the time from the process starting to its being ready, the first
+// For each, the time from this process spawning it to its being ready, the first
 // guard (the cold path: the first call after start) and `warm_calls` more,
 // each timed by the caller from the request leaving to its answer read, and
 // the server's own statistics after them (POST /guard/stats, or the tool
@@ -368,8 +369,13 @@ async function runMcp(db: string, work: string, config: SurfacesConfig): Promise
   }
 }
 
-/** The in-process surface, as a child process of this one runs it (`--child`). */
+/**
+ * The in-process surface, as a child process of this one runs it (`--child`):
+ * readiness timed here, from the spawn to the child's ready line, as the
+ * served surfaces' is from their spawn; the calls start when this side says go.
+ */
 async function runInProcess(db: string, work: string, config: SurfacesConfig): Promise<SurfaceRun> {
+  const t0 = now();
   const child = spawn(
     process.execPath,
     [
@@ -387,20 +393,26 @@ async function runInProcess(db: string, work: string, config: SurfacesConfig): P
     { cwd: work, env: envOf(work), stdio: ["pipe", "pipe", "pipe"] },
   );
   try {
-    return await waitLine(
+    await waitLine(child, (line) => (line === "ready" ? true : undefined), config.timeout_ms);
+    const ready_ms = now() - t0;
+    const answered = waitLine(
       child,
-      (line) => (line.startsWith("{") ? (JSON.parse(line) as SurfaceRun) : undefined),
+      (line) =>
+        line.startsWith("{") ? (JSON.parse(line) as Omit<SurfaceRun, "ready_ms">) : undefined,
       config.timeout_ms * (config.warm_calls + 2),
     );
+    child.stdin?.write("go\n");
+    return { ready_ms, ...(await answered) };
   } finally {
     await end(child);
   }
 }
 
 /**
- * The child: the CLI's in-process path (the workspace opener and the app,
- * no socket). Its readiness counts from the process's own start
- * (performance.now's origin), as a CLI command's would.
+ * The child: the workspace opener and the app the CLI's in-process path uses
+ * (openWorkspace and createApp, as connect.ts builds them), called with no
+ * socket. It says `ready` once the app exists, waits for `go`, then times its
+ * calls from the request built to the answer read.
  */
 async function child(values: { db: string; question: string; k: string; calls: string }) {
   const { openWorkspace } = await import("../../server/src/workspace.ts");
@@ -415,7 +427,19 @@ async function child(values: { db: string; question: string; k: string; calls: s
   });
   ws.open();
   const app = createApp(ws, { port: 7313, now: () => new Date().toISOString() });
-  const ready_ms = now();
+  process.stdout.write("ready\n");
+  await new Promise<void>((done) => {
+    let got = "";
+    const onData = (d: Buffer) => {
+      got += d.toString("utf8");
+      if (got.includes("\n")) {
+        process.stdin.off("data", onData);
+        process.stdin.pause();
+        done();
+      }
+    };
+    process.stdin.on("data", onData);
+  });
   const post = (path: string, body: string) =>
     app.fetch(
       new Request(`http://127.0.0.1:7313/api/v1${path}`, {
@@ -437,7 +461,7 @@ async function child(values: { db: string; question: string; k: string; calls: s
   const s = await post("/guard/stats", "{}");
   const server = (await s.json()) as Record<string, unknown>;
   ws.close();
-  process.stdout.write(`${JSON.stringify({ ready_ms, calls_ms, server, errors })}\n`);
+  process.stdout.write(`${JSON.stringify({ calls_ms, server, errors })}\n`);
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

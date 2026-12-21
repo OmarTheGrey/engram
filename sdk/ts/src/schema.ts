@@ -1831,16 +1831,15 @@ export interface components {
             above_ms: number;
             at_most_ms: number | null;
         };
+        /** @description One stage's histogram: counts per fixed bucket and the buckets holding p50 and p99. No exact time, sum or maximum is kept or answered (card GV23's fix pass), so a reader learns a guard's time to its bucket only. */
         GuardHistogram: {
             count: number;
-            sum_ms: number;
-            max_ms: number;
             /** @description Observations per bucket, in the order of buckets_ms, then one for above the last bound. */
             counts: number[];
             p50_ms: components["schemas"]["PercentileBound"] | null;
             p99_ms: components["schemas"]["PercentileBound"] | null;
         };
-        /** @description The guards of one cold path, kept apart from the warm histograms. */
+        /** @description The guards of one cold path, kept apart from the warm histograms and bucketed as they are: no exact time, even for the one first guard after start. */
         ColdPathStats: {
             guards: number;
             surfaces: {
@@ -1879,7 +1878,7 @@ export interface components {
             observed: components["schemas"]["PercentileBound"] | null;
             guards: number;
             /**
-             * @description within: the percentile's bucket ends at or under the limit; over: it starts at or above it; spans: the bucket holds the limit; too_few: fewer warm guards than the percentile needs (2 for p50, 100 for p99). Never a verdict on the registered level.
+             * @description within: the percentile's bucket ends at or under the limit; over: it starts at or above it; spans: the bucket holds the limit; too_few: fewer warm guards than the percentile needs (2 for p50, 100 for p99). The rows are card GV2's table's: the served time's p50 and p99 against the level, each stage's p50 against its share. Never a verdict on the registered level.
              * @enum {string}
              */
             verdict: "within" | "over" | "spans" | "too_few";
@@ -1890,7 +1889,7 @@ export interface components {
             rows: components["schemas"]["SloRow"][];
         };
         GuardStatsRequest: {
-            /** @description Compare the warm guards' p50 and p99 with this budget (engram guard stats --slo sends research/configs/perf-budget.json's). */
+            /** @description Compare the warm guards with this budget as card GV2's table does (the served time's p50 and p99 against the level, each stage's p50 against its share); engram guard stats --slo sends research/configs/perf-budget.json's. */
             budget?: components["schemas"]["GuardBudget"];
         };
         GuardStatsResponse: {
@@ -1930,10 +1929,13 @@ export interface components {
                 after_policy_reload: components["schemas"]["ColdPathStats"] | null;
                 after_reach_epoch: components["schemas"]["ColdPathStats"] | null;
             };
-            /** @description Guards that released nothing, by reason: a deadline that left nothing (card GV7), an overloaded server's refusal (card GV22), or a log that could not be reached (an internal error). None is held for a later append (plan rule 5). */
+            /** @description Guards that released nothing, by reason. None is held for a later append (plan rule 5). A null count is not measured on this server yet, never an observed zero. */
             released_nothing: {
-                deadline: number;
-                overload: number;
+                /** @description A deadline that left nothing (card GV7); null: not yet measured, since no guard has a deadline until card GV7. */
+                deadline: number | null;
+                /** @description An overloaded server's refusal (card GV22); null: not yet measured, since nothing sheds a guard until card GV22. */
+                overload: number | null;
+                /** @description A log that could not answer (a 500 or 503 from the guard route). */
                 unavailable: number;
             };
             adoption: {

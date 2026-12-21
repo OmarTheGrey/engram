@@ -10881,14 +10881,6 @@
             "minimum": 0,
             "maximum": 9007199254740991
           },
-          "sum_ms": {
-            "type": "number",
-            "minimum": 0
-          },
-          "max_ms": {
-            "type": "number",
-            "minimum": 0
-          },
           "counts": {
             "type": "array",
             "items": {
@@ -10921,13 +10913,12 @@
         },
         "required": [
           "count",
-          "sum_ms",
-          "max_ms",
           "counts",
           "p50_ms",
           "p99_ms"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "One stage's histogram: counts per fixed bucket and the buckets holding p50 and p99. No exact time, sum or maximum is kept or answered (card GV23's fix pass), so a reader learns a guard's time to its bucket only."
       },
       "ColdPathStats": {
         "type": "object",
@@ -10997,7 +10988,7 @@
           "stages"
         ],
         "additionalProperties": false,
-        "description": "The guards of one cold path, kept apart from the warm histograms."
+        "description": "The guards of one cold path, kept apart from the warm histograms and bucketed as they are: no exact time, even for the one first guard after start."
       },
       "GuardBudget": {
         "type": "object",
@@ -11106,7 +11097,7 @@
               "spans",
               "too_few"
             ],
-            "description": "within: the percentile's bucket ends at or under the limit; over: it starts at or above it; spans: the bucket holds the limit; too_few: fewer warm guards than the percentile needs (2 for p50, 100 for p99). Never a verdict on the registered level."
+            "description": "within: the percentile's bucket ends at or under the limit; over: it starts at or above it; spans: the bucket holds the limit; too_few: fewer warm guards than the percentile needs (2 for p50, 100 for p99). The rows are card GV2's table's: the served time's p50 and p99 against the level, each stage's p50 against its share. Never a verdict on the registered level."
           }
         },
         "required": [
@@ -11146,7 +11137,7 @@
         "type": "object",
         "properties": {
           "budget": {
-            "description": "Compare the warm guards' p50 and p99 with this budget (engram guard stats --slo sends research/configs/perf-budget.json's).",
+            "description": "Compare the warm guards with this budget as card GV2's table does (the served time's p50 and p99 against the level, each stage's p50 against its share); engram guard stats --slo sends research/configs/perf-budget.json's.",
             "$ref": "#/components/schemas/GuardBudget"
           }
         },
@@ -11334,19 +11325,36 @@
             "type": "object",
             "properties": {
               "deadline": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740991
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "A deadline that left nothing (card GV7); null: not yet measured, since no guard has a deadline until card GV7."
               },
               "overload": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740991
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "An overloaded server's refusal (card GV22); null: not yet measured, since nothing sheds a guard until card GV22."
               },
               "unavailable": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 9007199254740991
+                "maximum": 9007199254740991,
+                "description": "A log that could not answer (a 500 or 503 from the guard route)."
               }
             },
             "required": [
@@ -11355,7 +11363,7 @@
               "unavailable"
             ],
             "additionalProperties": false,
-            "description": "Guards that released nothing, by reason: a deadline that left nothing (card GV7), an overloaded server's refusal (card GV22), or a log that could not be reached (an internal error). None is held for a later append (plan rule 5)."
+            "description": "Guards that released nothing, by reason. None is held for a later append (plan rule 5). A null count is not measured on this server yet, never an observed zero."
           },
           "adoption": {
             "anyOf": [

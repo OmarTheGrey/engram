@@ -34,7 +34,6 @@ def surface(name: str, *, mean: float = 0.2, worst: float = 0.8, errors: int = 0
                 "stages": {
                     "served": {
                         "count": 50,
-                        "sum_ms": 100.0,
                         "p50_ms": {"above_ms": 1, "at_most_ms": 2},
                         "p99_ms": {"above_ms": 3, "at_most_ms": 5},
                     }
@@ -42,7 +41,9 @@ def surface(name: str, *, mean: float = 0.2, worst: float = 0.8, errors: int = 0
             },
             "cold": {
                 "first_after_start": {
-                    "stages": {"served": {"count": 1, "sum_ms": 30.0}},
+                    "stages": {
+                        "served": {"count": 1, "p50_ms": {"above_ms": 20, "at_most_ms": 30}}
+                    },
                 }
             },
         }
@@ -109,10 +110,10 @@ def test_a_quiet_clean_run_is_a_result_per_surface(config: dict[str, Any], tmp_p
     assert http["cold_ms"] == 60.0
     assert http["ready_ms"] == 400.0
     assert http["warm"] == {"calls": 50, "p50_ms": 25.0, "p99_ms": 50.0, "max_ms": 50.0}
-    assert http["server"]["cold_served_ms"] == 30.0
+    assert http["server"]["cold_served_bucket_ms"] == {"above_ms": 20, "at_most_ms": 30}
     assert http["server"]["warm_served_p50_ms"] == {"above_ms": 1, "at_most_ms": 2}
     # The MCP tool's structured answer has the buckets and no cold time.
-    assert result["surfaces"]["mcp_stdio"]["server"]["cold_served_ms"] is None
+    assert result["surfaces"]["mcp_stdio"]["server"]["cold_served_bucket_ms"] is None
     # Byte-stable: the same samples give the same bytes.
     again = guard_surfaces.build(config, samples(tmp_path, [surface(s) for s in ALL]))
     assert dumps_result(again) == dumps_result(result)

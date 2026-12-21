@@ -35,7 +35,6 @@ import {
   editHeldAnswer,
   eventAttestations,
   eventById,
-  type GuardTimings,
   grantFacet,
   guardSpanAttributes,
   heldAnswers,
@@ -97,7 +96,7 @@ import {
 import type { z } from "zod";
 import * as C from "./contract.ts";
 import { eraseWorkspace, shownReport } from "./erase.ts";
-import { type GuardStats, StatsRefusedError, sloReport } from "./guard-stats.ts";
+import { type GuardReport, type GuardStats, StatsRefusedError, sloReport } from "./guard-stats.ts";
 import { activeKeyRecord } from "./keys.ts";
 import { signatureCheck } from "./signature.ts";
 import { storeOwner, type Workspace } from "./workspace.ts";
@@ -188,17 +187,21 @@ export interface RouteContext<Req> {
   annotate?: (eventId: string, attributes: Readonly<Record<string, number>>) => void;
   /**
    * The app's guard statistics (card GV23), which POST /guard/stats answers;
-   * absent only for a handler called outside an app.
+   * given only to that route.
    */
   guardStats?: GuardStats;
-  /** Whether this request may read them (guard-stats.ts statsAllowed); absent is no. */
-  statsAllowed?: boolean;
+  /**
+   * Whether this request may read them (guard-stats.ts statsAllowed),
+   * decided when called; given only to the statistics route, absent is no.
+   */
+  statsAllowed?: () => boolean;
   /**
    * What a guard tells the statistics (card GV23): its stage times, how many
    * items it released and whether it ran in full; the app adds the served
    * time and the surface once the answer is built. Never in the answer.
+   * Given only to the guard route.
    */
-  observeGuard?: (o: { timings: GuardTimings | null; released: number; complete: boolean }) => void;
+  observeGuard?: (o: GuardReport) => void;
 }
 
 /**
@@ -316,10 +319,11 @@ export interface Route<Req = unknown> {
   /** Why the route refuses a self-asserted actor with 403, when it does (UNVERIFIED). */
   unverified?: Unverified;
   /**
-   * The route is the guard (card GV23): the app counts one that fails on the
-   * log (500 or 503) as having released nothing.
+   * The route is the guard or the guard's statistics (card GV23): the only
+   * routes the app builds the statistics' plumbing for. A guard that fails on
+   * the log (500 or 503) is counted as having released nothing.
    */
-  observed?: "guard";
+  observed?: "guard" | "stats";
   handler(ctx: RouteContext<Req>): Promise<unknown>;
 }
 
@@ -590,8 +594,9 @@ export const ROUTES: readonly Route[] = [
     request: C.GuardStatsRequest,
     response: C.GuardStatsResponse,
     errors: [400, 403],
+    observed: "stats",
     handler: async ({ workspace, body, guardStats, statsAllowed }) => {
-      if (statsAllowed !== true || guardStats === undefined) throw new StatsRefusedError();
+      if (statsAllowed?.() !== true || guardStats === undefined) throw new StatsRefusedError();
       const snapshot = guardStats.snapshot(workspace.adoption?.stats());
       return body.budget === undefined
         ? snapshot

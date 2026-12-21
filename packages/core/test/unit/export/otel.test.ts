@@ -616,8 +616,11 @@ describe("a guard's stage spans (card GV23)", () => {
       "engram.guard.record",
     ]);
     const [root, ...children] = out as [DecisionSpan, ...DecisionSpan[]];
-    // Only its end moves; every attribute, id and its start are the mapping's.
-    expect({ ...root, end_time: parent.end_time }).toEqual(parent);
+    // Only its times change: its start is the mapping's written to the
+    // microsecond, as its children's are (card GV23's fix pass), and its end
+    // moves; every attribute and id are the mapping's.
+    expect(root.start_time).toBe(isoPlus(parent.start_time, 0));
+    expect({ ...root, start_time: parent.start_time, end_time: parent.end_time }).toEqual(parent);
     // The stages' sum, added in their order, as the mapping adds them.
     const sum = GUARD_STAGES.reduce((a, s) => a + timings[s as keyof typeof timings], 0);
     expect(root.end_time).toBe(isoPlus(parent.start_time, sum));

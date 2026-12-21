@@ -31,8 +31,8 @@
   "rule": "A result is written into research/results, with its samples beside it, only from a run whose every surface was quiet before and during, judged from its recorded figures under research/configs/guard-quiet-limits.json, and never from a run made with --allow-loaded. Any other run writes its table under .engram/guard-surfaces, marked not a result, and research/results is left as it was.",
   "limits": [
     "One fixed question on one small fixture log (the Claude Code memory fixture adopted by its owner): the surfaces' own costs, process start and transport, not a guard's cost at scale, which is card GV2's table.",
-    "Each time is the caller's: from the request leaving to the answer read, one call at a time, so no queueing; the cold call is the first after the process is ready, and readiness is timed apart.",
+    "Each time is the caller's: from the request leaving to the answer read, one call at a time, so no queueing; the cold call is the first after the process is ready, and readiness is timed apart, from the harness spawning the process to its saying it is ready, alike for every surface.",
     "Fifty warm guards a surface: a p99 from fifty calls is the slowest call's neighbourhood, reported with its count.",
-    "In process is the CLI's own path in a child process; MCP is memory_guard over stdio; HTTP is engram serve on loopback, with and without an API key, the key's scrypt in every keyed guard's time."
+    "In process is the workspace opener and the app the CLI's in-process path uses (openWorkspace and createApp, called with no socket) in a child process, not the engram command itself, so no argument parsing and no output printing are in its times; MCP is memory_guard over stdio; HTTP is engram serve on loopback, with and without an API key, the key's scrypt in every keyed guard's time."
   ]
 }

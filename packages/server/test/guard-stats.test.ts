@@ -7,22 +7,37 @@
 // caller as any actor), and on a server with credentials only the actors it
 // names with --stats-reader; anyone else is refused alike, one 403 whatever
 // the log holds (card GV23's decision entry).
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
-import { type Actor, GUARD_STAGES, loadPreset, migrate, openSqlite } from "@engram/core";
+import {
+  type Actor,
+  GUARD_STAGES,
+  type GuardTimings,
+  loadPreset,
+  migrate,
+  openSqlite,
+} from "@engram/core";
 import { describe, expect, it } from "vitest";
 import { type AppAuth, createApp } from "../src/app.ts";
 import { attested } from "../src/attest.ts";
 import { GuardStatsResponse } from "../src/contract.ts";
 import {
+  bucketIndex,
   GUARD_STATS_BUCKETS_MS,
+  GuardStats,
   percentileBound,
   readGuardBudget,
+  type StatsPlumbing,
+  type StatsRequest,
   sloReport,
 } from "../src/guard-stats.ts";
 import { ROUTE_ACTS, ROUTES } from "../src/routes.ts";
 import { workspaceOf } from "../src/workspace.ts";
-import { AGENT, credentials, DANA, tempDir } from "./auth-helpers.ts";
+import { AGENT, credentials, DANA, EVE, tempDir } from "./auth-helpers.ts";
 import { id, itemFor, NOW, PORT } from "./helpers.ts";
+
+const REPO = resolve(import.meta.dirname, "../../..");
 
 const STEP = 1.5;
 
@@ -87,22 +102,27 @@ async function seed(
   owner: Actor,
   count: number,
   words: string,
+  token?: string,
 ) {
   for (let i = 1; i <= count; i++) {
-    const r = await send("/items", {
-      actor: owner,
-      item: itemFor(i + (owner.id === dana.id ? 0 : 100), {
-        scope: owner.id,
-        owner: owner.id,
-        content: `${words} ${i}`,
-        provenance: {
-          kind: "user",
-          ref: "test",
-          hash: `sha256:${"0".repeat(64)}`,
-          actor: owner.id,
-        },
-      }),
-    });
+    const r = await send(
+      "/items",
+      {
+        actor: owner,
+        item: itemFor(i + (owner.id === dana.id ? 0 : 100), {
+          scope: owner.id,
+          owner: owner.id,
+          content: `${words} ${i}`,
+          provenance: {
+            kind: "user",
+            ref: "test",
+            hash: `sha256:${"0".repeat(64)}`,
+            actor: owner.id,
+          },
+        }),
+      },
+      token,
+    );
     expect(r.status, r.text).toBe(200);
   }
 }
@@ -139,21 +159,24 @@ describe("the histograms", () => {
     for (const stage of GUARD_STAGES) {
       const h = s.warm.stages[stage];
       expect(h.count, stage).toBe(2);
-      expect(h.sum_ms, stage).toBeCloseTo(2 * STEP, 9);
-      expect(h.max_ms, stage).toBe(STEP);
       expect(h.counts.reduce((a, b) => a + b, 0)).toBe(2);
       // A percentile is the bucket that holds it: 1.5 ms is above 1 and at most 2.
       expect(h.p50_ms, stage).toEqual({ above_ms: 1, at_most_ms: 2 });
       expect(h.p99_ms, stage).toEqual({ above_ms: 1, at_most_ms: 2 });
       expect(cold?.stages[stage].count).toBe(1);
+      // The cold path is bucketed too: no exact time, even for its one guard.
+      expect(cold?.stages[stage].p50_ms).toEqual({ above_ms: 1, at_most_ms: 2 });
+      // No exact value is kept or answered (card GV23's fix pass).
+      expect(Object.keys(h).sort()).toEqual(["count", "counts", "p50_ms", "p99_ms"]);
     }
-    // The plane's whole call is the five stages' sum.
-    expect(s.warm.stages.guard.sum_ms).toBeCloseTo(2 * 5 * STEP, 9);
+    // The plane's whole call is the five stages' sum: 7.5 ms is above 5 and at most 8.
+    expect(s.warm.stages.guard.p50_ms).toEqual({ above_ms: 5, at_most_ms: 8 });
     // The served time runs from the request reaching the app to its answer built.
     expect(s.warm.stages.served.count).toBe(2);
-    expect(s.warm.stages.served.max_ms).toBeGreaterThan(5 * STEP);
+    expect(s.warm.stages.served.p50_ms?.above_ms).toBeGreaterThanOrEqual(5);
     expect(s.warm.by_surface.in_process?.resolve.count).toBe(2);
-    expect(s.released_nothing).toEqual({ deadline: 0, overload: 0, unavailable: 0 });
+    expect(s.released_nothing).toEqual({ deadline: null, overload: null, unavailable: 0 });
+    expect(r.text).not.toMatch(/sum_ms|max_ms/);
   });
 
   it("names the cold paths that cannot happen yet, and why", async () => {
@@ -167,6 +190,11 @@ describe("the histograms", () => {
     expect(notes).toMatch(/reads its policy once/);
     expect(notes).toMatch(/GV4/);
     expect(notes).toMatch(/bucket/);
+    // What a reader can still infer is said, and the counts not measured yet.
+    expect(notes).toMatch(/trust a stats reader as you would a reader of the export/);
+    expect(notes).toMatch(/not yet measured \(cards GV7 and GV22\)/);
+    expect(notes).toMatch(/before the response leaves/);
+    expect(s.released_nothing).toEqual({ deadline: null, overload: null, unavailable: 0 });
     for (const stage of [...GUARD_STAGES, "guard", "served"] as const) {
       expect(s.warm.stages[stage].count).toBe(0);
       expect(s.warm.stages[stage].p50_ms).toBeNull();
@@ -183,7 +211,7 @@ describe("the histograms", () => {
     expect(r.status).toBe(500);
     expect(errors.length).toBe(1);
     const s = GuardStatsResponse.parse((await send("/guard/stats", {})).body);
-    expect(s.released_nothing).toEqual({ deadline: 0, overload: 0, unavailable: 1 });
+    expect(s.released_nothing).toEqual({ deadline: null, overload: null, unavailable: 1 });
     expect(s.guards).toBe(0);
   });
 
@@ -261,22 +289,30 @@ describe("who may read them", () => {
     expect(waived.status).toBe(200);
   });
 
-  it("a refused caller's answer is the same bytes whatever the log holds and however many guards others made", async () => {
+  it("a refused caller's answer is the same bytes whatever the log holds and however many guards others made on the same server", async () => {
+    // Card GV23's fix pass, finding 1: the busy server is the one asked. Eve,
+    // verified by her token, writes and guards on it; Dana's refused call on
+    // that same server is compared with her refused call on a quiet one.
     const dir = await tempDir();
-    const { creds, keys } = await credentials(dir);
-    const auth: AppAuth = {
-      mode: "credentials",
-      credentials: creds,
-      resource: `http://127.0.0.1:${PORT}`,
-    };
+    const { creds, keys, iss } = await credentials(dir);
+    const resource = `http://127.0.0.1:${PORT}`;
+    const auth: AppAuth = { mode: "credentials", credentials: creds, resource };
     const quiet = statsApp({ auth, readers: [AGENT.id] });
-    const busy = statsApp({ readers: [AGENT.id] });
-    await seed(busy.send, eve, 20, "hidden plans");
-    for (let i = 0; i < 5; i++) await busy.send("/guard", { actor: eve, question: "hidden plans" });
-    const busyServed = statsApp({ auth, readers: [AGENT.id] });
+    const busy = statsApp({ auth, readers: [AGENT.id] });
+    const eveToken = await iss.token("sub-eve", resource);
+    await seed(busy.send, EVE, 20, "hidden plans", eveToken);
+    for (let i = 0; i < 5; i++) {
+      const g = await busy.send("/guard", { actor: EVE, question: "hidden plans" }, eveToken);
+      expect(g.status, g.text).toBe(200);
+    }
+    // The busy server did count Eve's guards: its reader sees them.
+    const seen = await busy.send("/guard/stats", {}, keys.agent);
+    expect(seen.status, seen.text).toBe(200);
+    expect(GuardStatsResponse.parse(seen.body).guards).toBe(5);
     const a = await quiet.send("/guard/stats", {}, keys.dana);
-    const b = await busyServed.send("/guard/stats", {}, keys.dana);
+    const b = await busy.send("/guard/stats", {}, keys.dana);
     expect(a.status).toBe(403);
+    expect(b.status).toBe(403);
     expect(b.text).toBe(a.text);
   });
 });
@@ -324,11 +360,14 @@ describe("the service level comparison", () => {
     const slo = s.slo;
     expect(slo).toBeDefined();
     expect(slo?.what).toMatch(/not the registered measurement/);
+    // The served boundary is stated: the response leaving is not in it.
+    expect(slo?.what).toMatch(/the response leaving, the transport and the decision export/);
     const rows = slo?.rows ?? [];
+    // Card GV2's table's rows: the served time's p50 and p99, each stage's median.
     expect(rows.map((r) => `${r.stage} ${r.quantile}`)).toEqual([
       "served p50",
       "served p99",
-      ...GUARD_STAGES.map((stage) => `${stage} p99`),
+      ...GUARD_STAGES.map((stage) => `${stage} p50`),
     ]);
     const text = JSON.stringify(slo);
     expect(text).not.toMatch(/\bmet\b/);
@@ -355,8 +394,6 @@ describe("the service level comparison", () => {
     };
     const hist = (counts: number[]) => ({
       count: counts.reduce((a, b) => a + b, 0),
-      sum_ms: 0,
-      max_ms: 0,
       counts,
       p50_ms: percentileBound(counts, bounds, 0.5),
       p99_ms: percentileBound(counts, bounds, 0.99),
@@ -375,5 +412,161 @@ describe("the service level comparison", () => {
     // Every guard in (2, 5]: the median's bucket spans 4, and is over 2.
     expect(verdicts([0, 0, 200, 0, 0])[0]).toBe("over");
     expect(verdicts([0, 0, 200, 0, 0])[1]).toBe("spans");
+  });
+
+  it("agrees with card GV2's rule (research/scripts/perf_budget.py) on the shared fixture", () => {
+    // research/tests/test_guard_stats_slo.py holds perf_budget.py to the same expectations.
+    const fixture = JSON.parse(
+      readFileSync(join(REPO, "fixtures/guard-stats/slo-agreement.json"), "utf8"),
+    ) as {
+      budget: Omit<Parameters<typeof sloReport>[1], "source">;
+      cases: {
+        name: string;
+        stages: Record<(typeof GUARD_STAGES)[number], [number, number][]>;
+        served: [number, number][];
+        expect: Record<string, string>;
+      }[];
+    };
+    const registered = readGuardBudget();
+    expect({ ...fixture.budget, source: registered.source }).toEqual(registered);
+    const expand = (pairs: [number, number][]) =>
+      pairs.flatMap(([v, n]) => Array.from({ length: n }, () => v));
+    for (const c of fixture.cases) {
+      const stats = new GuardStats(NOW);
+      // The first guard is the cold path's, kept out of the warm rows.
+      stats.record({ surface: "http", timings: null, served_ms: null });
+      const stages = Object.fromEntries(GUARD_STAGES.map((s) => [s, expand(c.stages[s])]));
+      const served = expand(c.served);
+      served.forEach((ms, i) => {
+        stats.record({
+          surface: "http",
+          timings: Object.fromEntries(
+            GUARD_STAGES.map((s) => [s, stages[s]?.[i] as number]),
+          ) as unknown as GuardTimings,
+          served_ms: ms,
+        });
+      });
+      const rows = sloReport(stats.snapshot(), { ...fixture.budget, source: "fixture" }).rows;
+      const got = Object.fromEntries(
+        rows.map((r) => [r.stage === "served" ? `served_${r.quantile}` : r.stage, r.verdict]),
+      );
+      expect(got, c.name).toEqual(c.expect);
+    }
+  });
+});
+
+describe("the work a guard costs, counted (card GV23's fix pass, item 8)", () => {
+  /** GuardStats counting the plumbing it builds and the readers it decides. */
+  class Counting extends GuardStats {
+    built = 0;
+    decided = 0;
+    override request(r: StatsRequest): StatsPlumbing {
+      this.built++;
+      const p = super.request(r);
+      return {
+        ...p,
+        allowed: () => {
+          this.decided++;
+          return p.allowed();
+        },
+      };
+    }
+  }
+
+  it("builds the statistics' plumbing only for the guard and the statistics routes, and decides a reader only on the second", async () => {
+    const db = openSqlite(":memory:");
+    migrate(db);
+    let n = 0;
+    let t = 0;
+    let reads = 0;
+    const workspace = workspaceOf({
+      db,
+      adapter: createFakeAdapter(),
+      policy: loadPreset("medium"),
+      newId: () => id(++n),
+      timer: () => {
+        reads++;
+        t += STEP;
+        return t;
+      },
+    });
+    const counting = new Counting(NOW);
+    const app = createApp(workspace, { port: PORT, now: () => NOW, guardStats: counting });
+    const post = (path: string, body: unknown) =>
+      app.fetch(
+        new Request(`http://127.0.0.1:${PORT}/api/v1${path}`, {
+          method: "POST",
+          body: JSON.stringify(body),
+          headers: { "content-type": "application/json" },
+        }),
+      );
+    expect((await post("/read", { actor: dana, text: "x" })).status).toBe(200);
+    expect((await post("/scopes", { actor: dana })).status).toBe(200);
+    // No other route builds it, nor reads the timer for an arrival.
+    expect(counting.built).toBe(0);
+    expect(reads).toBe(0);
+    expect((await post("/guard", { actor: dana, question: "x" })).status).toBe(200);
+    expect(counting.built).toBe(1);
+    expect(counting.decided).toBe(0);
+    expect((await post("/guard/stats", {})).status).toBe(200);
+    expect(counting.built).toBe(2);
+    expect(counting.decided).toBe(1);
+  });
+
+  it("finds each stage's bucket once, by a binary search, shared by the warm and the per-surface histograms", () => {
+    let indexReads = 0;
+    const bounds = new Proxy([...GUARD_STATS_BUCKETS_MS], {
+      get(target, prop, receiver) {
+        if (typeof prop === "string" && /^\d+$/.test(prop)) indexReads++;
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+    const stats = new GuardStats(NOW, bounds);
+    const timings = { resolve: 0.3, fetch: 4, filter: 0.05, rank: 12, record: 20000 };
+    stats.record({ surface: "http", timings, served_ms: 30 });
+    indexReads = 0;
+    stats.record({ surface: "http", timings, served_ms: 30 });
+    // Seven stages, at most ceil(log2(23)) = 5 bounds read each, once for both histogram sets.
+    expect(indexReads).toBeGreaterThan(0);
+    expect(indexReads).toBeLessThanOrEqual(7 * 5);
+    for (const v of [0, 0.1, 0.11, 1, 9.99, 10000, 10001, 1e9])
+      expect(bucketIndex(GUARD_STATS_BUCKETS_MS, v), String(v)).toBe(
+        ((i) => (i < 0 ? GUARD_STATS_BUCKETS_MS.length : i))(
+          GUARD_STATS_BUCKETS_MS.findIndex((b) => v <= b),
+        ),
+      );
+    const s = stats.snapshot();
+    expect(s.warm.stages.record.p50_ms).toEqual({ above_ms: 10000, at_most_ms: null });
+    expect(s.warm.by_surface.http?.record.counts).toEqual(s.warm.stages.record.counts);
+  });
+
+  it("a time that is no finite number is left out, never poisoning a histogram", async () => {
+    const stats = new GuardStats(NOW);
+    stats.record({ surface: "http", timings: null, served_ms: null });
+    const nan = Number.NaN;
+    stats.record({
+      surface: "http",
+      timings: { resolve: nan, fetch: 1, filter: 1, rank: 1, record: 1 },
+      served_ms: nan,
+    });
+    stats.record({
+      surface: "http",
+      timings: { resolve: 1, fetch: 1, filter: 1, rank: 1, record: 1 },
+      served_ms: Number.POSITIVE_INFINITY,
+    });
+    const s = GuardStatsResponse.parse(stats.snapshot());
+    expect(s.warm.guards).toBe(2);
+    expect(s.warm.stages.resolve.count).toBe(1);
+    expect(s.warm.stages.fetch.count).toBe(2);
+    // The plane's whole call needs every stage: the guard with a NaN stage has none.
+    expect(s.warm.stages.guard.count).toBe(1);
+    expect(s.warm.stages.served.count).toBe(0);
+    // Through the app: a timer answering NaN gives the guard no served time.
+    const { send } = statsApp({ step: nan });
+    await send("/guard", { actor: dana, question: "x" });
+    await send("/guard", { actor: dana, question: "x" });
+    const served = GuardStatsResponse.parse((await send("/guard/stats", {})).body);
+    expect(served.warm.guards).toBe(1);
+    expect(served.warm.stages.served.count).toBe(0);
   });
 });

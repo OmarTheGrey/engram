@@ -713,8 +713,6 @@ export const GUARD = plane({
 type Bound = { above_ms: number; at_most_ms: number | null };
 type Histogram = {
   count: number;
-  sum_ms: number;
-  max_ms: number;
   counts: number[];
   p50_ms: Bound | null;
   p99_ms: Bound | null;
@@ -734,7 +732,7 @@ interface GuardStatsAnswer {
     after_policy_reload: ColdPathAnswer;
     after_reach_epoch: ColdPathAnswer;
   };
-  released_nothing: { deadline: number; overload: number; unavailable: number };
+  released_nothing: { deadline: number | null; overload: number | null; unavailable: number };
   adoption: {
     passes: number;
     failures: number;
@@ -790,14 +788,15 @@ function guardStatsLines(g: GuardStatsAnswer, where: string): string[] {
   const lines = [
     `guard statistics of ${where} since ${g.since} (the operator's; never per actor, scope or item)`,
     `guards: ${g.guards}${g.guards === 0 ? "" : ` (${surfacesText(g.surfaces)})`}`,
-    `buckets (ms): ${g.buckets_ms.map(bms).join(", ")}, and above; a percentile is the bucket that holds it`,
+    `buckets (ms): ${g.buckets_ms.map(bms).join(", ")}, and above; a percentile is the bucket that holds it, and no exact time is kept`,
+    "served: from the request reaching the server's app to its answer built; the response leaving and the decision export after it are not in it",
     "",
     `warm guards: ${g.warm.guards}`,
-    `  ${pad("stage", 9)}${pad("count", 7)}${pad("p50", 18)}${pad("p99", 18)}max`,
+    `  ${pad("stage", 9)}${pad("count", 7)}${pad("p50", 18)}p99`,
     ...STATS_ROWS.map((s) => {
       const h = g.warm.stages[s];
       if (h === undefined) return `  ${s}`;
-      return `  ${pad(s, 9)}${pad(String(h.count), 7)}${pad(boundText(h.p50_ms), 18)}${pad(boundText(h.p99_ms), 18)}${h.count === 0 ? "-" : ms(h.max_ms)}`;
+      return `  ${pad(s, 9)}${pad(String(h.count), 7)}${pad(boundText(h.p50_ms), 18)}${boundText(h.p99_ms)}`;
     }),
     ...(g.warm.guards > (g.warm.stages.guard?.count ?? 0)
       ? [
@@ -809,12 +808,14 @@ function guardStatsLines(g: GuardStatsAnswer, where: string): string[] {
   ];
   const cold = (label: string, c: ColdPathAnswer, none: string) => {
     if (c === null) return `  ${label}: none; ${none}`;
-    const served = c.stages.served;
-    const guard = c.stages.guard;
-    const mean = (h: Histogram | undefined) =>
-      h === undefined || h.count === 0 ? "-" : ms(h.sum_ms / h.count);
-    return `  ${label}: ${plural(c.guards, "guard")} (${surfacesText(c.surfaces)}), served ${mean(served)}, the plane's call ${mean(guard)}${c.guards > 1 ? " (means)" : ""}`;
+    // Bucketed like the warm guards: the median's bucket, never an exact time.
+    const median = (h: Histogram | undefined) =>
+      h === undefined || h.count === 0 ? "-" : boundText(h.p50_ms);
+    return `  ${label}: ${plural(c.guards, "guard")} (${surfacesText(c.surfaces)}), served ${median(c.stages.served)}, the plane's call ${median(c.stages.guard)}${c.guards > 1 ? " (medians)" : ""}`;
   };
+  /** A released-nothing count, or "not yet measured" for a null one: never an observed zero. */
+  const count = (n: number | null, card: string) =>
+    n === null ? `not yet measured (card ${card})` : String(n);
   lines.push(
     cold("first after start", g.cold.first_after_start, "no guard has been served yet"),
     cold(
@@ -824,7 +825,7 @@ function guardStatsLines(g: GuardStatsAnswer, where: string): string[] {
     ),
     cold("after the reach epoch moves", g.cold.after_reach_epoch, "no reach epoch until card GV4"),
     "",
-    `released nothing: deadline ${g.released_nothing.deadline}, overload ${g.released_nothing.overload}, unavailable ${g.released_nothing.unavailable}`,
+    `released nothing: unavailable ${g.released_nothing.unavailable}, deadline ${count(g.released_nothing.deadline, "GV7")}, overload ${count(g.released_nothing.overload, "GV22")}`,
   );
   const a = g.adoption;
   lines.push(
@@ -893,23 +894,27 @@ export const GUARD_STATS = plane({
 
 /**
  * Where `stats` stands as guard's subcommand (card GV23): the first argument
- * that is no flag and no flag's value, before any `--`; -1 when it is a
- * question's word or there is none, so `engram guard -- stats` asks "stats".
+ * that is no flag and no flag's value, before any `--`, when it is `stats`
+ * and no other word follows it (the statistics take no words); -1 otherwise,
+ * so `engram guard stats for release` and `engram guard -- stats` are
+ * questions, as they were before the subcommand (card GV23's fix pass).
  */
-function statsAt(args: readonly string[]): number {
+export function statsAt(args: readonly string[]): number {
   const takes = (name: string) =>
     (OPTIONS.guard as Record<string, OptionSpec | undefined>)[name]?.type === "string" ||
     (OPTIONS["guard stats"] as Record<string, OptionSpec | undefined>)[name]?.type === "string";
+  let at = -1;
   for (let i = 0; i < args.length; i++) {
     const a = args[i] as string;
     if (a === "--") return -1;
-    if (a.startsWith("-")) {
+    if (a.startsWith("-") && a !== "-") {
       if (!a.includes("=") && takes(a.replace(/^-+/, ""))) i++;
       continue;
     }
-    return a === "stats" ? i : -1;
+    if (at >= 0 || a !== "stats") return -1;
+    at = i;
   }
-  return -1;
+  return at;
 }
 
 const sha256 = (text: string) => `sha256:${createHash("sha256").update(text).digest("hex")}`;

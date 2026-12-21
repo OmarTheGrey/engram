@@ -85,7 +85,7 @@ expect: ok
 
 ## See how long the guard takes
 
-memory_guard_stats (the govern toolset) is the operator's view of this server's guards since it started: per stage, how many guards and the buckets that hold p50 and p99, the first guard after start kept apart, and the guards that released nothing. It holds times and counts only, never an actor, a scope or an item, and a server with credentials answers it only to the actors its operator named. With `slo` it sets each percentile against card GV2's proposed level: observed service times, not the registered measurement, so never report a row as the level met.
+memory_guard_stats (the govern toolset) is the operator's view of this server's guards since it started: per stage, how many guards and the buckets that hold p50 and p99, the first guard after start kept apart, and the guards that released nothing. It holds bucketed times and counts only, never an exact time, an actor, a scope or an item. A server with credentials, and a credentialed HTTP transport of the MCP server, answer it only to the actors its operator named; when it is refused, the refusal is final for the session: carry on without it and tell the user the operator can read it. A count shown as not yet measured is not a zero. With `slo` it sets the served time's median and p99 against card GV2's proposed level and each stage's median against its share: observed service times, not the registered measurement, so never report a row as the level met.
 
 ```engram-call
 tool: memory_guard

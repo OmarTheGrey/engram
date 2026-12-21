@@ -386,8 +386,11 @@ interface GuardStatsAnswer {
     guards: number;
     stages: Record<string, { count: number; p50_ms: StatsBound | null; p99_ms: StatsBound | null }>;
   };
-  cold: Record<string, { guards: number } | null>;
-  released_nothing: { deadline: number; overload: number; unavailable: number };
+  cold: Record<
+    string,
+    { guards: number; stages: Record<string, { p50_ms: StatsBound | null }> } | null
+  >;
+  released_nothing: { deadline: number | null; overload: number | null; unavailable: number };
   slo?: {
     what: string;
     source: string;
@@ -409,8 +412,13 @@ const boundWords = (b: StatsBound | null) =>
       ? `above ${b.above_ms} ms`
       : `${b.above_ms} to ${b.at_most_ms} ms`;
 
+/** A released-nothing count, or "not yet measured (card X)" for a null one, never an observed zero. */
+const countWords = (n: number | null, card: string) =>
+  n === null ? `not yet measured (card ${card})` : String(n);
+
 /** memory_guard_stats's text (card GV23): one line a stage, the cold paths, the released-nothing counts, the --slo rows. */
 function guardStatsText(s: GuardStatsAnswer): string {
+  const first = s.cold.first_after_start;
   const lines = [
     `engram: guard statistics since ${s.since}, the operator's (times and counts, never per actor, scope or item): ${s.guards} guards (${
       Object.entries(s.surfaces)
@@ -426,8 +434,13 @@ function guardStatsText(s: GuardStatsAnswer): string {
           `untimed: ${s.warm.guards - (s.warm.stages.guard?.count ?? 0)} warm guards ran on a plane with no timer, so they are counted without times`,
         ]
       : []),
-    `cold, kept apart: first after start ${s.cold.first_after_start?.guards ?? 0}; after a policy reload none (read once, at start); after the reach epoch moves none (card GV4)`,
-    `released nothing: deadline ${s.released_nothing.deadline}, overload ${s.released_nothing.overload}, unavailable ${s.released_nothing.unavailable}`,
+    `cold, kept apart: first after start ${
+      first === null || first === undefined
+        ? 0
+        : `${first.guards}, served ${boundWords(first.stages.served?.p50_ms ?? null)}`
+    }; after a policy reload none (read once, at start); after the reach epoch moves none (card GV4)`,
+    `released nothing: unavailable ${s.released_nothing.unavailable}; deadline ${countWords(s.released_nothing.deadline, "GV7")}; overload ${countWords(s.released_nothing.overload, "GV22")}`,
+    "times are buckets only, never exact; a reader of these is trusted as a reader of the decision export is",
   ];
   if (s.slo !== undefined) {
     lines.push(`against ${s.slo.source}: ${s.slo.what}`);
@@ -1328,6 +1341,16 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       const answer = await post(ctx.client)("/api/v1/guard/stats", {
         body: args.slo === true ? { budget: readGuardBudget() } : {},
       });
+      // Card GV23's fix pass: this session's actor is no stats reader. The
+      // words name no flag or command an agent could run to make itself one.
+      if (answer.data === undefined && answer.response.status === 403)
+        return errorResult(
+          "deny",
+          "memory_guard_stats: the guard statistics are the operator's, and this session's actor is not one the operator chose to show them to; the answer is the same whatever the server holds",
+          {
+            line: "this is final for this session; carry on without the statistics, and if the user needs them, tell the user the operator of this server can read them.",
+          },
+        );
       if (answer.data === undefined) return failed(this as AgentTool, answer);
       const s = answer.data as GuardStatsAnswer;
       return {

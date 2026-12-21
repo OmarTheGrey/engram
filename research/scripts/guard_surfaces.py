@@ -79,16 +79,16 @@ def _server(record: Mapping[str, Any]) -> dict[str, Any] | None:
     if "warm" in s:
         served = s["warm"]["stages"]["served"]
         cold = (s.get("cold") or {}).get("first_after_start")
+        # The server keeps buckets only (card GV23's fix pass): the cold guard's bucket.
         cold_served = None
         if cold is not None and cold["stages"]["served"]["count"] > 0:
-            h = cold["stages"]["served"]
-            cold_served = h["sum_ms"] / h["count"]
+            cold_served = cold["stages"]["served"]["p50_ms"]
         return {
             "guards": s["guards"],
             "warm_served_count": served["count"],
             "warm_served_p50_ms": served["p50_ms"],
             "warm_served_p99_ms": served["p99_ms"],
-            "cold_served_ms": cold_served,
+            "cold_served_bucket_ms": cold_served,
         }
     # memory_guard_stats' structured answer: the buckets, no cold time.
     served = (s.get("stages") or {}).get("served", {})
@@ -97,7 +97,7 @@ def _server(record: Mapping[str, Any]) -> dict[str, Any] | None:
         "warm_served_count": served.get("count"),
         "warm_served_p50_ms": served.get("p50_ms"),
         "warm_served_p99_ms": served.get("p99_ms"),
-        "cold_served_ms": None,
+        "cold_served_bucket_ms": None,
     }
 
 

@@ -345,17 +345,20 @@ export const PercentileBound = z
       "The bucket that holds a percentile: above above_ms and at most at_most_ms (null: above the last bound). Fixed buckets make a percentile approximate; this is its bound, never a point.",
   });
 
-export const GuardHistogram = z.strictObject({
-  count: z.int().nonnegative(),
-  sum_ms: z.number().nonnegative(),
-  max_ms: z.number().nonnegative(),
-  counts: z.array(z.int().nonnegative()).meta({
+export const GuardHistogram = z
+  .strictObject({
+    count: z.int().nonnegative(),
+    counts: z.array(z.int().nonnegative()).meta({
+      description:
+        "Observations per bucket, in the order of buckets_ms, then one for above the last bound.",
+    }),
+    p50_ms: PercentileBound.nullable(),
+    p99_ms: PercentileBound.nullable(),
+  })
+  .meta({
     description:
-      "Observations per bucket, in the order of buckets_ms, then one for above the last bound.",
-  }),
-  p50_ms: PercentileBound.nullable(),
-  p99_ms: PercentileBound.nullable(),
-});
+      "One stage's histogram: counts per fixed bucket and the buckets holding p50 and p99. No exact time, sum or maximum is kept or answered (card GV23's fix pass), so a reader learns a guard's time to its bucket only.",
+  });
 
 const StageHistograms = z.strictObject(
   Object.fromEntries(STATS_STAGES.map((s) => [s, GuardHistogram])) as Record<
@@ -371,7 +374,10 @@ export const ColdPathStats = z
     surfaces: SurfaceCounts,
     stages: StageHistograms,
   })
-  .meta({ description: "The guards of one cold path, kept apart from the warm histograms." });
+  .meta({
+    description:
+      "The guards of one cold path, kept apart from the warm histograms and bucketed as they are: no exact time, even for the one first guard after start.",
+  });
 
 export const GuardBudget = z
   .strictObject({
@@ -401,7 +407,7 @@ export const SloRow = z.strictObject({
   guards: z.int().nonnegative(),
   verdict: z.enum(["within", "over", "spans", "too_few"]).meta({
     description:
-      "within: the percentile's bucket ends at or under the limit; over: it starts at or above it; spans: the bucket holds the limit; too_few: fewer warm guards than the percentile needs (2 for p50, 100 for p99). Never a verdict on the registered level.",
+      "within: the percentile's bucket ends at or under the limit; over: it starts at or above it; spans: the bucket holds the limit; too_few: fewer warm guards than the percentile needs (2 for p50, 100 for p99). The rows are card GV2's table's: the served time's p50 and p99 against the level, each stage's p50 against its share. Never a verdict on the registered level.",
   }),
 });
 
@@ -414,7 +420,7 @@ export const SloReport = z.strictObject({
 export const GuardStatsRequest = z.strictObject({
   budget: GuardBudget.optional().meta({
     description:
-      "Compare the warm guards' p50 and p99 with this budget (engram guard stats --slo sends research/configs/perf-budget.json's).",
+      "Compare the warm guards with this budget as card GV2's table does (the served time's p50 and p99 against the level, each stage's p50 against its share); engram guard stats --slo sends research/configs/perf-budget.json's.",
   }),
 });
 
@@ -440,13 +446,21 @@ export const GuardStatsResponse = z.strictObject({
   }),
   released_nothing: z
     .strictObject({
-      deadline: z.int().nonnegative(),
-      overload: z.int().nonnegative(),
-      unavailable: z.int().nonnegative(),
+      deadline: z.int().nonnegative().nullable().meta({
+        description:
+          "A deadline that left nothing (card GV7); null: not yet measured, since no guard has a deadline until card GV7.",
+      }),
+      overload: z.int().nonnegative().nullable().meta({
+        description:
+          "An overloaded server's refusal (card GV22); null: not yet measured, since nothing sheds a guard until card GV22.",
+      }),
+      unavailable: z.int().nonnegative().meta({
+        description: "A log that could not answer (a 500 or 503 from the guard route).",
+      }),
     })
     .meta({
       description:
-        "Guards that released nothing, by reason: a deadline that left nothing (card GV7), an overloaded server's refusal (card GV22), or a log that could not be reached (an internal error). None is held for a later append (plan rule 5).",
+        "Guards that released nothing, by reason. None is held for a later append (plan rule 5). A null count is not measured on this server yet, never an observed zero.",
     }),
   adoption: z
     .strictObject({

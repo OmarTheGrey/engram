@@ -46,13 +46,7 @@ import {
 import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { z } from "zod";
-import {
-  type Attestation,
-  attested,
-  currentAttestation,
-  DELEGATION_HEADER,
-  type Surface,
-} from "./attest.ts";
+import { type Attestation, attested, DELEGATION_HEADER, type Surface } from "./attest.ts";
 import {
   authenticate,
   bindActor,
@@ -64,15 +58,9 @@ import {
 } from "./auth.ts";
 import type { ErrorResponse } from "./contract.ts";
 import type { DecisionExport } from "./export.ts";
-import { GuardStats, StatsRefusedError, statsAllowed, surfaceOf } from "./guard-stats.ts";
+import { GuardStats, StatsRefusedError } from "./guard-stats.ts";
 import type { KeyStore } from "./keys.ts";
-import {
-  API_PREFIX,
-  ROUTES,
-  type Route,
-  type RouteContext,
-  UnverifiedActorError,
-} from "./routes.ts";
+import { API_PREFIX, ROUTES, type Route, UnverifiedActorError } from "./routes.ts";
 import { isApiPath, uiResponse } from "./static.ts";
 import { NoStoreError, type Workspace } from "./workspace.ts";
 
@@ -259,16 +247,19 @@ export function serveMetadata(app: Hono, credentials: Credentials, resource: str
 }
 
 const HEALTH = `${API_PREFIX}/health`;
+/** The guard route's path (card GV23: the only request whose arrival is timed). */
+const GUARD_PATH = `${API_PREFIX}/guard`;
 
 export function createApp(workspace: Workspace, options: AppOptions): Hono {
   const app = new Hono();
   const auth = options.auth;
-  // Card GV23: each request's arrival on the workspace's timer, before any
-  // guard or credential check, so a guard's served time includes them. Kept
-  // on the request's context: the body limit may wrap the Request itself.
+  // Card GV23: a guard request's arrival on the workspace's timer, before any
+  // loopback or credential check, so its served time includes them; no other
+  // route reads the timer. Kept on the request's context: the body limit may
+  // wrap the Request itself.
   const timer = workspace.deps.timer;
   if (timer !== undefined)
-    app.use("*", async (c, next) => {
+    app.use(GUARD_PATH, async (c, next) => {
       c.set(ARRIVED, timer());
       await next();
     });
@@ -331,19 +322,10 @@ function register(
   principals: Principals,
   stats: GuardStats,
 ): void {
+  // Card GV23: the guard and the statistics routes alone get the statistics'
+  // plumbing; every other route's handler is called without it.
+  const timer = r.observed === "guard" ? workspace.deps.timer : undefined;
   app.on(r.method.toUpperCase(), honoPath(r.path), async (c) => {
-    // Card GV23: a guard tells the statistics its stages, and the app its
-    // served time once the answer is built; a guard that fails on the log
-    // released nothing, which is counted, never held for a later append.
-    const surface = () =>
-      surfaceOf({
-        auth: options.auth,
-        attestation: currentAttestation(),
-        inProcess: options.surface,
-      });
-    let observed: Parameters<NonNullable<RouteContext<unknown>["observeGuard"]>>[0] | undefined;
-    const timer = workspace.deps.timer;
-    const arrived = c.get(ARRIVED) as number | undefined;
     let body: unknown;
     if (r.request !== undefined) {
       let raw: unknown;
@@ -386,6 +368,21 @@ function register(
       claimed?.id,
       c.req.header(DELEGATION_HEADER) === "mcp",
     );
+    // Card GV23: a guard tells the statistics its stages, and the app its
+    // served time once the answer is built; a guard that fails on the log
+    // released nothing, which is counted, never held for a later append.
+    // Whether a request may read the statistics is decided only when the
+    // statistics route asks.
+    const plumbing =
+      r.observed === undefined
+        ? undefined
+        : stats.request({
+            auth: options.auth,
+            principal,
+            readers: options.statsReaders ?? [],
+            inProcess: options.surface,
+            guard: r.observed === "guard",
+          });
     const call = () =>
       r.handler({
         workspace,
@@ -395,16 +392,11 @@ function register(
         ...(options.decisions === undefined
           ? {}
           : { annotate: options.decisions.annotate.bind(options.decisions) }),
-        guardStats: stats,
-        statsAllowed: statsAllowed({
-          auth: options.auth,
-          principal,
-          attestation: currentAttestation(),
-          readers: options.statsReaders ?? [],
-        }),
-        observeGuard: (o) => {
-          observed = o;
-        },
+        ...(plumbing === undefined
+          ? {}
+          : r.observed === "stats"
+            ? { guardStats: stats, statsAllowed: plumbing.allowed }
+            : { observeGuard: plumbing.observe }),
         selfAsserted: options.auth?.mode === "insecure-loopback",
         // Card TW62: what core is told agrees with what is attested. With a
         // credential its own mark decides (attestationOf), so a person's own
@@ -443,26 +435,25 @@ function register(
     try {
       const result = await (attestation === undefined ? run() : attested(attestation, run));
       const response = c.json(result as object, 200);
-      if (observed !== undefined) {
-        stats.record({
-          surface: surface(),
-          timings: observed.timings,
-          served_ms: timer === undefined || arrived === undefined ? null : timer() - arrived,
-        });
-        // A deadline that cut the guard to nothing released nothing (card GV7).
-        if (!observed.complete && observed.released === 0) stats.releasedNothing("deadline");
+      if (plumbing !== undefined) {
+        const arrived = c.get(ARRIVED) as number | undefined;
+        // A timer that answers no number (NaN) gives no served time, never a
+        // poisoned histogram (the collector also leaves any non-finite time out).
+        const served = timer === undefined || arrived === undefined ? null : timer() - arrived;
+        plumbing.answered(served !== null && Number.isFinite(served) ? served : null);
+        // Card GV7 counts here a deadline that left nothing; card GV22 an overload.
       }
       return response;
     } catch (e) {
       const response = mapError(e, options.onError);
-      // A guard the log could not answer released nothing (plan rule 5); a
-      // refused call (400, 403, 501) is no outage.
-      if (r.observed === "guard" && (response.status === 500 || response.status === 503))
-        stats.releasedNothing("unavailable");
+      plumbing?.failed(response.status);
       return response;
     } finally {
+      // Card GV23's fix pass: the decision export is flushed after the
+      // response, off its path, in one ordered task for every request answered
+      // in the same turn (export.ts, later), never before the answer leaves.
       try {
-        options.decisions?.flush();
+        options.decisions?.later();
       } catch (e) {
         options.onError?.(e);
       }

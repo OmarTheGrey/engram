@@ -123,11 +123,16 @@ guard stats options (card GV23):
   per stage (resolve, fetch, filter, rank, record, the plane's whole call, the served
   time) the guards counted and the buckets holding p50 and p99, the first guard after
   start apart, each surface's count, and the guards that released nothing by reason;
-  times and counts only, never per actor, scope or item. A server with credentials
-  answers only the actors its --stats-reader flag names
-  --slo                       the warm guards' p50 and p99 against card GV2's proposed
-                              level and stage shares: observed service times, not the
-                              registered measurement
+  bucketed times and counts only, never an exact time, never per actor, scope or item.
+  A server with credentials answers only the actors its --stats-reader flag names
+  (engram serve, engram mcp --http); a reader sees every asker's guard counts and stage
+  buckets, so trust one as a reader of the decision export
+  stats takes no words: with more (engram guard stats for release) or after --
+  (engram guard -- stats) the words are a guard's question
+  --slo                       the warm guards against card GV2's proposed level as its
+                              table sets them (served p50 and p99 against the level,
+                              each stage's p50 against its share): observed service
+                              times, not the registered measurement
   --budget <file>             with --slo: the budget file (default
                               research/configs/perf-budget.json)
 

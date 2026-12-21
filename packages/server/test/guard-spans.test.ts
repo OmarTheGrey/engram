@@ -5,6 +5,7 @@
 // content, the question, or a reason clause outside ADR 0043's templates.
 // With the export off nothing is written. The OTLP sink sends the same six
 // spans with the children's parent set, so a collector draws one tree.
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server } from "node:http";
@@ -17,11 +18,14 @@ import {
   DecisionSpanShape,
   exportedReason,
   GUARD_STAGES,
+  guardSpanAttributes,
   loadPreset,
   migrate,
   openSqlite,
+  stageSpanIds,
+  withGuardStages,
 } from "@engram/core";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.ts";
 import { exportConfig, jsonlSink, otlpSink, startExport } from "../src/export.ts";
 import { workspaceOf } from "../src/workspace.ts";
@@ -86,8 +90,12 @@ function guardApp(sinks?: Parameters<typeof startExport>[1]) {
   return { db, post, decisions, errors };
 }
 
-/** One item holding the secret, then a guard asking for it. */
-async function writeAndGuard(post: ReturnType<typeof guardApp>["post"]) {
+/**
+ * One item holding the secret, then a guard asking for it; then a turn of
+ * the event loop, in which the app's deferred export flush runs (card GV23's
+ * fix pass: the export is flushed after the answer, never before it).
+ */
+async function writeAndGuard(post: ReturnType<typeof guardApp>["post"], turn = true) {
   const w = await post("/items", {
     actor: dana,
     item: itemFor(1, { content: `the vault phrase is ${SECRET}` }),
@@ -95,8 +103,12 @@ async function writeAndGuard(post: ReturnType<typeof guardApp>["post"]) {
   expect(w.status).toBe(200);
   const g = await post("/guard", { actor: dana, question: QUESTION });
   expect(g.status).toBe(200);
+  if (turn) await nextTurn();
   return String(g.body.decision_id);
 }
+
+/** One turn of the event loop: every flush scheduled before it has run. */
+const nextTurn = () => new Promise<void>((done) => setImmediate(done));
 
 /** Milliseconds between two span times, to the microsecond the times carry. */
 function msBetween(from: string, to: string): number {
@@ -144,10 +156,17 @@ describe("a guard's stage spans (card GV23)", () => {
       ...GUARD_STAGES.map((stage) => `engram.guard.${stage}`),
     ]);
     const [decision, ...stages] = ofGuard as [DecisionSpan, ...DecisionSpan[]];
-    // The decision span is the event's, unchanged but for its end, and keeps
-    // card GV1's attributes (card GV2's harness reads them).
+    // The decision span is the event's, unchanged but for its times, written
+    // to the microsecond as its children's are (card GV23's fix pass: one
+    // format for the six), and keeps card GV1's attributes (card GV2's
+    // harness reads them).
     expect(decision.parent_span_id).toBeUndefined();
-    expect(decision.start_time).toBe(NOW);
+    expect(NOW).toBe("2026-10-29T12:00:00.000Z");
+    expect(decision.start_time).toBe("2026-10-29T12:00:00.000000Z");
+    for (const s of ofGuard) {
+      expect(s.start_time, s.name).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/);
+      expect(s.end_time, s.name).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/);
+    }
     for (const stage of GUARD_STAGES)
       expect(decision.attributes[`engram.guard.${stage}_ms`], stage).toBe(STEP);
     expect(stages).toHaveLength(5);
@@ -172,6 +191,103 @@ describe("a guard's stage spans (card GV23)", () => {
     // The decision span ends where its last stage does.
     expect(decision.end_time).toBe(previous);
     expect(new Set(stages.map((s) => s.span_id)).size).toBe(5);
+  });
+
+  it("the export is flushed after the answer has been returned, in the log's order", async () => {
+    let returned = false;
+    const seen: { returned: boolean; names: string[] }[] = [];
+    const sink = {
+      label: "test",
+      send(spans: readonly DecisionSpan[]) {
+        seen.push({ returned, names: spans.map((s) => s.name) });
+      },
+      close: async () => undefined,
+    };
+    const { post } = guardApp([sink]);
+    await post("/items", { actor: dana, item: itemFor(1, { content: "x" }) });
+    const g = post("/guard", { actor: dana, question: "x" });
+    await g;
+    returned = true;
+    await nextTurn();
+    // Two requests, two flushes, each after its answer came back; nothing in the request.
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.at(-1)?.returned).toBe(true);
+    expect(seen.flatMap((s) => s.names)).toEqual([
+      "upsert_memory",
+      "search_memory",
+      ...GUARD_STAGES.map((stage) => `engram.guard.${stage}`),
+    ]);
+  });
+
+  it("the deferred flush writes the same bytes as a flush in each request, under an injected clock", async () => {
+    const deferred = join(await temp(), "deferred.jsonl");
+    const each = join(await temp(), "each.jsonl");
+    const a = guardApp([jsonlSink(deferred)]);
+    await writeAndGuard(a.post);
+    await a.post("/guard", { actor: dana, question: "another" });
+    await nextTurn();
+    const b = guardApp([jsonlSink(each)]);
+    await writeAndGuard(b.post, false);
+    b.decisions?.flush();
+    await b.post("/guard", { actor: dana, question: "another" });
+    b.decisions?.flush();
+    expect(readFileSync(deferred, "utf8")).toBe(readFileSync(each, "utf8"));
+    expect(readFileSync(deferred, "utf8").trimEnd().split("\n")).toHaveLength(1 + 6 + 6);
+  });
+
+  it("a clean shutdown loses no span: close flushes what is pending, once", async () => {
+    const file = join(await temp(), "spans.jsonl");
+    const { post, decisions } = guardApp([jsonlSink(file)]);
+    // No turn of the event loop: the deferred flush has not run yet.
+    await writeAndGuard(post, false);
+    await decisions?.close();
+    const lines = () => readFileSync(file, "utf8").trimEnd().split("\n");
+    expect(lines()).toHaveLength(1 + 6);
+    // The flush close ran was the pending one: a later turn writes nothing more.
+    await nextTurn();
+    expect(lines()).toHaveLength(1 + 6);
+  });
+
+  it("derives the five stage span ids from one hash of the event id, and parses the start once", () => {
+    const eventId = id(7);
+    const hex = createHash("sha512").update(`${eventId}/guard-stages`).digest("hex");
+    expect(stageSpanIds(eventId)).toEqual(
+      [0, 1, 2, 3, 4].map((i) => hex.slice(i * 16, i * 16 + 16)),
+    );
+    const trace = eventId.replaceAll("-", "");
+    const timed: DecisionSpan = {
+      name: "search_memory",
+      kind: "internal",
+      trace_id: trace,
+      span_id: trace.slice(16),
+      start_time: NOW,
+      end_time: NOW,
+      status: "unset",
+      attributes: {
+        "engram.event.id": eventId,
+        ...guardSpanAttributes({ resolve: 0.25, fetch: 1.5, filter: 0.125, rank: 0.5, record: 3 }),
+      },
+    };
+    const parse = vi.spyOn(Date, "parse");
+    const iso = vi.spyOn(Date.prototype, "toISOString");
+    try {
+      const out = withGuardStages(timed);
+      expect(out.map((s) => s.span_id).slice(1)).toEqual(stageSpanIds(eventId));
+      // One parse of the start; one Date built for the second all six times share.
+      expect(parse).toHaveBeenCalledTimes(1);
+      expect(iso).toHaveBeenCalledTimes(1);
+      expect(out.map((s) => [s.start_time, s.end_time])).toEqual([
+        ["2026-10-29T12:00:00.000000Z", "2026-10-29T12:00:00.005375Z"],
+        ["2026-10-29T12:00:00.000000Z", "2026-10-29T12:00:00.000250Z"],
+        ["2026-10-29T12:00:00.000250Z", "2026-10-29T12:00:00.001750Z"],
+        ["2026-10-29T12:00:00.001750Z", "2026-10-29T12:00:00.001875Z"],
+        ["2026-10-29T12:00:00.001875Z", "2026-10-29T12:00:00.002375Z"],
+        ["2026-10-29T12:00:00.002375Z", "2026-10-29T12:00:00.005375Z"],
+      ]);
+    } finally {
+      parse.mockRestore();
+      iso.mockRestore();
+    }
   });
 
   it("the same guard always maps to the same span ids", async () => {

@@ -406,6 +406,13 @@ describe("the agent profile's tools, each through an MCP client", () => {
     expect(r.text).toMatch(/^served: 0 guards, p50 -, p99 -$/m);
     expect(r.text).toMatch(/^untimed: 2 warm guards ran on a plane with no timer/m);
     expect(r.text).toMatch(/first after start 1/);
+    // Card GV23's fix pass: counts not measured yet are said so, never zeros.
+    expect(r.text).toMatch(
+      /released nothing: unavailable 0; deadline not yet measured \(card GV7\); overload not yet measured \(card GV22\)/,
+    );
+    expect(r.structured).toMatchObject({
+      released_nothing: { deadline: null, overload: null, unavailable: 0 },
+    });
     expect(r.structured).toMatchObject({ guards: 3, warm_guards: 2, first_after_start: 1 });
     expect(r.structured).not.toHaveProperty("slo");
     const slo = await call("memory_guard_stats", { slo: true });
