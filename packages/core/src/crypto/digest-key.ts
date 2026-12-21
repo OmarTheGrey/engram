@@ -205,6 +205,81 @@ function keyProjection(db: Db, key: DigestKey): void {
     if (rows.length < DIGEST_BATCH) break;
     after = String(rows[rows.length - 1]?.id);
   }
+  db.prepare(
+    "UPDATE projection_head SET unkeyed = (SELECT count(*) FROM items WHERE content_digest IS NULL) WHERE k = 0",
+  ).run();
+}
+
+/** Where a handle's refill stands (refillDigests): what it could open, and the last row it read. */
+const refills = new WeakMap<Db, { state: string; after: string; done: boolean; left: number }>();
+
+/**
+ * Fills, in the caller's transaction, up to `limit` content digests the
+ * projection lacks (null: a handle that could not open the key or a sealed
+ * content wrote the row, a migration among them; review of card GV3, finding
+ * 3), keyed under `keyId` (null: plain), each row this handle can open.
+ * Read by items_unkeyed in id order from where this handle last stopped, so
+ * a row it cannot open is read once while what it can open stays as it is;
+ * a provider or key attached since starts it over, as do rows missing since
+ * it last read to the end (unkeyed, the head's count, above what it left
+ * then). Returns the rows filled.
+ * Nothing when this handle cannot open the key.
+ */
+export function refillDigests(
+  db: Db,
+  keyId: string | null,
+  limit: number,
+  unkeyed: number,
+): number {
+  if (keyId !== null && projectionKey(db, keyId) === undefined) return 0;
+  const state = `${keyId ?? ""}|${sealingProvider(db) === undefined ? 0 : 1}`;
+  let at = refills.get(db);
+  if (at === undefined || at.state !== state || (at.done && unkeyed > at.left)) {
+    at = { state, after: "", done: false, left: 0 };
+    refills.set(db, at);
+  }
+  if (at.done) return 0;
+  const batch = Math.min(limit, DIGEST_BATCH);
+  const rows = db
+    .prepare(
+      `SELECT id, body FROM items WHERE content_digest IS NULL AND id > ? ORDER BY id LIMIT ${batch}`,
+    )
+    .all(at.after);
+  const set = db.prepare("UPDATE items SET content_digest = ? WHERE id = ?");
+  let filled = 0;
+  for (const r of rows) {
+    const digest = storedDigest(db, keyId, JSON.parse(String(r.body)) as MemoryItem);
+    if (digest === null) continue;
+    set.run(digest, String(r.id));
+    filled++;
+  }
+  if (rows.length < batch) {
+    at.done = true;
+    at.left = unkeyed - filled;
+  } else at.after = String(rows[rows.length - 1]?.id);
+  return filled;
+}
+
+/**
+ * Fills every digest the projection lacks that this handle can open, a batch
+ * at a time in the caller's transaction, and corrects the head's count: run
+ * when a handle first keeps or reads the log's key with what it can open
+ * (keepDigestKey). A log not migrated to the indexed projection, or with
+ * none missing, is left alone.
+ */
+function refillAll(db: Db): void {
+  if (!hasTable(db, "projection_head")) return;
+  const head = db.prepare("SELECT digest_key, unkeyed FROM projection_head WHERE k = 0").get();
+  if (head === undefined || Number(head.unkeyed ?? 0) === 0) return;
+  const keyId =
+    head.digest_key === null || head.digest_key === undefined ? null : String(head.digest_key);
+  if (keyId !== null && projectionKey(db, keyId) === undefined) return;
+  let filled = 0;
+  const unkeyed = Number(head.unkeyed);
+  do filled += refillDigests(db, keyId, DIGEST_BATCH, unkeyed - filled);
+  while (refills.get(db)?.done === false);
+  if (filled > 0)
+    db.prepare("UPDATE projection_head SET unkeyed = unkeyed - ? WHERE k = 0").run(filled);
 }
 
 interface Row {
@@ -300,8 +375,11 @@ export function keepDigestKey(db: Db, source: DigestKeySource): DigestKeyring {
     const found = rows(db);
     if (found.length === 0) insert(db, 0, source);
     const made = remember(db, ring(rows(db), source.provider)) as DigestKeyring;
-    // The log's first key: the projection's digests are keyed under it now.
+    // The log's first key: the projection's digests are keyed under it now;
+    // else those a handle could not open before are filled where this one
+    // can (review of card GV3, finding 3).
     if (found.length === 0) keyProjection(db, made.current);
+    else refillAll(db);
     return made;
   });
 }

@@ -27,11 +27,27 @@ import { resolve } from "node:path";
 import {
   type ChainReport,
   type Checkpoint,
+  checkLiveOperatorKey,
+  type Db,
+  holdsWrappedKeys,
+  type KeyProvider,
+  openSqlite,
+  PROJECTION_EXIT,
+  type ProjectionReport,
+  useSealing,
   VERDICT_EXIT,
   verifyChain,
+  verifyProjection,
   writeCheckpoint,
 } from "@engram/core";
-import { keepLogChain } from "@engram/server";
+import {
+  keepLogChain,
+  loadOperatorKey,
+  MEMORY_DB,
+  OPERATOR_KEY_ENV,
+  OperatorKeyFileError,
+  operatorKeyPath,
+} from "@engram/server";
 import { parse } from "./commands.ts";
 import { OPTIONS } from "./registry.ts";
 import type { Io } from "./run.ts";
@@ -81,6 +97,51 @@ function report(r: ChainReport): string {
   return `${lines.join("\n")}\n`;
 }
 
+function projectionText(r: ProjectionReport): string {
+  const lines = [`engram log verify --projection: ${r.verdict}`];
+  lines.push(
+    `  rows compared: ${Object.entries(r.rows)
+      .map(([t, n]) => `${t} ${n}`)
+      .join(", ")}`,
+  );
+  if (r.first)
+    lines.push(
+      `first difference: ${r.first.row}, ${r.first.column}: stored ${r.first.stored}, rebuilt from the events ${r.first.rebuilt}`,
+    );
+  for (const n of r.notes) lines.push(`note: ${n}`);
+  return `${lines.join("\n")}\n`;
+}
+
+/**
+ * --projection (review of card GV3, finding 5): the projection rebuilt from
+ * the events into a temporary copy and compared with the stored one, read
+ * only. The operator key, when the variable names one and the log holds a
+ * wrapped key, opens its digest key, so keyed digests are checked too.
+ */
+function verifyProjectionCommand(db: Db, io: Io, json: boolean): number {
+  const keyPath = operatorKeyPath(undefined, io.env, io.cwd);
+  if (keyPath !== undefined && holdsWrappedKeys(db)) {
+    let provider: KeyProvider;
+    try {
+      provider = loadOperatorKey(keyPath, {});
+    } catch (e) {
+      if (e instanceof OperatorKeyFileError) throw new UsageError(e.message);
+      throw e;
+    }
+    try {
+      checkLiveOperatorKey(db, provider.kek);
+    } catch (e) {
+      throw new Error(
+        `${(e as Error).message}; ${OPERATOR_KEY_ENV} names ${keyPath}, which holds ${provider.kek}`,
+      );
+    }
+    useSealing(db, provider, false);
+  }
+  const r = verifyProjection(db);
+  io.out(json ? `${JSON.stringify(r, null, 2)}\n` : projectionText(r));
+  return PROJECTION_EXIT[r.verdict];
+}
+
 async function verifyCommand(args: string[], io: Io): Promise<number> {
   const { values } = parse(args, OPTIONS["log verify"], false);
   const target = dbTarget(values.db, io);
@@ -88,6 +149,22 @@ async function verifyCommand(args: string[], io: Io): Promise<number> {
   if (state.state === "absent") throw new Error(`no event log at ${target.label}`);
   const refusal = logRefusal(target, state);
   if (refusal !== undefined) throw new Error(refusal);
+  if (values.projection === true) {
+    if (values.key !== undefined || (values.checkpoint ?? []).length > 0)
+      throw new UsageError(
+        "--projection checks the projection, not the chain: it takes no --key or --checkpoint",
+      );
+    // Read only: the copy is rebuilt elsewhere; nothing of the log is written.
+    const db =
+      target.backend === "sqlite" && target.path !== MEMORY_DB
+        ? openSqlite(target.path, { readOnly: true })
+        : openDb(target);
+    try {
+      return verifyProjectionCommand(db, io, values.json === true);
+    } finally {
+      db.close();
+    }
+  }
   let pin: string | undefined;
   if (values.key !== undefined) {
     try {

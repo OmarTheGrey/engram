@@ -561,8 +561,10 @@ export const MIGRATIONS: readonly Migration[] = [
     // `item_ids`, the input retention's utility counts); and
     // `projection_head`, one row: the log's last event, its highest ts
     // compared as instants, whether it ever held an allowed withhold or
-    // pause, the projected items in all, and the digest key the column is
-    // keyed under. Every one is a projection of the log: written by
+    // pause, the projected items in all, the digest key the column is keyed
+    // under, and how many rows hold no digest yet (unkeyed, which a handle
+    // that opens the key fills a batch at a time; items_unkeyed finds them).
+    // Every one is a projection of the log: written by
     // events.ts `project` in appendEvent's transaction and recomputed by
     // rebuild(). The SQL copies what it can from the bodies; `fill` computes
     // the ttl expiries, the digests and the head a batch at a time. A side
@@ -593,6 +595,7 @@ export const MIGRATIONS: readonly Migration[] = [
                       ORDER BY e.seq DESC LIMIT 1);
       CREATE INDEX items_scope ON items (scope, class, status, id);
       CREATE INDEX items_digest ON items (scope, content_digest);
+      CREATE INDEX items_unkeyed ON items (id) WHERE content_digest IS NULL;
       CREATE TABLE item_grants (
         item_id TEXT NOT NULL,
         pos INTEGER NOT NULL,
@@ -627,7 +630,8 @@ export const MIGRATIONS: readonly Migration[] = [
         max_ts TEXT,
         withheld INTEGER NOT NULL,
         items INTEGER NOT NULL,
-        digest_key TEXT
+        digest_key TEXT,
+        unkeyed INTEGER NOT NULL DEFAULT 0
       );
     `,
       postgres: `
@@ -652,6 +656,7 @@ export const MIGRATIONS: readonly Migration[] = [
                       ORDER BY e.seq DESC LIMIT 1);
       CREATE INDEX items_scope ON items (scope, class, status, id);
       CREATE INDEX items_digest ON items (scope, content_digest);
+      CREATE INDEX items_unkeyed ON items (id) WHERE content_digest IS NULL;
       CREATE TABLE item_grants (
         item_id TEXT COLLATE "C" NOT NULL,
         pos INTEGER NOT NULL,
@@ -688,7 +693,8 @@ export const MIGRATIONS: readonly Migration[] = [
         max_ts TEXT,
         withheld INTEGER NOT NULL,
         items BIGINT NOT NULL,
-        digest_key TEXT
+        digest_key TEXT,
+        unkeyed BIGINT NOT NULL DEFAULT 0
       );
     `,
     },

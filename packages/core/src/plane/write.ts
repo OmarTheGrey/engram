@@ -51,7 +51,7 @@ import {
 } from "../crypto/sealed.ts";
 import type { Db } from "../db/db.ts";
 import { appendEvent, erases, storedHead } from "../events.ts";
-import { itemById, itemsByStoreRef, projectionOverride } from "../items.ts";
+import { itemById, itemsByStoreRef } from "../items.ts";
 import type { PlaneDeps, WriteCheckResult, WriteResult } from "../plane.ts";
 import type { DeclaredLookup } from "../policy/consent.ts";
 import {
@@ -67,6 +67,7 @@ import {
 import { leastTrusted } from "../policy/promotion.ts";
 import { ITEM_TTL_ID } from "../policy/retention.ts";
 import { unattestedFloor } from "../policy/trust.ts";
+import { projectionOverride } from "../projection-seam.ts";
 import { Id, type MemoryEvent, MemoryItem, type Policy, ProvenanceKind, Scope } from "../schema.ts";
 import { compareTimestamps } from "../time.ts";
 import { HOLD_WRITE_ID, isHeldAnswer } from "./answer-record.ts";
@@ -195,17 +196,27 @@ class RetiredContent implements ReadonlyMap<string, string> {
     const digests = byDigest
       ? [...new Set([hashDigest(key, hash), hashDigest(undefined, hash)])]
       : [];
-    const rows = db
-      .prepare(
-        `SELECT id, status, retired_by, content_digest,
-           CASE WHEN content_digest IS NULL OR ? = 0 THEN body END AS body
-         FROM items WHERE scope = ? AND status IN ('active', 'retired')${
-           byDigest
-             ? ` AND (content_digest IN (${digests.map(() => "?").join(", ")}) OR content_digest IS NULL)`
-             : ""
-         } ORDER BY id`,
-      )
-      .all(byDigest ? 1 : 0, this.#scope, ...digests);
+    // By the digest index (scope, content_digest), twice: the rows holding
+    // the digest, and those holding none yet (review of card GV3, finding 2:
+    // an `OR` of the two walked the whole scope).
+    const rows = (
+      byDigest
+        ? db
+            .prepare(
+              `SELECT id, status, retired_by, content_digest, NULL AS body FROM items
+                 WHERE scope = ? AND content_digest IN (${digests.map(() => "?").join(", ")})
+               UNION ALL
+               SELECT id, status, retired_by, content_digest, body FROM items
+                 WHERE scope = ? AND content_digest IS NULL
+               ORDER BY id`,
+            )
+            .all(this.#scope, ...digests, this.#scope)
+        : db
+            .prepare(
+              "SELECT id, status, retired_by, content_digest, body FROM items WHERE scope = ? ORDER BY id",
+            )
+            .all(this.#scope)
+    ).filter((r) => r.status === "active" || r.status === "retired");
     const holding = rows.filter((r) =>
       r.body === null || r.body === undefined
         ? digests.includes(String(r.content_digest))

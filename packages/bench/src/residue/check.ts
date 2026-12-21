@@ -65,6 +65,7 @@ import {
   type Adapter,
   adoptStoreItems,
   appendEvent,
+  contentDigest,
   createPlane,
   currentItems,
   type Db,
@@ -659,6 +660,10 @@ async function check(
       { key: `${canary}#text`, text: canary },
       { key: `${canary}#strict`, text: strictContentHash(content).slice(7) },
       { key: `${canary}#merging`, text: mergingContentHash(content).slice(7) },
+      // Card GV3's review, finding 4: the projection's content digest. These
+      // logs keep no digest key, so it is the plain sha256 of the tagged
+      // content hash (crypto/digest-key.ts), person content under shred too.
+      { key: `${canary}#digest`, text: contentDigest(undefined, content).slice(7) },
     ];
   };
   const rows: CanaryRow[] = [];

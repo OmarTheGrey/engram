@@ -3,7 +3,7 @@
 // transaction; rebuild() recomputes it from the log alone, and the replay test
 // requires the two to agree; both go through applyEvent, the one projection
 // rule. Nothing here reads the clock: callers supply ids and timestamps.
-import { contentDigest, projectionKey, storedDigest } from "./crypto/digest-key.ts";
+import { contentDigest, projectionKey, refillDigests, storedDigest } from "./crypto/digest-key.ts";
 import { parseEvent, parseItem, plainContent, storedEvent } from "./crypto/sealed.ts";
 import type { Db, Row } from "./db/db.ts";
 import { linkEvent } from "./log/chain.ts";
@@ -172,6 +172,8 @@ export interface ProjectionHead {
   items: number;
   /** The digest key the content digests are keyed under; null: plain digests. */
   key: string | null;
+  /** Projected items whose digest this log does not hold yet (null): filled by a handle that opens them. */
+  unkeyed: number;
 }
 
 const EMPTY_HEAD: ProjectionHead = {
@@ -181,13 +183,14 @@ const EMPTY_HEAD: ProjectionHead = {
   withheld: false,
   items: 0,
   key: null,
+  unkeyed: 0,
 };
 
 /** The head row as stored, or undefined when the log has none (an empty or emptied log). */
 export function storedHead(db: Db): ProjectionHead | undefined {
   const row = db
     .prepare(
-      "SELECT seq, event_id, max_ts, withheld, items, digest_key FROM projection_head WHERE k = 0",
+      "SELECT seq, event_id, max_ts, withheld, items, digest_key, unkeyed FROM projection_head WHERE k = 0",
     )
     .get();
   if (!row) return undefined;
@@ -198,6 +201,7 @@ export function storedHead(db: Db): ProjectionHead | undefined {
     withheld: Number(row.withheld) === 1,
     items: Number(row.items),
     key: row.digest_key === null || row.digest_key === undefined ? null : String(row.digest_key),
+    unkeyed: Number(row.unkeyed ?? 0),
   };
 }
 
@@ -247,17 +251,26 @@ function countedHead(db: Db, upTo: number, key: string | null): ProjectionHead {
     after = Number(rows[rows.length - 1]?.seq);
   }
   const n = db.prepare("SELECT count(*) AS n FROM items").get();
-  return { ...head, items: Number(n?.n ?? 0) };
+  const u = db.prepare("SELECT count(*) AS n FROM items WHERE content_digest IS NULL").get();
+  return { ...head, items: Number(n?.n ?? 0), unkeyed: Number(u?.n ?? 0) };
 }
 
 function writeHead(db: Db, head: ProjectionHead): void {
   db.prepare(
-    `INSERT INTO projection_head (k, seq, event_id, max_ts, withheld, items, digest_key)
-     VALUES (0, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO projection_head (k, seq, event_id, max_ts, withheld, items, digest_key, unkeyed)
+     VALUES (0, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (k) DO UPDATE SET seq = excluded.seq, event_id = excluded.event_id,
        max_ts = excluded.max_ts, withheld = excluded.withheld, items = excluded.items,
-       digest_key = excluded.digest_key`,
-  ).run(head.seq, head.id, head.max ?? null, head.withheld ? 1 : 0, head.items, head.key);
+       digest_key = excluded.digest_key, unkeyed = excluded.unkeyed`,
+  ).run(
+    head.seq,
+    head.id,
+    head.max ?? null,
+    head.withheld ? 1 : 0,
+    head.items,
+    head.key,
+    head.unkeyed,
+  );
 }
 
 /** Adds `delta` to the count of `scope`, `cls` and `status`; a count reaching zero is deleted. */
@@ -277,10 +290,15 @@ export function ownTtlExpiry(item: Pick<MemoryItem, "valid_from" | "ttl">): stri
   return item.ttl === null ? null : addSeconds(item.valid_from, item.ttl);
 }
 
-/** The projected item's row: its body, its status and its seq. */
-function storedRow(db: Db, id: string): { item: MemoryItem } | undefined {
-  const row = db.prepare("SELECT body FROM items WHERE id = ?").get(id);
-  return row ? { item: JSON.parse(String(row.body)) as MemoryItem } : undefined;
+/** The projected item's row: its body, and whether it holds no content digest yet. */
+function storedRow(db: Db, id: string): { item: MemoryItem; unkeyed: boolean } | undefined {
+  const row = db.prepare("SELECT body, content_digest FROM items WHERE id = ?").get(id);
+  return row
+    ? {
+        item: JSON.parse(String(row.body)) as MemoryItem,
+        unkeyed: row.content_digest === null || row.content_digest === undefined,
+      }
+    : undefined;
 }
 
 /** The grant rows of `item`, replacing any it had. */
@@ -298,27 +316,32 @@ function writeGrants(db: Db, item: MemoryItem, had: boolean): void {
  * Projects `event` as stored, so the projection holds the stored (sealed)
  * form too; `plain` is the item's content as its writer gave it, for the
  * keyed digest (undefined when it does not open on this handle). Returns
- * the change in the number of projected items.
+ * the change in the number of projected items, and in those that hold no
+ * content digest.
  */
 function projectItem(
   db: Db,
   event: MemoryEvent,
   plain: MemoryItem["content"] | undefined,
   key: string | null,
-): number {
+): { items: number; unkeyed: number } {
+  const none = { items: 0, unkeyed: 0 };
   // checkConsistency guarantees an event carrying an item names it in item_id.
-  if (!event.item_id) return 0;
-  const before = storedRow(db, event.item_id)?.item;
+  if (!event.item_id) return none;
+  const row = storedRow(db, event.item_id);
+  const before = row?.item;
+  const was = row?.unkeyed === true ? 1 : 0;
   if (erases(event)) {
-    if (!before) return 0;
+    if (!before) return none;
     db.prepare("DELETE FROM items WHERE id = ?").run(event.item_id);
     if (before.grants.length > 0)
       db.prepare("DELETE FROM item_grants WHERE item_id = ?").run(event.item_id);
     count(db, before.scope, before.class, before.status, -1);
-    return -1;
+    return { items: -1, unkeyed: -was };
   }
   const after = applyEvent(before, event);
-  if (!after || after === before) return 0;
+  if (!after || after === before) return none;
+  let unkeyed = 0;
   // Only an allowed write, update, promote, retire or evict changes an item
   // (applyEvent), so this event is the item's last change: its rule when it
   // retires the item, else none.
@@ -358,6 +381,7 @@ function projectItem(
       retiredBy,
     );
     writeGrants(db, after, (before?.grants.length ?? 0) > 0);
+    unkeyed = (digest === null ? 1 : 0) - was;
   } else {
     // A retirement: the status, body and seq change; the content, its
     // digest, the columns and the grants stay as they were.
@@ -378,7 +402,25 @@ function projectItem(
     if (before) count(db, before.scope, before.class, before.status, -1);
     count(db, after.scope, after.class, after.status, 1);
   }
-  return before ? 0 : 1;
+  return { items: before ? 0 : 1, unkeyed };
+}
+
+/**
+ * Adds a read event's returned ids to `read_counts`: one statement for the
+ * read (review of card GV3, its speed work), an id the event names twice
+ * counted twice, a chunk of ids per statement.
+ */
+function countReads(db: Db, ids: readonly string[]): void {
+  const times = new Map<string, number>();
+  for (const id of ids) times.set(id, (times.get(id) ?? 0) + 1);
+  const all = [...times];
+  for (let i = 0; i < all.length; i += BATCH) {
+    const part = all.slice(i, i + BATCH);
+    db.prepare(
+      `INSERT INTO read_counts (item_id, n) VALUES ${part.map(() => "(?, ?)").join(", ")}
+       ON CONFLICT (item_id) DO UPDATE SET n = read_counts.n + excluded.n`,
+    ).run(...part.flat());
+  }
 }
 
 /**
@@ -392,14 +434,13 @@ function project(db: Db, stored: MemoryEvent, plain: MemoryItem["content"] | und
   // A head row left behind by rows written outside appendEvent is counted again.
   if (head.seq !== stored.seq - 1) head = countedHead(db, stored.seq - 1, head.key);
   const delta = projectItem(db, stored, plain, head.key);
-  if (stored.op === "read" && Array.isArray(stored.item_ids)) {
-    const bump = db.prepare(
-      `INSERT INTO read_counts (item_id, n) VALUES (?, 1)
-       ON CONFLICT (item_id) DO UPDATE SET n = read_counts.n + 1`,
-    );
-    for (const id of stored.item_ids) bump.run(id);
-  }
-  writeHead(db, { ...headAfter(head, stored), items: head.items + delta });
+  if (stored.op === "read" && Array.isArray(stored.item_ids)) countReads(db, stored.item_ids);
+  // A handle that opens what earlier handles could not fills their digests,
+  // a batch at a time, under this append's lock (review of card GV3,
+  // finding 3); with none missing this reads nothing.
+  let unkeyed = head.unkeyed + delta.unkeyed;
+  if (unkeyed > 0) unkeyed -= refillDigests(db, head.key, BATCH, unkeyed);
+  writeHead(db, { ...headAfter(head, stored), items: head.items + delta.items, unkeyed });
 }
 
 /**

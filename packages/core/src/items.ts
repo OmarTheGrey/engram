@@ -9,78 +9,47 @@
 // Nothing here writes; every change is an event.
 //
 // The indexed reads (card GV3, migration 14). A read reaches the items of the
-// readable scopes its reader is a member of, by the scope column, and the
-// items a grant names it on, by the grant index: two indexed queries, never
-// the whole projection. Retention reads one scope's items by the same index
-// and the counts the projection keeps. Each is exactly what a scan of the
-// projection filtered by the same rule returns (policy/evaluate.ts
-// reachable); a test registers that scan as the oracle (useProjectionReads)
-// and requires both to decide every call byte for byte alike.
+// readable scopes its reader is a member of, by the scope index, and the
+// items a grant names it on, by the grant index: one statement, a union of
+// two index seeks, never the whole projection, and only the columns of the
+// items in the reader's scopes; a body is read when the read needs the item
+// whole (a store hit, a candidate, an item reached only through a grant).
+// Retention reads one scope's items by the same index and the counts the
+// projection keeps. Each is exactly what a scan of the projection filtered by
+// the same rule returns (policy/evaluate.ts reachable): card GV3's oracle
+// test registers the scans the plane made before the card in their place
+// (projection-seam.ts) and requires both to decide every call byte for byte
+// alike, and card GV3's plan test (test/unit/plane/guard-plans.test.ts)
+// requires every statement of a read and a write to seek an index, never to
+// scan the items or the events.
 import type { Actor } from "./actor.ts";
 import type { StoreRef } from "./adapter.ts";
-import { parseItem } from "./crypto/sealed.ts";
+import { strictContentHash } from "./content-hash.ts";
+import { openItem, parseItem } from "./crypto/sealed.ts";
 import type { Db, Row } from "./db/db.ts";
+import { erases } from "./events.ts";
 import { reachable, readableScope } from "./policy/evaluate.ts";
 import type { RetentionUsage } from "./policy/retention.ts";
-import type { MemoryItem, Policy } from "./schema.ts";
+import type { Withheld } from "./policy/withhold.ts";
+import { type Match, projectionOverride, type Reach, type ReachNow } from "./projection-seam.ts";
+import type { MemoryEvent, MemoryItem, Policy } from "./schema.ts";
 
 type MemoryClass = MemoryItem["class"];
 
 /** A projected row parsed and opened (crypto/sealed.ts, card E9.13). */
 const parse = (db: Db, row: Row | undefined) => (row ? parseItem(db, row.body) : undefined);
 
-/**
- * The projection reads the read and write paths make (card GV3). The plane
- * uses the indexed ones below; a test registers the unindexed scans of the
- * projection on a handle (useProjectionReads) as the oracle the indexed ones
- * must equal. Nothing else registers any.
- */
-export interface ProjectionReads {
-  /** The projected items `actor` reaches (policy/evaluate.ts reachable), in id order. */
-  reach(db: Db, policy: Policy, actor: Actor): MemoryItem[];
-  /** How many items `reach` would return. */
-  reachCount(db: Db, policy: Policy, actor: Actor): number;
-  /**
-   * Under the log's lock: what `reach` returns now, given what it returned
-   * when the log's last event was `seq`, and the ids that may have changed
-   * since (null: any of them).
-   */
-  reachSince(
-    db: Db,
-    policy: Policy,
-    actor: Actor,
-    snapshot: readonly MemoryItem[],
-    seq: number,
-  ): { items: MemoryItem[]; changed: ReadonlySet<string> | null };
-  /** The projected items in all. */
-  total(db: Db): number;
-  /** The projected items of `scope` (of class `cls`, when named), in id order, with their recency and utility. */
-  retention(
-    db: Db,
-    scope: string,
-    cls?: MemoryClass,
-  ): { items: MemoryItem[]; usage: RetentionUsage };
-  /** The projected active items of `scope` and `cls`. */
-  activeCount(db: Db, scope: string, cls: MemoryClass): number;
-  /** The retired content of `scope` (plane/write.ts retiredContent). */
-  retired(db: Db, scope: string): ReadonlyMap<string, string>;
-  /** The log's head (plane/read.ts logHead): its highest ts, and whether it ever held a withhold. */
-  head(db: Db): { max: string | undefined; withheld: boolean };
-}
-
-const overrides = new WeakMap<Db, Partial<ProjectionReads>>();
-
-/** Registers `reads` on `db` in place of the indexed reads: for the oracle test only. */
-export function useProjectionReads(db: Db, reads: Partial<ProjectionReads>): void {
-  overrides.set(db, reads);
-}
-
-/** The reads registered on `db`, if any (useProjectionReads). */
-export function projectionOverride(db: Db): Partial<ProjectionReads> | undefined {
-  return overrides.get(db);
-}
-
 const marks = (n: number) => Array.from({ length: n }, () => "?").join(", ");
+
+/** Ids a statement names at a time (`id IN (...)`): well under every backend's parameter limit. */
+const CHUNK = 500;
+
+/** `ids` split into lists of at most CHUNK. */
+function chunks<T>(ids: readonly T[]): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < ids.length; i += CHUNK) out.push(ids.slice(i, i + CHUNK));
+  return out;
+}
 
 /** The readable scopes `actor` is a member of, sorted: the store is searched only in these. */
 export function readableScopes(policy: Policy, actor: Actor): string[] {
@@ -99,97 +68,447 @@ export function grantHolders(policy: Policy, actor: Actor): string[] {
   return [...out];
 }
 
-/** The condition on `items` that `reachable` is, as SQL and its parameters; null when nothing is reachable. */
-function reachWhere(policy: Policy, actor: Actor): { sql: string; params: string[] } | null {
+/**
+ * The FROM clause of the items `n` grant holders (the first `n` parameters)
+ * are named on, as `g` (item_grants) and `i` (items): the grant index sought
+ * by holder, then each item by its key. On Postgres each step is a lateral
+ * subquery kept apart (OFFSET 0), so it is planned as an index seek per
+ * holder and per item whatever the statistics say: without them (a log not
+ * yet analysed), a holder list planned a scan of the grants and a hash join
+ * scanning the items (review of card GV3, finding 2). SQLite seeks both as
+ * written.
+ */
+function granted(db: Db, n: number): string {
+  if (db.dialect === "postgres")
+    return `(VALUES ${Array.from({ length: n }, () => "(?)").join(", ")}) AS h(holder)
+      CROSS JOIN LATERAL (SELECT item_id FROM item_grants WHERE holder = h.holder OFFSET 0) g
+      CROSS JOIN LATERAL (SELECT * FROM items WHERE id = g.item_id OFFSET 0) i`;
+  return `item_grants g JOIN items i ON i.id = g.item_id AND g.holder IN (${marks(n)})`;
+}
+
+/**
+ * The reach as SQL (card GV3): the reader's readable member scopes by the
+ * scope index, columns only, and the items a matching grant names outside
+ * those scopes by the grant index joined to the item's key, whole; a union
+ * of two index seeks (review of card GV3, finding 2: an `OR` across the two
+ * planned a scan of the items on Postgres, and on SQLite with statistics).
+ * An item two matching grants name comes twice, next to each other in id
+ * order. Null when the reader reaches nothing.
+ */
+function reachSql(db: Db, policy: Policy, actor: Actor): { sql: string; params: string[] } | null {
   const scopes = readableScopes(policy, actor);
   const holders = grantHolders(policy, actor);
   const parts: string[] = [];
-  if (scopes.length > 0) parts.push(`scope IN (${marks(scopes.length)})`);
+  if (scopes.length > 0)
+    parts.push(
+      `SELECT id, scope, owner, class, status, NULL AS body FROM items WHERE scope IN (${marks(scopes.length)})`,
+    );
   if (holders.length > 0)
     parts.push(
-      `id IN (SELECT item_id FROM item_grants WHERE holder IN (${marks(holders.length)}))`,
+      `SELECT i.id, i.scope, i.owner, i.class, i.status, i.body FROM ${granted(db, holders.length)}${
+        scopes.length > 0 ? ` WHERE i.scope NOT IN (${marks(scopes.length)})` : ""
+      }`,
     );
-  return parts.length === 0 ? null : { sql: parts.join(" OR "), params: [...scopes, ...holders] };
+  if (parts.length === 0) return null;
+  return {
+    sql: `${parts.join(" UNION ALL ")} ORDER BY id`,
+    params: [...scopes, ...holders, ...(holders.length > 0 ? scopes : [])],
+  };
 }
 
-/** The projected items `actor` reaches, in id order: two indexed lookups (card GV3). */
+/** An item in a scope its reader may read, by its columns alone, until a read loads it whole. */
+function columnsOnly(r: Row): MemoryItem {
+  return {
+    id: String(r.id),
+    scope: String(r.scope),
+    owner: String(r.owner),
+    class: String(r.class),
+    status: String(r.status),
+  } as unknown as MemoryItem;
+}
+
+/** The reach's rows, each item once, in id order: columns only, or whole for a grant's. */
+function reachRows(db: Db, policy: Policy, actor: Actor): MemoryItem[] {
+  const q = reachSql(db, policy, actor);
+  if (q === null) return [];
+  const out: MemoryItem[] = [];
+  let last: string | undefined;
+  for (const r of db.prepare(q.sql).all(...q.params)) {
+    const id = String(r.id);
+    if (id === last) continue;
+    last = id;
+    out.push(r.body === null || r.body === undefined ? columnsOnly(r) : parseItem(db, r.body));
+  }
+  return out;
+}
+
+/** The projected items under `ids`, whole, as they stand now: one seek of the key per id. */
+export function itemsById(db: Db, ids: readonly string[]): Map<string, MemoryItem> {
+  const out = new Map<string, MemoryItem>();
+  for (const part of chunks([...new Set(ids)]))
+    for (const r of db
+      .prepare(`SELECT id, body FROM items WHERE id IN (${marks(part.length)})`)
+      .all(...part))
+      out.set(String(r.id), parseItem(db, r.body));
+  return out;
+}
+
+/** The projected items `actor` reaches, whole, in id order (card GV3). */
 export function reachableItems(db: Db, policy: Policy, actor: Actor): MemoryItem[] {
-  const o = overrides.get(db)?.reach;
-  if (o) return o(db, policy, actor);
-  const where = reachWhere(policy, actor);
-  if (where === null) return [];
-  return db
-    .prepare(`SELECT body FROM items WHERE ${where.sql} ORDER BY id`)
-    .all(...where.params)
-    .map((r) => parseItem(db, r.body));
+  const rows = reachRows(db, policy, actor);
+  const whole = itemsById(
+    db,
+    rows.filter((i) => i.content === undefined).map((i) => i.id),
+  );
+  return rows.map((i) => (i.content === undefined ? (whole.get(i.id) as MemoryItem) : i));
 }
-
-/** How many projected items `actor` reaches, counted by the indexes. */
-export function reachableCount(db: Db, policy: Policy, actor: Actor): number {
-  const o = overrides.get(db)?.reachCount;
-  if (o) return o(db, policy, actor);
-  const where = reachWhere(policy, actor);
-  if (where === null) return 0;
-  const row = db.prepare(`SELECT count(*) AS n FROM items WHERE ${where.sql}`).get(...where.params);
-  return Number(row?.n ?? 0);
-}
-
-const byId = (a: MemoryItem, b: MemoryItem) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /**
- * The reachable items under the log's lock, from `snapshot` (what
- * reachableItems returned when the log's last event was `seq`): every item
- * changes only by an event naming it (events.ts project), so only the items
- * the events after `seq` name are read again, and each is reachable or not
- * as it stands now. Returns those ids as `changed`.
+ * How many projected items `actor` reaches, from the projection's counts:
+ * the items of its readable member scopes summed from `item_counts`, and the
+ * items outside them a matching grant names, by the grant index. One
+ * statement; no item is read.
  */
-export function reachableSince(
-  db: Db,
-  policy: Policy,
-  actor: Actor,
-  snapshot: readonly MemoryItem[],
-  seq: number,
-): { items: MemoryItem[]; changed: ReadonlySet<string> | null } {
-  const o = overrides.get(db)?.reachSince;
-  if (o) return o(db, policy, actor, snapshot, seq);
-  const rows = db
-    .prepare(
-      `SELECT c.item_id AS id, i.body AS body FROM
-         (SELECT DISTINCT item_id FROM events WHERE seq > ? AND item_id IS NOT NULL) c
-       LEFT JOIN items i ON i.id = c.item_id`,
-    )
-    .all(seq);
-  const changed = new Set(rows.map((r) => String(r.id)));
-  if (changed.size === 0) return { items: [...snapshot], changed };
-  const now = rows.flatMap((r) =>
-    r.body === null || r.body === undefined ? [] : [parseItem(db, r.body)],
-  );
-  const items = [
-    ...snapshot.filter((i) => !changed.has(i.id)),
-    ...now.filter((i) => reachable(policy, actor, i)),
-  ].sort(byId);
-  return { items, changed };
+export function reachableCount(db: Db, policy: Policy, actor: Actor): number {
+  const scopes = readableScopes(policy, actor);
+  const holders = grantHolders(policy, actor);
+  const inScopes =
+    scopes.length === 0
+      ? "0"
+      : `(SELECT coalesce(sum(n), 0) FROM item_counts WHERE scope IN (${marks(scopes.length)}))`;
+  const viaGrants =
+    holders.length === 0
+      ? "0"
+      : `(SELECT count(DISTINCT i.id) FROM ${granted(db, holders.length)}${
+          scopes.length > 0 ? ` WHERE i.scope NOT IN (${marks(scopes.length)})` : ""
+        })`;
+  if (scopes.length === 0 && holders.length === 0) return 0;
+  const row = db
+    .prepare(`SELECT ${inScopes} + ${viaGrants} AS n`)
+    .get(...scopes, ...holders, ...(holders.length > 0 ? scopes : []));
+  return Number(row?.n ?? 0);
 }
 
 /** The projected items in all, from the projection's head (card GV3). */
 export function projectedTotal(db: Db): number {
-  const o = overrides.get(db)?.total;
-  if (o) return o(db);
   return Number(db.prepare("SELECT items FROM projection_head WHERE k = 0").get()?.items ?? 0);
+}
+
+/** The seq of the log's last event, or -1 for an empty log. */
+function lastSeqOf(db: Db): number {
+  const row = db.prepare("SELECT coalesce(max(seq), -1) AS seq FROM events").get();
+  return Number(row?.seq ?? -1);
+}
+
+/** Events a page of the second look, or of an item's history, reads at a time. */
+const PAGE = 500;
+
+/**
+ * The ids the events after `seq` name, each once, in the order first named:
+ * a range of the events' key, a page at a time (review of card GV3, finding
+ * 2: a `DISTINCT item_id` read the whole of an index of the events).
+ */
+function namedAfter(db: Db, seq: number): string[] {
+  const out = new Set<string>();
+  const page = db.prepare(
+    `SELECT seq, item_id FROM events WHERE seq > ? ORDER BY seq LIMIT ${PAGE}`,
+  );
+  for (let after = seq; ; ) {
+    const rows = page.all(after);
+    for (const r of rows)
+      if (r.item_id !== null && r.item_id !== undefined) out.add(String(r.item_id));
+    if (rows.length < PAGE) break;
+    after = Number(rows[rows.length - 1]?.seq);
+  }
+  return [...out];
+}
+
+const CHANGES = new Set(["write", "update", "promote"]);
+
+/**
+ * The content of item `id` as the projection held it when the log's last
+ * event was `seq` (absent: not projected then): that of the last allowed
+ * write, update or promotion of it at or before `seq`, unless an erasure of it
+ * came after that one. A retirement changes no content. Read from the item's
+ * own events, newest first, by the events' item index. An event whose content
+ * an erasure since redacted gives its redacted content: the projection then
+ * held what the log no longer keeps (docs/log, card GV3's decision on the
+ * second look).
+ */
+export function contentAt(db: Db, id: string, seq: number): MemoryItem["content"] | undefined {
+  const page = db.prepare(
+    `SELECT seq, body FROM events WHERE item_id = ? AND seq <= ? ORDER BY seq DESC LIMIT 20`,
+  );
+  for (let upTo = seq; upTo >= 0; ) {
+    const rows = page.all(id, upTo);
+    for (const r of rows) {
+      const e = JSON.parse(String(r.body)) as MemoryEvent;
+      if (erases(e)) return undefined;
+      if (e.decision === "allow" && CHANGES.has(e.op) && e.item)
+        return openItem(db, e.item).content;
+    }
+    if (rows.length < 20) return undefined;
+    upTo = Number(rows[rows.length - 1]?.seq) - 1;
+  }
+  return undefined;
+}
+
+const byId = (a: MemoryItem, b: MemoryItem) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/** The items containing a query term, each with the share of the terms it contains (plane/read.ts). */
+export function termShare(
+  items: readonly Pick<MemoryItem, "id" | "content">[],
+  terms: readonly string[],
+): Map<string, number> {
+  const share = new Map<string, number>();
+  for (const item of items) {
+    const body = (
+      typeof item.content === "string" ? item.content : JSON.stringify(item.content)
+    ).toLowerCase();
+    const matched = terms.filter((t) => body.includes(t)).length;
+    if (matched > 0) share.set(item.id, matched / terms.length);
+  }
+  return share;
+}
+
+/** Snapshots read before the lock is taken, and found inconsistent, before the snapshot is read under it. */
+const SNAPSHOT_TRIES = 2;
+
+/**
+ * The reader's reach as the projection's indexes give it (card GV3). The
+ * snapshot is the reach as the log stood at its last event `seq`: the log's
+ * last event is read before and after the reach, and, if an event committed
+ * in between, the reach is read again, and at last under the log's lock, so
+ * no event the reach may or may not have seen is mistaken for one after it.
+ * Under the lock the projection is read again only where an event after
+ * `seq` named an item (every change to an item is an event naming it,
+ * events.ts project): those items are read as they stand now, the rest of
+ * the snapshot stands. A body is read only when the read asks for the item.
+ */
+class IndexedReach implements Reach {
+  readonly items: readonly MemoryItem[];
+  readonly #db: Db;
+  readonly #policy: Policy;
+  readonly #actor: Actor;
+  readonly #seq: number;
+  readonly #at = new Map<string, MemoryItem["content"] | undefined>();
+  readonly #hash = new Map<string, string | undefined>();
+  /** Items read whole at the snapshot, unchanged since it: what the lock's look reuses. */
+  readonly #whole = new Map<string, MemoryItem>();
+  #held: Map<string, MemoryItem> | undefined;
+
+  constructor(db: Db, policy: Policy, actor: Actor) {
+    this.#db = db;
+    this.#policy = policy;
+    this.#actor = actor;
+    let read: { seq: number; items: MemoryItem[] } | undefined;
+    for (let i = 0; i < SNAPSHOT_TRIES && read === undefined; i++) {
+      const seq = lastSeqOf(db);
+      const items = reachRows(db, policy, actor);
+      if (lastSeqOf(db) === seq) read = { seq, items };
+    }
+    read ??= db.transaction(() => ({
+      seq: lastSeqOf(db),
+      items: reachRows(db, policy, actor),
+    }));
+    this.#seq = read.seq;
+    this.items = read.items;
+  }
+
+  /** Contents at the snapshot: a row unchanged since is read as it stands, a changed one from its events. */
+  contents(ids: readonly string[]): ReadonlyMap<string, MemoryItem["content"]> {
+    const want = [...new Set(ids)].filter((id) => !this.#at.has(id));
+    if (want.length === 0) return this.#picked(ids);
+    this.#held ??= new Map(this.items.map((i) => [i.id, i]));
+    const held = this.#held;
+    const rows = new Map<string, Row>();
+    const unread = want.filter((id) => {
+      const whole = held.get(id);
+      if (whole?.content !== undefined) {
+        this.#at.set(id, whole.content);
+        return false;
+      }
+      return true;
+    });
+    for (const part of chunks(unread))
+      for (const r of this.#db
+        .prepare(`SELECT id, seq, body FROM items WHERE id IN (${marks(part.length)})`)
+        .all(...part))
+        rows.set(String(r.id), r);
+    for (const id of unread) {
+      const r = rows.get(id);
+      const seq = r?.seq === null || r?.seq === undefined ? -1 : Number(r.seq);
+      if (r !== undefined && seq <= this.#seq) {
+        const whole = parseItem(this.#db, r.body);
+        this.#whole.set(id, whole);
+        this.#at.set(id, whole.content);
+      } else this.#at.set(id, contentAt(this.#db, id, this.#seq));
+    }
+    return this.#picked(ids);
+  }
+
+  #picked(ids: readonly string[]): ReadonlyMap<string, MemoryItem["content"]> {
+    const out = new Map<string, MemoryItem["content"]>();
+    for (const id of ids) {
+      const c = this.#at.get(id);
+      if (c !== undefined) out.set(id, c);
+    }
+    return out;
+  }
+
+  hashOf(id: string): string | undefined {
+    if (!this.#hash.has(id)) {
+      const c = this.contents([id]).get(id);
+      this.#hash.set(id, c === undefined ? undefined : strictContentHash(c));
+    }
+    return this.#hash.get(id);
+  }
+
+  now(withheld: Withheld | undefined): ReachNow {
+    const db = this.#db;
+    const named = namedAfter(db, this.#seq);
+    const changed = new Set(named);
+    const fresh = itemsById(db, named);
+    const reached = [...fresh.values()].filter((i) => reachable(this.#policy, this.#actor, i));
+    let live =
+      changed.size === 0
+        ? [...this.items]
+        : [...this.items.filter((i) => !changed.has(i.id)), ...reached].sort(byId);
+    // An item read whole at the snapshot that no event named since is as it was.
+    const loaded = new Map<string, MemoryItem>(
+      [...live, ...[...this.#whole.values()].filter((i) => !changed.has(i.id)), ...fresh.values()]
+        .filter((i) => i.content !== undefined)
+        .map((i) => [i.id, i] as const),
+    );
+    const whole = (ids: readonly string[]): ReadonlyMap<string, MemoryItem> => {
+      const missing = ids.filter((id) => !loaded.has(id));
+      for (const [id, item] of itemsById(db, missing)) loaded.set(id, item);
+      return new Map(
+        ids.flatMap((id) => (loaded.has(id) ? [[id, loaded.get(id) as MemoryItem]] : [])),
+      );
+    };
+    if (withheld !== undefined) {
+      const all = whole(live.map((i) => i.id));
+      live = live.map((i) => all.get(i.id) as MemoryItem).filter((i) => !withheld(this.#actor, i));
+    }
+    const seq = this.#seq;
+    const at = this.#at;
+    return {
+      live,
+      outOfReach: projectedTotal(db) - live.length,
+      whole,
+      current: (id) => loaded.get(id) ?? itemById(db, id),
+      restate(searched: Match | undefined, text: string | undefined) {
+        if (!searched) return undefined;
+        // Only an item an event named since the snapshot can hold other
+        // content now; its content then is what the log says it was at the
+        // snapshot (review of card GV3, finding 1: an item outside the
+        // snapshot's reach, granted since, held the content it holds now).
+        const now = live.filter((i) => changed.has(i.id)).map((i) => loaded.get(i.id) ?? i);
+        const before = (id: string) => {
+          if (!at.has(id)) at.set(id, contentAt(db, id, seq));
+          const c = at.get(id);
+          return c === undefined ? undefined : strictContentHash(c);
+        };
+        const moved = now.filter((i) => before(i.id) !== strictContentHash(i.content));
+        const stale = new Set(moved.map((i) => i.id));
+        const terms = (text ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+        const share = new Map([...searched.share].filter(([id]) => !stale.has(id)));
+        for (const [id, s] of termShare(moved, terms)) share.set(id, s);
+        // The store's hits first, in its order, then every item the plane matched.
+        const hits = searched.order.filter((id) => !searched.share.has(id) && !stale.has(id));
+        return { order: [...hits, ...share.keys()], share };
+      },
+    };
+  }
+}
+
+/**
+ * A reach over items already read whole, for a caller that matches a query
+ * over them outside a read (plane/explain-absent.ts): their contents are
+ * theirs; there is no lock, so no second look.
+ */
+export function wholeReach(items: readonly MemoryItem[]): Reach {
+  const byItem = new Map(items.map((i) => [i.id, i]));
+  return {
+    items,
+    contents: (ids) =>
+      new Map(
+        ids.flatMap((id) => {
+          const i = byItem.get(id);
+          return i === undefined ? [] : [[id, i.content] as const];
+        }),
+      ),
+    hashOf: (id) => {
+      const i = byItem.get(id);
+      return i === undefined ? undefined : strictContentHash(i.content);
+    },
+    now: () => {
+      throw new Error("wholeReach: a reach read whole has no second look under the lock");
+    },
+  };
+}
+
+/** The reader's reach, read before the store's search (card GV3). */
+export function reachOf(db: Db, policy: Policy, actor: Actor): Reach {
+  const o = projectionOverride(db)?.reach;
+  return o ? o(db, policy, actor) : new IndexedReach(db, policy, actor);
+}
+
+/**
+ * A read by id's reach under the log's lock (card GV3): the item under `id`,
+ * if the reader reaches it and no withhold keeps it, and the out-of-reach
+ * count from the projection's counts, never a scan.
+ */
+export function reachOne(
+  db: Db,
+  policy: Policy,
+  actor: Actor,
+  id: string,
+  withheld: Withheld | undefined,
+): ReachNow {
+  const o = projectionOverride(db)?.one;
+  if (o) return o(db, policy, actor, id, withheld);
+  const target = itemById(db, id);
+  const kept = (i: MemoryItem) => withheld === undefined || !withheld(actor, i);
+  const live =
+    target !== undefined && reachable(policy, actor, target) && kept(target) ? [target] : [];
+  const reached =
+    withheld === undefined
+      ? reachableCount(db, policy, actor)
+      : reachableItems(db, policy, actor).filter(kept).length;
+  return {
+    live,
+    outOfReach: projectedTotal(db) - reached,
+    whole: (ids) => new Map(live.filter((i) => ids.includes(i.id)).map((i) => [i.id, i])),
+    current: (itemId) => (itemId === target?.id ? target : itemById(db, itemId)),
+    restate: () => undefined,
+  };
 }
 
 /**
  * The projected items of `scope` (of class `cls` when named), in id order,
  * with the seq of the event that last changed each and how many read events
- * returned each (card GV3): one indexed query.
+ * returned each (card GV3): one indexed query. With `within`, null instead
+ * when the scope's active items of `cls` number no more than `within` by the
+ * projection's counts (Infinity: whatever their number), and nothing is
+ * read: a budget check the caller knows cannot find the scope over its
+ * budget (plane/retention.ts). The oracle's reads ignore `within` and always
+ * give the items, so a check that skipped a decision would log otherwise
+ * (review of card GV3, finding 1).
  */
 export function scopeRetention(
   db: Db,
   scope: string,
   cls?: MemoryClass,
-): { items: MemoryItem[]; usage: RetentionUsage } {
-  const o = overrides.get(db)?.retention;
+  within?: number,
+): { items: MemoryItem[]; usage: RetentionUsage } | null {
+  const o = projectionOverride(db)?.retention;
   if (o) return o(db, scope, cls);
+  if (within !== undefined && cls !== undefined) {
+    if (within === Number.POSITIVE_INFINITY) return null;
+    if (activeCount(db, scope, cls) <= within) return null;
+  }
   const rows = db
     .prepare(
       `SELECT i.id, i.body, i.seq, r.n FROM items i LEFT JOIN read_counts r ON r.item_id = i.id
@@ -209,8 +528,6 @@ export function scopeRetention(
 
 /** The projected active items of `scope` and `cls`, from the counts the projection keeps. */
 export function activeCount(db: Db, scope: string, cls: MemoryClass): number {
-  const o = overrides.get(db)?.activeCount;
-  if (o) return o(db, scope, cls);
   const row = db
     .prepare("SELECT n FROM item_counts WHERE scope = ? AND class = ? AND status = 'active'")
     .get(scope, cls);

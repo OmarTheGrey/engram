@@ -1,0 +1,88 @@
+// Card GV3's oracle seam. The read and write paths reach the projection
+// through the reads named here; the plane uses the indexed ones (items.ts,
+// plane/write.ts, plane/read.ts) unless a handle has others registered.
+// Only card GV3's oracle test registers any (test/helpers/projection.ts
+// useProjectionReads): the reads the plane made before the card, every one a
+// scan of the projection or the log, so the test compares the indexed path
+// with the path as it was, not with code the two share (review of card GV3,
+// finding 1). This module is not exported from the package (src/index.ts):
+// nothing outside core's own tests can register a read.
+import type { Actor } from "./actor.ts";
+import type { Db } from "./db/db.ts";
+import type { RetentionUsage } from "./policy/retention.ts";
+import type { Withheld } from "./policy/withhold.ts";
+import type { MemoryItem, Policy } from "./schema.ts";
+
+type MemoryClass = MemoryItem["class"];
+
+/** A read's match of its query text: candidates in match order, and the share of terms of those the plane matched itself. */
+export interface Match {
+  order: string[];
+  share: Map<string, number>;
+}
+
+/**
+ * What a read reaches, read before the store's search, outside the log's
+ * lock. `items` are in id order. An item in a scope the reader may read may
+ * hold only its columns (id, scope, owner, class, status) until a read asks
+ * for it whole; an item reached only through a grant is whole.
+ */
+export interface Reach {
+  items: readonly MemoryItem[];
+  /** The content of each of `ids` as the projection held it at the snapshot (absent: not projected then). */
+  contents(ids: readonly string[]): ReadonlyMap<string, MemoryItem["content"]>;
+  /** The strict content hash (content-hash.ts) of a reached item at the snapshot. */
+  hashOf(id: string): string | undefined;
+  /** Under the log's lock: what the reader reaches now, with `withheld` (card TW11) out of it. */
+  now(withheld: Withheld | undefined): ReachNow;
+}
+
+/** What a read reaches under the log's lock. */
+export interface ReachNow {
+  /** The items reached now and not withheld, in id order, in the form Reach.items has. */
+  live: readonly MemoryItem[];
+  /** The projected items outside `live`: the read event's out-of-reach count. */
+  outOfReach: number;
+  /** The items under `ids` whole, as the projection holds them now. */
+  whole(ids: readonly string[]): ReadonlyMap<string, MemoryItem>;
+  /** The item under `id` whole as the projection holds it now, reached or not (a lineage may name one). */
+  current(id: string): MemoryItem | undefined;
+  /**
+   * The snapshot's match restated against the projection now (read.ts): a
+   * store hit or term share stands only for an item whose content is
+   * unchanged since the snapshot; one whose content changed, or that is new,
+   * is matched by the plane over its content now.
+   */
+  restate(searched: Match | undefined, text: string | undefined): Match | undefined;
+}
+
+/** The projection reads the read and write paths make (card GV3). */
+export interface ProjectionReads {
+  /** The reader's reach, read before the store's search. */
+  reach(db: Db, policy: Policy, actor: Actor): Reach;
+  /** A read by id's reach under the log's lock: the item under `id` if reached and not withheld. */
+  one(db: Db, policy: Policy, actor: Actor, id: string, withheld: Withheld | undefined): ReachNow;
+  /**
+   * The items a retention decision of `scope` (and `cls`, when named) reads,
+   * with their recency and utility; the indexed read gives that scope's (and
+   * class's) items in id order, or null when its counts show the decision
+   * has nothing to do (items.ts scopeRetention).
+   */
+  retention(
+    db: Db,
+    scope: string,
+    cls?: MemoryClass,
+  ): { items: MemoryItem[]; usage: RetentionUsage } | null;
+  /** The retired content of `scope` (plane/write.ts retiredContent). */
+  retired(db: Db, scope: string): ReadonlyMap<string, string>;
+  /** The log's head (plane/read.ts logHead): its highest ts, and whether it ever held a withhold. */
+  head(db: Db): { max: string | undefined; withheld: boolean };
+}
+
+/** The reads registered per handle: by the oracle test only (test/helpers/projection.ts). */
+export const PROJECTION_OVERRIDES = new WeakMap<Db, Partial<ProjectionReads>>();
+
+/** The reads registered on `db`, if any. */
+export function projectionOverride(db: Db): Partial<ProjectionReads> | undefined {
+  return PROJECTION_OVERRIDES.get(db);
+}
