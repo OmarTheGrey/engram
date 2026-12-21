@@ -12,6 +12,26 @@ export interface GitResult {
   code: number;
   stdout: Buffer;
   stderr: string;
+  /** The signal that ended git, when one did; `code` is then 128. */
+  signal?: NodeJS.Signals | null;
+  /** True when git was killed for outlasting GIT_TIMEOUT_MS. */
+  timedOut?: boolean;
+}
+
+/**
+ * Why a git call failed, for an error message. A git that exits by itself
+ * says why on stderr; one killed by a signal says nothing and is reported
+ * as code 128, which would read as git's own fatal exit, so a kill is named
+ * as such, and a kill for the timeout says so (review of 2026-12-21: a commit
+ * slowed past the limit under machine load read "exit 128: no message").
+ */
+export function gitFailure(result: GitResult): string {
+  const how = result.timedOut
+    ? `killed by ${result.signal ?? "SIGTERM"} after the ${GIT_TIMEOUT_MS / 1000}-second limit`
+    : result.signal
+      ? `killed by ${result.signal}`
+      : `exit ${result.code}`;
+  return `(${how}): ${result.stderr.trim() || "no message"}`;
 }
 
 /** `git` is not on the path. */
@@ -68,23 +88,33 @@ export function runGit(args: readonly string[], options: GitOptions): Promise<Gi
       env: gitEnv(options.env),
       shell: false,
       windowsHide: true,
-      timeout: GIT_TIMEOUT_MS,
       stdio: ["pipe", "pipe", "pipe"],
     });
+    // The timeout spawn's own option would apply, kept here so a kill for it
+    // is known to be one (gitFailure).
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill("SIGTERM");
+    }, GIT_TIMEOUT_MS);
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     child.stdout.on("data", (b: Buffer) => out.push(b));
     child.stderr.on("data", (b: Buffer) => err.push(b));
-    child.on("error", (e: NodeJS.ErrnoException) =>
-      reject(e.code === "ENOENT" ? new GitMissingError() : e),
-    );
-    child.on("close", (code, signal) =>
+    child.on("error", (e: NodeJS.ErrnoException) => {
+      clearTimeout(timer);
+      reject(e.code === "ENOENT" ? new GitMissingError() : e);
+    });
+    child.on("close", (code, signal) => {
+      clearTimeout(timer);
       resolve({
         code: code ?? (signal ? 128 : 1),
         stdout: Buffer.concat(out),
         stderr: Buffer.concat(err).toString("utf8"),
-      }),
-    );
+        ...(signal ? { signal } : {}),
+        ...(timedOut ? { timedOut } : {}),
+      });
+    });
     child.stdin.on("error", () => undefined);
     child.stdin.end(options.input ?? "");
   });
@@ -95,9 +125,7 @@ export async function git(args: readonly string[], options: GitOptions): Promise
   const result = await runGit(args, options);
   if (result.code !== 0) {
     const what = args.filter((a) => !a.startsWith("-c") && !a.includes("=")).slice(0, 2);
-    throw new Error(
-      `letta adapter: git ${what.join(" ")} failed (exit ${result.code}): ${result.stderr.trim() || "no message"}`,
-    );
+    throw new Error(`letta adapter: git ${what.join(" ")} failed ${gitFailure(result)}`);
   }
   return result.stdout;
 }
