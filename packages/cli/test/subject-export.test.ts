@@ -10,6 +10,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { MemoryItem } from "@engram/core";
 import { describe, expect, it } from "vitest";
+import { subjectText } from "../src/commands.ts";
 import { cli, fixtureCopy, REPO, tempDir } from "./helpers.ts";
 
 const DANA = ["--as", "person:dana", "--member", "person:dana", "--member", "team:platform"];
@@ -257,6 +258,43 @@ async function everyClass() {
   expect(imported.code, imported.out + imported.err).toBe(0);
   return { db, store };
 }
+
+// Card GV31's third fix pass: a report a server under --noninterference made
+// has no withheld counts; the printer says the named items are all it counts,
+// never prints them as the whole.
+describe("the subject report without its withheld counts (card GV31)", () => {
+  it("says those out of reach are not counted, and counts them where they are given", () => {
+    const report = (withheld: number | undefined) =>
+      ({
+        subject: "person:dana",
+        at: "2026-12-21T09:00:00.000Z",
+        policy: { id: "preset.medium", version: 1 },
+        scopes: { read: ["person:dana"], not_read: 0 },
+        items: {
+          total: 0,
+          by_status: {},
+          by_class: {},
+          by_level: {},
+          by_portability: { provided: 0, observed: 0, inferred: 0, external: 0, adopted: 0 },
+        },
+        decisions: { total: 0, by_op: {} },
+        derived: { shown: [], ...(withheld === undefined ? {} : { withheld }) },
+        owned_elsewhere: { shown: [], ...(withheld === undefined ? {} : { withheld }) },
+        granted: { shown: ["i1"], ...(withheld === undefined ? {} : { withheld }) },
+        own_events_elsewhere: { total: 0, by_op: {} },
+        notes: [],
+      }) as unknown as Parameters<typeof subjectText>[0];
+    const shaped = subjectText(report(undefined));
+    expect(shaped).toContain(
+      "derived items in other scopes: 0 named; those out of your reach are not counted",
+    );
+    expect(shaped).toContain("items granted to you outside the bundle: 1 named;");
+    expect(shaped).not.toContain("undefined");
+    const counted = subjectText(report(2));
+    expect(counted).toContain("derived items in other scopes: 2\n");
+    expect(counted).toContain("items granted to you outside the bundle: 3\n");
+  });
+});
 
 describe("portability classes (card TW31)", () => {
   const classesOf = (text: string) => {

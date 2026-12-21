@@ -4355,8 +4355,13 @@ export function subjectText(r: SubjectAccessReport): string {
   ];
   for (const [op, by] of Object.entries(r.decisions.by_op)) lines.push(`    ${op}: ${counts(by)}`);
   const d = r.derived;
-  // A server under --noninterference answers no withheld counts (card GV31): only the named items are counted.
-  lines.push(`derived items in other scopes: ${d.shown.length + (d.withheld ?? 0)}`);
+  // A report made under --noninterference counts nothing out of the subject's
+  // reach (card GV31): its count is then the named items, said to be no more.
+  const total = (named: number, withheld: number | undefined) =>
+    withheld === undefined
+      ? `${named} named; those out of your reach are not counted`
+      : `${named + withheld}`;
+  lines.push(`derived items in other scopes: ${total(d.shown.length, d.withheld)}`);
   for (const x of d.shown)
     lines.push(
       `  ${x.id} (${x.portability})${x.from.length === 0 ? "" : ` from ${x.from.join(", ")}`}`,
@@ -4367,7 +4372,7 @@ export function subjectText(r: SubjectAccessReport): string {
     ["your own items in scopes not read", r.owned_elsewhere],
     ["items granted to you outside the bundle", r.granted],
   ] as const) {
-    lines.push(`${label}: ${a.shown.length + (a.withheld ?? 0)}`);
+    lines.push(`${label}: ${total(a.shown.length, a.withheld)}`);
     for (const id of a.shown) lines.push(`  ${id}`);
     if ((a.withheld ?? 0) > 0)
       lines.push(`  ${a.withheld} more out of your reach: counted, not named`);
