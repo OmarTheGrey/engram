@@ -18,7 +18,7 @@
 // ENGRAM_NONINTERFERENCE_RUNS sets the run count on SQLite (Postgres runs
 // backend.runs of it); ENGRAM_NONINTERFERENCE_OUT names a folder the report
 // is written to as JSON. A failure prints fast-check's seed and path.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { currentItems, type Db } from "@engram/core";
 import fc from "fast-check";
@@ -49,6 +49,7 @@ import {
   fieldDiffs,
   type HiddenOp,
   hiddenItemId,
+  kitRequestPaths,
   type Plant,
   requestCoverage,
   runCase,
@@ -169,7 +170,7 @@ const WITNESSES: Case[] = [
   ...SETUPS.filter((s) => s !== "plain").map(
     (setup): Case => ({
       // The approval policy where the twin's holds and questions matter.
-      policy: setup === "keys" || setup === "delegated" ? "approval" : "medium",
+      policy: ["keys", "delegated", "delegate", "minted"].includes(setup) ? "approval" : "medium",
       level: "person",
       setup,
       hidden: [
@@ -209,6 +210,124 @@ function propertyNames(schema: unknown, out = new Set<string>()): Set<string> {
   }
   return out;
 }
+
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * Every field path a JSON Schema lets a request set: object properties at
+ * any depth, array elements written `[]`, a record's keys `*`, through
+ * `$ref`, `anyOf`, `oneOf` and `allOf`.
+ */
+function schemaPaths(schema: Record<string, unknown>): Set<string> {
+  const defs = { ...(schema.$defs as object), ...(schema.definitions as object) } as Record<
+    string,
+    unknown
+  >;
+  const out = new Set<string>();
+  const walk = (s: unknown, path: string, seen: ReadonlySet<string>) => {
+    if (!isObj(s)) return;
+    if (typeof s.$ref === "string") {
+      const name = s.$ref.split("/").at(-1) as string;
+      if (!seen.has(name)) walk(defs[name], path, new Set([...seen, name]));
+    }
+    for (const k of ["anyOf", "oneOf", "allOf"])
+      if (Array.isArray(s[k])) for (const x of s[k] as unknown[]) walk(x, path, seen);
+    if (isObj(s.properties))
+      for (const [k, x] of Object.entries(s.properties)) {
+        const p = path === "" ? k : `${path}.${k}`;
+        out.add(p);
+        walk(x, p, seen);
+      }
+    if (s.items !== undefined) walk(s.items, `${path}[]`, seen);
+    if (Array.isArray(s.prefixItems))
+      for (const x of s.prefixItems as unknown[]) walk(x, `${path}[]`, seen);
+    if (isObj(s.additionalProperties)) walk(s.additionalProperties, `${path}.*`, seen);
+  };
+  walk(schema, "", new Set());
+  return out;
+}
+
+/** Whether a schema path (its `*` any key) names the request path `p`. */
+const namesPath = (schema: string, p: string) => {
+  const a = schema.split(".");
+  const b = p.split(".");
+  return a.length === b.length && a.every((s, n) => s === "*" || s === b[n]);
+};
+
+/**
+ * The request fields no call of the kit sets, by `route field` (a trailing
+ * `.**` names a whole subtree), each with why: anything else a route's
+ * request schema allows must be set by some call, so a field added to a
+ * request without the kit setting it fails the selector test below. A name
+ * the kit does set, or no schema has, is stale and fails too.
+ */
+const UNSET: Record<string, string> = Object.fromEntries(
+  ["policyTest policy", "policyTest suite", "policyDiff candidate", "policyDiff ceiling"]
+    .concat(["simulate policy", "simulate workload"])
+    .map((k) => [
+      `${k}.**`,
+      "a document the route judges from the request alone: a policy, a policy test suite or a workload; the route reads no log (its handler names no workspace member but its policy, the selector test checks; simulate replays on scratch logs of its own), so whatever the document holds, its answer is the same in two logs",
+    ]),
+);
+
+/**
+ * The routes UNSET names whole documents of: each must read no log (their
+ * handler names no workspace member but `policy`, or Plane.simulate, which
+ * replays on scratch logs and stores of its own).
+ */
+const REQUEST_ONLY = ["policyTest", "policyDiff", "simulate"];
+
+/**
+ * What each thing a route's handler reads from outside its body is served by
+ * (card GV31's third fix pass): the RouteContext's members and each
+ * `workspace.X` or `deps.X` the server reads, by the setup (or the option,
+ * `option`) that gives it a value other than the plain one, or why none
+ * does. A name the server reads that is not here fails the test, as does a
+ * name here it no longer reads.
+ */
+const SETTINGS: Record<string, readonly (Setup | "option")[] | string> = {
+  // The handler's context.
+  workspace: ["plain"],
+  body: ["plain"],
+  params: ["plain"],
+  now: ["plain"],
+  inProcess: ["plain"],
+  credentialActor: ["keys", "delegate", "minted"],
+  credentialDelegate: ["keys", "delegate"],
+  credentialMinted: ["keys", "minted"],
+  keyRecord: ["keys", "delegate", "minted"],
+  viaKey: ["minted"],
+  selfAsserted: ["waiver"],
+  delegated: ["delegated", "delegate", "minted"],
+  annotate:
+    "the decision export's span attributes (card GV1's stage timings), the operator's surface: the route passes them to the export and never to the answer, so no answer reads it",
+  // What the workspace holds.
+  plane: ["plain"],
+  deps: ["plain"],
+  policy: ["plain", "shred"],
+  viewer: ["plain"],
+  store: ["plain", "files"],
+  adoption: ["plain"],
+  ingestRoot: ["files"],
+  responses: ["option"],
+  // What the plane's deps hold, as the server reads them.
+  db: ["plain", "keys", "waiver"],
+  adapter: ["plain", "files"],
+  digest: ["keyed", "shred"],
+  keyProvider: ["shred"],
+  newId: ["plain"],
+  timer: ["plain"],
+  planSeqs: ["option"],
+  retrieval:
+    "the core retrieval pipeline of the research runs (ADR 0009's proposed amendment); no served workspace sets it (openWorkspace and workspaceOf build deps without it)",
+  lintModel:
+    "the model-based lints' model (card L3), injected by the runner; no served workspace sets it, and the plane never calls a model on a served route",
+  lintNli: "the NLI tier's scorer (card L7), injected by the runner; no served workspace sets it",
+  distillTasks:
+    "card D1's session index for a replay's split, set by the runner's Distill pipeline; no served workspace sets it",
+  ts: "a file name in a comment (workspace.ts), not a setting",
+};
 
 /** Every path an answer's body holds, array indices written []. */
 function pathsOf(v: unknown, path = ""): string[] {
@@ -392,9 +511,116 @@ describe("GV31: the declared list and the kit", () => {
     expect(JSON.stringify(schemas)).toContain('"$ref":"#/components/schemas/EventView"');
   });
 
+  // Card GV31's third fix pass: the third review found request fields and
+  // workspace settings that select a route's branch set by no call of the
+  // kit (an erasure's receipt, a log's digest key, the files store,
+  // credentials), so a leak behind them went unseen.
+  test("the selector test: every request field of every route is set by some kit call, or named with why", () => {
+    const missing: string[] = [];
+    const named = new Set<string>();
+    for (const r of ROUTES) {
+      if (r.request === undefined) continue;
+      const allowed = schemaPaths(
+        z.toJSONSchema(r.request, { unrepresentable: "any", io: "input" }) as Record<
+          string,
+          unknown
+        >,
+      );
+      const set = [...kitRequestPaths(r.id)];
+      for (const field of allowed) {
+        const key = `${r.id} ${field}`;
+        const subtree = Object.keys(UNSET).find(
+          (k) =>
+            k.endsWith(".**") && (key === k.slice(0, -3) || key.startsWith(`${k.slice(0, -2)}`)),
+        );
+        if (Object.hasOwn(UNSET, key) || subtree !== undefined) {
+          named.add(subtree ?? key);
+          continue;
+        }
+        if (!set.some((p) => namesPath(field, p))) missing.push(key);
+      }
+    }
+    expect(missing, "request fields no kit call sets").toEqual([]);
+    // The routes whose documents are named whole read no log: their
+    // handler names no workspace member but its policy.
+    for (const id of REQUEST_ONLY) {
+      const route = ROUTES.find((r) => r.id === id);
+      const members = [...String(route?.handler).matchAll(/\bworkspace\.(\w+(?:\.\w+)?)/g)].map(
+        (m) => m[1] as string,
+      );
+      expect(route, id).toBeDefined();
+      // Plane.simulate replays on scratch logs and stores of its own.
+      expect(
+        members.filter((m) => !m.startsWith("policy") && m !== "plane.simulate"),
+        `${id} reads only the workspace's policy`,
+      ).toEqual([]);
+    }
+    expect(
+      Object.keys(UNSET).filter((k) => !named.has(k)),
+      "named fields no schema has",
+    ).toEqual([]);
+    // A named field some call sets after all is stale.
+    expect(
+      Object.keys(UNSET)
+        .filter((k) => !k.endsWith(".**"))
+        .filter((k) => {
+          const [route, field] = k.split(" ") as [string, string];
+          return [...kitRequestPaths(route)].some((p) => namesPath(field, p));
+        }),
+      "named fields a kit call sets",
+    ).toEqual([]);
+  });
+
+  test("the selector test: every setting a handler reads is given a value by some setup, or named with why", () => {
+    const src = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
+    const files = readdirSync(new URL("../src/", import.meta.url)).filter((f) => f.endsWith(".ts"));
+    const read = new Set<string>();
+    for (const f of files) {
+      for (const m of src(f).matchAll(/\b(?:workspace|deps)\.(\w+)/g)) read.add(m[1] as string);
+      // And what a destructuring takes out of either: `const { store, deps } = workspace`.
+      for (const m of src(f).matchAll(/\{([^{}]*)\}\s*=\s*(?:workspace(?:\.deps)?|deps)(?![.\w])/g))
+        for (const name of (m[1] as string).split(","))
+          if (/^\s*\w+\s*$/.test(name.split(":")[0] as string))
+            read.add((name.split(":")[0] as string).trim());
+    }
+    // The handler's context, as RouteContext declares it.
+    const context = /export interface RouteContext<Req> \{([\s\S]*?)\n\}/.exec(src("routes.ts"));
+    expect(context, "RouteContext").not.toBeNull();
+    for (const m of (context?.[1] ?? "").matchAll(/^ {2}(\w+)\??:/gm)) read.add(m[1] as string);
+    // And every field of the plane's deps, which core reads to choose a branch.
+    const plane = readFileSync(new URL("../../core/src/plane.ts", import.meta.url), "utf8");
+    const deps = /export interface PlaneDeps \{([\s\S]*?)\n\}/.exec(plane);
+    expect(deps, "PlaneDeps").not.toBeNull();
+    for (const m of (deps?.[1] ?? "").matchAll(/^ {2}(\w+)\??:/gm)) read.add(m[1] as string);
+    expect(
+      [...read].filter((n) => !Object.hasOwn(SETTINGS, n)).sort(),
+      "settings no setup serves",
+    ).toEqual([]);
+    expect(
+      Object.keys(SETTINGS).filter((n) => !read.has(n)),
+      "settings named that no handler reads",
+    ).toEqual([]);
+    // A deps field named as one no served workspace sets is set nowhere in the server.
+    const server = files.map(src).join("\n");
+    for (const [name, by] of Object.entries(SETTINGS))
+      if (typeof by === "string" && by.includes("no served workspace sets it"))
+        expect(server, `${name} is set by the server`).not.toMatch(new RegExp(`\\b${name}\\s*:`));
+    for (const [name, by] of Object.entries(SETTINGS))
+      if (typeof by === "string") expect(by.length, name).toBeGreaterThan(20);
+      else for (const s of by) expect([...SETUPS, "option"], `${name} served by ${s}`).toContain(s);
+  });
+
   test("a route added to the table without an entry fails the coverage check", () => {
     const ids = [...ROUTES.map((r) => r.id), "newRoute"];
     expect(disclosureCoverage(ids).missing).toEqual(["newRoute"]);
+    // And a field added to a route's request that no kit call sets is found.
+    const grown = schemaPaths(
+      z.toJSONSchema(
+        z.object({ actor: z.object({ id: z.string() }), text: z.string(), novel: z.string() }),
+      ) as Record<string, unknown>,
+    );
+    const set = [...kitRequestPaths("read")];
+    expect([...grown].filter((f) => !set.some((p) => namesPath(f, p)))).toEqual(["novel"]);
     expect(requestCoverage([...ROUTES, { id: "newRoute" }]).missing).toEqual(["newRoute"]);
     expect(disclosureCoverage(ids.filter((id) => id !== "read")).stale).toEqual(["read"]);
   });
@@ -409,7 +635,7 @@ describe("GV31: the declared list and the kit", () => {
       // The server applies a redaction's pattern as it stands: no placeholder.
       if (e.under === "redacted" || e.under === "reworded") {
         expect(e.pattern, entryKey(e)).toBeDefined();
-        expect(e.pattern, entryKey(e)).not.toMatch(/\{(actor|item|scope|ref|policy|now)\}/);
+        expect(e.pattern, entryKey(e)).not.toMatch(/\{(actor|item|scope|ref|policy|now|plan)\}/);
       }
       // Card GV31's third fix pass: nothing is kept whole. A free-text field
       // is kept by the pattern of what may differ, any other field by a

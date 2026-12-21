@@ -73,7 +73,9 @@ export interface DisclosedField {
  * elements, each constrained; `declared`, a leaf another entry declares.
  * Values and patterns may name `{actor}`, `{item}` and `{scope}` (the
  * request's actor id, item id and item scope), `{policy}` (the policy in
- * force) and `{now}` (the call's time), each standing for exactly that text.
+ * force), `{now}` (the call's time) and `{plan}` (the plan the request's
+ * key was made on, when an agent minted it: card TW62), each standing for
+ * exactly that text.
  */
 export type Constraint =
   | { kind: "enum"; values: readonly string[] }
@@ -132,11 +134,15 @@ const OFFBOARDING = "an offboarding(?: of person:[A-Za-z0-9._@-]+)?";
  */
 const GATE_CLAUSE = [
   `^${CLASSES} item from source ${SOURCES} passes the ${LEVELS} write rule`,
+  `^source ${SOURCES} is not allowed in ${LEVELS} scope`,
   `^${LEVELS} scope requires review; stored as a candidate until promoted`,
   "^{actor} cannot write item {item}: (?:the item id is held by an item you cannot access|its lineage names an item you cannot access)",
   `^item id {item} belonged to an item erased with ${SCOPE_ID} at an offboarding; an erased id is never used again, so a new memory takes a new id`,
   `^item id {item} was swept out of the store of ${SCOPE_ID} by ${OFFBOARDING} \\(${POLICY_ID}\\); an id taken out of the store is never used again, so a new memory takes a new id`,
   `^item {item} names in its lineage item ${UUID}, which ${OFFBOARDING} took out; content traced to it is not written again`,
+  // The clause every allowed act made with a key an agent minted for the
+  // writer ends with (card TW62), naming the plan that key was made on.
+  `; an agent's act for {actor} under its delegated authority, on the plan "{plan}" \\(card TW62\\)$`,
 ].join("|");
 /**
  * The budget refusal's clause (plane/retention.ts budgetRefusal), beside the
@@ -353,6 +359,12 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
       under: "redacted",
       pattern: " at seq \\d+",
       reason: `the class's reason names the seq of the event that says so (" at seq N"): ${SEQ}; the option takes that clause out of the words and keeps the rest`,
+    },
+    {
+      field: "left_out[].reason",
+      under: "redacted",
+      pattern: " at seq \\d+",
+      reason: `a row a portable export leaves out (card TW31, with explain) is given with its class's reason, which names the seq of the event that says so (" at seq N"): ${SEQ}; card GV31's third fix pass found it answered under the option once the kit wrote model content of the asker's own (a delegate key); the option takes the clause out`,
     },
   ],
   exportSubject: [

@@ -68,6 +68,7 @@ import {
   writeFact,
 } from "@engram/core";
 import fc from "fast-check";
+import { z } from "zod";
 import { fakeKeyProvider } from "../../core/test/fakes/key-provider.ts";
 import { type AppAuth, createApp } from "../src/app.ts";
 import { attestingDb, DELEGATION_HEADER } from "../src/attest.ts";
@@ -80,7 +81,7 @@ import {
   requestKind,
   type When,
 } from "../src/disclosure.ts";
-import { createKey } from "../src/keys.ts";
+import { createKey, parseKey } from "../src/keys.ts";
 import { API_PREFIX, ROUTES, type Route, renderTwinAnswer } from "../src/routes.ts";
 import { workspaceOf } from "../src/workspace.ts";
 
@@ -308,10 +309,24 @@ export type HiddenOp =
  * under --insecure-loopback, actors self-asserted; `delegated`, in process
  * with the MCP authority client's header (DELEGATION_HEADER), so every call
  * is an agent's under A's delegated authority (card TW62's person acts ask
- * for their plans). The files setup also keeps an ingest source cache folder
- * (card TW21), which an offboarding empties.
+ * for their plans); `delegate`, a server with credentials whose key of A's
+ * is marked for delegation (card E8.18: a governance act is the agent's
+ * under A's authority, any other act recorded as the model's, card TW38);
+ * `minted`, one whose key an agent made for A on a plan (card TW62: every
+ * allowed act ends with the clause naming that plan). The files setup also
+ * keeps an ingest source cache folder (card TW21), which an offboarding
+ * empties.
  */
-export type Setup = "plain" | "keyed" | "shred" | "files" | "keys" | "waiver" | "delegated";
+export type Setup =
+  | "plain"
+  | "keyed"
+  | "shred"
+  | "files"
+  | "keys"
+  | "waiver"
+  | "delegated"
+  | "delegate"
+  | "minted";
 export const SETUPS: readonly Setup[] = [
   "plain",
   "keyed",
@@ -320,7 +335,14 @@ export const SETUPS: readonly Setup[] = [
   "keys",
   "waiver",
   "delegated",
+  "delegate",
+  "minted",
 ];
+/** The plan the minted setup's key of A's was made on (card TW62). */
+const mintPlan = (a: Actor) => `make a key for ${a.id}, which outranks the agent`;
+/** The setups served with credentials: an API key of A's of each kind. */
+type KeySetup = "keys" | "delegate" | "minted";
+const isKeySetup = (s: Setup): s is KeySetup => s === "keys" || s === "delegate" || s === "minted";
 
 export interface Case {
   policy: PolicyName;
@@ -521,22 +543,22 @@ const KEYS = (() => {
       createHash("sha256").update(`gv31 key ${drawn++}`).digest().copy(out, at);
     return out;
   };
-  const make = (level: AskerLevel) => {
+  const make = (level: AskerLevel, kind: KeySetup) => {
     const a = askerOf(level);
     return createKey(file, {
       actor: { id: a.id, level: a.level, memberships: a.memberships, source: "user" },
       expires: LIVE,
       now: T_SHARED,
       random,
-    });
+      ...(kind === "delegate" ? { delegate: true } : {}),
+      ...(kind === "minted" ? { minted: mintPlan(a) } : {}),
+    }).key;
   };
-  const person = make("person");
-  const team = make("team");
-  return {
-    file,
-    token: { person: person.key, team: team.key } as Record<AskerLevel, string>,
-    id: person.record.id,
-  };
+  const kinds: readonly KeySetup[] = ["keys", "delegate", "minted"];
+  const token = Object.fromEntries(
+    kinds.map((k) => [k, { person: make("person", k), team: make("team", k) }]),
+  ) as Record<KeySetup, Record<AskerLevel, string>>;
+  return { file, token, id: parseKey(token.keys.person)?.id ?? "" };
 })();
 
 async function servedLog(
@@ -551,7 +573,7 @@ async function servedLog(
   migrate(raw);
   // A served server's handle records who made each act (attest.ts, card
   // E8.12): with credentials or under the waiver; in process nothing.
-  const served = setup === "keys" || setup === "waiver";
+  const served = isKeySetup(setup) || setup === "waiver";
   const db = served ? attestingDb(raw) : raw;
   // The chain every served log keeps, with salts from one seed: the two logs
   // are one server at two histories, so its log id, drawn at the genesis, is
@@ -616,19 +638,20 @@ async function servedLog(
     ...(noninterference ? { responses: { noninterference: true } } : {}),
   });
   const errors: unknown[] = [];
-  const credentials = setup === "keys" ? openCredentials({ keys: KEYS.file }, (p) => p) : undefined;
+  const credentials = isKeySetup(setup)
+    ? openCredentials({ keys: KEYS.file }, (p) => p)
+    : undefined;
   const auth: AppAuth | undefined =
     credentials !== undefined
       ? { mode: "credentials", credentials, resource: "http://127.0.0.1:7313" }
       : setup === "waiver"
         ? { mode: "insecure-loopback" }
         : undefined;
-  const bearer: Record<string, string> =
-    setup === "keys"
-      ? { authorization: `Bearer ${KEYS.token[viewer.level as AskerLevel]}` }
-      : setup === "delegated"
-        ? { [DELEGATION_HEADER]: "mcp" }
-        : {};
+  const bearer: Record<string, string> = isKeySetup(setup)
+    ? { authorization: `Bearer ${KEYS.token[setup][viewer.level as AskerLevel]}` }
+    : setup === "delegated"
+      ? { [DELEGATION_HEADER]: "mcp" }
+      : {};
   const app = createApp(workspace, {
     port: 7313,
     now: () => clock,
@@ -1119,6 +1142,13 @@ const SCOPES = ["person:ann", "team:x", "role:ops", "team:y", "person:bob"];
 const OUTSIDER = "person:fay";
 const PERSONS = ["person:bob", "person:dan", "person:eve", "person:nobody"];
 const grantA = (to: string) => ({ to, class: "semantic", mode: "read", expires: LIVE });
+/** A reply with every list a reply may carry (cards TW13, TW18): its citations, gaps and conflicts. */
+const FULL_REPLY = {
+  answer: `Ann runs the deploy pipeline [${SHARED.fact}].`,
+  citations: [SHARED.fact],
+  gaps: ["which day the deploy runs"],
+  conflicts: [{ item_ids: [SHARED.fact, SHARED.annNote], note: "two notes name the deploy" }],
+};
 const REPLAY = {
   item_id: uuid(7, 0, 1),
   content_hash: ZERO,
@@ -1321,6 +1351,20 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
     { body: { actor: asker, opt_out: { scope: asker.id, topic: "bonus" } } },
     // Incognito for a minute: a window the plane makes from its own clock.
     { body: { actor: asker, opt_out: { scope: asker.id, topic: "offsite" }, for_seconds: 60 } },
+    // A topic in a window of its own with a carve-out, and a whole source.
+    {
+      body: {
+        actor: asker,
+        opt_out: {
+          scope: asker.id,
+          topic: "travel",
+          since: T_SHARED,
+          until: LIVE,
+          except_topics: ["visa"],
+        },
+      },
+    },
+    { body: { actor: asker, opt_out: { scope: asker.id, source: "external" } } },
   ],
   // A's own opt-out (its id as declareConsent showed it), then every other id.
   withdrawConsent: (ctx) => [
@@ -1373,6 +1417,7 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
       { body: { actor: asker, scope, from: { at: T_SHARED } } },
     ]),
     { body: { actor: asker, scope: "team:x", from: { seq: 20 } } },
+    { body: { actor: asker, scope: "team:x", from: { at: T_SHARED }, to: { seq: 20 } } },
     { body: { actor: asker, scope: "team:x", from: { at: T_SHARED }, to: { at: LIVE } } },
   ],
   export: ({ asker }) => [
@@ -1457,6 +1502,27 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
     ...byId(ctx, (id) => ({
       body: { actor: ctx.asker, finding_id: id, action: { kind: "retire" } },
     })),
+    // The same finding (resolved by then, or not) moved to a scope, and its
+    // provenance set from a session entry and a model.
+    {
+      body: {
+        actor: ctx.asker,
+        finding_id: "{finding}",
+        action: { kind: "edit-scope", scope: "team:x" },
+      },
+    },
+    {
+      body: {
+        actor: ctx.asker,
+        finding_id: "{finding}",
+        action: {
+          kind: "add-provenance",
+          ref: "gv31",
+          session_entry_id: "entry-1",
+          model: "probe/model",
+        },
+      },
+    },
   ],
   sources: ({ asker }) => [{ body: { actor: asker } }],
   lineage: (ctx) => [
@@ -1534,7 +1600,7 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
       body: {
         actor: { ...ctx.asker, source: "model" },
         read_id: "{twinread}",
-        reply: { answer: `Ann runs the deploy pipeline [${SHARED.fact}].` },
+        reply: FULL_REPLY,
         model: "probe/model",
         check: true,
         question: "who runs the deploy?",
@@ -1580,7 +1646,7 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
       body: {
         actor: ctx.asker,
         item_id: "{held2}",
-        reply: { answer: `Ann runs the deploy pipeline [${SHARED.fact}].` },
+        reply: FULL_REPLY,
         model: "probe/model",
         reviewed_version: 1,
       },
@@ -1603,6 +1669,15 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
     // Held as a candidate, against the answer A saw (none).
     {
       body: { actor: asker, question: "role", answer: "deploy lead", candidate: true, seen: null },
+    },
+    // Against an earlier answer A says it saw, which is not the one held: a conflict.
+    {
+      body: {
+        actor: asker,
+        question: "role",
+        answer: "deploy owner",
+        seen: { item_id: freshId(44), version: 1 },
+      },
     },
   ],
   twinFact: (ctx) => [
@@ -1676,7 +1751,28 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
         })),
       },
     },
-    // Into A's own scope, under an id of A's choosing, at a confidence.
+    // Into A's own scope, under an id of A's choosing, at a confidence,
+    // with every part of a voice profile, its exemplar a span of a sample.
+    {
+      body: {
+        actor: asker,
+        voice: {
+          greetings: { team: "Hi all,", contact: "Hi {first},", other: "Hello," },
+          sign_off: "Thanks, Ann",
+          length: "short",
+          formality: "neutral",
+          habits: ["Signs off with initials."],
+          avoid: ["Never uses exclamation marks."],
+          exemplars: [{ text: "Ann's own note number 1", sample: "u1" }],
+        },
+        samples: [1, 2, 3, 4, 5].map((n) => ({
+          id: `u${n}`,
+          text: `Ann's own note number ${n}, signed with her initials.`,
+        })),
+        scope: own(asker),
+        id: freshId(45),
+      },
+    },
     {
       body: {
         actor: asker,
@@ -1797,6 +1893,21 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
       },
     },
     { body: { actor: ctx.asker, act: "hold-release", id: "{held}", answer: "release" } },
+    // A declaration's plan with every part of an opt-out, and an edit's with every list.
+    {
+      body: {
+        actor: ctx.asker,
+        act: "consent-declare",
+        opt_out: {
+          scope: ctx.asker.id,
+          source: "external",
+          since: T_SHARED,
+          until: LIVE,
+          except_topics: ["visa"],
+        },
+      },
+    },
+    { body: { actor: ctx.asker, act: "hold-edit", id: "{held2}", reply: FULL_REPLY } },
   ],
   notices: ({ asker }) => [{ body: { actor: asker } }],
   // The notice of the opt-out A's agent declared (shared), then every other id.
@@ -1832,6 +1943,37 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
   viewer: () => [{}],
   health: () => [{}],
 };
+
+/** Every path a value holds, array elements written `[]` (an empty array or object counts as set). */
+export function valuePaths(v: unknown, path = ""): string[] {
+  if (Array.isArray(v)) return v.flatMap((x) => valuePaths(x, `${path}[]`));
+  if (isObject(v))
+    return Object.entries(v).flatMap(([k, x]) => {
+      const p = path === "" ? k : `${path}.${k}`;
+      return [p, ...valuePaths(x, p)];
+    });
+  return [];
+}
+
+/**
+ * Every request field path the kit's calls of `route` set (card GV31's
+ * third fix pass), as A at either level and with hidden ids to name; `plan`
+ * on a person act, which the delegated setup adds to the body.
+ */
+export function kitRequestPaths(route: string): Set<string> {
+  const out = new Set<string>();
+  for (const level of ["person", "team"] as const) {
+    const ctx = { asker: askerOf(level), hidden: [hiddenItemId(1), hiddenItemId(2)], readId: "r" };
+    for (const req of REQUESTS[route]?.(ctx) ?? [])
+      for (const p of valuePaths(req.body)) out.add(p);
+  }
+  // The delegated setup adds a plan to a person act, and the record of the ask.
+  const r = ROUTES.find((x) => x.id === route);
+  const top = r === undefined ? new Set<string>() : topFields(r);
+  if (Object.hasOwn(PLAN_OF, route) || top.has("plan")) out.add("plan");
+  if (top.has("asked")) out.add("asked");
+  return out;
+}
 
 /** The routes with no requests here, and the requests naming no route. */
 export function requestCoverage(routes: readonly Pick<Route, "id">[]) {
@@ -1922,6 +2064,8 @@ export interface DiffContext {
   b2: unknown;
   now: string;
   policy: string;
+  /** The plan the request's key was made on, when an agent minted it (the minted setup). */
+  plan?: string;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -2066,8 +2210,9 @@ function placed(text: string, ctx: DiffContext | undefined, pattern: boolean): s
     ref: req.item?.provenance?.ref,
     policy: ctx?.policy,
     now: ctx?.now,
+    plan: ctx?.plan,
   };
-  return text.replace(/\{(actor|item|scope|ref|policy|now)\}/g, (_, name: string) => {
+  return text.replace(/\{(actor|item|scope|ref|policy|now|plan)\}/g, (_, name: string) => {
     const v = values[name];
     // A placeholder the request does not fill matches nothing.
     if (v === undefined) return pattern ? "(?!)" : "\u0000";
@@ -2265,8 +2410,8 @@ export async function runCase(
       }
       const resolved = substitute(req, shown);
       const { r1, r2, plans } =
-        setup === "delegated"
-          ? await withPlans(route.id, resolved, l1, l2, i, noninterference)
+        setup === "delegated" || setup === "delegate" || setup === "minted"
+          ? await withPlans(route, resolved, l1, l2, i, noninterference)
           : { r1: resolved, r2: resolved };
       const when = req.when ?? unreadScope(route, req, policy, asker);
       if (plans !== undefined && plans[0] !== plans[1])
@@ -2288,6 +2433,7 @@ export async function runCase(
           req: r1.body,
           now: callTime(i),
           policy: policy.id,
+          ...(setup === "minted" ? { plan: mintPlan(asker) } : {}),
         }),
       );
     }
@@ -2367,7 +2513,7 @@ const PLAN_OF: Readonly<Record<string, (b: Body) => PlanRequest | undefined>> = 
  * log gets its own, so the act's decision is judged apart from its words.
  */
 async function withPlans(
-  route: string,
+  route: Route,
   req: Req,
   l1: Served,
   l2: Served,
@@ -2375,12 +2521,40 @@ async function withPlans(
   option: boolean,
 ): Promise<{ r1: Req; r2: Req; plans?: [string | null, string | null] }> {
   const body = req.body as Body | undefined;
-  const ask = body === undefined ? undefined : PLAN_OF[route]?.(body);
-  if (ask === undefined) return { r1: req, r2: req };
-  const p1 = await l1.planOf(ask, i);
-  const p2 = await l2.planOf(ask, i);
-  const sent = (plan: string | null) => (plan === null ? req : { ...req, body: { ...body, plan } });
+  if (body === undefined) return { r1: req, r2: req };
+  const top = topFields(route);
+  // The MCP surface's record that it asked the person, who accepted.
+  const asked: Body = top.has("asked") ? { asked: "elicitation" } : {};
+  const ask = PLAN_OF[route.id]?.(body);
+  // An act whose plan is the surface's own words (an import, a key) names
+  // one the plane never worded: refused alike in both logs.
+  const p1 = ask === undefined ? (top.has("plan") ? UNSHOWN_PLAN : null) : await l1.planOf(ask, i);
+  const p2 = ask === undefined ? p1 : await l2.planOf(ask, i);
+  const sent = (plan: string | null): Req => ({
+    ...req,
+    body: { ...body, ...asked, ...(plan === null ? {} : { plan }) },
+  });
   return { r1: sent(p1), r2: sent(option ? p1 : p2), plans: [p1, p2] };
+}
+
+/** A plan no plane worded: what an agent that skipped the confirm step names. */
+const UNSHOWN_PLAN = "a plan this act was never shown";
+
+/** The top-level fields of a route's request schema. */
+const topFieldsOf = new Map<string, Set<string>>();
+function topFields(route: Pick<Route, "id" | "request">): Set<string> {
+  let out = topFieldsOf.get(route.id);
+  if (out === undefined) {
+    const schema =
+      route.request === undefined
+        ? {}
+        : (z.toJSONSchema(route.request, { unrepresentable: "any", io: "input" }) as {
+            properties?: Record<string, unknown>;
+          });
+    out = new Set(Object.keys(schema.properties ?? {}));
+    topFieldsOf.set(route.id, out);
+  }
+  return out;
 }
 
 /** What a later request may name from an answer A was given in L1. */
