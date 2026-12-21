@@ -26,13 +26,25 @@ export interface FindingGroup {
 }
 
 /**
+ * The order findings were found in: by seq, or, from a server under
+ * --noninterference that answers none (card GV31), by time and then id.
+ */
+export function foundOrder(
+  a: Pick<OpenFinding, "seq" | "ts" | "id">,
+  b: Pick<OpenFinding, "seq" | "ts" | "id">,
+): number {
+  if (typeof a.seq === "number" && typeof b.seq === "number") return a.seq - b.seq;
+  return a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+/**
  * The open findings grouped by lint and linted scope: the most serious group
  * first, then by lint id and scope; each group's findings in the order they
  * were found.
  */
 export function findingGroups(findings: readonly OpenFinding[]): FindingGroup[] {
   const groups = new Map<string, FindingGroup>();
-  for (const f of [...findings].sort((a, b) => a.seq - b.seq)) {
+  for (const f of [...findings].sort(foundOrder)) {
     const scope = f.scope ?? "no scope";
     const key = `${f.lint_id} ${scope}`;
     const group = groups.get(key) ?? {

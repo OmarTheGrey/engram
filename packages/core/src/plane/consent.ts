@@ -437,7 +437,10 @@ export async function withdrawConsent(
   return inWriteQueue(db, () =>
     db.transaction((): ConsentChange => {
       const row = declaredRowById(db, optOutId);
-      const d = evaluateWithdrawal(actor, optOutId, row, delegation);
+      const d = evaluateWithdrawal(actor, optOutId, row, {
+        ...delegation,
+        planSeqs: deps.planSeqs !== false,
+      });
       if (d.decision === "deny" || row === undefined) {
         const event = appendEvent(db, {
           ...eventBase(actor, at, d.scope),
@@ -497,7 +500,10 @@ export async function seeConsent(
   return inWriteQueue(db, () =>
     db.transaction((): ConsentChange => {
       const row = declaredRowById(db, optOutId);
-      const d = evaluateSeen(actor, optOutId, row, delegation);
+      const d = evaluateSeen(actor, optOutId, row, {
+        ...delegation,
+        planSeqs: deps.planSeqs !== false,
+      });
       if (d.decision === "deny" || row === undefined) {
         const event = appendEvent(db, {
           ...eventBase(actor, at, d.scope),

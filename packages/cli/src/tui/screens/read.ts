@@ -296,7 +296,7 @@ export class ReadScreen extends RichScreen {
     const e = answer.event;
     out.push(
       cut(
-        ` read ${e.id}  ${t.status(e.decision, e.decision)}   ${plural(answer.items.length, "item")} returned, ${answer.filtered} filtered${wide ? ` at ${e.ts} under ${oneLine(answer.policy)}` : ""}`,
+        ` read ${e.id}  ${t.status(e.decision, e.decision)}   ${plural(answer.items.length, "item")} returned${typeof answer.filtered === "number" ? `, ${answer.filtered} filtered` : ""}${wide ? ` at ${e.ts} under ${oneLine(answer.policy)}` : ""}`,
         width,
       ),
     );
@@ -536,7 +536,8 @@ export class ExplainScreen extends RichScreen {
       ` read ${String(this.form.get("pos:readId"))}: ${plural(v.rows.length, "explanation")}`,
       "",
     );
-    if (v.counts === null) out.push(" This read's reason predates the counted format.");
+    // Card GV31: the view words why the counts are not answered.
+    if (v.counts === null) out.push(` ${v.countsNote ?? ""}`);
     else {
       const c = v.counts;
       out.push(` Returned ${c.returned} of ${c.candidates} candidates; ${c.filtered} filtered.`);

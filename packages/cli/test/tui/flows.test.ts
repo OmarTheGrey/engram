@@ -7,6 +7,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { noninterferenceRefusal, noninterferent, ROUTES } from "@engram/server";
+import { COUNTS_EITHER } from "@engram/view";
 import { describe, expect, it } from "vitest";
 import type { Fetch } from "../../src/connect.ts";
 import { command } from "../../src/registry.ts";
@@ -449,6 +451,83 @@ describe("Events (8.16)", () => {
     await h.press(ESC, ESC);
     expect(h.screen()).toBe("home");
     expect(screen.following()).toBe(false);
+    await h.quit();
+  });
+
+  // Card GV31's fix pass: a server under responses.noninterference answers
+  // the events with no seq and refuses a page after a seq. The transport
+  // shapes each answer as the server's option does (disclosure.ts's
+  // noninterferent and noninterferenceRefusal), so the screen meets what it would.
+  it("under --noninterference follows by the last event's id, with each event's own whose-act mark", async () => {
+    const w = await withItem();
+    const routeOf = (path: string) =>
+      ROUTES.find((r) => `/api/v1${r.path}` === path && r.method === "post")?.id;
+    const sent: string[] = [];
+    const transport =
+      (fetch: Fetch): Fetch =>
+      async (request) => {
+        const route = routeOf(new URL(request.url).pathname);
+        const body = await request.clone().text();
+        sent.push(`${route} ${body}`);
+        const refused =
+          route === undefined ? undefined : noninterferenceRefusal(route, JSON.parse(body || "{}"));
+        if (refused !== undefined)
+          return Response.json(
+            { error: { code: "invalid_call", message: refused } },
+            { status: 400 },
+          );
+        const response = await fetch(request);
+        if (route === undefined || response.status !== 200) return response;
+        return Response.json(noninterferent(route, await response.json()));
+      };
+    const h = await startHarness({ cwd: w.cwd, home: w.cwd, given: w.given, transport });
+    await h.press("e");
+    const screen = top<EventsScreen>(h);
+    expect(screen.events().every((e) => (e as { seq?: number }).seq === undefined)).toBe(true);
+    // Each event keeps its own attestation, looked up by its id.
+    const marks = screen.attestations();
+    expect(screen.events().every((e) => marks.get(e.id)?.event_id === e.id)).toBe(true);
+    await h.focusField("events");
+    await h.press("f");
+    const before = screen.events().length;
+    const last = screen.events().at(-1)?.id;
+    await cli(["write", ...w.flags, "--content", "A later memory."], { cwd: w.cwd });
+    await screen.pollNow(h.app);
+    expect(screen.events().length).toBe(before + 1);
+    const poll = sent.filter((s) => s.startsWith("events ")).at(-1) ?? "";
+    expect(poll).toContain(`"after_id":"${last}"`);
+    expect(poll).not.toContain('"after":');
+    await h.quit();
+  });
+
+  // Card GV31's third fix pass: under the option a read's counts and every
+  // event's seq are not answered; the screens say so, and name an event by
+  // its id, never "predates the counted format" alone or "event undefined".
+  it("under --noninterference the explanation says the counts are not answered and the item page names events by id", async () => {
+    const w = await withItem();
+    const transport =
+      (fetch: Fetch): Fetch =>
+      async (request) => {
+        const path = new URL(request.url).pathname;
+        // The explain route's path carries the read id; every other is exact.
+        const route = path.startsWith("/api/v1/explain/")
+          ? "explain"
+          : ROUTES.find((r) => `/api/v1${r.path}` === path)?.id;
+        const response = await fetch(request);
+        if (route === undefined || response.status !== 200) return response;
+        return Response.json(noninterferent(route, await response.json()));
+      };
+    const h = await startHarness({ cwd: w.cwd, home: w.cwd, given: w.given, transport });
+    await h.press("r", CTRL_S, "y", "e");
+    expect(h.screen()).toBe("explain");
+    let text = await h.text();
+    expect(text).toContain(COUNTS_EITHER.slice(0, 40));
+    expect(text).not.toContain("Returned ");
+    await h.press(ENTER);
+    expect(h.screen()).toBe("item");
+    text = await h.text();
+    expect(text).not.toContain("undefined");
+    expect(text).toMatch(/by event 0193[0-9a-f-]+/);
     await h.quit();
   });
 });

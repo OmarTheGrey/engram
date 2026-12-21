@@ -7,6 +7,8 @@
  [ Ask the person ]  send what the twin refused to the person   [ Your questions ]  what you asked, and the answers
  [ Answer an ask ]  your twin answers a colleague's ask in prose, checked, labelled and recorded
  [ Voice ]  how you write: drafts in your voice, labelled, and its lock
+ [ Notices ]  what your agent did for you   [ Mark a notice seen ]  you saw it
+ [ Held answers ] [ Released to you ] [ Review-first ] [ Mark ] [ Clear a mark ]  held for you first
    ▸ Advanced: id, the test clock and this command's workspace flags
 
  [1mYour twin[0m  10 lines: 2 confirmed, 0 guessed, 8 notes; 0 waiting for you
@@ -26,9 +28,7 @@
        your own words · only you
    · note       semantic: Dana met the auditors this morning.
        your own words · only you
-   · note       semantic: The release freeze starts on Friday.
-       your own words · members of team:core, members of team:core, members of team:core, members of team:core
-   ▾ 9 more rows: down
+   ▾ 11 more rows: down
 
  selected 01960000-0000-7000-8000-000000005001: user, since 2026-10-29, fixture.inspector/read/person
    e correct   x retire   w withhold   (each asks first; the plane decides)

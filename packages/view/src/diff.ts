@@ -74,7 +74,9 @@ export function forgetsVisit(
 export function sideText(side: DiffSide): string {
   const asked = "seq" in side.point ? `after seq ${side.point.seq}` : `at ${side.point.at}`;
   const items = `${side.items} item${side.items === 1 ? "" : "s"} you could read`;
-  return `${asked}: the log to seq ${side.seq}, judged at ${side.at}; ${items}`;
+  // A server under --noninterference answers no seq (card GV31): the log as it stood then.
+  const log = typeof side.seq === "number" ? `the log to seq ${side.seq}` : "the log as it stood";
+  return `${asked}: ${log}, judged at ${side.at}; ${items}`;
 }
 
 /** The counts as one sentence, for a screen reader's live region as for the eye. */

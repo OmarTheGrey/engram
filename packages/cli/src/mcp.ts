@@ -147,6 +147,17 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
     if (!/^\d+$/.test(values.http) || port > 65_535)
       throw new UsageError(`--http ${values.http} is not a port number`);
   }
+  // Condition C7's four tools are a registered condition, whose tag writes the
+  // read's filtered count (packages/tag, pinned): the option is not theirs.
+  if (values.noninterference === true && values.tools === "c7")
+    throw new UsageError(
+      "--noninterference shapes the agent profile's answers; condition C7's tools (--tools c7) are a registered condition and keep theirs",
+    );
+  // Over --server the server's own option shapes the answers (engram serve --noninterference).
+  if (values.noninterference === true && serverOf(io, values) !== undefined)
+    throw new UsageError(
+      "--noninterference shapes the answers of a workspace this process opens; over --server give it to engram serve",
+    );
   const authGiven = (Object.keys(AUTH_OPTIONS) as (keyof typeof AUTH_OPTIONS)[]).filter(
     (f) => values[f] !== undefined,
   );
@@ -226,6 +237,9 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
       importValidFrom: values["import-valid-from"],
       server: serverOf(io, values),
       ...(toolsets === undefined ? {} : { toolsets }),
+      // Card GV31's second fix pass: the CLI's tools that answer from the
+      // whole log are refused, or stripped, under the option (CliTool.disclosure).
+      ...(values.noninterference === true ? { noninterference: true } : {}),
     },
     allowPaths: values["allow-path"] ?? [],
   });
@@ -266,6 +280,11 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
           failures: () => opened?.adoption?.stats().failures ?? 0,
         }),
       },
+      // Card GV31's fix pass: the declared fields removed from every route's
+      // answer, so from every agent profile tool's, over stdio and --http
+      // alike, as engram serve --noninterference; the CLI's own tools are
+      // classed, refused or stripped by their disclosure (tools/noninterference.ts).
+      ...(values.noninterference === true ? { responses: { noninterference: true } } : {}),
     }),
     (ws) => {
       opened = ws;

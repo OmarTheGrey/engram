@@ -18,6 +18,7 @@
 // event the timeline already shows, not a leak. Otherwise the id leaves no
 // node, no edge and no count, and nothing on the page says one was left out.
 import type { MemoryEvent, MemoryItem } from "@engram/sdk";
+import { eventName } from "./view.ts";
 
 /** An item the viewer may see something of, with its latest state when it may see that. */
 export interface KnownItem {
@@ -242,7 +243,7 @@ export function itemVersions(
     version: state.version,
     text: versionText(state),
     event,
-    label: `${state.id === focusId ? "this item" : state.id} v${state.version}${event ? `, event ${event.seq} (${event.op})` : ", as read now"}`,
+    label: `${state.id === focusId ? "this item" : state.id} v${state.version}${event ? `, ${eventName(event)} (${event.op})` : ", as read now"}`,
   });
   const versions = events.flatMap((e) =>
     e.item && ancestors.has(e.item.id) ? [of(e.item, e)] : [],

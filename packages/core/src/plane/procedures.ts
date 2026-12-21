@@ -312,7 +312,10 @@ export function checkProcedure(
   const { replay_k, replay_n } = deps.policy.promotion.procedural;
   const digest = replayDigest(replay);
   const scored = splitProblem(replay) === null ? scoreReplay(replay) : null;
-  const item = itemById(deps.db, itemId);
+  // An item a withhold keeps from the actor answers as an unknown id, as the
+  // admission does (card TW11); card GV31's property found the check naming
+  // a withheld item's scope.
+  const item = unlessHeld(deps.db, actor, itemById(deps.db, itemId), at);
   const opaque = {
     decision: "deny" as const,
     policy_id: PROMOTE_MEMBERSHIP_ID,

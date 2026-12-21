@@ -149,6 +149,14 @@ export interface RetentionOptions {
    * read the scope (review finding P4-4, as finding N3 for write denials).
    */
   redact?: boolean;
+  /**
+   * An item the actor may not be told of (card TW11: withheld from it by its
+   * owner). A class holding one is worded as under `redact`, and its expiry
+   * names no id, so a reason never names, nor counts in a way that reveals,
+   * an item withheld from the actor (card GV31's fourth fix pass). Absent,
+   * or false for every item (a log that never held a withhold), as before.
+   */
+  hidden?: (item: MemoryItem) => boolean;
 }
 
 /**
@@ -171,12 +179,17 @@ export function evaluateRetention(
   const out: Retirement[] = [];
   const level = levelOf(scope);
   const redact = options.redact === true;
+  const hidden = options.hidden ?? (() => false);
   const changed = (i: MemoryItem) => usage.lastChanged.get(i.id) ?? -1;
   const reads = (i: MemoryItem) => usage.reads.get(i.id) ?? 0;
   for (const cls of CLASS_ORDER) {
     const own = items.filter((i) => i.scope === scope && i.class === cls).sort(byId);
     // Items past their ttl hold no slot, retired here or not (P4-2).
     const active = own.filter((i) => i.status === "active" && !isExpired(policy, i, at));
+    // Card GV31's fourth and sixth fix passes: a class whose budget counts an
+    // item withheld from the actor (an active one) is worded as for a scope
+    // the actor may not read; one retired already counts for nothing.
+    const quiet = redact || active.some(hidden);
     if (options.expiry !== false) {
       for (const item of own) {
         if (item.status === "retired") continue;
@@ -189,9 +202,10 @@ export function evaluateRetention(
           decision: "allow",
           item_id: item.id,
           class: cls,
-          reason: redact
-            ? `an item in ${scope} passed its ttl (from ${source}); retired, kept in the log and the store`
-            : `item ${item.id} expired at ${expiry.at} (valid_from ${item.valid_from} plus ttl ${expiry.ttl}s, from ${source}); retired, kept in the log and the store`,
+          reason:
+            redact || hidden(item)
+              ? `an item in ${scope} passed its ttl (from ${source}); retired, kept in the log and the store`
+              : `item ${item.id} expired at ${expiry.at} (valid_from ${item.valid_from} plus ttl ${expiry.ttl}s, from ${source}); retired, kept in the log and the store`,
           policy_id: expiry.policy_id,
         });
       }
@@ -201,7 +215,7 @@ export function evaluateRetention(
     if (!rule || rule.budget === null || active.length <= rule.budget) continue;
     const over = active.length - rule.budget;
     const policy_id = retentionRuleId(policy, level, cls);
-    const held = redact
+    const held = quiet
       ? `scope ${scope} is over its ${cls} budget`
       : `scope ${scope} holds ${active.length} active ${cls} items, budget ${rule.budget}`;
     if (rule.eviction === "manual") {
@@ -210,7 +224,7 @@ export function evaluateRetention(
         decision: "ask",
         item_id: null,
         class: cls,
-        reason: `${held}${redact ? "" : `: ${over} over`}; eviction is manual, so nothing is evicted and a person decides`,
+        reason: `${held}${quiet ? "" : `: ${over} over`}; eviction is manual, so nothing is evicted and a person decides`,
         policy_id,
       });
       continue;
@@ -233,7 +247,7 @@ export function evaluateRetention(
         decision: "allow",
         item_id: victim.id,
         class: cls,
-        reason: redact
+        reason: quiet
           ? `${held}; an item was evicted by ${rule.eviction}; retired, kept in the log and the store`
           : `${held}; ${why}: item ${victim.id}; retired, kept in the log and the store`,
         policy_id,
@@ -247,7 +261,7 @@ export function evaluateRetention(
         decision: "deny",
         item_id: null,
         class: cls,
-        reason: `${held}${redact ? "" : `: ${over} over, ${over - chosen.length} left over after this sweep`}; the items left over its ${cls} budget are more trusted than the eviction's source, and trust.protect_trusted keeps them: a person, or a source as trusted, decides`,
+        reason: `${held}${quiet ? "" : `: ${over} over, ${over - chosen.length} left over after this sweep`}; the items left over its ${cls} budget are more trusted than the eviction's source, and trust.protect_trusted keeps them: a person, or a source as trusted, decides`,
         policy_id: PROTECTED_ID,
       });
   }

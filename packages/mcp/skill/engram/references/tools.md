@@ -104,7 +104,7 @@ Replay this session's memory calls under the current policy and a candidate pres
 
 The audit timeline you may see, oldest first: each event's op, decision, rule, reason, ids, no content. Page: after (next_after), limit (default 50); item_id filters; attested adds whose act each was (method, delegated, source, act: a token's agent).
 
-- Arguments: `after` (optional): integer; `limit` (optional): integer; `item_id` (optional): string; `attested` (optional): boolean.
+- Arguments: `after` (optional): integer; `after_id` (optional): string; `limit` (optional): integer; `item_id` (optional): string; `attested` (optional): boolean.
 - Read-only, idempotent. Acts as: you, source model.
 - A minimal call: `{"limit":20}`
 

@@ -122,6 +122,11 @@ function install(args: Record<string, unknown>, ctx: ToolContext, print: boolean
 
 export const INSTALL: CliTool = {
   name: "engram_install",
+  disclosure: {
+    from: "own",
+    reason:
+      "it writes the harness's own configuration for this project or user and answers what it wrote",
+  },
   toolset: "machine",
   example: { harness: "claude-code", print: true },
   command: "mcp install",

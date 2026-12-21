@@ -18,7 +18,7 @@ import type { EventAttestation, MemoryEvent } from "@engram/sdk";
 import {
   attestationBadge,
   attestationFields,
-  attestationsBySeq,
+  attestationsByEvent,
   eventFields,
   explainTarget,
   filterEvents,
@@ -59,6 +59,9 @@ type FilterKey = (typeof FILTERS)[number];
 
 const EVENTS_ROUTE = /\/api\/v1\/events$/;
 const ATTESTATIONS_ROUTE = /\/api\/v1\/events\/attestations$/;
+
+/** An event's seq as shown, or - when a server under --noninterference answered none (card GV31). */
+const seqText = (e: { seq?: number }) => (typeof e.seq === "number" ? String(e.seq) : "-");
 
 export class EventsScreen extends RichScreen {
   readonly kind = "events" as const;
@@ -140,11 +143,11 @@ export class EventsScreen extends RichScreen {
   }
 
   /** Each loaded event's attestation, by seq (card TW4); empty when the run did not ask for them. */
-  attestations(): ReadonlyMap<number, EventAttestation> {
+  attestations(): ReadonlyMap<string, EventAttestation> {
     const first =
       answerOf<{ attestations: EventAttestation[] }>(this.result, ATTESTATIONS_ROUTE)
         ?.attestations ?? [];
-    return attestationsBySeq([...first, ...this.moreAttested]);
+    return attestationsByEvent([...first, ...this.moreAttested]);
   }
 
   /** Whether the run asked for attestations. */
@@ -196,9 +199,16 @@ export class EventsScreen extends RichScreen {
         }
         return;
       }
-      const last = this.events().at(-1)?.seq;
+      // Card GV31's fix pass: a server under --noninterference answers no seq
+      // and refuses --after, so the poll pages by the last event's id there.
+      const lastEvent = this.events().at(-1);
+      const last = lastEvent?.seq;
       const form = new Form(this.command_, ctx.ws, {
-        ...(last === undefined ? {} : { after: String(last) }),
+        ...(typeof last === "number"
+          ? { after: String(last) }
+          : lastEvent === undefined
+            ? {}
+            : { "after-id": lastEvent.id }),
         ...(this.attested() ? { attestations: true } : {}),
       });
       const r = await ctx.peek(form.argv(ctx.ws));
@@ -357,7 +367,7 @@ export class EventsScreen extends RichScreen {
     const marks = this.attestations();
     const me = viewerOf(ctx)?.id;
     const whose = (e: MemoryEvent) =>
-      attested ? fit(attestationBadge(marks.get(e.seq), e.actor === me)?.label ?? "-", 18) : "";
+      attested ? fit(attestationBadge(marks.get(e.id), e.actor === me)?.label ?? "-", 18) : "";
     const whoseHead = attested ? fit("whose act", 19) : "";
     const head = wide
       ? ` ${fit("seq", 6)}${fit("time", 10)}${fit("op", 9)}${fit("decision", 10)}${fit("actor", 16)}${whoseHead}${fit("scope", 24)}${fit("policy id", 34)}reason`
@@ -374,8 +384,8 @@ export class EventsScreen extends RichScreen {
       const time = e.ts.slice(11, 19);
       const who = attested ? `${whose(e)} ` : "";
       const text = wide
-        ? ` ${mark}${String(e.seq).padStart(4)} ${fit(time, 10)}${fit(e.op, 9)}${decision} ${fit(e.actor, 16)}${who}${fit(scopeText(e), 23)} ${fit(safe(e.policy_id), 33)} ${oneLine(e.reason)}`
-        : ` ${mark}${String(e.seq).padStart(4)} ${fit(time, 10)}${fit(e.op, 9)}${decision} ${who}${fit(scopeText(e), 15)} ${safe(e.policy_id)}`;
+        ? ` ${mark}${seqText(e).padStart(4)} ${fit(time, 10)}${fit(e.op, 9)}${decision} ${fit(e.actor, 16)}${who}${fit(scopeText(e), 23)} ${fit(safe(e.policy_id), 33)} ${oneLine(e.reason)}`
+        : ` ${mark}${seqText(e).padStart(4)} ${fit(time, 10)}${fit(e.op, 9)}${decision} ${who}${fit(scopeText(e), 15)} ${safe(e.policy_id)}`;
       out.push(
         this.start + i === at && on === "events" ? t.reverse(cut(text, width)) : cut(text, width),
       );
@@ -390,7 +400,7 @@ export class EventsScreen extends RichScreen {
           ...eventFields(chosen),
           ["policy id", oneLine(chosen.policy_id)],
           ["reason", oneLine(chosen.reason)],
-          ...(attested ? attestationFields(marks.get(chosen.seq), chosen.actor === me) : []),
+          ...(attested ? attestationFields(marks.get(chosen.id), chosen.actor === me) : []),
         ];
         for (const [k = "", v = ""] of rows) {
           const [first = "", ...rest] = para(oneLine(v), width - 12, "");
@@ -399,14 +409,12 @@ export class EventsScreen extends RichScreen {
       } else {
         out.push(
           cut(
-            ` event ${chosen.seq}  ${chosen.op}  ${t.status(statusOf(chosen.decision), chosen.decision)}  by ${chosen.actor}  item ${chosen.item_id ?? "none"}`,
+            ` event ${seqText(chosen)}  ${chosen.op}  ${t.status(statusOf(chosen.decision), chosen.decision)}  by ${chosen.actor}  item ${chosen.item_id ?? "none"}`,
             width,
           ),
         );
         out.push(...firstLines(para(`reason  ${oneLine(chosen.reason)}`, width), 2));
-        const badge = attested
-          ? attestationBadge(marks.get(chosen.seq), chosen.actor === me)
-          : null;
+        const badge = attested ? attestationBadge(marks.get(chosen.id), chosen.actor === me) : null;
         if (badge !== null)
           out.push(
             ...firstLines(para(oneLine(`whose act  ${badge.label}: ${badge.title}`), width), 1),

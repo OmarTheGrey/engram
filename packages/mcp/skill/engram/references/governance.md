@@ -91,6 +91,18 @@ args: {"projection": true}
 expect: ok
 ```
 
+## What an answer may still tell
+
+<!-- engram-call cli: [] -->
+
+Every route answers you alike whatever you may not read, outside a declared list (card GV31): an event's seq, the log's position, tells how many events others appended between two of your answers; a budget refusal tells you a scope is full. `engram_doctor` with `disclosure` returns that list, route by route, each field with why it still differs and whether a server started with `engram serve --noninterference` removes it. Under that option (`engram serve --noninterference`, `engram mcp --noninterference`) events carry no seq and a page after a seq is refused: page `memory_events` with `after_id`, the `next_after_id` its last page answered. Under `engram mcp --noninterference` the tools that read the whole log (`engram_log_verify`, `engram_log_checkpoint`, `engram_audit_verify`, `engram_verify_receipt`, `engram_operator_key_rotate`, `engram_audit_export` with `viewer` whole_log) are refused, their next line naming the operator's command; `engram_doctor` returns the declared list alone, `engram_audit_ropa` no counts, `engram_key_list` your own keys.
+
+```engram-call
+tool: engram_doctor
+args: {"disclosure": true}
+expect: ok
+```
+
 ## Secrets
 
 A tool that creates a secret (an API key, a private key) writes it to a file with owner-only permissions and returns its path and a masked id. Never copy a secret into a memory, an argument or a reply.

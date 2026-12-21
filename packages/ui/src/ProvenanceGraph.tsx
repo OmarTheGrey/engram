@@ -20,6 +20,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import {
   type EventNode,
+  eventName,
   type GraphNode,
   type ItemNode,
   type ProvenanceGraph,
@@ -37,7 +38,7 @@ const snippet = (text: string, n = 80) => (text.length > n ? `${text.slice(0, n 
 export function nodeLabel(n: GraphNode): string {
   if (n.kind === "event") {
     const e = n.event;
-    return `event ${e.seq}: ${e.op} ${e.decision} by ${e.actor} at ${e.ts}`;
+    return `${eventName(e)}: ${e.op} ${e.decision} by ${e.actor} at ${e.ts}`;
   }
   const what =
     n.state === null ? "its content is not shown to this viewer" : snippet(versionText(n.state));
@@ -80,7 +81,7 @@ function EventNodeView({ data }: NodeProps<EventFlowNode>) {
       <Handle type="target" position={Position.Top} isConnectable={false} />
       <div className="graph-node-head">
         {e.op} <span className={`decision ${e.decision}`}>{e.decision}</span>{" "}
-        <span className="muted">event {e.seq}</span>
+        <span className="muted">{eventName(e)}</span>
       </div>
       <div className="muted">
         {e.actor}, {e.ts}

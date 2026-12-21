@@ -1944,11 +1944,21 @@ export const DiffRequest = z.strictObject({
   }),
 });
 
+/**
+ * An opaque page cursor (card GV31's fix pass): the id of the last event of
+ * the page before, resolved among the events the actor may see, so it names
+ * no position of the log and a server under responses.noninterference takes it.
+ */
+const afterId = z.string().optional().meta({
+  description:
+    "Only the events after the one with this id among the events the actor may see; an id the actor may not see, or the log never held, is refused (400) alike. It names no position of the log, so a server under --noninterference takes it where it refuses after.",
+});
 export const EventsRequest = z.strictObject({
   actor: Actor,
   after: z.int().nonnegative().optional().meta({
     description: "Only events with a seq above this one.",
   }),
+  after_id: afterId,
 });
 export const EventsResponse = z.strictObject({ events: z.array(MemoryEvent) });
 
@@ -1964,6 +1974,11 @@ export const EventAttestationsRequest = z.strictObject({
   seqs: z.array(z.int().nonnegative()).max(10_000).optional().meta({
     description:
       "Only the events with these seqs; a seq the actor may not see, or the log never held, gives nothing.",
+  }),
+  after_id: afterId,
+  event_ids: z.array(z.string()).max(10_000).optional().meta({
+    description:
+      "Only the events with these ids; an id the actor may not see, or the log never held, gives nothing. Unlike seqs it names no position of the log.",
   }),
 });
 
@@ -2667,6 +2682,10 @@ export const ViewerResponse = z.strictObject({
     description:
       "True when the credential is an API key an agent made for its person on a plan (card TW62: `engram key create --minted-plan`): every act made with it is attested under method `delegated` and named with that plan. `engram mcp --server` refuses it as ENGRAM_AUTHORITY_TOKEN, which takes a key marked for delegation.",
   }),
+  noninterference: z.literal(true).optional().meta({
+    description:
+      "Present, and true, when the server answers under responses.noninterference (`engram serve --noninterference`, card GV31): the fields its declared list removes are not answered (an event's seq, a read's counts, a subject report's withheld counts, a statement's chain head), so a client says they are not answered rather than reading their absence as zero or as an older format. Absent otherwise, so the answer is as before.",
+  }),
 });
 
 export const HealthResponse = z.strictObject({
@@ -2696,11 +2715,25 @@ export const ErrorResponse = z.strictObject({
   }),
 });
 
+/**
+ * The event as a server under the option `responses.noninterference` answers
+ * it (card GV31, ADR 0047's amendment): a MemoryEvent without its seq, the
+ * log's dense position, which tells an asker how many events others appended
+ * between two of its answers. Every route's own schema keeps MemoryEvent, so
+ * without the option the contract is as before; disclosure.ts lists every
+ * field the option removes, redacts or answers null, route by route.
+ */
+export const EventView = MemoryEvent.omit({ seq: true }).meta({
+  description:
+    "An event as a server under responses.noninterference (engram serve --noninterference) answers it: a MemoryEvent without its seq (the log's dense position). Without the option every route answers MemoryEvent as its schema says; the declared list (engram doctor --disclosure) names every field the option removes, redacts or answers null.",
+});
+
 /** Every schema with a component name: core's contracts first, then the server's own. */
 export const COMPONENTS = {
   ...CONTRACTS,
   JsonValue,
   Actor,
+  EventView,
   WriteRequest,
   WriteResponse,
   CheckResponse,

@@ -57,6 +57,7 @@ import {
   wwwAuthenticate,
 } from "./auth.ts";
 import type { ErrorResponse } from "./contract.ts";
+import { noninterferenceRefusal, noninterferent } from "./disclosure.ts";
 import type { DecisionExport } from "./export.ts";
 import { GuardStats, StatsRefusedError } from "./guard-stats.ts";
 import type { KeyStore } from "./keys.ts";
@@ -362,6 +363,11 @@ function register(
       if (!bound.ok) return failure(403, "forbidden_actor", bound.message);
       body = { ...(body as object), actor: bound.actor };
     }
+    // Card GV31: under responses.noninterference a request naming a position
+    // of the log is refused before the route runs (disclosure.ts).
+    const noninterference = workspace.responses?.noninterference === true;
+    const refused = noninterference ? noninterferenceRefusal(r.id, body) : undefined;
+    if (refused !== undefined) return failure(400, "invalid_call", refused);
     const attestation = attestationOf(
       options.auth,
       principal,
@@ -434,7 +440,12 @@ function register(
             withReasonTail(clause(personOf(principal.actor.id), principal.minted as string), call);
     try {
       const result = await (attestation === undefined ? run() : attested(attestation, run));
-      const response = c.json(result as object, 200);
+      // Card GV31: the declared fields the option removes or redacts; without
+      // it the answer is the route's, byte for byte.
+      const response = c.json(
+        (noninterference ? noninterferent(r.id, result) : result) as object,
+        200,
+      );
       if (plumbing !== undefined) {
         const arrived = c.get(ARRIVED) as number | undefined;
         // A timer that answers no number (NaN) gives no served time, never a

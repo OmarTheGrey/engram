@@ -505,7 +505,11 @@ export function evaluateWithdrawal(
       reason: `${actor.id} acts with source ${actor.source ?? "none"}; only the person acting as user withdraws an opt-out of ${row.scope}, or an agent under their delegated authority, which acts as user for its person`,
       scope: row.scope,
     };
-  const plan = delegatedPlan(row.scope, delegation, plans.consentWithdraw(row));
+  const plan = delegatedPlan(
+    row.scope,
+    delegation,
+    plans.consentWithdraw(row, delegation.planSeqs !== false),
+  );
   if (plan !== null) return plan;
   return { decision: "allow", policy_id: CONSENT_WITHDRAW_ID, reason: null, scope: row.scope };
 }
@@ -597,7 +601,11 @@ export function evaluateSeen(
       reason: `${actor.id} acts with source ${actor.source ?? "none"}; only the person acting as user marks an opt-out of ${row.scope} seen, or an agent under their delegated authority`,
       scope: row.scope,
     };
-  const plan = delegatedPlan(row.scope, delegation, plans.consentSeen(row));
+  const plan = delegatedPlan(
+    row.scope,
+    delegation,
+    plans.consentSeen(row, delegation.planSeqs !== false),
+  );
   if (plan !== null) return plan;
   // Card TW62's second review, finding C: an agent's mark leaves the
   // declaration listed until the person's own (ADR 0071 decision 6), so a

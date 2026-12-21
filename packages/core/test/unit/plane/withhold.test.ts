@@ -26,7 +26,10 @@
 //   person-keyed side table names her, and the report counts what went.
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
+import { allEvents } from "../../../src/events.ts";
 import { offboard } from "../../../src/plane/offboard.ts";
+import { withholdRowsAt } from "../../../src/plane/withheld.ts";
+import { withholdRows } from "../../../src/plane/withhold-table.ts";
 import { InvalidCallError, type ReadResult } from "../../../src/plane.ts";
 import {
   WITHHOLD_AGENT_BOUND_ID,
@@ -37,6 +40,7 @@ import {
   WITHHOLD_RESUME_ID,
   WITHHOLD_SET_ID,
   WITHHOLD_UNKNOWN_ID,
+  type WithholdRow,
 } from "../../../src/policy/withhold.ts";
 import { PERSON_TABLES } from "../../../src/side-tables.ts";
 import { planSupersession } from "../../../src/supersede.ts";
@@ -384,5 +388,42 @@ describe("card TW11: erased with the person (the plan's rule 10)", () => {
     expect(report.decision, report.reason).toBe("allow");
     expect(naming("person:dana")).toEqual([]);
     expect(report.erased.side_table_rows).toMatchObject({ withholds: 2 });
+  });
+});
+
+// Card GV31's seventh fix pass: a signed audit report is recounted with the
+// rows as they stood at its head, rebuilt from the log's own events. After
+// every act the rebuilt rows are the side table's, but for `agent`, which
+// the events' words do not carry and no reader of a rebuilt row looks at.
+describe("card GV31: the withhold rows rebuilt from the log", () => {
+  test("equal the side table after each set, pause, release, resume and the offboarding", async () => {
+    const made = await seeded();
+    const { plane, db } = made;
+    const same = () => {
+      const strip = (rows: readonly WithholdRow[]) => rows.map(({ agent: _agent, ...r }) => r);
+      expect(strip(withholdRowsAt(allEvents(db)))).toEqual(strip(withholdRows(db)));
+    };
+    const one = await plane.withhold(dana, { item_id: id(1) }, T2);
+    same();
+    await plane.withhold(dana, { facet: "expertise", level: "sensitive" }, T2);
+    same();
+    await plane.withhold(dana, { item_id: id(3), level: "normal", until: T4 }, T2);
+    same();
+    await plane.withhold(dana, { item_id: id(4) }, T2, { delegated: true, forSeconds: 3_600 });
+    same();
+    await plane.pause(dana, T2, { until: T3 });
+    same();
+    // A refused act changes nothing in either.
+    expect((await plane.release(sam, one.withhold?.id as string, T2)).decision).toBe("deny");
+    same();
+    expect((await plane.release(dana, one.withhold?.id as string, T2)).decision).toBe("allow");
+    same();
+    expect((await plane.resume(dana, T2)).decision).toBe("allow");
+    same();
+    expect(withholdRows(db).length).toBe(3);
+    const report = await offboard(made.deps, dana, { person: "person:dana", roles: [] }, T3);
+    expect(report.decision, report.reason).toBe("allow");
+    same();
+    expect(withholdRowsAt(allEvents(db))).toEqual([]);
   });
 });

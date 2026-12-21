@@ -11,7 +11,7 @@ import {
   attestationChips,
   attestationFields,
   attestationLine,
-  attestationsBySeq,
+  attestationsByEvent,
 } from "@engram/view";
 import { describe, expect, it } from "vitest";
 import type { EventAttestation } from "../src/api/index.ts";
@@ -202,14 +202,16 @@ describe("attestationFields and attestationChips", () => {
 
   it("review finding 4: a chip says exactly what its badges say, counted apart per word", () => {
     const unattested = { status: "unattested" as const, method: null, requester: null, own: false };
-    const marks = attestationsBySeq([
+    // Joined by event id (card GV31's fix pass), each event its own row.
+    const idOf = (seq: number) => `01940000-0000-7000-8000-00000000000${seq}`;
+    const marks = attestationsByEvent([
       base,
-      at({ seq: 2, method: "delegated", delegated: true, source: "model" }),
-      at({ seq: 3, ...unattested }),
-      at({ seq: 4, ...unattested, source: "model" }),
-      at({ seq: 5, ...unattested, source: "model" }),
+      at({ seq: 2, event_id: idOf(2), method: "delegated", delegated: true, source: "model" }),
+      at({ seq: 3, event_id: idOf(3), ...unattested }),
+      at({ seq: 4, event_id: idOf(4), ...unattested, source: "model" }),
+      at({ seq: 5, event_id: idOf(5), ...unattested, source: "model" }),
     ]);
-    const events = [1, 2, 3, 4, 5].map((seq) => ({ seq, actor: "person:dana" }));
+    const events = [1, 2, 3, 4, 5].map((seq) => ({ seq, id: idOf(seq), actor: "person:dana" }));
     const chips = attestationChips(events, marks, "person:dana");
     expect(chips.map((c) => [c.label, c.count])).toEqual([
       ["your key", 1],
@@ -218,15 +220,15 @@ describe("attestationFields and attestationChips", () => {
       ["agent, unverified", 2],
     ]);
     for (const e of events)
-      expect(chips.map((c) => c.label)).toContain(attestationBadge(marks.get(e.seq), true)?.label);
+      expect(chips.map((c) => c.label)).toContain(attestationBadge(marks.get(e.id), true)?.label);
   });
 });
 
 describe("the inspector's calls", () => {
-  it("fetch one attestation per event the timeline shows, by seq", async () => {
+  it("fetch one attestation per event the timeline shows, by event id (card GV31)", async () => {
     const { client, viewer } = await inspectorWorkspace();
     const view = await inspect(client, viewer);
-    expect([...view.attestations.keys()]).toEqual(view.events.map((e) => e.seq));
+    expect([...view.attestations.keys()]).toEqual(view.events.map((e) => e.id));
     // The fixture workspace is built in process: no event of it is attested.
     expect(new Set([...view.attestations.values()].map((a) => a.status))).toEqual(
       new Set(["unattested"]),

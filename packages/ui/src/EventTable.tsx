@@ -57,7 +57,7 @@ const after = [
 
 /** The columns, with whose act each was when the attestations are given (card TW4). */
 const columnsFor = (
-  attestations: ReadonlyMap<number, EventAttestation> | undefined,
+  attestations: ReadonlyMap<string, EventAttestation> | undefined,
   viewer: string | undefined,
 ) =>
   helper.columns(
@@ -66,7 +66,7 @@ const columnsFor = (
       : [
           ...before,
           helper.accessor(
-            (e) => attestationBadge(attestations.get(e.seq), e.actor === viewer)?.label ?? "",
+            (e) => attestationBadge(attestations.get(e.id), e.actor === viewer)?.label ?? "",
             {
               id: "whose",
               header: "whose act",
@@ -114,21 +114,20 @@ export function EventTable({
   /** Before every test id, so two tables can be told apart: "" on the workspace, "item-" on an item's page. */
   prefix?: string;
   /** Whose act each event was, by seq (card TW4); without it the table has no such column. */
-  attestations?: ReadonlyMap<number, EventAttestation>;
+  attestations?: ReadonlyMap<string, EventAttestation>;
   /** The viewer's id, so an unverified act of its own reads as its own. */
   viewer?: string;
 }) {
   const options = useMemo(() => filterOptions(events), [events]);
   // The legend's chip chosen, by the badge's own word.
   const [whose, setWhose] = useState<string | null>(null);
-  const badgeOf = (e: MemoryEvent) =>
-    attestationBadge(attestations?.get(e.seq), e.actor === viewer);
+  const badgeOf = (e: MemoryEvent) => attestationBadge(attestations?.get(e.id), e.actor === viewer);
   const shown = useMemo(
     () =>
       filterEvents(events, filter).filter(
         (e) =>
           whose === null ||
-          attestationBadge(attestations?.get(e.seq), e.actor === viewer)?.label === whose,
+          attestationBadge(attestations?.get(e.id), e.actor === viewer)?.label === whose,
       ),
     [events, filter, whose, attestations, viewer],
   );
@@ -267,14 +266,14 @@ export function EventTable({
                     }
                   }}
                 >
-                  <td>{e.seq}</td>
+                  <td>{typeof e.seq === "number" ? e.seq : "-"}</td>
                   <td>{e.ts}</td>
                   <td>{e.op}</td>
                   <td className={`decision ${e.decision}`}>{e.decision}</td>
                   <td>{e.actor}</td>
                   {attestations !== undefined && (
                     <td data-testid={`${prefix}whose-cell`} data-kind={badgeOf(e)?.kind ?? "none"}>
-                      <WhoseBadge attestation={attestations.get(e.seq)} mine={e.actor === viewer} />
+                      <WhoseBadge attestation={attestations.get(e.id)} mine={e.actor === viewer} />
                     </td>
                   )}
                   <td>{scopeText(e)}</td>

@@ -120,6 +120,11 @@ export interface Delegation {
    * key's own notice made with it is refused.
    */
   viaKey?: string;
+  /**
+   * Whether the act's plan names the seq that set its row: set by the plane
+   * from PlaneDeps.planSeqs (card GV31), never by a surface; unset, it does.
+   */
+  planSeqs?: boolean;
 }
 
 /** The longest plan a reason carries, in characters. */
@@ -141,16 +146,24 @@ const editRecord = (r: HeldEditReply) => ({
   conflicts: (r.conflicts ?? []).map((c) => ({ item_ids: [...c.item_ids], note: c.note })),
 });
 
+/**
+ * The clause naming the seq that set a row, or none when `seqs` is false
+ * (card GV31: PlaneDeps.planSeqs, the server's responses.noninterference),
+ * the row's id naming it alone.
+ */
+const setAt = (verb: "set" | "declared", seq: number, seqs: boolean) =>
+  seqs ? `, ${verb} at seq ${seq}` : "";
+
 /** The plans core words for each act's subject as it stands; the MCP tool shows the same words. */
 export const plans = {
-  consentWithdraw: (o: { id: string; scope: string; declared_seq: number }) =>
-    `withdraw opt-out ${o.id} of ${o.scope}, declared at seq ${o.declared_seq}`,
-  consentSeen: (o: { id: string; scope: string; declared_seq: number }) =>
-    `mark opt-out ${o.id} of ${o.scope} seen, declared at seq ${o.declared_seq}`,
-  release: (r: { id: string; person: string; set_seq: number }) =>
-    `release withhold ${r.id} of ${r.person}, set at seq ${r.set_seq}`,
-  resume: (r: { id: string; person: string; set_seq: number }) =>
-    `resume the twin of ${r.person}: lift pause ${r.id}, set at seq ${r.set_seq}`,
+  consentWithdraw: (o: { id: string; scope: string; declared_seq: number }, seqs = true) =>
+    `withdraw opt-out ${o.id} of ${o.scope}${setAt("declared", o.declared_seq, seqs)}`,
+  consentSeen: (o: { id: string; scope: string; declared_seq: number }, seqs = true) =>
+    `mark opt-out ${o.id} of ${o.scope} seen${setAt("declared", o.declared_seq, seqs)}`,
+  release: (r: { id: string; person: string; set_seq: number }, seqs = true) =>
+    `release withhold ${r.id} of ${r.person}${setAt("set", r.set_seq, seqs)}`,
+  resume: (r: { id: string; person: string; set_seq: number }, seqs = true) =>
+    `resume the twin of ${r.person}: lift pause ${r.id}${setAt("set", r.set_seq, seqs)}`,
   confirm: (i: { id: string; version: number; owner: string }) =>
     `confirm guess ${i.id} v${i.version} as the own statement of ${i.owner}`,
   answerNote: (
@@ -188,8 +201,8 @@ export const plans = {
   // clearing, and a held answer at its version, released, edited (the
   // new prose by its hash) or declined.
   holdMark: (person: string, what: string) => `hold for review ${what} of ${person}`,
-  holdUnmark: (m: { id: string; person: string; set_seq: number }) =>
-    `clear review-first mark ${m.id} of ${m.person}, set at seq ${m.set_seq}`,
+  holdUnmark: (m: { id: string; person: string; set_seq: number }, seqs = true) =>
+    `clear review-first mark ${m.id} of ${m.person}${setAt("set", m.set_seq, seqs)}`,
   holdRelease: (h: { id: string; version: number }, asker: string) =>
     `release held answer ${h.id} v${h.version} to ${asker}`,
   // The whole reply is named (the fold review): its gaps and conflicts are

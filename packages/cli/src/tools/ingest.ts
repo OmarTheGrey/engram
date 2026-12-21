@@ -91,6 +91,11 @@ const meArg = (args: Record<string, unknown>) =>
 
 export const INGEST_SCAN: CliTool = {
   name: "engram_ingest_scan",
+  disclosure: {
+    from: "own",
+    reason:
+      "it reads session files and exports the caller names, in folders the launch admits, and GET /policy; nothing the log holds",
+  },
   toolset: "data",
   example: { paths: ["sessions"] },
   command: "ingest scan",
@@ -193,6 +198,11 @@ async function ingestPlan(args: Record<string, unknown>, ctx: ToolContext): Prom
 
 export const INGEST_STAGE: CliTool = {
   name: "memory_ingest",
+  disclosure: {
+    from: "route",
+    reason:
+      "the caller's own prompts from files it names, each one POST /items/import; it answers the routes' decisions",
+  },
   toolset: "data",
   example: { paths: ["sessions"] },
   command: "ingest stage",

@@ -20,7 +20,7 @@
 
 import {
   actInSlices,
-  attestationsBySeq,
+  attestationsByEvent,
   batchTargets,
   buildLanes,
   contentText,
@@ -107,6 +107,17 @@ export async function fetchViewer(client: EngramClient): Promise<Actor | null> {
   return data.viewer;
 }
 
+/**
+ * Whether the server answers under --noninterference (GET /viewer's signal,
+ * card GV31): a field it does not answer is then said to be not answered,
+ * never read as zero or as an older format.
+ */
+export async function fetchNoninterference(client: EngramClient): Promise<boolean> {
+  const { data, error, response } = await client.GET("/api/v1/viewer");
+  if (data === undefined) fail(response, error);
+  return data.noninterference === true;
+}
+
 /** One read as the viewer with no query text: everything it may read now, by scope. */
 export async function readLanes(
   client: EngramClient,
@@ -156,7 +167,9 @@ export async function fetchExplain(
   });
   if (response.status === 404) return explainView(viewer, event, null, contents);
   if (data === undefined) fail(response, error);
-  return explainView(viewer, event, data satisfies ExplainResponse, contents);
+  // Counts answered null: the server's signal says why (card GV31).
+  const signal = data.counts === null ? await fetchNoninterference(client) : undefined;
+  return explainView(viewer, event, data satisfies ExplainResponse, contents, signal);
 }
 
 /**
@@ -367,7 +380,7 @@ export interface Inspection {
   lanes: Lane[];
   events: MemoryEvent[];
   /** Whose act each event was, by seq (card TW4); asked after the timeline, so it covers every event in it. */
-  attestations: ReadonlyMap<number, EventAttestation>;
+  attestations: ReadonlyMap<string, EventAttestation>;
   /** Item contents the lanes returned, by id, for the explain view's rows. */
   contents: Map<string, string>;
 }
@@ -376,7 +389,7 @@ export interface Inspection {
 export async function inspect(client: EngramClient, viewer: Actor): Promise<Inspection> {
   const { read, lanes } = await readLanes(client, viewer);
   const events = await fetchTimeline(client, viewer);
-  const attestations = attestationsBySeq(await fetchAttestations(client, viewer));
+  const attestations = attestationsByEvent(await fetchAttestations(client, viewer));
   const contents = new Map(read.items.map((i) => [i.id, contentText(i)]));
   return { viewer, read, lanes, events, attestations, contents };
 }

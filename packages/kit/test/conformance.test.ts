@@ -10,6 +10,11 @@ describe("the reference adapter on the kit", () => {
   for (const c of kitConformance(reference)) test(c.name, c.run);
 });
 
+// Card GV31's fix pass: the same suite against a server under responses.noninterference.
+describe("the reference adapter on the kit, the server under --noninterference", () => {
+  for (const c of kitConformance(reference, { noninterference: true })) test(c.name, c.run);
+});
+
 describe("the static check on the workspace's adapter packages", () => {
   test("kit and tag hold no store and no pi in their closures (E8.14-4)", () => {
     for (const pkg of ["../../kit", "../../tag"])

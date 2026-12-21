@@ -7,7 +7,7 @@
 //
 // The two points. Each is an event seq or a time (replay.ts, LogPoint).
 // Every position and clock a side reports is read from the events the viewer
-// may see, as the timeline shows them (visibleInLogOrder: eventVisibleTo with
+// may see, as the timeline shows them (shownInLogOrder: eventVisibleTo with
 // a write that moves an item out of a scope shown to that scope's members;
 // review finding E8.10-1, verification V-1), never from another
 // scope's: a seq is the log after that event, reported as the last event at
@@ -74,7 +74,7 @@ import { evaluateRead, readableScope } from "./policy/evaluate.ts";
 import { type Snapshot, snapshotsAt } from "./replay.ts";
 import { Id, MemoryItem, type Policy, Scope, Timestamp } from "./schema.ts";
 import { addSeconds, compareTimestamps } from "./time.ts";
-import { disclosedItem, type EventView, itemVisibleTo, visibleInLogOrder } from "./visible.ts";
+import { disclosedItem, type EventView, itemVisibleTo, shownInLogOrder } from "./visible.ts";
 
 /** A day, the default distance of `from` before now. */
 export const DIFF_DEFAULT_SECONDS = 86_400;
@@ -417,15 +417,6 @@ export function scopeDiff(
   // (review finding E8.10-1): those of the scope, the only ones that change
   // its items, and the viewer's own; never another scope's.
   // A move out of the scope counts too (verification V-1): the timeline shows it.
-  const [a, b] = snapshotsAt(db, [from, to], visibleInLogOrder(actor, policy)) as [
-    Snapshot,
-    Snapshot,
-  ];
-  const sideA: DiffSideState = { point: from, snapshot: a, at: judgedAt(from, a, at) };
-  const sideB: DiffSideState = { point: to, snapshot: b, at: judgedAt(to, b, at) };
-  // A seq and a time, resolved: the first may not lie after the second.
-  if (a.seq > b.seq || (a.seq !== -1 && compareTimestamps(sideA.at, sideB.at) > 0))
-    throw new InvalidCallError(reversed(from, to));
   const items = new Map(currentItems(db).map((i) => [i.id, i]));
   const withheld = withholdLookup(db, at);
   const view: EventView = {
@@ -434,6 +425,14 @@ export function scopeDiff(
     current: (id) => items.get(id),
     ...(withheld === undefined ? {} : { withheld }),
   };
+  // The timeline's own predicate (card GV31's sixth fix pass): an event of an
+  // item withheld from the viewer moves no side's position either.
+  const [a, b] = snapshotsAt(db, [from, to], shownInLogOrder(actor, view)) as [Snapshot, Snapshot];
+  const sideA: DiffSideState = { point: from, snapshot: a, at: judgedAt(from, a, at) };
+  const sideB: DiffSideState = { point: to, snapshot: b, at: judgedAt(to, b, at) };
+  // A seq and a time, resolved: the first may not lie after the second.
+  if (a.seq > b.seq || (a.seq !== -1 && compareTimestamps(sideA.at, sideB.at) > 0))
+    throw new InvalidCallError(reversed(from, to));
   const { counts, entries, readable } = diffSides(actor, scope, sideA, sideB, view);
   const side = (s: DiffSideState, n: number): DiffSide => ({
     point: s.point,

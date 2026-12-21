@@ -95,6 +95,7 @@ import {
 } from "@engram/tag";
 import type { z } from "zod";
 import * as C from "./contract.ts";
+import { auditNotesUnderOption, subjectNotesUnderOption } from "./disclosure.ts";
 import { eraseWorkspace, shownReport } from "./erase.ts";
 import { type GuardReport, type GuardStats, StatsRefusedError, sloReport } from "./guard-stats.ts";
 import { activeKeyRecord } from "./keys.ts";
@@ -279,6 +280,26 @@ function delegationOf(
       : { asked: ctx.inProcess === true ? body.asked : ("claimed" as const) }),
     ...(ctx.viaKey === undefined ? {} : { viaKey: ctx.viaKey }),
   };
+}
+
+/**
+ * The entries after the one whose id is `afterId` (card GV31's fix pass), in
+ * a list the actor may see; all of them without one. An id the list does not
+ * hold is refused alike, whether the log never held it or the actor may not
+ * see it, so the cursor tells nothing of what others appended.
+ */
+function afterCursor<T>(
+  list: readonly T[],
+  afterId: string | undefined,
+  idOf: (t: T) => string,
+): T[] {
+  if (afterId === undefined) return [...list];
+  const at = list.findIndex((t) => idOf(t) === afterId);
+  if (at < 0)
+    throw new InvalidCallError(
+      `after_id ${JSON.stringify(afterId)} is not an event you may see; page with the id of the last event a page answered`,
+    );
+  return list.slice(at + 1);
 }
 
 /** A key file's lookup by key id, read when asked (card TW62's review, finding 7). */
@@ -1130,7 +1151,8 @@ export const ROUTES: readonly Route[] = [
         current: (id: string) => items.get(id),
         ...(withheld === undefined ? {} : { withheld }),
       };
-      return { events: visibleEvents(body.actor, events, view).filter((e) => e.seq > after) };
+      const visible = visibleEvents(body.actor, events, view).filter((e) => e.seq > after);
+      return { events: afterCursor(visible, body.after_id, (e) => e.id) };
     },
   }),
   route<z.infer<typeof C.EventAttestationsRequest>>({
@@ -1143,8 +1165,8 @@ export const ROUTES: readonly Route[] = [
     request: C.EventAttestationsRequest,
     response: C.EventAttestationsResponse,
     errors: [400],
-    handler: async ({ workspace, body, now, selfAsserted, credentialDelegate }) => ({
-      attestations: eventAttestations(workspace.deps, body.actor, now(), {
+    handler: async ({ workspace, body, now, selfAsserted, credentialDelegate }) => {
+      const listed = eventAttestations(workspace.deps, body.actor, now(), {
         ...(body.after === undefined ? {} : { after: body.after }),
         ...(body.seqs === undefined ? {} : { seqs: body.seqs }),
         // No credential identifier to a self-asserted actor, nor to an agent's
@@ -1153,8 +1175,14 @@ export const ROUTES: readonly Route[] = [
         // A token's act claim to anyone not self-asserted (card TW34, as the
         // fix pass of PR #298 gated it apart), so an MCP session sees it too.
         acts: selfAsserted !== true,
-      }),
-    }),
+      });
+      // Card GV31's fix pass: a page by an event id, and a filter by ids, neither naming a seq.
+      const wanted = body.event_ids === undefined ? undefined : new Set(body.event_ids);
+      const paged = afterCursor(listed, body.after_id, (a) => a.event_id);
+      return {
+        attestations: wanted === undefined ? paged : paged.filter((a) => wanted.has(a.event_id)),
+      };
+    },
   }),
   route<z.infer<typeof C.DiffRequest>>({
     id: "scopeDiff",
@@ -1220,9 +1248,20 @@ export const ROUTES: readonly Route[] = [
       const at = now();
       // A subject access export keeps every class (card TW31).
       const exported = await workspace.plane.export(body.actor, at);
+      const report = subjectAccessOf(
+        workspace.deps.db,
+        workspace.policy,
+        body.actor,
+        exported.rows,
+        at,
+      );
       return {
         bundle: bundleOf(exported, at, body.actor.id, policyLabel(workspace)),
-        report: subjectAccessOf(workspace.deps.db, workspace.policy, body.actor, exported.rows, at),
+        // Card GV31: under the option the note on what is counted is reworded.
+        report:
+          workspace.responses?.noninterference === true
+            ? { ...report, notes: subjectNotesUnderOption(report.notes) }
+            : report,
       };
     },
   }),
@@ -1272,20 +1311,26 @@ export const ROUTES: readonly Route[] = [
       const chain = verifyChain(db, { verify: signatureCheck, ...pin });
       if (chain.first_break !== null)
         throw new InvalidCallError(
-          `the log does not verify (${chain.first_break.check}: ${chain.first_break.detail}); no statement is given`,
+          // Card GV31's fourth review: under the option the break's detail
+          // (a chain position, a seq) is not given, only that it broke.
+          workspace.responses?.noninterference === true
+            ? "the log does not verify, so no statement is given; the operator runs engram log verify on the machine"
+            : `the log does not verify (${chain.first_break.check}: ${chain.first_break.detail}); no statement is given`,
         );
       const { id, level, memberships } = body.actor;
-      return {
-        statement: auditStatement(db, {
-          from: body.from,
-          to: body.to,
-          at: now(),
-          policy: workspace.policy,
-          verify: signatureCheck,
-          ...pin,
-          viewer: { id, level, memberships },
-        }),
-      };
+      const statement = auditStatement(db, {
+        from: body.from,
+        to: body.to,
+        at: now(),
+        policy: workspace.policy,
+        verify: signatureCheck,
+        ...pin,
+        viewer: { id, level, memberships },
+      });
+      // Card GV31: under the option the notes naming the head are left out.
+      if (workspace.responses?.noninterference !== true) return { statement };
+      const notes = auditNotesUnderOption(statement.predicate.notes);
+      return { statement: { ...statement, predicate: { ...statement.predicate, notes } } };
     },
   }),
   route({
@@ -2264,7 +2309,7 @@ export const ROUTES: readonly Route[] = [
     method: "get",
     path: "/viewer",
     summary:
-      "The viewer the inspector acts as: on a server with credentials the actor the request's credential names, with `credential` true (card E8.8; `engram mcp --server` checks its source), else the one `engram serve --as` named, or null.",
+      "The viewer the inspector acts as: on a server with credentials the actor the request's credential names, with `credential` true (card E8.8; `engram mcp --server` checks its source), else the one `engram serve --as` named, or null; with `noninterference` true when the server answers under that option (card GV31).",
     response: C.ViewerResponse,
     errors: [],
     handler: async ({ workspace, credentialActor, credentialDelegate, credentialMinted }) => ({
@@ -2272,6 +2317,8 @@ export const ROUTES: readonly Route[] = [
       credential: credentialActor !== undefined,
       delegate: credentialDelegate === true,
       minted: credentialMinted === true,
+      // Card GV31: the option's signal, so a client words what is not answered.
+      ...(workspace.responses?.noninterference === true ? { noninterference: true as const } : {}),
     }),
   }),
   route({

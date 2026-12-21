@@ -43,6 +43,7 @@ import {
   pathsArg,
   placesOf,
   runCli,
+  servedNoninterference,
   type ToolAnnotations,
   type ToolAnswer,
   type ToolContext,
@@ -143,6 +144,10 @@ async function importPlan(args: Record<string, unknown>, ctx: ToolContext): Prom
 
 export const IMPORT: CliTool = {
   name: "memory_import",
+  disclosure: {
+    from: "route",
+    reason: "each row one POST /items/import; it answers the routes' decisions and the id map",
+  },
   toolset: "data",
   example: { claude: "memory.txt" },
   command: "import",
@@ -237,6 +242,10 @@ export const IMPORT: CliTool = {
 
 export const EXPORT_SUBJECT: CliTool = {
   name: "memory_export_subject",
+  disclosure: {
+    from: "route",
+    reason: "POST /export/subject, whose report the option strips; the bundle is written to a file",
+  },
   toolset: "data",
   example: {},
   command: "export --subject",
@@ -277,9 +286,11 @@ export const EXPORT_SUBJECT: CliTool = {
     const text = await encryptBundle(bundleText(header, rows), keys);
     writeNew(out, text);
     const events = rows.reduce((n, r) => n + r.events.length, 0);
+    // Card GV31: under the option the report counts nothing out of your reach.
+    const ni = await servedNoninterference(ctx);
     return {
       ok: true,
-      text: `${this.name}: ${rows.length} items with ${events} events written to ${out}${keys.passphrase !== undefined || keys.recipients.length > 0 ? ", encrypted" : ""}`,
+      text: `${this.name}: ${rows.length} items with ${events} events written to ${out}${keys.passphrase !== undefined || keys.recipients.length > 0 ? ", encrypted" : ""}${ni ? "; the server answers under --noninterference, so the report names what you may ask for by id and does not count the items out of your reach" : ""}`,
       structured: {
         path: out,
         sha256: sha256(text),
@@ -287,6 +298,7 @@ export const EXPORT_SUBJECT: CliTool = {
         events,
         encrypted: keys.passphrase !== undefined || keys.recipients.length > 0,
         report: answer.report,
+        ...(ni ? { noninterference: true, withheld_counted: false } : {}),
       },
     };
   },
@@ -318,11 +330,18 @@ function erasure(args: Record<string, unknown>, ctx: ToolContext) {
 
 export const ERASE: CliTool = {
   name: "memory_erase",
+  disclosure: {
+    from: "route",
+    under: "refused",
+    refuses: (args) => args.receipt !== undefined,
+    reason:
+      "POST /erase, and POST /diff for the counts its plan shows; a receipt is signed evidence about the whole log (its chain head and the offboarding's seqs), so with receipt it is refused, as the server refuses one under the option (card GV31)",
+  },
   toolset: "data",
   example: { person: "person:dana" },
   command: "erase",
   description:
-    "Offboard a person: hand each role scope to a successor and erase their person scope, every version, with a signed content-free receipt when receipt and key are given. A person's act; the plane decides. Irreversible: a plan and a confirm token first.",
+    "Offboard a person: hand each role scope to a successor and erase their whole person scope, with a signed content-free receipt when receipt and key are given (not under --noninterference). A person's act. Irreversible: a plan and a confirm token first.",
   inputSchema: schema(
     {
       person: str("the person scope to erase, person:<id>"),
@@ -478,6 +497,13 @@ export const ERASE: CliTool = {
 
 export const AUDIT_EXPORT: CliTool = {
   name: "engram_audit_export",
+  disclosure: {
+    from: "route",
+    under: "refused",
+    refuses: (args) => args.viewer === "whole_log",
+    reason:
+      "viewer self is POST /audit/export, whose statement the option strips; viewer whole_log reads the whole log on this machine (its counts, chain head and checkpoint), so it is refused",
+  },
   toolset: "audit",
   example: { from: "2026-01-01T00:00:00.000Z", to: "2027-01-01T00:00:00.000Z", key: "signing.pem" },
   command: "audit export",
@@ -532,15 +558,17 @@ export const AUDIT_EXPORT: CliTool = {
     const text = envelopeText(signAuditStatement(statement, signer));
     writeNew(out, text);
     const p = statement.predicate;
+    // Card GV31: a statement served under the option carries no chain head.
+    const ni = await servedNoninterference(ctx);
     return {
       ok: true,
-      text: `${this.name}: ${p.events.counted} events counted, signed and written to ${out}`,
+      text: `${this.name}: ${p.events.counted} events counted, signed and written to ${out}${ni ? "; served under --noninterference, it carries no chain head, so it cannot be verified against the log (the operator runs engram audit export on the machine)" : ""}`,
       structured: {
         path: out,
         sha256: sha256(text),
         counted: p.events.counted,
         by_decision: p.by_decision,
-        head: p.log.head,
+        ...(ni ? { noninterference: true, verifiable: false } : { head: p.log.head }),
       },
     };
   },

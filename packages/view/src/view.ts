@@ -373,7 +373,8 @@ export function scopeText(e: Pick<MemoryEvent, "scope_from" | "scope_to">): stri
 export function eventFields(e: MemoryEvent): [string, string][] {
   return [
     ["id", e.id],
-    ["seq", String(e.seq)],
+    // A server under --noninterference answers no seq (card GV31).
+    ["seq", typeof e.seq === "number" ? String(e.seq) : "-"],
     ["time", e.ts],
     ["op", e.op],
     ["decision", e.decision],
@@ -417,11 +418,15 @@ export interface AttestationBadge {
   title: string;
 }
 
-/** The attestations a route answered, by event seq. */
-export function attestationsBySeq(
-  list: readonly EventAttestation[],
-): ReadonlyMap<number, EventAttestation> {
-  return new Map(list.map((a) => [a.seq, a]));
+/**
+ * The attestations a route answered, by event id (card GV31's fix pass): an
+ * event under responses.noninterference carries no seq, so a lookup by seq
+ * would give every event the same row; the id is in every answer.
+ */
+export function attestationsByEvent(
+  list: readonly Pick<EventAttestation, "event_id">[],
+): ReadonlyMap<string, EventAttestation> {
+  return new Map(list.map((a) => [a.event_id, a as EventAttestation]));
 }
 
 const SURFACES: Readonly<Record<string, string>> = {
@@ -652,13 +657,13 @@ const CHIP_ORDER: readonly AttestationKind[] = [
  * which acts are the viewer's own.
  */
 export function attestationChips(
-  events: readonly Pick<MemoryEvent, "seq" | "actor">[],
-  attestations: ReadonlyMap<number, EventAttestation>,
+  events: readonly Pick<MemoryEvent, "id" | "actor">[],
+  attestations: ReadonlyMap<string, EventAttestation>,
   viewer: string | undefined,
 ): AttestationChip[] {
   const chips = new Map<string, AttestationChip>();
   for (const e of events) {
-    const badge = attestationBadge(attestations.get(e.seq), e.actor === viewer);
+    const badge = attestationBadge(attestations.get(e.id), e.actor === viewer);
     if (badge === null) continue;
     const chip = chips.get(badge.label) ?? { kind: badge.kind, label: badge.label, count: 0 };
     chip.count++;
@@ -715,7 +720,41 @@ export type ExplainView =
       rows: ExplainRow[];
       counts: ReadCounts | null;
       categories: { key: keyof ReadCounts; label: string; count: number }[];
+      /** What to say when `counts` is null (countsNote), else null. */
+      countsNote: string | null;
     };
+
+/** Why a read's counts are not shown, when the server says it answers under --noninterference (card GV31). */
+export const COUNTS_NOT_ANSWERED =
+  "This server answers under --noninterference, which does not answer a read's counts: they depend on items outside your reach.";
+/** Why they are not shown, on a server that answers them. */
+export const COUNTS_PREDATE = "This read's reason predates the counted format.";
+/** Why, when the client was not told which (a terminal that never asked GET /viewer). */
+export const COUNTS_EITHER =
+  "This read's counts are not answered: its reason predates the counted format, or the server answers under --noninterference.";
+
+/**
+ * What a client says of a read whose counts the explain route answered null
+ * (card GV31's third fix pass): the server's own signal (GET /viewer's
+ * `noninterference`) decides, never the counts' absence; `undefined` when the
+ * client was not told, so its words are true either way.
+ */
+export function countsNote(noninterference: boolean | undefined): string {
+  return noninterference === true
+    ? COUNTS_NOT_ANSWERED
+    : noninterference === false
+      ? COUNTS_PREDATE
+      : COUNTS_EITHER;
+}
+
+/**
+ * How a view names an event: by its seq where the server answered one, else
+ * by its id (a server under --noninterference answers no seq, card GV31), so
+ * no view prints "event undefined".
+ */
+export function eventName(e: { id: string; seq?: number | null | undefined }): string {
+  return typeof e.seq === "number" ? `event ${e.seq}` : `event ${e.id}`;
+}
 
 /**
  * Whether the viewer may ask to explain `event`: its own read, another
@@ -757,6 +796,8 @@ export function explainView(
   event: MemoryEvent,
   response: ExplainResponse | null,
   contents: ReadonlyMap<string, string> = new Map(),
+  /** GET /viewer's `noninterference`, when the client asked it (countsNote). */
+  noninterference?: boolean,
 ): ExplainView {
   const target = explainTarget(viewer, event);
   if (target === "not-read") return { kind: "not-read", event };
@@ -774,6 +815,7 @@ export function explainView(
       counts === null
         ? []
         : FILTER_CATEGORIES.map(([key, label]) => ({ key, label, count: counts[key] })),
+    countsNote: counts === null ? countsNote(noninterference) : null,
   };
 }
 

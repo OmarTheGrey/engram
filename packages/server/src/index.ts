@@ -49,6 +49,22 @@ export {
   wwwAuthenticate,
 } from "./auth.ts";
 export * as contract from "./contract.ts";
+// Card GV31: the declared list of noninterference, and what the option does.
+export {
+  covers,
+  DISCLOSURE,
+  DISCLOSURES,
+  type DisclosedField,
+  type Disclosure,
+  disclosureCoverage,
+  disclosureLines,
+  NONINTERFERENCE_LIMITS,
+  noninterferenceRefusal,
+  noninterferent,
+  requestKind,
+  type Under,
+  type When,
+} from "./disclosure.ts";
 export {
   afterErasure,
   type EraseOptions,

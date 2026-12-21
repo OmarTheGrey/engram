@@ -7,8 +7,16 @@
 
 import type { Actor } from "../actor.ts";
 import type { Db } from "../db/db.ts";
-import { holding, ownRead, type Withheld, type WithholdRow } from "../policy/withhold.ts";
-import type { MemoryItem } from "../schema.ts";
+import {
+  holding,
+  liftedRowId,
+  ownRead,
+  rowOfSetEvent,
+  type Withheld,
+  type WithholdRow,
+} from "../policy/withhold.ts";
+import type { MemoryEvent, MemoryItem } from "../schema.ts";
+import { OFFBOARD_REPORT_ID } from "./commit.ts";
 import { accessTime, logHead, withheldAt, withholdMarked } from "./read.ts";
 import { withholdRows } from "./withhold-table.ts";
 
@@ -59,4 +67,37 @@ export function unlessHeld(
 ): MemoryItem | undefined {
   if (item === undefined || ownRead(actor, item)) return item;
   return withholdLookup(db, accessTime(db, at))(actor, item) ? undefined : item;
+}
+
+/**
+ * The withhold rows as they stood after the last of `events` (the log in seq
+ * order, from its start), rebuilt from the log alone (card GV31's seventh fix
+ * pass), never from the side table, which a release, a resume or an
+ * offboarding has since changed: each allowed set or pause adds its row, each
+ * allowed release or resume removes the row it names, and an offboarding's
+ * report removes every row of its person, as its sweep of the table does
+ * (side-tables.ts). In the order set. For an answer that must be the same
+ * whenever it is recomputed, as a signed audit report's counts are.
+ */
+export function withholdRowsAt(events: readonly MemoryEvent[]): WithholdRow[] {
+  const rows = new Map<string, WithholdRow>();
+  for (const e of events) {
+    const set = rowOfSetEvent(e);
+    if (set !== undefined) {
+      rows.set(set.id, set);
+      continue;
+    }
+    const lifted = liftedRowId(e);
+    if (lifted !== undefined) {
+      rows.delete(lifted);
+      continue;
+    }
+    const left =
+      e.op === "retire" && e.decision === "allow" && e.policy_id === OFFBOARD_REPORT_ID
+        ? e.scope_from
+        : null;
+    if (left !== null)
+      for (const [id, r] of rows) if (r.person === left || r.set_by === left) rows.delete(id);
+  }
+  return [...rows.values()];
 }

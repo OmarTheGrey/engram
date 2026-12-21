@@ -695,6 +695,9 @@ function accounted(
   const out: Accounted = { shown: [], withheld: 0 };
   for (const item of [...items].sort(byId)) {
     if (inBundle.has(item.id) || !pick(item)) continue;
+    // An item a withhold keeps from the subject is one never shared with it,
+    // so it is not counted (card TW11); card GV31's property found it counted.
+    if (view.withheld?.(subject, item) === true) continue;
     if (idShownTo(subject, item.id, view)) out.shown.push(item.id);
     else out.withheld += 1;
   }

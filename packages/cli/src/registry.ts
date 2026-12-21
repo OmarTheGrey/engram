@@ -990,6 +990,14 @@ export const OPTIONS = {
       defaultText: "every event",
       card: "E8.15a",
     }),
+    "after-id": flag({
+      type: "string",
+      label: "After event",
+      help: "only the events after the one with this id among those you may see: a page cursor naming no seq, which a server under --noninterference takes",
+      control: "text",
+      advanced: true,
+      card: "GV31",
+    }),
     attestations: flag({
       type: "boolean",
       label: "Whose act",
@@ -1539,6 +1547,14 @@ export const OPTIONS = {
     level: LEVEL,
     member: MEMBER,
     "stats-reader": STATS_READER,
+    noninterference: flag({
+      type: "boolean",
+      label: "Noninterference",
+      help: "answer without the declared fields that can change without moving a decision (no seq, no chain head); refuse a request naming a log position",
+      control: "toggle",
+      advanced: true,
+      card: "GV31",
+    }),
   },
   mcp: {
     ...STORE_OPTIONS,
@@ -1556,6 +1572,14 @@ export const OPTIONS = {
     }),
     // Card GV23's fix pass: as engram serve's, for the sessions of --http with credentials.
     "stats-reader": STATS_READER,
+    noninterference: flag({
+      type: "boolean",
+      label: "Noninterference",
+      help: "answer every route without the declared fields that can change without moving a decision (no seq, no chain head), over stdio or --http; refuse a request naming a log position and the tools that read the whole log",
+      control: "toggle",
+      advanced: true,
+      card: "GV31",
+    }),
     ...MCP_OFFERS,
   },
   // Card E8.19: every flag of `engram mcp` but its transport and credentials, each carried
@@ -1573,6 +1597,15 @@ export const OPTIONS = {
     member: { ...MEMBER, card: "E8.19" },
     ...CLIENT_OPTIONS,
     ...MCP_OFFERS,
+    // Card GV31's fix pass: carried into the harness's entry, as engram mcp takes it.
+    noninterference: flag({
+      type: "boolean",
+      label: "Noninterference",
+      help: "the entry launches engram mcp --noninterference: every route answered without the declared fields that can change without moving a decision, the tools that read the whole log refused",
+      control: "toggle",
+      advanced: true,
+      card: "GV31",
+    }),
     ...MCP_INSTALL_OWN,
   },
   hook: {
@@ -1922,6 +1955,14 @@ export const OPTIONS = {
       control: "toggle",
       advanced: true,
       card: "TW48",
+    }),
+    disclosure: flag({
+      type: "boolean",
+      label: "Declared list",
+      help: "print the declared list of card GV31: per route, each field that may still depend on what the asker may not read, what --noninterference does with it, and why",
+      control: "toggle",
+      advanced: true,
+      card: "GV31",
     }),
     ...AUTH_OPTIONS,
   },

@@ -339,7 +339,10 @@ async function lift(
   return inWriteQueue(db, () =>
     db.transaction((): WithholdChange => {
       const row = find(db);
-      const d = evaluateLift(actor, kind, asked, row, delegation);
+      const d = evaluateLift(actor, kind, asked, row, {
+        ...delegation,
+        planSeqs: deps.planSeqs !== false,
+      });
       const refuse = (policy_id: string, reason: string): WithholdChange => ({
         decision: "deny",
         withhold: null,

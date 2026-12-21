@@ -352,7 +352,8 @@ const ATTESTATIONS = [
     source: null,
     source_basis: null,
   }),
-  attestation(13, UNATTESTED),
+  // The read shown again at seq 13 keeps its own id, as an answer would (attestations join by id, card GV31).
+  attestation(13, { ...UNATTESTED, event_id: READ_ID }),
 ];
 const EVENTS_ONLY = ran(
   ["events", "--attestations", "--owner", "dana", "--db", "engram.db"],

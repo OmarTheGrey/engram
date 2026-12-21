@@ -36,7 +36,7 @@
 // without an end; and where several rows cover one item, the highest level
 // among those in force is the item's (`heldLevel`).
 import type { Actor } from "../actor.ts";
-import type { MemoryItem } from "../schema.ts";
+import type { MemoryEvent, MemoryItem } from "../schema.ts";
 import { addSeconds, compareTimestamps } from "../time.ts";
 import { type Delegation, planRefusal, plans } from "./person-acts.ts";
 
@@ -195,6 +195,75 @@ export function heldText(
         ? `facet ${row.facet} (each of its items)`
         : "every item";
   return `${what}, level ${row.level}, ${row.until === undefined ? "until lifted" : `until ${row.until}`}`;
+}
+
+// Reading a row back from its event (card GV31's seventh fix pass). The side
+// table holds the rows as they stand now: a release or a resume deletes its
+// row, and an offboarding every row of its person. A signed audit report is
+// recounted with the rows as they stood at its head, which only the log
+// keeps: each allowed set, pause, release and resume is one `gate` event whose
+// reason plane/withhold.ts writes in the words below (heldText's among them),
+// and which no erasure rewrites (offboard.ts keeps every reason but a lint's;
+// a shred seals a lint's evidence alone). The patterns are anchored at the
+// start, so an agent's plan clause after them changes nothing.
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const SET_WORDS = new RegExp(
+  `^withheld (?:item ([^,\\s]+)|facet (\\S+) \\(each of its items\\)), level (normal|private|sensitive), (?:until lifted|until (\\S+)) of (\\S+) as (${UUID}): `,
+);
+const PAUSE_WORDS = new RegExp(
+  `^paused (\\S+)'s twin as (${UUID}): every item of \\S+ is kept from every reader but \\S+, (?:until resumed|until ([^;\\s]+))(?:;|$)`,
+);
+const RELEASE_WORDS = new RegExp(`^released (?:pause|withhold of .+?) (${UUID}) of \\S+, set by `);
+const RESUME_WORDS = new RegExp(`^resumed \\S+'s twin: lifted pause (${UUID}), set by `);
+
+type GateFields = Pick<
+  MemoryEvent,
+  "op" | "decision" | "item_id" | "policy_id" | "reason" | "actor" | "ts" | "seq"
+>;
+const allowedGate = (e: GateFields, ids: readonly string[]) =>
+  e.op === "gate" && e.decision === "allow" && e.item_id === null && ids.includes(e.policy_id);
+
+/**
+ * The row an allowed set or pause event recorded, read from its reason, or
+ * undefined for any other event. `agent` is not in the words, so it is read
+ * as false: no reader of a rebuilt row (withheldFrom, covers) looks at it.
+ */
+export function rowOfSetEvent(e: GateFields): WithholdRow | undefined {
+  if (!allowedGate(e, [WITHHOLD_SET_ID, WITHHOLD_PAUSE_ID])) return undefined;
+  const base = { set_by: e.actor, set_at: e.ts, set_seq: e.seq, agent: false };
+  const set = e.policy_id === WITHHOLD_SET_ID ? SET_WORDS.exec(e.reason) : null;
+  if (set !== null) {
+    const [, itemId, facet, level, until, person, id] = set;
+    if (person !== e.actor) return undefined;
+    return {
+      id: id as string,
+      person,
+      target: itemId !== undefined ? "item" : "facet",
+      ...(itemId !== undefined ? { item_id: itemId } : { facet: facet as string }),
+      level: level as WithholdLevel,
+      ...(until === undefined ? {} : { until }),
+      ...base,
+    };
+  }
+  const pause = e.policy_id === WITHHOLD_PAUSE_ID ? PAUSE_WORDS.exec(e.reason) : null;
+  if (pause === null) return undefined;
+  const [, person, id, until] = pause;
+  if (person !== e.actor) return undefined;
+  return {
+    id: id as string,
+    person,
+    target: "pause",
+    level: DEFAULT_WITHHOLD_LEVEL,
+    ...(until === undefined ? {} : { until }),
+    ...base,
+  };
+}
+
+/** The id of the row an allowed release or resume event lifted, or undefined for any other event. */
+export function liftedRowId(e: GateFields): string | undefined {
+  if (!allowedGate(e, [WITHHOLD_RELEASE_ID, WITHHOLD_RESUME_ID])) return undefined;
+  const words = e.policy_id === WITHHOLD_RELEASE_ID ? RELEASE_WORDS : RESUME_WORDS;
+  return words.exec(e.reason)?.[1];
 }
 
 /** What is wrong with a set's level and end, as a surface reports it before the log is touched. */
@@ -382,7 +451,9 @@ export function evaluateLift(
     const r = planRefusal(
       row.person,
       delegation.plan,
-      kind === "resume" ? plans.resume(row) : plans.release(row),
+      kind === "resume"
+        ? plans.resume(row, delegation.planSeqs !== false)
+        : plans.release(row, delegation.planSeqs !== false),
     );
     if (r !== null) return deny(r.policy_id, r.reason);
   }
