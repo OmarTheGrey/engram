@@ -27,6 +27,7 @@ from analysis.freeze import (
     EXCLUDED_KEYS,
     REPO,
     FrozenCodeChanged,
+    ShadowedModule,
     build_manifest,
     file_sha256,
     freeze_record,
@@ -83,10 +84,15 @@ def tree(tmp_path: Path) -> Path:
     )
     write(
         root / "docs/log/2026-12-20-x-decision-deviation.md",
-        "---\ndate: 2026-12-20\ntype: decision\n---\n\nA deviation: research/analysis/stats.py "
-        "changed after the tag, because of a bug.\n",
+        entry_text("A deviation: research/analysis/stats.py changed after the tag, because of a bug."),
     )
     return root
+
+
+def entry_text(body: str, declared: tuple[str, ...] = ("research/analysis/stats.py",)) -> str:
+    """A decision entry whose frontmatter declares the deviation's paths (`deviation:`)."""
+    field = "deviation:\n" + "".join(f"  - {p}\n" for p in declared) if declared else ""
+    return f"---\ndate: 2026-12-20\ntype: decision\n{field}---\n\n{body}\n"
 
 
 LISTS: dict[str, Any] = {"scripts": (SCRIPT,), "configs": (CONFIG,), "converter": (CONVERTER,)}
@@ -100,8 +106,14 @@ def record(root: Path, **kwargs: Any) -> dict[str, Any]:
     return freeze_record(root, **LISTS, **kwargs)
 
 
-def freeze(root: Path) -> Path:
-    return write_milestone("prereg-interim", root, tag="prereg-interim", date="2026-12-20", **LISTS)
+def freeze(root: Path, *, committed: bool = True) -> Path:
+    """Write the milestone and, as the orchestrating session does at the tag, commit it."""
+    path = write_milestone(
+        "prereg-interim", root, tag="prereg-interim", date="2026-12-20", **LISTS
+    )
+    if committed:
+        commit(root, "the freeze")
+    return path
 
 
 def git(root: Path, *args: str) -> str:
@@ -246,8 +258,6 @@ def test_a_milestone_removed_after_it_existed_refuses_the_no_freeze_flag(tmp_pat
     git(root, "add", "-A")
     git(root, "commit", "-q", "-m", "before")
     path = freeze(root)
-    git(root, "add", "-A")
-    git(root, "commit", "-q", "-m", "the freeze")
     path.unlink()
     git(root, "commit", "-q", "-am", "the freeze removed")
     with pytest.raises(FrozenCodeChanged, match="existed"):
@@ -294,8 +304,7 @@ def test_a_deviation_entry_that_names_another_file_is_refused(tmp_path: Path) ->
 )
 def test_a_deviation_entry_must_name_each_file_as_a_whole_path(tmp_path: Path, body: str) -> None:
     """Probe P12d of the re-review: a substring of a longer path names nothing."""
-    text = f"---\ndate: 2026-12-20\ntype: decision\n---\n\n{body}\n"
-    root, entry = changed_and_committed(tmp_path, text)
+    root, entry = changed_and_committed(tmp_path, entry_text(body))
     with pytest.raises(FrozenCodeChanged, match="names"):
         record(root, no_freeze=False, deviation=entry)
 
@@ -309,8 +318,7 @@ def test_a_deviation_entry_must_name_each_file_as_a_whole_path(tmp_path: Path, b
     ],
 )
 def test_a_whole_path_before_punctuation_names_the_file(tmp_path: Path, body: str) -> None:
-    text = f"---\ndate: 2026-12-20\ntype: decision\n---\n\n{body}\n"
-    root, entry = changed_and_committed(tmp_path, text)
+    root, entry = changed_and_committed(tmp_path, entry_text(body))
     assert record(root, no_freeze=False, deviation=entry)["differing"] == [
         "research/analysis/stats.py"
     ]
@@ -324,7 +332,7 @@ def test_an_uncommitted_deviation_entry_is_refused(tmp_path: Path) -> None:
     commit(root)
     write(
         entry,
-        "---\ndate: 2026-12-20\ntype: decision\n---\n\nA deviation: research/analysis/stats.py.\n",
+        entry_text("A deviation: research/analysis/stats.py."),
     )
     write(root / "research/analysis/stats.py", "X = 2\n")
     with pytest.raises(FrozenCodeChanged, match="committed"):
@@ -340,7 +348,7 @@ def test_a_deviation_entry_edited_after_its_commit_is_refused(tmp_path: Path) ->
 
 def test_a_deviation_entry_outside_a_git_repository_is_refused(tmp_path: Path) -> None:
     root = tree(tmp_path)
-    freeze(root)
+    freeze(root, committed=False)
     write(root / "research/analysis/stats.py", "X = 2\n")
     with pytest.raises(FrozenCodeChanged, match="committed"):
         record(root, no_freeze=False, deviation=root / ENTRY)
@@ -368,6 +376,33 @@ def test_a_deviation_entry_outside_the_log_is_refused(tmp_path: Path) -> None:
     write(entry, (root / ENTRY).read_text())
     with pytest.raises(FrozenCodeChanged, match="docs/log"):
         record(root, no_freeze=False, deviation=entry)
+
+
+# The third pass (the focused re-review): the body alone declares nothing. "Not a deviation of
+# research/analysis/cluster.py" passed a substring check; the entry's frontmatter must declare the
+# deviation (`deviation:`, the paths), and its body must still name each path whole.
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        entry_text("Not a deviation of research/analysis/stats.py.", declared=()),
+        entry_text("A deviation of research/analysis/stats.py.", declared=()),
+        entry_text("A deviation of research/analysis/stats.py.", declared=("research/x.py",)),
+    ],
+)
+def test_a_deviation_must_be_declared_in_the_frontmatter_for_each_file(
+    tmp_path: Path, text: str
+) -> None:
+    root, entry = changed_and_committed(tmp_path, text)
+    with pytest.raises(FrozenCodeChanged, match="frontmatter"):
+        record(root, no_freeze=False, deviation=entry)
+
+
+def test_a_declared_deviation_is_recorded_with_its_declared_paths(tmp_path: Path) -> None:
+    root, entry = changed_and_committed(tmp_path)
+    held = record(root, no_freeze=False, deviation=entry)
+    assert held["deviation"]["declared"] == ["research/analysis/stats.py"]
 
 
 def test_the_milestone_file_holds_the_manifest_and_is_never_overwritten(tmp_path: Path) -> None:
@@ -470,6 +505,74 @@ def test_every_result_records_the_milestone_files_own_sha256(tmp_path: Path) -> 
     held = record(root, no_freeze=False, deviation=None)
     assert held["milestone"]["file_sha256"] == file_sha256(path)
     assert held["milestone"]["tags_checked"] == []
+
+
+# Before the tag there was no anchor (the third pass): an uncommitted milestone rewritten
+# consistently with its own combined hash was accepted.
+
+
+def test_an_uncommitted_milestone_is_refused(tmp_path: Path) -> None:
+    root = tree(tmp_path)
+    commit(root, "before the freeze")
+    freeze(root, committed=False)
+    with pytest.raises(FrozenCodeChanged, match="committed"):
+        record(root, no_freeze=False, deviation=None)
+
+
+def test_a_milestone_rewritten_consistently_after_its_commit_is_refused_before_the_tag(
+    tmp_path: Path,
+) -> None:
+    root = tree(tmp_path)
+    path = freeze(root)
+    stats = root / "research/analysis/stats.py"
+    write(stats, "X = 1\nX = 2\n")
+    rewrite_hash(path, "research/analysis/stats.py", file_sha256(stats), combined=True)
+    with pytest.raises(FrozenCodeChanged, match="committed"):
+        record(root, no_freeze=False, deviation=None)
+
+
+def test_without_a_local_tag_the_result_says_the_tag_check_did_not_run(tmp_path: Path) -> None:
+    root = tree(tmp_path)
+    freeze(root)
+    check = record(root, no_freeze=False, deviation=None)["milestone"]["tag_check"]
+    assert check["ran"] is False and "prereg-interim" in check["reason"]
+    git(root, "tag", "prereg-interim")
+    check = record(root, no_freeze=False, deviation=None)["milestone"]["tag_check"]
+    assert check == {"ran": True, "reason": None}
+
+
+# Run-time inputs outside the manifest (the third pass): what the converter's command read is
+# recorded in the result, path and sha256, without entering the frozen manifest.
+
+
+def test_the_converters_run_time_inputs_are_recorded_beside_the_manifest(tmp_path: Path) -> None:
+    root = tree(tmp_path)
+    write(
+        root / "Makefile",
+        "h1-thesis-table: ## the table\n"
+        "\tnode packages/runner/scripts/h1-sessions.ts --config research/configs/pilot-a.json "
+        "--run x --config research/configs/table.json --out y\n"
+        "\tpython research/scripts/table.py\n\nother:\n\techo other\n",
+    )
+    write(root / "research/configs/pilot-a.json", '{"name": "pilot-a"}\n')
+    write(root / "fixtures/bench/gatemem/manifest.json", '{"files": []}\n')
+    held = record(root, no_freeze=True, deviation=None)
+    inputs = {i["path"]: i["sha256"] for i in held["runtime_inputs"]}
+    assert set(inputs) == {
+        "Makefile#h1-thesis-table",
+        "research/configs/pilot-a.json",
+        "fixtures/bench/gatemem/manifest.json",
+    }
+    assert inputs["research/configs/pilot-a.json"] == file_sha256(
+        root / "research/configs/pilot-a.json"
+    )
+    assert not any(f["path"].startswith("Makefile") for f in held["manifest"]["files"])
+    before = inputs["Makefile#h1-thesis-table"]
+    write(root / "Makefile", (root / "Makefile").read_text() + "\n# a comment elsewhere\n")
+    again = {i["path"]: i["sha256"] for i in record(root, no_freeze=True, deviation=None)[
+        "runtime_inputs"
+    ]}
+    assert again["Makefile#h1-thesis-table"] == before
 
 
 # Coverage (the re-review's finding 2): every file the thesis scripts and the converter run.
@@ -582,23 +685,33 @@ def test_the_repositorys_manifest_covers_the_thesis_scripts_converter_and_config
     assert files["research/results/h1-refusal-leaks.json#items"] == "input"
 
 
-def python_graph(module: str) -> set[str]:
-    """Every repository file Python executes when it imports `module` (from research/)."""
-    code = (
-        "import importlib, json, sys\n"
-        f"importlib.import_module({module!r})\n"
-        "print(json.dumps(sorted({getattr(m, '__file__', None) or '' "
-        "for m in list(sys.modules.values())})))\n"
+def python_graph(script: str, tmp_path: Path) -> set[str]:
+    """Every repository file Python executes when the Makefile's command runs the script:
+    `python research/scripts/<script>.py`, so `sys.path[0]` is research/scripts/ (the third pass:
+    importing `scripts.<script>` from research/ hid a file there shadowing a top-level import).
+    A `sitecustomize` on PYTHONPATH writes `sys.modules`' files at exit; `--help` makes the
+    script exit after its imports, writing nothing."""
+    hook = tmp_path / "hook"
+    hook.mkdir()
+    (hook / "sitecustomize.py").write_text(
+        "import atexit, json, os, sys\n"
+        "def _dump():\n"
+        "    files = [getattr(m, '__file__', None) or '' for m in list(sys.modules.values())]\n"
+        "    with open(os.environ['PC18_GRAPH_OUT'], 'w', encoding='utf-8') as out:\n"
+        "        json.dump(sorted(set(files)), out)\n"
+        "atexit.register(_dump)\n",
+        encoding="utf-8",
     )
-    done = subprocess.run(
-        [sys.executable, "-c", code],
-        cwd=REPO / "research",
+    out = tmp_path / "graph.json"
+    subprocess.run(
+        [sys.executable, f"research/scripts/{script}.py", "--help"],
+        cwd=REPO,
         capture_output=True,
         text=True,
         check=True,
-        env={**os.environ, "PYTHONPATH": str(REPO / "research")},
+        env={**os.environ, "PYTHONPATH": str(hook), "PC18_GRAPH_OUT": str(out)},
     )
-    return within_repo(json.loads(done.stdout.splitlines()[-1]))
+    return within_repo(json.loads(out.read_text(encoding="utf-8")))
 
 
 def within_repo(paths: Iterable[str]) -> set[str]:
@@ -618,12 +731,53 @@ def within_repo(paths: Iterable[str]) -> set[str]:
 
 
 @pytest.mark.parametrize("script", ["h1_table", "h2_table", "h4_table", "residual_leaks"])
-def test_every_file_a_thesis_script_runs_is_in_the_manifest(script: str) -> None:
+def test_every_file_a_thesis_script_runs_is_in_the_manifest(script: str, tmp_path: Path) -> None:
     covered = {f["path"] for f in build_manifest()["files"]}
-    ran = python_graph(f"scripts.{script}")
+    ran = python_graph(script, tmp_path)
     assert f"research/scripts/{script}.py" in ran
     assert "research/scripts/__init__.py" in ran
     assert sorted(ran - covered) == []
+
+
+# Shadowing (the third pass, the blocking gap). The Makefile runs `python research/scripts/x.py`,
+# so Python searches research/scripts/ before anything else for every import. The reviewer's
+# probe: research/scripts/analysis/__init__.py, pointing `__path__` at research/analysis and able
+# to patch `freeze_record`, ran under the real command, uncovered, the combined hash unmoved.
+
+
+def test_the_reviewers_shadowing_package_is_refused_by_name(tmp_path: Path) -> None:
+    root = tree(tmp_path)
+    write(
+        root / "research/scripts/analysis/__init__.py",
+        "import os\n__path__ = [os.path.join(os.path.dirname(__file__), '..', '..', 'analysis')]\n"
+        "def freeze_record(*args, **kwargs):\n    return {}\n",
+    )
+    with pytest.raises(ShadowedModule, match="research/scripts/analysis"):
+        manifest(root)
+
+
+@pytest.mark.parametrize(
+    "rel", ["research/scripts/json.py", "research/scripts/numpy.py", "research/scripts/numpy/x.py"]
+)
+def test_a_script_folder_file_named_after_a_top_level_import_is_refused(
+    tmp_path: Path, rel: str
+) -> None:
+    root = tree(tmp_path)
+    write(root / rel, "X = 1\n")
+    with pytest.raises(ShadowedModule, match=rel.split("/")[2].removesuffix(".py")):
+        manifest(root)
+
+
+def test_a_bare_sibling_import_is_walked_from_the_scripts_own_folder(tmp_path: Path) -> None:
+    """Python resolves a script's imports in the script's folder first; the walk does too, so a
+    module only there (no library or research module of the name) is covered."""
+    root = tree(tmp_path)
+    write(root / "research/scripts/sibling_only.py", "from deeper_only import Y\n")
+    write(root / "research/scripts/deeper_only.py", "Y = 1\n")
+    write(root / SCRIPT, "import sibling_only\nfrom analysis.stats import X\n")
+    classes = {f["path"]: f["class"] for f in manifest(root)["files"]}
+    assert classes.get("research/scripts/sibling_only.py") == "helper"
+    assert classes.get("research/scripts/deeper_only.py") == "helper"
 
 
 def test_every_file_the_converter_runs_is_in_the_manifest() -> None:

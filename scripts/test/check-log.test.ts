@@ -58,6 +58,34 @@ describe("checkLogEntry field set", () => {
   });
 });
 
+// Card PC18's third pass: a deviation from the freeze is declared in the frontmatter, an optional
+// field naming the changed paths, on a decision entry only (research/analysis/freeze.py reads it).
+describe("checkLogEntry deviation field", () => {
+  const decision = valid.replace("type: finding", "type: decision");
+  const declare = (text: string, items: string) =>
+    text.replace("supersedes: none\n", `supersedes: none\ndeviation:\n${items}`);
+
+  test("accepts a decision entry declaring a deviation of existing paths", () => {
+    expect(check(declare(decision, "  - Makefile\n  - Makefile#items\n"))).toEqual([]);
+  });
+
+  test("refuses a deviation on an entry that is not a decision", () => {
+    expect(check(declare(valid, "  - Makefile\n"))).toEqual([
+      `${PATH}: deviation is declared only on a decision entry`,
+    ]);
+  });
+
+  test("refuses a deviation given as a scalar, empty, or naming a path that does not exist", () => {
+    expect(check(decision.replace("supersedes: none\n", "supersedes: none\ndeviation: Makefile\n"))).toEqual([
+      `${PATH}: deviation must be a list of paths`,
+    ]);
+    expect(check(declare(decision, ""))).toEqual([`${PATH}: deviation must be a list of paths`]);
+    expect(check(declare(decision, "  - research/x.py\n"))).toEqual([
+      `${PATH}: deviation path does not exist: research/x.py`,
+    ]);
+  });
+});
+
 describe("checkLogEntry values", () => {
   test("reports a type outside the enum", () => {
     expect(check(valid.replace("type: finding", "type: musing"))).toEqual([

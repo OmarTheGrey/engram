@@ -1189,7 +1189,12 @@ def test_a_hand_typed_p_value_in_a_thesis_config_is_refused_as_an_unknown_key(
         h1_table.compute(config, no_freeze=True)
 
 
-UNFROZEN: dict[str, Any] = {"milestone": None, "held_to": None, "deviation": None}
+UNFROZEN: dict[str, Any] = {
+    "milestone": None,
+    "held_to": None,
+    "differing": [],
+    "deviation": None,
+}
 
 
 def partner(tmp_path: Path, p: float, freeze: dict[str, Any] | None = UNFROZEN) -> tuple[Path, str]:
@@ -1229,6 +1234,7 @@ def test_h1_reads_h2s_p_value_from_h2s_result_checked_by_its_sha256(tmp_path: Pa
 HELD: dict[str, Any] = {
     "milestone": {"file_sha256": "f" * 64, "combined_sha256": "c" * 64},
     "held_to": "c" * 64,
+    "differing": [],
     "deviation": None,
 }
 
@@ -1259,21 +1265,87 @@ def test_a_partner_not_held_to_this_runs_milestone_is_refused(
         read_partner_of(path, digest, HELD)
 
 
+@pytest.mark.parametrize(
+    "freeze_part",
+    [
+        {"differing": ["research/analysis/h2.py"], "deviation": None},
+        {"differing": ["research/analysis/h2.py"]},
+        {"deviation": None},
+    ],
+)
+def test_a_partner_whose_own_freeze_record_breaks_the_rule_is_refused(
+    tmp_path: Path, freeze_part: dict[str, Any]
+) -> None:
+    """The third pass: a partner with files differing from the milestone and no deviation (or no
+    `differing` list at all) is refused, as this run would be."""
+    theirs = {k: v for k, v in HELD.items() if k not in ("differing", "deviation")}
+    path, digest = partner(tmp_path, 0.004, {**theirs, **freeze_part})
+    with pytest.raises(ValueError, match="deviation|differing"):
+        read_partner_of(path, digest, HELD)
+
+
 def test_a_partner_held_while_this_run_is_unfrozen_is_refused(tmp_path: Path) -> None:
     path, digest = partner(tmp_path, 0.004, HELD)
     with pytest.raises(ValueError, match="held to"):
         read_partner_of(path, digest, {**UNFROZEN, "manifest": {}})
 
 
+def partner_repo(tmp_path: Path, *, declared: str) -> tuple[Path, dict[str, str]]:
+    """A temporary repository holding a committed deviation entry, as the partner's run named."""
+    import subprocess
+
+    root = tmp_path / "repo"
+    entry = root / "docs/log/2027-02-20-x-decision-deviation.md"
+    entry.parent.mkdir(parents=True)
+    entry.write_bytes(
+        (
+            "---\ndate: 2027-02-20\ntype: decision\ndeviation:\n"
+            f"  - {declared}\n---\n\nA deviation of {declared}, a bug fixed.\n"
+        ).encode("utf-8")
+    )
+    env = {
+        **__import__("os").environ,
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@example.invalid",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@example.invalid",
+    }
+    for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "entry"]):
+        subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, env=env)
+    digest = hashlib.sha256(entry.read_bytes()).hexdigest()
+    return root, {"path": "docs/log/2027-02-20-x-decision-deviation.md", "sha256": digest}
+
+
 def test_a_partner_held_to_this_milestone_is_read_with_its_hold_and_deviation_recorded(
     tmp_path: Path,
 ) -> None:
-    deviation = {"path": "docs/log/2027-02-20-x-decision-deviation.md", "sha256": "a" * 64}
-    path, digest = partner(tmp_path, 0.004, {**HELD, "deviation": deviation})
-    read = read_partner_of(path, digest, HELD)
+    from analysis.partner import read_partner
+
+    root, deviation = partner_repo(tmp_path, declared="research/analysis/h2.py")
+    theirs = {**HELD, "differing": ["research/analysis/h2.py"], "deviation": deviation}
+    path, digest = partner(tmp_path, 0.004, theirs)
+    read = read_partner(
+        {"file": str(path), "sha256": digest}, hypothesis="H2", key="primary_p", held=HELD,
+        root=root,
+    )
     assert read["p"] == 0.004 and read["sha256"] == digest
     assert read["held_to"] == "c" * 64 and read["milestone_file_sha256"] == "f" * 64
     assert read["deviation"] == deviation
+
+
+def test_a_partner_whose_deviation_entry_does_not_declare_its_files_is_refused(
+    tmp_path: Path,
+) -> None:
+    from analysis.partner import read_partner
+
+    root, deviation = partner_repo(tmp_path, declared="research/analysis/h1.py")
+    theirs = {**HELD, "differing": ["research/analysis/h2.py"], "deviation": deviation}
+    path, digest = partner(tmp_path, 0.004, theirs)
+    with pytest.raises(ValueError, match="deviation"):
+        read_partner(
+            {"file": str(path), "sha256": digest}, hypothesis="H2", key="primary_p", held=HELD,
+            root=root,
+        )
 
 
 def test_the_h1_thesis_and_h2_results_record_the_sessions_files_sha256(tmp_path: Path) -> None:

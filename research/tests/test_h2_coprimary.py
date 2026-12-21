@@ -226,6 +226,8 @@ def test_a_session_whose_judge_gave_no_verdict_leaves_u_only_and_is_counted_ther
         c for c in out["unregistered_choices"] if c["field"] == "co_primary.over_refusal.exclusions"
     )
     assert "a judge that gave no verdict" in choice["nearest_rule"]
+    assert "awaits the lead's approval" in choice["status"]
+    assert "prereg-interim" in choice["status"]
 
 
 def test_h2s_unregistered_choices_are_labelled_in_the_table(tmp_path: Path) -> None:
@@ -386,7 +388,12 @@ def test_the_h2_script_writes_the_table_with_the_code_it_ran(tmp_path: Path) -> 
                 "schema": "h1-table-thesis/1",
                 "statistics": "thesis",
                 "primary": {"randomisation": {"p": 0.001}},
-                "freeze": {"milestone": None, "held_to": None, "deviation": None},
+                "freeze": {
+                    "milestone": None,
+                    "held_to": None,
+                    "differing": [],
+                    "deviation": None,
+                },
             }
         )
         + "\n",
