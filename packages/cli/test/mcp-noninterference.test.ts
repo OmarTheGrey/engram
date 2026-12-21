@@ -153,6 +153,8 @@ const CALLS: [string, (eve: string) => Record<string, unknown>][] = [
   ["engram_key_revoke", (eve) => ({ id: eve })],
   ["engram_audit_ropa", () => ({ counts: true })],
   ["engram_log_verify", () => ({})],
+  // Card GV3's projection check, the whole log's tables: refused alike.
+  ["engram_log_verify", () => ({ projection: true })],
   ["engram_log_checkpoint", () => ({})],
   ["engram_audit_verify", () => ({ report: "audit.json" })],
   ["engram_verify_receipt", () => ({ receipt: "receipt.json" })],

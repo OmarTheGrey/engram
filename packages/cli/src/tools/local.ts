@@ -700,7 +700,7 @@ export const LOG_VERIFY: CliTool = {
     from: "whole",
     under: "refused",
     reason:
-      "it verifies the whole chain and answers its head, size and the attestations it counts, which every actor's act moves",
+      "it verifies the whole chain and answers its head, size and the attestations it counts, which every actor's act moves; with projection (card GV3) it rebuilds every table a decision reads from every event and names the first table, row and column that differ, the whole log's again, so it is refused too",
   },
   async run(args, ctx) {
     // Card GV3's review, finding 5: the projection check, the same command.
