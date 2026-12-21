@@ -442,7 +442,10 @@ function register(
       const result = await (attestation === undefined ? run() : attested(attestation, run));
       // Card GV31: the declared fields the option removes or redacts; without
       // it the answer is the route's, byte for byte.
-      const response = c.json((noninterference ? noninterferent(r.id, result) : result) as object, 200);
+      const response = c.json(
+        (noninterference ? noninterferent(r.id, result) : result) as object,
+        200,
+      );
       if (plumbing !== undefined) {
         const arrived = c.get(ARRIVED) as number | undefined;
         // A timer that answers no number (NaN) gives no served time, never a

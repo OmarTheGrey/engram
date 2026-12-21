@@ -234,7 +234,9 @@ describe("engram doctor on this checkout", () => {
       /^ {2}write retention\[\]\.item_id \(unread-scope\): answered null under --noninterference/m,
     );
     // Card GV31's third fix pass: core words the plan without its seq under the option.
-    expect(text.out).toMatch(/^ {2}actsPlan plan: worded without it by core under --noninterference/m);
+    expect(text.out).toMatch(
+      /^ {2}actsPlan plan: worded without it by core under --noninterference/m,
+    );
     expect(text.out).toMatch(/^\d+ of them no pair of the property reaches, each saying why$/m);
     expect(text.out).toContain("what does not work under --noninterference:");
     expect(text.out).toMatch(
