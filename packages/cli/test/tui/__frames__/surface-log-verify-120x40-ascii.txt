@@ -2,6 +2,7 @@
    Log              [ engram.db                                ]  read only; nothing is migrated
    Public key       [                                          ]
    Held checkpoints [                                          ]  enter adds
+   ~ More flags: 1
 
  [ Verify ]  [ Checkpoint the log ]  [ Export an audit report ]  [ Verify an audit report ]  [ Record of processing ]
  [ Verify an erasure receipt ]
@@ -35,14 +36,13 @@
 
 
 
-
 $ engram log verify --db engram.db   exit 3
  ? help  ctrl+s verify  v plain  J json  ; commands  esc back
 --- styles
 r0 c0-119 inverse
-r5 c1-10 inverse
-r8 c1-1 fg #E69F00
-r10 c3-3 fg #00A67A
+r6 c1-10 inverse
+r9 c1-1 fg #E69F00
 r11 c3-3 fg #00A67A
 r12 c3-3 fg #00A67A
 r13 c3-3 fg #00A67A
+r14 c3-3 fg #00A67A

@@ -1,6 +1,6 @@
  engram  Verify the log                        in process  person:dana (person)
-   1 more above: pgup
-   Held checkpoints [                          ]  enter adds
+   2 more above: pgup
+   ▸ More flags: 1
 
  [ Verify ]  [ Checkpoint the log ]  [ Export an audit report ]
  [ Verify an audit report ]  [ Record of processing ]

@@ -1168,7 +1168,7 @@ function slackCheck(backend: string, bytes: ReceiptVerifyOptions["bytes"]): Rece
     return {
       name: "bytes",
       status: "unchecked",
-      detail: `the log's file and write-ahead log keep slack where erased content can lie (${slack.freelist_pages} free pages, ${slack.freeblock_pages} pages with freed cells, ${slack.fragmented_pages} with fragments, ${slack.dirty_unallocated_pages} with unallocated bytes, ${slack.wal_bytes} bytes of WAL), as ${RESIDUE_ROW} measured; PRAGMA secure_delete = ON, VACUUM and PRAGMA wal_checkpoint(TRUNCATE) clear it (engram erase --reclaim)`,
+      detail: `the log's file and write-ahead log keep slack where erased content, and its content digest (card GV3), can lie (${slack.freelist_pages} free pages, ${slack.freeblock_pages} pages with freed cells, ${slack.fragmented_pages} with fragments, ${slack.dirty_unallocated_pages} with unallocated bytes, ${slack.wal_bytes} bytes of WAL), as ${RESIDUE_ROW} measured; PRAGMA secure_delete = ON, VACUUM and PRAGMA wal_checkpoint(TRUNCATE) clear it (engram erase --reclaim)`,
     };
   return {
     name: "bytes",
