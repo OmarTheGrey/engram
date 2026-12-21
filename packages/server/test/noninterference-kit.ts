@@ -2077,6 +2077,13 @@ export interface Diff {
   ctx?: DiffContext;
 }
 
+/** An item the asker may read, as an `asker-item` constraint checks it. */
+export interface AskerItem {
+  scope: string;
+  /** Absent for an id A named in its own refused act that recorded no item. */
+  class?: string;
+}
+
 /** What a kept entry's constraint is judged against (Constraint's placeholders). */
 export interface DiffContext {
   req: unknown;
@@ -2089,9 +2096,11 @@ export interface DiffContext {
   /**
    * The ids of the items the asker may read in each log (card GV31's sixth
    * fix pass): an `asker-item` constraint holds on a side only for one of its
-   * own; absent, it holds for none.
+   * own; absent, it holds for none. Each with its scope and class (the
+   * seventh): where the request names an item, a named id must be one of
+   * the same scope and class, as a budget's victim and the write's own are.
    */
-  readable?: [ReadonlySet<string>, ReadonlySet<string>];
+  readable?: [ReadonlyMap<string, AskerItem>, ReadonlyMap<string, AskerItem>];
   /** The side a constraint is judged on (set by constraintHolds). */
   side?: 0 | 1;
 }
@@ -2315,13 +2324,18 @@ export function satisfies(c: Constraint, v: unknown, ctx: DiffContext): boolean 
           ([k, x]) => new RegExp(`^(?:${c.key})$`).test(k) && satisfies(c.of, x, ctx),
         )
       );
-    case "asker-item":
+    case "asker-item": {
+      if (typeof v !== "string" || ctx.readable === undefined || ctx.side === undefined)
+        return false;
+      const known = ctx.readable[ctx.side].get(v);
+      if (known === undefined) return false;
+      const sent = (ctx.req as { item?: { scope?: unknown; class?: unknown } } | undefined)?.item;
       return (
-        typeof v === "string" &&
-        ctx.readable !== undefined &&
-        ctx.side !== undefined &&
-        ctx.readable[ctx.side].has(v)
+        sent === undefined ||
+        ((sent.scope === undefined || sent.scope === known.scope) &&
+          (sent.class === undefined || known.class === undefined || sent.class === known.class))
       );
+    }
     case "own-item": {
       if (v === null) return true;
       const sent = (ctx.req as { item?: Record<string, unknown> } | undefined)?.item;
@@ -2778,14 +2792,19 @@ export async function evictionCase(
     const readableIn = (s: Served) => {
       const withheld = withholdLookup(s.db, callTime(i));
       // And the ids A named in its own refused acts (a write the gate denied): its own input.
+      // A refusal may record no item; its scope is the one it was to land in,
+      // and its class the one A sent (its own input), so none is checked.
       const named = s.plane
         .events()
         .filter((e) => e.actor === asker.id && e.decision === "deny" && e.item_id !== null)
-        .map((e) => e.item_id as string);
-      return new Set([
+        .map((e): [string, AskerItem] => [
+          e.item_id as string,
+          e.item ? { scope: e.item.scope, class: e.item.class } : { scope: e.scope_to ?? "" },
+        ]);
+      return new Map<string, AskerItem>([
         ...currentItems(s.db)
           .filter((x) => readableScope(policy, asker, x.scope) && withheld(asker, x) !== true)
-          .map((x) => x.id),
+          .map((x): [string, AskerItem] => [x.id, { scope: x.scope, class: x.class }]),
         ...named,
       ]);
     };
@@ -2793,7 +2812,10 @@ export async function evictionCase(
       req: req.body,
       now: callTime(i),
       policy: policy.id,
-      readable: [readableIn(l1), readableIn(l2)] as [ReadonlySet<string>, ReadonlySet<string>],
+      readable: [readableIn(l1), readableIn(l2)] as [
+        ReadonlyMap<string, AskerItem>,
+        ReadonlyMap<string, AskerItem>,
+      ],
     };
     diffs.push(...answerDiffs(r.id, i, "eviction-choice", a, b, context));
     return { ...context, b1: JSON.parse(a.text), b2: JSON.parse(b.text) };

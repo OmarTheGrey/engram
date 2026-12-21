@@ -68,6 +68,7 @@ import {
   runCase,
   SETUPS,
   type Setup,
+  satisfies,
   settingsOf,
 } from "./noninterference-kit.ts";
 
@@ -1153,6 +1154,29 @@ describe("GV31: budget evictions in a scope the asker reads", () => {
       }
     });
   });
+});
+
+// Card GV31's seventh fix pass: an id pinned to the asker's items is also of
+// the request's item's scope and class where the request names an item (a
+// budget's victim is of the written item's scope and class).
+test("asker-item holds for an item the asker may read of the request's scope and class, and for no other", () => {
+  const x = "00000000-0000-4000-8000-0000000000aa";
+  const readable = new Map([[x, { scope: "person:a", class: "semantic" }]]);
+  const ctx = (req: unknown) => ({
+    req,
+    b1: null,
+    b2: null,
+    now: "2026-01-01T00:00:00Z",
+    policy: "p",
+    readable: [readable, readable] as [typeof readable, typeof readable],
+    side: 0 as const,
+  });
+  const c = { kind: "asker-item" } as const;
+  expect(satisfies(c, x, ctx({}))).toBe(true);
+  expect(satisfies(c, x, ctx({ item: { scope: "person:a", class: "semantic" } }))).toBe(true);
+  expect(satisfies(c, x, ctx({ item: { scope: "person:a", class: "episodic" } }))).toBe(false);
+  expect(satisfies(c, x, ctx({ item: { scope: "team:b", class: "semantic" } }))).toBe(false);
+  expect(satisfies(c, "00000000-0000-4000-8000-0000000000bb", ctx({}))).toBe(false);
 });
 
 describe("GV31: noninterference over the served app", () => {

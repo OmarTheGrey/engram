@@ -16,7 +16,8 @@
 //
 // Reach (RD1, src/visible.ts: an answer never shows a viewer what they may
 // not read). Built for a viewer, the statement counts only the events
-// `eventVisibleTo` shows that viewer, names the viewer by its shape only (its
+// that viewer's timeline shows it (by the counting rule it names, AUDIT_COUNTING,
+// as the log stood at the head), names the viewer by its shape only (its
 // level and its memberships per level, as the dogfood report declares an
 // actor), and leaves out the oracle, which judges every event of the log.
 // Built with no viewer, it is the operator's statement of the whole log: the
@@ -55,7 +56,7 @@ import type { Actor } from "../actor.ts";
 import { parseEvent } from "../crypto/sealed.ts";
 import type { Db } from "../db/db.ts";
 import { dogfoodReport, parseEventRows, printableRules } from "../dogfood.ts";
-import { currentItems } from "../events.ts";
+import { applyEvent, erases } from "../events.ts";
 import { type ChainHead, chainCanonical, readGenesis, readHead } from "../log/chain.ts";
 import {
   type Checkpoint,
@@ -64,10 +65,17 @@ import {
   type Verdict,
   verifyChain,
 } from "../log/verify.ts";
-import { withholdLookup } from "../plane/withheld.ts";
-import { type MemoryEvent, type Policy, SCHEMA_VERSION, Timestamp } from "../schema.ts";
+import { withholdRowsAt } from "../plane/withheld.ts";
+import { withheldFrom } from "../policy/withhold.ts";
+import {
+  type MemoryEvent,
+  type MemoryItem,
+  type Policy,
+  SCHEMA_VERSION,
+  Timestamp,
+} from "../schema.ts";
 import { compareTimestamps } from "../time.ts";
-import { type EventView, shownInLogOrder } from "../visible.ts";
+import { type EventView, eventVisibleTo, shownInLogOrder } from "../visible.ts";
 import {
   type Envelope,
   envelopeSignedBy,
@@ -80,6 +88,22 @@ import {
 export const AUDIT_FORMAT = "engram-audit-report/1";
 export const STATEMENT_TYPE = "https://in-toto.io/Statement/v1";
 export const AUDIT_PREDICATE_TYPE = "urn:engram:audit-report:v1";
+
+/**
+ * The versions of the rule a viewer's events are counted by (card GV31's
+ * seventh fix pass). 1, card E9.15's: every event `eventVisibleTo` shows the
+ * viewer. 2, card GV31's sixth fix pass: the timeline's own predicate
+ * (visible.ts shownInLogOrder), which also counts a move out of a scope the
+ * viewer reads and leaves out the events of an item withheld from it, the
+ * items and withholds as they stood at the report's head. A viewer's report
+ * names its version in `counting` (one counted by version 1 names none, as
+ * every viewer's report signed before the field did), and verification
+ * recounts by the version named, so a report signed under an earlier rule
+ * still verifies. The operator's whole-log report is counted alike by both,
+ * so it names none and its bytes are as before.
+ */
+export type AuditCounting = 1 | 2;
+export const AUDIT_COUNTING: AuditCounting = 2;
 
 /** The checkpoint a report names: the latest stored one at export. */
 export interface AuditCheckpoint {
@@ -116,6 +140,8 @@ export interface AuditPredicate {
   policy_sha256: string;
   schema_version: number;
   reach: AuditReach;
+  /** A viewer's counting rule from version 2 (AuditCounting); absent: version 1, or the whole log. */
+  counting?: number;
   events: {
     /** Chained events in the window (within reach). */
     counted: number;
@@ -164,11 +190,10 @@ export interface AuditInput {
   /** The reader the counts are for; absent for the operator's whole log. */
   viewer?: Actor;
   /**
-   * The items and withholds the viewer's timeline is judged against (card
-   * GV31's sixth fix pass, visible.ts shownInLogOrder); absent, no item is
-   * known and nothing is withheld.
+   * The rule a viewer's events are counted by (AUDIT_COUNTING's versions);
+   * absent, the current one. Verification passes the one the report names.
    */
-  view?: EventView;
+  counting?: AuditCounting;
   /** The actors the oracle judges readers as (the dogfood report's declared actors); any other as --as alone builds it. */
   declared?: readonly Actor[];
 }
@@ -212,10 +237,27 @@ function timestamp(what: string, ts: string): string {
   return ts;
 }
 
-/** A viewer's view of the log at `at`: its items and the withholds in force (card TW11). */
-function viewerView(db: Db, policy: Policy, at: string): EventView {
-  const items = new Map(currentItems(db).map((i) => [i.id, i]));
-  const withheld = withholdLookup(db, at);
+/**
+ * A viewer's view of the log as it stood at the last of `history` (the
+ * events to the head, in seq order), judged at `at` (card GV31's seventh fix
+ * pass): the items as the events fold them (replay.ts's rule) and the
+ * withholds as the log's own events rebuild them (withholdRowsAt), never the
+ * projection or the side table as they stand now, so a release, a withhold,
+ * a pause, a resume or an offboarding after the head moves no count. Pure:
+ * the export and its verification compute the same view from the same events.
+ */
+function viewAtHead(history: readonly MemoryEvent[], policy: Policy, at: string): EventView {
+  const items = new Map<string, MemoryItem>();
+  for (const e of history) {
+    if (!e.item_id) continue;
+    if (erases(e)) {
+      items.delete(e.item_id);
+      continue;
+    }
+    const after = applyEvent(items.get(e.item_id), e);
+    if (after) items.set(e.item_id, after);
+  }
+  const withheld = withheldFrom(withholdRowsAt(history), at);
   return {
     policy,
     at,
@@ -245,13 +287,18 @@ export function auditPredicate(input: AuditInput): AuditPredicate {
     e.seq <= input.head.seq &&
     compareTimestamps(e.ts, from) >= 0 &&
     compareTimestamps(e.ts, to) < 0;
+  const history = input.events.filter((e) => e.seq <= input.head.seq);
   // Card GV31's sixth fix pass: a viewer's counts are its timeline's, by the
   // timeline's own predicate (called once per event in log order), so an
-  // event of an item withheld from the viewer is counted by neither.
+  // event of an item withheld from the viewer is counted by neither; the
+  // seventh: as the log stood at the head, under the version of the rule asked.
+  const counting = input.counting ?? AUDIT_COUNTING;
   const shown =
     viewer === undefined
       ? undefined
-      : shownInLogOrder(viewer, input.view ?? { policy, at, current: () => undefined });
+      : counting === 1
+        ? (e: MemoryEvent) => eventVisibleTo(viewer, e, policy)
+        : shownInLogOrder(viewer, viewAtHead(history, policy, at));
 
   const counted = new Set<number>();
   let unchained = 0;
@@ -277,7 +324,6 @@ export function auditPredicate(input: AuditInput): AuditPredicate {
 
   // The policy's hash and the oracle, from the dogfood report over the whole
   // history to the head, with the actors declared to it.
-  const history = input.events.filter((e) => e.seq <= input.head.seq);
   const declared = input.declared ?? [];
   const judged = dogfoodReport(history, policy, declared);
   let oracle: AuditPredicate["oracle"] = null;
@@ -316,6 +362,7 @@ export function auditPredicate(input: AuditInput): AuditPredicate {
     policy_sha256: judged.report.policy_sha256,
     schema_version: SCHEMA_VERSION,
     reach: viewer === undefined ? { whole_log: true } : shapeOf(viewer),
+    ...(viewer !== undefined && counting > 1 ? { counting } : {}),
     events: {
       counted: seqs.length,
       first_seq: seqs[0] ?? null,
@@ -456,9 +503,7 @@ function exportedStatement(db: Db, options: AuditExportOptions): AuditStatement 
       from: options.from,
       to: options.to,
       at: options.at,
-      ...(options.viewer === undefined
-        ? {}
-        : { viewer: options.viewer, view: viewerView(db, options.policy, options.at) }),
+      ...(options.viewer === undefined ? {} : { viewer: options.viewer }),
       ...(options.declared === undefined ? {} : { declared: options.declared }),
     }),
   );
@@ -596,6 +641,14 @@ export function verifyAuditReport(
   out.statement = s;
   pass("statement");
   const p = s.predicate;
+  // The counting rule the report names (card GV31's seventh fix pass): none
+  // is version 1, every viewer's report signed before the field was.
+  const counting = p.counting === undefined ? 1 : p.counting;
+  if (counting !== 1 && counting !== 2)
+    return fail(
+      "statement",
+      `the statement names counting rule ${String(p.counting)}, which this plane does not know (it counts by 1 to ${AUDIT_COUNTING})`,
+    );
 
   const chain = verifyChain(db, {
     ...(options.verify === undefined ? {} : { verify: options.verify }),
@@ -653,9 +706,7 @@ export function verifyAuditReport(
         from: p.window.from,
         to: p.window.to,
         at: p.issued_at,
-        ...(options.viewer === undefined
-          ? {}
-          : { viewer: options.viewer, view: viewerView(db, options.policy, p.issued_at) }),
+        ...(options.viewer === undefined ? {} : { viewer: options.viewer, counting }),
         ...(options.declared === undefined ? {} : { declared: options.declared }),
       }),
     );
