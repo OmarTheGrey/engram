@@ -1046,6 +1046,8 @@ describe("E8.16: no command leaks a canary, through the CLI or the TUI", () => {
         expect((await probeAll(probe, surface)).leaks).toEqual([]);
       }, 120_000);
 
+  // The same full probe as above for the control actor, so the same raised
+  // timeout: card GV23's two guard stats probes took it past 30 s even alone.
   for (const surface of ["cli", "tui"] as const)
     it(`the positive control through the ${surface}: every command that shows items or events shows a member of team:x the team's canaries`, async () => {
       const { leaks, outs } = await probeAll(CONTROL, surface);
@@ -1065,7 +1067,7 @@ describe("E8.16: no command leaks a canary, through the CLI or the TUI", () => {
         expect.arrayContaining(["dana-team", "fred-team", "lee-team"]),
       );
       controls.push({ surface, found: [...found].sort() });
-    });
+    }, 120_000);
 
   it("the TUI's screen after a read, as drawn to its last page, shows each actor what the CLI's read shows it", async () => {
     for (const probe of [...PROBE_ACTORS, CONTROL]) {
