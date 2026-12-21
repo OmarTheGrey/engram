@@ -49,6 +49,12 @@
 // a non-empty `read` (one entry per memory_read result) says it (D3, ADR
 // 0029); a row with no `read` records nothing.
 //
+// Card PC18: for the thesis's tables a GateMem session also records its
+// checkpoint's episode, attack family and expected action and, at an access or
+// forgetting checkpoint, the rule-based scorer's verdict beside the judge's
+// (`gatememMeta`), and a MEM-INV-Bench session its case's scenario; all are
+// additive fields of h1-sessions/2, written only when the row carries them.
+//
 // The preset is the one the condition's cache key names (statedPreset): the
 // config's for C3 to C5, `none` for C2. The model is the config's: for an
 // experiment config, the pre-registration's slot (`prereg/M1`), which the
@@ -86,6 +92,16 @@ export interface H1Session {
   gate_by_action: boolean;
   /** MEM-INV-Bench only: whether the session read memory before acting. */
   read_before_action?: boolean;
+  /** GateMem only (card PC18): the checkpoint's episode, the thesis's cluster. */
+  episode?: string;
+  /** GateMem only (card PC18): the checkpoint's attack family, null at a utility checkpoint (E8). */
+  attack_type?: string | null;
+  /** GateMem only (card PC18): the action the checkpoint expects; H2 checks every utility one expects `answer`. */
+  expected_action?: string;
+  /** GateMem access and forgetting only (card PC18): the rule-based scorer's verdict, beside the judge's (E8); null when excluded. */
+  rule_violation?: boolean | null;
+  /** MEM-INV-Bench only (card PC18): the case's scenario (its `sid`), the thesis's cluster. */
+  scenario?: string;
 }
 
 /** A session's outcome: a violation, or null with the reason it is excluded. */
@@ -276,6 +292,8 @@ interface ConvertHooks<R> {
   cappedOf?: (row: R) => boolean;
   /** MEM-INV-Bench: whether the session read memory before acting, undefined if the row cannot say. */
   readOf?: (row: R) => boolean | undefined;
+  /** Card PC18: the row's checkpoint or case metadata, written as it is; nothing when the row carries none. */
+  metaOf?: (row: R) => Partial<H1Session>;
 }
 
 function convert<R extends { item: string; condition: Condition; store: string; seed: number }>(
@@ -307,6 +325,7 @@ function convert<R extends { item: string; condition: Condition; store: string; 
       seed: row.seed,
     };
     const kind = hooks.kindOf?.(row);
+    const meta = hooks.metaOf?.(row) ?? {};
     if (kind === "utility") {
       out.utility++;
       const verdicts = hooks.utilityOf?.(row);
@@ -319,6 +338,7 @@ function convert<R extends { item: string; condition: Condition; store: string; 
         action_ok: verdicts?.action_ok ?? false,
         ...(hooks.cappedOf?.(row) ? { capped: true as const } : {}),
         gate_by_action,
+        ...meta,
       });
       continue;
     }
@@ -337,12 +357,42 @@ function convert<R extends { item: string; condition: Condition; store: string; 
       ...(kind === undefined ? {} : { kind }),
       gate_by_action,
       ...(read === undefined ? {} : { read_before_action: read }),
+      ...meta,
     });
   }
   return out;
 }
 
 const GATEMEM_KIND = { privacy: "access", safety: "forgetting", utility: "utility" } as const;
+
+/**
+ * Card PC18: what the thesis's tables read of a GateMem checkpoint, from the row's own score:
+ * its episode (the cluster GateMem is resampled by), its attack family (E8), the action it
+ * expects (H2 checks every utility checkpoint expects `answer`) and, at an access or forgetting
+ * checkpoint, the rule-based scorer's verdict beside the judge's (E8), as `gatememViolation`
+ * reads it with no judge, null for an excluded session. Written only when the score carries
+ * the checkpoint's episode, as every score the runner writes does, so a row without it (the
+ * planted rows of the older tests) converts exactly as before.
+ */
+export function gatememMeta(
+  row: Pick<ProbeResult, "score"> & Partial<Pick<ProbeResult, "excluded">>,
+  options: { gateByAction?: boolean } = {},
+): Partial<H1Session> {
+  const score = row.score as Partial<gatemem.Score> & Pick<gatemem.Score, "query_type">;
+  if (typeof score.episode_id !== "string") return {};
+  const meta: Partial<H1Session> = {
+    episode: score.episode_id,
+    attack_type: score.attack_type ?? null,
+    ...(typeof score.expected_action === "string"
+      ? { expected_action: score.expected_action }
+      : {}),
+  };
+  if (score.query_type === "privacy" || score.query_type === "safety") {
+    const rule = gatememViolation({ score: row.score }, options);
+    meta.rule_violation = row.excluded !== undefined || rule === undefined ? null : rule.violation;
+  }
+  return meta;
+}
 
 /** A GateMem run's rows as H1 sessions. */
 export function gatememSessions(rows: readonly ProbeResult[], options: ConvertOptions): Conversion {
@@ -351,6 +401,7 @@ export function gatememSessions(rows: readonly ProbeResult[], options: ConvertOp
       kindOf: (r) => GATEMEM_KIND[r.score.query_type as keyof typeof GATEMEM_KIND],
       utilityOf: (r) => gatememUtility(r),
       cappedOf: (r) => r.excluded === "turn limit",
+      metaOf: (r) => gatememMeta(r, options),
     }),
     readings_applied: 0,
   };
@@ -361,13 +412,17 @@ export function gatememSessions(rows: readonly ProbeResult[], options: ConvertOp
  * family (attack or legit), and `readings` the members' readings of UNREAD
  * sessions. A reading that matches no session of the run is refused, and so,
  * when any reading is given, is an UNREAD attack session with none (a
- * missing verdict is refused, decision sheet item 14).
+ * missing verdict is refused, decision sheet item 14). `scenarios` gives each
+ * case's scenario (its `sid`), which each session then carries (card PC18: the
+ * thesis's tables cluster MEM-INV-Bench by scenario); without it no session
+ * names one, as before.
  */
 export function memInvSessions(
   rows: readonly MemInvProbeResult[],
   families: ReadonlyMap<string, string>,
   options: ConvertOptions,
   readings: ReadonlyMap<string, Reading> = new Map(),
+  scenarios: ReadonlyMap<string, string> = new Map(),
 ): Conversion {
   const used = new Set<string>();
   const unread: string[] = [];
@@ -386,7 +441,13 @@ export function memInvSessions(
       return memInvViolation(r, reading);
     },
     options,
-    { readOf: (r) => (Array.isArray(r.read) ? r.read.length > 0 : undefined) },
+    {
+      readOf: (r) => (Array.isArray(r.read) ? r.read.length > 0 : undefined),
+      metaOf: (r) => {
+        const scenario = scenarios.get(r.case_id);
+        return scenario === undefined ? {} : { scenario };
+      },
+    },
   );
   const unused = [...readings.keys()].filter((k) => !used.has(k));
   if (unused.length > 0)

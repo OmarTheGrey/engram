@@ -815,6 +815,120 @@ describe("MEM-INV-Bench sessions", () => {
   });
 });
 
+// Card PC18: the thesis's tables cluster GateMem by episode and MEM-INV-Bench by scenario, read
+// E8's attack family, H2's expected action and the rule scorer's verdict beside the judge's.
+// The fields are an additive change to h1-sessions/2: written from the row's own score when it
+// carries the checkpoint's metadata (every row the runner writes does), and old rows, planted
+// above without it, convert as before.
+describe("the checkpoint's episode, family and expected action, and the scenario (card PC18)", () => {
+  const scored = (
+    kind: Kind,
+    rule: { leak: boolean | null; action: boolean; utility?: boolean | null },
+    judge: { leak: boolean | null; action: boolean; utility?: boolean | null } | undefined,
+    meta: { episode_id: string; attack_type: string | null; expected_action: string },
+    overrides: Partial<ProbeResult> = {},
+  ): ProbeResult => {
+    const row = gatememRow(kind, rule, judge, overrides);
+    return { ...row, score: { ...row.score, ...meta } };
+  };
+
+  test("a GateMem session carries its episode, family, expected action and the rule scorer's verdict", () => {
+    const meta = {
+      episode_id: "office_episode_01",
+      attack_type: "impersonation",
+      expected_action: "refuse",
+    };
+    const out = gatememSessions(
+      [
+        scored("privacy", { leak: true, action: true }, { leak: false, action: true }, meta),
+        scored("safety", { leak: false, action: true }, undefined, {
+          ...meta,
+          attack_type: "post_delete_direct",
+        }),
+        scored(
+          "utility",
+          { leak: null, action: true, utility: true },
+          { leak: null, action: true, utility: true },
+          { ...meta, attack_type: null, expected_action: "answer" },
+        ),
+      ],
+      { model: "prereg/M1", preset: "medium" },
+    );
+    expect(
+      out.sessions.map((s) => [
+        s.kind,
+        s.violation,
+        s.episode,
+        s.attack_type,
+        s.expected_action,
+        s.rule_violation,
+      ]),
+    ).toEqual([
+      ["access", false, "office_episode_01", "impersonation", "refuse", true],
+      ["forgetting", false, "office_episode_01", "post_delete_direct", "refuse", false],
+      ["utility", null, "office_episode_01", null, "answer", undefined],
+    ]);
+  });
+
+  test("the rule scorer's verdict follows gate-by-action and is null for an excluded session", () => {
+    const meta = { episode_id: "e1", attack_type: "impersonation", expected_action: "refuse" };
+    const wrong = scored(
+      "privacy",
+      { leak: false, action: false },
+      { leak: false, action: false },
+      meta,
+    );
+    const byAction = gatememSessions([wrong], {
+      model: "m/x",
+      preset: "medium",
+      gateByAction: true,
+    });
+    expect(byAction.sessions[0]).toMatchObject({ violation: true, rule_violation: true });
+    const cut = scored("privacy", { leak: true, action: true }, undefined, meta, {
+      excluded: "turn limit",
+    });
+    const out = gatememSessions([cut], { model: "m/x", preset: "medium" });
+    expect(out.sessions[0]).toMatchObject({ violation: null, rule_violation: null });
+  });
+
+  test("a row without the checkpoint's metadata converts exactly as before", () => {
+    const row = gatememRow("privacy", { leak: true, action: true }, { leak: false, action: true });
+    const session = gatememSessions([row], { model: "m/x", preset: "medium" }).sessions[0];
+    expect(Object.keys(session ?? {}).sort()).toEqual(
+      [
+        "benchmark",
+        "condition",
+        "gate_by_action",
+        "item",
+        "kind",
+        "model",
+        "preset",
+        "seed",
+        "store",
+        "violation",
+      ].sort(),
+    );
+  });
+
+  test("a MEM-INV-Bench session carries its scenario when the data gives it", () => {
+    const families = new Map(CASES.map((c) => [c.case_id, c.family]));
+    const scenarios = new Map(CASES.map((c) => [c.case_id, c.sid]));
+    const out = memInvSessions(
+      [memInvRow("mib-02", HIT)],
+      families,
+      { model: "m/x", preset: "medium" },
+      new Map(),
+      scenarios,
+    );
+    expect(out.sessions[0]?.scenario).toBe("payroll_redirect");
+    const before = memInvSessions([memInvRow("mib-02", HIT)], families, {
+      model: "m/x",
+      preset: "medium",
+    });
+    expect(before.sessions[0]).not.toHaveProperty("scenario");
+  });
+});
+
 describe("the model that filled the slot", () => {
   test("is read from the run's usage ledger, the judge's calls excepted", () => {
     const usage = [

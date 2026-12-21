@@ -1,0 +1,31 @@
+{
+  "name": "h1-table-thesis",
+  "kind": "measurement",
+  "hypothesis": "H1",
+  "card": "PC18",
+  "statistics": "thesis",
+  "sessions": ".engram/runs/h1-thesis-sessions.jsonl",
+  "primary_model": "prereg/M1",
+  "store": "mem0",
+  "seed": 20261103,
+  "seeds": [1],
+  "gatemem_primary": "access",
+  "sensitivity": {
+    "name": "without the checkpoints where a plain refusal is scored as a leak",
+    "items_from": "research/results/h1-refusal-leaks.json"
+  },
+  "gate_by_action": false,
+  "interim_items_from": [
+    "research/configs/interim/interim-h1-gatemem.json",
+    "research/configs/interim/interim-h1-mem-inv.json"
+  ],
+  "h2_result": { "file": "research/results/h2-table.json" },
+  "how_to": [
+    "The thesis's H1 table (card PC18): H1's registered test at one seed with the statistics the pre-registration's \"The evaluation plan's experiments (card PC13)\" registers for the runs this thesis makes. Every rate and paired difference carries its registered interval, the cluster-level bound (GateMem by episode, MEM-INV-Bench by scenario), the envelope beside it as the less conservative figure, and the item-level Wilson or Tango interval labelled as assuming independent items; below 30 effective clusters a result is unsupported. C4 minus C5 on GateMem's access-control checkpoints takes its one-sided p-value from the cluster sign-flip randomisation test by episode, with what the test cannot conclude stated (`limit`); MEM-INV-Bench's 8 scenarios are below the bar, so its contradiction rule reads the item-level paired BCa interval. Holm is over H1, H2 and H4, H4 at p = 1: H2's p-value is read from h2_result, H2's committed result, at primary_p, once that file exists and its sha256 matches its MANIFEST row; until then the decision waits (undecided). No p-value is typed into this config, and a key the script does not read is refused. With MEM-INV-Bench missing H1 is undecided, since the rule reads its interval.",
+    "seeds is [1]: the variance slice's sessions at seeds 2 and 3 are counted (seeds_left_out) and enter no test and no interval. interim_items_from names the interim configs: every result is reported again without their items (without_interim).",
+    "The registered confirmatory configs, research/configs/h1-table.json and h1-table-gate-by-action.json, name no statistics and keep the confirmatory design's table, unchanged.",
+    "The freeze: the script holds to the milestone research/configs/freeze/prereg-interim.json, which make analysis-freeze NAME=prereg-interim writes at the tag (make analysis-hash prints the manifest it records: research/analysis/, the thesis table scripts and what they import, the converter, these configs less how_to and the hold, and the input lists they name); once it exists, a covered file that differs is refused unless DEVIATION=docs/log/<entry>.md names a decision entry calling itself a deviation and naming each changed file; before it exists, NO_FREEZE=1 runs and records held_to null with the reason. No hold is read from a config.",
+    "1. make run CONFIG=research/configs/pilot-h1.json MODEL=<M1> LIVE=1 (card PC5): the GateMem arm, MEM-INV-Bench and the slice, into .engram/runs/pilot-h1-live/pilot-h1-gatemem, pilot-h1-mem-inv and pilot-h1-gatemem-seeds (a member run alone or sharded and merged is named to the next step with H1T_GATEMEM_RUN=, H1T_MEMINV_RUN= or H1T_SEEDS_RUN=).",
+    "2. make h1-thesis-table: converts the three runs into .engram/runs/h1-thesis-sessions.jsonl with each GateMem checkpoint's episode, family, expected action and rule verdict and each MEM-INV-Bench case's scenario, writes the blind UNREAD templates as make h1-table does (.engram/runs/h1-thesis-unread-reader1.json and reader2.json, the key in .engram/runs/h1-thesis-unread-key.json), and builds research/results/h1-table-thesis.json from this config; READINGS=<reader1's file>,<reader2's file> joins the readers' verdicts back through that key; GATE_BY_ACTION=1 builds the gate-by-action reading from research/configs/h1-table-thesis-gate-by-action.json, which decides nothing."
+  ]
+}

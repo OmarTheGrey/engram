@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import re
 import sys
 from dataclasses import dataclass
@@ -31,6 +32,9 @@ FIELDS = (
     "evidence",
     "supersedes",
 )
+MILESTONE_FILE = "research/configs/freeze/prereg-interim.json"
+OPTIONAL_FIELDS = ("deviation",)
+"""Optional: `deviation`, the paths a deviation from the analysis freeze changed (card PC18)."""
 TYPES = ("decision", "finding", "failure", "measurement", "change", "milestone")
 CHAPTERS = {
     "design": "Design",
@@ -262,6 +266,32 @@ def _check_measurement(e: Entry, root: Path, manifest: dict[str, ManifestRow]) -
     return problems
 
 
+def _check_deviation(e: Entry, root: Path) -> list[str]:
+    """`deviation`, optional: on a decision entry only, a list of existing paths (a `#part`
+    suffix names a part of the file, as the analysis freeze lists inputs)."""
+    if "deviation" not in e.fields:
+        return []
+    value = e.fields["deviation"]
+    if e.get("type") != "decision":
+        return [f"{e.path}: deviation is declared only on a decision entry"]
+    if not isinstance(value, list) or not value:
+        return [f"{e.path}: deviation must be a list of paths"]
+    # A deviation that deletes a covered file names a path gone from the tree: the freeze
+    # milestone lists it.
+    listed: set[str] = set()
+    milestone = root / MILESTONE_FILE
+    if milestone.is_file():
+        data = json.loads(milestone.read_text(encoding="utf-8"))
+        listed = {str(f.get("path")) for f in data.get("files", []) if isinstance(f, dict)}
+    return [
+        f"{e.path}: deviation path does not exist: {item}"
+        for item in value
+        if not (root / item.split("#")[0]).exists()
+        and item not in listed
+        and item.split("#")[0] not in listed
+    ]
+
+
 def validate(
     e: Entry, root: Path, manifest: dict[str, ManifestRow], superseded: bool = False
 ) -> list[str]:
@@ -273,10 +303,13 @@ def validate(
     still checked; only its links to a MANIFEST row and config are not.
     """
     problems = [f"{e.path}: missing field {f}" for f in FIELDS if f not in e.fields]
-    problems += [f"{e.path}: unknown field {f}" for f in e.fields if f not in FIELDS]
+    problems += [
+        f"{e.path}: unknown field {f}" for f in e.fields if f not in FIELDS + OPTIONAL_FIELDS
+    ]
     if problems:
         return problems
     problems += _check_values(e, root)
+    problems += _check_deviation(e, root)
     if e.get("type") == "measurement" and not superseded:
         problems += _check_measurement(e, root, manifest)
     return problems

@@ -29,7 +29,9 @@ H1 and H2 run as registered tests at one seed and H4 reports estimates, its
 power at one seed short (card PC11), so the thesis's Holm family is H1, H2 and
 H4, H4 entering with p = 1: `holm_thesis`, which refuses any other set and an
 H4 other than 1. `holm` and `interim_bound` keep the confirmatory design's
-five.
+five. Since card PC18 the thesis's tables decide through `holm_thesis`:
+`analysis.h1.decide_h1_thesis` and `analysis.h2.decide_h2_thesis`, each
+given the other's p-value, H4 at 1.
 """
 
 from __future__ import annotations

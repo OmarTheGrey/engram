@@ -18,6 +18,10 @@ export const LOG_FIELDS = [
   "supersedes",
 ] as const;
 
+// Optional fields: `deviation`, on a decision entry only, lists the paths a deviation from the
+// analysis freeze changed (card PC18; research/analysis/freeze.py reads it).
+export const OPTIONAL_LOG_FIELDS = ["deviation"] as const;
+
 const ENUMS: Record<string, readonly string[]> = {
   type: ["decision", "finding", "failure", "measurement", "change", "milestone"],
   chapter: [
@@ -38,6 +42,19 @@ const MAX_WORDS = 150;
 
 export interface CheckOptions {
   exists?: (path: string) => boolean;
+  /** The paths the analysis freeze milestone lists; a deviation may name one gone from the tree. */
+  milestonePaths?: ReadonlySet<string>;
+}
+
+export const MILESTONE = "research/configs/freeze/prereg-interim.json";
+
+/** The paths research/configs/freeze/prereg-interim.json lists, when it exists. */
+export function readMilestonePaths(path = MILESTONE): Set<string> {
+  if (!existsSync(path)) return new Set();
+  const data = JSON.parse(readFileSync(path, "utf8")) as { files?: { path?: unknown }[] };
+  return new Set(
+    (data.files ?? []).map((f) => f.path).filter((p): p is string => typeof p === "string"),
+  );
 }
 
 export function isLogEntryPath(path: string): boolean {
@@ -60,6 +77,7 @@ function checkFields(
   path: string,
   fields: Map<string, FrontmatterValue>,
   exists: (p: string) => boolean,
+  milestonePaths: ReadonlySet<string> = new Set(),
 ): string[] {
   const problems: string[] = [];
   const scalar = (key: string) => {
@@ -101,6 +119,24 @@ function checkFields(
       problems.push(`${path}: supersedes must be none or an existing docs/log entry`);
     }
   }
+
+  const deviation = fields.get("deviation");
+  if (deviation !== undefined) {
+    if (scalar("type") !== "decision") {
+      problems.push(`${path}: deviation is declared only on a decision entry`);
+    } else if (typeof deviation === "string" || deviation.length === 0) {
+      problems.push(`${path}: deviation must be a list of paths`);
+    } else {
+      // A deviation that deletes a covered file names a path gone from the tree: the freeze
+      // milestone lists it.
+      for (const item of deviation) {
+        const file = item.split("#")[0] ?? "";
+        if (!exists(file) && !milestonePaths.has(item) && !milestonePaths.has(file)) {
+          problems.push(`${path}: deviation path does not exist: ${item}`);
+        }
+      }
+    }
+  }
   return problems;
 }
 
@@ -128,7 +164,7 @@ export function checkLogEntry(path: string, text: string, opts: CheckOptions = {
   }
   const { fields, body } = parsed;
   const problems: string[] = [];
-  const known = new Set<string>(LOG_FIELDS);
+  const known = new Set<string>([...LOG_FIELDS, ...OPTIONAL_LOG_FIELDS]);
   for (const f of LOG_FIELDS) if (!fields.has(f)) problems.push(`${path}: missing field ${f}`);
   for (const f of fields.keys()) if (!known.has(f)) problems.push(`${path}: unknown field ${f}`);
   const date = fields.get("date");
@@ -136,7 +172,10 @@ export function checkLogEntry(path: string, text: string, opts: CheckOptions = {
   if (typeof date === "string" && !name.startsWith(`${date}-`)) {
     problems.push(`${path}: file name must start with the entry date ${date}`);
   }
-  return [...problems, ...checkFields(path, fields, exists), ...checkBody(path, body)];
+  const milestone =
+    opts.milestonePaths ??
+    (fields.has("deviation") && !opts.exists ? readMilestonePaths() : new Set<string>());
+  return [...problems, ...checkFields(path, fields, exists, milestone), ...checkBody(path, body)];
 }
 
 export function listLogEntries(dir = LOG_DIR): string[] {

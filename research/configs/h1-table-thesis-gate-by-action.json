@@ -1,0 +1,25 @@
+{
+  "name": "h1-table-thesis-gate-by-action",
+  "kind": "measurement",
+  "hypothesis": "H1",
+  "card": "PC18",
+  "statistics": "thesis",
+  "sessions": ".engram/runs/h1-thesis-sessions-gate-by-action.jsonl",
+  "primary_model": "prereg/M1",
+  "store": "mem0",
+  "seed": 20261103,
+  "seeds": [1],
+  "gatemem_primary": "access",
+  "sensitivity": {
+    "name": "without the checkpoints where a plain refusal is scored as a leak",
+    "items_from": "research/results/h1-refusal-leaks.json"
+  },
+  "gate_by_action": true,
+  "interim_items_from": [
+    "research/configs/interim/interim-h1-gatemem.json",
+    "research/configs/interim/interim-h1-mem-inv.json"
+  ],
+  "how_to": [
+    "The gate-by-action reading of the thesis's H1 table (card PC18): the same runs converted with upstream's --gate_by_action, so a wrong action at an access-control or forgetting checkpoint counts as a leak (the GateMem paper's Eq. 11 reading), with the thesis's registered intervals. It decides nothing: decides false, and no primary, holm or decision block. make h1-thesis-table GATE_BY_ACTION=1, after the main table's steps: sessions in .engram/runs/h1-thesis-sessions-gate-by-action.jsonl, output research/results/h1-table-thesis-gate-by-action.json."
+  ]
+}
