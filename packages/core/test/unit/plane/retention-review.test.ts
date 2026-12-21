@@ -491,8 +491,8 @@ describe("GV31: a withheld victim on every eviction surface", () => {
     const shown = visibleEvents(hr, env.plane.events(), hrView(env)).map((e) => e.seq);
     const d = scopeDiff(env.db, env.policy, hr, { scope: "person:sam", from: { seq: -1 } }, AT);
     expect(d.answered).toBe(true);
-    expect(d.to.seq).toBe(Math.max(...shown));
-    expect(d.to.seq).toBeLessThan(event.seq);
+    expect(d.to?.seq).toBe(Math.max(...shown));
+    expect(d.to?.seq ?? Number.POSITIVE_INFINITY).toBeLessThan(event.seq);
   });
   test("a sweep lists no withheld id it retires, and lists it with no withhold", async () => {
     for (const withhold of [true, false]) {
