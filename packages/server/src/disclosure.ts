@@ -413,6 +413,16 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
         "a receipt's statement is signed evidence about the whole log by design: the chain head's size, hash and seq, the offboarding's seqs (begin_seq, report_seq) and a root over what was redacted, so every event anyone appends moves it; stripping fields from a signed statement would leave a receipt that cannot be verified, so the option refuses a request for one (400) and the operator takes it on the machine (engram erase --receipt)",
     },
   ],
+  // Card GV23's statistics (merged after GV31's second review).
+  guardStats: [
+    {
+      field: "**",
+      under: "refused",
+      when: "whole-log",
+      reason:
+        "the whole response is the operator's: bucketed guard counts and stage times across all askers (guards, surfaces, warm histograms and percentiles, the first guard after start, guards that released nothing, the background adoption's passes and error class, the service level rows derived from them, the app's start), never an exact time, an actor, a scope or an item; a reader polling between guards learns each guard's buckets and roughly when it ran, so card GV23 trusts a stats reader as a reader of the decision export, answers in process, under the waiver and to the actors --stats-reader names, and refuses everyone else alike with one constant 403; under the option no asker is given it, so every request is refused (400) and the operator reads it from a server without the option or the decision export",
+    },
+  ],
   auditExport: [
     seq,
     {
@@ -553,6 +563,7 @@ export const NONINTERFERENCE_LIMITS: readonly string[] = [
   "engram mcp --tools c7, a registered condition whose memory tag writes the read's filtered count, refuses the option",
   "engram mcp --noninterference refuses the tools that answer from the whole log (engram_log_verify, engram_log_checkpoint, engram_audit_verify, engram_verify_receipt, engram_operator_key_rotate, engram_audit_export with viewer whole_log, and memory_erase with a receipt), each with a next line: the operator runs their commands on the machine",
   "an erasure's signed receipt is refused (400) over POST /erase, as by memory_erase: it is signed evidence about the whole log (its chain head, the offboarding's seqs and a root over what was redacted); the operator takes it on the machine (engram erase --receipt)",
+  "POST /guard/stats (card GV23, engram guard stats, memory_guard_stats) is refused (400) to every caller: its histograms count every asker's guards; the operator reads them from a server without the option or from the decision export",
   "a served audit statement's notes leave out the two that speak of the chain head and say instead that it is not answered; a subject access report's note says the items out of the subject's reach are not counted",
   "GET /viewer answers noninterference true, the signal a client reads to say a field is not answered; the inspector does, the MCP export and audit tools do, and the terminal interface, which does not ask, words a read's missing counts so they are true either way",
   "under it engram_doctor answers the declared list and these limits alone, engram_audit_ropa the policy's fields without counts, engram_key_list this principal's own keys, and engram_key_revoke refuses another's key as one the key file never held",
@@ -705,6 +716,15 @@ const SEQ_ADDRESSED: Readonly<
  */
 const WHOLE_LOG: Readonly<Record<string, (body: Record<string, unknown>) => string | undefined>> = {
   erase: (b) => (b.receipt === true ? "a signed erasure receipt" : undefined),
+  // Card GV23's statistics: every asker's guards since the server started.
+  guardStats: () => "the guard statistics of every asker since this server started",
+};
+
+/** Where the operator takes what a whole-log request asks for, by route. */
+const WHOLE_LOG_ELSEWHERE: Readonly<Record<string, string>> = {
+  erase: "the operator takes it on the machine (engram erase --receipt)",
+  guardStats:
+    "the operator reads them from a server without the option (engram guard stats) or from the decision export (engram serve --otlp or --export-jsonl)",
 };
 
 /** The kind of `body`'s request on `route`: whether it names a position of the log, or asks for a statement of the whole log. */
@@ -729,7 +749,7 @@ export function noninterferenceRefusal(route: string, body: unknown): string | u
   if (kind === "whole-log") {
     const what =
       WHOLE_LOG[route]?.(body as Record<string, unknown>) ?? "a statement of the whole log";
-    return `this server answers under responses.noninterference (engram serve --noninterference), and ${what} is signed evidence about the whole log, which no asker is given here; ask without it, and the operator takes it on the machine (engram erase --receipt)`;
+    return `this server answers under responses.noninterference (engram serve --noninterference), and ${what} depends on the whole log, which no asker is given here; ${WHOLE_LOG_ELSEWHERE[route] ?? "the operator takes it on the machine"}`;
   }
   const what = SEQ_ADDRESSED[route]?.(body as Record<string, unknown>) ?? "a seq";
   return `this server answers under responses.noninterference (engram serve --noninterference), which gives no asker a position of the log, so a request naming one (${what}) is refused; ask without it`;

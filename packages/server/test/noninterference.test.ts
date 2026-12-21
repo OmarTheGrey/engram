@@ -313,6 +313,12 @@ const SETTINGS: Record<string, readonly (Setup | "option")[] | string> = {
   viaKey: ["minted"],
   selfAsserted: ["waiver"],
   delegated: ["delegated", "delegate", "minted"],
+  // Card GV23: the app's guard statistics, every setup's own; who may read
+  // them (allowed in process and under the waiver, refused to a credential
+  // --stats-reader does not name); and the guard's report into them.
+  guardStats: ["plain"],
+  statsAllowed: ["plain", "waiver", "keys"],
+  observeGuard: ["plain"],
   annotate:
     "the decision export's span attributes (card GV1's stage timings), the operator's surface: the route passes them to the export and never to the answer, so no answer reads it",
   // What the workspace holds.

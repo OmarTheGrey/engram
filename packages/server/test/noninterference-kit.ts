@@ -1943,6 +1943,20 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
       },
     },
   ],
+  // Card GV23's statistics: plain, and against a budget (its service level rows).
+  guardStats: () => [
+    { body: {} },
+    {
+      body: {
+        budget: {
+          p50_ms: 10,
+          p99_ms: 50,
+          stages_ms: { resolve: 2, fetch: 15, filter: 5, rank: 10, record: 8 },
+          source: "gv31",
+        },
+      },
+    },
+  ],
   viewer: () => [{}],
   health: () => [{}],
 };
