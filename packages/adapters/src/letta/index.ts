@@ -90,7 +90,7 @@ import {
   sleep,
 } from "../fs-safe.ts";
 import { createStoreLock, LOCK_WAIT_MS, type LockSeams } from "../lock.ts";
-import { GIT_TIMEOUT_MS, type GitOptions, type GitResult, git, runGit } from "./git.ts";
+import { GIT_TIMEOUT_MS, type GitOptions, type GitResult, git, gitFailure, runGit } from "./git.ts";
 
 export { GitMissingError, gitVersion } from "./git.ts";
 
@@ -353,9 +353,7 @@ export async function createLettaAdapter(options: LettaAdapterOptions): Promise<
       result = await gTry(args, input);
     }
     if (result.code !== 0) {
-      throw new Error(
-        `letta adapter: git ${args[0]} failed (exit ${result.code}): ${result.stderr.trim() || "no message"}`,
-      );
+      throw new Error(`letta adapter: git ${args[0]} failed ${gitFailure(result)}`);
     }
     return result.stdout;
   };
