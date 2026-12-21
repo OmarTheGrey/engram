@@ -373,7 +373,7 @@ export class ItemScreen extends RichScreen {
       out.push(
         ...box(
           t,
-          `${eventName(chosen)}  enter goes back to the list`,
+          `Event ${typeof chosen.seq === "number" ? chosen.seq : chosen.id}  enter goes back to the list`,
           [
             cut(
               ` ${eventName(chosen)}  ${chosen.op}  ${t.status(statusOf(chosen.decision), chosen.decision)}  by ${chosen.actor}`,
