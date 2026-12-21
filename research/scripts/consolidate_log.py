@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import re
 import sys
 from dataclasses import dataclass
@@ -31,6 +32,7 @@ FIELDS = (
     "evidence",
     "supersedes",
 )
+MILESTONE_FILE = "research/configs/freeze/prereg-interim.json"
 OPTIONAL_FIELDS = ("deviation",)
 """Optional: `deviation`, the paths a deviation from the analysis freeze changed (card PC18)."""
 TYPES = ("decision", "finding", "failure", "measurement", "change", "milestone")
@@ -274,10 +276,19 @@ def _check_deviation(e: Entry, root: Path) -> list[str]:
         return [f"{e.path}: deviation is declared only on a decision entry"]
     if not isinstance(value, list) or not value:
         return [f"{e.path}: deviation must be a list of paths"]
+    # A deviation that deletes a covered file names a path gone from the tree: the freeze
+    # milestone lists it.
+    listed: set[str] = set()
+    milestone = root / MILESTONE_FILE
+    if milestone.is_file():
+        data = json.loads(milestone.read_text(encoding="utf-8"))
+        listed = {str(f.get("path")) for f in data.get("files", []) if isinstance(f, dict)}
     return [
         f"{e.path}: deviation path does not exist: {item}"
         for item in value
         if not (root / item.split("#")[0]).exists()
+        and item not in listed
+        and item.split("#")[0] not in listed
     ]
 
 

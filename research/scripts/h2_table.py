@@ -1,7 +1,7 @@
 """H2's table for the thesis: the co-primary on GateMem, LongMemEval beside it (analysis/h2.py).
 
 Usage:
-    uv run python research/scripts/h2_table.py --config research/configs/h2-table.json \\
+    uv run python -P research/scripts/h2_table.py --config research/configs/h2-table.json \\
         --out research/results/h2-table.json [--deviation docs/log/<entry>.md]
 
 The config (`"statistics": "thesis"`) names H1's GateMem sessions in `h1-sessions/2`

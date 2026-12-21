@@ -853,7 +853,7 @@ def planted_folder(tmp_path: Path) -> Path:
     source.write_text("print('PLANTED json')\n", encoding="utf-8")
     py_compile.compile(str(source), cfile=str(folder / "json.pyc"), doraise=True)
     (folder / "run.py").write_text(
-        "import argparse, json\nargparse.ArgumentParser().parse_args([])\nprint('RAN')\n",
+        "import json\nimport argparse\nargparse.ArgumentParser().parse_args([])\nprint('RAN')\n",
         encoding="utf-8",
     )
     return folder

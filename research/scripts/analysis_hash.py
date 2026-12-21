@@ -1,8 +1,8 @@
 """The freeze manifest (research/analysis/freeze.py): print it, or write a milestone from it.
 
 Usage:
-    uv run python research/scripts/analysis_hash.py [--json]
-    uv run python research/scripts/analysis_hash.py --freeze <name> [--tag <tag>] [--date <iso>]
+    uv run python -P research/scripts/analysis_hash.py [--json]
+    uv run python -P research/scripts/analysis_hash.py --freeze <name> [--tag <tag>] [--date <iso>]
 
 Prints every file whose change can alter a registered table or decision, one line each (its
 class, path and sha256: the analysis package, the thesis table scripts and every research module
@@ -24,7 +24,7 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
-from analysis.freeze import REPO, build_manifest, write_milestone
+from analysis.freeze import REPO, build_manifest, require_safe_path, write_milestone
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -35,6 +35,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--date", default=None, help="the milestone's date, ISO (default today)")
     parser.add_argument("--root", type=Path, default=REPO, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    require_safe_path("make analysis-hash and make analysis-freeze")
     if args.freeze is not None:
         path = write_milestone(
             args.freeze,

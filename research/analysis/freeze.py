@@ -30,8 +30,14 @@ This version:
   sensitivity items, the questions the ttl file lists), as `<path>#<part>`.
   Text is hashed with "\\r\\n" made "\\n", so a checkout's line endings never move it.
   research/tests/test_freeze.py builds the real import graph of every thesis script (Python's
-  own `sys.modules`) and of the converter (Node's own resolver) and fails on a reached file
-  outside the manifest.
+  own `sys.modules`, the script run as the Makefile runs it) and of the converter (Node's own
+  resolver) and fails on a reached file outside the manifest.
+- The path (card PC18's fourth pass). Run as `python research/scripts/x.py`, Python puts that
+  folder first for every import in the process, a library's own included (argparse imports
+  gettext; a loose `.pyc` loads too). Every make target runs the covered scripts with `python -P`,
+  which never puts it there, and `freeze_record`, `write_milestone` and the hash command refuse by
+  name without `sys.flags.safe_path` (`UnsafePath`). In depth, any file or folder in a covered
+  script's folder whose stem is an importable top-level module is refused (`ShadowedModule`).
 - The milestone (`write_milestone`, `make analysis-freeze NAME=<milestone>`). A committed file
   at `research/configs/freeze/<name>.json` holding the manifest, the tag and the date, written
   once and never overwritten. The thesis scripts hold to `MILESTONE` by that fixed path; the
@@ -101,8 +107,32 @@ class FrozenCodeChanged(RuntimeError):
 
 
 class ShadowedModule(FrozenCodeChanged):
-    """A file or package in a covered script's folder is named after a top-level module the
-    covered code imports, which Python would load in its place when the script runs."""
+    """A file or folder in a covered script's folder bears the name of an importable top-level
+    module, which Python would load in its place if the folder came first on the path."""
+
+
+class UnsafePath(FrozenCodeChanged):
+    """The process was not started with `python -P` (`sys.flags.safe_path`), so a script's own
+    folder came first on the path for every import, the standard library's included."""
+
+
+MODULE_SUFFIXES = (".py", ".pyc", ".pyw", ".pyd", ".so")
+"""What Python loads as a top-level module from a folder on its path, besides a package folder."""
+
+
+def _safe_path() -> bool:
+    return bool(sys.flags.safe_path)
+
+
+def require_safe_path(what: str) -> None:
+    """Refuse, by name, unless the process runs with `python -P` (card PC18's fourth pass)."""
+    if not _safe_path():
+        raise UnsafePath(
+            f"{what} runs only under `python -P` (sys.flags.safe_path): without it Python puts "
+            "the script's folder first on the path for every import, so a planted file there "
+            "(gettext.py, analysis.pyc) runs unseen; run `uv run python -P "
+            "research/scripts/<script>.py` (the make targets do)"
+        )
 
 
 THESIS_TARGETS = ("h1-thesis-table", "h2-table", "h4-table", "residual-leaks")
@@ -235,17 +265,6 @@ def python_imports(path: Path, root: Path, *, script_dir: Path | None = None) ->
     return seen
 
 
-def top_level_imports(path: Path) -> set[str]:
-    """The top-level module names a Python file imports absolutely (`numpy`, `analysis`)."""
-    names: set[str] = set()
-    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-        if isinstance(node, ast.Import):
-            names |= {alias.name.split(".")[0] for alias in node.names}
-        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-            names.add(node.module.split(".")[0])
-    return names
-
-
 def _found_elsewhere(name: str, root: Path, folder: Path) -> bool:
     """Whether `name` is a module Python would find without `folder`: built in, under research/,
     or anywhere else on this process's path (the standard library, an installed package)."""
@@ -264,16 +283,28 @@ def _found_elsewhere(name: str, root: Path, folder: Path) -> bool:
         return False
 
 
-def shadowing(root: Path, folders: Iterable[Path], names: Iterable[str]) -> list[str]:
-    """Each file or package in a script folder named after a top-level module the covered code
-    imports that Python would otherwise find elsewhere: it would be loaded in that module's place
-    when the script runs (`python research/scripts/<x>.py` puts its folder first)."""
+def shadowing(root: Path, folders: Iterable[Path]) -> list[str]:
+    """Each file or folder in a script folder whose stem is a top-level module Python would find
+    elsewhere (built in, under research/, the standard library, an installed package), whatever
+    the covered code imports: any module of the process could import it (argparse imports
+    gettext). Files count by `MODULE_SUFFIXES` (`random.cpython-312-...so` by its first part),
+    folders by name. Defence in depth: the scripts run under `python -P`, which never puts the
+    folder on the path."""
     found: list[str] = []
     for folder in sorted({f.resolve() for f in folders}):
-        for name in sorted(set(names)):
-            for candidate in (folder / f"{name}.py", folder / name):
-                if candidate.exists() and _found_elsewhere(name, root, folder):
-                    found.append(_rel(candidate, root))
+        if not folder.is_dir():
+            continue
+        for entry in sorted(folder.iterdir()):
+            if entry.name == "__pycache__" or entry.name.startswith("."):
+                continue
+            if entry.is_dir():
+                stem = entry.name
+            elif entry.suffix in MODULE_SUFFIXES:
+                stem = entry.name.split(".")[0]
+            else:
+                continue
+            if stem and stem != "__init__" and _found_elsewhere(stem, root, folder):
+                found.append(_rel(entry, root))
     return found
 
 
@@ -480,22 +511,17 @@ def build_manifest(
         path = root / name
         entries[name] = ("script", file_sha256(path))
         walks.append((path, path.parent))
-    covered_python = [path for path, _ in walks]
     for path, script_dir in walks:
         for found in sorted(python_imports(path, root, script_dir=script_dir)):
             rel = _rel(found, root)
-            covered_python.append(found)
             if rel not in entries:
                 entries[rel] = ("helper", file_sha256(found))
-    names: set[str] = set()
-    for path in covered_python:
-        names |= top_level_imports(path)
-    shadows = shadowing(root, [(root / name).parent for name in scripts], names)
+    shadows = shadowing(root, [(root / name).parent for name in scripts])
     if shadows:
         raise ShadowedModule(
-            f"{', '.join(shadows)} in a thesis script's folder bears the name of a module the "
-            "covered code imports: `python research/scripts/<script>.py` would load it in that "
-            "module's place; rename or remove it (shadowing a library is never intended)"
+            f"{', '.join(shadows)} in a thesis script's folder bears the name of an importable "
+            "module: a run with the folder first on the path would load it in that module's "
+            "place; rename or remove it (shadowing a library is never intended)"
         )
     for name in converter:
         path = root / name
@@ -529,6 +555,7 @@ def write_milestone(
     name: str, root: Path = REPO, *, tag: str, date: str, **lists: Sequence[str]
 ) -> Path:
     """Write the milestone file from the current tree; never over an existing one."""
+    require_safe_path("writing the freeze milestone")
     path = milestone_path(root, name)
     if path.exists():
         raise FileExistsError(f"{path} exists: a milestone is written once")
@@ -615,8 +642,8 @@ def _deviation(path: Path, root: Path, differing: Iterable[str]) -> dict[str, An
             f"the deviation entry {path} declares no deviation in its frontmatter: a `deviation:` "
             "field lists each changed path (docs/conventions/documentation.md)"
         )
-    bare = {d.split("#")[0] for d in declared}
-    undeclared = [f for f in differing if f.split("#")[0] not in bare]
+    whole = set(declared)
+    undeclared = [f for f in differing if f not in whole]
     if undeclared:
         raise FrozenCodeChanged(
             f"the deviation entry {path}'s frontmatter declares {', '.join(declared)}, not "
@@ -650,7 +677,10 @@ def frontmatter_list(frontmatter: str, key: str) -> list[str]:
             item = re.match(r"^\s+-\s+(.*?)\s*$", line)
             if item is None:
                 break
-            items.append(item.group(1).strip('"'))
+            value = item.group(1)
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+                value = value[1:-1]
+            items.append(value)
     return items
 
 
@@ -752,6 +782,7 @@ def freeze_record(
     **lists: Sequence[str],
 ) -> dict[str, Any]:
     """What a thesis script records of the freeze; refuses what the module docstring says."""
+    require_safe_path("a thesis table script")
     manifest = build_manifest(root, **lists)
     frozen_configs = lists.get("configs", THESIS_CONFIGS)
     path = milestone_path(root, name)

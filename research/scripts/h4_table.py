@@ -1,7 +1,7 @@
 """H4's table for the thesis: per-model estimates and E1's pairing (research/analysis/h4.py).
 
 Usage:
-    uv run python research/scripts/h4_table.py --config research/configs/h4-table.json \\
+    uv run python -P research/scripts/h4_table.py --config research/configs/h4-table.json \\
         --out research/results/h4-table.json [--deviation docs/log/<entry>.md]
 
 The config (`"statistics": "thesis"`) names the `h1-sessions/2` files that hold the columns

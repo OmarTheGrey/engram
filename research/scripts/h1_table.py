@@ -1,7 +1,7 @@
 """The H1 table from a results file in the `h1-sessions/2` schema (research/analysis/h1.py).
 
 Usage:
-    uv run python research/scripts/h1_table.py --config research/configs/<name>.json \\
+    uv run python -P research/scripts/h1_table.py --config research/configs/<name>.json \\
         --out research/results/h1-<name>.json [--deviation docs/log/<entry>.md]
 
 The config names the results file (`sessions`, a path from the repository
