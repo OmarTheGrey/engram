@@ -1190,6 +1190,15 @@ export interface PlaneDeps {
    * read only when an adoption runs, never by createPlane.
    */
   digest?: DigestKeyring;
+  /**
+   * Whether a person act's plan (card TW62) names the seq of the event that
+   * set its row ("declared at seq N", "set at seq N"). Unset or true: as
+   * before. False (card GV31, the server's responses.noninterference): the
+   * plan names the row by its id alone, which is as unique, so a delegated
+   * act's plan and its refusal tell no asker a position of the log; every
+   * decision is the same, only the words are.
+   */
+  planSeqs?: boolean;
 }
 
 export function createPlane(deps: PlaneDeps): Plane {

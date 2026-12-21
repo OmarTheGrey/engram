@@ -52,6 +52,7 @@
 // against another checkpoint needs the log, not the report alone.
 import { createHash } from "node:crypto";
 import type { Actor } from "../actor.ts";
+import { parseEvent } from "../crypto/sealed.ts";
 import type { Db } from "../db/db.ts";
 import { dogfoodReport, parseEventRows, printableRules } from "../dogfood.ts";
 import { type ChainHead, chainCanonical, readGenesis, readHead } from "../log/chain.ts";
@@ -353,7 +354,19 @@ const CHECKPOINT_COLUMNS = "n, size, root, head, at, key, signature";
 
 function eventsTo(db: Db, seq: number): MemoryEvent[] {
   const rows = db.prepare("SELECT seq, body FROM events WHERE seq <= ? ORDER BY seq").all(seq);
-  const { events, bad } = parseEventRows(rows.map((r) => ({ seq: r.seq, body: r.body })));
+  // Each row opened as every reader of the log sees it (crypto/sealed.ts):
+  // under erasure.mode shred a person scope's content is stored sealed, which
+  // the event schema refuses as stored (card GV31's kit found the statement
+  // refused on every shredding log). A row that does not parse stays as
+  // stored, and is counted bad below.
+  const opened = rows.map((r) => {
+    try {
+      return { seq: r.seq, body: JSON.stringify(parseEvent(db, r.body)) };
+    } catch {
+      return { seq: r.seq, body: r.body };
+    }
+  });
+  const { events, bad } = parseEventRows(opened);
   if (bad.length > 0)
     throw new Error(
       `audit: ${bad.length} event rows to the head are not events this plane writes (first seq ${bad[0]})`,

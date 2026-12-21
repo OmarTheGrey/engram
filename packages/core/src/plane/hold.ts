@@ -199,13 +199,14 @@ export const holdPlans = {
     plans.holdEdit({ id: h.item_id, version: h.version }, h.asker, reply),
   decline: (h: { item_id: string; version: number; asker: string }) =>
     plans.holdDecline({ id: h.item_id, version: h.version }, h.asker),
-  clear: (m: { id: string; person: string; set_seq: number }) => plans.holdUnmark(m),
+  clear: (m: { id: string; person: string; set_seq: number }, seqs = true) =>
+    plans.holdUnmark(m, seqs),
 } as const;
 
 /** Whether `actor` acts from its own person context: the person, or the person's agent under the same id. */
 const personal = (actor: Actor) => actor.level === "person" && actor.memberships.includes(actor.id);
 
-const shownMark = (row: ReviewMarkRow): ReviewMark => ({
+const shownMark = (row: ReviewMarkRow, seqs = true): ReviewMark => ({
   id: row.id,
   person: row.person,
   target: row.target,
@@ -214,7 +215,7 @@ const shownMark = (row: ReviewMarkRow): ReviewMark => ({
   set_at: row.set_at,
   set_seq: row.set_seq,
   agent: row.agent,
-  plan: holdPlans.clear(row),
+  plan: holdPlans.clear(row, seqs),
 });
 
 const targetWords = (row: Pick<ReviewMarkRow, "target" | "facet" | "asker">) =>
@@ -339,7 +340,7 @@ export async function markReviewFirst(
           const setBy = allEvents(db).find((e) => e.seq === same.set_seq) as MemoryEvent;
           return {
             decision: "allow",
-            mark: shownMark(same),
+            mark: shownMark(same, deps.planSeqs !== false),
             event: setBy,
             unchanged: true,
             notice: null,
@@ -376,7 +377,7 @@ export async function markReviewFirst(
         insertReviewMark(db, row);
         return {
           decision: "allow",
-          mark: shownMark(row),
+          mark: shownMark(row, deps.planSeqs !== false),
           event,
           unchanged: false,
           // A notice on card TW62's list, named by its first event.
@@ -431,7 +432,11 @@ export async function clearReviewFirst(
         if (actor.source !== "user")
           return deny(HOLD_SOURCE_ID, holdSourceReason(actor.id, actor.source));
         if (delegated) {
-          const planned = planRefusal(actor.id, options.plan, plans.holdUnmark(row));
+          const planned = planRefusal(
+            actor.id,
+            options.plan,
+            plans.holdUnmark(row, deps.planSeqs !== false),
+          );
           if (planned !== null) return deny(planned.policy_id, planned.reason);
         }
         const reason = `${actor.id} cleared the review-first mark ${row.id} on ${targetWords(row)}: an answer it covered is given as before, and any answer it held stays held until released, edited or declined (card TW18)${clauseOf(actor, options)}`;
@@ -445,7 +450,7 @@ export async function clearReviewFirst(
         deleteReviewMark(db, row.id);
         return {
           decision: "allow",
-          mark: shownMark(row),
+          mark: shownMark(row, deps.planSeqs !== false),
           event,
           unchanged: false,
           notice: delegated ? event.id : null,
@@ -480,7 +485,7 @@ export interface HoldPlanRequest {
  * appends no event.
  */
 export function holdPlanOf(
-  deps: Pick<PlaneDeps, "db">,
+  deps: Pick<PlaneDeps, "db" | "planSeqs">,
   actor: Actor,
   request: HoldPlanRequest,
   at: string,
@@ -508,7 +513,10 @@ export function holdPlanOf(
   if (request.act === "hold-unmark") {
     const row = reviewMarkById(db, id);
     if (row === undefined || row.person !== actor.id) return null;
-    return { plan: plans.holdUnmark(row), reason: `the plan of mark ${row.id} as it stands` };
+    return {
+      plan: plans.holdUnmark(row, deps.planSeqs !== false),
+      reason: `the plan of mark ${row.id} as it stands`,
+    };
   }
   const item = itemById(db, id);
   if (holdOpening(db, item) === undefined || item === undefined) return null;
@@ -539,13 +547,17 @@ export function holdPlanOf(
 }
 
 /** The actor's own review-first marks, in the order set; anyone not in their own person context gets none. Appends nothing. */
-export function reviewMarks(deps: Pick<PlaneDeps, "db">, actor: Actor, at: string): ReviewMarkList {
+export function reviewMarks(
+  deps: Pick<PlaneDeps, "db" | "planSeqs">,
+  actor: Actor,
+  at: string,
+): ReviewMarkList {
   checkCall(actor, at, "reviewMarks");
   if (!personal(actor)) return { answered: false, person: actor.id, marks: [] };
   return {
     answered: true,
     person: actor.id,
-    marks: reviewMarkRows(deps.db, actor.id).map(shownMark),
+    marks: reviewMarkRows(deps.db, actor.id).map((r) => shownMark(r, deps.planSeqs !== false)),
   };
 }
 

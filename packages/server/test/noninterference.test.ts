@@ -52,6 +52,8 @@ import {
   type Plant,
   requestCoverage,
   runCase,
+  SETUPS,
+  type Setup,
 } from "./noninterference-kit.ts";
 
 const RUNS = Number(process.env.ENGRAM_NONINTERFERENCE_RUNS ?? 12);
@@ -160,6 +162,41 @@ const WITNESSES: Case[] = [
       { at: Math.floor((2 * CALLS) / 3), op: { kind: "approval" } },
     ],
   },
+  // The third review's cases: one per workspace setup other than plain (a
+  // keyed log, a shredding one, the files store, a server with credentials,
+  // one under the waiver), each with others' acts early and spread, so every
+  // branch a setting opens is met in both modes whatever the seed draws.
+  ...SETUPS.filter((s) => s !== "plain").map(
+    (setup): Case => ({
+      // The approval policy where the twin's holds and questions matter.
+      policy: setup === "keys" || setup === "delegated" ? "approval" : "medium",
+      level: "person",
+      setup,
+      hidden: [
+        { at: 0, op: { kind: "withheld" } },
+        { at: 0, op: { kind: "expired" } },
+        {
+          at: 1,
+          op: { kind: "write", who: "bob", scope: "person", episodic: false, grantTo: "cat" },
+        },
+        { at: 2, op: { kind: "derive" } },
+        { at: 3, op: { kind: "adopt" } },
+        { at: Math.floor(CALLS / 3), op: { kind: "read", who: "cat" } },
+        { at: Math.floor(CALLS / 2), op: { kind: "offboard" } },
+        { at: Math.floor((2 * CALLS) / 3), op: { kind: "regrant" } },
+        {
+          at: CALLS - 4,
+          op: { kind: "write", who: "dan", scope: "team:y", episodic: false, grantTo: "none" },
+        },
+      ],
+    }),
+  ),
+  {
+    policy: "budget-trust",
+    level: "team",
+    setup: "keys",
+    hidden: [{ at: 0, op: { kind: "fill" } }],
+  },
 ];
 
 /** Every property name a JSON Schema declares, at any depth. */
@@ -196,6 +233,8 @@ interface Tally {
   present: Set<string>;
   /** Routes some call of which reached its real branch. */
   reached: Set<string>;
+  /** Workspace setups the cases ran on. */
+  setups: Map<Setup, number>;
 }
 
 const entryKey = (e: { route: string; field: string; when?: string }) =>
@@ -209,12 +248,14 @@ function tally(): Tally {
     ran: new Map(),
     present: new Set(),
     reached: new Set(),
+    setups: new Map(),
   };
 }
 
 /** Runs one case and folds what it found into `t`. */
 async function judge(open: () => Db, c: Case, option: boolean, t: Tally, plant?: Plant) {
   t.runs++;
+  t.setups.set(c.setup ?? "plain", (t.setups.get(c.setup ?? "plain") ?? 0) + 1);
   const removed = DISCLOSURES.filter((e) => e.under === "removed");
   const result = await runCase(open, c, option, {
     ...(plant === undefined ? {} : { plant }),
@@ -267,6 +308,7 @@ function report(t: Tally, mode: string) {
     unexercised: DISCLOSURES.filter((e) => e.unexercised !== undefined).length,
     not_reached: ROUTES.map((r) => r.id).filter((id) => !t.reached.has(id)),
     hidden_ops_ran: Object.fromEntries([...t.ran.entries()].sort()),
+    setups_ran: Object.fromEntries([...t.setups.entries()].sort()),
   };
   const out = process.env.ENGRAM_NONINTERFERENCE_OUT;
   if (out !== undefined && out !== "") {
@@ -365,7 +407,7 @@ describe("GV31: the declared list and the kit", () => {
       if (e.unexercised !== undefined)
         expect(e.unexercised.length, entryKey(e)).toBeGreaterThan(20);
       // The server applies a redaction's pattern as it stands: no placeholder.
-      if (e.under === "redacted") {
+      if (e.under === "redacted" || e.under === "reworded") {
         expect(e.pattern, entryKey(e)).toBeDefined();
         expect(e.pattern, entryKey(e)).not.toMatch(/\{(actor|item|scope|ref|policy|now)\}/);
       }
@@ -597,7 +639,9 @@ describe("GV31: the kit bites", () => {
               if (typeof b.plan === "string") b.plan = `${b.plan}; ${count(db)} items`;
             }),
       caught: "actsPlan plan",
-      option: false,
+      // Card GV31's third fix pass: the plan is reworded, no longer kept, so
+      // under the option it may not differ at all.
+      option: true,
     },
   };
   for (const [name, { plant, caught, option }] of Object.entries(PLANTS))
@@ -709,6 +753,9 @@ describe("GV31: noninterference over the served app", () => {
         "matrix",
       ] as const)
         expect(t.ran.get(k) ?? 0, `${k} never ran`).toBeGreaterThan(0);
+      // And on every workspace setup (card GV31's third fix pass).
+      for (const s of SETUPS)
+        expect(t.setups.get(s) ?? 0, `setup ${s} never ran`).toBeGreaterThan(0);
     }, 900_000);
 
     test("under responses.noninterference the property holds: only kept fields differ, and no removed field is answered", async () => {

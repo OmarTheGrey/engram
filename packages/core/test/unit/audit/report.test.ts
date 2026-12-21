@@ -36,6 +36,7 @@ import { writeCheckpoint } from "../../../src/log/verify.ts";
 import { createPlane } from "../../../src/plane.ts";
 import type { Policy } from "../../../src/schema.ts";
 import { forEachBackend, sqliteBackend } from "../../db/backends.ts";
+import { fakeKeyProvider } from "../../fakes/key-provider.ts";
 import {
   bodyAt,
   ed25519Check,
@@ -753,5 +754,39 @@ describe("the proof of concept", () => {
       cases: rows,
     };
     writeFileSync(join(out, "records.json"), `${JSON.stringify(record, null, 2)}\n`);
+  });
+});
+
+// Card GV31's third fix pass: the noninterference kit's shred setup found the
+// statement refused on every shredding log, its event rows read as stored
+// (a person scope's content sealed) and so not events this plane writes.
+describe("an audit statement over a shredding log (card GV31)", () => {
+  test("counts the sealed rows as the same log unsealed does", async () => {
+    const counted = async (shred: boolean) => {
+      const db = fresh();
+      migrate(db);
+      keepChain(db, seededKeeper(31));
+      let n = 0;
+      const base = testPolicy();
+      const policy = shred ? { ...base, erasure: { mode: "shred" as const } } : base;
+      const plane = createPlane({
+        db,
+        adapter: createFakeAdapter(),
+        policy,
+        newId: () => id(31_000 + ++n),
+        ...(shred ? { keyProvider: fakeKeyProvider({ seed: "gv31" }) } : {}),
+      });
+      await plane.write(
+        dana,
+        item(1, { scope: "person:dana", owner: "person:dana", content: `${CANARY} sealed` }),
+        "2026-11-01T09:00:00Z",
+      );
+      await plane.read(dana, { at: "2026-11-01T10:00:00Z" });
+      const s = auditStatement(db, { from: FROM, to: TO, at: ISSUED, policy });
+      return { counted: s.predicate.events.counted, by_decision: s.predicate.by_decision };
+    };
+    const plain = await counted(false);
+    expect(plain.counted).toBe(2);
+    expect(await counted(true)).toEqual(plain);
   });
 });

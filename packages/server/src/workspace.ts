@@ -919,6 +919,16 @@ export function backgroundAdoption(
   };
 }
 
+/**
+ * `deps` with planSeqs false (card GV31), every property copied as it is
+ * defined, so a getter (the opener's lazy log) stays a getter.
+ */
+function planningWithoutSeqs(deps: PlaneDeps): PlaneDeps {
+  const copy = Object.defineProperties({}, Object.getOwnPropertyDescriptors(deps)) as PlaneDeps;
+  copy.planSeqs = false;
+  return copy;
+}
+
 /** A workspace over deps already open, such as a test's fake store and in-memory log. */
 export function workspaceOf(
   deps: PlaneDeps,
@@ -937,9 +947,13 @@ export function workspaceOf(
   // E8.12), as openWorkspace does. A library caller's handle is never
   // replaced, so its write queue (keyed by handle) is the one it shares with
   // its own Planes over the same log.
+  // Card GV31: under responses.noninterference a person act's plan names its
+  // row by id alone (PlaneDeps.planSeqs); the deps are copied with their
+  // getters, so nothing is opened here.
+  const shaped = extra.responses?.noninterference === true ? planningWithoutSeqs(deps) : deps;
   const workspace: Workspace = {
-    deps,
-    plane: createPlane(deps),
+    deps: shaped,
+    plane: createPlane(shaped),
     policy: deps.policy,
     store: extra.store ?? null,
     viewer: extra.viewer ?? null,
@@ -1164,6 +1178,8 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
     newId: options.newId,
     // Card GV1: the guard's stage timings, on the process's monotonic clock.
     timer: () => performance.now(),
+    // Card GV31: under responses.noninterference a plan names its row by id alone.
+    ...(options.responses?.noninterference === true ? { planSeqs: false } : {}),
   };
   const plane = createPlane(deps);
   adoption =

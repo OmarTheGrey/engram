@@ -14,6 +14,7 @@ import { allEvents, appendEvent, withReasonTail } from "../../../src/events.ts";
 import { BATCH_DELEGATED_ID } from "../../../src/plane/approvals.ts";
 import { listNotices } from "../../../src/plane/notices.ts";
 import type { KeyLookup } from "../../../src/plane/person-acts.ts";
+import { createPlane } from "../../../src/plane.ts";
 import { parsePolicy } from "../../../src/policy/load.ts";
 import {
   actOfPlan,
@@ -94,6 +95,47 @@ describe("the rules of a person act (policy/person-acts.ts)", () => {
     const form = (p: string) => p.startsWith("import ");
     expect(planRefusal(PERSON, "import 1 row", null, form)).toBeNull();
     expect(planRefusal(PERSON, "key", null, form)?.policy_id).toBe(DELEGATED_STALE_ID);
+  });
+});
+
+// Card GV31's third fix pass: under the server's responses.noninterference a
+// plan names its row by id alone (PlaneDeps.planSeqs false), so an agent's
+// plan carries no position of the log; the decisions are the same.
+describe("plans without the seq that set their row (card GV31)", () => {
+  test("each row's plan drops its seq clause, the act is allowed on it, and a plan with the clause is stale", async () => {
+    const env = fresh(TWIN);
+    const plane = createPlane({ ...env.deps, planSeqs: false });
+    const declared = await plane.declareConsent(dana, { scope: PERSON, topic: "salary" }, T0);
+    await plane.write(dana, own(1), T0);
+    const held = await plane.withhold(dana, { item_id: id(1) }, T0);
+    await plane.pause(dana, T0);
+    const optOut = declared.opt_out?.id as string;
+    const row = held.withhold?.id as string;
+    const planOf = async (act: Parameters<typeof plane.planPersonAct>[1]) =>
+      (await plane.planPersonAct(dana, act, T1)).plan as string;
+    const withdraw = await planOf({ act: "consent-withdraw", id: optOut });
+    const release = await planOf({ act: "withhold-release", id: row });
+    const resume = await planOf({ act: "withhold-resume" });
+    expect(withdraw).toBe(`withdraw opt-out ${optOut} of ${PERSON}`);
+    expect(release).toBe(`release withhold ${row} of ${PERSON}`);
+    expect(resume).toMatch(/^resume the twin of person:dana: lift pause \S+$/);
+    for (const p of [withdraw, release, resume]) expect(p).not.toMatch(/at seq/);
+    // The same row's plan as a log without the option words it is stale here.
+    const seqd = (await env.plane.planPersonAct(dana, { act: "withhold-release", id: row }, T1))
+      .plan as string;
+    expect(seqd).toMatch(/, set at seq \d+$/);
+    const stale = await plane.release(dana, row, T1, { delegated: true, plan: seqd });
+    expect(stale.event.policy_id).toBe(DELEGATED_STALE_ID);
+    // It quotes the plan sent (the agent's own input) and names the plan as it stands, without a seq.
+    expect(stale.event.reason).toContain(`which is now "${release}"`);
+    // On the plane's own words each act is allowed, and its record names no seq.
+    const w = await plane.withdrawConsent(dana, optOut, T1, { delegated: true, plan: withdraw });
+    expect(w.decision).toBe("allow");
+    const r = await plane.release(dana, row, T1, { delegated: true, plan: release });
+    expect(r.decision).toBe("allow");
+    const u = await plane.resume(dana, T1, { delegated: true, plan: resume });
+    expect(u.decision).toBe("allow");
+    for (const e of [w.event, r.event, u.event]) expect(e.reason).not.toMatch(/at seq/);
   });
 });
 

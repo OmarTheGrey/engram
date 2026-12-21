@@ -32,10 +32,10 @@
 // hidden operation before call i runs half a second before it, so the clock
 // both logs see moves forward as a server's does.
 import { createHash } from "node:crypto";
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createFakeAdapter } from "@engram/adapters";
+import { createFakeAdapter, createFilesAdapter } from "@engram/adapters";
 import {
   type Actor,
   acceptedClosures,
@@ -46,6 +46,7 @@ import {
   type Db,
   FACETS,
   keepChain,
+  keepDigestKey,
   loadPreset,
   type MemoryItem,
   markReviewFirst,
@@ -61,12 +62,16 @@ import {
   releaseHeldAnswer,
   strictContentHash,
   twinEvidence,
+  useSealing,
   writeCheckpoint,
   writeClosures,
   writeFact,
 } from "@engram/core";
 import fc from "fast-check";
-import { createApp } from "../src/app.ts";
+import { fakeKeyProvider } from "../../core/test/fakes/key-provider.ts";
+import { type AppAuth, createApp } from "../src/app.ts";
+import { attestingDb, DELEGATION_HEADER } from "../src/attest.ts";
+import { openCredentials } from "../src/auth.ts";
 import {
   type Constraint,
   covers,
@@ -300,10 +305,22 @@ export type HiddenOp =
  * real key), the log keyed too; `files`, the files store in a temporary
  * folder, its own search and adoption; `keys`, a server with credentials
  * (an API key file of A's), every call bearing A's key; `waiver`, a server
- * under --insecure-loopback, actors self-asserted.
+ * under --insecure-loopback, actors self-asserted; `delegated`, in process
+ * with the MCP authority client's header (DELEGATION_HEADER), so every call
+ * is an agent's under A's delegated authority (card TW62's person acts ask
+ * for their plans). The files setup also keeps an ingest source cache folder
+ * (card TW21), which an offboarding empties.
  */
-export type Setup = "plain" | "keyed" | "shred" | "files" | "keys" | "waiver";
-export const SETUPS: readonly Setup[] = ["plain", "keyed", "shred", "files", "keys", "waiver"];
+export type Setup = "plain" | "keyed" | "shred" | "files" | "keys" | "waiver" | "delegated";
+export const SETUPS: readonly Setup[] = [
+  "plain",
+  "keyed",
+  "shred",
+  "files",
+  "keys",
+  "waiver",
+  "delegated",
+];
 
 export interface Case {
   policy: PolicyName;
@@ -450,6 +467,9 @@ export interface Answer {
   text: string;
 }
 
+/** A person act's plan request (card TW62), as Plane.planPersonAct takes it. */
+type PlanRequest = Parameters<Plane["planPersonAct"]>[1];
+
 /** One served log: the app, its plane for the hidden operations, and its clock and id source. */
 interface Served {
   db: Db;
@@ -458,6 +478,8 @@ interface Served {
   policy: Policy;
   call(route: Route, req: Req, i: number): Promise<Answer>;
   hiddenNow(i: number): void;
+  /** The plan the served plane words now for a person act of A's (card TW62), or null. */
+  planOf(request: PlanRequest, i: number): Promise<string | null>;
   /** Runs an act of A's own agent at call i's time, under ids of call i's own (the same in both logs). */
   agentNow(i: number): void;
   close(): void;
@@ -472,44 +494,146 @@ export type OpenDb = () => Db;
  */
 export type Plant = (route: string, answer: Answer, db: Db) => Answer;
 
+/**
+ * The policy a case is served under in its setup: under `shred` the case's
+ * policy with erasure.mode shred (ADR 0051), else the case's policy.
+ */
+export function setupPolicy(policy: Policy, setup: Setup): Policy {
+  if (setup !== "shred") return policy;
+  return parsePolicy(
+    JSON.stringify({ ...policy, id: `${policy.id}-shred`, erasure: { mode: "shred" } }),
+    `${policy.id}-shred`,
+  );
+}
+
+/**
+ * The API keys of the `keys` setup: one user key of A's per level it asks
+ * at, made once with seeded bytes in a temporary folder outside the
+ * repository; never printed.
+ */
+const KEYS = (() => {
+  const file = join(mkdtempSync(join(tmpdir(), "engram-gv31-keys-")), "keys.json");
+  let drawn = 0;
+  // A seeded byte source: each draw differs, so no two keys collide.
+  const random = (n: number) => {
+    const out = Buffer.alloc(n);
+    for (let at = 0; at < n; at += 32)
+      createHash("sha256").update(`gv31 key ${drawn++}`).digest().copy(out, at);
+    return out;
+  };
+  const make = (level: AskerLevel) => {
+    const a = askerOf(level);
+    return createKey(file, {
+      actor: { id: a.id, level: a.level, memberships: a.memberships, source: "user" },
+      expires: LIVE,
+      now: T_SHARED,
+      random,
+    });
+  };
+  const person = make("person");
+  const team = make("team");
+  return {
+    file,
+    token: { person: person.key, team: team.key } as Record<AskerLevel, string>,
+    id: person.record.id,
+  };
+})();
+
 async function servedLog(
   open: OpenDb,
   policy: Policy,
   noninterference: boolean,
   viewer: Actor,
+  setup: Setup = "plain",
   plant?: Plant,
 ): Promise<Served> {
-  const db = open();
-  migrate(db);
+  const raw = open();
+  migrate(raw);
+  // A served server's handle records who made each act (attest.ts, card
+  // E8.12): with credentials or under the waiver; in process nothing.
+  const served = setup === "keys" || setup === "waiver";
+  const db = served ? attestingDb(raw) : raw;
   // The chain every served log keeps, with salts from one seed: the two logs
   // are one server at two histories, so its log id, drawn at the genesis, is
   // the same; the salts drawn after it never reach an answer.
   let salts = 0;
   keepChain(db, { salt: () => createHash("sha256").update(`gv31 salt ${salts++}`).digest() });
-  const adapter = createFakeAdapter();
+  // Under shred an operator key wraps each person scope's data key (a fake
+  // provider, seeded, never a real key), and the plane seals as it writes.
+  const provider = setup === "shred" ? fakeKeyProvider({ seed: "gv31" }) : undefined;
+  if (provider !== undefined) useSealing(db, provider, true);
+  // A keyed log (and a shredding one) holds a digest key, so an erasure's
+  // receipt can be made; seeded, the same in both logs.
+  const digest =
+    setup === "keyed" || setup === "shred"
+      ? keepDigestKey(db, {
+          newKey: () => Buffer.alloc(32, 9),
+          ...(provider === undefined ? {} : { provider }),
+        })
+      : undefined;
+  // The files store in a temporary folder of its own, shown under one label
+  // in both logs; otherwise the fake store.
+  const folder = setup === "files" ? mkdtempSync(join(tmpdir(), "engram-gv31-files-")) : undefined;
+  if (folder !== undefined) mkdirSync(join(folder, "store"));
+  const adapter =
+    folder === undefined
+      ? createFakeAdapter()
+      : createFilesAdapter({ root: join(folder, "store"), owner: "ann" });
   // The id source in use: shared, hidden, or A's call i.
   let next: () => string;
   let shared = 0;
   next = () => sharedId(100 + ++shared);
   const newId = () => next();
-  const deps = { db, adapter, policy, newId };
+  const deps: PlaneDeps = {
+    db,
+    adapter,
+    policy,
+    newId,
+    // The guard's stage timings on the real monotonic clock (card GV1): they
+    // go to the operator's span only, so any that reached an answer would
+    // differ between the two logs and be caught.
+    timer: () => performance.now(),
+    ...(digest === undefined ? {} : { digest }),
+    ...(provider === undefined ? {} : { keyProvider: provider }),
+  };
   const plane = createPlane(deps);
   let clock = T_SHARED;
   // The background adoption (card GV1) on the kit's own monotonic clock: its
   // passes run when the kit asks, and its age is the same in both logs.
   let monotonic = 0;
   const workspace = workspaceOf(deps, {
-    store: { name: "fake", root: "(memory)", adapter, owner: "ann", scope: "person:ann" },
+    store: {
+      name: folder === undefined ? "fake" : "files",
+      root: folder === undefined ? "(memory)" : "(kit)",
+      adapter,
+      owner: "ann",
+      scope: "person:ann",
+    },
     // The inspector's viewer (engram serve --as), A itself, so GET /viewer answers it.
     viewer,
+    ...(folder === undefined ? {} : { ingestRoot: join(folder, "ingest") }),
     adoption: { clock: { now: () => monotonic, every: () => () => {} }, now: () => clock },
     ...(noninterference ? { responses: { noninterference: true } } : {}),
   });
   const errors: unknown[] = [];
+  const credentials = setup === "keys" ? openCredentials({ keys: KEYS.file }, (p) => p) : undefined;
+  const auth: AppAuth | undefined =
+    credentials !== undefined
+      ? { mode: "credentials", credentials, resource: "http://127.0.0.1:7313" }
+      : setup === "waiver"
+        ? { mode: "insecure-loopback" }
+        : undefined;
+  const bearer: Record<string, string> =
+    setup === "keys"
+      ? { authorization: `Bearer ${KEYS.token[viewer.level as AskerLevel]}` }
+      : setup === "delegated"
+        ? { [DELEGATION_HEADER]: "mcp" }
+        : {};
   const app = createApp(workspace, {
     port: 7313,
     now: () => clock,
     onError: (e) => errors.push(e),
+    ...(auth === undefined ? {} : { auth }),
   });
   let hidden = 0;
   return {
@@ -531,9 +655,9 @@ async function servedLog(
           ...(route.method === "post"
             ? {
                 body: JSON.stringify(req.body ?? {}),
-                headers: { "content-type": "application/json" },
+                headers: { "content-type": "application/json", ...bearer },
               }
-            : {}),
+            : { headers: bearer }),
         }),
       );
       if (errors.length > 0) throw errors[0];
@@ -546,12 +670,20 @@ async function servedLog(
       next = () => hiddenEventId(++hidden);
       clock = hiddenTime(i);
     },
+    async planOf(request, i) {
+      clock = callTime(i);
+      // Through the served workspace's plane, so the option's wording holds.
+      return (await workspace.plane.planPersonAct(viewer, request, clock)).plan;
+    },
     agentNow(i) {
       let k = 900;
       next = () => callId(i, ++k);
       clock = callTime(i);
     },
-    close: () => db.close(),
+    close: () => {
+      raw.close();
+      if (folder !== undefined) rmSync(folder, { recursive: true, force: true });
+    },
   };
 }
 
@@ -979,17 +1111,6 @@ function byId(ctx: Ctx, make: (id: string) => Omit<Req, "when">): Req[] {
 }
 
 const SCOPES = ["person:ann", "team:x", "role:ops", "team:y", "person:bob"];
-/** A key file holding one user key of ann's, made once with seeded randomness, outside the repository. */
-const KEY = (() => {
-  const file = join(mkdtempSync(join(tmpdir(), "engram-gv31-keys-")), "keys.json");
-  const made = createKey(file, {
-    actor: { id: "person:ann", level: "person", memberships: ["person:ann"], source: "user" },
-    expires: LIVE,
-    now: T_SHARED,
-    random: (n) => Buffer.alloc(n, 7),
-  });
-  return { file, id: made.record.id };
-})();
 /**
  * Whom A's own grants name: a person no hidden operation acts as, so no
  * hidden read returns A's items through them (A's record of what was told
@@ -1269,9 +1390,11 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
         handover: [{ scope: "role:ops", successor: asker.id }],
       },
     },
-    // A's own offboarding with its signed receipt and the reclaim (a
-    // statement of the whole log, refused under the option), then without.
-    { body: { actor: asker, person: "person:ann", receipt: true, reclaim: true } },
+    // A's own offboarding with its signed receipt (a statement of the whole
+    // log, refused under the option; made where the log keeps a digest key),
+    // then with the reclaim (SQLite only), then plain.
+    { body: { actor: asker, person: "person:ann", receipt: true } },
+    { body: { actor: asker, person: "person:ann", reclaim: true } },
     { body: { actor: asker, person: "person:ann" } },
   ],
   auditExport: ({ asker }) => [
@@ -1690,8 +1813,8 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
     {
       body: {
         actor: asker,
-        key: { id: KEY.id, actor: asker.id, source: "user", expires: LIVE },
-        keys_file: KEY.file,
+        key: { id: KEYS.id, actor: asker.id, source: "user", expires: LIVE },
+        keys_file: KEYS.file,
       },
     },
     {
@@ -1890,8 +2013,10 @@ export function declaredFor(
  */
 function keptHolds(e: Disclosure, d: Diff): boolean {
   if (e.pattern !== undefined)
-    return sameBut(placed(e.pattern, d.ctx, true), d.l1, d.l2) &&
-      (e.constraint === undefined || constraintHolds(e, d));
+    return (
+      sameBut(placed(e.pattern, d.ctx, true), d.l1, d.l2) &&
+      (e.constraint === undefined || constraintHolds(e, d))
+    );
   return e.constraint !== undefined && constraintHolds(e, d);
 }
 
@@ -1954,14 +2079,15 @@ function placed(text: string, ctx: DiffContext | undefined, pattern: boolean): s
 const PLANE_SET: Readonly<Record<string, Constraint>> = {
   status: { kind: "enum", values: ["active", "candidate"] },
   version: { kind: "range", min: 1, max: 1, why: "a new item's first version" },
-  // Where the store keeps it: the store's name and the item's own id.
+  // Where the store keeps it: the store's name and the item's own id (the
+  // files store's file is named by the id: <id>.md).
   store_ref: {
     kind: "nullable",
     of: {
       kind: "object",
       fields: {
         adapter: { kind: "enum", values: ["fake", "files"] },
-        key: { kind: "match", pattern: "{item}" },
+        key: { kind: "match", pattern: "{item}(?:\\.md)?" },
       },
     },
   },
@@ -2082,10 +2208,11 @@ export async function runCase(
   noninterference: boolean,
   extra: { plant?: Plant; inspect?: (route: string, a: Answer, b: Answer) => void } = {},
 ): Promise<RunResult> {
-  const policy = policyOf(c.policy);
+  const setup = c.setup ?? "plain";
+  const policy = setupPolicy(policyOf(c.policy), setup);
   const asker = askerOf(c.level);
-  const l1 = await servedLog(open, policy, noninterference, asker, extra.plant);
-  const l2 = await servedLog(open, policy, noninterference, asker, extra.plant);
+  const l1 = await servedLog(open, policy, noninterference, asker, setup, extra.plant);
+  const l2 = await servedLog(open, policy, noninterference, asker, setup, extra.plant);
   try {
     const made = await writeShared(l1);
     await writeShared(l2);
@@ -2137,15 +2264,28 @@ export async function runCase(
         writeCheckpoint(l2.db, callTime(i));
       }
       const resolved = substitute(req, shown);
-      const a = await l1.call(route, resolved, i);
-      const b = await l2.call(route, resolved, i);
+      const { r1, r2, plans } =
+        setup === "delegated"
+          ? await withPlans(route.id, resolved, l1, l2, i, noninterference)
+          : { r1: resolved, r2: resolved };
+      const when = req.when ?? unreadScope(route, req, policy, asker);
+      if (plans !== undefined && plans[0] !== plans[1])
+        diffs.push({
+          route: route.id,
+          call: i,
+          when,
+          path: "request.plan",
+          l1: plans[0],
+          l2: plans[1],
+        });
+      const a = await l1.call(route, r1, i);
+      const b = await l2.call(route, r2, i);
       capture(route.id, a, shown);
       extra.inspect?.(route.id, a, b);
       if (substantive(a)) reached.add(route.id);
-      const when = req.when ?? unreadScope(route, req, policy, asker);
       diffs.push(
         ...answerDiffs(route.id, i, when, a, b, {
-          req: resolved.body,
+          req: r1.body,
           now: callTime(i),
           policy: policy.id,
         }),
@@ -2156,6 +2296,91 @@ export async function runCase(
     l1.close();
     l2.close();
   }
+}
+
+type Body = Record<string, unknown>;
+const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+/**
+ * The person acts (card TW62) an agent under A's delegated authority makes,
+ * by route: the plan request each body stands for. In the delegated setup
+ * the kit asks L1's served plane for the plan and sends it in the body to
+ * both logs, as the MCP tool does after its confirm step, so the act's
+ * allowing branch is reached, and a plan that names what only one log holds
+ * (a position of the log) moves the decision in the other.
+ */
+const PLAN_OF: Readonly<Record<string, (b: Body) => PlanRequest | undefined>> = {
+  withdrawConsent: (b) => ({ act: "consent-withdraw", id: str(b.id) ?? "" }),
+  seeConsent: (b) => ({ act: "consent-seen", id: str(b.id) ?? "" }),
+  releaseWithhold: (b) => ({ act: "withhold-release", id: str(b.id) ?? "" }),
+  resume: () => ({ act: "withhold-resume" }),
+  // An agent's declaration, withhold or pause beyond its bound (cards TW40, TW11).
+  declareConsent: (b) => ({
+    act: "consent-declare",
+    opt_out: b.opt_out,
+    ...(typeof b.for_seconds === "number" ? { for_seconds: b.for_seconds } : {}),
+  }),
+  withhold: (b) => ({
+    act: "withhold-set",
+    ...(str(b.item_id) === undefined ? {} : { item_id: str(b.item_id) }),
+    ...(str(b.facet) === undefined ? {} : { facet: str(b.facet) }),
+    ...(str(b.level) === undefined ? {} : { level: str(b.level) }),
+    ...(str(b.until) === undefined ? {} : { until: str(b.until) }),
+    ...(typeof b.for_seconds === "number" ? { for_seconds: b.for_seconds } : {}),
+  }),
+  pause: (b) => ({
+    act: "withhold-pause",
+    ...(str(b.until) === undefined ? {} : { until: str(b.until) }),
+    ...(typeof b.for_seconds === "number" ? { for_seconds: b.for_seconds } : {}),
+  }),
+  twinHoldUnmark: (b) => ({ act: "hold-unmark", id: str(b.mark_id) ?? "" }),
+  twinHoldMark: (b) => ({
+    act: "hold-mark",
+    ...(str(b.facet) === undefined ? {} : { facet: str(b.facet) }),
+    ...(str(b.asker) === undefined ? {} : { asker: str(b.asker) }),
+    ...(b.all === true ? { all: true } : {}),
+  }),
+  seeNotice: (b) => ({ act: "notice-seen", id: str(b.id) ?? "" }),
+  twinHeldRelease: (b) => ({ act: "hold-release", id: str(b.item_id) ?? "" }),
+  twinHeldEdit: (b) => ({
+    act: "hold-edit",
+    id: str(b.item_id) ?? "",
+    reply: b.reply as NonNullable<PlanRequest["reply"]>,
+  }),
+  twinConfirm: (b) => ({ act: "confirm", id: str(b.item_id) ?? "" }),
+  answerAsk: (b) => ({
+    act: "ask-answer",
+    id: str(b.ask_id) ?? "",
+    ...(str(b.note) === undefined ? {} : { note: str(b.note) }),
+    ...(str(b.item_id) === undefined ? {} : { item_id: str(b.item_id) }),
+    ...(str(b.expires) === undefined ? {} : { expires: str(b.expires) }),
+  }),
+  refuse: (b) => ({ act: "ask-decline", id: str(b.item_id) ?? "" }),
+};
+
+/**
+ * The bodies a person act is sent with to each log, with the plan each
+ * log's served plane words for it, and those plans. The two plans are A's
+ * input as each world's agent would make it: when they differ, the plan
+ * itself names what A may not read (a position of the log), which the kit
+ * records as a difference at `request.plan`. Under the option it must not
+ * happen, and L1's plan is sent to both (the same body); without it each
+ * log gets its own, so the act's decision is judged apart from its words.
+ */
+async function withPlans(
+  route: string,
+  req: Req,
+  l1: Served,
+  l2: Served,
+  i: number,
+  option: boolean,
+): Promise<{ r1: Req; r2: Req; plans?: [string | null, string | null] }> {
+  const body = req.body as Body | undefined;
+  const ask = body === undefined ? undefined : PLAN_OF[route]?.(body);
+  if (ask === undefined) return { r1: req, r2: req };
+  const p1 = await l1.planOf(ask, i);
+  const p2 = await l2.planOf(ask, i);
+  const sent = (plan: string | null) => (plan === null ? req : { ...req, body: { ...body, plan } });
+  return { r1: sent(p1), r2: sent(option ? p1 : p2), plans: [p1, p2] };
 }
 
 /** What a later request may name from an answer A was given in L1. */

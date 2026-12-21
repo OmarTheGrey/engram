@@ -382,7 +382,9 @@ export function evaluateLift(
     const r = planRefusal(
       row.person,
       delegation.plan,
-      kind === "resume" ? plans.resume(row) : plans.release(row),
+      kind === "resume"
+        ? plans.resume(row, delegation.planSeqs !== false)
+        : plans.release(row, delegation.planSeqs !== false),
     );
     if (r !== null) return deny(r.policy_id, r.reason);
   }

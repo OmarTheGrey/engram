@@ -130,6 +130,8 @@ export function planPersonAct(
 ): PlannedAct {
   checkCall(actor, at, "planPersonAct");
   const { db, policy } = deps;
+  // Card GV31: under responses.noninterference a plan names its row by id alone.
+  const seqs = deps.planSeqs !== false;
   const none = (why: string): PlannedAct => ({ plan: null, reason: why });
   const unknown = () =>
     none(`${actor.id} has nothing under ${request.id ?? "that id"} this act could change`);
@@ -141,20 +143,25 @@ export function planPersonAct(
       if (row === undefined || !personOf(actor, row.scope)) return unknown();
       return {
         plan:
-          request.act === "consent-withdraw" ? plans.consentWithdraw(row) : plans.consentSeen(row),
+          request.act === "consent-withdraw"
+            ? plans.consentWithdraw(row, seqs)
+            : plans.consentSeen(row, seqs),
         reason: `the plan of opt-out ${row.id} as it stands`,
       };
     }
     case "withhold-release": {
       const row = withholdRowById(db, id);
       if (row === undefined || !personOf(actor, row.person)) return unknown();
-      return { plan: plans.release(row), reason: `the plan of withhold ${row.id} as it stands` };
+      return {
+        plan: plans.release(row, seqs),
+        reason: `the plan of withhold ${row.id} as it stands`,
+      };
     }
     case "withhold-resume": {
       if (!personOf(actor, actor.id)) return unknown();
       const row = withholdRows(db, actor.id).find((r) => r.target === "pause");
       if (row === undefined) return none(`${actor.id}'s twin is not paused`);
-      return { plan: plans.resume(row), reason: `the plan of pause ${row.id} as it stands` };
+      return { plan: plans.resume(row, seqs), reason: `the plan of pause ${row.id} as it stands` };
     }
     case "confirm": {
       const item = unlessHeld(db, actor, itemById(db, id), at);
@@ -191,7 +198,10 @@ export function planPersonAct(
       const row = declaredRowById(db, id);
       if (row !== undefined)
         return personOf(actor, row.scope)
-          ? { plan: plans.consentSeen(row), reason: "the plan of an agent declaration's seen mark" }
+          ? {
+              plan: plans.consentSeen(row, seqs),
+              reason: "the plan of an agent declaration's seen mark",
+            }
           : unknown();
       const notice = noticeById(deps, actor, id, at);
       if (notice === undefined) return unknown();

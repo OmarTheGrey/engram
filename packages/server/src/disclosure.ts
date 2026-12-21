@@ -29,9 +29,13 @@ export type When = "hidden-id" | "seq-addressed" | "unread-scope" | "whole-log";
  * answer of the route; `redacted`, a text field kept with every match of
  * `pattern` taken out of it; `nulled`, answered null (an id field an event
  * must carry); `kept`, left as it is (the entry says why); `refused`, the
- * request kind `when` names is refused (400) under the option.
+ * request kind `when` names is refused (400) under the option; `reworded`,
+ * core words it without what differs (a person act's plan names its row by
+ * id alone, PlaneDeps.planSeqs false: card GV31's third fix pass), so no
+ * decision moves and the field no longer differs; the server also takes
+ * `pattern` out of it, for words a log recorded before the option was on.
  */
-export type Under = "removed" | "redacted" | "nulled" | "kept" | "refused";
+export type Under = "removed" | "redacted" | "nulled" | "kept" | "refused" | "reworded";
 
 /** One field of one route's answer that may still differ, and why. */
 export interface DisclosedField {
@@ -222,17 +226,17 @@ const budget = (field: string): DisclosedField => ({
   reason:
     "a write into a scope the asker may write to but not read: under trust.protect_trusted a write that would have to evict a more trusted item is refused (budgetRefusal, card E2.11), and otherwise the budget check evicts (card E2.4); how many items others hold there decides which, so the decision and the count of evictions move (making them blind is out of card GV31's scope); the reason counts nothing there (P4-4)",
 });
-/**
- * A plan of the asker's own row (card TW62's plan words): it names the seq
- * of the event that set the row, and a delegated act must name it word for
- * word, so it is kept with only that clause allowed to differ.
- */
+/** The clause of a plan naming the seq that set its row (core's plan words, card TW62). */
+const PLAN_SEQ = ", (?:set|declared) at seq \\d+";
+/** Why a plan's seq leaks, and what the option does. */
+const PLAN_SEQ_REASON =
+  "a plan of the asker's own row (a pause, a withhold, an opt-out, a review mark) names the seq of the event that set it (card TW62's plan words), and a delegated act must name its plan word for word, so the seq is A's input: without the option a plan carried from one log to the other is stale there and the act is refused, the decision moving, which card GV31's third fix pass found once the kit acted under delegation; under the option core words every plan by the row's id alone (PlaneDeps.planSeqs false), as unique, so the plan, the act and its record no longer depend on a position, and every decision is the same";
+/** A plan, or a text naming one, of the asker's own row: core rewords it under the option. */
 const planSeq = (field: string): DisclosedField => ({
   field,
-  under: "kept",
-  pattern: "(set|declared) at seq \\d+",
-  reason:
-    "a plan of the asker's own row (a pause, a withhold, an opt-out, a review mark) names the seq of the event that set it (card TW62's plan words); a delegated act must name the plan word for word, so the server cannot rewrite it without moving that decision; core's plan words could drop the seq, since the row's id already names it (a follow-up of card GV31)",
+  under: "reworded",
+  pattern: PLAN_SEQ,
+  reason: PLAN_SEQ_REASON,
 });
 /** A request naming a position of the log: refused under the option. */
 const seqAddressed = (field: string): DisclosedField => ({
@@ -318,12 +322,12 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
   changeGrants: [seq],
   consent: [seq, declaredSeq],
   declareConsent: [seq, declaredSeq],
-  withdrawConsent: [seq, declaredSeq],
-  seeConsent: [seq, declaredSeq],
+  withdrawConsent: [seq, declaredSeq, ...["request.plan", "event.reason"].map(planSeq)],
+  seeConsent: [seq, declaredSeq, ...["request.plan", "event.reason"].map(planSeq)],
   withhold: [seq, setSeq],
-  releaseWithhold: [seq, setSeq],
+  releaseWithhold: [seq, setSeq, ...["request.plan", "event.reason"].map(planSeq)],
   pause: [seq, setSeq],
-  resume: [seq, setSeq],
+  resume: [seq, setSeq, ...["request.plan", "event.reason"].map(planSeq)],
   withholds: [seq, setSeq],
   whoCanReadItem: [],
   whoCanRead: [],
@@ -337,6 +341,8 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
       pattern: READ_COUNTS_PATTERN,
       reason: `the asker's own read events carry their counts: ${READ_COUNTS}`,
     },
+    // A delegated act's record names the plan it was made on (card TW62).
+    planSeq("events[].reason"),
   ],
   eventAttestations: [seq, seqAddressed("attestations")],
   scopeDiff: [seq, seqAddressed("**")],
@@ -451,7 +457,11 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
   twinAnswer: [],
   twinHoldMarks: [setSeq, planSeq("marks[].plan")],
   twinHoldMark: [seq, setSeq, planSeq("mark.plan")],
-  twinHoldUnmark: [seq, setSeq, planSeq("mark.plan")],
+  twinHoldUnmark: [
+    seq,
+    setSeq,
+    ...["mark.plan", "request.plan", "event.reason", "message"].map(planSeq),
+  ],
   twinHeld: [],
   twinHeldRelease: [seq],
   twinHeldEdit: [seq],
@@ -479,7 +489,8 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
   twinVoiceLabel: [seq],
   twinVoiceLabelHidden: [seq],
   actsPlan: [planSeq("plan")],
-  notices: [seq],
+  // A notice of a delegated act names the plan it was made on (card TW62).
+  notices: [seq, planSeq("notices[].plan")],
   seeNotice: [seq],
   importAsPerson: [seq],
   recordKey: [seq],
@@ -497,7 +508,7 @@ export const NONINTERFERENCE_LIMITS: readonly string[] = [
   "a page or filter by seq (events after, attestations after or seqs) and a scope diff point given as a seq are refused (400); page with after_id and filter with event_ids",
   "no answer carries an event's seq: the inspector's and the terminal interface's seq columns show a dash, and opening an event by its seq from a write's answer selects none",
   "a read's candidate and filtered counts, and the memory tag's filtered attribute, are not answered",
-  "a delegated plan of the asker's own row still names the seq that set it (its words are the plan a delegated act names)",
+  'a person act\'s plan names its row by id alone (no "set at seq" or "declared at seq" clause), so a plan worded before the option was turned on is stale and its act refused: ask for a fresh plan',
   "typed clients generated from the route schemas read the removed fields as present; the answer's own schema is each route's x-engram-noninterference",
   "engram mcp --tools c7, a registered condition whose memory tag writes the read's filtered count, refuses the option",
   "engram mcp --noninterference refuses the tools that answer from the whole log (engram_log_verify, engram_log_checkpoint, engram_audit_verify, engram_verify_receipt, engram_operator_key_rotate, and engram_audit_export with viewer whole_log), each with a next line: the operator runs their commands on the machine",
@@ -593,7 +604,7 @@ export function noninterferent(route: string, answer: unknown): unknown {
   for (const f of DISCLOSURE[route] ?? []) {
     if (f.under === "removed") out = withoutField(out, f.field);
     else if (f.under === "nulled") out = mapField(out, f.field, () => null);
-    else if (f.under === "redacted" && f.pattern !== undefined) {
+    else if ((f.under === "redacted" || f.under === "reworded") && f.pattern !== undefined) {
       const re = new RegExp(f.pattern, "g");
       out = mapField(out, f.field, (text) =>
         typeof text === "string" ? text.replace(re, "") : text,
@@ -624,10 +635,9 @@ const SEQ_ADDRESSED: Readonly<
  * The request fields that ask for a statement about the whole log, by route:
  * an erasure's receipt (card GV31's third fix pass).
  */
-const WHOLE_LOG: Readonly<Record<string, (body: Record<string, unknown>) => string | undefined>> =
-  {
-    erase: (b) => (b.receipt === true ? "a signed erasure receipt" : undefined),
-  };
+const WHOLE_LOG: Readonly<Record<string, (body: Record<string, unknown>) => string | undefined>> = {
+  erase: (b) => (b.receipt === true ? "a signed erasure receipt" : undefined),
+};
 
 /** The kind of `body`'s request on `route`: whether it names a position of the log, or asks for a statement of the whole log. */
 export function requestKind(route: string, body: unknown): When | undefined {
@@ -649,7 +659,8 @@ export function noninterferenceRefusal(route: string, body: unknown): string | u
   if (!(DISCLOSURE[route] ?? []).some((f) => f.under === "refused" && f.when === kind))
     return undefined;
   if (kind === "whole-log") {
-    const what = WHOLE_LOG[route]?.(body as Record<string, unknown>) ?? "a statement of the whole log";
+    const what =
+      WHOLE_LOG[route]?.(body as Record<string, unknown>) ?? "a statement of the whole log";
     return `this server answers under responses.noninterference (engram serve --noninterference), and ${what} is signed evidence about the whole log, which no asker is given here; ask without it, and the operator takes it on the machine (engram erase --receipt)`;
   }
   const what = SEQ_ADDRESSED[route]?.(body as Record<string, unknown>) ?? "a seq";
@@ -662,6 +673,7 @@ const UNDER_TEXT: Record<Under, string> = {
   nulled: "answered null under --noninterference",
   kept: "kept",
   refused: "refused under --noninterference",
+  reworded: "worded without it by core under --noninterference",
 };
 
 /** The list as `engram doctor --disclosure` prints it: one line per entry, and a line per route with none. */
