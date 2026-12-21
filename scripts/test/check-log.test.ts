@@ -69,6 +69,18 @@ describe("checkLogEntry deviation field", () => {
     expect(check(declare(decision, "  - Makefile\n  - Makefile#items\n"))).toEqual([]);
   });
 
+  test("accepts a deviation path gone from the tree that the freeze milestone lists", () => {
+    const milestonePaths = new Set(["research/analysis/gone.py", "research/x.json#items"]);
+    const text = declare(decision, "  - research/analysis/gone.py\n  - research/x.json#items\n");
+    expect(checkLogEntry(PATH, text, { exists, milestonePaths })).toEqual([]);
+    expect(
+      checkLogEntry(PATH, declare(decision, "  - research/analysis/other.py\n"), {
+        exists,
+        milestonePaths,
+      }),
+    ).toEqual([`${PATH}: deviation path does not exist: research/analysis/other.py`]);
+  });
+
   test("refuses a deviation on an entry that is not a decision", () => {
     expect(check(declare(valid, "  - Makefile\n"))).toEqual([
       `${PATH}: deviation is declared only on a decision entry`,

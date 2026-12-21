@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import py_compile
 import shutil
 import subprocess
 import sys
@@ -28,6 +29,7 @@ from analysis.freeze import (
     REPO,
     FrozenCodeChanged,
     ShadowedModule,
+    UnsafePath,
     build_manifest,
     file_sha256,
     freeze_record,
@@ -705,7 +707,7 @@ def python_graph(script: str, tmp_path: Path) -> set[str]:
     )
     out = tmp_path / "graph.json"
     subprocess.run(
-        [sys.executable, f"research/scripts/{script}.py", "--help"],
+        [sys.executable, "-P", f"research/scripts/{script}.py", "--help"],
         cwd=REPO,
         capture_output=True,
         text=True,
@@ -805,3 +807,158 @@ CONVERTERS = (
     "packages/runner/src/research/h1-sessions.ts",
     "packages/runner/scripts/h1-sessions.ts",
 )
+
+
+# The fourth pass (the short independent check). P1: research/scripts/gettext.py, which argparse
+# imports, ran under the real command: the script's folder comes first for every import in the
+# process, the standard library's and installed packages' included. P2: a loose
+# research/scripts/analysis.pyc loads as `analysis` (and .pyw, .pyd, .so beside the source). The
+# class is closed by running the scripts with `python -P` (the folder is never prepended) and
+# refusing to freeze without it; the refusal of a shadow is kept as defence in depth, widened to
+# every file or folder whose stem is any importable top-level module.
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        "research/scripts/gettext.py",
+        "research/scripts/analysis.pyc",
+        "research/scripts/json.pyw",
+        "research/scripts/numpy.pyd",
+        "research/scripts/random.cpython-312-x86_64-linux-gnu.so",
+        "research/scripts/email/__init__.py",
+        "research/scripts/collections",
+    ],
+)
+def test_any_file_or_folder_named_after_an_importable_module_is_refused(
+    tmp_path: Path, rel: str
+) -> None:
+    root = tree(tmp_path)
+    if rel.endswith("collections"):
+        (root / rel).mkdir(parents=True)
+    else:
+        write(root / rel, "X = 1\n")
+    stem = rel.split("/")[2].split(".")[0]
+    with pytest.raises(ShadowedModule, match=stem):
+        manifest(root)
+
+
+def planted_folder(tmp_path: Path) -> Path:
+    """A script beside a planted gettext.py (P1) and a loose json.pyc (P2), each printing when
+    loaded; the script imports argparse (which imports gettext) and json."""
+    folder = tmp_path / "scripts"
+    folder.mkdir()
+    (folder / "gettext.py").write_text("print('PLANTED gettext')\n", encoding="utf-8")
+    source = tmp_path / "json_src.py"
+    source.write_text("print('PLANTED json')\n", encoding="utf-8")
+    py_compile.compile(str(source), cfile=str(folder / "json.pyc"), doraise=True)
+    (folder / "run.py").write_text(
+        "import argparse, json\nargparse.ArgumentParser().parse_args([])\nprint('RAN')\n",
+        encoding="utf-8",
+    )
+    return folder
+
+
+def test_under_dash_p_neither_planted_module_loads(tmp_path: Path) -> None:
+    folder = planted_folder(tmp_path)
+    plain = subprocess.run(
+        [sys.executable, str(folder / "run.py")], capture_output=True, text=True, check=False
+    )
+    assert "PLANTED gettext" in plain.stdout and "PLANTED json" in plain.stdout
+    safe = subprocess.run(
+        [sys.executable, "-P", str(folder / "run.py")],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "PLANTED" not in safe.stdout and "RAN" in safe.stdout
+
+
+def test_the_freeze_refuses_by_name_in_a_process_without_safe_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import analysis.freeze
+
+    root = tree(tmp_path)
+    freeze(root)
+    monkeypatch.setattr(analysis.freeze, "_safe_path", lambda: False)
+    for kwargs in ({"no_freeze": False}, {"no_freeze": True}):
+        with pytest.raises(UnsafePath, match="-P"):
+            record(root, deviation=None, **kwargs)
+    with pytest.raises(UnsafePath, match="-P"):
+        write_milestone("another", root, tag="another", date="2026-12-21", **LISTS)
+
+
+def test_the_hash_command_refuses_without_safe_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    import analysis.freeze
+    from scripts import analysis_hash
+
+    monkeypatch.setattr(analysis.freeze, "_safe_path", lambda: False)
+    with pytest.raises(UnsafePath, match="-P"):
+        analysis_hash.main([])
+
+
+def test_a_thesis_script_run_without_dash_p_is_refused_and_with_it_runs(tmp_path: Path) -> None:
+    """The real flag, not the tests' reader: the script itself, run as the Makefile runs it."""
+    sessions = tmp_path / "s.jsonl"
+    sessions.write_text("", encoding="utf-8")
+    command = [
+        "research/scripts/h1_table.py",
+        "--config",
+        "research/configs/h1-table-thesis.json",
+        "--out",
+        str(tmp_path / "out.json"),
+        "--no-freeze",
+    ]
+    plain = subprocess.run(
+        [sys.executable, *command], cwd=REPO, capture_output=True, text=True, check=False
+    )
+    assert plain.returncode != 0 and "UnsafePath" in plain.stderr
+    safe = subprocess.run(
+        [sys.executable, "-P", *command], cwd=REPO, capture_output=True, text=True, check=False
+    )
+    assert "UnsafePath" not in safe.stderr
+
+
+def test_every_makefile_command_running_a_covered_script_passes_dash_p() -> None:
+    names = ("h1_table", "h2_table", "h4_table", "residual_leaks", "analysis_hash")
+    text = (REPO / "Makefile").read_text(encoding="utf-8")
+    found = [
+        line for line in text.splitlines() if any(f"research/scripts/{n}.py" in line for n in names)
+    ]
+    runs = [line for line in found if "python" in line and not line.lstrip().startswith("#")]
+    assert len(runs) >= 7
+    for line in runs:
+        for name in names:
+            if f"research/scripts/{name}.py" in line:
+                assert f"python -P research/scripts/{name}.py" in line, line
+
+
+# Non-blocking points of the same check: a declared `x.json#items` covered `x.json#other`; single
+# quotes were left on a declared path.
+
+
+def test_a_declared_input_part_covers_only_that_part(tmp_path: Path) -> None:
+    text = entry_text(
+        "A deviation of research/configs/interim.json, its items changed.",
+        declared=("research/configs/interim.json#other",),
+    )
+    root = tree(tmp_path)
+    freeze(root)
+    write(root / ENTRY, text)
+    commit(root)
+    write(
+        root / "research/configs/interim.json",
+        json.dumps({"benchmark": "gatemem", "items": ["a"], "spend_cap_usd": 0}) + "\n",
+    )
+    with pytest.raises(FrozenCodeChanged, match="declares"):
+        record(root, no_freeze=False, deviation=root / ENTRY)
+
+
+def test_a_declared_path_in_single_quotes_is_read_without_them(tmp_path: Path) -> None:
+    text = entry_text(
+        "A deviation of research/analysis/stats.py.", declared=("'research/analysis/stats.py'",)
+    )
+    root, entry = changed_and_committed(tmp_path, text)
+    held = record(root, no_freeze=False, deviation=entry)
+    assert held["deviation"]["declared"] == ["research/analysis/stats.py"]

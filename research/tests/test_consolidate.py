@@ -149,6 +149,30 @@ def test_a_decision_may_declare_a_deviation_and_no_other_entry_may(tmp_path: Pat
     ]
 
 
+def test_a_deviation_may_name_a_path_the_milestone_lists_though_it_is_gone(
+    tmp_path: Path,
+) -> None:
+    """A deviation that deletes a covered file names a path no longer in the tree; the freeze
+    milestone lists it, so the entry is accepted (card PC18's fourth pass)."""
+    root = fixture_copy(tmp_path)
+    milestone = root / "research" / "configs" / "freeze" / "prereg-interim.json"
+    milestone.parent.mkdir(parents=True)
+    milestone.write_text(
+        '{"files": [{"path": "research/analysis/gone.py", "class": "analysis", "sha256": "0"}]}\n'
+    )
+    decision = root / "docs" / "log" / "2026-10-17-pi-as-base.md"
+    declared = "supersedes: none\ndeviation:\n  - research/analysis/gone.py\n"
+    decision.write_text(decision.read_text().replace("supersedes: none\n", declared))
+    consolidate(root, tmp_path / "drafts")
+    decision.write_text(decision.read_text().replace("gone.py", "never.py"))
+    with pytest.raises(ConsolidationError) as err:
+        consolidate(root, tmp_path / "drafts-2")
+    assert err.value.problems == [
+        "docs/log/2026-10-17-pi-as-base.md: deviation path does not exist: "
+        "research/analysis/never.py"
+    ]
+
+
 def test_skips_the_template(tmp_path: Path) -> None:
     root = fixture_copy(tmp_path)
     (root / "docs" / "log" / "_template.md").write_text("not an entry\n")
