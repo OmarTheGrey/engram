@@ -636,6 +636,14 @@ export const KEYS: readonly KeyAction[] = [
     where: ["surface"],
   },
   { action: "keys", keys: ["k"], label: "k", description: "keys: create one", where: ["surface"] },
+  {
+    // Card GV23: the serve screen's G, the running server's guard statistics.
+    action: "guard-stats",
+    keys: ["shift+g"],
+    label: "G",
+    description: "guard statistics: the running server's guard times per stage",
+    where: ["surface"],
+  },
   { action: "new-key", keys: ["n"], label: "n", description: "a new key", where: ["surface"] },
   {
     action: "revoke",

@@ -90,6 +90,12 @@ export function connect(
   >,
   workspace: () => Omit<WorkspaceOptions, "cwd" | "home" | "env" | "newId">,
   open: ((ws: LocalWorkspace) => void) | undefined,
+  /**
+   * Card GV23, engram mcp's: the surface the in-process app records its
+   * guards under (mcp_stdio), and the actors an MCP session over HTTP with
+   * credentials may read the guard statistics as (--stats-reader).
+   */
+  served: { surface?: "mcp_stdio"; statsReaders?: readonly string[] } = {},
 ): Connection {
   const server = serverOf(io, flags);
   const wrap = (fetch: Fetch): Fetch => (io.transport ? io.transport(fetch) : fetch);
@@ -145,6 +151,8 @@ export function connect(
     now: io.now,
     onError: (e) => io.err(`engram: ${e instanceof Error ? e.message : String(e)}\n`),
     ...(decisions ? { decisions } : {}),
+    ...(served.surface === undefined ? {} : { surface: served.surface }),
+    ...(served.statsReaders === undefined ? {} : { statsReaders: served.statsReaders }),
   });
   return {
     client: createEngramClient({
@@ -154,6 +162,15 @@ export function connect(
     workspace: ws,
     server: undefined,
     close: () => {
+      // Card GV23's fix pass: the app flushes the export after each answer,
+      // in a later turn; what is still pending is flushed here, while the log
+      // is open, so a command's last decision is never lost.
+      if (decisions !== undefined)
+        try {
+          decisions.flush();
+        } catch (e) {
+          exportFailure(io)(e);
+        }
       ws.close();
       if (decisions === undefined) return;
       const sent = decisions.close();

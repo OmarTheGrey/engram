@@ -76,6 +76,21 @@ export {
   otlpSink,
   startExport,
 } from "./export.ts";
+// Card GV23: the guard's statistics, the operator's surface.
+export {
+  BudgetFileError,
+  GUARD_STATS_BUCKETS_MS,
+  GuardStats,
+  PERF_BUDGET_PATH,
+  percentileBound,
+  readGuardBudget,
+  SLO_WHAT,
+  STATS_REFUSAL,
+  STATS_STAGES,
+  StatsRefusedError,
+  sloReport,
+  statsAllowed,
+} from "./guard-stats.ts";
 export {
   createKey,
   HeldActor,

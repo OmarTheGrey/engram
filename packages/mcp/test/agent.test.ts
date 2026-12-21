@@ -43,6 +43,8 @@ const AGENT = [
   "memory_why_not",
   // Card GV1, in the govern toolset.
   "memory_guard",
+  // Card GV23, beside it.
+  "memory_guard_stats",
   "memory_supersede",
   "memory_simulate",
   "memory_events",
@@ -285,6 +287,7 @@ describe("the agent profile's listing", () => {
     expect(agentTools({ toolsets: ["govern"] }).map((t) => t.name)).toEqual([
       ...core,
       "memory_guard",
+      "memory_guard_stats",
     ]);
     expect(agentTools().map((t) => t.name)).toContain("memory_guard");
     expect(new Set(agentTools().map((t) => t.toolset))).toEqual(new Set(TOOLSETS));
@@ -389,6 +392,41 @@ describe("the agent profile's tools, each through an MCP client", () => {
     const wide = await call("memory_guard", { question: "release freeze", k: 500 });
     expect(wide.isError).toBe(true);
     expect(nextOf(wide.text)).toHaveLength(1);
+  });
+
+  it("memory_guard_stats (card GV23) answers this server's guard times per stage, the first apart, and with slo the rows against the proposed level, no id", async () => {
+    const ws = await agentWorkspace();
+    const { call } = await agentClient(ws);
+    for (let i = 0; i < 3; i++) await call("memory_guard", { question: "release freeze" });
+    const r = await call("memory_guard_stats", {});
+    expect(r.isError).toBe(false);
+    expect(r.text).toMatch(/^engram: guard statistics since /);
+    expect(r.text).toMatch(/3 guards \(in_process 3\), 2 warm/);
+    // The agent test's plane has no timer: its guards are counted, untimed, and said to be.
+    expect(r.text).toMatch(/^served: 0 guards, p50 -, p99 -$/m);
+    expect(r.text).toMatch(/^untimed: 2 warm guards ran on a plane with no timer/m);
+    expect(r.text).toMatch(/first after start 1/);
+    // Card GV23's fix pass: counts not measured yet are said so, never zeros.
+    expect(r.text).toMatch(
+      /released nothing: unavailable 0; deadline not yet measured \(card GV7\); overload not yet measured \(card GV22\)/,
+    );
+    expect(r.structured).toMatchObject({
+      released_nothing: { deadline: null, overload: null, unavailable: 0 },
+    });
+    expect(r.structured).toMatchObject({ guards: 3, warm_guards: 2, first_after_start: 1 });
+    expect(r.structured).not.toHaveProperty("slo");
+    const slo = await call("memory_guard_stats", { slo: true });
+    expect(slo.isError).toBe(false);
+    expect(slo.text).toMatch(/not the registered measurement/);
+    expect(slo.text).toMatch(/^served p99 .* limit 50 ms: too few guards to say$/m);
+    expect(slo.text).not.toMatch(/\bmet\b/);
+    for (const needle of [
+      "person:",
+      "team:",
+      "freeze",
+      ...ws.workspace.plane.events().map((e) => e.id),
+    ])
+      expect(`${slo.text}${JSON.stringify(slo.structured)}`, needle).not.toContain(needle);
   });
 
   it("follow-up, items 1 and 2: memory_guard words the store by case, no store, no pass yet, a pass of a stated age in whole seconds rounded down", async () => {

@@ -140,6 +140,18 @@ describe("the routes, through the generated client, on the fake store", () => {
     expect(body).not.toHaveProperty("sync");
   });
 
+  it("guardStats: the operator's histograms, in process, counting the guard above (card GV23)", async () => {
+    const { client } = testWorkspace();
+    await client.POST("/api/v1/guard", { body: { actor: dana, question: "fact" } });
+    const { data, response } = await client.POST("/api/v1/guard/stats", { body: {} });
+    hit.add("guardStats");
+    expect(response.status).toBe(200);
+    const body = C.GuardStatsResponse.parse(data);
+    expect(body.guards).toBe(1);
+    expect(body.surfaces).toEqual({ in_process: 1 });
+    expect(body).not.toHaveProperty("slo");
+  });
+
   it("events: an event in a scope the read matrix keeps from the viewer is not shown (R3-4, RV-CORE-4)", async () => {
     const { client } = testWorkspace();
     await client.POST("/api/v1/items", {

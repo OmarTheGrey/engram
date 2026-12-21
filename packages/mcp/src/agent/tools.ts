@@ -61,7 +61,7 @@ import {
   type WorkloadStep,
 } from "@engram/core";
 import type { EngramClient, StyleMarkShape, TwinVoiceResponse } from "@engram/sdk";
-import { ROUTE_ACTS } from "@engram/server";
+import { ROUTE_ACTS, readGuardBudget } from "@engram/server";
 import {
   type RecalledItem,
   recallDetails,
@@ -373,6 +373,90 @@ function adoptionWords(adoption: GuardAnswer["adoption"]): string | null {
   return adoption.age_ms === null
     ? `${every}; no pass has finished yet, so its records may be missing from this answer`
     : `${every}; the last pass finished ${Math.floor(adoption.age_ms / 1000)} s ago, so a record written into the store since then is not in this answer`;
+}
+
+/** A percentile's bucket as POST /guard/stats answers it (card GV23). */
+type StatsBound = { above_ms: number; at_most_ms: number | null };
+/** What POST /guard/stats answers, as far as memory_guard_stats reads it: times and counts only. */
+interface GuardStatsAnswer {
+  since: string;
+  guards: number;
+  surfaces: Record<string, number>;
+  warm: {
+    guards: number;
+    stages: Record<string, { count: number; p50_ms: StatsBound | null; p99_ms: StatsBound | null }>;
+  };
+  cold: Record<
+    string,
+    { guards: number; stages: Record<string, { p50_ms: StatsBound | null }> } | null
+  >;
+  released_nothing: { deadline: number | null; overload: number | null; unavailable: number };
+  slo?: {
+    what: string;
+    source: string;
+    rows: {
+      stage: string;
+      quantile: string;
+      limit_ms: number;
+      observed: StatsBound | null;
+      verdict: string;
+    }[];
+  };
+}
+
+/** A bucket in words: "1 to 2 ms", "above 10000 ms", "-" for none. */
+const boundWords = (b: StatsBound | null) =>
+  b === null
+    ? "-"
+    : b.at_most_ms === null
+      ? `above ${b.above_ms} ms`
+      : `${b.above_ms} to ${b.at_most_ms} ms`;
+
+/** A released-nothing count, or "not yet measured (card X)" for a null one, never an observed zero. */
+const countWords = (n: number | null, card: string) =>
+  n === null ? `not yet measured (card ${card})` : String(n);
+
+/** memory_guard_stats's text (card GV23): one line a stage, the cold paths, the released-nothing counts, the --slo rows. */
+function guardStatsText(s: GuardStatsAnswer): string {
+  const first = s.cold.first_after_start;
+  const lines = [
+    `engram: guard statistics since ${s.since}, the operator's (times and counts, never per actor, scope or item): ${s.guards} guards (${
+      Object.entries(s.surfaces)
+        .map(([k, n]) => `${k} ${n}`)
+        .join(", ") || "none"
+    }), ${s.warm.guards} warm; a percentile is the bucket that holds it`,
+    ...["resolve", "fetch", "filter", "rank", "record", "guard", "served"].map((stage) => {
+      const h = s.warm.stages[stage];
+      return `${stage}: ${h?.count ?? 0} guards, p50 ${boundWords(h?.p50_ms ?? null)}, p99 ${boundWords(h?.p99_ms ?? null)}`;
+    }),
+    ...(s.warm.guards > (s.warm.stages.guard?.count ?? 0)
+      ? [
+          `untimed: ${s.warm.guards - (s.warm.stages.guard?.count ?? 0)} warm guards ran on a plane with no timer, so they are counted without times`,
+        ]
+      : []),
+    `cold, kept apart: first after start ${
+      first === null || first === undefined
+        ? 0
+        : `${first.guards}, served ${boundWords(first.stages.served?.p50_ms ?? null)}`
+    }; after a policy reload none (read once, at start); after the reach epoch moves none (card GV4)`,
+    `released nothing: unavailable ${s.released_nothing.unavailable}; deadline ${countWords(s.released_nothing.deadline, "GV7")}; overload ${countWords(s.released_nothing.overload, "GV22")}`,
+    "times are buckets only, never exact; a reader of these is trusted as a reader of the decision export is",
+  ];
+  if (s.slo !== undefined) {
+    lines.push(`against ${s.slo.source}: ${s.slo.what}`);
+    for (const r of s.slo.rows)
+      lines.push(
+        `${r.stage} ${r.quantile} ${boundWords(r.observed)}, limit ${r.limit_ms} ms: ${
+          {
+            within: "within the proposed level",
+            over: "over the proposed level",
+            spans: "undecided, the bucket spans the limit",
+            too_few: "too few guards to say",
+          }[r.verdict] ?? r.verdict
+        }`,
+      );
+  }
+  return lines.join("\n");
 }
 
 /** The guard's context as the memory tag carries it, its decision id as the read id. */
@@ -1239,6 +1323,53 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       return {
         text: `${tagRecall(guardDetails(g))}${words === null ? "" : `\n${words}`}`,
         structured: guardMeta(g),
+      };
+    },
+  }),
+  tool({
+    // Card GV23: the guard's statistics, the operator's; the govern toolset's second tool.
+    name: "memory_guard_stats",
+    title: "Memory guard statistics",
+    description:
+      "The operator's view of this server's guards since it started: per stage, counts and the buckets holding p50 and p99, the first guard apart, the guards that released nothing. Times and counts only. slo: against card GV2's proposed level, not its measurement.",
+    parameters: Type.Object({ slo: Type.Optional(Type.Boolean()) }),
+    annotations: RO,
+    toolset: "govern",
+    acts: actsOf("guardStats"),
+    example: { slo: true },
+    async run(args, ctx) {
+      const answer = await post(ctx.client)("/api/v1/guard/stats", {
+        body: args.slo === true ? { budget: readGuardBudget() } : {},
+      });
+      // Card GV23's fix pass: this session's actor is no stats reader. The
+      // words name no flag or command an agent could run to make itself one.
+      if (answer.data === undefined && answer.response.status === 403)
+        return errorResult(
+          "deny",
+          "memory_guard_stats: the guard statistics are the operator's, and this session's actor is not one the operator chose to show them to; the answer is the same whatever the server holds",
+          {
+            line: "this is final for this session; carry on without the statistics, and if the user needs them, tell the user the operator of this server can read them.",
+          },
+        );
+      if (answer.data === undefined) return failed(this as AgentTool, answer);
+      const s = answer.data as GuardStatsAnswer;
+      return {
+        text: guardStatsText(s),
+        structured: {
+          since: s.since,
+          guards: s.guards,
+          surfaces: s.surfaces,
+          warm_guards: s.warm.guards,
+          stages: Object.fromEntries(
+            Object.entries(s.warm.stages).map(([k, h]) => [
+              k,
+              { count: h.count, p50_ms: h.p50_ms, p99_ms: h.p99_ms },
+            ]),
+          ),
+          first_after_start: s.cold.first_after_start?.guards ?? 0,
+          released_nothing: s.released_nothing,
+          ...(s.slo === undefined ? {} : { slo: s.slo }),
+        },
       };
     },
   }),
@@ -4961,6 +5092,7 @@ export const ROUTE_TOOLS: Readonly<Record<string, string>> = {
   read: "memory_read",
   readById: "memory_get",
   guard: "memory_guard",
+  guardStats: "memory_guard_stats",
   listScopes: "memory_context",
   explain: "memory_explain",
   explainAbsent: "memory_why_not",

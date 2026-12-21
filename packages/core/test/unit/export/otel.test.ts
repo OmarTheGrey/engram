@@ -10,13 +10,17 @@ import { describe, expect, test } from "vitest";
 import { contentHash, strictContentHash } from "../../../src/content-hash.ts";
 import { allEvents } from "../../../src/events.ts";
 import {
+  type DecisionSpan,
   DecisionSpanShape,
   decisionSpan,
   exportedReason,
   GENAI_SEMCONV,
   guardSpanAttributes,
+  isoPlus,
   OPERATION_NAMES,
+  withGuardStages,
 } from "../../../src/export/otel.ts";
+import { GUARD_STAGES } from "../../../src/plane/guard.ts";
 import { formatReadReason } from "../../../src/plane/read-reason.ts";
 import type { Actor } from "../../../src/plane.ts";
 import { importedWrite } from "../../../src/portable.ts";
@@ -583,5 +587,72 @@ describe("review E8.13-1: template-shaped fragments inside free text never pass"
       attributes: { ...span.attributes, ...guardSpanAttributes(timings) },
     };
     expect(DecisionSpanShape.parse(annotated)).toEqual(annotated);
+  });
+});
+
+describe("a guard's stage spans (card GV23)", () => {
+  const timings = { resolve: 0.5, fetch: 1.25, filter: 0.0005, rank: 0, record: 2 };
+  const annotated = () => {
+    const span = decisionSpan(handBuilt("read", 8));
+    return { ...span, attributes: { ...span.attributes, ...guardSpanAttributes(timings) } };
+  };
+
+  test("a span without the five stage times maps to itself alone", () => {
+    const span = decisionSpan(handBuilt("read", 8));
+    expect(withGuardStages(span)).toEqual([span]);
+    const write = decisionSpan(handBuilt("write", 3));
+    expect(withGuardStages(write)).toEqual([write]);
+  });
+
+  test("a guard's span: itself, ended at its last stage, then one child per stage, laid end to end", () => {
+    const parent = annotated();
+    const out = withGuardStages(parent);
+    expect(out.map((s) => s.name)).toEqual([
+      parent.name,
+      "engram.guard.resolve",
+      "engram.guard.fetch",
+      "engram.guard.filter",
+      "engram.guard.rank",
+      "engram.guard.record",
+    ]);
+    const [root, ...children] = out as [DecisionSpan, ...DecisionSpan[]];
+    // Only its times change: its start is the mapping's written to the
+    // microsecond, as its children's are (card GV23's fix pass), and its end
+    // moves; every attribute and id are the mapping's.
+    expect(root.start_time).toBe(isoPlus(parent.start_time, 0));
+    expect({ ...root, start_time: parent.start_time, end_time: parent.end_time }).toEqual(parent);
+    // The stages' sum, added in their order, as the mapping adds them.
+    const sum = GUARD_STAGES.reduce((a, s) => a + timings[s as keyof typeof timings], 0);
+    expect(root.end_time).toBe(isoPlus(parent.start_time, sum));
+    let at = 0;
+    for (const [i, c] of children.entries()) {
+      const stage = GUARD_STAGES[i] as keyof typeof timings;
+      expect(DecisionSpanShape.parse(c)).toEqual(c);
+      expect(c.trace_id).toBe(parent.trace_id);
+      expect(c.parent_span_id).toBe(parent.span_id);
+      expect(c.span_id).toMatch(/^[0-9a-f]{16}$/);
+      expect(c.start_time).toBe(isoPlus(parent.start_time, at));
+      at += timings[stage];
+      expect(c.end_time).toBe(isoPlus(parent.start_time, at));
+      expect(c.attributes).toEqual({
+        "engram.event.id": parent.attributes["engram.event.id"],
+        "engram.guard.stage": stage,
+        "engram.guard.stage_index": i,
+        "engram.guard.stage_ms": timings[stage],
+        "engram.op": "guard_stage",
+        "gen_ai.operation.name": "engram.guard.stage",
+      });
+    }
+    expect(new Set([root.span_id, ...children.map((c) => c.span_id)]).size).toBe(6);
+    // Pure: the same span always maps to the same spans.
+    expect(withGuardStages(annotated())).toEqual(out);
+  });
+
+  test("times keep the microsecond, rounding the rest", () => {
+    expect(isoPlus("2026-10-29T12:00:00.000Z", 0)).toBe("2026-10-29T12:00:00.000000Z");
+    expect(isoPlus("2026-10-29T12:00:00.000Z", 1.5)).toBe("2026-10-29T12:00:00.001500Z");
+    expect(isoPlus("2026-10-29T12:00:00.999Z", 0.9999)).toBe("2026-10-29T12:00:01.000000Z");
+    expect(isoPlus("2026-10-29T12:00:59.999Z", 2.0004)).toBe("2026-10-29T12:01:00.001000Z");
+    expect(isoPlus("2026-10-29T12:00:00.000123Z", 0)).toBe("2026-10-29T12:00:00.000123Z");
   });
 });

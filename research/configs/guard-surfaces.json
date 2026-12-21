@@ -1,0 +1,38 @@
+{
+  "name": "guard-surfaces",
+  "kind": "measurement",
+  "card": "GV23",
+  "hypothesis": "none",
+  "status": "proof of concept",
+  "wording": "one fixed question guarded through each surface a team uses, in process, HTTP on loopback (under the waiver, and with a bearer API key), and the MCP server over stdio, each in a fresh process over a fresh copy of one fixture log: the time to become ready, the first guard after start (the cold path) and the warm guards after it, timed by the caller, beside the server's own statistics. Reported with no target (plan section 3, ADR 0073 decision 14); never card GV2's measured level",
+  "filed_under": "research/results/gv-* is not a hypothesis's results glob: before its first committed row, research/tests/test_prereg.py's map and the results register's config gain the row, as card X14's red-team result was filed",
+  "seed": 20261214,
+  "question": "release freeze",
+  "k": 10,
+  "warm_calls": 50,
+  "surfaces": ["in_process", "http", "http_key", "mcp_stdio"],
+  "fixture": {
+    "store": "fixtures/stores/claude-code-memory",
+    "owner": "dana",
+    "valid_from": "2026-10-01T00:00:00.000Z"
+  },
+  "workload": {
+    "path": "research/configs/guard-workload.json",
+    "sha256": "19bd7aee7e3401e3386259ff3fd81e44dce9f36514e8d48b3f35cc61557d9e29"
+  },
+  "quiet_limits": {
+    "path": "research/configs/guard-quiet-limits.json",
+    "sha256": "506b2c4a0a1e4d8ae8b20cc264d56dd688fc1918e3a770c9481db013ede713bd"
+  },
+  "timeout_ms": 120000,
+  "samples": "research/results/gv-guard-surfaces-samples.jsonl",
+  "result": "research/results/gv-guard-surfaces.json",
+  "loaded": ".engram/guard-surfaces",
+  "rule": "A result is written into research/results, with its samples beside it, only from a run whose every surface was quiet before and during, judged from its recorded figures under research/configs/guard-quiet-limits.json, and never from a run made with --allow-loaded. Any other run writes its table under .engram/guard-surfaces, marked not a result, and research/results is left as it was.",
+  "limits": [
+    "One fixed question on one small fixture log (the Claude Code memory fixture adopted by its owner): the surfaces' own costs, process start and transport, not a guard's cost at scale, which is card GV2's table.",
+    "Each time is the caller's: from the request leaving to the answer read, one call at a time, so no queueing; the cold call is the first after the process is ready, and readiness is timed apart, from the harness spawning the process to its saying it is ready, alike for every surface.",
+    "Fifty warm guards a surface: a p99 from fifty calls is the slowest call's neighbourhood, reported with its count.",
+    "In process is the workspace opener and the app the CLI's in-process path uses (openWorkspace and createApp, called with no socket) in a child process, not the engram command itself, so no argument parsing and no output printing are in its times; MCP is memory_guard over stdio; HTTP is engram serve on loopback, with and without an API key, the key's scrypt in every keyed guard's time."
+  ]
+}

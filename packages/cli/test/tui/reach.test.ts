@@ -420,6 +420,16 @@ const PATHS: Readonly<
       await pressOn(h, "button:install");
     },
   },
+  // Card GV23: the running server's guard statistics, from the serve screen.
+  "guard stats": {
+    from: "the serve screen, G off its text fields",
+    drive: async (h) => {
+      h.app.openCommand(command("serve") as CommandSpec, {});
+      await h.text();
+      await h.focusField("button:start");
+      await h.press("G");
+    },
+  },
   "key create": {
     from: "the keys screen, n off its key file field",
     drive: async (h) => {

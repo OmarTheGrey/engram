@@ -96,6 +96,7 @@ import {
 import type { z } from "zod";
 import * as C from "./contract.ts";
 import { eraseWorkspace, shownReport } from "./erase.ts";
+import { type GuardReport, type GuardStats, StatsRefusedError, sloReport } from "./guard-stats.ts";
 import { activeKeyRecord } from "./keys.ts";
 import { signatureCheck } from "./signature.ts";
 import { storeOwner, type Workspace } from "./workspace.ts";
@@ -184,6 +185,23 @@ export interface RouteContext<Req> {
    * exports decisions; the operator's surface, never the asker's answer.
    */
   annotate?: (eventId: string, attributes: Readonly<Record<string, number>>) => void;
+  /**
+   * The app's guard statistics (card GV23), which POST /guard/stats answers;
+   * given only to that route.
+   */
+  guardStats?: GuardStats;
+  /**
+   * Whether this request may read them (guard-stats.ts statsAllowed),
+   * decided when called; given only to the statistics route, absent is no.
+   */
+  statsAllowed?: () => boolean;
+  /**
+   * What a guard tells the statistics (card GV23): its stage times, how many
+   * items it released and whether it ran in full; the app adds the served
+   * time and the surface once the answer is built. Never in the answer.
+   * Given only to the guard route.
+   */
+  observeGuard?: (o: GuardReport) => void;
 }
 
 /**
@@ -300,6 +318,12 @@ export interface Route<Req = unknown> {
   errors: number[];
   /** Why the route refuses a self-asserted actor with 403, when it does (UNVERIFIED). */
   unverified?: Unverified;
+  /**
+   * The route is the guard or the guard's statistics (card GV23): the only
+   * routes the app builds the statistics' plumbing for. A guard that fails on
+   * the log (500 or 503) is counted as having released nothing.
+   */
+  observed?: "guard" | "stats";
   handler(ctx: RouteContext<Req>): Promise<unknown>;
 }
 
@@ -528,7 +552,8 @@ export const ROUTES: readonly Route[] = [
     request: C.GuardRequest,
     response: C.GuardResponse,
     errors: [400, 501],
-    handler: async ({ workspace, body, now, annotate }) => {
+    observed: "guard",
+    handler: async ({ workspace, body, now, annotate, observeGuard }) => {
       const r = await workspace.plane.guard(body.actor, {
         question: body.question,
         at: now(),
@@ -541,6 +566,8 @@ export const ROUTES: readonly Route[] = [
       // The stage timings go to the operator's decision export, never to the
       // asker: they grow with the whole log (card GV1's fix pass, finding 1).
       if (r.timings !== null) annotate?.(r.decision_id, guardSpanAttributes(r.timings));
+      // And to the operator's statistics (card GV23), never to the asker.
+      observeGuard?.({ timings: r.timings, released: r.items.length, complete: r.complete });
       // The event stays in the log: the answer names it by id alone (ADR 0073, decision 3).
       return {
         items: r.items,
@@ -555,6 +582,25 @@ export const ROUTES: readonly Route[] = [
             : { interval_ms: adoption.interval_ms, age_ms: servedAge(adoption.age()) },
         policy: policyLabel(workspace),
       };
+    },
+  }),
+  route<z.infer<typeof C.GuardStatsRequest>>({
+    id: "guardStats",
+    acts: "none",
+    method: "post",
+    path: "/guard/stats",
+    summary:
+      "The guard's statistics since this server started (card GV23), the operator's: per stage (resolve, fetch, filter, rank, record, the plane's whole call and the served time) a fixed-bucket histogram with the buckets holding p50 and p99, the first guard after start kept apart, each surface's count, the guards that released nothing by reason, and the background adoption's counts; with a budget, the warm guards' p50 and p99 against it, which is not the registered measurement. Times and counts only, never per actor, scope or item. Answered in process, under the waiver, and on a server with credentials only to the actors --stats-reader names; anyone else gets one 403 whatever the log holds.",
+    request: C.GuardStatsRequest,
+    response: C.GuardStatsResponse,
+    errors: [400, 403],
+    observed: "stats",
+    handler: async ({ workspace, body, guardStats, statsAllowed }) => {
+      if (statsAllowed?.() !== true || guardStats === undefined) throw new StatsRefusedError();
+      const snapshot = guardStats.snapshot(workspace.adoption?.stats());
+      return body.budget === undefined
+        ? snapshot
+        : { ...snapshot, slo: sloReport(snapshot, body.budget) };
     },
   }),
   route<z.infer<typeof C.ScopesRequest>>({

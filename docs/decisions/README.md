@@ -48,7 +48,7 @@ Every ADR, 0001 to 0033, is accepted by the lead, and the lead is its decider. A
 | 0040 | Trust floors: an unattested write lands at the least trusted kind, and a less trusted source never changes or removes a more trusted item; both opt-in | accepted under the lead's delegation, 2026-11-21 |
 | 0041 | Policy is exported to Cedar for analysis and checked against it; the typed evaluator stays the authority | accepted under the lead's delegation, 2026-11-21 |
 | 0042 | Verified actors on the HTTP surfaces: a token's issuer and subject, or a local API key, name the actor the operator configured; claims never widen it, and a sent source is ignored | accepted by the lead, 2026-11-25 |
-| 0043 | Decisions may leave the machine as OpenTelemetry spans, opt-in, carrying no memory content | accepted by the lead, 2026-11-25 |
+| 0043 | Decisions may leave the machine as OpenTelemetry spans, opt-in, carrying no memory content | accepted by the lead, 2026-11-25; amended 2026-12-14 by card GV23 (a guard's five stage spans as children of its decision span) |
 | 0044 | The CLI's terminal interface is built on pi-tui, inside packages/cli/src/tui only | accepted by the lead, 2026-11-25 |
 | 0045 | Agent Workflow Memory's induction prompt is adapted to tool-use sessions, not vendored verbatim | accepted by the lead, 2026-11-25 |
 | 0046 | The replay validation record's source: the plane derives it from the held-out outcomes a user-sourced actor presents | accepted by the lead, 2026-11-25 |

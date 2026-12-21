@@ -82,6 +82,10 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
       throw new UsageError(`--port ${values.port} is not a port number`);
   }
   const auth = serveAuth(values, values.host ?? "127.0.0.1", io);
+  if (values["stats-reader"] !== undefined && auth.insecureLoopback === true)
+    throw new UsageError(
+      "--stats-reader names who a server with credentials shows its guard statistics to; under --insecure-loopback every local caller reads them",
+    );
   const viewer =
     values.as === undefined && values.member === undefined
       ? null
@@ -130,6 +134,8 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
       port,
       now: io.now,
       auth,
+      // Card GV23: the actors shown the guard statistics on a server with credentials.
+      ...(values["stats-reader"] === undefined ? {} : { statsReaders: values["stats-reader"] }),
       onError: (e) =>
         io.err(`engram serve: internal error: ${e instanceof Error ? e.message : String(e)}\n`),
     });

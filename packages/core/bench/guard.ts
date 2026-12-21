@@ -583,6 +583,11 @@ async function serve(
     flush: () => {
       if (on) current.flush();
     },
+    // Card GV23's fix pass: the app flushes after the response, so the paired
+    // probe's on-call pays the flush only as far as it delays the next answer.
+    later: () => {
+      if (on) current.later();
+    },
     annotate: (id, attributes) => {
       if (on) current.annotate(id, attributes);
     },

@@ -256,7 +256,9 @@ describe("POST /guard", () => {
     for (const forbidden of ["timings", "resolve", "fetch", "filter", "rank", "record"])
       expect(keys, forbidden).not.toContain(forbidden);
     expect(JSON.stringify(body)).not.toMatch(/_ms"|timing/);
-    // The operator's export, turned on here, is where the times go.
+    // The operator's export, turned on here, is where the times go: flushed
+    // after the answer, in the next turn of the event loop (card GV23's fix pass).
+    await new Promise<void>((done) => setImmediate(done));
     const span = sent.find((s) => s.attributes["engram.event.id"] === body.decision_id);
     expect(span?.attributes).toMatchObject({
       "engram.guard.resolve_ms": 2,

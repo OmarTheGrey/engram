@@ -163,6 +163,20 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
     throw new UsageError(
       "--as, --member and --level name a self-asserted actor; with credentials each session is the actor its credential names (ADR 0042)",
     );
+  // Card GV23's fix pass: --stats-reader as engram serve has it, for the
+  // sessions of --http with credentials; over stdio and under the waiver the
+  // statistics are the launching operator's already, and over --server the
+  // named server decides.
+  if (values["stats-reader"] !== undefined) {
+    if (!authenticated)
+      throw new UsageError(
+        "--stats-reader names who a credentialed --http transport shows its guard statistics to; over stdio and under --insecure-loopback the operator who launched engram mcp reads them already",
+      );
+    if (serverOf(io, values) !== undefined)
+      throw new UsageError(
+        "--stats-reader names this process's readers; with --server the guard statistics are that server's, and engram serve --stats-reader names its readers",
+      );
+  }
   const actor: Actor | undefined = authenticated
     ? undefined
     : buildActor(values, values.owner, "model");
@@ -256,6 +270,13 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
     (ws) => {
       opened = ws;
       ws.open();
+    },
+    // Card GV23: this process's guards are the MCP server's; a session over
+    // --http is told apart by its attestation (mcp_http), and with
+    // credentials reads the guard statistics only as a --stats-reader actor.
+    {
+      surface: "mcp_stdio",
+      ...(values["stats-reader"] === undefined ? {} : { statsReaders: values["stats-reader"] }),
     },
   );
   try {

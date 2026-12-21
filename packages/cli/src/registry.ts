@@ -283,6 +283,17 @@ export const CLIENT_OPTIONS = {
   }),
 };
 
+/** Card GV23: who a served surface with credentials shows its guard statistics to. */
+const STATS_READER = flag({
+  type: "string",
+  multiple: true,
+  label: "Guard statistics reader",
+  help: "with credentials: an actor shown the guard statistics (engram guard stats, memory_guard_stats), all askers' guard counts and stage buckets, so trusted as a reader of the decision export; repeatable; none by default",
+  control: "list",
+  advanced: true,
+  card: "GV23",
+});
+
 const SCOPE = (help: string) =>
   flag({ type: "string", label: "Scope", help, control: "scope" as const });
 
@@ -590,6 +601,27 @@ export const OPTIONS = {
       advanced: true,
       card: "GV1",
     }),
+    ...CLIENT_OPTIONS,
+  },
+  // Card GV23: a running server's guard statistics, the operator's. No actor, no workspace flag.
+  "guard stats": {
+    slo: flag({
+      type: "boolean",
+      label: "Against the proposed level",
+      help: "compare the warm guards with card GV2's proposed level as its table does (served p50 and p99, each stage's p50); not the registered measurement",
+      control: "toggle",
+      card: "GV23",
+    }),
+    budget: flag({
+      type: "string",
+      label: "Budget file",
+      help: "with --slo: a perf-budget file whose guard block states the level and the stage shares",
+      control: "file",
+      defaultText: "research/configs/perf-budget.json",
+      advanced: true,
+      card: "GV23",
+    }),
+    json: JSON_OUT,
     ...CLIENT_OPTIONS,
   },
   write: {
@@ -1506,6 +1538,7 @@ export const OPTIONS = {
     as: { ...AS, label: "Viewer", help: "the viewer the inspector shows", defaultText: "none" },
     level: LEVEL,
     member: MEMBER,
+    "stats-reader": STATS_READER,
   },
   mcp: {
     ...STORE_OPTIONS,
@@ -1521,6 +1554,8 @@ export const OPTIONS = {
       control: "number",
       defaultText: "stdio",
     }),
+    // Card GV23's fix pass: as engram serve's, for the sessions of --http with credentials.
+    "stats-reader": STATS_READER,
     ...MCP_OFFERS,
   },
   // Card E8.19: every flag of `engram mcp` but its transport and credentials, each carried
@@ -2310,6 +2345,50 @@ export const REGISTRY: readonly CommandSpec[] = [
     exitCodes: [{ code: 0, when: "done" }, PLANE_EXITS.error, PLANE_EXITS.usage],
     // A guard appends one read event and adopts nothing, whatever the store flags.
     writes: () => "audit",
+    env: PLANE_ENV,
+    handler: H.guard,
+  },
+  {
+    // Card GV23: the operator's view of a running server's guards, reached from the serve screen (S).
+    name: "guard stats",
+    title: "Guard statistics",
+    usage: "guard stats",
+    summary: "a running server's guard times per stage, the cold paths apart: the operator's",
+    listed: true,
+    home: false,
+    group: "surfaces",
+    positionals: [],
+    options: OPTIONS["guard stats"],
+    allowPositionals: true,
+    helpSection: [
+      "guard stats options (card GV23):",
+      "  --server <url>              the running server whose statistics to print (engram serve",
+      "                              keeps them in process while it runs; in process, this",
+      "                              command's own process, which served no guard)",
+      "  per stage (resolve, fetch, filter, rank, record, the plane's whole call, the served",
+      "  time) the guards counted and the buckets holding p50 and p99, the first guard after",
+      "  start apart, each surface's count, and the guards that released nothing by reason;",
+      "  bucketed times and counts only, never an exact time, never per actor, scope or item.",
+      "  A server with credentials answers only the actors its --stats-reader flag names",
+      "  (engram serve, engram mcp --http); a reader sees every asker's guard counts and stage",
+      "  buckets, so trust one as a reader of the decision export",
+      "  stats takes no words: with more (engram guard stats for release) or after --",
+      "  (engram guard -- stats) the words are a guard's question",
+      "  --slo                       the warm guards against card GV2's proposed level as its",
+      "                              table sets them (served p50 and p99 against the level,",
+      "                              each stage's p50 against its share): observed service",
+      "                              times, not the registered measurement",
+      "  --budget <file>             with --slo: the budget file (default",
+      "                              research/configs/perf-budget.json)",
+    ],
+    helpAfter: "guard",
+    listedIn: [],
+    exitCodes: [
+      { code: 0, when: "shown" },
+      { code: 1, when: "a server that does not answer, or refuses the call (not a stats reader)" },
+      { code: 2, when: "usage, including a budget file that does not load" },
+    ],
+    writes: () => "none",
     env: PLANE_ENV,
     handler: H.guard,
   },

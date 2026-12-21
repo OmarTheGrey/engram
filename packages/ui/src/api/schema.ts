@@ -85,6 +85,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/guard/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The guard's statistics since this server started (card GV23), the operator's: per stage (resolve, fetch, filter, rank, record, the plane's whole call and the served time) a fixed-bucket histogram with the buckets holding p50 and p99, the first guard after start kept apart, each surface's count, the guards that released nothing by reason, and the background adoption's counts; with a budget, the warm guards' p50 and p99 against it, which is not the registered measurement. Times and counts only, never per actor, scope or item. Answered in process, under the waiver, and on a server with credentials only to the actors --stats-reader names; anyone else gets one 403 whatever the log holds. */
+        post: operations["guardStats"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/scopes": {
         parameters: {
             query?: never;
@@ -1808,6 +1825,128 @@ export interface components {
             adoption: components["schemas"]["GuardAdoption"] | null;
             /** @description The policy the guard was decided under: <id> v<version>. */
             policy: string;
+        };
+        /** @description The bucket that holds a percentile: above above_ms and at most at_most_ms (null: above the last bound). Fixed buckets make a percentile approximate; this is its bound, never a point. */
+        PercentileBound: {
+            above_ms: number;
+            at_most_ms: number | null;
+        };
+        /** @description One stage's histogram: counts per fixed bucket and the buckets holding p50 and p99. No exact time, sum or maximum is kept or answered (card GV23's fix pass), so a reader learns a guard's time to its bucket only. */
+        GuardHistogram: {
+            count: number;
+            /** @description Observations per bucket, in the order of buckets_ms, then one for above the last bound. */
+            counts: number[];
+            p50_ms: components["schemas"]["PercentileBound"] | null;
+            p99_ms: components["schemas"]["PercentileBound"] | null;
+        };
+        /** @description The guards of one cold path, kept apart from the warm histograms and bucketed as they are: no exact time, even for the one first guard after start. */
+        ColdPathStats: {
+            guards: number;
+            surfaces: {
+                [key: string]: number;
+            };
+            stages: {
+                resolve: components["schemas"]["GuardHistogram"];
+                fetch: components["schemas"]["GuardHistogram"];
+                filter: components["schemas"]["GuardHistogram"];
+                rank: components["schemas"]["GuardHistogram"];
+                record: components["schemas"]["GuardHistogram"];
+                guard: components["schemas"]["GuardHistogram"];
+                served: components["schemas"]["GuardHistogram"];
+            };
+        };
+        /** @description Card GV2's proposed level (p50 and p99 of the served time) and each stage's proposed share of it, as research/configs/perf-budget.json's guard block states them. */
+        GuardBudget: {
+            p50_ms: number;
+            p99_ms: number;
+            stages_ms: {
+                resolve: number;
+                fetch: number;
+                filter: number;
+                rank: number;
+                record: number;
+            };
+            /** @description Where the budget was read from, as the caller names it. */
+            source: string;
+        };
+        SloRow: {
+            /** @enum {string} */
+            stage: "resolve" | "fetch" | "filter" | "rank" | "record" | "guard" | "served";
+            /** @enum {string} */
+            quantile: "p50" | "p99";
+            limit_ms: number;
+            observed: components["schemas"]["PercentileBound"] | null;
+            guards: number;
+            /**
+             * @description within: the percentile's bucket ends at or under the limit; over: it starts at or above it; spans: the bucket holds the limit; too_few: fewer warm guards than the percentile needs (2 for p50, 100 for p99). The rows are card GV2's table's: the served time's p50 and p99 against the level, each stage's p50 against its share. Never a verdict on the registered level.
+             * @enum {string}
+             */
+            verdict: "within" | "over" | "spans" | "too_few";
+        };
+        SloReport: {
+            what: string;
+            source: string;
+            rows: components["schemas"]["SloRow"][];
+        };
+        GuardStatsRequest: {
+            /** @description Compare the warm guards with this budget as card GV2's table does (the served time's p50 and p99 against the level, each stage's p50 against its share); engram guard stats --slo sends research/configs/perf-budget.json's. */
+            budget?: components["schemas"]["GuardBudget"];
+        };
+        GuardStatsResponse: {
+            /** @description When this server's app started keeping them (its clock). */
+            since: string;
+            buckets_ms: number[];
+            /** @description Guards answered since then, cold ones included. */
+            guards: number;
+            surfaces: {
+                [key: string]: number;
+            };
+            warm: {
+                guards: number;
+                stages: {
+                    resolve: components["schemas"]["GuardHistogram"];
+                    fetch: components["schemas"]["GuardHistogram"];
+                    filter: components["schemas"]["GuardHistogram"];
+                    rank: components["schemas"]["GuardHistogram"];
+                    record: components["schemas"]["GuardHistogram"];
+                    guard: components["schemas"]["GuardHistogram"];
+                    served: components["schemas"]["GuardHistogram"];
+                };
+                by_surface: {
+                    [key: string]: {
+                        resolve: components["schemas"]["GuardHistogram"];
+                        fetch: components["schemas"]["GuardHistogram"];
+                        filter: components["schemas"]["GuardHistogram"];
+                        rank: components["schemas"]["GuardHistogram"];
+                        record: components["schemas"]["GuardHistogram"];
+                        guard: components["schemas"]["GuardHistogram"];
+                        served: components["schemas"]["GuardHistogram"];
+                    };
+                };
+            };
+            cold: {
+                first_after_start: components["schemas"]["ColdPathStats"] | null;
+                after_policy_reload: components["schemas"]["ColdPathStats"] | null;
+                after_reach_epoch: components["schemas"]["ColdPathStats"] | null;
+            };
+            /** @description Guards that released nothing, by reason. None is held for a later append (plan rule 5). A null count is not measured on this server yet, never an observed zero. */
+            released_nothing: {
+                /** @description A deadline that left nothing (card GV7); null: not yet measured, since no guard has a deadline until card GV7. */
+                deadline: number | null;
+                /** @description An overloaded server's refusal (card GV22); null: not yet measured, since nothing sheds a guard until card GV22. */
+                overload: number | null;
+                /** @description A log that could not answer (a 500 or 503 from the guard route). */
+                unavailable: number;
+            };
+            adoption: {
+                passes: number;
+                failures: number;
+                /** @description The last failure's error class only, never its message (a path, a record). */
+                last_error: string | null;
+                stopped_hung: boolean;
+            } | null;
+            notes: string[];
+            slo?: components["schemas"]["SloReport"];
         };
         ScopesRequest: {
             actor: components["schemas"]["Actor"];
@@ -5671,6 +5810,93 @@ export interface operations {
             };
             /** @description the Plane method's card has not landed; the body names it */
             501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    guardStats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuardStatsRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuardStatsResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

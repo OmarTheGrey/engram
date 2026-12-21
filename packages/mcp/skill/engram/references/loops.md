@@ -83,6 +83,22 @@ args: {"read_id": "$decision"}
 expect: ok
 ```
 
+## See how long the guard takes
+
+memory_guard_stats (the govern toolset) is the operator's view of this server's guards since it started: per stage, how many guards and the buckets that hold p50 and p99, the first guard after start kept apart, and the guards that released nothing. It holds bucketed times and counts only, never an exact time, an actor, a scope or an item. A server with credentials, and a credentialed HTTP transport of the MCP server, answer it only to the actors its operator named; when it is refused, the refusal is final for the session: carry on without it and tell the user the operator can read it. A count shown as not yet measured is not a zero. With `slo` it sets the served time's median and p99 against card GV2's proposed level and each stage's median against its share: observed service times, not the registered measurement, so never report a row as the level met.
+
+```engram-call
+tool: memory_guard
+args: {"question": "pull requests"}
+expect: ok
+```
+
+```engram-call
+tool: memory_guard_stats
+args: {"slo": true}
+expect: ok
+```
+
 ## Correct a fact
 
 Find the stored fact, write its new version with `supersedes`, then accept the close of the old one: two calls, the plan and then its token. (`memory_supersede` with the new id alone shows the plan without acting.)

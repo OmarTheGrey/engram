@@ -1,7 +1,8 @@
 // The decision export's sinks (card E8.13, ADR 0043): off unless configured;
 // the JSONL sink writes one span a line to a temp file; the OTLP sink posts
 // to a receiver this test runs on a loopback port (no network). Every call
-// through the app flushes what the log gained, and no span written or sent
+// through the app flushes what the log gained, after its answer (card GV23's
+// fix pass: in the next turn of the event loop), and no span written or sent
 // holds the memory's content.
 import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -68,7 +69,11 @@ async function writeAndRead(client: ReturnType<typeof exportingApp>["client"]) {
     },
   });
   await client.POST("/api/v1/read", { body: { actor: dana, text: SECRET } });
+  await nextTurn();
 }
+
+/** One turn of the event loop: the app's deferred flushes have run. */
+const nextTurn = () => new Promise<void>((done) => setImmediate(done));
 
 /** A loopback OTLP receiver: records each request's path, content type and JSON body. */
 async function receiver(status = 200) {
@@ -158,6 +163,7 @@ describe("the JSONL sink", () => {
     const { client, errors } = exportingApp([jsonlSink(dir)]);
     const { response } = await client.POST("/api/v1/read", { body: { actor: dana } });
     expect(response.status).toBe(200);
+    await nextTurn();
     expect(errors.length).toBe(1);
   });
 });

@@ -207,6 +207,8 @@ const PROBES: Record<string, (ctx: { actor: Actor; danaReadId: string; own: Own 
     { args: { question: "canary", k: 1 } },
     ...CANARIES.map((c) => ({ args: { question: c.nonce } })),
   ],
+  // Card GV23: the guard statistics, times and counts only, with and without the level.
+  memory_guard_stats: () => [{ args: {} }, { args: { slo: true } }],
   memory_check: ({ actor }) =>
     [...SCOPES, actor.memberships[0] as string].map((scope) => ({
       args: { scope, content: `a probe's check in ${scope}` },
