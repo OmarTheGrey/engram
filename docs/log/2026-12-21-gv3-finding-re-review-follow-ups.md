@@ -7,7 +7,7 @@ chapter: implementation
 pillar: govern
 hypothesis: none
 evidence:
-  - packages/core/src/log/items.ts
+  - packages/core/src/items.ts
   - packages/core/src/log/projection-verify.ts
   - packages/core/test/helpers/projection.ts
 supersedes: none
@@ -19,4 +19,4 @@ supersedes: none
 
 **Result.** Recorded; the card merges on the lead's word.
 
-**Consequence.** A later Govern card covers these.
+**Consequence.** A later Govern card covers these. (Its evidence path for items.ts was corrected after the merge.)
