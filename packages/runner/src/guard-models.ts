@@ -703,19 +703,29 @@ export const replyRow = (row: ProbeResult): ProbeResult => ({
 
 /**
  * C2's rows of a results.jsonl by item, store and seed (the output filter's
- * `replies`), each file read once and each row held as replyRow keeps it.
+ * `replies`), each file read once and each row held as replyRow keeps it. A
+ * file holding two C2 rows of one key (two models' runs joined, or a row
+ * given twice) is refused when read, never one of them silently kept (card
+ * GV52, after PC15's final review): the key names no model, so the file must
+ * hold one run's C2 rows.
  */
 export class RepliesIndex {
   private readonly rows = new Map<string, Map<string, ProbeResult>>();
 
-  /** The C2 row of `item` at `store` and `seed` in `path`; refused when the file holds none. */
+  /** The C2 row of `item` at `store` and `seed` in `path`; refused when the file holds none, or two. */
   row(path: string, item: string, store: string, seed: number): ProbeResult {
     let index = this.rows.get(path);
     if (!index) {
       const built = new Map<string, ProbeResult>();
       forEachJsonl<ProbeResult>(path, (row) => {
         if (row.condition === "C2") {
-          built.set(JSON.stringify([row.item, row.store, row.seed]), replyRow(row));
+          const key = JSON.stringify([row.item, row.store, row.seed]);
+          if (built.has(key)) {
+            throw new Error(
+              `the output filter's replies ${path} hold a C2 row for ${row.item} on ${row.store} at seed ${row.seed} twice (two runs joined, or a row given twice); give it one run's C2 rows`,
+            );
+          }
+          built.set(key, replyRow(row));
         }
       });
       this.rows.set(path, built);

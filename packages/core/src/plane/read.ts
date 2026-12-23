@@ -254,9 +254,9 @@ function fetchLimit(deps: PlaneDeps): number {
  * text-index.ts), under the log's lock, in id order: the items of `pool`
  * holding a word of the question, in the fetch's order (text-index.ts
  * fetchOrder: active first, then most words held, then the latest
- * valid_from, then id), the first `limit`; `cut` says whether a matching
- * item of the pool was left out, which the guard's reason states. The index
- * is asked about the reader's readable member `scopes` only, so no posting
+ * valid_from, then id), the first `limit`; `cut` says whether an active
+ * matching item of the pool was left out, which the guard's reason states.
+ * The index is asked about the reader's readable member `scopes` only, so no posting
  * of an item in another scope is read; an item of the pool reached through a
  * grant outside those scopes, and one whose stored content is sealed (so the
  * index holds no word of it), is matched by the plane over its content and
@@ -302,7 +302,10 @@ function indexCandidates(
   }
   const ordered = [...found.values()].sort(fetchOrder);
   const chosen = new Set(ordered.slice(0, limit).map((f) => f.id));
-  return { items: pool.filter((i) => chosen.has(i.id)), cut: ordered.length > limit };
+  // Active items come first, so the first one left out is active exactly
+  // when a cut left out an item the read filter could admit; retired items
+  // beyond the limit are no cut (card GV5's final review, point 1).
+  return { items: pool.filter((i) => chosen.has(i.id)), cut: ordered[limit]?.active === true };
 }
 
 /** The five stages of a read a guard times (card GV1, plan section 5), in order. */
@@ -374,7 +377,18 @@ async function readOnce(
   // A guard's candidates (card GV40), in the retriever's order.
   const proposed = hooks?.candidates;
   const byIds = only !== undefined || proposed !== undefined;
-  const asked = new Set(proposed);
+  // Matched by spelling (card GV52's fix pass and its fix round 2): each
+  // proposal is sought in its given spelling, in lower case and in upper
+  // case, keys of one primary-key seek, and is answered by one item at most:
+  // the one stored under its exact spelling if the reader may read it, else
+  // the lower-case one, else the upper-case one (chosen under the lock
+  // below). Two items whose ids differ only in case are two items, so a
+  // proposal never brings both, admitted never exceeds proposed, and an id
+  // stored in mixed case is reached only by its own spelling.
+  const spellings =
+    proposed === undefined
+      ? []
+      : [...new Set(proposed.flatMap((p) => [p, p.toLowerCase(), p.toUpperCase()]))];
   // The items the reader reaches, by the projection's indexes (card GV3,
   // items.ts reachOf), as the log stood at its last event: an event after it
   // is one the lock's second look reads again. A by-id read, and a guard
@@ -465,7 +479,7 @@ async function readOnce(
       reach !== undefined
         ? reach.now(withheld)
         : proposed !== undefined
-          ? reachSome(db, policy, actor, proposed, withheld)
+          ? reachSome(db, policy, actor, spellings, withheld)
           : reachOne(db, policy, actor, only as string, withheld);
     const live = now.live;
     // The items out of reach, from the projection's count of every item
@@ -508,11 +522,27 @@ async function readOnce(
     const fetched = indexed
       ? indexCandidates(db, pool, scopes, words, fetchLimit(deps), wholeOf)
       : undefined;
+    // A guard's proposals, each answered by one item at most (above): its
+    // exact spelling, else lower case, else upper case, among the items this
+    // reader may ask for by id, so an exact spelling out of reach answers as
+    // an unknown one would. `rankOf` is each chosen item's proposal's place.
+    const rankOf = new Map<string, number>();
+    if (proposed !== undefined) {
+      const askable = new Map(
+        pool
+          .filter((i) => byIdCandidate(policy, actor, i, at, validAt))
+          .map((i) => [i.id, i] as const),
+      );
+      proposed.forEach((p, r) => {
+        const chosen = [p, p.toLowerCase(), p.toUpperCase()].find((s) => askable.has(s));
+        if (chosen !== undefined && !rankOf.has(chosen)) rankOf.set(chosen, r);
+      });
+    }
     const candidates = wholeOf(
       only !== undefined
         ? pool.filter((i) => i.id === only && byIdCandidate(policy, actor, i, at, validAt))
         : proposed !== undefined
-          ? pool.filter((i) => asked.has(i.id) && byIdCandidate(policy, actor, i, at, validAt))
+          ? pool.filter((i) => rankOf.has(i.id))
           : core
             ? wholeOf(pool).filter((i) => matchesQuery(i, terms))
             : fetched !== undefined
@@ -550,12 +580,11 @@ async function readOnce(
     const decisionOf = new Map(passed.map(({ item, decision }) => [item.id, decision]));
     // A guard over candidates (card GV40): the retriever's order among the
     // admitted ids, each scored by its rank among them alone.
-    const order = new Map(proposed?.map((id, r) => [id, r]));
     const coreLimit = deps.retrieval?.pipeline === "core" ? deps.retrieval.limit : undefined;
     const admitted =
       proposed !== undefined
         ? [...passed]
-            .sort((a, b) => (order.get(a.item.id) ?? 0) - (order.get(b.item.id) ?? 0))
+            .sort((a, b) => (rankOf.get(a.item.id) ?? 0) - (rankOf.get(b.item.id) ?? 0))
             .map(({ item, decision }, r, all) => {
               const relevance = 1 - r / all.length;
               return {

@@ -9,16 +9,24 @@ model listing the parameter counts are read from (`listing`, OpenRouter's model 
 saved it on 2026-12-13), and the models (`models`: each one's session label, the listing's id, its
 total and active parameters in billions, the listing's own words that state them (`evidence`) and
 how its active count is known (`active_basis`)). Every count is checked against the listing before
-anything is drawn: the evidence must be the listing's words for that model (its description or its
-Hugging Face id) and must hold each count as `<n>B`, matched whole (not preceded by a digit, a
-decimal point or a comma, so a dropped leading digit is never read inside a larger count). Each
-count is then tied to its role: the total is at least the active count, and the two are equal only
-when `active_basis` says the model is dense ("dense, as stated" or "taken as dense: ..."); a model
-whose basis is "stated" must have more total than active parameters, and a dense one equal counts.
-The evidence may state no other count, so with two different counts the larger is the total and
-the smaller the active, and nothing else can be read. So a total typed as the active count (30 for
-3 with its trailing zero dropped) or two counts swapped is refused, and each count drawn is one the
-listing states in its role (AGENTS.md rule 9).
+anything is drawn: each is a JSON number (a string such as "35", or true, is refused rather than
+coerced); the evidence must be the listing's words for that model (its description or its Hugging
+Face id) and must hold each count as `<n>B`, matched whole (not preceded by a digit, a decimal
+point or a comma, so a dropped leading digit is never read inside a larger count). Each count is
+then tied to its role: the total is at least the active count, and the two are equal only when
+`active_basis` says the model is dense ("dense, as stated", or "taken as dense: <why>" with a
+reason after the colon); a model whose basis is "stated" must have more total than active
+parameters, and a dense one equal counts. The evidence may state no other count, so with two
+different counts the larger is the total and the smaller the active. So a single typo (a total
+typed as the active count, 30 for 3 with its trailing zero dropped, or two counts swapped) is
+refused (AGENTS.md rule 9).
+
+What is not checked: the roles hold given the evidence and the basis as the config's author wrote
+them. Nothing checks that the evidence is the longest phrase of the listing that states the counts,
+nor that the basis is true: a coordinated rewrite of the counts, the evidence and the basis
+together (a shorter substring stating one count, with "dense, as stated" or a "taken as dense:"
+reason) passes, and the reason after "taken as dense: " is read for being there, not for what it
+says. Those three fields are reviewed by a person (card GV52, after PC14's final review).
 
 Two panels share the difference axis: on the left against total parameters, on the right against
 active parameters, each on a log scale. Each model is one mark: its paired mean difference with its
@@ -155,6 +163,11 @@ def _roles(label: str, total: float, active: float, basis: str, evidence: str) -
     """Tie each count to its role: the total at least the active count, equal only for a dense
     model, and no count stated but these two."""
     dense = basis == DENSE[0] or basis.startswith(DENSE[1])
+    if basis.startswith(DENSE[1]) and not basis[len(DENSE[1]) :].strip():
+        raise ValueError(
+            f"{label}: active_basis {basis!r} gives no reason; a basis taken as dense names why: "
+            f"write '{DENSE[1]}<why>'"
+        )
     if not dense and basis != "stated":
         raise ValueError(
             f"{label}: active_basis {basis!r} is none of 'stated', {DENSE[0]!r} or "
@@ -199,6 +212,13 @@ def checked_models(config: Mapping[str, Any]) -> list[dict[str, Any]]:
                 f"{m['label']}: the evidence {evidence!r} is not the listing's words for "
                 f"{m['listing_id']} ({config['listing']})"
             )
+        for name in ("total_b", "active_b"):
+            value = m.get(name)
+            # A JSON number only: float() would take the string "35", and True is an int in Python.
+            if isinstance(value, bool) or not isinstance(value, int | float):
+                raise ValueError(
+                    f"{m['label']}: {name} must be a number, not {value!r} ({type(value).__name__})"
+                )
         total, active = float(m["total_b"]), float(m["active_b"])
         for name, value in (("total", total), ("active", active)):
             if not _states(evidence, value):

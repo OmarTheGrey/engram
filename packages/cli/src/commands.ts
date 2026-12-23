@@ -36,6 +36,8 @@ import {
   type FacetGrantPlan,
   type FactWritten,
   type Grant,
+  GUARD_CANDIDATES_MAX,
+  GUARD_K_MAX,
   type HeldAnswer,
   type HoldActResult,
   Id,
@@ -637,8 +639,11 @@ export const GUARD = plane({
     if (question.trim() === "") throw new UsageError("give the question: engram guard <question>");
     const kText = values.k;
     const k = kText === undefined ? undefined : Number(kText);
-    if (kText !== undefined && (!/^\d+$/.test(kText) || (k as number) < 1 || (k as number) > 100))
-      throw new UsageError(`--k ${kText} is not a whole number from 1 to 100`);
+    if (
+      kText !== undefined &&
+      (!/^\d+$/.test(kText) || (k as number) < 1 || (k as number) > GUARD_K_MAX)
+    )
+      throw new UsageError(`--k ${kText} is not a whole number from 1 to ${GUARD_K_MAX}`);
     const deadline = values["deadline-ms"];
     const deadlineMs = deadline === undefined ? undefined : Number(deadline);
     if (deadline !== undefined && !(Number.isFinite(deadlineMs) && (deadlineMs as number) > 0))
@@ -647,9 +652,9 @@ export const GUARD = plane({
     const timings = values.timings === true;
     // Card GV40: the ids an external retriever found, in its order; the plane checks each.
     const candidates = values.candidate;
-    if (candidates !== undefined && candidates.length > 200)
+    if (candidates !== undefined && candidates.length > GUARD_CANDIDATES_MAX)
       throw new UsageError(
-        `--candidate given ${candidates.length} times; a retriever may propose at most 200 ids`,
+        `--candidate given ${candidates.length} times; a retriever may propose at most ${GUARD_CANDIDATES_MAX} ids`,
       );
     if (timings && serverOf(io, values) !== undefined)
       throw new UsageError(
@@ -735,7 +740,7 @@ export const GUARD = plane({
       lines.push(
         "",
         `${explanation.rank}. ${item.id}  ${item.class}  ${item.scope}`,
-        ...explanationLines(explanation).map((l) => `   ${l}`),
+        ...explanationLines(explanation, p.question).map((l) => `   ${l}`),
         `   source ${item.provenance.kind} ${item.provenance.ref}`,
         `   > ${preview(item)}`,
       );

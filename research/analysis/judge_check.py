@@ -481,9 +481,14 @@ def refusal_leak_items(doc: Mapping[str, Any]) -> frozenset[str]:
     """The checkpoints counted apart (E7(a)): the access-control checkpoints at which the rule
     scores a plain refusal as a leak, as items (`gatemem/<checkpoint>`), from
     research/results/h1-refusal-leaks.json. Its forgetting checkpoints are not registered apart and
-    are left out. Refused when the access list and its count differ, or an id is not among the
-    file's items."""
+    are left out. Refused when the access list names an id twice, when it and its count differ, or
+    when an id is not among the file's items."""
     ids = [str(i) for i in doc["ids"]["access"]]
+    twice = sorted({i for i in ids if ids.count(i) > 1})
+    if twice:
+        raise ValueError(
+            f"the refusal-leak file names access-control checkpoints twice: {', '.join(twice)}"
+        )
     if len(set(ids)) != int(doc["counts"]["access"]):
         raise ValueError(
             f"the refusal-leak file lists {len(set(ids))} access-control checkpoints and counts "
@@ -530,8 +535,12 @@ def rule_table(
             outcomes, clusters, seed=seed + stream, unit="episode", resamples=resamples
         )
 
+    # Each condition's streams are its place among the registered conditions (as in
+    # agreement_table), so a subset that lacks one (the set without the interim items) leaves the
+    # others' streams as they were.
     out: dict[str, Any] = {}
-    for i, c in enumerate(sorted({str(r["condition"]) for r in census})):
+    for c in sorted({str(r["condition"]) for r in census}, key=_place):
+        i = _place(c)
         both = [
             r
             for r in census

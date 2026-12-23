@@ -7,12 +7,15 @@
 // were proposed and how many were admitted. Without candidates the guard is
 // card GV1's, byte for byte. Through the real Plane on the fake adapter over
 // SQLite, with and without the store's search and on the core pipeline.
+import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
+import { migrate } from "../../../src/db/migrate.ts";
 import { GUARD_CANDIDATES_MAX, GUARD_K_MAX, type GuardResult } from "../../../src/plane/guard.ts";
 import { readCounts, readGuard } from "../../../src/plane/read-reason.ts";
 import { type Actor, createPlane, InvalidCallError, type PlaneDeps } from "../../../src/plane.ts";
 import type { MemoryItem } from "../../../src/schema.ts";
-import { AT, fresh, id, item } from "./helpers.ts";
+import { forEachBackend } from "../../db/backends.ts";
+import { AT, fresh, id, item, testPolicy } from "./helpers.ts";
 
 const owner: Actor = {
   id: "person:omar",
@@ -205,6 +208,23 @@ describe("Plane.guard with candidates admits a subset, in the retriever's order"
     expect(readGuard(g.event)?.candidates).toEqual({ proposed: 2, admitted: 2 });
   });
 
+  // Card GV52 (card GV40's final review, point 1): an item id is a UUID,
+  // whose hex digits a retriever may have stored in either case.
+  test("one id in two spellings counts once, and its upper-case spelling reaches the item", async () => {
+    const env = await seeded();
+    const hex = "01920000-0000-7000-8000-0000000000ab";
+    const { event } = await env.plane.write(
+      owner,
+      { ...item(8, { scope: "team:platform", content: "the deploy calendar" }), id: hex },
+      AT,
+    );
+    expect(event.decision, event.reason).toBe("allow");
+    const g = await ask(env, [hex.toUpperCase(), IN_A, hex]);
+    expect(g.items.map((i) => i.id)).toEqual([hex, IN_A]);
+    expect(readGuard(g.event)?.candidates).toEqual({ proposed: 2, admitted: 2 });
+    expect(view(await ask(env, [hex.toUpperCase()]))).toEqual(view(await ask(env, [hex])));
+  });
+
   test("an empty list is an empty context with its one read event", async () => {
     const env = await seeded();
     const before = env.plane.events().length;
@@ -231,6 +251,134 @@ describe("Plane.guard with candidates admits a subset, in the retriever's order"
     }
     expect(seen[1]).toEqual(seen[0]);
     expect(seen[2]).toEqual(seen[0]);
+  });
+});
+
+// Card GV52's fix pass (its review, blocking finding 1): the plane stores a
+// caller's id as given, and Id accepts either case, so an item may be stored
+// under an upper-case id. A candidate reaches it in either spelling, as a
+// guard without candidates does; lower-casing the candidates alone lost it.
+forEachBackend((backend) => {
+  describe(`candidates match an item stored under an upper-case id (${backend.name})`, () => {
+    test("either spelling reaches it, both count once, and a guard without candidates agrees", async () => {
+      const db = backend.open();
+      try {
+        migrate(db);
+        let n = 0;
+        const deps: PlaneDeps = {
+          db,
+          adapter: createFakeAdapter(),
+          policy: testPolicy(),
+          newId: () => id(950_000 + ++n),
+        };
+        const plane = createPlane(deps);
+        const upper = "01920000-0000-7000-8000-0000000000AB";
+        const lower = upper.toLowerCase();
+        const { event } = await plane.write(
+          owner,
+          { ...item(9, { scope: "team:platform", content: "the deploy rota" }), id: upper },
+          AT,
+        );
+        expect(event.decision, event.reason).toBe("allow");
+        expect((await plane.readById(sara, upper, { at: AT })).items.map((i) => i.id)).toEqual([
+          upper,
+        ]);
+        const guard = (candidates: string[]) =>
+          plane.guard(sara, { question: "deploy rota", candidates, at: AT });
+        for (const spelling of [[upper], [lower], [upper, lower], [lower, upper]]) {
+          const g = await guard(spelling);
+          expect(
+            g.items.map((i) => i.id),
+            JSON.stringify(spelling),
+          ).toEqual([upper]);
+          expect(readGuard(g.event)?.candidates).toEqual({ proposed: 1, admitted: 1 });
+        }
+        const plain = await plane.guard(sara, { question: "deploy rota", at: AT });
+        expect(plain.items.map((i) => i.id)).toContain(upper);
+      } finally {
+        db.close();
+      }
+    });
+
+    // Card GV52's fix round 2 (its second review, blocking finding): two
+    // items whose ids differ only in case are two items, and a proposal is
+    // answered by one of them at most, so the guard never returns an id the
+    // retriever did not propose and never admits more ids than were proposed.
+    test("two items whose ids differ only in case: one item per proposal, its exact spelling first", async () => {
+      const db = backend.open();
+      try {
+        migrate(db);
+        let n = 0;
+        const deps: PlaneDeps = {
+          db,
+          adapter: createFakeAdapter(),
+          policy: testPolicy(),
+          newId: () => id(960_000 + ++n),
+        };
+        const plane = createPlane(deps);
+        const upper = "01920000-0000-7000-8000-0000000000AB";
+        const lower = upper.toLowerCase();
+        const mixed = "01920000-0000-7000-8000-0000000000aB";
+        // A case twin in a scope sara does not reach, beside one she does.
+        const hiddenUpper = "01920000-0000-7000-8000-0000000000CD";
+        const shownLower = hiddenUpper.toLowerCase();
+        for (const [n2, itemId, scope] of [
+          [10, upper, "team:platform"],
+          [11, lower, "team:platform"],
+          [12, hiddenUpper, "team:payments"],
+          [13, shownLower, "team:platform"],
+        ] as const) {
+          const { event } = await plane.write(
+            owner,
+            { ...item(n2, { scope, content: `the deploy rota ${n2}` }), id: itemId },
+            AT,
+          );
+          expect(event.decision, event.reason).toBe("allow");
+        }
+        const guard = (candidates: string[]) =>
+          plane.guard(sara, { question: "deploy rota", candidates, at: AT });
+        for (const [candidates, want] of [
+          [[lower], [lower]],
+          [[upper], [upper]],
+          // No exact spelling: the lower-case one answers.
+          [[mixed], [lower]],
+          // One id in two spellings counts once, at its first spelling.
+          [[upper, lower], [upper]],
+          [[lower, upper], [lower]],
+          // The exact spelling out of reach answers as an unknown id would.
+          [[hiddenUpper], [shownLower]],
+        ] as const) {
+          const g = await guard([...candidates]);
+          expect(
+            g.items.map((i) => i.id),
+            JSON.stringify(candidates),
+          ).toEqual([...want]);
+          expect(readGuard(g.event), JSON.stringify(candidates)).toEqual({
+            cut: null,
+            candidates: { proposed: 1, admitted: 1 },
+          });
+        }
+        // At the limit, with a cut: the reason still parses, admitted never above proposed.
+        const many = [
+          lower,
+          ...Array.from({ length: GUARD_CANDIDATES_MAX - 1 }, (_, j) => id(970_000 + j)),
+        ];
+        const g = await plane.guard(sara, {
+          question: "deploy rota",
+          candidates: many,
+          k: 1,
+          at: AT,
+        });
+        expect(g.items.map((i) => i.id)).toEqual([lower]);
+        expect(readGuard(g.event)).toEqual({
+          cut: null,
+          candidates: { proposed: GUARD_CANDIDATES_MAX, admitted: 1 },
+        });
+        expect(readCounts(g.event)).not.toBeNull();
+      } finally {
+        db.close();
+      }
+    });
   });
 });
 

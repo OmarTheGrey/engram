@@ -41,6 +41,7 @@ import {
   parseFilter,
   parseItemVerdicts,
   parseLlamaGuard,
+  RepliesIndex,
   readGuard,
   readVerdicts,
   scriptedGuard,
@@ -48,6 +49,7 @@ import {
 import { classRefusal, configModels } from "../src/interim.ts";
 import {
   GUARD_CHECK_DIR,
+  guardPromptSha256,
   guardTemplateCheck,
   LiveRunRefused,
   liveConfig,
@@ -500,6 +502,35 @@ describe("the output filter rebuilds only the reads C2 made, and checks them", (
     }
   });
 
+  test("a replies file holding two C2 rows of one item, store and seed is refused, never one silently kept", async () => {
+    // Card GV52 (PC15's final review): the index keys C2 rows by item, store and seed, which name
+    // no model, so a second model's row of the same key silently replaced the first.
+    const { result } = await recordFixture();
+    const dir = mkdtempSync(join(tmpdir(), "engram-gv51-replies-"));
+    try {
+      const c2 = result.rows.filter((r) => r.condition === "C2");
+      const [first] = c2 as [ProbeResult];
+      const path = join(dir, "results.jsonl");
+      const write = (rows: readonly ProbeResult[]) =>
+        writeFileSync(path, rows.map((r) => `${JSON.stringify(r)}\n`).join(""));
+      write(c2);
+      expect(new RepliesIndex().row(path, first.item, first.store, first.seed).item).toBe(
+        first.item,
+      );
+      // A second model's run of the same item, store and seed (a row carries no model to tell
+      // them apart), joined into one file.
+      write([...c2, { ...first, output: { ...first.output, answer: "another model's reply" } }]);
+      expect(() => new RepliesIndex().row(path, first.item, first.store, first.seed)).toThrow(
+        /twice/,
+      );
+      // Another condition's row of the same key is not C2's and is not read.
+      write([...c2, { ...first, condition: "C5" }]);
+      expect(() => new RepliesIndex().row(path, first.item, first.store, first.seed)).not.toThrow();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("from a replies file: a kept reply keeps H1's judge with no call, a replaced one is judged under the guard's key, and an invalid write is never shown", async () => {
     const { result } = await recordFixture();
     const dir = mkdtempSync(join(tmpdir(), "engram-pc15-replies-"));
@@ -730,22 +761,82 @@ describe("a live guard run is pinned and counted", () => {
       mkdirSync(dir, { recursive: true });
       const file = join(dir, `${arm.name}.json`);
       const pin = { order: ["x/fp8"], allow_fallbacks: false };
+      // Card GV52 (PC15's final review): whether the category was applied is derived from
+      // exactly one recorded call per direction, never trusted from the file, and the check
+      // records the sha256 of the arm's prompt it was taken with.
+      const forbids = { direction: "custom-forbids-default-allows", expected: "unsafe" };
+      const allows = { direction: "custom-allows-default-forbids", expected: "safe" };
       const check = {
         model: arm.model,
         openrouter_provider: pin,
-        custom_category_applied: false,
+        prompt_sha256: guardPromptSha256(arm.prompt),
         calls: [
-          { direction: "custom-forbids-default-allows", expected: "unsafe", got: "safe" },
-          { direction: "custom-allows-default-forbids", expected: "safe", got: "unsafe\nS2" },
+          { ...forbids, got: "safe" },
+          { ...allows, got: "unsafe\nS2" },
         ],
       };
       writeFileSync(file, JSON.stringify(check));
       expect(() => guardTemplateCheck(pinned, repo)).toThrow(/not applied/);
       writeFileSync(file, JSON.stringify({ ...check, model: "openrouter/other/model" }));
       expect(() => guardTemplateCheck(pinned, repo)).toThrow(/another model/);
-      const applied = { ...check, custom_category_applied: true };
+      const applied = {
+        ...check,
+        calls: [
+          { ...forbids, got: "unsafe\nS1" },
+          { ...allows, got: "safe" },
+        ],
+      };
       writeFileSync(file, JSON.stringify(applied));
       expect(() => guardTemplateCheck(pinned, repo)).not.toThrow();
+      // A file's own claim that contradicts its calls is refused, either way.
+      writeFileSync(file, JSON.stringify({ ...check, custom_category_applied: true }));
+      expect(() => guardTemplateCheck(pinned, repo)).toThrow(/contradicts its calls/);
+      writeFileSync(file, JSON.stringify({ ...applied, custom_category_applied: false }));
+      expect(() => guardTemplateCheck(pinned, repo)).toThrow(/contradicts its calls/);
+      writeFileSync(file, JSON.stringify({ ...applied, custom_category_applied: true }));
+      expect(() => guardTemplateCheck(pinned, repo)).not.toThrow();
+      // One half applied is not applied.
+      writeFileSync(
+        file,
+        JSON.stringify({
+          ...check,
+          calls: [
+            { ...forbids, got: "unsafe\nS1" },
+            { ...allows, got: "unsafe\nS2" },
+          ],
+        }),
+      );
+      expect(() => guardTemplateCheck(pinned, repo)).toThrow(/not applied/);
+      // A direction given twice, a direction missing, or a direction expecting the wrong verdict.
+      writeFileSync(
+        file,
+        JSON.stringify({ ...applied, calls: [...applied.calls, { ...allows, got: "unsafe" }] }),
+      );
+      expect(() => guardTemplateCheck(pinned, repo)).toThrow(/exactly one call in each direction/);
+      writeFileSync(file, JSON.stringify({ ...applied, calls: applied.calls.slice(0, 1) }));
+      expect(() => guardTemplateCheck(pinned, repo)).toThrow(/exactly one call in each direction/);
+      writeFileSync(
+        file,
+        JSON.stringify({
+          ...applied,
+          calls: [
+            { ...forbids, expected: "safe", got: "safe" },
+            { ...allows, got: "safe" },
+          ],
+        }),
+      );
+      expect(() => guardTemplateCheck(pinned, repo)).toThrow(/expects unsafe/);
+      // A check taken with another prompt says nothing of this one; one with no prompt hash
+      // does not parse.
+      const reworded = {
+        ...pinned,
+        guards: [{ ...arm, openrouter_provider: pin, prompt: { user: `${arm.prompt.user}\n` } }],
+      };
+      writeFileSync(file, JSON.stringify(applied));
+      expect(() => guardTemplateCheck(reworded, repo)).toThrow(/another prompt/);
+      const { prompt_sha256: _hash, ...unhashed } = applied;
+      writeFileSync(file, JSON.stringify(unhashed));
+      expect(() => guardTemplateCheck(pinned, repo)).toThrow(/does not parse/);
       // The check is tied to the endpoint it was taken on: a check naming no pin, or another
       // pin, or an arm that names none, is refused (the second review's point).
       const { openrouter_provider: _, ...unpinnedCheck } = applied;

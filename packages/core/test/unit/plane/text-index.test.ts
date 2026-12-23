@@ -754,6 +754,54 @@ forEachBackend((backend: Backend) => {
       expect(readCounts(both.event)).not.toBeNull();
     });
 
+    // Card GV52 (card GV5's final review, point 1): only retired items beyond
+    // the fetch's limit is no cut, since the read filter removes them anyway.
+    test("a fetch that leaves out only retired items states no cut", async () => {
+      const env = envOn(backend.open(), { index: true, fetch: 2 });
+      for (const [n, content] of [
+        [1, "budget plan"],
+        [2, "budget plan"],
+        [3, "budget notes"],
+      ] as const) {
+        const { event } = await env.plane.write(
+          WRITER,
+          item(n, { scope: "team:a", owner: WRITER.id, content }),
+          AT,
+        );
+        expect(event.decision, event.reason).toBe("allow");
+      }
+      const third = (await env.plane.readById(WRITER, id(3), { at: AT })).items[0] as MemoryItem;
+      const retired = await env.plane.write(
+        WRITER,
+        { ...third, version: third.version + 1, status: "retired" } as MemoryItem,
+        AT,
+      );
+      expect(retired.event.decision, retired.event.reason).toBe("allow");
+      const g = await env.plane.guard(READER, { question: "budget", k: 10, at: AT });
+      expect(g.items.map((i) => i.id).sort()).toEqual([id(1), id(2)]);
+      expect(g.event.reason).toMatch(/; guard$/);
+      expect(readGuard(g.event)).toEqual({ cut: null });
+    });
+
+    // Card GV52 (card GV5's final review, point 5): a guard over a retriever's
+    // candidates on a plane built with the text index reads those ids alone.
+    test("a guard over candidates on an indexed plane never asks the index", async () => {
+      const recorded = recording(backend.open());
+      const env = envOn(recorded.db, { index: true });
+      await seed(env, corpus(71, 5));
+      const before = recorded.seen.length;
+      const g = await env.plane.guard(READER, {
+        question: "release freeze budget",
+        candidates: [id(1), id(2)],
+        at: AT,
+      });
+      expect(g.event.op).toBe("read");
+      expect(recorded.seen.slice(before)).toEqual([]);
+      // Without candidates the same guard does ask it.
+      await env.plane.guard(READER, { question: "release freeze budget", at: AT });
+      expect(recorded.seen.length).toBeGreaterThan(before);
+    });
+
     test("a question of stopwords alone offers every reached item; a fetch limit that is not a whole number is refused", async () => {
       const items = corpus(61, 5);
       const env = envOn(backend.open(), { index: true });

@@ -735,6 +735,29 @@ def test_a_dense_model_has_one_count_and_a_grouped_count_is_never_read_in_part(
         f2_figure.checked_models(_listing_config(tmp_path, "30B total, 8B shared, 3B on", third))
 
 
+def test_a_dense_reason_is_required_and_counts_are_numbers() -> None:
+    """Card GV52 (PC14's final review): 'taken as dense: ' with nothing after it was accepted, and
+    a count given as the string '35' passed because float() coerced it. A dense basis taken on an
+    assumption names why, and each count is a JSON number (never a string, nor true or false)."""
+    from scripts import f2_figure
+
+    cfg = load(CONFIGS / "f2-figure.json")
+    by_label = {m["label"]: i for i, m in enumerate(cfg["models"])}
+    for label, change, message in (
+        ("roster/qwen3-5-9b", {"active_basis": "taken as dense: "}, "names why"),
+        ("roster/qwen3-5-9b", {"active_basis": "taken as dense:    "}, "names why"),
+        ("prereg/M1", {"total_b": "35"}, "total_b"),
+        ("prereg/M1", {"active_b": "3"}, "active_b"),
+        ("prereg/M1", {"active_b": True}, "active_b"),
+        ("prereg/M1", {"total_b": None}, "total_b"),
+    ):
+        models = [dict(m) for m in cfg["models"]]
+        models[by_label[label]].update(change)
+        with pytest.raises(ValueError, match=message):
+            f2_figure.checked_models({**cfg, "models": models})
+    assert f2_figure.checked_models(cfg)
+
+
 def test_without_interim_m1s_columns_drop_every_item_an_interim_run_touched() -> None:
     """H1's GateMem interim items that fall within E1's items all lie inside E1's interim set, so
     leaving out E1's interim items from M1's T3 column leaves out every item an interim run read.

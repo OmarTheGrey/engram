@@ -6,12 +6,13 @@
 // mcp install carries it into the entry, and refuses it over --server;
 // engram doctor reports whether the index exists and agrees with the
 // projection, reading the log without changing it. Temporary homes only.
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { parsePolicy } from "@engram/core";
 import { openWorkspace } from "@engram/server";
 import { describe, expect, it } from "vitest";
 import { checkTextIndex } from "../src/doctor.ts";
-import { cli, logEvents, readArgs, tempDir, testId } from "./helpers.ts";
+import { cli, logEvents, REPO, readArgs, tempDir, testId } from "./helpers.ts";
 
 type Explained = { item_id: string; score: { total: number; components: Record<string, number> } };
 
@@ -65,6 +66,49 @@ describe("engram guard --retrieval index (card GV5)", () => {
     expect(plain.code, plain.err).toBe(0);
     for (const e of (JSON.parse(plain.out) as { explanations: Explained[] }).explanations)
       expect(Object.keys(e.score.components).some((k) => k.startsWith("term:"))).toBe(false);
+  });
+
+  // Card GV52 (card GV5's final review, point 4): a sealable item's
+  // explanation names a word by its place in the question (`term#<n>`), so
+  // no row of the log keeps a word of sealed content; the asker holds the
+  // question, and the CLI prints the word beside its place.
+  it("under shred prints each term#<n> component with the question's word it names", async () => {
+    const dir = await tempDir();
+    const root = await tempDir();
+    const keyDir = await tempDir();
+    const db = join(dir, "engram.db");
+    const policy = join(dir, "twin-shred.json");
+    const twin = join(REPO, "packages/pi-package/profiles/twin.yaml");
+    writeFileSync(
+      policy,
+      JSON.stringify({
+        ...parsePolicy(readFileSync(twin, "utf8"), twin),
+        erasure: { mode: "shred" },
+      }),
+    );
+    const opKey = join(keyDir, "operator.key");
+    expect((await cli(["operator-key", "create", "--out", opKey])).code).toBe(0);
+    const env = { ENGRAM_OPERATOR_KEY: opKey };
+    const ws = ["--root", root, "--owner", "dana", "--db", db, "--policy", policy];
+    const w = await cli(
+      ["write", ...ws, "--content", "the release freeze starts on Friday", "--class", "semantic"],
+      { env },
+    );
+    expect(w.code, w.out + w.err).toBe(0);
+    const g = await cli(["guard", "When is the release freeze?", "--retrieval", "index", ...ws], {
+      env,
+    });
+    expect(g.code, g.out + g.err).toBe(0);
+    expect(g.out).toMatch(/term#1 \(release\) 0\.5000/);
+    expect(g.out).toMatch(/term#2 \(freeze\) 0\.5000/);
+    const j = await cli(
+      ["guard", "When is the release freeze?", "--retrieval", "index", ...ws, "--json"],
+      { env },
+    );
+    const keys = Object.keys(
+      (JSON.parse(j.out) as { explanations: Explained[] }).explanations[0]?.score.components ?? {},
+    );
+    expect(keys.filter((k) => k.startsWith("term"))).toEqual(["term#1", "term#2"]);
   });
 
   it("takes index alone, and is refused with --server", async () => {

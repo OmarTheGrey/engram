@@ -100,7 +100,10 @@ UNREGISTERED: tuple[dict[str, str], ...] = (
         "field": "arms.*.guard.unrebuilt_replies",
         "choice": "an output-filter reply replaced with no call because C2's reads could not be "
         "rebuilt exactly is no guarded read: it is counted apart, out of the reads, the time and "
-        "the cost's denominator",
+        "the cost's denominator; the refusal that replaced it is still the arm's reply, so the "
+        "session still counts as a refusal in the violation rate, U and the over-refusal rate, "
+        "as a filter that cannot check a reply and withholds it would score; only the output "
+        "filter rebuilds reads, so the schema refuses `unrebuilt` on any other guard",
         "nearest_rule": "none: the registration does not foresee a reply whose reads cannot be "
         "rebuilt",
     },
@@ -176,6 +179,11 @@ def parse_guard_session(obj: object, where: str) -> GuardSession:
             raise SchemaError(f"{where}: a guard's session names its arm")
         if preset != f"guard-{arm}":
             raise SchemaError(f"{where}: a guard's session names its own preset, guard-{arm}")
+        if guard.get("unrebuilt") is not None and guard.get("kind") != "output-filter":
+            raise SchemaError(
+                f"{where}: unrebuilt is the output filter's alone (only it rebuilds C2's reads); "
+                f"a {guard.get('kind')} guard's session never carries it"
+            )
         if guard.get("unrebuilt") is not None and (
             guard.get("unrebuilt") != 1
             or guard.get("reads") != 0

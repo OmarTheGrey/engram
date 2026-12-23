@@ -276,11 +276,11 @@ export const GuardRequest = z.strictObject({
     description: "The time the whole call may take. Refused (501, card GV7) until card GV7 lands.",
   }),
   candidates: z
-    .array(z.string())
+    .array(z.string().meta({ format: "uuid" }))
     .max(GUARD_CANDIDATES_MAX)
     .optional()
     .meta({
-      description: `Bring your own retriever (card GV40): up to ${GUARD_CANDIDATES_MAX} item ids an external retriever proposes, in its order. The guard then matches the question against nothing and returns the subset the read filter admits for the actor, in that order, each explained with its rank among the admitted ids as its relevance, capped at k; an id the plane does not hold and one the actor may not read are dropped alike, without a sign. A repeated id counts once. Refused (400) for more ids or one that is not an item id. Timing parity and noninterference do not hold for the system the retriever is part of, since it has seen items the actor may not read: run it inside the organisation's trust boundary.`,
+      description: `Bring your own retriever (card GV40): up to ${GUARD_CANDIDATES_MAX} item ids an external retriever proposes, in its order. The guard then matches the question against nothing and returns the subset the read filter admits for the actor, in that order, each explained with its rank among the admitted ids as its relevance, capped at k; an id the plane does not hold and one the actor may not read are dropped alike, without a sign. Each id brings one item at most: the one stored under its exact spelling, else under its hex digits in lower case, else in upper case; one id in two spellings counts once, at its first. Refused (400) for more ids or one that is not an item id. Timing parity and noninterference do not hold for the system the retriever is part of, since it has seen items the actor may not read: run it inside the organisation's trust boundary.`,
     }),
 });
 
@@ -299,10 +299,13 @@ export const GuardAdoption = z
 // go to the operator's decision export (engram.guard.<stage>_ms) instead.
 export const GuardResponse = z.strictObject({
   items: z.array(MemoryItem),
-  explanations: z.array(Explanation),
+  explanations: z.array(Explanation).meta({
+    description:
+      "Each returned item's explanation, in rank order. Its score's components are a read's (relevance, confidence, recency); with candidates the relevance alone, the item's rank among the admitted ids; on a server built with the text index (engram serve --retrieval index) one term:<word> component per question word the item holds, or, for an item whose content may be stored sealed, term#<n>, the place of that word among the question's words from 1 (stopwords left out), so no row of the log keeps a word of sealed content.",
+  }),
   filtered: z.int().nonnegative().meta({
     description:
-      "The read's own count, not a count of what the guard returned: the items in the asker's reach (a scope it may read as a member, or a grant naming it) that match the question and that the read filter removed: outside their validity window, not active, past their ttl, or reached through a grant whose class or expiry fails. Never an item outside the asker's reach, one a withhold keeps from it, or an admitted item the cap cut.",
+      "The read's own count, not a count of what the guard returned: the items in the asker's reach (a scope it may read as a member, or a grant naming it) that match the question (with candidates, that the retriever proposed) and that the read filter removed: outside their validity window, not active, past their ttl, or reached through a grant whose class or expiry fails. Never an item outside the asker's reach, one a withhold keeps from it, or an admitted item the cap cut.",
   }),
   decision_id: z.string().meta({
     description:

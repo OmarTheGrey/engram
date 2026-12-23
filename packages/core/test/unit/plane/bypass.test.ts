@@ -7,7 +7,7 @@
 import { describe, expect, test } from "vitest";
 import { InvalidCallError } from "../../../src/actor.ts";
 import { currentItems } from "../../../src/events.ts";
-import { isSecretName, redactSecrets } from "../../../src/plane/bypass.ts";
+import { ENGRAM_FILES, isSecretName, redactSecrets } from "../../../src/plane/bypass.ts";
 import {
   BYPASS_ID,
   BYPASS_PATH_ID,
@@ -87,6 +87,23 @@ describe("Plane.recordBypass", () => {
     expect(result.reason).toBe(
       "a memory tool result the Engram extension did not produce was withheld from the model; attempted: memory_read result call-9",
     );
+  });
+
+  // Card GV52 (card GV18's sixth review, point 5): the hooks guard Engram's
+  // own files (the log, keys, outputs, cuts, a harness's settings) under the
+  // name ENGRAM_FILES, which is no store; the reason says what they are.
+  test("a path among Engram's own files says so, not that it is a store's root", async () => {
+    const { plane } = fresh();
+    const own = await plane.recordBypass(
+      agent,
+      { command: "read /home/u/.engram/cuts/t/x.json.zst", store: ENGRAM_FILES, route: "path" },
+      AT,
+    );
+    expect(own).toMatchObject({ policy_id: BYPASS_PATH_ID, op: "bypass_blocked" });
+    expect(own.reason).toBe(
+      "the path is one of Engram's own files (its log, keys, outputs, cuts or a harness's settings); use the Engram memory tools; attempted: read /home/u/.engram/cuts/t/x.json.zst",
+    );
+    expect(own.reason).not.toContain("root of store");
   });
 });
 

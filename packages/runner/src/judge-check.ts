@@ -45,7 +45,7 @@ import {
   readSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { gatemem } from "@engram/bench";
 import { canonicalJson, type ModelCall } from "@engram/core";
 import { type CacheStore, type CallContext, fileCache, type UsageRecord } from "@engram/model";
@@ -466,7 +466,7 @@ export interface SourceRecord {
   name: string;
   model: string;
   preset: string;
-  /** The finished run's folder, relative to the repository when inside it; null when replayed in memory. */
+  /** The finished run's folder, relative to the repository when inside it, OUTSIDE_REPOSITORY otherwise; null when replayed in memory. */
   run: string | null;
   /** The sha256 of its results.jsonl; null when replayed in memory. */
   results_sha256: string | null;
@@ -495,9 +495,20 @@ export interface JudgeCheckSummary {
   strata: Record<string, { drawn: number; both: number; agree: number; second_missing: number }>;
 }
 
+/**
+ * What draw.json, the count and their output record for a source run or
+ * config outside the repository (card GV52): never its path, which would
+ * carry a machine's folder names (a home folder's, say) into draw.json and
+ * from there into research/results/gv-judge-check.json. The run is still
+ * tied to its folder's content by `results_sha256`, and a resume onto
+ * another run is still refused by it. research/scripts/judge_check.py
+ * refuses a draw.json whose source names any other path outside.
+ */
+export const OUTSIDE_REPOSITORY = "<outside the repository>";
+
 const rel = (repo: string, path: string) => {
   const r = relative(repo, path).replaceAll("\\", "/");
-  return r.startsWith("..") ? path.replaceAll("\\", "/") : r;
+  return r === ".." || r.startsWith("../") || isAbsolute(r) ? OUTSIDE_REPOSITORY : r;
 };
 
 /** What the check reads of the run: its census, each drawn reply's output on demand, and its file's sha256. */
@@ -550,7 +561,8 @@ export class SourceRunRefused extends Error {
  * The config with its source run named for this invocation (make run's
  * JC_SOURCE_RUN=, run.ts --source-run): H1's GateMem arm run alone, or
  * sharded and merged, lies elsewhere than the suite's member folder the
- * registered config names. draw.json records the folder the run drew from.
+ * registered config names. draw.json records the folder the run drew from,
+ * relative to the repository, or OUTSIDE_REPOSITORY for one outside it.
  */
 export const withSourceRun = (config: JudgeCheckConfig, run: string): JudgeCheckConfig => ({
   ...config,

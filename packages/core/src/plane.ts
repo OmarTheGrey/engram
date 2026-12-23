@@ -199,6 +199,8 @@ export {
   BYPASS_PATH_ID,
   BYPASS_RESULT_ID,
   bypassAttempt,
+  ENGRAM_FILES,
+  ENGRAM_FILES_CLAUSE,
   MAX_ATTEMPT_LENGTH,
 } from "./plane/bypass.ts";
 export {

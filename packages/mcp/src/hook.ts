@@ -37,7 +37,7 @@
 // denied (R3-6). What a hook cannot do (ADR 0022): see a store reached
 // through a path or name a command computes at run time, or govern what
 // Claude Code already holds in its context.
-import { type Actor, type Bypass, shellBypass, toolBypass } from "@engram/core";
+import { type Actor, type Bypass, ENGRAM_FILES, shellBypass, toolBypass } from "@engram/core";
 import type { EngramClient } from "@engram/sdk";
 
 /** What the hook guards; relative tool paths resolve against the input's cwd, else `cwd`. */
@@ -127,7 +127,13 @@ export function hookBypass(input: PreToolUseInput, scope: HookScope): Bypass | u
   const home = scope.home === undefined ? {} : { home: scope.home };
   const guarded = [
     { cwd, roots: scope.roots, rootStore: "files", ...home },
-    { cwd, roots: scope.protect, rootStore: "engram", ...home, ancestorsBelow: scope.below ?? [] },
+    {
+      cwd,
+      roots: scope.protect,
+      rootStore: ENGRAM_FILES,
+      ...home,
+      ancestorsBelow: scope.below ?? [],
+    },
   ];
   for (const check of guarded) {
     if (SHELLS.has(lower) && typeof args.command === "string") {
@@ -179,7 +185,13 @@ export function codexHookBypass(input: PreToolUseInput, scope: HookScope): Bypas
   const home = scope.home === undefined ? {} : { home: scope.home };
   const guarded = [
     { cwd, roots: scope.roots, rootStore: "files", ...home },
-    { cwd, roots: scope.protect, rootStore: "engram", ...home, ancestorsBelow: scope.below ?? [] },
+    {
+      cwd,
+      roots: scope.protect,
+      rootStore: ENGRAM_FILES,
+      ...home,
+      ancestorsBelow: scope.below ?? [],
+    },
   ];
   const command = typeof args.command === "string" ? args.command : undefined;
   const patched = (text: string, check: (typeof guarded)[number]) => {

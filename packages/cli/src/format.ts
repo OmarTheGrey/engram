@@ -24,7 +24,7 @@ import type {
   TwinDelivery,
   WhoCanReadAnswer,
 } from "@engram/core";
-import { grantText, nextStepOf, twinRefusal } from "@engram/core";
+import { grantText, nextStepOf, TERM_POSITION, twinRefusal, wordTerms } from "@engram/core";
 import type {
   ConsentChangeResponse,
   ConsentListResponse,
@@ -52,9 +52,21 @@ import { stripControls } from "./tui/words.ts";
 
 const n4 = (x: number) => x.toFixed(4);
 
-/** The lines that explain one returned item: score components, admitting rule, grants, validity. */
-export function explanationLines(e: Explanation): string[] {
-  const parts = Object.entries(e.score.components).map(([k, v]) => `${k} ${n4(v)}`);
+/**
+ * The lines that explain one returned item: score components, admitting
+ * rule, grants, validity. Given the guard's `question` (card GV52, card
+ * GV5's final review, point 4), a sealable item's `term#<n>` component, the
+ * place of a question word the log keeps in place of the word, is printed
+ * with the word beside it, read back from the question the asker holds.
+ */
+export function explanationLines(e: Explanation, question?: string): string[] {
+  const words = question === undefined ? [] : wordTerms(question);
+  const named = (k: string): string => {
+    const m = TERM_POSITION.exec(k);
+    const w = m === null ? undefined : words[Number(m[1]) - 1];
+    return w === undefined ? k : `${k} (${stripControls(w)})`;
+  };
+  const parts = Object.entries(e.score.components).map(([k, v]) => `${named(k)} ${n4(v)}`);
   const lines = [`score ${n4(e.score.total)} = ${parts.join(" + ")}`, `admitted by ${e.policy_id}`];
   if (e.grants_used.length > 0) lines.push(`grants ${e.grants_used.join(", ")}`);
   lines.push(
