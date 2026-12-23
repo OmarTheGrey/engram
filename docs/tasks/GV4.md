@@ -1,6 +1,6 @@
 # GV4 Principal snapshot: an asker's reach and clearance resolved once, invalidated by the events that change them
 
-Status: not started; due by gate C, 3 January 2027 (card PC12, docs/roadmap.md, "Phases and gates"). Paths: packages/core/src/plane/principal.ts (new), packages/core/src/plane/read.ts, packages/core/src/plane/guard.ts, packages/core/src/events.ts, packages/core/src/plane.ts, packages/core/test/property/principal-snapshot.test.ts (new), docs/log/.
+Status: done on branch gv4-round4 (2026-12-23), awaiting review; the epoch row is migration 15, renumbered at merge; due by gate C, 3 January 2027 (card PC12, docs/roadmap.md, "Phases and gates"). Paths: packages/core/src/plane/principal.ts (new), packages/core/src/plane/read.ts, packages/core/src/plane/guard.ts, packages/core/src/events.ts, packages/core/src/items.ts, packages/core/src/db/migrate.ts, packages/core/test/property/principal-snapshot.test.ts (new), docs/log/.
 
 Amended on 2026-12-13 for the category axis (ADR 0073, amendment of 2026-12-13, decision 30): the snapshot holds the asker's clearance per purpose and category.
 
