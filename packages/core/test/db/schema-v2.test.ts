@@ -1,6 +1,6 @@
 // Card GV9: schema version 2, the sensitivity label on items (a level and a
-// category), on every backend. A chained version 1 log, as migration 15 left
-// it, opens, takes migration 16 and verifies before and after; every stored
+// category), on every backend. A chained version 1 log, as migration 16 left
+// it, opens, takes migration 17 and verifies before and after; every stored
 // event and item reads back byte for byte as stored, parsed as version 1 with
 // no label, and its projection columns are empty (the default category is
 // the policy's, resolved at read by card GV10). A version 2 item round-trips
@@ -14,10 +14,10 @@
 // card GV9) by the same seeded operations, with a checkpoint signed under the
 // fixed test key and kept outside the log. This code makes the same log on
 // each backend, which must equal the golden row for row and byte for byte
-// (bodies, chain entries, head and salts), then has migration 16 taken back
+// (bodies, chain entries, head and salts), then has migration 17 taken back
 // (its index and two columns dropped, its row deleted), so the log is the one
 // that code left; the golden checkpoint, signed by that code, makes `log
-// verify` OK before and after migration 16.
+// verify` OK before and after migration 17.
 import { readFileSync } from "node:fs";
 import { createFakeAdapter } from "@engram/adapters";
 import { expect, test } from "vitest";
@@ -57,7 +57,7 @@ const OMAR: Actor = {
 const LATER = "2026-10-26T12:00:00Z";
 
 /** The migration that adds the label's projection columns. */
-const LABEL_MIGRATION = 16;
+const LABEL_MIGRATION = 17;
 
 function planeOn(db: Db) {
   let n = 0;
@@ -69,8 +69,8 @@ function planeOn(db: Db) {
   });
 }
 
-/** Takes migration 16 back, so the log is as migration 15 left it. */
-function asBeforeMigration16(db: Db): void {
+/** Takes migration 17 back, so the log is as migration 16 left it. */
+function asBeforeMigration17(db: Db): void {
   db.exec("DROP INDEX items_label");
   db.exec("ALTER TABLE items DROP COLUMN sensitivity");
   db.exec("ALTER TABLE items DROP COLUMN category");
@@ -135,7 +135,7 @@ async function versionOneLog(db: Db) {
 }
 
 forEachBackend((backend) => {
-  test("a chained version 1 log takes migration 16, verifies OK before and after, and reads back byte for byte", async () => {
+  test("a chained version 1 log takes migration 17, verifies OK before and after, and reads back byte for byte", async () => {
     const db = backend.open();
     await versionOneLog(db);
     const ours = writeCheckpoint(db, LATER, signer);
@@ -148,7 +148,7 @@ forEachBackend((backend) => {
       salts: GOLDEN.salts,
     });
     expect(ours).toEqual(GOLDEN.held);
-    asBeforeMigration16(db);
+    asBeforeMigration17(db);
 
     // OK under the checkpoint the earlier code signed, kept outside the log.
     const before = signed(db, GOLDEN.held);
@@ -284,7 +284,7 @@ forEachBackend((backend) => {
     db.close();
   });
 
-  test("migration 16 fills the columns from labelled bodies already in the log, and adds the index", () => {
+  test("migration 17 fills the columns from labelled bodies already in the log, and adds the index", () => {
     const db = backend.open();
     migrate(db);
     // An event appended directly: the version is raised to the item's label.
@@ -305,7 +305,7 @@ forEachBackend((backend) => {
     });
     expect(event.schema_version).toBe(2);
     expect(event.item?.schema_version).toBe(2);
-    asBeforeMigration16(db);
+    asBeforeMigration17(db);
     expect(migrate(db)).toEqual([LABEL_MIGRATION]);
     expect(columns(db)).toEqual([[id(8), "private", "plans"]]);
     const indexed =
