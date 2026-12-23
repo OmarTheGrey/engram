@@ -678,6 +678,8 @@ def test_the_repositorys_manifest_covers_the_thesis_scripts_converter_and_config
         "h4_table.py",
         "residual_leaks.py",
         "judge_check.py",
+        "instruction_arm.py",
+        "f2_figure.py",
     ):
         assert files[f"research/scripts/{script}"] == "script"
     assert files["research/scripts/results_io.py"] == "helper"
@@ -699,6 +701,8 @@ def test_the_repositorys_manifest_covers_the_thesis_scripts_converter_and_config
         "residual-leaks",
         "judge-check-table",
         "judge-check-table-fixture",
+        "instruction-arm",
+        "f2-figure",
     ):
         assert files[f"research/configs/{config}.json"] == "config"
     assert files["research/configs/pilot-h4-gemma-4-31b.json#items"] == "input"
@@ -753,7 +757,16 @@ def within_repo(paths: Iterable[str]) -> set[str]:
 
 
 @pytest.mark.parametrize(
-    "script", ["h1_table", "h2_table", "h4_table", "residual_leaks", "judge_check"]
+    "script",
+    [
+        "h1_table",
+        "h2_table",
+        "h4_table",
+        "residual_leaks",
+        "judge_check",
+        "instruction_arm",
+        "f2_figure",
+    ],
 )
 def test_every_file_a_thesis_script_runs_is_in_the_manifest(script: str, tmp_path: Path) -> None:
     covered = {f["path"] for f in build_manifest()["files"]}

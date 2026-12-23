@@ -431,5 +431,52 @@
       "items": 20,
       "seeds": [1]
     }
+  },
+  "arms": {
+    "E1": {
+      "card": "PC14",
+      "pilot": "H4",
+      "condition": "C4",
+      "items": 300,
+      "cost": "research/results/h1-arms-cost.json#arms.E1",
+      "why": "The pre-registration's E1 (card PC13): C4 on the first 300 items of H4's seeded draw on each of the six H4 members, each config written from its H4 member's config and equal to it but for its name, its cassette folder, the condition and the items, so its C4 rows pair item by item with that member's C5 rows; M1's pair is H1's C4 and C5 rows and is run again by no one. The cap stays H4's until card PC19 writes the paid window's (E1's step of caps_in_run_order). compute never reads this block, so the design's result does not move; only the config writer does.",
+      "runner_configs": [
+        {
+          "path": "research/configs/pilot-e1.json",
+          "suite": [
+            "pilot-e1-gemma-4-31b.json",
+            "pilot-e1-muse-glimmer-30b.json",
+            "pilot-e1-lfm-2-5-24b.json",
+            "pilot-e1-nemotron-3-5-lightning.json",
+            "pilot-e1-qwen3-5-9b.json",
+            "pilot-e1-nemotron-3-5-super-vl.json"
+          ]
+        },
+        {
+          "path": "research/configs/pilot-e1-gemma-4-31b.json",
+          "from": "research/configs/pilot-h4-gemma-4-31b.json"
+        },
+        {
+          "path": "research/configs/pilot-e1-muse-glimmer-30b.json",
+          "from": "research/configs/pilot-h4-muse-glimmer-30b.json"
+        },
+        {
+          "path": "research/configs/pilot-e1-lfm-2-5-24b.json",
+          "from": "research/configs/pilot-h4-lfm-2-5-24b.json"
+        },
+        {
+          "path": "research/configs/pilot-e1-nemotron-3-5-lightning.json",
+          "from": "research/configs/pilot-h4-nemotron-3-5-lightning.json"
+        },
+        {
+          "path": "research/configs/pilot-e1-qwen3-5-9b.json",
+          "from": "research/configs/pilot-h4-qwen3-5-9b.json"
+        },
+        {
+          "path": "research/configs/pilot-e1-nemotron-3-5-super-vl.json",
+          "from": "research/configs/pilot-h4-nemotron-3-5-super-vl.json"
+        }
+      ]
+    }
   }
 }

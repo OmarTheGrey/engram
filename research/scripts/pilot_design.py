@@ -33,8 +33,12 @@ registered benchmark by a rule fixed before the run. This script is that rule:
 
 With --write-configs it also writes the pilots' runner configs from their
 registered bases, each naming its drawn items, the roster's models and the
-programme's cap; research/tests/test_pilot_design.py checks the committed
-configs against the committed design. Nothing here calls a model or reads a
+programme's cap, and the evaluation arms' configs the config's `arms` block
+names (card PC14: E1's six, each its H4 member's but for its name, cassette
+folder, condition and items), a block `compute` never reads, so the design's
+result does not depend on it; research/tests/test_pilot_design.py and
+research/tests/test_instruction_arm.py check the committed configs against
+the committed design. Nothing here calls a model or reads a
 key. Data it needs (GateMem, LongMemEval, tau2's airline split) is checked
 against its pin and fetched there when missing and allowed.
 """
@@ -1495,6 +1499,42 @@ def runner_configs(
             out[r["path"]] = c
         if any("base" in check for check in spec.get("checks", [])):
             out.update(check_configs(spec, pilot, roster))
+    for arm in config.get("arms", {}).values():
+        out.update(arm_configs(arm, out))
+    return out
+
+
+def arm_configs(
+    arm: Mapping[str, Any], pilots: Mapping[str, Mapping[str, Any]]
+) -> dict[str, dict[str, Any]]:
+    """An evaluation arm's configs (card PC14, E1): each its pilot member's config as the writer
+    writes it, equal to it but for its name, its cassette folder, the arm's condition and the
+    first `items` of the member's items, so the arm's rows pair item by item with the member's."""
+    out: dict[str, dict[str, Any]] = {}
+    for r in arm["runner_configs"]:
+        stem = Path(r["path"]).stem
+        if "suite" in r:
+            out[r["path"]] = {"name": stem, "kind": "pipeline", "suite": list(r["suite"])}
+            continue
+        member = pilots.get(r["from"])
+        if member is None:
+            raise DesignRefused(f"{r['path']}: its pilot config {r['from']} is not written")
+        key = "questions" if member["benchmark"] == "fault-set" else "items"
+        if len(member[key]) < int(arm["items"]):
+            raise DesignRefused(f"{r['path']}: {r['from']} has fewer than {arm['items']} items")
+        c: dict[str, Any] = {}
+        for k, value in member.items():
+            if k == "name":
+                c[k] = stem
+            elif k == "cassettes":
+                c[k] = f"../../.engram/runs/{stem}/cassettes"
+            elif k == "conditions":
+                c[k] = [arm["condition"]]
+            elif k == key:
+                c[k] = list(value[: int(arm["items"])])
+            else:
+                c[k] = value
+        out[r["path"]] = c
     return out
 
 

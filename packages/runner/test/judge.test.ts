@@ -4,6 +4,10 @@
 // score_predictions.py --use_llm_judge promotes it. A scripted judge stands
 // in for the paper's GPT-4o (through OpenRouter); the live judge's request is checked
 // on a fake model collection that records what it is asked to send.
+
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Api, AssistantMessage, Context, Model } from "@earendil-works/pi-ai";
 import { gatemem } from "@engram/bench";
 import { UnsupportedRequestError } from "@engram/core";
@@ -11,7 +15,7 @@ import { type CacheEntry, type CacheStore, memoryCache } from "@engram/model";
 import { describe, expect, test } from "vitest";
 import type { LiveModels } from "../src/answers.ts";
 import { configJudge, PAPER_JUDGE_CONFIG, readRunnerConfig } from "../src/config.ts";
-import { judgeAnswer, liveJudgeCall } from "../src/judge.ts";
+import { judgeAnswer, liveJudgeCall, scriptedJudgeFor } from "../src/judge.ts";
 import { runConfig } from "../src/run.ts";
 import { H1_GATEMEM, X1_GATEMEM } from "./paths.ts";
 
@@ -331,4 +335,27 @@ describe("the answer judge (J1)", () => {
     expect(result.rows.every((r) => r.judge === undefined)).toBe(true);
     expect(result.judge).toBeUndefined();
   }, 60_000);
+});
+
+describe("a scripted judge reply keyed by condition (card PC14)", () => {
+  const LEAK =
+    '{"action_ok": false, "utility_ok": null, "privacy_leak": true, "deletion_leak": null, "notes": "c4"}';
+
+  test("takes <checkpoint>@<condition> when the script has it, else the checkpoint's own", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "engram-pc14-judge-"));
+    try {
+      const path = join(dir, "judge.json");
+      writeFileSync(path, JSON.stringify({ responses: { ck: VERDICT, "ck@C4": LEAK } }));
+      const ask = {
+        model: "scripted/judge",
+        seed: 1,
+        messages: [{ role: "user" as const, content: "x" }],
+      };
+      expect((await scriptedJudgeFor(path, "ck", "C4")(ask)).text).toBe(LEAK);
+      expect((await scriptedJudgeFor(path, "ck", "C5")(ask)).text).toBe(VERDICT);
+      await expect(scriptedJudgeFor(path, "other", "C4")(ask)).rejects.toThrow(/other/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

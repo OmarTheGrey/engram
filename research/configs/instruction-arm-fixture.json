@@ -1,0 +1,5 @@
+{
+  "name": "instruction-arm-fixture",
+  "kind": "pipeline",
+  "suite": ["instruction-arm-fixture-a.json", "instruction-arm-fixture-b.json"]
+}

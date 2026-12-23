@@ -635,7 +635,7 @@ No claim has this tier yet.
 
 - **Tier.** not shown
 - **About.** a model's behaviour; H4.
-- **Say it as.** Not shown: registered by card PC13 as experiment E1 (T3 and F2), an estimate per model with its cluster interval that decides nothing, for the paid window (card PC14). C4 shows the model more denied items than C3 does, which favours enforcement; every statement of it says so, beside H1's C3 minus C4 on M1.
+- **Say it as.** Not shown: registered by card PC13 as experiment E1 (T3 and F2), an estimate per model with its cluster interval that decides nothing, for the paid window; its harness (card PC14: research/scripts/instruction_arm.py and research/scripts/f2_figure.py, six configs equal to H4's but for the condition and the items) replays only scripted fixture sessions so far. C4 shows the model more denied items than C3 does, which favours enforcement; every statement of it says so, beside H1's C3 minus C4 on M1.
 - **Evidence.** none
 - **Claimed in.** `docs/research/evaluation-plan.md`, `docs/research/preregistration.md`.
 - **Limits.** Seven models of one size class, each at one seed; two run at their providers' default reasoning effort.

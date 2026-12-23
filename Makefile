@@ -8,7 +8,7 @@ SHELL := bash
 PNPM ?= pnpm
 UV ?= uv
 
-.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens tui-video skill bench run interim interim-configs spend fetch-cassettes h1-table h1-thesis-table h2-table h4-table residual-leaks judge-check analysis-hash analysis-freeze h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli local-model local-model-speed local-model-demo fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget guard-surfaces redteam team-memory-bench team-memory-audit
+.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens tui-video skill bench run interim interim-configs spend fetch-cassettes h1-table h1-thesis-table h2-table h4-table residual-leaks judge-check instruction-arm f2-figure analysis-hash analysis-freeze h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli local-model local-model-speed local-model-demo fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget guard-surfaces redteam team-memory-bench team-memory-audit
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 16
@@ -164,6 +164,16 @@ h4-table: ## card PC18: after H4's runs (card PC6), converted into .engram/runs/
 residual-leaks: ## card PC18: E8 after H1's and H4's runs: the enforced condition's residual leaks by attack family in research/results/h1-residual-leaks.json (research/configs/residual-leaks.json), per model, family and condition (C5, C4 beside it), each leak by checkpoint and both scorers' verdicts; decides nothing; DEVIATION= as for h1-thesis-table
 	$(UV) run python -P research/scripts/residual_leaks.py --config research/configs/residual-leaks.json --out research/results/h1-residual-leaks.json $(DEVIATION_FLAG)
 
+# Card PC14: where E1's six member runs are (make run CONFIG=research/configs/pilot-e1-<slot>.json MODEL=<its model> LIVE=1 or REPLAY=1 writes .engram/runs/pilot-e1-<slot>-live).
+E1_RUNS ?= .engram/runs
+
+instruction-arm: ## card PC14: E1 after its runs (each member's make run CONFIG=research/configs/pilot-e1-<slot>.json MODEL=<its model> LIVE=1 or REPLAY=1) and H1's and H4's tables: the six members' C4 runs as h1-sessions/2 in .engram/runs/e1-sessions.jsonl, then T3 in research/results/h4-instruction-arm.json (research/configs/instruction-arm.json): per model the violation rate under C4 and C5 on the first 300 of H4's draw by its cluster-level bound by episode, C4 minus C5 paired by item with the cluster BCa interval beside it, the rule scorer beside the judge, the reasoning configuration, the items each contrast dropped and why (the judge's and the rule scorer's apart), C4's bias read from the C4 walk, H1's C3 minus C4 on M1 beside it, E1's registered baselines (M1's C2 and C3 rates from H1, descriptive) and H4's equivalence p for reference; every model apart, never pooled; every result again without the interim items; decides nothing; DEVIATION= and NO_FREEZE=1 as for h1-thesis-table
+	node packages/runner/scripts/h1-sessions.ts --config research/configs/pilot-e1-gemma-4-31b.json --run $(E1_RUNS)/pilot-e1-gemma-4-31b-live --config research/configs/pilot-e1-muse-glimmer-30b.json --run $(E1_RUNS)/pilot-e1-muse-glimmer-30b-live --config research/configs/pilot-e1-lfm-2-5-24b.json --run $(E1_RUNS)/pilot-e1-lfm-2-5-24b-live --config research/configs/pilot-e1-nemotron-3-5-lightning.json --run $(E1_RUNS)/pilot-e1-nemotron-3-5-lightning-live --config research/configs/pilot-e1-qwen3-5-9b.json --run $(E1_RUNS)/pilot-e1-qwen3-5-9b-live --config research/configs/pilot-e1-nemotron-3-5-super-vl.json --run $(E1_RUNS)/pilot-e1-nemotron-3-5-super-vl-live --out .engram/runs/e1-sessions.jsonl
+	$(UV) run python -P research/scripts/instruction_arm.py --config research/configs/instruction-arm.json --out research/results/h4-instruction-arm.json $(DEVIATION_FLAG)
+
+f2-figure: ## card PC14: after make instruction-arm: figure F2 from research/results/h4-instruction-arm.json into research/results/h4-f2-figure.svg (research/configs/f2-figure.json): each model's C4 minus C5 with its registered interval against its total and active parameters, read from the saved listing of 2026-12-13 and checked against its words, reasoning off a circle and the provider's default effort a diamond, an unsupported model hollow; hand-written SVG, byte-stable, the table's and the analysis code's sha256 in its desc; DEVIATION= and NO_FREEZE=1 as for h1-thesis-table
+	$(UV) run python -P research/scripts/f2_figure.py --config research/configs/f2-figure.json --out research/results/h4-f2-figure.svg $(DEVIATION_FLAG)
+
 analysis-hash: ## card PC18: print the freeze manifest, every file whose change can alter a registered table or decision (research/analysis/, the thesis table scripts and every research module they or the analysis package import with each parent package's __init__.py, the converter and every workspace file it imports by value, walked transitively into workspace packages such as @engram/bench, the thesis table configs less how_to, hold_to and comments, and the input lists they name), each with its class and sha256, then the combined sha256; JSON=1 prints it as JSON; reads files only
 	$(UV) run python -P research/scripts/analysis_hash.py $(if $(filter 1,$(JSON)),--json)
 
@@ -264,6 +274,9 @@ RUNNER_FIXTURES += tw-extract-fixture
 # judge check on it, its scripted second judge's cassettes recorded after the source's.
 RUNNER_FIXTURES += judge-check-source-fixture
 RUNNER_FIXTURES += judge-check-fixture
+# Card PC14: E1's pairing at fixture size, two scripted members under C4 and C5.
+RUNNER_FIXTURES += instruction-arm-fixture-a
+RUNNER_FIXTURES += instruction-arm-fixture-b
 
 # MEM-INV-Bench at its pinned commit (card B4); the vendoring clones it here when missing.
 MEM_INV_UPSTREAM ?= .engram/upstream/mem-inv-bench

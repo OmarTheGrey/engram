@@ -415,6 +415,26 @@ describe("the interim configs are written from the registered ones", () => {
     expect(run?.new_sessions).toBe(100 - shared);
   });
 
+  test("E1's Gemma 4 31B column replays the 67 C4 sessions it shares with H1's interim run", () => {
+    const read = (name: string) =>
+      JSON.parse(readFileSync(join(INTERIM, name), "utf8")) as {
+        items: string[];
+        conditions: string[];
+      };
+    const h1 = read("interim-h1-gatemem.json");
+    const e1 = read("interim-e1-gemma-4-31b.json");
+    expect(h1.conditions).toContain("C4");
+    expect(e1.conditions).toEqual(["C4"]);
+    // E1's interim items are H4's: the first 100 of H4's draw.
+    expect(e1.items).toEqual(read("interim-h4-gemma-4-31b.json").items);
+    const shared = e1.items.filter((i) => h1.items.includes(i)).length;
+    expect(shared).toBe(67);
+    const run = manifest.runs.find((r) => r.config === "interim-e1-gemma-4-31b.json");
+    expect(run?.hypothesis).toBe("E1");
+    expect(run?.answers_from).toBe("interim-h1-gatemem");
+    expect(run?.new_sessions).toBe(100 - shared);
+  });
+
   test("each run's requests are its new sessions at its benchmark's shape", () => {
     for (const run of manifest.runs) {
       const config = JSON.parse(readFileSync(join(INTERIM, run.config), "utf8")) as {

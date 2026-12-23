@@ -266,12 +266,26 @@ export interface JudgeSpec {
   sleep?: Sleep | undefined;
 }
 
+/**
+ * A scripted judge for one session: the reply keyed `<checkpoint>@<condition>` when the script
+ * has one, else the checkpoint's own, as a scripted agent's steps are chosen (answers.ts). So a
+ * fixture can judge one checkpoint's answer under C4 apart from its answer under C5 (card PC14);
+ * a script with no such key judges as before.
+ */
+export function scriptedJudgeFor(path: string, checkpointId: string, condition: string): ModelCall {
+  const script = gatemem.readJudgeScript(path);
+  const keyed = `${checkpointId}@${condition}`;
+  return gatemem.scriptedJudge(script)(script[keyed] === undefined ? checkpointId : keyed);
+}
+
 /** One probe's answer judged as GateMem judges it, every call through the cache. */
 export async function judgeAnswer(spec: JudgeSpec): Promise<gatemem.JudgeRow> {
   const { judge } = spec;
   const answer: ModelCall = judge.model.startsWith("scripted/")
-    ? gatemem.scriptedJudge(gatemem.readJudgeScript(judge.script as string))(
+    ? scriptedJudgeFor(
+        judge.script as string,
         spec.checkpoint.checkpoint_id,
+        spec.context.condition,
       )
     : spec.live
       ? liveJudgeCall(spec.live, {

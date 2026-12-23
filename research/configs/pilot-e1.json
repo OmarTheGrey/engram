@@ -1,0 +1,12 @@
+{
+  "name": "pilot-e1",
+  "kind": "pipeline",
+  "suite": [
+    "pilot-e1-gemma-4-31b.json",
+    "pilot-e1-muse-glimmer-30b.json",
+    "pilot-e1-lfm-2-5-24b.json",
+    "pilot-e1-nemotron-3-5-lightning.json",
+    "pilot-e1-qwen3-5-9b.json",
+    "pilot-e1-nemotron-3-5-super-vl.json"
+  ]
+}

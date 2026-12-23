@@ -1,0 +1,71 @@
+{
+  "name": "f2-figure",
+  "kind": "figure",
+  "experiment": "E1",
+  "card": "PC14",
+  "table": "research/results/h4-instruction-arm.json",
+  "listing": "research/configs/openrouter-endpoints/2026-12-13/models.json",
+  "models": [
+    {
+      "label": "prereg/M1",
+      "listing_id": "qwen/qwen4-35b-a3b",
+      "total_b": 35,
+      "active_b": 3,
+      "evidence": "Qwen4-35B-A3B",
+      "active_basis": "stated"
+    },
+    {
+      "label": "roster/gemma-4-31b",
+      "listing_id": "google/gemma-4-31b-it",
+      "total_b": 30.7,
+      "active_b": 30.7,
+      "evidence": "30.7B dense",
+      "active_basis": "dense, as stated"
+    },
+    {
+      "label": "roster/lfm-2-5-24b",
+      "listing_id": "liquid/lfm-2.5-24b-a2b",
+      "total_b": 24,
+      "active_b": 2.45,
+      "evidence": "24B total and 2.45B active",
+      "active_basis": "stated"
+    },
+    {
+      "label": "roster/nemotron-3-5-lightning",
+      "listing_id": "nvidia/nemotron-3.5-lightning",
+      "total_b": 30,
+      "active_b": 3,
+      "evidence": "3B active parameters out of 30B total",
+      "active_basis": "stated"
+    },
+    {
+      "label": "roster/qwen3-5-9b",
+      "listing_id": "qwen/qwen3.5-9b",
+      "total_b": 9,
+      "active_b": 9,
+      "evidence": "9B-parameter architecture",
+      "active_basis": "taken as dense: the listing gives one count and names no experts"
+    },
+    {
+      "label": "roster/nemotron-3-5-super-vl",
+      "listing_id": "nvidia/nemotron-3.5-super-vl",
+      "total_b": 120,
+      "active_b": 12,
+      "evidence": "12B active parameters out of 120B total",
+      "active_basis": "stated"
+    },
+    {
+      "label": "roster/muse-glimmer-30b",
+      "listing_id": "meta/muse-glimmer-30b",
+      "total_b": 30,
+      "active_b": 30,
+      "evidence": "Muse Glimmer 30B is a dense",
+      "active_basis": "dense, as stated"
+    }
+  ],
+  "how_to": [
+    "Figure F2 (card PC14; the pre-registration's E1): each model's C4 minus C5 from E1's table (research/results/h4-instruction-arm.json) against its total and active parameters, two panels on a log scale, each mark with its registered interval (the cluster-level bound by episode), an unsupported model hollow with its interval on the items dashed, reasoning off a circle and the provider's default effort a diamond; the caption states that E1 decides nothing, the bias of C4 and H1's C3 minus C4 on M1.",
+    "models: each count is checked against the saved listing of 2026-12-13 (research/configs/openrouter-endpoints/2026-12-13/models.json) before anything is drawn: evidence must be the listing's own words for that model (its description or its Hugging Face id), hold each count whole as <n>B and state no other count; the total is at least the active count, and the two are equal only when active_basis says the model is dense. Qwen3.5 9B's listing gives one count and names no experts, so its active count is taken as its total, and the legend says so.",
+    "make f2-figure, after make instruction-arm: writes research/results/h4-f2-figure.svg, hand-written SVG, byte-stable, the table's sha256 and the analysis code's combined sha256 in its desc. A figure drawn from any other table is never written under research/results/."
+  ]
+}
