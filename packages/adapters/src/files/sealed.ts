@@ -3,8 +3,9 @@
 // sealed under the scope's data key, and comes out opened, so the Markdown
 // files, and any copy of them (a backup, a synced folder, a file the
 // erasure could not delete), hold ciphertext that stops opening once the
-// offboarding shreds the key. What the store keeps besides the content (the
-// frontmatter's ids, times, provenance ref and hash) is as before. The
+// offboarding shreds the key. A labelled item's sensitivity and category are
+// sealed with its content (GV9 review, round 3). What the store keeps besides
+// them (the frontmatter's ids, times, provenance ref and hash) is as before. The
 // sealing itself is ../sealing.ts, shared with the Mem0 and Letta wrappers
 // (card ERASE-RES).
 //

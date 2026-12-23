@@ -518,7 +518,7 @@ export function receiptLimits(
       if (mode === "redact")
         out.push({
           target: "log",
-          what: "under redaction the database's file and write-ahead log keep the redacted content in unreclaimed bytes (free pages, freed cells, the WAL) until PRAGMA secure_delete = ON, VACUUM and PRAGMA wal_checkpoint(TRUNCATE) (measured in most cases, research/results/h3-erasure-residue.json): a verifier answers unchecked until a SQLite log's bytes show none, and always for a Postgres log; any copy or backup of the log taken before the erasure keeps it",
+          what: "under redaction the database's file and write-ahead log keep the redacted parts (content, provenance refs and hashes, labels) in unreclaimed bytes (free pages, freed cells, the WAL) until PRAGMA secure_delete = ON, VACUUM and PRAGMA wal_checkpoint(TRUNCATE) (measured in most cases, research/results/h3-erasure-residue.json): a verifier answers unchecked until a SQLite log's bytes show none, and always for a Postgres log; any copy or backup of the log taken before the erasure keeps it",
         });
       if (shredded)
         for (const kek of [...new Set(shred.keys.map((k) => k.kek))].sort())
@@ -570,7 +570,7 @@ export function receiptLimits(
       target: t.name,
       what:
         t.sealed && mode === "shred" && shredded
-          ? "copies of its records taken before the erasure are sealed under the shredded key and do not open"
+          ? "copies of its records taken before the erasure hold their content and label sealed under the shredded key, which do not open, and their ids, times, provenance refs and hashes in clear"
           : "copies of its records taken before the erasure (a backup, a sync) are not reached",
     });
     out.push({

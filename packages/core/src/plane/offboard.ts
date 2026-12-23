@@ -907,10 +907,12 @@ async function run(
             `the data key of ${person} is kept, since ${keptBack.length} item${keptBack.length === 1 ? " was" : "s were"} not erased; offboarding again erases ${keptBack.length === 1 ? "it" : "them"} and shreds the key`,
           ]),
       // Card ERASE-RES: a sealing store with a history of its own (Letta's
-      // git) keeps every version it held of the erased items, sealed.
+      // git) keeps every version it held of the erased items, their content
+      // and label sealed (GV9 review, round 3), the rest of each record in
+      // clear.
       ...(shredNow && sealsStore(adapter) && adapter.capabilities.native_history
         ? [
-            `the store ${adapter.name}'s own history holds the erased items' versions sealed under that key, so they no longer open; the plane does not rewrite that history`,
+            `the store ${adapter.name}'s own history holds the erased items' versions with their content and label sealed under that key, so those no longer open, and their ids, times, provenance refs and hashes in clear, which only their erasure there reaches; the plane does not rewrite that history`,
           ]
         : []),
       ...(sealsStore(adapter)
@@ -923,7 +925,7 @@ async function run(
             "the log's write-ahead log could not be truncated after the shred, since another connection was reading: until a later checkpoint it keeps the frames of the wrapped key and of what was redacted",
           ]
         : []),
-      "under shred, an item's provenance ref and hash, its label (sensitivity and category, card GV9), the content hashes erase events keep, and content written before erasure.mode was shred are not sealed: earlier copies of them are reached only by the redaction of the live log, and each such hash, unsalted, confirms a guess of short or guessable content, which the shred does not change",
+      "under shred, an item's provenance ref and hash, its label (sensitivity and category, card GV9; sealed with the content in a sealing store, not in the log), the content hashes erase events keep, and content written before erasure.mode was shred are not sealed: earlier copies of them in the log are reached only by the redaction of the live log, those in a store's own history only by their erasure there, and each such hash, unsalted, confirms a guess of short or guessable content, which the shred does not change",
     );
   return {
     decision: "allow",

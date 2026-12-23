@@ -7,9 +7,10 @@
 // so every blob and commit git keeps of it. Once the offboarding shreds the
 // key, every version in the repository's history, reachable or not, and in
 // any clone of it, no longer opens. The commit messages name an item's id,
-// class, scope and version, never its content, as before. What the item
-// file keeps besides the content (ids, times, provenance ref and hash) is as
-// before.
+// class, scope and version, never its content, as before. A labelled item's
+// sensitivity and category are sealed with its content (GV9 review, round 3).
+// What the item file keeps besides them (ids, times, provenance ref and hash)
+// is as before, in clear in every version git keeps.
 //
 // Letta's agent reads the files of the repository, so a sealed person scope
 // is ciphertext to it: only the plane reads it.
