@@ -9,24 +9,42 @@
 // lowest version that holds it, so every record written without a label is
 // version 1, byte for byte as before (ADR 0002's amendment of card GV9).
 //
-// The version 1 log is made by this code and then has migration 15 taken
-// back (its index and two columns dropped, its row deleted): a record
-// without a label is written byte for byte as the code before the card wrote
-// it, which the second test holds, so the log is the one that code left.
+// The version 1 log is checked against what the code before the card wrote:
+// schema-v1-log.golden.json was recorded at 90d194299 (post-dogfood before
+// card GV9) by the same seeded operations, with a checkpoint signed under the
+// fixed test key and kept outside the log. This code makes the same log on
+// each backend, which must equal the golden row for row and byte for byte
+// (bodies, chain entries, head and salts), then has migration 15 taken back
+// (its index and two columns dropped, its row deleted), so the log is the one
+// that code left; the golden checkpoint, signed by that code, makes `log
+// verify` OK before and after migration 15.
+import { readFileSync } from "node:fs";
 import { createFakeAdapter } from "@engram/adapters";
 import { expect, test } from "vitest";
 import type { Actor } from "../../src/actor.ts";
 import type { Db } from "../../src/db/db.ts";
 import { MIGRATIONS, migrate } from "../../src/db/migrate.ts";
-import { appendEvent, rebuild } from "../../src/events.ts";
+import { allEvents, appendEvent, rebuild } from "../../src/events.ts";
 import { keepChain } from "../../src/log/chain.ts";
 import { verifyProjection } from "../../src/log/projection-verify.ts";
-import { verifyChain } from "../../src/log/verify.ts";
-import { createPlane } from "../../src/plane.ts";
+import { type StoredCheckpoint, verifyChain, writeCheckpoint } from "../../src/log/verify.ts";
+import { createPlane, offboard } from "../../src/plane.ts";
 import { MemoryEvent, MemoryItem } from "../../src/schema.ts";
-import { seededKeeper } from "../helpers/chain.ts";
+import { ed25519Check, fixedSigner, seededKeeper } from "../helpers/chain.ts";
 import { AT, id, item, testPolicy } from "../unit/plane/helpers.ts";
 import { forEachBackend } from "./backends.ts";
+
+/** The version 1 log as the code before card GV9 left it (see the header). */
+const GOLDEN = JSON.parse(
+  readFileSync(new URL("./schema-v1-log.golden.json", import.meta.url), "utf8"),
+) as {
+  events: Record<string, string | null>[];
+  items: Record<string, string | null>[];
+  chain: Record<string, string | null>[];
+  head: Record<string, string | null>[];
+  salts: Record<string, string | null>[];
+  held: StoredCheckpoint;
+};
 
 const OMAR: Actor = {
   id: "person:omar",
@@ -63,6 +81,30 @@ const raw = (db: Db, table: string, key: string) =>
     .all()
     .map((r) => [String(r.k), String(r.body)] as const);
 
+/** Rows as the golden holds them: every column as text, null kept. */
+const rows = (db: Db, sql: string) =>
+  db
+    .prepare(sql)
+    .all()
+    .map((r) =>
+      Object.fromEntries(
+        Object.entries(r).map(([k, v]) => [k, v === null || v === undefined ? null : String(v)]),
+      ),
+    );
+
+/** The log's rows the golden pins. */
+const dump = (db: Db) => ({
+  events: rows(db, "SELECT seq, body FROM events ORDER BY seq"),
+  items: rows(db, "SELECT id, body FROM items ORDER BY id"),
+  chain: rows(db, "SELECT pos, kind, seq, data, hash FROM chain ORDER BY pos"),
+  head: rows(db, "SELECT size, hash, seq FROM chain_head"),
+  salts: rows(db, "SELECT seq, salt FROM chain_salts ORDER BY seq"),
+});
+
+const signer = fixedSigner();
+const signed = (db: Db, held: StoredCheckpoint) =>
+  verifyChain(db, { verify: ed25519Check, pin: signer.publicKey, held: [held] });
+
 const columns = (db: Db) =>
   db
     .prepare("SELECT id, sensitivity, category FROM items ORDER BY id")
@@ -91,24 +133,36 @@ async function versionOneLog(db: Db) {
 }
 
 forEachBackend((backend) => {
-  test("a chained version 1 log takes migration 15, verifies before and after, and reads back byte for byte", async () => {
+  test("a chained version 1 log takes migration 15, verifies OK before and after, and reads back byte for byte", async () => {
     const db = backend.open();
     await versionOneLog(db);
+    const ours = writeCheckpoint(db, LATER, signer);
+    // The log this code makes is the one the code before the card made.
+    expect(dump(db)).toEqual({
+      events: GOLDEN.events,
+      items: GOLDEN.items,
+      chain: GOLDEN.chain,
+      head: GOLDEN.head,
+      salts: GOLDEN.salts,
+    });
+    expect(ours).toEqual(GOLDEN.held);
     asBeforeMigration15(db);
 
-    const before = verifyChain(db);
+    // OK under the checkpoint the earlier code signed, kept outside the log.
+    const before = signed(db, GOLDEN.held);
     expect(before.first_break).toBeNull();
-    expect(before.verdict).toBe("UNSIGNED");
+    expect(before.verdict, JSON.stringify(before.checks)).toBe("OK");
     const events = raw(db, "events", "seq");
     const items = raw(db, "items", "id");
     expect(events.length).toBeGreaterThanOrEqual(5);
 
     expect(migrate(db)).toEqual([LABEL_MIGRATION]);
 
-    const after = verifyChain(db);
+    const after = signed(db, GOLDEN.held);
     expect(after.first_break).toBeNull();
-    expect(after.verdict).toBe("UNSIGNED");
+    expect(after.verdict, JSON.stringify(after.checks)).toBe("OK");
     expect(after.counts).toEqual(before.counts);
+    expect(dump(db)).toEqual({ ...dump(db), events: GOLDEN.events, items: GOLDEN.items });
     // No stored body is rewritten: the chain commits to the stored bodies.
     expect(raw(db, "events", "seq")).toEqual(events);
     expect(raw(db, "items", "id")).toEqual(items);
@@ -266,6 +320,91 @@ forEachBackend((backend) => {
             .get();
     expect(Number(indexed?.n)).toBe(1);
     expect(MIGRATIONS.at(-1)?.id).toBe(LABEL_MIGRATION);
+    db.close();
+  });
+
+  // GV9 review, blocking 1: a category is a key of the label index, whose
+  // rows Postgres caps (a 9,000-character word threw at the index and was
+  // recorded as a store failure, where SQLite stored it). The schema bounds
+  // it, so both backends deny it at the gate as a schema refusal.
+  test("an over-long category is a schema refusal at the gate on every backend, never a store failure", async () => {
+    const db = backend.open();
+    migrate(db);
+    const plane = planeOn(db);
+    for (const category of ["a".repeat(65), "a".repeat(9000)]) {
+      const long = item(9, { schema_version: 2, category } as Partial<MemoryItem>);
+      const { event } = await plane.write(OMAR, long, AT);
+      expect(event.decision).toBe("deny");
+      expect(event.policy_id).toBe("engram/write/schema");
+    }
+    expect(columns(db)).toEqual([]);
+    const fits = item(9, { schema_version: 2, category: "a".repeat(64) } as Partial<MemoryItem>);
+    expect((await plane.write(OMAR, fits, AT)).event.decision).toBe("allow");
+    db.close();
+  });
+
+  // GV9 review, blocking 2: an erasure leaves no label of the erased person's
+  // items in the log (a sensitive health memory is special-category data
+  // about a named subject, GDPR Article 9), and the chain still verifies: a
+  // label is a committed part when an item holds one.
+  test("an offboarding erases an item's label from the log, the chain verifies OK, and survivors keep theirs", async () => {
+    const db = backend.open();
+    migrate(db);
+    keepChain(db, seededKeeper(11));
+    let n = 0;
+    const deps = {
+      db,
+      adapter: createFakeAdapter(),
+      policy: testPolicy(),
+      newId: () => id(960_000 + ++n),
+    };
+    const plane = createPlane(deps);
+    const dana: Actor = {
+      id: "person:dana",
+      level: "person",
+      memberships: ["person:dana", "team:core"],
+      source: "user",
+    };
+    const own = item(21, {
+      scope: "person:dana",
+      owner: "person:dana",
+      content: "a health note",
+      schema_version: 2,
+      sensitivity: "sensitive",
+      category: "health",
+    } as Partial<MemoryItem>);
+    const team = item(22, {
+      scope: "team:core",
+      owner: "person:dana",
+      content: "a team plan",
+      schema_version: 2,
+      sensitivity: "private",
+      category: "plans",
+    } as Partial<MemoryItem>);
+    expect((await plane.write(dana, own, AT)).event.decision).toBe("allow");
+    expect((await plane.write(dana, team, AT)).event.decision).toBe("allow");
+    const revised = { ...own, version: 2, content: "a health note, revised" } as MemoryItem;
+    expect((await plane.write(dana, revised, AT)).event.decision).toBe("allow");
+
+    const report = await offboard(deps, dana, { person: "person:dana", roles: [] }, LATER);
+    expect(report.decision).toBe("allow");
+    expect(report.erased.items).toContain(id(21));
+
+    for (const e of allEvents(db).filter((x) => x.item_id === id(21) && x.item)) {
+      expect(e.item && ("sensitivity" in e.item || "category" in e.item), `seq ${e.seq}`).toBe(
+        false,
+      );
+    }
+    const stored = rows(db, "SELECT body FROM events").map((r) => String(r.body));
+    expect(stored.some((b) => b.includes(id(21)) && /"health"|"sensitive"/.test(b))).toBe(false);
+    // The erased item's row, and so its columns, are gone; the survivor's stay.
+    expect(columns(db)).toEqual([[id(22), "private", "plans"]]);
+
+    const clean = verifyChain(db);
+    expect(clean.first_break, JSON.stringify(clean.first_break)).toBeNull();
+    const held = writeCheckpoint(db, LATER, signer);
+    expect(signed(db, held).verdict).toBe("OK");
+    expect(verifyProjection(db).verdict).toBe("OK");
     db.close();
   });
 });

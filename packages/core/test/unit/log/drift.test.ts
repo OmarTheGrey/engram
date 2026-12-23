@@ -15,6 +15,7 @@ import { openSqlite } from "../../../src/db/sqlite.ts";
 import { allEvents } from "../../../src/events.ts";
 import { commitments, committedParts, keepChain, skeletonHash } from "../../../src/log/chain.ts";
 import { redacted, redactedLintReason } from "../../../src/log/redact.ts";
+import { verifyChain } from "../../../src/log/verify.ts";
 import { createPlane, offboard } from "../../../src/plane.ts";
 import type { MemoryEvent, MemoryItem } from "../../../src/schema.ts";
 import { arbEventInput, seedFor } from "../../generators.ts";
@@ -40,8 +41,11 @@ const arbEvent: fc.Arbitrary<MemoryEvent> = fc
     }),
     usage: fc.boolean(),
     itemIds: fc.boolean(),
+    // Card GV9: an item's label, a level, a category, both or neither.
+    level: fc.option(fc.constantFrom("private", "sensitive"), { nil: undefined }),
+    category: fc.option(fc.constantFrom("health", "pay"), { nil: undefined }),
   })
-  .map(({ input, seq, lintReason, entry, expires, usage, itemIds }) => {
+  .map(({ input, seq, lintReason, entry, expires, usage, itemIds, level, category }) => {
     const event = { ...input, seq } as MemoryEvent;
     if (event.op === "lint") event.reason = lintReason;
     if (event.op === "read" && itemIds) event.item_ids = [IDS[0] as string];
@@ -56,6 +60,12 @@ const arbEvent: fc.Arbitrary<MemoryEvent> = fc
       if (entry !== undefined) it.provenance.session_entry_id = entry;
       if (expires !== undefined)
         it.grants = [{ to: "person:sam", class: it.class, mode: "read", expires }];
+      if (level !== undefined) it.sensitivity = level;
+      if (category !== undefined) it.category = category;
+      if (level !== undefined || category !== undefined) {
+        it.schema_version = 2;
+        event.schema_version = 2;
+      }
       event.item = it;
     }
     return event;
@@ -77,6 +87,8 @@ const COMMITTED = [
   "item.provenance.ref",
   "item.provenance.hash",
   "item.provenance.session_entry_id",
+  "item.sensitivity",
+  "item.category",
 ];
 
 type Path = (string | number)[];
@@ -189,6 +201,97 @@ describe("the skeleton against offboarding's redaction", () => {
     ]);
     expect([...committedParts(lint).keys()]).toEqual(["reason.evidence"]);
     expect(committedParts(plain).size).toBe(0);
+    // Card GV9: a label is committed only where the item holds one, so an
+    // unlabelled event's commitments and skeleton are as before the card.
+    const labelled = {
+      ...withItem,
+      item: { ...withItem.item, sensitivity: "sensitive", category: "health", schema_version: 2 },
+      schema_version: 2,
+    } as MemoryEvent;
+    expect([...committedParts(labelled).keys()].sort()).toEqual([
+      "category",
+      "content",
+      "provenance.hash",
+      "provenance.ref",
+      "provenance.session_entry_id",
+      "sensitivity",
+    ]);
+    const levelOnly = {
+      ...labelled,
+      item: { ...withItem.item, sensitivity: "private", schema_version: 2 },
+    } as MemoryEvent;
+    expect(committedParts(levelOnly).has("sensitivity")).toBe(true);
+    expect(committedParts(levelOnly).has("category")).toBe(false);
+    // Redaction drops the label and the skeleton stays.
+    const c = commitments(labelled, SALT);
+    const erased = redact(labelled);
+    expect(erased.item && ("sensitivity" in erased.item || "category" in erased.item)).toBe(false);
+    expect(skeletonHash(erased, c)).toBe(skeletonHash(labelled, c));
+    // A label added to an unlabelled event changes its skeleton.
+    const bare = commitments(withItem, SALT);
+    expect(skeletonHash(labelled, bare)).not.toBe(skeletonHash(withItem, bare));
+  });
+});
+
+describe("a label in a chained log (card GV9)", () => {
+  async function labelledLog() {
+    const db = openSqlite(":memory:");
+    migrate(db);
+    keepChain(db, seededKeeper(5));
+    let n = 0;
+    const plane = createPlane({
+      db,
+      adapter: createFakeAdapter(),
+      policy: testPolicy(),
+      newId: () => id(970_000 + ++n),
+    });
+    const omar: Actor = {
+      id: "person:omar",
+      level: "person",
+      memberships: ["person:omar", "team:platform"],
+      source: "user",
+    };
+    await plane.write(omar, item(1), AT);
+    await plane.write(
+      omar,
+      item(2, { schema_version: 2, sensitivity: "sensitive", category: "pay" } as Partial<MemoryItem>),
+      AT,
+    );
+    expect(verifyChain(db).first_break).toBeNull();
+    return db;
+  }
+  const body = (db: ReturnType<typeof openSqlite>, seq: number) =>
+    JSON.parse(String(db.prepare("SELECT body FROM events WHERE seq = ?").get(seq)?.body));
+  const put = (db: ReturnType<typeof openSqlite>, seq: number, b: unknown) =>
+    db.prepare("UPDATE events SET body = ? WHERE seq = ?").run(JSON.stringify(b), seq);
+
+  test("a label removed or changed without an erasure is an edit the commitments catch", async () => {
+    for (const change of ["remove level", "remove category", "lower level", "other category"]) {
+      const db = await labelledLog();
+      const b = body(db, 1);
+      if (change === "remove level") delete b.item.sensitivity;
+      if (change === "remove category") delete b.item.category;
+      if (change === "lower level") b.item.sensitivity = "public";
+      if (change === "other category") b.item.category = "general";
+      put(db, 1, b);
+      const r = verifyChain(db);
+      expect(r.verdict, change).toBe("FAILED");
+      expect(r.first_break?.check, change).toBe("commitments");
+      db.close();
+    }
+  });
+
+  test("a label added to an unlabelled event is caught by the links", async () => {
+    const db = await labelledLog();
+    const b = body(db, 0);
+    b.item.sensitivity = "sensitive";
+    b.item.schema_version = 2;
+    b.schema_version = 2;
+    put(db, 0, b);
+    const r = verifyChain(db);
+    expect(r.verdict).toBe("FAILED");
+    expect(r.first_break?.check).toBe("links");
+    db.close();
   });
 });
 

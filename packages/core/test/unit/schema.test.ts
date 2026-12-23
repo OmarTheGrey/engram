@@ -9,6 +9,7 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { describe, expect, test } from "vitest";
 import {
+  CATEGORY_MAX,
   Category,
   CONTRACTS,
   ContentGuards,
@@ -74,6 +75,10 @@ describe("the version split (card GV9)", () => {
       expect(Category.safeParse(c).success, c).toBe(true);
     for (const c of ["Pay", "pay roll", "-pay", "pay-", "", "1pay"])
       expect(Category.safeParse(c).success, c).toBe(false);
+    // Bounded, since it is a key of the projection's label index (GV9 review).
+    expect(Category.safeParse("a".repeat(CATEGORY_MAX)).success).toBe(true);
+    expect(Category.safeParse("a".repeat(CATEGORY_MAX + 1)).success).toBe(false);
+    expect(CATEGORY_MAX).toBe(64);
   });
 
   test("a record is at the lowest version that holds it: a label needs version 2", () => {
