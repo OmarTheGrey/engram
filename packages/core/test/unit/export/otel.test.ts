@@ -356,6 +356,8 @@ describe("exportedReason keeps the clauses of known templates and withholds the 
     "the content guard rule secret/generic-api-key failed, so it fails closed; stored as a candidate until a reviewer promotes it",
     "mem0 is a memory store command; use the Engram memory tools",
     "the path is inside the root of store files; use the Engram memory tools",
+    // Card GV51: a path among Engram's own files (card GV18's sixth review, point 5).
+    "the path is one of Engram's own files (its log, keys, outputs, cuts or a harness's settings); use the Engram memory tools",
     "a memory tool result the Engram extension did not produce was withheld from the model",
     "an item in person:omar passed its ttl (from the retention rule); retired, kept in the log and the store",
     `scope team:platform holds 4 active semantic items, budget 3; evicted the oldest by last change (seq 12): item ${id(1)}; retired, kept in the log and the store`,

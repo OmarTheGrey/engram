@@ -573,9 +573,44 @@ describe("the log, the audit report and the erasure receipt", () => {
       ["codex", codex("Bash", { command: `cat ${free}` })],
     ] as const)
       expect((await hook(harness, input)).out, harness).toBe("");
+    // The hook's reason says what the path is (card GV51, card GV18's sixth
+    // review, point 5): one of Engram's own files, not a store's root.
+    const why = await hook("claude-code", {
+      tool_name: "Read",
+      tool_input: { file_path: file },
+      cwd: project,
+    });
+    const reason = JSON.parse(why.out).hookSpecificOutput.permissionDecisionReason as string;
+    expect(reason).not.toContain("root of store");
+    const before = readdirSync(cuts).sort();
     const sealed = await call("engram_log_seal", { key: priv });
     expect(sealed.ok).toBe(false);
     expect(sealed.text).toContain("engram/log/seal/redaction");
+    // A refused cut leaves no empty folder behind (card GV51, the sixth
+    // review's point 4), nor does one refused with a folder named.
+    expect(readdirSync(cuts).sort()).toEqual(before);
+    const named = await call("engram_log_seal", { key: priv, out: join(cuts, "refused", "deep") });
+    expect(named.ok).toBe(false);
+    expect(existsSync(join(cuts, "refused"))).toBe(false);
+  });
+
+  // Card GV51 (card GV18's sixth review, point 1): a link or junction at
+  // <.engram>/cuts would carry a cut's file wherever it points, outside the
+  // place the hook guards; the tools refuse it and write nothing.
+  it("a cuts folder that is a link or junction is refused, and nothing is written where it points", async () => {
+    const { call, home, project } = await launched();
+    const key = await call("engram_signing_key_create");
+    const priv = key.structured.private_key_file as string;
+    const elsewhere = join(project, "elsewhere");
+    mkdirSync(elsewhere);
+    mkdirSync(join(home, ".engram"), { recursive: true });
+    symlinkSync(elsewhere, join(home, ".engram", "cuts"), "junction");
+    for (const args of [{ key: priv }, { key: priv, out: join(home, ".engram", "cuts", "x") }]) {
+      const r = await call("engram_log_rollup", args);
+      expect(r.ok, JSON.stringify(args)).toBe(false);
+      expect(r.text).toContain("is a link");
+      expect(readdirSync(elsewhere)).toEqual([]);
+    }
   });
 
   it("an audit report signed for this session verifies OK against the log", async () => {

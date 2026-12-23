@@ -1124,7 +1124,7 @@ describe("card RV5, RV-SRF-3: the files that govern the session are guarded", ()
     expect(results).toHaveLength(9);
     for (const r of results) {
       expect(r.isError, `${r.toolName}: ${textOf(r)}`).toBe(true);
-      expect(textOf(r)).toContain("inside the root of store engram");
+      expect(textOf(r)).toContain("one of Engram's own files");
     }
     for (const f of [log, `${log}-wal`, `${log}-shm`]) expect(readFileSync(f, "utf8")).toBe("LOG");
     expect(readFileSync(join(pi, "settings.json"), "utf8")).toBe("{}");
@@ -1172,7 +1172,7 @@ describe("card RV5, RV-SRF-3: the files that govern the session are guarded", ()
     expect(results).toHaveLength(3);
     for (const r of results) {
       expect(r.isError, `${r.toolName}: ${textOf(r)}`).toBe(true);
-      expect(textOf(r)).toContain("inside the root of store engram");
+      expect(textOf(r)).toContain("one of Engram's own files");
     }
     expect(readFileSync(log, "utf8")).toBe("LOG");
   });
@@ -1246,7 +1246,7 @@ describe("card RV5, RV-SRF-3: the files that govern the session are guarded", ()
     expect(results).toHaveLength(8);
     for (const r of results) {
       expect(r.isError, `${r.toolName}: ${textOf(r)}`).toBe(true);
-      expect(textOf(r)).toContain("inside the root of store engram");
+      expect(textOf(r)).toContain("one of Engram's own files");
     }
     expect(existsSync(`${log}-journal`)).toBe(false);
     expect(readFileSync(join(agent, "settings.json"), "utf8")).toBe("{}");
