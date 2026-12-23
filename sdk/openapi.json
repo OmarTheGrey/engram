@@ -9611,6 +9611,7 @@
               },
               "category": {
                 "type": "string",
+                "maxLength": 64,
                 "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
               },
               "schema_version": {
@@ -9829,6 +9830,7 @@
               },
               "category": {
                 "type": "string",
+                "maxLength": 64,
                 "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
               },
               "schema_version": {
@@ -9888,7 +9890,28 @@
             "additionalProperties": false,
             "title": "KnowledgeItem"
           }
-        ]
+        ],
+        "if": {
+          "anyOf": [
+            {
+              "required": [
+                "sensitivity"
+              ]
+            },
+            {
+              "required": [
+                "category"
+              ]
+            }
+          ]
+        },
+        "then": {
+          "properties": {
+            "schema_version": {
+              "const": 2
+            }
+          }
+        }
       },
       "MemoryEvent": {
         "type": "object",
@@ -10046,7 +10069,32 @@
           "policy_id",
           "schema_version"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "if": {
+          "properties": {
+            "item": {
+              "type": "object",
+              "properties": {
+                "schema_version": {
+                  "const": 2
+                }
+              },
+              "required": [
+                "schema_version"
+              ]
+            }
+          },
+          "required": [
+            "item"
+          ]
+        },
+        "then": {
+          "properties": {
+            "schema_version": {
+              "const": 2
+            }
+          }
+        }
       },
       "Policy": {
         "type": "object",
@@ -10690,6 +10738,7 @@
                 "type": "array",
                 "items": {
                   "type": "string",
+                  "maxLength": 64,
                   "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
                 }
               },
@@ -10726,6 +10775,7 @@
                     },
                     "category": {
                       "type": "string",
+                      "maxLength": 64,
                       "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
                     }
                   },
@@ -10733,7 +10783,19 @@
                     "scope",
                     "class"
                   ],
-                  "additionalProperties": false
+                  "additionalProperties": false,
+                  "if": {
+                    "not": {
+                      "required": [
+                        "level"
+                      ]
+                    }
+                  },
+                  "then": {
+                    "required": [
+                      "category"
+                    ]
+                  }
                 }
               },
               "clearance": {
@@ -10762,6 +10824,7 @@
                       "type": "object",
                       "propertyNames": {
                         "type": "string",
+                        "maxLength": 64,
                         "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
                       },
                       "additionalProperties": {
@@ -10778,7 +10841,24 @@
                   "required": [
                     "reach"
                   ],
-                  "additionalProperties": false
+                  "additionalProperties": false,
+                  "if": {
+                    "required": [
+                      "member"
+                    ]
+                  },
+                  "then": {
+                    "not": {
+                      "required": [
+                        "reader"
+                      ]
+                    }
+                  },
+                  "else": {
+                    "required": [
+                      "reader"
+                    ]
+                  }
                 }
               },
               "labellers": {
@@ -10798,6 +10878,7 @@
                       },
                       "category": {
                         "type": "string",
+                        "maxLength": 64,
                         "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
                       }
                     },
@@ -10817,6 +10898,7 @@
                       },
                       "category": {
                         "type": "string",
+                        "maxLength": 64,
                         "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
                       }
                     },
@@ -10836,6 +10918,7 @@
                       },
                       "category": {
                         "type": "string",
+                        "maxLength": 64,
                         "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
                       }
                     },
@@ -11294,7 +11377,32 @@
           "schema_version"
         ],
         "additionalProperties": false,
-        "description": "An event as a server under responses.noninterference (engram serve --noninterference) answers it: a MemoryEvent without its seq (the log's dense position). Without the option every route answers MemoryEvent as its schema says; the declared list (engram doctor --disclosure) names every field the option removes, redacts or answers null."
+        "description": "An event as a server under responses.noninterference (engram serve --noninterference) answers it: a MemoryEvent without its seq (the log's dense position). Without the option every route answers MemoryEvent as its schema says; the declared list (engram doctor --disclosure) names every field the option removes, redacts or answers null.",
+        "if": {
+          "properties": {
+            "item": {
+              "type": "object",
+              "properties": {
+                "schema_version": {
+                  "const": 2
+                }
+              },
+              "required": [
+                "schema_version"
+              ]
+            }
+          },
+          "required": [
+            "item"
+          ]
+        },
+        "then": {
+          "properties": {
+            "schema_version": {
+              "const": 2
+            }
+          }
+        }
       },
       "WriteRequest": {
         "type": "object",
@@ -14687,6 +14795,7 @@
               },
               "category": {
                 "type": "string",
+                "maxLength": 64,
                 "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
               },
               "schema_version": {

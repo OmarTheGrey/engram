@@ -159,40 +159,21 @@ class Offboarding(TypedDict, closed=True):
 type Category = str
 
 
-Defaults = TypedDict(
-    "Defaults",
+Default = TypedDict(
+    "Default",
     {
         "scope": Literal["person", "role", "team", "org"],
         "class": Literal["episodic", "semantic", "procedural"],
-        "level": Literal["public", "normal", "private", "sensitive"],
+        "level": NotRequired[Literal["public", "normal", "private", "sensitive"]],
         "category": NotRequired[str],
     },
     closed=True,
 )
 
 
-Defaults1 = TypedDict(
-    "Defaults1",
-    {
-        "scope": Literal["person", "role", "team", "org"],
-        "class": Literal["episodic", "semantic", "procedural"],
-        "level": NotRequired[Literal["public", "normal", "private", "sensitive"]],
-        "category": str,
-    },
-    closed=True,
-)
-
-
-class Clearance(TypedDict, closed=True):
-    member: str
-    reader: NotRequired[Literal["person", "role", "team", "org"]]
-    purpose: NotRequired[str]
-    reach: dict[str, Literal["public", "normal", "private", "sensitive"]]
-
-
-class Clearance1(TypedDict, closed=True):
+class ClearanceItem(TypedDict, closed=True):
     member: NotRequired[str]
-    reader: Literal["person", "role", "team", "org"]
+    reader: NotRequired[Literal["person", "role", "team", "org"]]
     purpose: NotRequired[str]
     reach: dict[str, Literal["public", "normal", "private", "sensitive"]]
 
@@ -220,8 +201,8 @@ class Labellers(TypedDict, closed=True):
 
 class Sensitivity(TypedDict, closed=True):
     categories: NotRequired[list[Category]]
-    defaults: NotRequired[list[Defaults | Defaults1]]
-    clearance: NotRequired[list[Clearance | Clearance1]]
+    defaults: NotRequired[list[Default]]
+    clearance: NotRequired[list[ClearanceItem]]
     labellers: NotRequired[Labellers]
 
 

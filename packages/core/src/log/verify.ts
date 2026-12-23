@@ -83,6 +83,7 @@ import {
   committedParts,
   eventRecord,
   type Genesis,
+  LABEL_PARTS,
   leafHash,
   type Manifest,
   readAttestations,
@@ -385,7 +386,13 @@ function walk(db: Db): Walk {
           pos,
           seq,
         );
-      const expected = [...committedParts(body).keys()].sort().join(",");
+      // A label part (card GV9) is committed only where the item held it, and
+      // an erasure drops it, so an entry may name one the body no longer
+      // holds; the commitments check then requires a chained erasure.
+      const bodyParts = new Set<string>(committedParts(body).keys());
+      if (isRecord(body.item))
+        for (const part of LABEL_PARTS) if (part in commits) bodyParts.add(part);
+      const expected = [...bodyParts].sort().join(",");
       if (Object.keys(commits).sort().join(",") !== expected)
         return fail(
           "links",

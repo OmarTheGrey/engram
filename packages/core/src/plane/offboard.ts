@@ -787,7 +787,7 @@ async function run(
     (i) => i.owner === person && i.scope !== person && !roles.some((r) => r.scope === i.scope),
   ).length;
   const not_reached = [
-    "the log keeps each erased item's id, scope, owner, class, times and every decision made about it; its content, provenance ref and evidence hash are redacted",
+    "the log keeps each erased item's id, scope, owner, class, times and every decision made about it; its content, provenance ref, evidence hash and label (card GV9) are redacted",
     // Under shred, a sealing store's own history is reported by the shred's
     // line below instead (card ERASE-RES, review ERASE-RES-5): what it keeps
     // no longer opens, so the advice to erase it there does not apply.

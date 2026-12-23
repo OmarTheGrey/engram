@@ -3,7 +3,7 @@
 // schema a route names is a component under the name ./contract.ts gives it;
 // core's contracts keep the names of sdk/schema/*.json. `make api` writes the
 // result to sdk/openapi.json, and the TypeScript client is generated from it.
-import { SCHEMA_VERSION } from "@engram/core";
+import { crossFieldRules, SCHEMA_VERSION } from "@engram/core";
 import { z } from "zod";
 import { COMPONENTS } from "./contract.ts";
 import { DISCLOSURE } from "./disclosure.ts";
@@ -177,7 +177,12 @@ function describeError(r: (typeof ROUTES)[number], status: number): string {
 export function openApiDocument(): Record<string, unknown> {
   const registry = z.registry<{ id: string }>();
   for (const [id, schema] of Object.entries(COMPONENTS)) registry.add(schema, { id });
-  const { schemas } = z.toJSONSchema(registry, { uri: (id) => `#/components/schemas/${id}` });
+  // The cross-field rules zod states as refinements, written as JSON Schema
+  // (card GV9), so the served schemas refuse what zod refuses.
+  const { schemas } = z.toJSONSchema(registry, {
+    uri: (id) => `#/components/schemas/${id}`,
+    override: crossFieldRules,
+  });
   const cleaned = clean(schemas) as Record<string, unknown>;
   const ni = noninterferenceSchemas(cleaned);
 

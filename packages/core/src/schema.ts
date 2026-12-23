@@ -85,12 +85,19 @@ const LOWER_WORD = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
  */
 export const SensitivityLevel = z.enum(["public", "normal", "private", "sensitive"]);
 
+/** The longest category, in characters (card GV9). */
+export const CATEGORY_MAX = 64;
+
 /**
  * A sensitivity category (card GV9, ADR 0073 decision 30): a lowercase word
  * in a purpose's form (`pay`, `health`, `customer-support`). Free text in an
  * item; the closed set is the policy's (`sensitivity.categories`).
+ * Bounded at CATEGORY_MAX characters, since it is a key of the projection's
+ * label index (migration 15), whose rows Postgres caps: unbounded, a long
+ * category was stored on SQLite and threw at the index on Postgres (GV9
+ * review).
  */
-export const Category = z.string().regex(LOWER_WORD);
+export const Category = z.string().max(CATEGORY_MAX).regex(LOWER_WORD);
 
 export const Provenance = z.strictObject({
   kind: ProvenanceKind,
@@ -218,6 +225,29 @@ export const EventOp = z.enum([
 ]);
 
 /**
+ * The rules across fields that zod states as refinements, which its JSON
+ * Schema export leaves out, written as JSON Schema beside the generated one
+ * (card GV9), so a JSON Schema validator refuses what zod refuses. Keyed on
+ * the schema instance; filled where each refined schema is made.
+ */
+const CROSS_FIELD_RULES = new Map<unknown, Record<string, unknown>>();
+
+/** An event is at least its item's version (card GV9), as JSON Schema. */
+const EVENT_VERSION_RULE: Record<string, unknown> = {
+  if: {
+    properties: {
+      item: {
+        type: "object",
+        properties: { schema_version: { const: SCHEMA_VERSION } },
+        required: ["schema_version"],
+      },
+    },
+    required: ["item"],
+  },
+  // biome-ignore lint/suspicious/noThenProperty: JSON Schema's if/then keyword, not a thenable
+  then: { properties: { schema_version: { const: SCHEMA_VERSION } } },
+};
+/**
  * The event's fields without the rule across them (card GV9), for a contract
  * that omits some of them (zod refuses `omit` on a refined object).
  */
@@ -251,15 +281,30 @@ export const MemoryEventFields = z.strictObject({
  * Append-only; the source of truth. Item state is a projection of these (ADR
  * 0003). An event is at least the version of the item it carries (card GV9).
  */
-export const MemoryEvent = MemoryEventFields.superRefine((event, ctx) => {
-  if (event.item && event.schema_version < event.item.schema_version)
-    ctx.addIssue({
-      code: "custom",
-      path: ["schema_version"],
-      message:
-        "a schema version 1 event holds no version 2 item: an event is at least its item's version",
-    });
-});
+export const MemoryEvent = withEventVersionRule(MemoryEventFields);
+
+/**
+ * `fields` (MemoryEventFields, or a contract made from it by `omit`) with the
+ * rule that an event is at least its item's version (card GV9), in zod and
+ * in its JSON Schema (crossFieldRules), so a served contract that omits a
+ * field keeps the rule (GV9 review: the noninterference EventView). Apply it
+ * last: the rule is keyed on the schema it returns.
+ */
+export function withEventVersionRule<
+  T extends z.ZodType<{ item?: { schema_version: number } | null; schema_version: number }>,
+>(fields: T) {
+  const refined = fields.superRefine((event, ctx) => {
+    if (event.item && event.schema_version < event.item.schema_version)
+      ctx.addIssue({
+        code: "custom",
+        path: ["schema_version"],
+        message:
+          "a schema version 1 event holds no version 2 item: an event is at least its item's version",
+      });
+  });
+  CROSS_FIELD_RULES.set(refined, EVENT_VERSION_RULE);
+  return refined;
+}
 
 export const WriteRule = z.strictObject({
   scope: ScopeLevel,
@@ -691,12 +736,8 @@ export const CONTRACTS = {
 /** Definitions shared by several contracts, exported beside them. */
 export const SHARED = { JsonValue } as const;
 
-/**
- * The rules across fields that zod states as refinements, which its JSON
- * Schema export leaves out, written as JSON Schema beside the generated one
- * (card GV9), so a JSON Schema validator refuses what zod refuses.
- */
-const CROSS_FIELD_RULES = new Map<unknown, Record<string, unknown>>([
+// The item's and the policy's rules across fields, as JSON Schema (card GV9).
+for (const [schema, rule] of [
   [
     MemoryItem,
     {
@@ -705,26 +746,42 @@ const CROSS_FIELD_RULES = new Map<unknown, Record<string, unknown>>([
       then: { properties: { schema_version: { const: SCHEMA_VERSION } } },
     },
   ],
+  // Written as if/then, not anyOf or oneOf, which the OpenAPI client's
+  // generated types would widen to unknown: a level or a category, or both.
   [
-    MemoryEvent,
+    SensitivityDefault,
     {
-      if: {
-        properties: {
-          item: {
-            type: "object",
-            properties: { schema_version: { const: SCHEMA_VERSION } },
-            required: ["schema_version"],
-          },
-        },
-        required: ["item"],
-      },
+      if: { not: { required: ["level"] } },
       // biome-ignore lint/suspicious/noThenProperty: JSON Schema's if/then keyword, not a thenable
-      then: { properties: { schema_version: { const: SCHEMA_VERSION } } },
+      then: { required: ["category"] },
     },
   ],
-  [SensitivityDefault, { anyOf: [{ required: ["level"] }, { required: ["category"] }] }],
-  [Clearance, { oneOf: [{ required: ["member"] }, { required: ["reader"] }] }],
-]);
+  // Exactly one of member and reader.
+  [
+    Clearance,
+    {
+      if: { required: ["member"] },
+      // biome-ignore lint/suspicious/noThenProperty: JSON Schema's if/then keyword, not a thenable
+      then: { not: { required: ["reader"] } },
+      else: { required: ["reader"] },
+    },
+  ],
+] as const)
+  CROSS_FIELD_RULES.set(schema, rule);
+
+/**
+ * The override `z.toJSONSchema` takes to write the cross-field rules (card
+ * GV9): the contracts' export here and the OpenAPI document's
+ * (packages/server/src/openapi.ts), so the served schemas refuse what zod
+ * refuses too.
+ */
+export function crossFieldRules(ctx: {
+  zodSchema: unknown;
+  jsonSchema: Record<string, unknown>;
+}): void {
+  const rule = CROSS_FIELD_RULES.get(ctx.zodSchema);
+  if (rule !== undefined) Object.assign(ctx.jsonSchema, rule);
+}
 
 /** JSON Schema for each contract and shared definition, keyed by file name; nested ones are `$ref`s. */
 export function contractJsonSchemas(): Record<string, unknown> {
@@ -733,10 +790,7 @@ export function contractJsonSchemas(): Record<string, unknown> {
     registry.add(schema, { id });
   const { schemas } = z.toJSONSchema(registry, {
     uri: (id) => `${id}.json`,
-    override: (ctx) => {
-      const rule = CROSS_FIELD_RULES.get(ctx.zodSchema);
-      if (rule !== undefined) Object.assign(ctx.jsonSchema, rule);
-    },
+    override: crossFieldRules,
   });
   // The title names the generated Python type after its contract.
   return Object.fromEntries(

@@ -164,7 +164,19 @@ export type Part =
   | "provenance.ref"
   | "provenance.hash"
   | "provenance.session_entry_id"
-  | "reason.evidence";
+  | "reason.evidence"
+  // Card GV9: an item's label, committed only when the item holds it.
+  | "sensitivity"
+  | "category";
+
+/**
+ * The label's parts (card GV9). Each is committed only when the item holds
+ * it, so the commitments and skeleton of an event with no label are what they
+ * were before the card, and no chain version moves: no labelled event
+ * predates them. An erasure drops the label (log/redact.ts); the skeleton
+ * keeps the commitment, since its entry names the part.
+ */
+export const LABEL_PARTS = ["sensitivity", "category"] as const;
 
 /** A part's value, or its absence (session_entry_id is optional, and an erasure removes it). */
 type PartValue = { present: true; value: unknown } | { present: false };
@@ -192,6 +204,9 @@ export function committedParts(event: MemoryEvent): Map<Part, PartValue> {
         ? { present: false }
         : { present: true, value: provenance.session_entry_id },
     );
+    const held = event.item as Partial<Record<(typeof LABEL_PARTS)[number], unknown>>;
+    for (const part of LABEL_PARTS)
+      if (held[part] !== undefined) parts.set(part, { present: true, value: held[part] });
   }
   if (event.op === "lint" && typeof event.reason === "string") {
     const head = lintHead(event.reason);
@@ -231,10 +246,24 @@ export function skeleton(event: MemoryEvent, given: Readonly<Record<string, stri
   const c = (part: Part) => given[part] ?? null;
   const out: Record<string, unknown> = { ...event };
   if (carriesItem(event)) {
-    const { content: _content, provenance, ...item } = event.item;
+    const {
+      content: _content,
+      provenance,
+      sensitivity: _level,
+      category: _category,
+      ...item
+    } = event.item;
     const { ref: _ref, hash: _hash, session_entry_id: _entry, ...rest } = provenance ?? {};
+    // A label part stands where the item holds it or its entry committed it
+    // (an erasure drops it, the commitment stays); absent from both, no key,
+    // so an unlabelled event's skeleton is as before card GV9. A label added
+    // to such an event stands as null, which changes its skeleton.
+    const label: Record<string, string | null> = {};
+    for (const part of LABEL_PARTS)
+      if (event.item[part] !== undefined || given[part] !== undefined) label[part] = c(part);
     out.item = {
       ...item,
+      ...label,
       content: c("content"),
       provenance: {
         ...rest,

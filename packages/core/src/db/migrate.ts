@@ -806,8 +806,11 @@ export const MIGRATIONS: readonly Migration[] = [
          OR json_extract(body, '$.category') IS NOT NULL;
       CREATE INDEX items_label ON items (scope, sensitivity, category, id);
     `,
+      // Both label columns compare bytewise (COLLATE "C"), as every key
+      // column of the log does, so an index range or order over the label is
+      // the same on Postgres as on SQLite (GV9 review).
       postgres: `
-      ALTER TABLE items ADD COLUMN sensitivity TEXT;
+      ALTER TABLE items ADD COLUMN sensitivity TEXT COLLATE "C";
       ALTER TABLE items ADD COLUMN category TEXT COLLATE "C";
       UPDATE items SET
         sensitivity = body::jsonb ->> 'sensitivity',

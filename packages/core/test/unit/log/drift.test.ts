@@ -254,7 +254,11 @@ describe("a label in a chained log (card GV9)", () => {
     await plane.write(omar, item(1), AT);
     await plane.write(
       omar,
-      item(2, { schema_version: 2, sensitivity: "sensitive", category: "pay" } as Partial<MemoryItem>),
+      item(2, {
+        schema_version: 2,
+        sensitivity: "sensitive",
+        category: "pay",
+      } as Partial<MemoryItem>),
       AT,
     );
     expect(verifyChain(db).first_break).toBeNull();

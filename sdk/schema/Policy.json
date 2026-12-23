@@ -643,6 +643,7 @@
           "type": "array",
           "items": {
             "type": "string",
+            "maxLength": 64,
             "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
           }
         },
@@ -679,6 +680,7 @@
               },
               "category": {
                 "type": "string",
+                "maxLength": 64,
                 "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
               }
             },
@@ -687,18 +689,18 @@
               "class"
             ],
             "additionalProperties": false,
-            "anyOf": [
-              {
+            "if": {
+              "not": {
                 "required": [
                   "level"
                 ]
-              },
-              {
-                "required": [
-                  "category"
-                ]
               }
-            ]
+            },
+            "then": {
+              "required": [
+                "category"
+              ]
+            }
           }
         },
         "clearance": {
@@ -727,6 +729,7 @@
                 "type": "object",
                 "propertyNames": {
                   "type": "string",
+                  "maxLength": 64,
                   "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
                 },
                 "additionalProperties": {
@@ -744,18 +747,23 @@
               "reach"
             ],
             "additionalProperties": false,
-            "oneOf": [
-              {
-                "required": [
-                  "member"
-                ]
-              },
-              {
+            "if": {
+              "required": [
+                "member"
+              ]
+            },
+            "then": {
+              "not": {
                 "required": [
                   "reader"
                 ]
               }
-            ]
+            },
+            "else": {
+              "required": [
+                "reader"
+              ]
+            }
           }
         },
         "labellers": {
@@ -775,6 +783,7 @@
                 },
                 "category": {
                   "type": "string",
+                  "maxLength": 64,
                   "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
                 }
               },
@@ -794,6 +803,7 @@
                 },
                 "category": {
                   "type": "string",
+                  "maxLength": 64,
                   "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
                 }
               },
@@ -813,6 +823,7 @@
                 },
                 "category": {
                   "type": "string",
+                  "maxLength": 64,
                   "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
                 }
               },

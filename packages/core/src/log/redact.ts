@@ -2,7 +2,8 @@
 // in one place, so that the erasure (plane/offboard.ts) and the hash chain
 // that must survive it (log/chain.ts, ADR 0038) cannot disagree about it. An
 // erased item keeps everything but what was remembered: its content, its
-// provenance ref and evidence hash, and its session entry id. A lint event
+// provenance ref and evidence hash, its session entry id, and since card GV9
+// its label (a level and a category). A lint event
 // about it keeps its lint id and severity, and loses its evidence.
 //
 // The chain's skeleton swaps exactly these parts for salted commitments; the
@@ -17,12 +18,19 @@ export const REDACTED = "[erased]";
 /** What an erased item's provenance hash becomes. */
 export const REDACTED_HASH = `sha256:${"0".repeat(64)}`;
 
-/** The item as the log keeps it after erasure: everything but what was remembered. */
+/**
+ * The item as the log keeps it after erasure: everything but what was
+ * remembered, and (card GV9) without its label: a level and a category
+ * about a named subject, such as a sensitive health memory, is special
+ * category data (GDPR Article 9), so neither outlives the erasure. The item
+ * keeps its schema version: a version 2 item holds no label as well.
+ */
 export function redacted(item: MemoryItem): MemoryItem {
   const content = item.class === "procedural" ? { body: REDACTED, tools: [] } : REDACTED;
   const { session_entry_id: _entry, ...provenance } = item.provenance;
+  const { sensitivity: _level, category: _category, ...kept } = item;
   return {
-    ...item,
+    ...kept,
     content,
     provenance: { ...provenance, ref: REDACTED, hash: REDACTED_HASH },
   } as MemoryItem;

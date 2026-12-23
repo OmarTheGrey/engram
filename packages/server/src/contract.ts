@@ -121,6 +121,7 @@ import {
   WITHHOLD_LEVELS,
   Widening,
   Workload,
+  withEventVersionRule,
 } from "@engram/core";
 import { z } from "zod";
 
@@ -2732,10 +2733,15 @@ export const ErrorResponse = z.strictObject({
  * without the option the contract is as before; disclosure.ts lists every
  * field the option removes, redacts or answers null, route by route.
  */
-export const EventView = MemoryEventFields.omit({ seq: true }).meta({
-  description:
-    "An event as a server under responses.noninterference (engram serve --noninterference) answers it: a MemoryEvent without its seq (the log's dense position). Without the option every route answers MemoryEvent as its schema says; the declared list (engram doctor --disclosure) names every field the option removes, redacts or answers null.",
-});
+// The rule that an event is at least its item's version (card GV9) is
+// applied last, as withEventVersionRule asks, so this served schema refuses
+// what MemoryEvent refuses (GV9 review).
+export const EventView = withEventVersionRule(
+  MemoryEventFields.omit({ seq: true }).meta({
+    description:
+      "An event as a server under responses.noninterference (engram serve --noninterference) answers it: a MemoryEvent without its seq (the log's dense position). Without the option every route answers MemoryEvent as its schema says; the declared list (engram doctor --disclosure) names every field the option removes, redacts or answers null.",
+  }),
+);
 
 /** Every schema with a component name: core's contracts first, then the server's own. */
 export const COMPONENTS = {
