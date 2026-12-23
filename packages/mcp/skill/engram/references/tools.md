@@ -202,7 +202,7 @@ The open lint findings you may see (optionally in one scope): lint, severity, me
 
 ### `memory_resolve_finding`
 
-Resolve an open finding: retire its item, edit-scope (move it to scope), or add-provenance (set ref, optional model); each the item's next version through the gate. Retire needs a confirm token.
+Resolve an open finding: retire its item, edit-scope (move it to scope), or add-provenance (set ref, optional model); each its next version through the gate. Retire and edit-scope need a confirm token.
 
 - Arguments: `finding_id`: string; `action`: "retire" or "edit-scope" or "add-provenance"; `scope` (optional): string; `ref` (optional): string; `model` (optional): string; `confirm` (optional): string.
 - Changes state, destructive; confirm. Acts as: you, source user under delegated authority (model otherwise).

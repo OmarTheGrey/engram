@@ -72,6 +72,7 @@ import { ERASING_ID, erasingReason, erasureOpen } from "./commit.ts";
 import { declaredRowById } from "./consent.ts";
 import { holdPlanOf } from "./hold.ts";
 import { noticeById } from "./notices.ts";
+import { offboardCount } from "./offboard.ts";
 import { inWriteQueue } from "./queue.ts";
 import { unlessHeld } from "./withheld.ts";
 import { withholdRowById, withholdRows } from "./withhold-table.ts";
@@ -105,6 +106,8 @@ export interface PlanRequest {
   /** hold-mark: the asker a mark names, or every answer (card TW18); `facet` names a facet. */
   asker?: string;
   all?: boolean;
+  /** offboard (card GV50, item 4): each role scope handed over and its successor; `id` names the person scope. */
+  handover?: readonly { scope: string; successor: string }[];
 }
 
 /** The plan of a person act as the plane words it now, or none, with why. */
@@ -272,6 +275,19 @@ export function planPersonAct(
       // Card TW18: the hold's own words for its subject as it stands.
       const planned = holdPlanOf(deps, actor, { ...request, act: request.act }, at);
       return planned === null ? unknown() : planned;
+    }
+    case "offboard": {
+      // Card GV50, item 4: the offboarding as it stands, to a member of every
+      // scope it names (anyone else may not offboard them, and is answered as
+      // for nothing it could change).
+      const handover = request.handover ?? [];
+      const scopes = [id, ...handover.map((h) => h.scope)];
+      if (!id.startsWith("person:") || scopes.some((s) => !actor.memberships.includes(s)))
+        return unknown();
+      return {
+        plan: plans.offboard(id, offboardCount(db, id), handover),
+        reason: `the plan of the offboarding of ${id} as it stands`,
+      };
     }
   }
   return unknown();

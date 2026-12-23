@@ -82,6 +82,7 @@ export function agentToolOf(tool: CliTool, launch: McpLaunch): AgentTool {
     toolset: tool.toolset,
     acts: tool.authority ? "authority" : "content",
     example: tool.example,
+    ...(tool.verifiedOnly === true ? { verifiedOnly: true as const } : {}),
     ...(tool.plan === undefined
       ? {}
       : {

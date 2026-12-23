@@ -130,6 +130,7 @@ import {
   ERASURE_ID,
   erases,
   eventsByItem,
+  itemsInScope,
   keptInStore,
   LEFT_CONTENT_CLAUSE,
   NOT_FOUND_CLAUSE,
@@ -141,6 +142,13 @@ import { facetCommitter } from "../log/facet-commit.ts";
 import { REDACTED, REDACTED_HASH, redacted, redactedLintReason } from "../log/redact.ts";
 import type { PlaneDeps } from "../plane.ts";
 import { STORE_FAILURE_ID, scopeLevel } from "../policy/evaluate.ts";
+import {
+  clause,
+  type Delegation,
+  delegationProblem,
+  planRefusal,
+  plans,
+} from "../policy/person-acts.ts";
 import {
   type MemoryEvent,
   type MemoryItem,
@@ -270,11 +278,21 @@ function checkRequest(request: unknown): OffboardRequest {
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const refKey = (r: StoreRef) => `${r.adapter}\u0000${r.key}`;
 
+/**
+ * How many items an offboarding of `person` erases now: every item of the
+ * person scope, every version and status, by the scope's index (card GV50,
+ * item 4: the count its plan names).
+ */
+export function offboardCount(db: PlaneDeps["db"], person: string): number {
+  return itemsInScope(db, person).length;
+}
+
 async function run(
   deps: PlaneDeps,
   actor: Actor,
   request: OffboardRequest,
   at: string,
+  delegation: Delegation = {},
 ): Promise<DeletionReport> {
   const { db, adapter, newId } = deps;
   const { person, roles } = request;
@@ -323,6 +341,41 @@ async function run(
     };
   }
 
+  // Card GV50, item 4 (ADR 0071's amendment of 2026-12-23): an offboarding
+  // an agent makes under the person's delegated authority names the plan it
+  // was confirmed on, core's words for it as it stands (how many items it
+  // erases, each role handed over), asked after every other rule, as every
+  // other person act asks it; one deny event, nothing erased, otherwise.
+  // The person's own offboarding names none and reads as before.
+  let ownClause = "";
+  if (delegation.delegated === true) {
+    const expected = plans.offboard(person, offboardCount(db, person), roles);
+    const refused = planRefusal(actor.id, delegation.plan, expected);
+    if (refused !== null) {
+      const event = appendEvent(db, {
+        ...base,
+        id: newId(),
+        op: "retire",
+        item_id: null,
+        scope_from: person,
+        scope_to: null,
+        decision: "deny",
+        reason: refused.reason,
+        policy_id: refused.policy_id,
+      });
+      return {
+        decision: "deny",
+        reason: refused.reason,
+        person,
+        handover: [],
+        erased: empty,
+        not_reached: [],
+        events: [event],
+      };
+    }
+    ownClause = clause(actor.id, expected, delegation.asked);
+  }
+
   const events: MemoryEvent[] = [];
   // The mark: what will be erased and handed over is read, and the erasure
   // marked as begun, in one transaction, before any store record is touched.
@@ -338,7 +391,7 @@ async function run(
       scope_from: person,
       scope_to: null,
       decision: "allow",
-      reason: `offboarding of ${person} begun: ${erasing} item${erasing === 1 ? "" : "s"} to erase${handing ? `, handing over ${handing}` : ""}; until it completes, nothing in ${person} may change`,
+      reason: `offboarding of ${person} begun: ${erasing} item${erasing === 1 ? "" : "s"} to erase${handing ? `, handing over ${handing}` : ""}; until it completes, nothing in ${person} may change${ownClause}`,
       policy_id: OFFBOARD_BEGIN_ID,
     });
     return { projected, begun };
@@ -965,14 +1018,17 @@ export async function offboard(
   actor: Actor,
   request: OffboardRequest,
   at: string,
+  delegation: Delegation = {},
 ): Promise<DeletionReport> {
   checkCall(actor, at, "offboard");
   const checked = checkRequest(request);
+  const problem = delegationProblem("offboard", delegation);
+  if (problem !== null) throw new InvalidCallError(problem);
   // Card E9.13: shred needs the key provider (InvalidCallError before
   // anything is touched), and the handle seals and opens with it.
   prepareSealing(deps, true);
   try {
-    return await inWriteQueue(deps.db, () => run(deps, actor, checked, at));
+    return await inWriteQueue(deps.db, () => run(deps, actor, checked, at, delegation));
   } finally {
     // Card GV4's review: every principal snapshot of this handle goes when
     // the offboarding ends, whatever it decided, so none holds what it erased

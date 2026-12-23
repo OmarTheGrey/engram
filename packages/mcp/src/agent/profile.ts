@@ -261,6 +261,12 @@ export function installAgentProfile(
         "deny",
         `${name}: a twin is asked only by a verified asker, since it reads as the asker (ADR 0063, decision 6), and this server's actor is self-asserted (--insecure-loopback); serve with credentials or launch it over stdio`,
       );
+    // Card GV50, item 4: an erasure, as POST /erase refuses it under the waiver.
+    if (tool.verifiedOnly === true && options.selfAsserted === true)
+      return errorResult(
+        "deny",
+        `${name}: a person scope is erased only by a verified actor (card GV50, ADR 0071's amendment of 2026-12-23), and this server's actor is self-asserted (--insecure-loopback); serve with credentials or launch it over stdio`,
+      );
     const { confirm: token, ...plain } = args;
     const ctx = context(requestId);
     let plan: string | undefined;

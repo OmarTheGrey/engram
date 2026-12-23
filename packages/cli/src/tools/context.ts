@@ -265,6 +265,12 @@ export interface CliTool {
   run(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolAnswer>;
   /** What its answer is drawn from, and what `engram mcp --noninterference` does with it. */
   disclosure: ToolDisclosure;
+  /**
+   * Taken only from a verified actor (card GV50, item 4): `engram mcp --http
+   * --insecure-loopback`, whose actor is self-asserted, refuses it, as the
+   * server refuses its route there (POST /erase, 403 unverified_actor).
+   */
+  verifiedOnly?: true;
 }
 
 /** An answer naming what went wrong and what to change. */

@@ -7,11 +7,13 @@
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openSqlite } from "@engram/core";
+import { allEvents, DELEGATED_PLAN_ID, DELEGATED_STALE_ID, openSqlite } from "@engram/core";
 import { createEngramClient } from "@engram/sdk";
 import { afterAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.ts";
+import { openCredentials } from "../src/auth.ts";
 import * as C from "../src/contract.ts";
+import { createKey } from "../src/keys.ts";
 import { openWorkspace } from "../src/workspace.ts";
 import { BASE, dana, eve, id, itemFor, NOW, PORT, testWorkspace } from "./helpers.ts";
 
@@ -113,6 +115,136 @@ describe("POST /erase", () => {
     for (const leak of ["locker", "code is 4417", "blue runbook", "dana", id(501)])
       expect(text).not.toContain(leak);
     ws.close();
+  });
+});
+
+// Card GV50, item 4 (ADR 0071's amendment of 2026-12-23): POST /erase takes
+// the safeguards every other person act has. A delegate key's offboarding
+// names the plan POST /acts/plan words for it as it stands: none, or a stale
+// one, is one deny event and nothing erased; the current one erases, and the
+// begun event's reason names it as the agent's act. Under --insecure-loopback
+// the route is refused 403 unverified_actor before the plane is called.
+describe("POST /erase under delegated authority (card GV50, item 4)", () => {
+  const EXPIRES = "2027-06-01T00:00:00.000Z";
+  async function delegated() {
+    const o = await opened();
+    const path = join(o.dir, "keys.json");
+    const delegate = createKey(path, {
+      actor: user,
+      expires: EXPIRES,
+      now: NOW,
+      delegate: true,
+    }).key;
+    const own = createKey(path, { actor: user, expires: EXPIRES, now: NOW }).key;
+    const credentials = openCredentials({ keys: path }, (p) => p);
+    if (credentials === undefined) throw new Error("no credentials");
+    const app = createApp(o.ws, {
+      port: PORT,
+      now: () => NOW,
+      auth: { mode: "credentials", credentials, resource: BASE },
+    });
+    const call = async (route: string, key: string, body: unknown) => {
+      const r = await app.fetch(
+        new Request(`${BASE}/api/v1${route}`, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+          body: JSON.stringify(body),
+        }),
+      );
+      return { status: r.status, body: (await r.json()) as Record<string, unknown> };
+    };
+    const reasons = () => {
+      o.ws.close();
+      const log = openSqlite(join(o.dir, "engram.db"));
+      const out = allEvents(log).map((e) => [e.policy_id, e.reason] as const);
+      log.close();
+      return out;
+    };
+    return { ...o, call, delegate, own, reasons };
+  }
+  const planOf = async (d: Awaited<ReturnType<typeof delegated>>) => {
+    const r = await d.call("/acts/plan", d.delegate, {
+      actor: user,
+      act: "offboard",
+      id: "person:dana",
+    });
+    expect(r.status).toBe(200);
+    return r.body.plan as string;
+  };
+  const report = (r: { body: Record<string, unknown> }) =>
+    r.body.report as { decision: string; events: { policy_id: string }[] };
+
+  it("the plane words the offboarding's plan as it stands", async () => {
+    const d = await delegated();
+    expect(await planOf(d)).toBe(
+      "offboard person:dana: erase 2 items of person:dana; this cannot be undone",
+    );
+    d.ws.close();
+  });
+
+  it("a delegate key naming no plan is refused: one deny event, nothing erased", async () => {
+    const d = await delegated();
+    const r = await d.call("/erase", d.delegate, { actor: user, person: "person:dana" });
+    expect(r.status).toBe(200);
+    expect(report(r).decision).toBe("deny");
+    expect(report(r).events.map((e) => e.policy_id)).toEqual([DELEGATED_PLAN_ID]);
+    expect(d.files()).toHaveLength(2);
+    d.ws.close();
+  });
+
+  it("a delegate key naming a stale plan is refused: the person scope changed since", async () => {
+    const d = await delegated();
+    const plan = await planOf(d);
+    const w = await d.call("/items", d.own, {
+      actor: user,
+      item: itemFor(3, { content: "Dana's third note." }),
+    });
+    expect((w.body.event as { decision: string }).decision).toBe("allow");
+    const r = await d.call("/erase", d.delegate, { actor: user, person: "person:dana", plan });
+    expect(report(r).decision).toBe("deny");
+    expect(report(r).events.map((e) => e.policy_id)).toEqual([DELEGATED_STALE_ID]);
+    expect(d.files()).toHaveLength(3);
+    d.ws.close();
+  });
+
+  it("a delegate key naming the current plan erases, and the record names it as the agent's act", async () => {
+    const d = await delegated();
+    const plan = await planOf(d);
+    const r = await d.call("/erase", d.delegate, { actor: user, person: "person:dana", plan });
+    expect(report(r).decision).toBe("allow");
+    expect(d.files()).toHaveLength(0);
+    const begun = d.reasons().find(([rule]) => rule === "engram/offboard/begin");
+    expect(begun?.[1]).toContain(
+      `an agent's act for person:dana under its delegated authority, on the plan ${JSON.stringify(plan)}`,
+    );
+  });
+
+  it("the person's own key names no plan and erases as before", async () => {
+    const d = await delegated();
+    const r = await d.call("/erase", d.own, { actor: user, person: "person:dana" });
+    expect(report(r).decision).toBe("allow");
+    const begun = d.reasons().find(([rule]) => rule === "engram/offboard/begin");
+    expect(begun?.[1]).not.toContain("an agent's act");
+  });
+
+  it("a self-asserted actor (--insecure-loopback) is refused 403 unverified_actor; nothing erased", async () => {
+    const o = await opened();
+    const app = createApp(o.ws, {
+      port: PORT,
+      now: () => NOW,
+      auth: { mode: "insecure-loopback" },
+    });
+    const r = await app.fetch(
+      new Request(`${BASE}/api/v1/erase`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ actor: user, person: "person:dana" }),
+      }),
+    );
+    expect(r.status).toBe(403);
+    expect(JSON.stringify(await r.json())).toContain("unverified_actor");
+    expect(o.files()).toHaveLength(2);
+    o.ws.close();
   });
 });
 

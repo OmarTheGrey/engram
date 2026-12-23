@@ -243,6 +243,13 @@ export const UNVERIFIED = {
     document:
       "a question sent by a self-asserted actor under --insecure-loopback (unverified_actor, card TW16)",
   },
+  erase: {
+    clause:
+      "erases a person scope for good, which is taken only from a verified member of every scope it names (card GV50, ADR 0071's amendment of 2026-12-23)",
+    remedy: "erase in process (engram erase)",
+    document:
+      "an offboarding by a self-asserted actor under --insecure-loopback (unverified_actor, card GV50)",
+  },
 } as const;
 export type Unverified = keyof typeof UNVERIFIED;
 
@@ -704,6 +711,8 @@ export const ROUTES: readonly Route[] = [
     handler: ({ workspace, body, now }) =>
       workspace.plane.promote(body.actor, body.item_id, body.to, now(), {
         review: body.review === true,
+        // Card GV50, item 5: pinned to the version the promoter's plan showed.
+        ...(body.reviewed_version === undefined ? {} : { reviewedVersion: body.reviewed_version }),
       }),
   }),
   route<z.infer<typeof C.ApprovalsRequest>>({
@@ -919,6 +928,8 @@ export const ROUTES: readonly Route[] = [
         body.item_id,
         { add: body.add, remove: body.remove },
         now(),
+        // Card GV50, item 5: pinned to the version the owner's plan showed.
+        body.version === undefined ? undefined : { version: body.version },
       ),
   }),
   route<z.infer<typeof C.ConsentListRequest>>({
@@ -1281,11 +1292,15 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/erase",
     summary:
-      "Offboard a person (card E9.7, ADR 0010): hand each role over and erase the person scope; the plane decides, and a deny erases nothing. With `receipt` the chain must verify first, and the answer carries the receipt's unsigned statement for the caller to sign (card E9.14).",
+      "Offboard a person (card E9.7, ADR 0010): hand each role over and erase the person scope; the plane decides, and a deny erases nothing. With `receipt` the chain must verify first, and the answer carries the receipt's unsigned statement for the caller to sign (card E9.14). Under delegated authority it names its plan (POST /acts/plan, act offboard), refused without one or with a stale one (card GV50); refused with 403 unverified_actor under --insecure-loopback, where the actor is self-asserted.",
     request: C.EraseRequest,
     response: C.EraseResponse,
-    errors: [400, 503],
-    handler: async ({ workspace, body, now }) => {
+    errors: [400, 403, 503],
+    // Card GV50, item 4: an erasure is taken only from a verified actor, and
+    // under delegation only on its plan, as every other person act.
+    unverified: "erase",
+    handler: async ({ workspace, body, now, selfAsserted, delegated, inProcess, viaKey }) => {
+      if (selfAsserted === true) throw new UnverifiedActorError("POST /erase", "erase");
       const erasure = await eraseWorkspace(workspace, body.actor, {
         person: body.person,
         roles: body.handover ?? [],
@@ -1293,6 +1308,7 @@ export const ROUTES: readonly Route[] = [
         reclaim: body.reclaim === true,
         now,
         verify: signatureCheck,
+        delegation: delegationOf({ delegated, inProcess, viaKey }, body),
       });
       return {
         report: shownReport(erasure.report, erasure.outside_log),

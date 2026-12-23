@@ -621,7 +621,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Offboard a person (card E9.7, ADR 0010): hand each role over and erase the person scope; the plane decides, and a deny erases nothing. With `receipt` the chain must verify first, and the answer carries the receipt's unsigned statement for the caller to sign (card E9.14). */
+        /** Offboard a person (card E9.7, ADR 0010): hand each role over and erase the person scope; the plane decides, and a deny erases nothing. With `receipt` the chain must verify first, and the answer carries the receipt's unsigned statement for the caller to sign (card E9.14). Under delegated authority it names its plan (POST /acts/plan, act offboard), refused without one or with a stale one (card GV50); refused with 403 unverified_actor under --insecure-loopback, where the actor is self-asserted. */
         post: operations["erase"];
         delete?: never;
         options?: never;
@@ -2099,6 +2099,8 @@ export interface components {
             item_id: string;
             to: string;
             review?: boolean;
+            /** @description The item version the promoter's plan showed: a promotion of any other version is refused (engram/approval/stale), so it never lands on content changed since. Never stored. */
+            reviewed_version?: number;
         };
         GateResponse: {
             /** @enum {string} */
@@ -2708,6 +2710,8 @@ export interface components {
             add?: components["schemas"]["Grant"][];
             /** @description Grants to remove, each exactly as the item carries it. */
             remove?: components["schemas"]["Grant"][];
+            /** @description The item version the change was planned on: a change of the item at any other version is one deny event (engram/grant/stale), so a grant is never made over text its owner did not see. Never stored. */
+            version?: number;
         };
         GrantResponse: {
             /** @enum {string} */
@@ -4436,7 +4440,7 @@ export interface components {
          * @description A person act (card TW62), as its plan's first words name it.
          * @enum {string}
          */
-        PersonActName: "import" | "key" | "confirm" | "consent-declare" | "consent-withdraw" | "consent-seen" | "withhold-set" | "withhold-pause" | "withhold-release" | "withhold-resume" | "ask-answer" | "ask-decline" | "notice-seen" | "hold-mark" | "hold-unmark" | "hold-release" | "hold-edit" | "hold-decline";
+        PersonActName: "import" | "key" | "confirm" | "consent-declare" | "consent-withdraw" | "consent-seen" | "withhold-set" | "withhold-pause" | "withhold-release" | "withhold-resume" | "ask-answer" | "ask-decline" | "notice-seen" | "hold-mark" | "hold-unmark" | "hold-release" | "hold-edit" | "hold-decline" | "offboard";
         ActPlanRequest: {
             actor: components["schemas"]["Actor"];
             act: components["schemas"]["PersonActName"];
@@ -4485,6 +4489,11 @@ export interface components {
              * @constant
              */
             all?: true;
+            /** @description offboard: each role scope handed over and its successor, as POST /erase will name them; id names the person scope. */
+            handover?: {
+                scope: string;
+                successor: string;
+            }[];
         };
         /** @description The plan of a person act as the plane words it now, or null for anything not the actor's own (alike for another person's and for none, card TW62). Appends no event. */
         ActPlanResponse: {
@@ -5345,6 +5354,13 @@ export interface components {
             receipt?: boolean;
             /** @description SQLite only: after the statement, secure_delete, VACUUM and a truncating checkpoint, so no erased byte stays in the log's file. */
             reclaim?: boolean;
+            /** @description Under delegated authority: the plan the offboarding was confirmed on, as POST /acts/plan words it (act offboard). A delegated offboarding naming none, or one that no longer names it as it stands, is refused (engram/delegated/plan, engram/delegated/stale). Read only under delegation. */
+            plan?: string;
+            /**
+             * @description Under delegated authority: the MCP session's record that its client asked the person, who accepted (ADR 0067, decision 6).
+             * @constant
+             */
+            asked?: "elicitation";
         };
         /** @description An offboarding (card E9.7, ADR 0010): the deletion report, its events by seq, id, operation, decision and rule only; a deny erased nothing. With `receipt`, the receipt's unsigned statement (null on a deny); the person's stores outside the log as deleted (card TW21); with `reclaim`, what the reclaim did or why it failed. */
         EraseResponse: {
@@ -10182,7 +10198,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor); or, on this route, an offboarding by a self-asserted actor under --insecure-loopback (unverified_actor, card GV50) */
             403: {
                 headers: {
                     [name: string]: unknown;

@@ -26,6 +26,7 @@ import { existsSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import {
   type Actor,
+  type Delegation,
   type DeletionReport,
   erasureReceipt,
   InvalidCallError,
@@ -88,6 +89,8 @@ export interface EraseOptions {
   verify: SignatureCheck;
   /** Called with the statement before the reclaim: the CLI signs it and writes it whole. */
   place?: (statement: ReceiptStatement) => void;
+  /** What the surface knows of a delegated act and its plan (card GV50, item 4); none for the person's own. */
+  delegation?: Delegation;
 }
 
 /**
@@ -185,6 +188,7 @@ export async function eraseWorkspace(
     actor,
     { person: options.person, roles: options.roles },
     options.now(),
+    options.delegation ?? {},
   );
   if (report.decision === "deny") return { report, statement: null };
   let outside: OutsideLog | undefined;
