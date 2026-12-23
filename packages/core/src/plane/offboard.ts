@@ -158,6 +158,7 @@ import {
   staleness,
   touchedSince,
 } from "./commit.ts";
+import { forgetPrincipalSnapshots } from "./principal.ts";
 import { inWriteQueue } from "./queue.ts";
 
 export const HANDOVER_ID = "engram/offboard/handover";
@@ -946,5 +947,12 @@ export async function offboard(
   // Card E9.13: shred needs the key provider (InvalidCallError before
   // anything is touched), and the handle seals and opens with it.
   prepareSealing(deps, true);
-  return inWriteQueue(deps.db, () => run(deps, actor, checked, at));
+  try {
+    return await inWriteQueue(deps.db, () => run(deps, actor, checked, at));
+  } finally {
+    // Card GV4's review: every principal snapshot of this handle goes when
+    // the offboarding ends, whatever it decided, so none holds what it erased
+    // (each erase event drops them too, events.ts onReachMove).
+    forgetPrincipalSnapshots(deps.db);
+  }
 }

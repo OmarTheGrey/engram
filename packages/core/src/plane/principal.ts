@@ -1,11 +1,12 @@
 // The principal snapshot (card GV4; ADR 0072 decisions 5, 7 and 11; ADR 0073
 // decision 10; the plan's section 5, stage 1, "Resolve", and rule 6). A read's
 // and a guard's first stage resolves the asker's reach: the readable scopes
-// it is a member of, the grant holders its id matches, and the reach those
-// give over the projection (card GV3's union of index seeks: the items of
-// those scopes by their columns, the items a matching grant names whole, each
-// grant with its class and expiry). This module keeps that resolution per
-// actor and reuses it until an event that can change reach appends.
+// it is a member of and the reach they and the grants matching its id give
+// over the projection (card GV3's union of index seeks: the items of those
+// scopes by their columns, the items a matching grant names whole, so each
+// with its grants, their class and expiry, which the read filter judges at
+// the read's time). This module keeps that resolution per actor and reuses
+// it until an event that can change reach appends.
 //
 // The key. A snapshot is keyed by the actor (its id, level and sorted
 // memberships, which the surface supplies on the Actor and which alone decide
@@ -17,9 +18,22 @@
 // change what anyone reaches (events.ts REACH_CHANGING, the one row of
 // `reach_epoch`, written in appendEvent's transaction and recomputed by
 // rebuild()). Every read appends a read event, which never moves the epoch,
-// so a snapshot keyed this way holds across reads and is dropped by the next
-// write, grant change, promotion, retirement, eviction, offboarding step,
-// withhold, pause, consent change or adoption.
+// so a snapshot keyed this way holds across reads, and none outlives the
+// epoch it was built at (review of card GV4): a write, grant change,
+// promotion, retirement, eviction, offboarding step, withhold, pause,
+// consent change or adoption appended on a handle drops every snapshot that
+// handle holds, in the appending transaction (events.ts onReachMove), as a
+// rebuild() on it does; and a resolve that reads an epoch other than the one
+// the handle last saw drops every snapshot of another epoch (settle), so a
+// handle meets another handle's or process's event at its next read. An
+// offboarding also drops its handle's snapshots when it ends (offboard.ts).
+// What is left: a handle that never resolves again after another handle's
+// or process's event keeps its stale snapshots, which can hold a granted
+// item's content since erased there, until it resolves, is rebuilt, or is
+// closed and collected; and a rebuild() on another handle or process,
+// repairing a projection edited by hand, moves no epoch, so this handle
+// keeps its snapshots of the edited rows until an event that can change
+// reach appends (engram log verify --projection names such an edit).
 //
 // Correctness. The key's epoch and the log's head are read in one statement
 // (REACH_KEY_SQL). A snapshot built at epoch E and served when the epoch is
@@ -46,14 +60,14 @@
 // processes (card GV19's projection snapshot is another matter).
 //
 // From card GV10, the asker's clearance per purpose and category joins the
-// snapshot, under the same key.
+// snapshot, under the same key; the grants it needs are on the granted
+// items' rows, which the snapshot holds whole.
 import type { Actor } from "../actor.ts";
 import type { Db } from "../db/db.ts";
-import { rebuildsOf } from "../events.ts";
-import { grantHolders, reachFrom, reachOf, reachRows, readableScopes } from "../items.ts";
-import { grantMatches } from "../policy/evaluate.ts";
+import { onReachMove } from "../events.ts";
+import { reachFrom, reachOf, reachRows, readableScopes } from "../items.ts";
 import { projectionOverride, type Reach } from "../projection-seam.ts";
-import type { Grant, MemoryItem, Policy } from "../schema.ts";
+import type { MemoryItem, Policy } from "../schema.ts";
 
 /** Snapshots a handle keeps at most (least recently used out first). */
 export const PRINCIPAL_SNAPSHOTS_MAX = 256;
@@ -98,9 +112,6 @@ export function reachEpoch(db: Db): number {
   return readKey(db).epoch ?? -1;
 }
 
-/** A grant on an item reached through it, as the snapshot keeps it: its holder pattern, class and expiry. */
-export type HeldGrant = Pick<Grant, "to" | "class" | "expires">;
-
 /** An actor's reach under a policy, as the log stood at `seq`, at reach epoch `epoch`. */
 export interface PrincipalSnapshot {
   /** The key's actor and policy part (principalKey). */
@@ -111,12 +122,12 @@ export interface PrincipalSnapshot {
   readonly seq: number;
   /** The readable scopes the actor is a member of, sorted: the store is searched in these only. */
   readonly scopes: readonly string[];
-  /** Every grant `to` that matches the actor. */
-  readonly holders: readonly string[];
-  /** The reach rows (items.ts reachRows): columns for a member scope's items, whole for a granted item's. */
+  /**
+   * The reach rows (items.ts reachRows): columns for a member scope's items,
+   * whole for a granted item's, so with its grants, each with its class and
+   * expiry.
+   */
   readonly items: readonly MemoryItem[];
-  /** Each item reached only through a grant, with the grants on it that match the actor, each with its class and expiry. */
-  readonly granted: ReadonlyMap<string, readonly HeldGrant[]>;
 }
 
 /**
@@ -139,7 +150,8 @@ export function principalKey(policy: Policy, actor: Actor): string {
 /** What one handle keeps: its snapshots in least recently used order, and what it counted. */
 interface HandleCache {
   on: boolean;
-  rebuilds: number;
+  /** The trusted epoch the handle's last resolve read (settle); undefined before one, or after an untrusted key. */
+  epoch: number | undefined;
   map: Map<string, PrincipalSnapshot>;
   rows: number;
   hits: number;
@@ -158,7 +170,7 @@ function cacheOf(db: Db): HandleCache {
   if (c === undefined) {
     c = {
       on: true,
-      rebuilds: rebuildsOf(db),
+      epoch: undefined,
       map: new Map(),
       rows: 0,
       hits: 0,
@@ -168,13 +180,30 @@ function cacheOf(db: Db): HandleCache {
       maxRows: PRINCIPAL_ROWS_MAX,
     };
     CACHES.set(db, c);
-  }
-  // A rebuild on this handle recomputed the projection: nothing derived from it before stays.
-  if (c.rebuilds !== rebuildsOf(db)) {
-    c.rebuilds = rebuildsOf(db);
-    clear(c);
+    // An event that can change reach appended on this handle, or a rebuild
+    // on it: no snapshot it holds can be served again (events.ts onReachMove).
+    const held = c;
+    onReachMove(db, () => clear(held));
   }
   return c;
+}
+
+/**
+ * Drops every snapshot built at another epoch than the trusted one `now`
+ * names, once per epoch the handle sees, and every snapshot when `now` is
+ * not trusted (review of card GV4): such a snapshot can never be served, and
+ * may hold what an event since took away, which another handle or process
+ * appended unseen by this handle's listener.
+ */
+function settle(c: HandleCache, now: ReachKey): void {
+  if (!trusted(now)) {
+    clear(c);
+    c.epoch = undefined;
+    return;
+  }
+  if (now.epoch === c.epoch) return;
+  c.epoch = now.epoch;
+  for (const s of [...c.map.values()]) if (s.epoch !== now.epoch) drop(c, s.key);
 }
 
 function clear(c: HandleCache): void {
@@ -276,27 +305,6 @@ function frozen<T>(v: T): T {
   return v;
 }
 
-/** The grants on each item outside the actor's readable scopes that match it, with their class and expiry. */
-function grantedOf(
-  items: readonly MemoryItem[],
-  scopes: readonly string[],
-  actor: Actor,
-): Map<string, readonly HeldGrant[]> {
-  const out = new Map<string, readonly HeldGrant[]>();
-  for (const i of items) {
-    if (scopes.includes(i.scope) || !Array.isArray(i.grants)) continue;
-    out.set(
-      i.id,
-      frozen(
-        i.grants
-          .filter((g) => grantMatches(g.to, actor.id))
-          .map((g) => ({ to: g.to, class: g.class, expires: g.expires })),
-      ),
-    );
-  }
-  return out;
-}
-
 /** Snapshots read before the lock is taken and found inconsistent, before one is read under it. */
 const TRIES = 2;
 
@@ -313,6 +321,7 @@ export function resolvePrincipal(db: Db, policy: Policy, actor: Actor): Resolved
     return { reach: reachOf(db, policy, actor), scopes };
   const key = principalKey(policy, actor);
   const now = readKey(db);
+  settle(c, now);
   const held = c.map.get(key);
   if (held !== undefined && trusted(now) && held.epoch === now.epoch && now.head >= held.seq) {
     c.hits++;
@@ -345,9 +354,7 @@ export function resolvePrincipal(db: Db, policy: Policy, actor: Actor): Resolved
     epoch: read.key.epoch ?? -1,
     seq: read.key.head,
     scopes: frozen(scopes),
-    holders: frozen(grantHolders(policy, actor)),
     items: frozen(read.items),
-    granted: grantedOf(read.items, scopes, actor),
   });
   if (trusted(read.key)) keep(c, snapshot);
   else drop(c, key);

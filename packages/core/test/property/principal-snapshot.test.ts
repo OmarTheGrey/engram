@@ -486,8 +486,10 @@ async function run(backend: Backend, c: Case, seen: Seen): Promise<void> {
         built.set(key, epoch);
         if (reader?.id === SAMS && a.includes(PERSON)) seen.granted++;
       } else {
-        // Nothing else reads or builds a snapshot.
-        expect(after).toEqual(before);
+        // Nothing else reads, builds or refuses a snapshot (an event that can
+        // change reach drops them, checked below).
+        const counted = ({ hits, builds, refused }: typeof after) => ({ hits, builds, refused });
+        expect(counted(after)).toEqual(counted(before));
       }
       if (op.t === "offboard" && a.includes('"allow"')) seen.offboards++;
       if (op.t === "withhold" && a.includes('"allow"')) seen.withholds++;

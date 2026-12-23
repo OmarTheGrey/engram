@@ -261,7 +261,9 @@ export async function filteredRead(
     return await readOnce(deps, actor, query, only, hooks, true);
   } catch (e) {
     // A principal snapshot refused under the lock (card GV4): the read's
-    // transaction appended nothing; it runs again, its reach read afresh.
+    // transaction appended nothing; it runs again whole, its reach read
+    // afresh and the store searched again, so a guard's marks are the second
+    // attempt's and its resolve time includes the first (plane/guard.ts).
     if (!(e instanceof StaleSnapshotError)) throw e;
     return readOnce(deps, actor, query, only, hooks, false);
   }

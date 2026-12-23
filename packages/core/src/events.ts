@@ -301,16 +301,25 @@ export function fillReachEpoch(db: Db): void {
 }
 
 /**
- * How many times rebuild() ran on each handle: a rebuild recomputes the
- * projection from the events, so what a handle derived from the projection
- * before it (plane/principal.ts) is dropped, even where the epoch it
- * recomputes is the one it had (a projection edited by hand and rebuilt).
+ * What runs on a handle when an event that moves the reach epoch appends on
+ * it, or rebuild() runs on it (review of card GV4): plane/principal.ts drops
+ * every principal snapshot the handle holds, at once, so none outlives the
+ * event (a granted item's content an offboarding erased above all). A
+ * rebuild drops them even where the epoch it recomputes is the one it had (a
+ * projection edited by hand and rebuilt). Called inside the appending
+ * transaction: a dropped snapshot is only a miss, so a rollback costs
+ * nothing. One listener per handle; another handle's or process's event is
+ * met at this handle's next resolve (principal.ts).
  */
-const REBUILDS = new WeakMap<Db, number>();
+const REACH_MOVED = new WeakMap<Db, () => void>();
 
-/** How many times rebuild() ran on `db` (REBUILDS). */
-export function rebuildsOf(db: Db): number {
-  return REBUILDS.get(db) ?? 0;
+/** Registers what runs on `db` when its reach epoch moves or it is rebuilt (REACH_MOVED). */
+export function onReachMove(db: Db, fn: () => void): void {
+  REACH_MOVED.set(db, fn);
+}
+
+function reachMoved(db: Db): void {
+  REACH_MOVED.get(db)?.();
 }
 
 /**
@@ -515,8 +524,10 @@ function project(db: Db, stored: MemoryEvent, plain: MemoryItem["content"] | und
   // to any event after rows written outside appendEvent, which may have; a
   // log's first event writes its row in any case (-1 when it changes none),
   // so the row is missing only from an empty log.
-  if (behind || changesReach(stored)) writeReachEpoch(db, stored.seq);
-  else if (stored.seq === 0) writeReachEpoch(db, -1);
+  if (behind || changesReach(stored)) {
+    writeReachEpoch(db, stored.seq);
+    reachMoved(db);
+  } else if (stored.seq === 0) writeReachEpoch(db, -1);
   const delta = projectItem(db, stored, plain, head.key);
   if (stored.op === "read" && Array.isArray(stored.item_ids)) countReads(db, stored.item_ids);
   // A handle that opens what earlier handles could not fills their digests,
@@ -709,7 +720,7 @@ export function rebuild(db: Db): void {
     replayInto(db, -1);
     fillReachEpoch(db);
   });
-  REBUILDS.set(db, rebuildsOf(db) + 1);
+  reachMoved(db);
 }
 
 /** Projects every event after `after`, as stored, a batch at a time. */

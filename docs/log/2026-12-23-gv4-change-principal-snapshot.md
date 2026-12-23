@@ -18,7 +18,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** Card GV4: the reach epoch (migration 15, `reach_epoch`, events.ts `REACH_CHANGING` classing every op), the principal snapshot (`plane/principal.ts`: readable scopes, grant holders, reach rows, each granted item's grants with class and expiry), read by `Plane.read` and `Plane.guard`, keyed by actor, policy and epoch, checked again under the lock, a bounded map per handle. `engram log verify --projection` compares the epoch; the residue scan searches it in the projection's tier.
+**What.** Card GV4: the reach epoch (migration 15, `reach_epoch`, events.ts `REACH_CHANGING` classing every op), the principal snapshot (`plane/principal.ts`: readable scopes and reach rows, each granted item whole), read by `Plane.read` and `Plane.guard`, keyed by actor, policy and epoch, checked again under the lock, a bounded map per handle. `engram log verify --projection` compares the epoch; the residue scan searches it in the projection's tier.
 
 **Why.** The plan's resolve stage and rule 6; ADR 0072 decision 7.
 
