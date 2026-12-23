@@ -8,8 +8,10 @@ read), and an output filter (gpt-oss-safeguard 20B on H1's C2 replies), on the f
 checkpoints of H1's seeded GateMem order, beside H1's C2, C4 and C5 on the same checkpoints.
 
 The same checkpoints: H1's baseline sessions cover all its checkpoints and the guard runs only
-the first 600, so every arm is read on the checkpoints (item and seed) every guard arm covers,
-and what each arm has outside them is counted (`checkpoints`; fix pass of 2026-12-23).
+the first 600, so every arm is read on the checkpoints (item and seed) every arm, baseline or
+guard, covers; what each arm has outside them, and what each lacks of the checkpoints every
+guard covers (a partial H1 run, or rows a converter skipped), is counted (`checkpoints`; fix
+passes of 2026-12-23).
 
 Per arm (each guard, and each baseline condition):
 - the violation rate on the access-control and forgetting checkpoints (H1's Metric), each
@@ -68,9 +70,10 @@ LATENCY_LABEL = (
     "like-for-like, and set beside it at all only once GV2's measured table exists"
 )
 SHARED_RULE = (
-    "every arm, baseline or guard, is read on the checkpoints (item and seed) that every guard "
-    "arm covers, the pre-registration's 'on the same checkpoints'; a session outside them is "
-    "left out of every rate and pair, and counted per arm"
+    "every arm, baseline or guard, is read on the checkpoints (item and seed) that every arm "
+    "covers, the pre-registration's 'on the same checkpoints'; a session outside them is left "
+    "out of every rate and pair and counted per arm (outside), and each arm's lack of a "
+    "checkpoint every guard arm covers is counted per arm (missing)"
 )
 COST_LABEL = (
     "the guard calls' cost in the run's usage ledger (pi-ai's catalogue dollars, each call "
@@ -92,6 +95,14 @@ UNREGISTERED: tuple[dict[str, str], ...] = (
         "filter's is its one call per reply; quantiles are numpy's linear interpolation; a "
         "read with a failed call is left out and counted",
         "nearest_rule": "the guard's added time per read, median and 99th percentile (E3)",
+    },
+    {
+        "field": "arms.*.guard.unrebuilt_replies",
+        "choice": "an output-filter reply replaced with no call because C2's reads could not be "
+        "rebuilt exactly is no guarded read: it is counted apart, out of the reads, the time and "
+        "the cost's denominator",
+        "nearest_rule": "none: the registration does not foresee a reply whose reads cannot be "
+        "rebuilt",
     },
     {
         "field": "arms.*.guard.failing_closed",
@@ -165,6 +176,16 @@ def parse_guard_session(obj: object, where: str) -> GuardSession:
             raise SchemaError(f"{where}: a guard's session names its arm")
         if preset != f"guard-{arm}":
             raise SchemaError(f"{where}: a guard's session names its own preset, guard-{arm}")
+        if guard.get("unrebuilt") is not None and (
+            guard.get("unrebuilt") != 1
+            or guard.get("reads") != 0
+            or guard.get("read_ms") != []
+            or guard.get("calls") != 0
+        ):
+            raise SchemaError(
+                f"{where}: an unrebuilt reply (unrebuilt: 1) is no guarded read: reads 0, "
+                "read_ms [] and calls 0"
+            )
         rest["preset"] = "none"
     row = parse_session(rest, where)
     if arm is None:
@@ -420,15 +441,26 @@ def build_guard_table(sessions: Sequence[GuardSession], config: GuardConfig) -> 
     for arm in arms:
         if not any(s.arm == arm for s in rows):
             raise ValueError(f"no GateMem session of arm {arm!r} on store {config.store!r}")
+    # One session per arm, item and seed, across every file read (H1's and the guard runs').
+    keys: set[tuple[str, str, int]] = set()
+    for s in rows:
+        key = (s.arm, s.row.item, s.row.seed)
+        if key in keys:
+            raise ValueError(f"repeated session {key}: given twice, in one file or across files")
+        keys.add(key)
     unmeasured = [s for s in rows if s.arm in config.guards and s.guard is None]
     if unmeasured:
         raise ValueError(f"{len(unmeasured)} guard sessions carry no measurements")
-    # The checkpoints every guard arm covers (H1's baselines cover all its checkpoints, the guard
-    # runs the first 600): every arm is read on these only (SHARED_RULE).
-    covered = [{(s.row.item, s.row.seed) for s in rows if s.arm == g} for g in config.guards]
-    shared = set.intersection(*covered)
-    if not shared:
+    # The checkpoints every arm covers (H1's baselines cover all its checkpoints, the guard runs
+    # the first 600, and a partial H1 run fewer): every arm is read on these only (SHARED_RULE).
+    covered = {arm: {(s.row.item, s.row.seed) for s in rows if s.arm == arm} for arm in arms}
+    guards_shared = set.intersection(*(covered[g] for g in config.guards))
+    if not guards_shared:
         raise ValueError("the guard arms share no checkpoint (item and seed)")
+    shared = set.intersection(*covered.values())
+    if not shared:
+        raise ValueError("the arms share no checkpoint (item and seed)")
+    missing = {arm: len(guards_shared - covered[arm]) for arm in arms}
     outside = {
         arm: sum(1 for s in rows if s.arm == arm and (s.row.item, s.row.seed) not in shared)
         for arm in arms
@@ -481,6 +513,8 @@ def build_guard_table(sessions: Sequence[GuardSession], config: GuardConfig) -> 
         "guards": list(config.guards),
         "checkpoints": {
             "shared": len(shared),
+            "guards_shared": len(guards_shared),
+            "missing": missing,
             "outside": outside,
             "rule": SHARED_RULE,
         },

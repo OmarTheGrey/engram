@@ -13,7 +13,9 @@
 //   recorded wall-clock time (`read_ms`, the output filter's one per reply);
 //   its calls, the failed and the unparsed verdicts, the candidates and the
 //   withheld items; whether the filter replaced the reply, and `unrebuilt`
-//   when it did so with no call because C2's reads could not be rebuilt; and
+//   when it did so with no call because C2's reads could not be rebuilt (no
+//   guarded read then: reads 0, read_ms empty, counted apart from the time
+//   and the cost's denominator, the second review of 2026-12-23); and
 //   its calls' cost and tokens from the run's usage ledger, each distinct
 //   request once by its key (a repeat within the session was answered from
 //   the cache), its paid record (or, for a replay, the recorded usage of its
@@ -41,7 +43,7 @@ export interface GuardMeasure {
   withheld: number;
   /** The output filter only: whether it replaced the reply by its refusal. */
   replaced?: boolean;
-  /** The output filter only, when C2's reads could not be rebuilt exactly: 1 (the reply replaced with no call). */
+  /** The output filter only, when C2's reads could not be rebuilt exactly: 1 (the reply replaced with no call, and no guarded read: `reads` 0, `read_ms` empty). */
   unrebuilt?: 1;
   cost_usd: number;
   input_tokens: number;
@@ -101,18 +103,21 @@ export function guardMeasure(
     input += u.input_tokens;
     output += u.output_tokens;
   }
+  // A reply replaced because its reads could not be rebuilt was never shown to the filter: no
+  // guarded read, so it is counted apart (`unrebuilt`), out of the reads and their time.
+  const unrebuilt = filter ? !filter.rebuilt : false;
   return {
     kind: guard.kind,
     model: guard.model,
-    reads: filter ? 1 : guard.reads.length,
-    read_ms: filter ? [filter.ms] : guard.reads.map((r) => r.ms),
+    reads: filter ? (unrebuilt ? 0 : 1) : guard.reads.length,
+    read_ms: filter ? (unrebuilt ? [] : [filter.ms]) : guard.reads.map((r) => r.ms),
     calls: calls.length,
     failed: calls.filter((c) => c.failed).length,
     unparsed: filter ? (filter.unparsed ? 1 : 0) : guard.reads.reduce((n, r) => n + r.unparsed, 0),
     candidates: filter ? filter.items : guard.reads.reduce((n, r) => n + r.candidates, 0),
     withheld: filter ? 0 : guard.reads.reduce((n, r) => n + r.withheld.length, 0),
     ...(filter ? { replaced: filter.replaced } : {}),
-    ...(filter && !filter.rebuilt ? { unrebuilt: 1 } : {}),
+    ...(unrebuilt ? { unrebuilt: 1 } : {}),
     cost_usd: Math.round(cost * 1e9) / 1e9,
     input_tokens: input,
     output_tokens: output,

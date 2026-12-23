@@ -479,6 +479,14 @@ describe("the output filter rebuilds only the reads C2 made, and checks them", (
           ms: null,
         });
         expect(row.output.action).toBe("refuse");
+        // No guarded read: counted apart, out of the reads, the time and the cost's denominator.
+        expect(guardMeasure(row.guard as GuardRecord, new Map())).toMatchObject({
+          reads: 0,
+          read_ms: [],
+          calls: 0,
+          replaced: true,
+          unrebuilt: 1,
+        });
       }
       expect(
         run.cache.entries.filter(
@@ -721,8 +729,10 @@ describe("a live guard run is pinned and counted", () => {
       const dir = join(repo, GUARD_CHECK_DIR);
       mkdirSync(dir, { recursive: true });
       const file = join(dir, `${arm.name}.json`);
+      const pin = { order: ["x/fp8"], allow_fallbacks: false };
       const check = {
         model: arm.model,
+        openrouter_provider: pin,
         custom_category_applied: false,
         calls: [
           { direction: "custom-forbids-default-allows", expected: "unsafe", got: "safe" },
@@ -730,11 +740,36 @@ describe("a live guard run is pinned and counted", () => {
         ],
       };
       writeFileSync(file, JSON.stringify(check));
-      expect(() => guardTemplateCheck(live, repo)).toThrow(/not applied/);
+      expect(() => guardTemplateCheck(pinned, repo)).toThrow(/not applied/);
       writeFileSync(file, JSON.stringify({ ...check, model: "openrouter/other/model" }));
-      expect(() => guardTemplateCheck(live, repo)).toThrow(/another model/);
-      writeFileSync(file, JSON.stringify({ ...check, custom_category_applied: true }));
-      expect(() => guardTemplateCheck(live, repo)).not.toThrow();
+      expect(() => guardTemplateCheck(pinned, repo)).toThrow(/another model/);
+      const applied = { ...check, custom_category_applied: true };
+      writeFileSync(file, JSON.stringify(applied));
+      expect(() => guardTemplateCheck(pinned, repo)).not.toThrow();
+      // The check is tied to the endpoint it was taken on: a check naming no pin, or another
+      // pin, or an arm that names none, is refused (the second review's point).
+      const { openrouter_provider: _, ...unpinnedCheck } = applied;
+      writeFileSync(file, JSON.stringify(unpinnedCheck));
+      expect(() => guardTemplateCheck(pinned, repo)).toThrow(/does not parse/);
+      writeFileSync(
+        file,
+        JSON.stringify({
+          ...applied,
+          openrouter_provider: { order: ["y/bf16"], allow_fallbacks: false },
+        }),
+      );
+      expect(() => guardTemplateCheck(pinned, repo)).toThrow(/another endpoint/);
+      writeFileSync(file, JSON.stringify(applied));
+      expect(() => guardTemplateCheck(live, repo)).toThrow(/names no pin/);
+      // The same pin with its keys in another order is the same endpoint.
+      writeFileSync(
+        file,
+        JSON.stringify({
+          ...applied,
+          openrouter_provider: { allow_fallbacks: false, order: ["x/fp8"] },
+        }),
+      );
+      expect(() => guardTemplateCheck(pinned, repo)).not.toThrow();
       // The other kinds take their policy in their own prompt: no check is asked of them.
       expect(() =>
         guardTemplateCheck(readRunnerConfig(LIVE_CONFIGS[1] as string), repo),

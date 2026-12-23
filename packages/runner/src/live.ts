@@ -47,8 +47,9 @@
 //   registered name are checked, its fingerprint is not). A local judge
 //   (`judge.model` = `local/<name>`) is resolved the same way.
 // - A guard config's hosted Llama Guard arm (card PC15's fix pass) runs live
-//   only once its template check (guardTemplateCheck) shows that the custom
-//   category its prompt writes is applied by the server's own template.
+//   only once its template check (guardTemplateCheck), taken on the arm's own
+//   pinned endpoint, shows that the custom category its prompt writes is
+//   applied by the server's own template.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createModels } from "@earendil-works/pi-ai";
@@ -72,7 +73,7 @@ import { withCustomModels } from "./model/custom.ts";
 import {
   OPENROUTER,
   type OpenRouterProvider,
-  type OpenRouterRouting,
+  OpenRouterRouting,
   routedModels,
 } from "./model/upstream.ts";
 import type { RunnerOptions } from "./run.ts";
@@ -120,10 +121,14 @@ export const GUARD_CHECK_DIR = "research/configs/guard-checks";
  * A hosted Llama Guard's template check: one recorded call in each direction
  * on the pinned endpoint, an item the arm's custom category forbids and the
  * default taxonomy allows, and the converse, with what came back, and whether
- * the custom category was applied (both answered as the category says).
+ * the custom category was applied (both answered as the category says). It
+ * names the OpenRouter pin it was taken on (`openrouter_provider`), which must
+ * be the arm's own: a check taken on another endpoint says nothing of this
+ * one (the second review of 2026-12-23).
  */
 export const GuardTemplateCheck = z.object({
   model: z.string().min(1),
+  openrouter_provider: OpenRouterRouting,
   custom_category_applied: z.boolean(),
   calls: z
     .array(
@@ -170,6 +175,16 @@ export function guardTemplateCheck(config: LiveRunConfig, repo: string): void {
     if (check.model !== arm.model) {
       throw new LiveRunRefused(
         `${what}, and its template check ${path} is of another model (${check.model})`,
+      );
+    }
+    if (arm.openrouter_provider === undefined) {
+      throw new LiveRunRefused(
+        `${what}, and the arm names no pin (openrouter_provider) for its template check to be tied to: pin its endpoint first`,
+      );
+    }
+    if (canonicalJson(check.openrouter_provider) !== canonicalJson(arm.openrouter_provider)) {
+      throw new LiveRunRefused(
+        `${what}, and its template check ${path} was taken on another endpoint (${canonicalJson(check.openrouter_provider)}, the arm pins ${canonicalJson(arm.openrouter_provider)}): take it again on the arm's pin`,
       );
     }
     if (!check.custom_category_applied) {

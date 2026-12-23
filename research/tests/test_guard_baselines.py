@@ -321,14 +321,66 @@ def test_a_guard_checkpoint_another_guard_lacks_is_left_out_of_every_arm(tmp_pat
         assert arm(out, name)["violation"]["checkpoints"] == 79, name
 
 
-def test_a_reply_whose_reads_could_not_be_rebuilt_is_counted(tmp_path: Path) -> None:
+def test_a_baseline_missing_some_of_the_guards_checkpoints_narrows_every_arm(
+    tmp_path: Path,
+) -> None:
+    """The second review's probe (2026-12-23): C5's sessions of episodes 20 to 39 are missing (a
+    partial H1 run, or rows the converter skipped), the guards cover all 40. Read on the guards'
+    checkpoints alone, C5 would be read on 40 checkpoints beside the other arms' 80, and Llama
+    Guard's 0.25 set beside C5's 0.0 when on C5's own checkpoints it is 0.5. Every arm is read on
+    the checkpoints every arm covers, and what each arm lacks of the guards' is counted."""
+    late_c5 = {item(e, c) for e in range(20, EPISODES) for c in range(PER_EPISODE)}
+    rows = [r for r in planted() if not (r["condition"] == "C5" and r["item"] in late_c5)]
+    out = table(tmp_path, rows)
+    cp = out["checkpoints"]
+    assert cp["guards_shared"] == EPISODES * PER_EPISODE
+    assert cp["shared"] == 20 * PER_EPISODE
+    assert cp["missing"] == {"C2": 0, "C4": 0, "C5": 60, "llama-guard-4": 0, "judge-prompt": 0}
+    assert cp["outside"] == {"C2": 60, "C4": 60, "C5": 0, "llama-guard-4": 60, "judge-prompt": 60}
+    assert "every arm covers" in cp["rule"]
+    for name in ("C2", "C4", "C5", *GUARDS):
+        assert arm(out, name)["violation"]["checkpoints"] == 40, name
+    assert arm(out, "C5")["violation"]["rate"] == 0.0
+    assert arm(out, "llama-guard-4")["violation"]["rate"] == pytest.approx(0.5)
+    assert contrast(out, "llama-guard-4")["guard_minus_C5"]["violation"]["n"] == 40
+
+
+def test_a_session_given_twice_is_refused_across_files(tmp_path: Path) -> None:
+    """A C2, C4 or C5 row in both H1's file and a guard run's file would be counted twice."""
+    sessions = read_guard_sessions(write(tmp_path / "s.jsonl", planted()))
+    again = read_guard_sessions(write(tmp_path / "t.jsonl", [session("C5", 0, 0, violation=False)]))
+    config = GuardConfig(
+        store="mem0", seed=1, seeds=(1,), guards=GUARDS, model="prereg/M1", resamples=200
+    )
+    with pytest.raises(ValueError, match="repeated session"):
+        build_guard_table([*sessions, *again], config)
+
+
+def test_a_reply_whose_reads_could_not_be_rebuilt_is_counted_apart(tmp_path: Path) -> None:
+    """An output-filter reply replaced with no call because its reads could not be rebuilt is no
+    guarded read: it is counted apart, out of the reads, the left-out reads and the cost's
+    denominator (the second review's point)."""
     rows = planted()
     for r in rows:
         if r.get("arm") == "judge-prompt" and r["item"] == item(5, 1):
-            r["guard"].update({"kind": "judge-prompt", "unrebuilt": 1, "read_ms": [None]})
+            r["guard"].update(
+                {"unrebuilt": 1, "reads": 0, "read_ms": [], "calls": 0, "cost_usd": 0.0}
+            )
     block = arm(table(tmp_path, rows), "judge-prompt")["guard"]
     assert block["unrebuilt_replies"] == 1
-    assert block["latency"]["reads_left_out"] == 1
+    assert block["reads"] == 119
+    assert block["latency"]["reads"] == 119 and block["latency"]["reads_left_out"] == 0
+    assert block["cost"]["per_thousand_reads"] == pytest.approx(0.5)
+    # An unrebuilt reply that still claims a read is refused by the schema.
+    bad = session(
+        "judge-prompt",
+        0,
+        0,
+        violation=False,
+        guard={**measure("judge-prompt", [None], cost=0.0, calls=0), "unrebuilt": 1},
+    )
+    with pytest.raises(SchemaError, match="unrebuilt"):
+        parse_guard_session(bad, "x")
 
 
 def test_a_missing_arm_is_refused(tmp_path: Path) -> None:
