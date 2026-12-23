@@ -118,8 +118,11 @@ function columnsOnly(r: Row): MemoryItem {
   } as unknown as MemoryItem;
 }
 
-/** The reach's rows, each item once, in id order: columns only, or whole for a grant's. */
-function reachRows(db: Db, policy: Policy, actor: Actor): MemoryItem[] {
+/**
+ * The reach's rows, each item once, in id order: columns only, or whole for a
+ * grant's. What a principal snapshot holds (card GV4, plane/principal.ts).
+ */
+export function reachRows(db: Db, policy: Policy, actor: Actor): MemoryItem[] {
   const q = reachSql(db, policy, actor);
   if (q === null) return [];
   const out: MemoryItem[] = [];
@@ -288,11 +291,22 @@ class IndexedReach implements Reach {
   readonly #whole = new Map<string, MemoryItem>();
   #held: Map<string, MemoryItem> | undefined;
 
-  constructor(db: Db, policy: Policy, actor: Actor) {
+  /**
+   * `given`, when supplied, is the reach already read as the log stood at its
+   * event `seq` (a principal snapshot whose key holds at `seq`, card GV4):
+   * nothing is read again, and the lock's second look reads the events after
+   * `seq`, as for a reach read here.
+   */
+  constructor(
+    db: Db,
+    policy: Policy,
+    actor: Actor,
+    given?: { seq: number; items: readonly MemoryItem[] },
+  ) {
     this.#db = db;
     this.#policy = policy;
     this.#actor = actor;
-    let read: { seq: number; items: MemoryItem[] } | undefined;
+    let read: { seq: number; items: readonly MemoryItem[] } | undefined = given;
     for (let i = 0; i < SNAPSHOT_TRIES && read === undefined; i++) {
       const seq = lastSeqOf(db);
       const items = reachRows(db, policy, actor);
@@ -444,6 +458,22 @@ export function wholeReach(items: readonly MemoryItem[]): Reach {
 export function reachOf(db: Db, policy: Policy, actor: Actor): Reach {
   const o = projectionOverride(db)?.reach;
   return o ? o(db, policy, actor) : new IndexedReach(db, policy, actor);
+}
+
+/**
+ * The reader's reach from rows already read as the log stood at its event
+ * `seq` (card GV4's principal snapshot, plane/principal.ts): `items` exactly
+ * as reachRows gave them then, which the caller has shown still hold at
+ * `seq`. Under the lock the events after `seq` are read again, as for reachOf.
+ */
+export function reachFrom(
+  db: Db,
+  policy: Policy,
+  actor: Actor,
+  seq: number,
+  items: readonly MemoryItem[],
+): Reach {
+  return new IndexedReach(db, policy, actor, { seq, items });
 }
 
 /**

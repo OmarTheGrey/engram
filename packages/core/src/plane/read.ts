@@ -71,6 +71,7 @@ import { compareTimestamps } from "../time.ts";
 import { disclosedGrantsUsed, disclosedItem } from "../visible.ts";
 import { isAsk } from "./ask-mark.ts";
 import { itemOrigins } from "./origins.ts";
+import { confirmUnderLock, resolvePrincipal, StaleSnapshotError } from "./principal.ts";
 import { formatReadReason, shownReadReason } from "./read-reason.ts";
 import { matchesQuery, queryTerms, retrieve, scoreComponents } from "./retrieve.ts";
 import { withholdRows } from "./withhold-table.ts";
@@ -96,7 +97,7 @@ function withContents(reach: Reach, items: readonly MemoryItem[]) {
 export async function matching(
   { adapter }: PlaneDeps,
   reach: Reach,
-  scopes: string[],
+  scopes: readonly string[],
   text: string | undefined,
 ): Promise<Match | undefined> {
   const query = text ?? "";
@@ -107,7 +108,7 @@ export async function matching(
     return { order: [...share.keys()], share };
   }
   const inScope = new Set(reach.items.filter((i) => scopes.includes(i.scope)).map((i) => i.id));
-  const hits = scopes.length === 0 ? [] : await adapter.search(query, scopes);
+  const hits = scopes.length === 0 ? [] : await adapter.search(query, [...scopes]);
   // A hit whose store record no longer holds the projected content (an edit
   // adoption denied while the plane kept the version it approved; review fix
   // pass 2 of PR #58, N-1) matched text the plane never admitted: that item
@@ -256,6 +257,24 @@ export async function filteredRead(
   only?: string,
   hooks?: ReadHooks,
 ): Promise<ReadResult> {
+  try {
+    return await readOnce(deps, actor, query, only, hooks, true);
+  } catch (e) {
+    // A principal snapshot refused under the lock (card GV4): the read's
+    // transaction appended nothing; it runs again, its reach read afresh.
+    if (!(e instanceof StaleSnapshotError)) throw e;
+    return readOnce(deps, actor, query, only, hooks, false);
+  }
+}
+
+async function readOnce(
+  deps: PlaneDeps,
+  actor: Actor,
+  query: ReadQuery,
+  only: string | undefined,
+  hooks: ReadHooks | undefined,
+  snapshots: boolean,
+): Promise<ReadResult> {
   const { db, policy, newId } = deps;
   checkCall(actor, query?.at, only === undefined ? "read" : "readById");
   const requested = query.at;
@@ -280,10 +299,19 @@ export async function filteredRead(
   // items.ts reachOf), as the log stood at its last event: an event after it
   // is one the lock's second look reads again. A by-id read, and a guard
   // over candidates, reads its items under the lock and needs no snapshot.
-  const reach = byIds ? undefined : reachOf(db, policy, actor);
+  // Card GV4: the reach comes from the reader's principal snapshot
+  // (plane/principal.ts) while no event that can change reach has appended
+  // since it was built, and is read and kept otherwise; under the lock its
+  // key is checked again.
+  const resolved = byIds
+    ? undefined
+    : snapshots
+      ? resolvePrincipal(db, policy, actor)
+      : { reach: reachOf(db, policy, actor), scopes: readableScopes(policy, actor) };
+  const reach = resolved?.reach;
   // The readable scopes the actor belongs to: the store is never asked about
   // any other scope, not even one a grant reaches into (finding N1).
-  const scopes = readableScopes(policy, actor);
+  const scopes = resolved?.scopes ?? readableScopes(policy, actor);
   hooks?.mark?.("resolve");
   // A by-id read, and a guard over candidates, neither searches the store
   // nor runs the core pipeline.
@@ -324,6 +352,9 @@ export async function filteredRead(
   // whole: a store hit, a candidate, an item a narrowing or a held list asks
   // about (review of card GV3, its speed work).
   const result = db.transaction(() => {
+    // A reach served from a principal snapshot stands only while its key
+    // does (card GV4): checked first, before anything is decided or appended.
+    if (resolved !== undefined) confirmUnderLock(db, resolved);
     // Under the log's lock: the head cannot move before this read is appended.
     const at = accessTime(db, requested);
     // An item a withhold in force keeps from this reader (card TW11) is out

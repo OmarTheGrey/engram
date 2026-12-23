@@ -217,9 +217,13 @@ const GUARD_PATH: readonly string[] = [
   "SELECT n FROM item_counts WHERE scope = ? AND class = ? AND status = \u0027active\u0027",
   "SELECT seq, id, body FROM events WHERE item_id = ? AND decision = \u0027allow\u0027 AND op IN (\u0027write\u0027, \u0027promote\u0027) ORDER BY seq",
   "SELECT id, status, retired_by, content_digest, NULL AS body FROM items WHERE scope = ? AND content_digest IN (?) UNION ALL SELECT id, status, retired_by, content_digest, body FROM items WHERE scope = ? AND content_digest IS NULL ORDER BY id",
+  // Card GV4: the reach key (plane/principal.ts REACH_KEY_SQL), and the reach
+  // epoch written by an append that can change reach.
+  "SELECT (SELECT seq FROM reach_epoch WHERE k = 0) AS epoch, (SELECT coalesce(max(seq), -1) FROM events) AS head",
+  "INSERT INTO reach_epoch (k, seq) VALUES (0, ?) ON CONFLICT (k) DO UPDATE SET seq = excluded.seq",
 ];
 
-const TABLES = ["items", "events", "item_grants", "read_counts", "explanations"];
+const TABLES = ["items", "events", "item_grants", "read_counts", "explanations", "reach_epoch"];
 
 /** The full scans of a guarded table a plan holds, as lines of the plan. */
 function fullScans(dialect: Db["dialect"], plan: string[], sql: string): string[] {

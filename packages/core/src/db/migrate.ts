@@ -1,7 +1,7 @@
 // Forward-only migrations, each applied once inside its own transaction. One
 // list for every backend (ADR 0024): a migration whose text differs by dialect
 // gives one text per dialect, and the rest is shared.
-import { fillIndexedProjection } from "../events.ts";
+import { fillIndexedProjection, fillReachEpoch } from "../events.ts";
 import type { Db, Dialect } from "./db.ts";
 
 export interface Migration {
@@ -699,6 +699,35 @@ export const MIGRATIONS: readonly Migration[] = [
     `,
     },
     fill: fillIndexedProjection,
+  },
+  {
+    // Card GV4 (ADR 0072 decision 7, the plan's rule 6): the reach epoch,
+    // one row, the seq of the last event that can change what any actor
+    // reaches (events.ts REACH_CHANGING), -1 while none has appended, and no
+    // row for an empty log (the log's first event writes it). A principal snapshot
+    // (plane/principal.ts) is keyed by it, never by the log's head, which
+    // every read moves. Written by events.ts `project` in appendEvent's
+    // transaction and recomputed by rebuild(); `fill` computes it from the
+    // events' op and decision columns. A side table: no event body, item or
+    // explanation changes and schema_version stays (AGENTS.md rule 5, ADR
+    // 0038's pattern).
+    id: 15,
+    name: "the reach epoch (card GV4)",
+    up: {
+      sqlite: `
+      CREATE TABLE reach_epoch (
+        k INTEGER PRIMARY KEY CHECK (k = 0),
+        seq INTEGER NOT NULL
+      );
+    `,
+      postgres: `
+      CREATE TABLE reach_epoch (
+        k INTEGER PRIMARY KEY CHECK (k = 0),
+        seq BIGINT NOT NULL
+      );
+    `,
+    },
+    fill: fillReachEpoch,
   },
 ];
 

@@ -265,9 +265,10 @@ function eventFields(event: MemoryEvent, text: string): EventField[] {
 }
 
 /**
- * The indexed projection's side tables (card GV3, migration 14): projections
- * of the log beside the items table, searched in its tier. Their rows hold
- * ids, scopes, counts and the keyed content digest, never content.
+ * The indexed projection's side tables (card GV3, migration 14) and the
+ * reach epoch (card GV4, migration 15): projections of the log beside the
+ * items table, searched in its tier. Their rows hold ids, scopes, counts,
+ * seqs and the keyed content digest, never content.
  */
 const PROJECTION_TABLES = new Set([
   "items",
@@ -275,6 +276,7 @@ const PROJECTION_TABLES = new Set([
   "item_counts",
   "read_counts",
   "projection_head",
+  "reach_epoch",
 ]);
 
 function scanLog(db: Db, ctx: Context, searched: ResidueScan["searched"]): ResidueHit[] {

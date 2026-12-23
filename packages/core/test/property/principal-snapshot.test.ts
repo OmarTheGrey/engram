@@ -32,13 +32,7 @@ import fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import type { Db, Statement } from "../../src/db/db.ts";
 import { migrate } from "../../src/db/migrate.ts";
-import {
-  allEvents,
-  appendEvent,
-  currentItems,
-  REACH_CHANGING,
-  rebuild,
-} from "../../src/events.ts";
+import { allEvents, appendEvent, currentItems, REACH_CHANGING, rebuild } from "../../src/events.ts";
 import {
   PRINCIPAL_SNAPSHOTS_MAX,
   principalKey,
@@ -61,7 +55,7 @@ import { addSeconds } from "../../src/time.ts";
 import { type Backend, forEachBackend } from "../db/backends.ts";
 import { seedFor } from "../generators.ts";
 
-const RUNS = Number(process.env.ENGRAM_PRINCIPAL_RUNS ?? 60);
+const RUNS = Number(process.env.ENGRAM_PRINCIPAL_RUNS ?? 100);
 
 const TWIN = new URL("../../../pi-package/profiles/twin.yaml", import.meta.url);
 /** The twin profile with budgets small enough for a sweep to evict in a run. */
@@ -123,7 +117,14 @@ const arbReader: fc.Arbitrary<Reader> = fc.record({
 });
 
 type Op =
-  | { t: "write"; who: keyof typeof WRITERS; live: boolean; pick: number; scope: number; grant: boolean }
+  | {
+      t: "write";
+      who: keyof typeof WRITERS;
+      live: boolean;
+      pick: number;
+      scope: number;
+      grant: boolean;
+    }
   | { t: "grant"; who: "dana" | "lee"; pick: number; add: boolean }
   | { t: "promote"; by: "hr" | "dana" | "lee"; pick: number; widen: boolean }
   | { t: "retain"; scope: number; who: keyof typeof WRITERS }
@@ -139,7 +140,11 @@ type Op =
 
 const reads: fc.Arbitrary<Op>[] = [
   fc.record({ t: fc.constant("read" as const), reader: fc.nat(3), text: fc.boolean() }),
-  fc.record({ t: fc.constant("guard" as const), reader: fc.nat(3), k: fc.integer({ min: 1, max: 4 }) }),
+  fc.record({
+    t: fc.constant("guard" as const),
+    reader: fc.nat(3),
+    k: fc.integer({ min: 1, max: 4 }),
+  }),
   fc.record({ t: fc.constant("byId" as const), reader: fc.nat(3), pick: fc.nat(8) }),
 ];
 const arbOp: fc.Arbitrary<Op> = fc.oneof(
@@ -181,13 +186,16 @@ const arbOp: fc.Arbitrary<Op> = fc.oneof(
     }),
   },
   { weight: 1, arbitrary: fc.constant({ t: "offboard" as const }) },
-  { weight: 1, arbitrary: fc.record({ t: fc.constant("withhold" as const), pick: fc.nat(8) }) },
+  { weight: 2, arbitrary: fc.record({ t: fc.constant("withhold" as const), pick: fc.nat(8) }) },
   { weight: 1, arbitrary: fc.constant({ t: "release" as const }) },
   { weight: 1, arbitrary: fc.constant({ t: "pause" as const }) },
   { weight: 1, arbitrary: fc.constant({ t: "resume" as const }) },
   {
     weight: 1,
-    arbitrary: fc.record({ t: fc.constant("advance" as const), days: fc.integer({ min: 1, max: 9 }) }),
+    arbitrary: fc.record({
+      t: fc.constant("advance" as const),
+      days: fc.integer({ min: 1, max: 14 }),
+    }),
   },
   ...reads.map((arbitrary) => ({ weight: 4, arbitrary })),
 );
@@ -198,8 +206,11 @@ interface Case {
   search: boolean;
 }
 const arbCase: fc.Arbitrary<Case> = fc.record({
-  readers: fc.array(arbReader, { minLength: 4, maxLength: 4 }),
-  ops: fc.array(arbOp, { minLength: 4, maxLength: 28 }),
+  // The first reader is Sam, who reaches only what grants name.
+  readers: fc
+    .array(arbReader, { minLength: 3, maxLength: 3 })
+    .map((rs) => [{ id: SAMS, level: "person" as const, memberships: [SAMS] }, ...rs]),
+  ops: fc.array(arbOp, { minLength: 12, maxLength: 40 }),
   search: fc.boolean(),
 });
 
@@ -253,9 +264,14 @@ interface Seen {
   granted: number;
 }
 
-/** Applies `op` to `s` and returns its answer; the items it names are chosen from `pick`'s projection. */
-async function apply(s: Sys, op: Op, c: Case, at: string, pick: Db): Promise<string> {
+/**
+ * The call `op` makes, fixed before either log runs it: the items it names
+ * are chosen from `pick`'s projection as it stands now, so both logs get the
+ * same call. Returns a function applying it to a system and giving its answer.
+ */
+function plan(op: Op, c: Case, at: string, pick: Db): (s: Sys) => Promise<string> {
   const live = currentItems(pick).filter((i) => i.status === "active");
+  const none = (why: string) => async () => why;
   switch (op.t) {
     case "write": {
       const actor = WRITERS[op.who];
@@ -270,7 +286,12 @@ async function apply(s: Sys, op: Op, c: Case, at: string, pick: Db): Promise<str
         scope,
         owner: prior?.owner ?? actor.id,
         content: `${actor.id}'s note ${op.pick} at ${at}`,
-        provenance: { kind: "user", ref: "doc/1", hash: `sha256:${"0".repeat(64)}`, actor: actor.id },
+        provenance: {
+          kind: "user",
+          ref: "doc/1",
+          hash: `sha256:${"0".repeat(64)}`,
+          actor: actor.id,
+        },
         confidence: 0.9,
         valid_from: prior?.valid_from ?? at,
         valid_to: null,
@@ -284,7 +305,7 @@ async function apply(s: Sys, op: Op, c: Case, at: string, pick: Db): Promise<str
         store_ref: null,
         schema_version: 1,
       } as MemoryItem;
-      return answer(() => s.plane.write(actor, it, at));
+      return (s) => answer(() => s.plane.write(actor, structuredClone(it), at));
     }
     case "grant": {
       const actor = WRITERS[op.who];
@@ -292,16 +313,10 @@ async function apply(s: Sys, op: Op, c: Case, at: string, pick: Db): Promise<str
         live.filter((i) => i.owner === actor.id && (op.add || i.grants.length > 0)),
         op.pick,
       );
-      if (held === undefined) return "no item";
+      if (held === undefined) return none("no item");
       const grant = { to: SAMS, class: held.class, mode: "read" as const, expires: UNTIL };
-      return answer(() =>
-        s.plane.changeGrants(
-          actor,
-          held.id,
-          op.add ? { add: [grant] } : { remove: [held.grants[0] ?? grant] },
-          at,
-        ),
-      );
+      const change = op.add ? { add: [grant] } : { remove: [held.grants[0] ?? grant] };
+      return (s) => answer(() => s.plane.changeGrants(actor, held.id, change, at));
     }
     case "promote": {
       const actor = op.by === "hr" ? HR : WRITERS[op.by];
@@ -309,51 +324,50 @@ async function apply(s: Sys, op: Op, c: Case, at: string, pick: Db): Promise<str
         live.filter((i) => i.scope.startsWith("person:") && actor.memberships.includes(i.scope)),
         op.pick,
       );
-      if (held === undefined) return "no item";
+      if (held === undefined) return none("no item");
       const to = op.widen ? ROLE : held.scope;
-      return answer(() => s.plane.promote(actor, held.id, to, at, { review: op.by === "hr" }));
+      return (s) =>
+        answer(() => s.plane.promote(actor, held.id, to, at, { review: op.by === "hr" }));
     }
     case "retain":
-      return answer(() => s.plane.retain(WRITERS[op.who], SCOPES[op.scope] as string, at));
+      return (s) => answer(() => s.plane.retain(WRITERS[op.who], SCOPES[op.scope] as string, at));
     case "offboard":
-      return answer(() => offboard(s.deps, HR, LEAVE, at));
+      return (s) => answer(() => offboard(s.deps, HR, LEAVE, at));
     case "withhold": {
       const held = nth(
         live.filter((i) => i.owner === PERSON),
         op.pick,
       );
-      if (held === undefined) return "no item";
-      return answer(() => s.plane.withhold(DANA, { item_id: held.id }, at));
+      if (held === undefined) return none("no item");
+      return (s) => answer(() => s.plane.withhold(DANA, { item_id: held.id }, at));
     }
-    case "release": {
-      const listed = await s.plane.withholds(DANA, at);
-      const row = listed.withholds.find((r) => r.target !== "pause");
-      if (row === undefined) return "no withhold";
-      return answer(() => s.plane.release(DANA, row.id, at));
-    }
+    case "release":
+      return async (s) => {
+        const listed = await s.plane.withholds(DANA, at);
+        const row = listed.withholds.find((r) => r.target !== "pause");
+        if (row === undefined) return "no withhold";
+        return answer(() => s.plane.release(DANA, row.id, at));
+      };
     case "pause":
-      return answer(() => s.plane.pause(DANA, at));
+      return (s) => answer(() => s.plane.pause(DANA, at));
     case "resume":
-      return answer(() => s.plane.resume(DANA, at));
+      return (s) => answer(() => s.plane.resume(DANA, at));
     case "advance":
-      return "advanced";
-    case "read":
-      return answer(() =>
-        s.plane.read(asActor(c.readers[op.reader] as Reader), {
-          at,
-          ...(op.text ? { text: "note" } : {}),
-        }),
-      );
-    case "guard":
-      return answer(() =>
-        s.plane.guard(asActor(c.readers[op.reader] as Reader), { question: "note", k: op.k, at }),
-      );
+      return none("advanced");
+    case "read": {
+      const reader = asActor(c.readers[op.reader] as Reader);
+      return (s) =>
+        answer(() => s.plane.read(reader, { at, ...(op.text ? { text: "note" } : {}) }));
+    }
+    case "guard": {
+      const reader = asActor(c.readers[op.reader] as Reader);
+      return (s) => answer(() => s.plane.guard(reader, { question: "note", k: op.k, at }));
+    }
     case "byId": {
       const target = nth(currentItems(pick), op.pick);
-      if (target === undefined) return "no item";
-      return answer(() =>
-        s.plane.readById(asActor(c.readers[op.reader] as Reader), target.id, { at }),
-      );
+      if (target === undefined) return none("no item");
+      const reader = asActor(c.readers[op.reader] as Reader);
+      return (s) => answer(() => s.plane.readById(reader, target.id, { at }));
     }
   }
 }
@@ -370,7 +384,7 @@ async function run(backend: Backend, c: Case, seen: Seen): Promise<void> {
     let expiredSince = false;
     for (const [step, op] of c.ops.entries()) {
       if (op.t === "advance") {
-        const next = addSeconds(at, op.days * 86_400);
+        const next = addSeconds(at, op.days * 86_400) as string;
         if (at < UNTIL && next >= UNTIL) expiredSince = true;
         at = next;
         continue;
@@ -380,8 +394,9 @@ async function run(backend: Backend, c: Case, seen: Seen): Promise<void> {
       const reader =
         op.t === "read" || op.t === "guard" ? asActor(c.readers[op.reader] as Reader) : undefined;
       const key = reader === undefined ? undefined : principalKey(POLICY, reader);
-      const a = await apply(cached, op, c, at, cached.db);
-      const b = await apply(plain, op, c, at, cached.db);
+      const call = plan(op, c, at, cached.db);
+      const a = await call(cached);
+      const b = await call(plain);
       const where = `step ${step} ${JSON.stringify(op)}`;
       expect(a, `${where}: the snapshot changed the answer`).toBe(b);
       const after = principalStats(cached.db);
@@ -414,7 +429,8 @@ async function run(backend: Backend, c: Case, seen: Seen): Promise<void> {
     // Byte for byte: every event, every explanation row, the projection.
     const events = "SELECT seq, id, op, item_id, actor, decision, body FROM events ORDER BY seq";
     expect(rows(cached.db, events)).toBe(rows(plain.db, events));
-    const explained = "SELECT read_id, rank, item_id, body FROM explanations ORDER BY read_id, rank";
+    const explained =
+      "SELECT read_id, rank, item_id, body FROM explanations ORDER BY read_id, rank";
     expect(rows(cached.db, explained)).toBe(rows(plain.db, explained));
     const items = "SELECT id, status, body FROM items ORDER BY id";
     expect(rows(cached.db, items)).toBe(rows(plain.db, items));
@@ -482,9 +498,11 @@ describe("the principal snapshot (card GV4)", () => {
   test("the reach epoch's list classes every op a MemoryEvent knows", () => {
     expect(Object.keys(REACH_CHANGING).sort()).toEqual([...EventOp.options].sort());
     // What a read, a lint and a blocked bypass append changes no one's reach.
-    expect(
-      EventOp.options.filter((op) => !REACH_CHANGING[op]).sort(),
-    ).toEqual(["bypass_blocked", "lint", "read"]);
+    expect(EventOp.options.filter((op) => !REACH_CHANGING[op]).sort()).toEqual([
+      "bypass_blocked",
+      "lint",
+      "read",
+    ]);
   });
 
   forEachBackend((backend) => {
@@ -503,6 +521,7 @@ describe("the principal snapshot (card GV4)", () => {
         { numRuns: backend.runs(RUNS), seed: seedFor(`${backend.name} ${name}`) },
       );
       const said = JSON.stringify(seen);
+      process.stdout.write(`GV4 ${backend.name} seen ${said}\n`);
       expect(seen.hits, said).toBeGreaterThan(0);
       expect(seen.rebuiltAfterChange, said).toBeGreaterThan(0);
       expect(seen.hitAfterExpiry, said).toBeGreaterThan(0);
@@ -563,9 +582,9 @@ describe("the principal snapshot (card GV4)", () => {
           schema_version: 1,
         });
       });
-      const stats = principalStats(one);
+      const stats = principalStats(a.db);
       const read = await a.plane.read(SAM, { at: START });
-      expect(principalStats(one).hits).toBe(stats.hits + 1);
+      expect(principalStats(a.db).hits).toBe(stats.hits + 1);
       expect(ids(read)).toEqual([itemId(102)]);
       expect(ids(await b.plane.read(SAM, { at: START }))).toEqual([itemId(102)]);
 
@@ -574,12 +593,12 @@ describe("the principal snapshot (card GV4)", () => {
       // runs again without it, and one read event is appended.
       expect(ids(await a.plane.read(SAM, { at: START }))).toEqual([itemId(102)]);
       const events = allEvents(one).length;
-      const refusedBefore = principalStats(one).refused;
+      const refusedBefore = principalStats(a.db).refused;
       tap.arm(() => {
         one.exec("UPDATE reach_epoch SET seq = -1 WHERE k = 0");
       });
       const again = await a.plane.read(SAM, { at: START });
-      expect(principalStats(one).refused).toBe(refusedBefore + 1);
+      expect(principalStats(a.db).refused).toBe(refusedBefore + 1);
       expect(ids(again)).toEqual([itemId(102)]);
       expect(allEvents(one).length).toBe(events + 1);
       one.close();

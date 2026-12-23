@@ -110,4 +110,6 @@ export const TABLES_NOT_PERSON_KEYED: Readonly<Record<string, string>> = {
     "how many read events returned each item (card GV3): an id and a number, as the read events themselves keep the id",
   projection_head:
     "the projection's one head row (card GV3): the last event's seq and id, the highest ts, a flag, a count and a key id",
+  reach_epoch:
+    "the reach epoch's one row (card GV4): the seq of the last event that can change what an actor reaches, a number",
 };

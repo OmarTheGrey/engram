@@ -998,7 +998,7 @@ forEachBackend((backend: Backend) => {
       "INSERT INTO digest_keys (pos, id, key, kek, alg, wrapped) VALUES (?, ?, ?, ?, ?, ?)",
       a.db.prepare("SELECT pos, id, key, kek, alg, wrapped FROM digest_keys ORDER BY pos").all(),
     );
-    expect(migrate(old)).toEqual([14]);
+    expect(migrate(old)).toEqual(MIGRATIONS.filter((m) => m.id >= 14).map((m) => m.id));
     expect(sideState(old)).toEqual(sideState(a.db));
     expect(sideState(old)).toEqual(expectedSideState(old, a.key));
     // And it decides as before: the same calls on both append the same events.
@@ -1121,7 +1121,7 @@ forEachBackend((backend: Backend) => {
         };
       },
     };
-    expect(migrate(watched)).toEqual([14]);
+    expect(migrate(watched)).toEqual(MIGRATIONS.filter((m) => m.id >= 14).map((m) => m.id));
     expect(widest).toBeLessThanOrEqual(500);
     expect(sideState(db)).toEqual(expectedSideState(db, null));
     expect(sideState(db).reads).toEqual([

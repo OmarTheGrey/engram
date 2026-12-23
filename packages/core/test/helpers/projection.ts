@@ -249,6 +249,11 @@ export function sideState(db: Db) {
             unkeyed: Number(r.unkeyed),
           };
     })(),
+    // Card GV4: the reach epoch, or null while the log holds no row.
+    epoch: (() => {
+      const r = db.prepare("SELECT seq FROM reach_epoch WHERE k = 0").get();
+      return r === undefined ? null : Number(r.seq);
+    })(),
   };
 }
 
@@ -340,5 +345,14 @@ export function expectedSideState(db: Db, digestKey: string | null) {
           digest_key: digestKey,
           unkeyed: items.filter((i) => i.content_digest === null).length,
         };
-  return { items, grants, counts, reads, head };
+  // Card GV4: the last allowed event of an op that can change reach, by a
+  // list written here, not read from events.ts REACH_CHANGING.
+  const reaching = events.filter(
+    (e) =>
+      e.decision === "allow" &&
+      ["write", "update", "evict", "promote", "retire", "gate"].includes(e.op),
+  );
+  // -1 for a log of events none of which can; no row for an empty log.
+  const epoch = events.length === 0 ? null : (reaching.at(-1)?.seq ?? -1);
+  return { items, grants, counts, reads, head, epoch };
 }

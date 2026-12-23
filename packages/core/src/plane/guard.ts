@@ -17,6 +17,12 @@
 //   when none is;
 // - `complete`, always true until card GV7 adds the deadline.
 //
+// The resolve stage reads the asker's principal snapshot (card GV4,
+// plane/principal.ts): its reach, kept per actor and policy until an event
+// that can change reach appends, checked again under the lock; a guard and a
+// read by the same asker share it, and the guard's answer is the one it gave
+// before the card.
+//
 // A purpose, an audience and a deadline are refused, naming the card that
 // builds each (GV10, GV34 and GV7), until those land: a caller never gets a
 // guard that silently ignores what it asked for. The guard runs no adoption
