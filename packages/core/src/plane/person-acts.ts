@@ -72,7 +72,7 @@ import { ERASING_ID, erasingReason, erasureOpen } from "./commit.ts";
 import { declaredRowById } from "./consent.ts";
 import { holdPlanOf } from "./hold.ts";
 import { noticeById } from "./notices.ts";
-import { offboardCount } from "./offboard.ts";
+import { offboardSubject } from "./offboard.ts";
 import { inWriteQueue } from "./queue.ts";
 import { unlessHeld } from "./withheld.ts";
 import { withholdRowById, withholdRows } from "./withhold-table.ts";
@@ -285,7 +285,7 @@ export function planPersonAct(
       if (!id.startsWith("person:") || scopes.some((s) => !actor.memberships.includes(s)))
         return unknown();
       return {
-        plan: plans.offboard(id, offboardCount(db, id), handover),
+        plan: plans.offboard(id, offboardSubject(db, id), handover),
         reason: `the plan of the offboarding of ${id} as it stands`,
       };
     }

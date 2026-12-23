@@ -163,6 +163,12 @@ export interface ToolContext {
    * absent outside an MCP session.
    */
   ask?(message: string, field: string): Promise<"accept" | "decline" | "cancel" | "unsupported">;
+  /**
+   * In a confirmed call's run, what its plan bound (ToolPlan.bound) as the
+   * confirm step showed it: absent outside the MCP dispatch and for a plan
+   * that binds nothing beyond the arguments.
+   */
+  confirmed?: unknown;
 }
 
 /**
@@ -206,6 +212,13 @@ export interface ToolPlan {
   steps: string[];
   /** The arguments as the act will run them: paths absolute, defaults filled in. */
   resolved: Record<string, unknown>;
+  /**
+   * What the plan rests on besides the arguments (card GV50's review: the
+   * plane's own plan of an offboarding), bound into the confirm token with
+   * them, so a token whose plan moved is refused, and handed to the run as
+   * `ToolContext.confirmed`, so the act names the plan that was shown.
+   */
+  bound?: unknown;
 }
 
 /** A JSON Schema object of the subset the tools use: strings, booleans, numbers, string arrays and objects of strings. */

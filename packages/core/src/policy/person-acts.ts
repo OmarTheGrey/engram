@@ -214,13 +214,15 @@ export const plans = {
   holdDecline: (h: { id: string; version: number }, asker: string) =>
     `decline held answer ${h.id} v${h.version} to ${asker}`,
   // Card GV50, item 4: an offboarding, as it stands: how many items of the
-  // person scope it erases and each role handed over, in the request's order.
+  // person scope it erases, the sha256 of their ids (its review: a set that
+  // changes under the same count goes stale) and each role handed over, in
+  // the request's order.
   offboard: (
     person: string,
-    items: number,
+    subject: { items: number; ids: string },
     handover: readonly { scope: string; successor: string }[],
   ) =>
-    `offboard ${person}: erase ${items} item${items === 1 ? "" : "s"} of ${person}${handover.length === 0 ? "" : `, handing over ${handover.map((h) => `${h.scope} to ${h.successor}`).join(", ")}`}; this cannot be undone`,
+    `offboard ${person}: erase ${subject.items} item${subject.items === 1 ? "" : "s"} of ${person} (ids ${subject.ids})${handover.length === 0 ? "" : `, handing over ${handover.map((h) => `${h.scope} to ${h.successor}`).join(", ")}`}; this cannot be undone`,
 } as const;
 
 /** How a declaration's, a withhold's or a pause's end is worded in its plan: as requested. */

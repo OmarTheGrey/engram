@@ -176,8 +176,9 @@ describe("POST /erase under delegated authority (card GV50, item 4)", () => {
 
   it("the plane words the offboarding's plan as it stands", async () => {
     const d = await delegated();
-    expect(await planOf(d)).toBe(
-      "offboard person:dana: erase 2 items of person:dana; this cannot be undone",
+    // Its count and the sha256 of its items' ids (card GV50's review).
+    expect(await planOf(d)).toMatch(
+      /^offboard person:dana: erase 2 items of person:dana \(ids sha256:[0-9a-f]{64}\); this cannot be undone$/,
     );
     d.ws.close();
   });

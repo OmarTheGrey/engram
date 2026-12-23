@@ -7,6 +7,7 @@
 // plan erases, and the begun event's reason carries ADR 0071's clause. The
 // person's own offboarding names none and reads as before. On SQLite and
 // embedded Postgres.
+import { createHash } from "node:crypto";
 import { createFakeAdapter } from "@engram/adapters";
 import { expect, test } from "vitest";
 import type { Actor } from "../../../src/actor.ts";
@@ -58,8 +59,12 @@ forEachBackend((backend) => {
 
   test("core words the plan as it stands, to a member of every scope it names only", async () => {
     const w = await world();
+    // The ids' sha256, sorted and joined by newlines (card GV50's review).
+    const ids = createHash("sha256")
+      .update([id(1), id(2)].sort().join("\n"))
+      .digest("hex");
     expect(planOf(w)).toBe(
-      "offboard person:dana: erase 2 items of person:dana, handing over role:lead to person:bob; this cannot be undone",
+      `offboard person:dana: erase 2 items of person:dana (ids sha256:${ids}), handing over role:lead to person:bob; this cannot be undone`,
     );
     expect(planOf(w, eve)).toBeNull();
     w.db.close();
@@ -74,6 +79,27 @@ forEachBackend((backend) => {
     await w.plane.write(dana, item(3, { scope: "person:dana", owner: "person:dana" }), AT);
     const stale = await offboard(w.deps, dana, LEAVE, AT, { delegated: true, plan });
     expect(stale.decision).toBe("deny");
+    expect(stale.events.map((e) => e.policy_id)).toEqual([DELEGATED_STALE_ID]);
+    expect(stale.erased.items).toEqual([]);
+    w.db.close();
+  });
+
+  // Card GV50's review: the plan names the person scope's item set, not only
+  // its count, so a scope that changes while its count stays goes stale.
+  test("a plan whose item set changed under the same count is stale", async () => {
+    const w = await world();
+    const plan = planOf(w) as string;
+    const moved = await w.plane.write(
+      dana,
+      item(1, { scope: "role:lead", owner: "person:dana", version: 2 }),
+      AT,
+    );
+    expect(moved.event.decision, moved.event.reason).toBe("allow");
+    await w.plane.write(dana, item(3, { scope: "person:dana", owner: "person:dana" }), AT);
+    const now = planOf(w) as string;
+    expect(now).toMatch(/erase 2 items of person:dana/);
+    expect(now).not.toBe(plan);
+    const stale = await offboard(w.deps, dana, LEAVE, AT, { delegated: true, plan });
     expect(stale.events.map((e) => e.policy_id)).toEqual([DELEGATED_STALE_ID]);
     expect(stale.erased.items).toEqual([]);
     w.db.close();

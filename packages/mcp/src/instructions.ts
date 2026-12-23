@@ -71,12 +71,12 @@ const LINES: readonly Line[] = [
   },
   {
     needs: ["memory_read", "memory_get"],
-    text: "Recall with memory_read before acting on anything the user may have told you before; memory_get shows one item by id.",
+    text: "Recall with memory_read before acting on what the user told you before; memory_get shows one item by id.",
   },
   {
     // Card GV50: the guard is the call before an answer (proposal 13).
     needs: ["memory_guard"],
-    text: "Before answering or acting from memory, call memory_guard with the question: it gives only what you may be told.",
+    text: "Before answering or acting from memory, call memory_guard with the question.",
   },
   {
     needs: ["memory_write"],
@@ -100,7 +100,7 @@ const LINES: readonly Line[] = [
   },
   {
     needs: [],
-    text: "A deny is final for this session: do not retry it another way; report it to the user. A held write is a candidate awaiting review. Each error ends with a next: line; follow it.",
+    text: "Every act is decided by policy and recorded with its reason. A deny is final for this session: do not retry it another way; report it to the user. A held write is a candidate awaiting review. Each error ends with a next: line; follow it.",
   },
   {
     needs: ["memory_explain"],

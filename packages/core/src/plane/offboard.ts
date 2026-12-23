@@ -113,6 +113,7 @@
 // (`engram/offboard/membership`) and nothing changes. Memberships are the
 // harness's and, without authentication, self-asserted (ADR 0027): through
 // the CLI this is only as strong as the machine it runs on.
+import { createHash } from "node:crypto";
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import { isNotDeletable, type StoreRef } from "../adapter.ts";
 import { mergingContentHash, strictContentHash } from "../content-hash.ts";
@@ -130,7 +131,6 @@ import {
   ERASURE_ID,
   erases,
   eventsByItem,
-  itemsInScope,
   keptInStore,
   LEFT_CONTENT_CLAUSE,
   NOT_FOUND_CLAUSE,
@@ -279,12 +279,27 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const refKey = (r: StoreRef) => `${r.adapter}\u0000${r.key}`;
 
 /**
- * How many items an offboarding of `person` erases now: every item of the
- * person scope, every version and status, by the scope's index (card GV50,
- * item 4: the count its plan names).
+ * What an offboarding of `person` erases now, as its plan names it (card
+ * GV50, item 4, and its review): how many items of the person scope, every
+ * version and status, and the sha256 of their ids sorted, so a scope that
+ * changes while its count stays (one item moved out, another written in)
+ * makes the plan stale. Ids only, from the projection's scope index
+ * (items_scope, card GV3); no body is parsed. Sorted here, not by the
+ * backend, so both backends word the same plan.
  */
-export function offboardCount(db: PlaneDeps["db"], person: string): number {
-  return itemsInScope(db, person).length;
+export function offboardSubject(
+  db: PlaneDeps["db"],
+  person: string,
+): { items: number; ids: string } {
+  const ids = db
+    .prepare("SELECT id FROM items WHERE scope = ?")
+    .all(person)
+    .map((r) => String(r.id))
+    .sort();
+  return {
+    items: ids.length,
+    ids: `sha256:${createHash("sha256").update(ids.join("\n")).digest("hex")}`,
+  };
 }
 
 async function run(
@@ -349,7 +364,7 @@ async function run(
   // The person's own offboarding names none and reads as before.
   let ownClause = "";
   if (delegation.delegated === true) {
-    const expected = plans.offboard(person, offboardCount(db, person), roles);
+    const expected = plans.offboard(person, offboardSubject(db, person), roles);
     const refused = planRefusal(actor.id, delegation.plan, expected);
     if (refused !== null) {
       const event = appendEvent(db, {

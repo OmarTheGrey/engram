@@ -86,6 +86,13 @@ describe("the Engram skill", () => {
     const byName = new Map(agentToolList().map((t) => [t.name, t.description]));
     expect(byName.get("memory_guard")).toMatch(/^Call before answering or acting from memory/);
     expect(byName.get("memory_read")).toContain("when no answer is about to be given");
+    // Card GV50's review: a session without the govern toolset has a fallback
+    // (a description is not trimmed by --toolsets, and names no unlisted tool,
+    // agent-fixes.test.ts minor 6), and every act is said to be decided by
+    // policy and recorded.
+    expect(byName.get("memory_read")).toContain("use the guard tool where listed");
+    expect(rules).toContain("`memory_guard` (if listed; otherwise `memory_read`)");
+    expect(instructions).toContain("Every act is decided by policy and recorded with its reason.");
     // A session without the govern toolset is not told to call a tool it lacks.
     expect(instructionsFor(agentToolList({ toolsets: [] }).map((t) => t.name))).not.toContain(
       "memory_guard",
