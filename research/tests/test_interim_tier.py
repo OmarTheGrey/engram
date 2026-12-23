@@ -410,8 +410,9 @@ def test_the_manifest_counts_add_up_and_gate_c_fits_its_window() -> None:
     # Gate C's runs fit the seven days from 27 December 2026 to 3 January 2027 at 800 a day.
     assert gate["C"] == [2512, 5216]
     assert gate["C"][1] <= 7 * per_day
-    # Card PC14 added E1's four copies to gate D: 999 to 2,331 requests.
-    assert gate["D"] == [3539 + 999, 4871 + 2331]
+    # Card PC14 added E1's four copies to gate D (999 to 2,331 requests), and card PC15 E3's
+    # judge-prompt guard (400 to 1,000 requests, the registered size).
+    assert gate["D"] == [3539 + 999 + 400, 4871 + 2331 + 1000]
     # B1 and H5 have no interim run, each with its reason.
     not_run = " ".join(r["run"] for r in manifest["not_run"])
     assert "B1" in not_run and "H5" in not_run

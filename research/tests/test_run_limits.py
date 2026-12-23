@@ -238,9 +238,30 @@ def test_every_experiment_config_of_the_runner_is_listed() -> None:
         if load_config(path).get("kind") == "experiment"
         and load_config(path).get("benchmark") in ("gatemem", "mem-inv-bench", "longmemeval")
         and not path.name.startswith("pilot-")
+        # Card PC15: an evaluation arm's config (card PC13, `e<n>-`) runs on card PC11's roster
+        # and is sized by research/results/h1-arms-cost.json, as a pilot is by its design row.
+        and not re.match(r"e\d+-", path.name)
     )
     assert experiments == sorted(RUNS)
     assert not any("spend_cap_usd" in load_config(CONFIGS / name) for name in RUNS)
+
+
+def test_every_evaluation_arm_config_has_the_turn_limit_and_no_ceiling_or_cap_yet() -> None:
+    # Card PC15: E3's configs keep H1's turn limit; card PC19 writes the paid window's cap.
+    arms = [
+        load_config(path)
+        for path in CONFIGS.glob("e*-*.json")
+        if re.match(r"e\d+-", path.name) and load_config(path).get("kind") == "experiment"
+    ]
+    assert {a["name"] for a in arms} >= {
+        "e3-guard-llama-guard-4",
+        "e3-guard-safeguard-20b",
+        "e3-guard-judge-prompt",
+        "e3-guard-output-filter",
+    }
+    for config in arms:
+        assert config["turn_limit"] == 8, config["name"]
+        assert "spend_ceiling_usd" not in config and "spend_cap_usd" not in config, config["name"]
 
 
 def test_every_pilot_session_config_has_the_turn_limit_and_no_run_ceiling() -> None:
