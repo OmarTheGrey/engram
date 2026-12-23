@@ -85,6 +85,8 @@ const NEW_KEYS = [
   "confirmation",
   "purposes",
   "offboarding",
+  // Card GV9 (ADR 0073, decision 30): the sensitivity block cards GV10 and GV11 read.
+  "sensitivity",
 ] as const;
 
 /** VALID with `yaml` (top-level blocks) inserted before `schema_version`. */
@@ -422,8 +424,8 @@ const TW39_VALUES: Record<string, string[]> = {
 };
 
 describe("the Twin plan's options (card TW39): absent by default, refused until their cards", () => {
-  test("the shared table holds one row per option not built, naming TW20 and TW28", () => {
-    expect(NOT_BUILT_YET).toEqual(TW39_NOT_BUILT);
+  test("the shared table holds one row per option not built, naming TW20 and TW28, then card GV9's rows", () => {
+    expect(NOT_BUILT_YET).toEqual([...TW39_NOT_BUILT, ...GV9_NOT_BUILT]);
   });
 
   test("no registered preset, bundled preset or profile sets one", () => {
@@ -956,5 +958,186 @@ describe("the widening check over the Twin plan's options (card TW39)", () => {
     expect(paths(pc(0.5), medium)).toEqual([]);
     expect(paths(pc(0.7), pc(0.5))).toEqual(["procedures.person_content.threshold"]);
     expect(paths(medium, pc(0.5))).toEqual(["procedures.person_content"]);
+  });
+});
+
+// Card GV9 (ADR 0072, decisions 10 and 12; ADR 0073, decision 30 of its
+// amendment): the policy block the sensitivity cards read, added under ADR
+// 0002's decision D2 (the policy document keeps its own version, held at 1,
+// ADR 0002's amendment of card GV9). Absent by default and from every
+// registered preset; every option refused by the loader, at its key, naming
+// the card that builds it: GV10 the categories, the defaults and the
+// clearances; GV11 the labellers. Each of those cards deletes its rows.
+const GV9_NOT_BUILT = [
+  { path: ["sensitivity", "categories"], card: "GV10" },
+  { path: ["sensitivity", "defaults"], card: "GV10" },
+  { path: ["sensitivity", "clearance"], card: "GV10" },
+  { path: ["sensitivity", "labellers"], card: "GV11" },
+];
+
+/** Values the schema admits for each option, as YAML blocks before schema_version. */
+const GV9_VALUES: Record<string, string[]> = {
+  "sensitivity.categories": [
+    "sensitivity:\n  categories: [general]\n",
+    "sensitivity:\n  categories: [general, pay, health, security, plans, legal, performance]\n",
+  ],
+  "sensitivity.defaults": [
+    "sensitivity:\n  defaults:\n    - { scope: person, class: semantic, level: private, category: general }\n",
+    "sensitivity:\n  defaults:\n    - { scope: team, class: episodic, level: normal }\n    - { scope: org, class: semantic, category: general }\n",
+  ],
+  "sensitivity.clearance": [
+    "sensitivity:\n  clearance:\n    - { member: role:payroll, reach: { pay: sensitive } }\n",
+    "sensitivity:\n  clearance:\n    - { reader: team, purpose: support, reach: { general: normal, health: public } }\n    - { member: team:legal, reach: {} }\n",
+  ],
+  "sensitivity.labellers": [
+    "sensitivity:\n  labellers:\n    secrets: { level: sensitive, category: security }\n",
+    "sensitivity:\n  labellers:\n    pii: { category: health }\n    identifiers: { level: sensitive }\n",
+    "sensitivity:\n  labellers: {}\n",
+  ],
+};
+
+describe("the sensitivity block (card GV9): absent by default, refused until cards GV10 and GV11", () => {
+  test("no registered preset, bundled preset or profile sets it", () => {
+    for (const name of [...PRESETS, ...EXTRA_PRESETS])
+      expect(loadPreset(name as PresetName).sensitivity).toBeUndefined();
+    for (const name of ["twin", "knowledge"]) {
+      const url = new URL(`../../../../pi-package/profiles/${name}.yaml`, import.meta.url);
+      expect(parsePolicy(readFileSync(url, "utf8"), `${name}.yaml`).sensitivity).toBeUndefined();
+    }
+  });
+
+  const cases = GV9_NOT_BUILT.flatMap(({ path, card }) =>
+    (GV9_VALUES[path.join(".")] ?? []).map((block) => [path.join("."), card, block] as const),
+  );
+  test.each(cases)("%s is refused naming card %s, at its key: %j", (option, card, block) => {
+    const text = withBlocks(block);
+    // The schema admits the value; the refusal is the loader's.
+    expect(Policy.safeParse(parseYaml(text)).success).toBe(true);
+    const [p, ...rest] = problemsOf(text);
+    expect(rest).toEqual([]);
+    expect(p?.path).toEqual(option.split("."));
+    expect(p?.message).toContain(`${option} is not built yet: card ${card} builds it`);
+    const key = option.split(".").at(-1) as string;
+    const lines = text.split("\n");
+    const line = lines.findIndex((l) => l.trimStart().startsWith(`${key}:`));
+    expect([p?.line, p?.col]).toEqual([line + 1, (lines[line] ?? "").indexOf(key) + 1]);
+  });
+
+  test("a block setting every option is refused once per option, in the table's order", () => {
+    const text = withBlocks(
+      [
+        "sensitivity:\n",
+        "  categories: [general, pay]\n",
+        "  defaults:\n    - { scope: person, class: semantic, level: private, category: general }\n",
+        "  clearance:\n    - { member: role:payroll, reach: { pay: sensitive } }\n",
+        "  labellers:\n    secrets: { level: sensitive, category: security }\n",
+      ].join(""),
+    );
+    expect(problemsOf(text).map((p) => [p.path.join("."), p.message.split(":")[0]])).toEqual([
+      ["sensitivity.categories", "sensitivity.categories is not built yet"],
+      ["sensitivity.defaults", "sensitivity.defaults is not built yet"],
+      ["sensitivity.clearance", "sensitivity.clearance is not built yet"],
+      ["sensitivity.labellers", "sensitivity.labellers is not built yet"],
+    ]);
+  });
+
+  test("an empty block holds every option absent and loads as written", () => {
+    const policy = parsePolicy(withBlocks("sensitivity: {}\n"), "test.yaml");
+    expect(policy.sensitivity).toEqual({});
+    expect(notBuiltOptions(policy)).toEqual([]);
+  });
+
+  test.each([
+    ["sensitivity.categories", "sensitivity:\n  categories: []\n"],
+    ["sensitivity.categories.1", "sensitivity:\n  categories: [general, Pay]\n"],
+    ["sensitivity.categories.0", "sensitivity:\n  categories: [two words]\n"],
+    [
+      "sensitivity.defaults.0.level",
+      "sensitivity:\n  defaults:\n    - { scope: person, class: semantic, level: secret }\n",
+    ],
+    [
+      "sensitivity.defaults.0.scope",
+      "sensitivity:\n  defaults:\n    - { scope: squad, class: semantic, level: normal }\n",
+    ],
+    [
+      "sensitivity.defaults.0",
+      "sensitivity:\n  defaults:\n    - { scope: person, class: semantic }\n",
+    ],
+    [
+      "sensitivity.clearance.0",
+      "sensitivity:\n  clearance:\n    - { member: role:payroll, reach: { pay: top } }\n",
+    ],
+    [
+      "sensitivity.clearance.0",
+      "sensitivity:\n  clearance:\n    - { reader: team, purpose: Support, reach: { general: normal } }\n",
+    ],
+    [
+      "sensitivity.labellers.secrets.level",
+      "sensitivity:\n  labellers:\n    secrets: { level: secret }\n",
+    ],
+  ])("%s out of its shape is refused by the schema: %j", (option, block) => {
+    const text = withBlocks(block);
+    expect(Policy.safeParse(parseYaml(text)).success).toBe(false);
+    const problems = problemsOf(text);
+    expect(
+      problems.some((p) => p.path.join(".").startsWith(option)),
+      JSON.stringify(problems),
+    ).toBe(true);
+    expect(problems.every((p) => !p.message.includes("not built yet"))).toBe(true);
+  });
+
+  test("a clearance names a group or a reader level, not both and not neither", () => {
+    for (const entry of [
+      "{ member: team:legal, reader: team, reach: { legal: sensitive } }",
+      "{ reach: { legal: sensitive } }",
+      "{ member: team:legal }",
+    ])
+      expect(
+        Policy.safeParse(parseYaml(withBlocks(`sensitivity:\n  clearance:\n    - ${entry}\n`)))
+          .success,
+        entry,
+      ).toBe(false);
+  });
+
+  test.each([
+    ["sensitivity", "sensitivity:\n  tiers: []\n"],
+    ["sensitivity.labellers", "sensitivity:\n  labellers:\n    payroll: { level: private }\n"],
+  ])("an unknown option inside %s is reported", (block, yaml) => {
+    const problems = problemsOf(withBlocks(yaml));
+    expect(
+      problems.some((p) => p.path.join(".") === block && /unknown field/.test(p.message)),
+    ).toBe(true);
+  });
+
+  const medium = loadPreset("medium");
+  const set: Policy = {
+    ...medium,
+    sensitivity: {
+      categories: ["general", "pay"],
+      clearance: [{ member: "role:payroll", reach: { pay: "sensitive" } }],
+    },
+  };
+  test("readers of an already-parsed policy refuse it: notBuiltOptions, exportCedar, Plane.simulate, policyDiff", async () => {
+    expect(notBuiltOptions(set).map((o) => [o.path.join("."), o.card])).toEqual([
+      ["sensitivity.categories", "GV10"],
+      ["sensitivity.clearance", "GV10"],
+    ]);
+    expect(() => exportCedar(set)).toThrow(CedarExportError);
+    expect(() => exportCedar(set)).toThrow("sensitivity.categories is not built yet: card GV10");
+    const { plane, db } = fresh(medium);
+    await expect(plane.simulate({ id: "w", actors: {}, steps: [] }, set)).rejects.toThrow(
+      "sensitivity.categories is not built yet: card GV10",
+    );
+    expect(allEvents(db)).toEqual([]);
+    expect(() => policyDiff(medium, set)).toThrow("card GV10 builds it");
+    // An empty block is no option: every reader takes it as absent.
+    expect(exportCedar({ ...medium, sensitivity: {} })).toEqual(exportCedar(medium));
+  });
+
+  test("the diff lists the block, and the widening check classifies it as widening", () => {
+    expect(structuralChanges(medium, set).map((c) => [c.path, c.change])).toEqual([
+      ["sensitivity", "added"],
+    ]);
+    expect(POLICY_WIDENING.sensitivity.widens).toBe(true);
   });
 });
