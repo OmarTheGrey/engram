@@ -11,6 +11,7 @@ import {
   holding,
   liftedRowId,
   ownRead,
+  type RebuiltWithholdRow,
   rowOfSetEvent,
   type Withheld,
   type WithholdRow,
@@ -79,8 +80,8 @@ export function unlessHeld(
  * (side-tables.ts). In the order set. For an answer that must be the same
  * whenever it is recomputed, as a signed audit report's counts are.
  */
-export function withholdRowsAt(events: readonly MemoryEvent[]): WithholdRow[] {
-  const rows = new Map<string, WithholdRow>();
+export function withholdRowsAt(events: readonly MemoryEvent[]): RebuiltWithholdRow[] {
+  const rows = new Map<string, RebuiltWithholdRow>();
   for (const e of events) {
     const set = rowOfSetEvent(e);
     if (set !== undefined) {

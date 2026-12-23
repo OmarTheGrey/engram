@@ -98,8 +98,10 @@ const NOT_REACHED: Record<string, string> = {
  *   (an item whose lineage names A's), `import` (a row imported as another's
  *   own), `fact` (a twin slot fact, card TW7), `supersede` (card L6's close);
  * - read: `read`; grant change: `regrant` (to others), `revoked` (a grant to
- *   A taken back), `expired` (a grant to A already ended), `withheld` and
- *   `paused` (a grant to A kept back by its owner, card TW11);
+ *   A taken back), `expired` (a grant to A already ended), `withheld`,
+ *   `facet-withheld` and `paused` (a grant to A kept back by its owner, by
+ *   the item, its facet or a pause, card TW11; the facet one a witness only,
+ *   card GV49's fix pass, so the random draws stay as they were);
  * - promote: `promote`, and `approval` (a widening that opens a request);
  * - retain: `retain` (a ttl sweep) and `fill` (a budget eviction);
  * - offboard: `offboard` (someone who shared nothing with A);
@@ -139,6 +141,9 @@ const WITNESSES: Case[] = [
     level: "person",
     hidden: [
       { at: 0, op: { kind: "withheld" } },
+      // Card GV49's fix pass: a facet withhold of a fact granted to A (the
+      // audit statement named such an item to A before).
+      { at: 0, op: { kind: "facet-withheld" } },
       { at: 0, op: { kind: "paused" } },
       {
         at: 1,
@@ -1228,6 +1233,7 @@ describe("GV31: noninterference over the served app", () => {
       for (const k of [
         "write",
         "withheld",
+        "facet-withheld",
         "paused",
         "regrant",
         "read",

@@ -18,6 +18,8 @@ import type { Actor } from "../../../src/actor.ts";
 import type { Db, Param, Statement } from "../../../src/db/db.ts";
 import { migrate } from "../../../src/db/migrate.ts";
 import { appendEvent } from "../../../src/events.ts";
+import { syncBeforeRead } from "../../../src/plane/before-read.ts";
+import { twinEvidence } from "../../../src/plane/twin.ts";
 import { createPlane } from "../../../src/plane.ts";
 import { parsePolicy } from "../../../src/policy/load.ts";
 import type { MemoryItem } from "../../../src/schema.ts";
@@ -27,6 +29,13 @@ const POLICY = parsePolicy(
   readFileSync(new URL("../../../../pi-package/profiles/twin.yaml", import.meta.url), "utf8"),
   "twin.yaml",
 );
+/** The twin profile with a team's semantic budget of 50, so a write and a sweep there evict (card GV49). */
+const TIGHT = {
+  ...POLICY,
+  retention: POLICY.retention.map((r) =>
+    r.scope === "team" && r.class === "semantic" ? { ...r, budget: 50 } : r,
+  ),
+};
 const TEAMS = 30;
 const PER_TEAM = 100;
 const PERSONS = 30;
@@ -232,6 +241,24 @@ const GUARD_PATH: readonly string[] = [
   "postgres: INSERT INTO item_text_rows (item_id, scope, sealed) VALUES (?) ON CONFLICT (item_id) DO UPDATE SET scope = excluded.scope, sealed = excluded.sealed",
   "postgres: DELETE FROM item_text WHERE item_id = ?",
   "postgres: INSERT INTO item_text (posting, item_id) SELECT t.value, CAST(? AS text) FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)",
+  // Card GV49: withholds, narrowed reads and a twin's ask, the store's sweep
+  // and adoption, and a scope over its budget.
+  "sqlite: SELECT count(*) AS n FROM sqlite_master WHERE type = \u0027table\u0027 AND name = \u0027withholds\u0027",
+  "sqlite: SELECT count(*) AS n FROM sqlite_master WHERE type = \u0027table\u0027 AND name = ?",
+  "postgres: SELECT count(*)::int AS n FROM pg_tables WHERE schemaname = current_schema() AND tablename = \u0027withholds\u0027",
+  "postgres: SELECT count(*)::int AS n FROM pg_tables WHERE schemaname = current_schema() AND tablename = ?",
+  "SELECT id, person, target, item_id, facet, level, until, set_by, set_at, set_seq, agent FROM withholds WHERE person = ? ORDER BY set_seq",
+  "INSERT INTO withholds (id, person, target, item_id, facet, level, until, set_by, set_at, set_seq, agent) VALUES (?)",
+  "SELECT id, person, target, item_id, facet, level, until, set_by, set_at, set_seq, agent FROM withholds ORDER BY set_seq",
+  "SELECT 1 AS k FROM digest_keys LIMIT 1",
+  "SELECT body FROM items WHERE scope = ? ORDER BY id",
+  "SELECT seq, body FROM events WHERE scope_from = ? AND op = \u0027retire\u0027 AND seq \u003e ? ORDER BY seq",
+  "sqlite: SELECT i.id, i.body, i.seq, r.n FROM items i LEFT JOIN read_counts r ON r.item_id = i.id WHERE i.scope = ? ORDER BY i.id",
+  "sqlite: SELECT i.id, i.body, i.seq, r.n FROM items i LEFT JOIN read_counts r ON r.item_id = i.id WHERE i.scope = ? AND i.class = ? ORDER BY i.id",
+  "postgres: SELECT i.id, i.body, i.seq, r.n FROM items i LEFT JOIN LATERAL (SELECT n FROM read_counts WHERE item_id = i.id OFFSET 0) r ON true WHERE i.scope = ? ORDER BY i.id",
+  "postgres: SELECT i.id, i.body, i.seq, r.n FROM items i LEFT JOIN LATERAL (SELECT n FROM read_counts WHERE item_id = i.id OFFSET 0) r ON true WHERE i.scope = ? AND i.class = ? ORDER BY i.id",
+  "UPDATE items SET status = ?, body = ?, seq = ?, retired_by = ? WHERE id = ?",
+  "DELETE FROM item_counts WHERE scope = ? AND class = ? AND status = ? AND n \u003c= 0",
 ];
 
 const TABLES = [
@@ -316,12 +343,13 @@ forEachBackend((backend: Backend) => {
     }
     const rec = recording(raw);
     let n = 0;
-    const plane = createPlane({
+    const deps = {
       db: rec.db,
       adapter,
       policy: POLICY,
       newId: () => uuid(5_000_000 + ++n),
-    });
+    };
+    const plane = createPlane(deps);
     await plane.read(READER, { text: "release 3", at: AT });
     await plane.read(READER, { at: AT });
     await plane.read(GRANTEE, { text: "release", at: AT });
@@ -363,6 +391,52 @@ forEachBackend((backend: Backend) => {
     await plane.write(agent, guess, AT);
     const theirs = item(9_000_002, "team:t4", READER.id, { grants: [] });
     expect((await plane.write(READER, theirs, AT)).event.decision).toBe("deny");
+
+    // Card GV49 (the re-review of card GV3, point 2): the paths the reads and
+    // writes above leave out. A narrowed read and a twin's ask, before any
+    // withhold, then the same and plain reads with an item withhold and a
+    // facet withhold in force (person:p0's own, so the grantee's reach holds
+    // items they cover), a by-id read under them, the store's sweep and
+    // adoption before a read, and a scope over its budget: a write that
+    // evicts and a retention sweep that evicts.
+    const owner: Actor = {
+      id: "person:p0",
+      level: "person",
+      memberships: ["person:p0", "team:t0"],
+      source: "user",
+    };
+    await plane.read(GRANTEE, {
+      text: "release",
+      at: AT,
+      within: { owner: owner.id, origins: true },
+    });
+    await twinEvidence(plane, GRANTEE, owner.id, "release notes", AT);
+    expect(
+      (await plane.withhold(owner, { item_id: uuid(TEAMS * PER_TEAM) }, AT)).event.decision,
+    ).toBe("allow");
+    expect((await plane.withhold(owner, { facet: "projects" }, AT)).event.decision).toBe("allow");
+    // person:g0 holds a grant on every tenth item, person:p0's first among them.
+    const g0: Actor = { ...GRANTEE, id: "person:g0", memberships: ["person:g0"] };
+    await plane.read(g0, { text: "release", at: AT });
+    await plane.read(g0, { at: AT });
+    await plane.readById(g0, uuid(TEAMS * PER_TEAM), { at: AT });
+    await plane.read(g0, { text: "release", at: AT, within: { owner: owner.id } });
+    await twinEvidence(plane, g0, owner.id, "release notes", AT);
+    // The store's own memories of person:p3, not yet in the log, adopted after
+    // the owner's sweep.
+    for (let i = 0; i < 3; i++)
+      await adapter.write(item(9_100_000 + i, READER.id, READER.id, { grants: [] }));
+    await syncBeforeRead(plane, {
+      reader: READER,
+      now: AT,
+      store: { deps, scope: READER.id, owner: READER },
+      sweep: ["team:t3"],
+    });
+    // team:t3 holds about 92 active semantic items; under a budget of 50 a
+    // write there evicts, and so does the sweep.
+    const tight = createPlane({ ...deps, policy: TIGHT });
+    await tight.write(READER, item(9_000_004, "team:t3", READER.id, { grants: [] }), AT);
+    await tight.retain(READER, "team:t3", AT);
 
     const shapes = [...rec.seen.keys()].map(shape);
     const others = raw.dialect === "sqlite" ? "postgres: " : "sqlite: ";

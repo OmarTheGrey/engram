@@ -109,7 +109,8 @@ describe("POST /erase", () => {
     expect(statement.predicateType).toBe("urn:engram:erasure-receipt:v1");
     expect(statement.predicate).toMatchObject({ results: { items_erased: 2 } });
     const text = JSON.stringify(statement);
-    for (const leak of ["locker", "4417", "blue runbook", "dana", id(501)])
+    // The code as the memory words it, not the digits alone, which a random digest may hold (card GV49).
+    for (const leak of ["locker", "code is 4417", "blue runbook", "dana", id(501)])
       expect(text).not.toContain(leak);
     ws.close();
   });
@@ -130,5 +131,56 @@ describe("POST /audit/export", () => {
     expect(await counted(dana)).toBe(2);
     expect(await counted(eve)).toBe(0);
     ws.close();
+  });
+
+  // The review of card GV49's blocking finding: the caller is a holder of the
+  // statement it is served, so nothing in it may tell an item a facet
+  // withhold keeps from the caller from one never shared with it (ADR 0069).
+  it("serves a co-member the same statement whether a facet withhold keeps an item from it or the item was never shared", async () => {
+    const helper = { id: "person:helper", level: "person" as const, memberships: ["person:dana"] };
+    const fact = { facet: "expertise", key: "databases", value: "Postgres" };
+    const served = async (withheld: boolean) => {
+      const { ws, client } = await opened(false);
+      const owner = withheld
+        ? user
+        : {
+            id: "person:zed",
+            level: "person" as const,
+            memberships: ["person:zed"],
+            source: "user" as const,
+          };
+      const written = await client.POST("/api/v1/items", {
+        body: {
+          actor: owner,
+          item: itemFor(1, {
+            content: fact,
+            scope: owner.id,
+            owner: owner.id,
+            provenance: {
+              kind: "user",
+              ref: "gv49",
+              hash: `sha256:${"0".repeat(64)}`,
+              actor: owner.id,
+            },
+          }),
+        },
+      });
+      expect(written.data?.event.decision).toBe("allow");
+      const held = await client.POST("/api/v1/withhold", {
+        body: { actor: owner, facet: "expertise" },
+      });
+      expect(held.response.status).toBe(200);
+      const { data } = await client.POST("/api/v1/audit/export", {
+        body: { actor: helper, from: "2026-01-01T00:00:00.000Z", to: "2027-01-01T00:00:00.000Z" },
+      });
+      ws.close();
+      const statement = C.AuditExportResponse.parse(data).statement as {
+        predicate: Record<string, unknown>;
+      };
+      // The log's own id and head differ between two logs by design.
+      const { log: _log, ...rest } = statement.predicate;
+      return rest;
+    };
+    expect(await served(true)).toEqual(await served(false));
   });
 });

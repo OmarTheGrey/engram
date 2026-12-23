@@ -181,11 +181,13 @@ export interface GuardObservation {
   served_ms: number | null;
 }
 
-/** What the guard route reports of one guard (routes.ts), before the app adds its served time. */
+/**
+ * What the guard route reports of one guard (routes.ts), before the app adds
+ * its served time: its stage times, the only part the statistics keep (card
+ * GV49 removed the count released and the complete flag, which nothing read).
+ */
 export interface GuardReport {
   timings: GuardTimings | null;
-  released: number;
-  complete: boolean;
 }
 
 /** The notes every snapshot carries: what the numbers are, what a reader can infer, and what is not measured yet. */
@@ -406,7 +408,8 @@ export const SLO_WHAT =
   "observed service times on this server since it started, compared with card GV2's proposed level as card GV2's table compares them: each stage's median against its proposed share, the served time's median and p99 against the level, a bucket taken as the interval (within when it ends at or under the limit, over when it starts at or above it); served ends when the answer is built, so the response leaving, the transport and the decision export after it are not in it; not the registered measurement, which only card GV2's table judges under its workload, its recorded calibration and confirmed quiet limits (research/configs/guard-quiet-limits.json); cold paths left out";
 
 /** The fewest warm guards a percentile needs before its bucket says anything: 2 for p50, 100 for p99. */
-const NEEDS = { p50: 2, p99: 100 } as const;
+export const SLO_NEEDS = { p50: 2, p99: 100 } as const;
+const NEEDS = SLO_NEEDS;
 
 /**
  * The warm guards against `budget`, as card GV2's table sets them

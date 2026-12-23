@@ -31,11 +31,14 @@ import {
   statementBytes,
   verifyAuditReport,
 } from "../../../src/audit/report.ts";
+import { keepDigestKey } from "../../../src/crypto/digest-key.ts";
+import { parseEvent } from "../../../src/crypto/sealed.ts";
 import type { Db } from "../../../src/db/db.ts";
 import { migrate } from "../../../src/db/migrate.ts";
 import { dogfoodReport, parseEventRows, printableRules } from "../../../src/dogfood.ts";
 import { allEvents } from "../../../src/events.ts";
 import { keepChain, readGenesis, readHead } from "../../../src/log/chain.ts";
+import { readFacetCommitments } from "../../../src/log/facet-commit.ts";
 import { writeCheckpoint } from "../../../src/log/verify.ts";
 import { offboard } from "../../../src/plane/offboard.ts";
 import { createPlane } from "../../../src/plane.ts";
@@ -813,19 +816,26 @@ const W_ISSUED = "2026-11-01T12:30:00Z";
 forEachBackend((backend) => {
   describe("a viewer's report and withholds changed after it (card GV31's seventh fix pass)", () => {
     /** dana's two items, the first withheld when `held` (by its facet when `facet`), a signed checkpoint, and helper's report. */
-    const issued = async (held: boolean, shred = false, facet = false) => {
+    const issued = async (held: boolean, shred = false, facet = false, keyed = false) => {
       const db = backend.open();
       migrate(db);
       keepChain(db, seededKeeper(731));
       let n = 0;
       const base = testPolicy();
       const policy = shred ? { ...base, erasure: { mode: "shred" as const } } : base;
+      const keyProvider = shred ? fakeKeyProvider({ seed: "gv31-7" }) : undefined;
+      // The log's digest key, as the shared opener keeps it (server/workspace.ts).
+      if (keyed)
+        keepDigestKey(db, {
+          newKey: () => new Uint8Array(32).fill(49),
+          ...(keyProvider === undefined ? {} : { provider: keyProvider }),
+        });
       const deps = {
         db,
         adapter: createFakeAdapter(),
         policy,
         newId: () => id(731_000 + ++n),
-        ...(shred ? { keyProvider: fakeKeyProvider({ seed: "gv31-7" }) } : {}),
+        ...(keyProvider === undefined ? {} : { keyProvider }),
       };
       const plane = createPlane(deps);
       const mine = (k: number, over: Partial<MemoryItem> = {}) =>
@@ -902,10 +912,46 @@ forEachBackend((backend) => {
       });
 
     // A facet withhold matches an item by its content, which the erasure
-    // takes: once its person is offboarded, which items it held cannot be
-    // recounted, and verify says so rather than that the log was edited.
-    test("a facet withhold of a person offboarded after the export fails at counts, naming why", async () => {
-      const r = await issued(true, false, true);
+    // takes. Card GV49's fix pass: the offboarding records, in each erase
+    // event it chains and before it redacts, a commitment per erased version
+    // of which facet it held, keyed under the log's digest key, so a rule 3
+    // recount reads it from the log; the report itself names nothing of it.
+    for (const shred of [false, true])
+      test(`a facet withhold of a person offboarded after the export leaves a rule 3 report verifying by the log's commitments${shred ? ", under shred" : ""}`, async () => {
+        const r = await issued(true, shred, true, true);
+        expect(Object.keys(r.statement.predicate)).not.toContain("facet_held");
+        const gone = await offboard(
+          r.deps,
+          danaUser,
+          { person: "person:dana", roles: [] },
+          "2026-11-01T13:00:00Z",
+        );
+        expect(gone.decision, gone.reason).toBe("allow");
+        // The erase event names each copy by its number among the item's
+        // copies, never by its seq (a log position), and an HMAC, never a facet.
+        const erase = allEvents(r.db).find(
+          (e) => e.item_id === id(1) && e.op === "retire" && e.reason.includes("facets committed"),
+        );
+        expect(erase?.reason).toMatch(
+          /facets committed under digest key [0-9a-f]{8} \(1:[0-9a-f]{64}\)/,
+        );
+        expect(erase?.reason).not.toContain("expertise");
+        const v = r.check();
+        expect(v.checks.filter((c) => !c.ok)).toEqual([]);
+        expect(v.verdict).toBe("OK");
+        // The items judged on the offboarding's commitments are counted in a
+        // note: both of dana's, the fact and the plain note, each judged
+        // against the facet row by the copy at the head.
+        expect(v.notes.join("\n")).toMatch(
+          /2 items an offboarding after the report's head erased were judged by the facet commitments/,
+        );
+      });
+
+    // Without a digest key the offboarding records no commitment (a keyless
+    // hash would let any reader of the erase event test the erased item's
+    // facet), so the recount cannot judge the item and says so.
+    test("a rule 3 report over a facet withhold, its person offboarded on a log with no digest key, fails at counts naming why", async () => {
+      const r = await issued(true, false, true, false);
       const gone = await offboard(
         r.deps,
         danaUser,
@@ -916,10 +962,235 @@ forEachBackend((backend) => {
       const v = r.check();
       expect(v.verdict).toBe("FAILED");
       expect(v.checks.at(-1)).toMatchObject({ name: "counts", ok: false });
+      expect(v.checks.at(-1)?.detail).toMatch(/cannot be recounted/);
+      expect(v.checks.at(-1)?.detail).not.toMatch(/the log was edited|person:dana/);
+    });
+
+    // The second review of card GV49's fix pass (probe P1): whether an
+    // offboarding after the head erased an item is read from the log's
+    // erasure events, never from the item's content, so a note whose words
+    // are the redaction marker, which a person or her agent may write, is
+    // judged by its words like any other and the report verifies.
+    for (const keyed of [false, true])
+      test(`a note holding the redaction marker under a live facet withhold, no offboarding, leaves a rule 3 report verifying${keyed ? " on a keyed log" : ""}`, async () => {
+        const db = backend.open();
+        migrate(db);
+        keepChain(db, seededKeeper(734));
+        if (keyed) keepDigestKey(db, { newKey: () => new Uint8Array(32).fill(51) });
+        let n = 0;
+        const policy = testPolicy();
+        const plane = createPlane({
+          db,
+          adapter: createFakeAdapter(),
+          policy,
+          newId: () => id(734_000 + ++n),
+        });
+        const planted: [number, Partial<MemoryItem>][] = [
+          [1, { content: { facet: "expertise", key: "databases", value: "Postgres" } }],
+          [2, { content: "[erased]" }],
+          [3, { class: "procedural", content: { body: "[erased]", tools: [] } }],
+        ];
+        for (const [k, over] of planted) {
+          const w = await plane.write(
+            danaUser,
+            item(k, { scope: "person:dana", owner: "person:dana", ...over }),
+            "2026-11-01T09:00:00Z",
+          );
+          expect(w.event.decision, w.event.reason).toBe("allow");
+        }
+        const c = await plane.withhold(danaUser, { facet: "expertise" }, "2026-11-01T11:00:00Z");
+        expect(c.decision, c.event.reason).toBe("allow");
+        writeCheckpoint(db, "2026-11-01T12:00:00Z", signer, pinned);
+        const statement = auditStatement(db, {
+          from: FROM,
+          to: TO,
+          at: W_ISSUED,
+          policy,
+          ...pinned,
+          viewer: helper,
+        });
+        const text = envelopeText(signAuditStatement(statement, signer));
+        const v = verifyAuditReport(db, reparse(text), { policy, ...pinned, viewer: helper });
+        expect(v.checks.filter((x) => !x.ok)).toEqual([]);
+        expect(v.verdict).toBe("OK");
+        expect(v.notes.join("\n")).not.toMatch(/judged by the facet commitment/);
+      });
+
+    // The second review of card GV49's fix pass: an erased copy's facet is
+    // committed only when it is one its person ever withheld; any other is
+    // committed as none, so a holder of the digest key cannot test it.
+    test("an offboarding commits an erased copy's facet only when its person withheld that facet", async () => {
+      const r = await issued(true, false, true, true);
+      const w = await r.plane.write(
+        danaUser,
+        item(3, {
+          scope: "person:dana",
+          owner: "person:dana",
+          content: { facet: "employment", key: "employer", value: "Acme" },
+        }),
+        "2026-11-01T12:10:00Z",
+      );
+      expect(w.event.decision, w.event.reason).toBe("allow");
+      const gone = await offboard(
+        r.deps,
+        danaUser,
+        { person: "person:dana", roles: [] },
+        "2026-11-01T13:00:00Z",
+      );
+      expect(gone.decision, gone.reason).toBe("allow");
+      const commits = readFacetCommitments(r.db, 0, (body) => parseEvent(r.db, body));
+      expect([...commits.erased].sort()).toEqual([id(1), id(2), id(3)].sort());
+      expect(commits.held(id(1), 1, "expertise")).toBe(true);
+      expect(commits.held(id(3), 1, "employment")).toBe(false);
+      expect(commits.held(id(3), 1, "")).toBe(true);
+    });
+
+    // The review of card GV49's blocking finding: the viewer is a holder of
+    // its own report, so nothing in it may tell a facet-withheld item from
+    // one never shared with the viewer.
+    test("a viewer's statement is the same whether a facet withhold keeps an item from it or the item was never shared", async () => {
+      const world = async (withheld: boolean) => {
+        const db = backend.open();
+        migrate(db);
+        keepChain(db, seededKeeper(733));
+        keepDigestKey(db, { newKey: () => new Uint8Array(32).fill(50) });
+        let n = 0;
+        const policy = testPolicy();
+        const plane = createPlane({
+          db,
+          adapter: createFakeAdapter(),
+          policy,
+          newId: () => id(733_000 + ++n),
+        });
+        const fact = { content: { facet: "expertise", key: "databases", value: "Postgres" } };
+        const zed: Actor = {
+          id: "person:zed",
+          level: "person",
+          source: "user",
+          memberships: ["person:zed"],
+        };
+        if (withheld) {
+          const w = await plane.write(
+            danaUser,
+            item(1, { scope: "person:dana", owner: "person:dana", ...fact }),
+            "2026-11-01T09:00:00Z",
+          );
+          expect(w.event.decision).toBe("allow");
+          const c = await plane.withhold(danaUser, { facet: "expertise" }, "2026-11-01T11:00:00Z");
+          expect(c.decision, c.event.reason).toBe("allow");
+        } else {
+          const w = await plane.write(
+            zed,
+            item(1, { scope: "person:zed", owner: "person:zed", ...fact }),
+            "2026-11-01T09:00:00Z",
+          );
+          expect(w.event.decision).toBe("allow");
+          const c = await plane.withhold(zed, { facet: "expertise" }, "2026-11-01T11:00:00Z");
+          expect(c.decision, c.event.reason).toBe("allow");
+        }
+        const s = auditStatement(db, { from: FROM, to: TO, at: W_ISSUED, policy, viewer: helper });
+        db.close();
+        // The log's own identity and head differ between two logs by design.
+        const { log: _log, ...rest } = s.predicate;
+        return rest;
+      };
+      expect(await world(true)).toEqual(await world(false));
+    });
+
+    // A report counted by rule 2, which names no commitment, still fails at
+    // counts after the offboarding, naming why rather than that the log was
+    // edited.
+    test("a rule 2 report over a facet withhold of a person offboarded after the export fails at counts, naming why", async () => {
+      const r = await issued(true, false, true);
+      const genesis = readGenesis(r.db);
+      const head = readHead(r.db);
+      if (!genesis || !head) throw new Error("no chain");
+      const second = auditStatementOf(
+        auditPredicate({
+          events: allEvents(r.db).filter((e) => e.seq <= head.seq),
+          start: genesis.start,
+          log: genesis.log,
+          head,
+          checkpoint: r.statement.predicate.log.checkpoint,
+          policy: r.policy,
+          from: FROM,
+          to: TO,
+          at: W_ISSUED,
+          viewer: helper,
+          counting: 2,
+        }),
+      );
+      expect(second.predicate.counting).toBe(2);
+      expect(second.predicate).not.toHaveProperty("facet_held");
+      const text = envelopeText(signAuditStatement(second, signer));
+      const gone = await offboard(
+        r.deps,
+        danaUser,
+        { person: "person:dana", roles: [] },
+        "2026-11-01T13:00:00Z",
+      );
+      expect(gone.decision, gone.reason).toBe("allow");
+      const v = verifyAuditReport(r.db, reparse(text), {
+        policy: r.policy,
+        ...pinned,
+        viewer: helper,
+      });
+      expect(v.verdict).toBe("FAILED");
+      expect(v.checks.at(-1)).toMatchObject({ name: "counts", ok: false });
       expect(v.checks.at(-1)?.detail).toMatch(
         /a facet withhold of a person offboarded after the report's head/,
       );
       expect(v.checks.at(-1)?.detail).not.toMatch(/the log was edited|person:dana/);
+    });
+
+    // Card GV49 (GV31's final check, point 2): rule 3 judges the withholds at
+    // the issuing time clamped to the head's latest time, as a read judges
+    // access; rule 2 judged them at the issuing time alone, which differs
+    // only when a report is issued at a time before the head's (a test clock).
+    test("rule 3 judges the withholds at the head's time when the report is issued at an earlier one", async () => {
+      const db = backend.open();
+      migrate(db);
+      keepChain(db, seededKeeper(732));
+      let n = 0;
+      const policy = testPolicy();
+      const plane = createPlane({
+        db,
+        adapter: createFakeAdapter(),
+        policy,
+        newId: () => id(732_000 + ++n),
+      });
+      const mine = (k: number) => item(k, { scope: "person:dana", owner: "person:dana" });
+      await plane.write(danaUser, mine(1), "2026-11-01T09:00:00Z");
+      const w = await plane.withhold(
+        danaUser,
+        { item_id: id(1), level: "normal", until: "2026-11-01T11:00:00Z" },
+        "2026-11-01T10:00:00Z",
+      );
+      expect(w.decision, w.event.reason).toBe("allow");
+      // An event after the withhold's end moves the head's time past it.
+      await plane.write(danaUser, mine(2), "2026-11-01T12:00:00Z");
+      const genesis = readGenesis(db);
+      const head = readHead(db);
+      if (!genesis || !head) throw new Error("no chain");
+      const at = (counting: 2 | 3) =>
+        auditPredicate({
+          events: allEvents(db).filter((e) => e.seq <= head.seq),
+          start: genesis.start,
+          log: genesis.log,
+          head,
+          checkpoint: null,
+          policy,
+          from: FROM,
+          to: TO,
+          // Before the withhold's end, and before the head's time.
+          at: "2026-11-01T10:30:00Z",
+          viewer: helper,
+          counting,
+        }).events.counted;
+      // Rule 2 keeps item 1's events from the viewer, the withhold in force at
+      // the issuing time; rule 3 counts them, the withhold over at the head's.
+      expect(at(3)).toBeGreaterThan(at(2));
+      db.close();
     });
 
     test("a report counted by the first rule (signed before the rule changed) still verifies", async () => {

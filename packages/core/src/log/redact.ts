@@ -37,6 +37,23 @@ export function redacted(item: MemoryItem): MemoryItem {
   } as MemoryItem;
 }
 
+/**
+ * Whether `content` is what `redacted` leaves of an item's content: the log
+ * no longer holds what the item held (card GV49: a read's second look then
+ * cannot say what its snapshot matched).
+ */
+export function isRedactedContent(content: unknown): boolean {
+  if (content === REDACTED) return true;
+  if (content === null || typeof content !== "object" || Array.isArray(content)) return false;
+  const c = content as Record<string, unknown>;
+  return (
+    Object.keys(c).length === 2 &&
+    c.body === REDACTED &&
+    Array.isArray(c.tools) &&
+    c.tools.length === 0
+  );
+}
+
 /** A lint event's reason head (plane/lint.ts writes `<lint_id> (<severity>): ...`). */
 const LINT_HEAD = /^(\S+) \((info|warn|error)\): /;
 

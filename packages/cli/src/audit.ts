@@ -26,14 +26,27 @@ import {
   type AuditVerification,
   auditStatement,
   type Checkpoint,
+  checkLiveOperatorKey,
   currentItems,
   envelopeText,
+  holdsWrappedKeys,
+  type KeyProvider,
+  type Policy,
   type RopaRecord,
   ropaRecord,
+  shredding,
   signAuditStatement,
+  useSealing,
   VERDICT_EXIT,
   verifyAuditReport,
 } from "@engram/core";
+import {
+  loadOperatorKey,
+  MEMORY_DB,
+  OPERATOR_KEY_ENV,
+  OperatorKeyFileError,
+  operatorKeyPath,
+} from "@engram/server";
 import { parse } from "./commands.ts";
 import { OPTIONS } from "./registry.ts";
 import type { Io } from "./run.ts";
@@ -117,14 +130,56 @@ function heldCheckpoint(io: Io, path: string): Checkpoint {
   }
 }
 
-/** The log, checked as `log verify` checks it before reading: it must exist and be one this plane can read. */
-function openExisting(values: Values, io: Io) {
+/**
+ * The log, checked as `log verify` checks it before reading: it must exist
+ * and be one this plane can read. The operator key ENGRAM_OPERATOR_KEY names
+ * (card OKP) is loaded as verify-receipt loads it, when the log holds a
+ * wrapped key or the policy shreds, and the handle opens with it (the second
+ * review of card GV49's fix pass): a viewer's count matches a facet withhold
+ * on the content the log sealed, and a recount opens the facet commitments an
+ * offboarding chained under a wrapped digest key. With `required`, a log that
+ * needs the key and has none named is refused, as the shared opener refuses
+ * it: an export would sign counts it could not compute.
+ */
+function openExisting(values: Values, io: Io, policy?: Policy, required = false) {
   const target = dbTarget(values.db as string | undefined, io);
   const state = inspectLog(target);
   if (state.state === "absent") throw new Error(`no event log at ${target.label}`);
   const refusal = logRefusal(target, state);
   if (refusal !== undefined) throw new Error(refusal);
-  return openDb(target);
+  const db = openDb(target);
+  try {
+    const needs = holdsWrappedKeys(db) || (policy !== undefined && shredding(policy));
+    const keyPath = operatorKeyPath(undefined, io.env, io.cwd);
+    if (needs && keyPath === undefined && required)
+      throw new UsageError(
+        `the log holds keys wrapped under an operator key, or the policy shreds: name the operator key file with ${OPERATOR_KEY_ENV}, or the counts cannot be computed from what the log sealed`,
+      );
+    if (needs && keyPath !== undefined) {
+      let provider: KeyProvider;
+      try {
+        provider = loadOperatorKey(
+          keyPath,
+          target.backend === "sqlite" && target.path !== MEMORY_DB ? { logPath: target.path } : {},
+        );
+      } catch (e) {
+        if (e instanceof OperatorKeyFileError) throw new UsageError(e.message);
+        throw e;
+      }
+      try {
+        checkLiveOperatorKey(db, provider.kek);
+      } catch (e) {
+        throw new Error(
+          `${(e as Error).message}; ${OPERATOR_KEY_ENV} names ${keyPath}, which holds ${provider.kek}`,
+        );
+      }
+      useSealing(db, provider, false);
+    }
+    return db;
+  } catch (e) {
+    db.close();
+    throw e;
+  }
 }
 
 /** The statement's summary, as both commands print it. */
@@ -181,7 +236,7 @@ async function exportCommand(args: string[], io: Io): Promise<number> {
   const policy = loadPolicy(values.policy, io.cwd);
   const viewer = viewerOf(values);
   const declared = declaredOf(io, values);
-  const db = openExisting(values, io);
+  const db = openExisting(values, io, policy, true);
   try {
     // Nothing is signed unless the log verifies first, every stored
     // checkpoint under the signer's own key (as log checkpoint signs).
@@ -246,7 +301,7 @@ async function verifyCommand(args: string[], io: Io): Promise<number> {
   const held = ((values.checkpoint as string[] | undefined) ?? []).map((c) =>
     heldCheckpoint(io, c),
   );
-  const db = openExisting(values, io);
+  const db = openExisting(values, io, policy);
   try {
     const v = verifyAuditReport(db, envelope, {
       policy,
@@ -313,7 +368,7 @@ async function ropaCommand(args: string[], io: Io): Promise<number> {
   const policy = loadPolicy(values.policy, io.cwd);
   let items: ReturnType<typeof currentItems> | undefined;
   if (values.db !== undefined) {
-    const db = openExisting(values, io);
+    const db = openExisting(values, io, policy);
     try {
       items = currentItems(db);
     } finally {

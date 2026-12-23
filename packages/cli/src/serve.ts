@@ -123,13 +123,30 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
     ...(retrieval === undefined ? {} : { retrieval }),
   });
   let decisions: DecisionExport | undefined;
+  const failed = (e: unknown) =>
+    io.err(`engram serve: decision export failed: ${e instanceof Error ? e.message : String(e)}\n`);
+  /**
+   * Ends the export while the log is still open (card GV49): the background
+   * adoption's last pass first, then every event since the last flush sent
+   * (an adoption pass after the last request asks for no flush of its own),
+   * then the sinks stopped. Runs on a clean stop and when anything after the
+   * export started throws (a port already in use), so no sink is left open.
+   */
+  const endExport = async () => {
+    const ending = decisions;
+    decisions = undefined;
+    if (ending === undefined) return;
+    await workspace.adoption?.stop();
+    try {
+      ending.flush();
+    } catch (e) {
+      failed(e);
+    }
+    await ending.close();
+  };
   try {
     workspace.open();
     // The decision export (card E8.13, ADR 0043): off unless --otlp or --export-jsonl names a sink.
-    const failed = (e: unknown) =>
-      io.err(
-        `engram serve: decision export failed: ${e instanceof Error ? e.message : String(e)}\n`,
-      );
     decisions = exportsAnything(exporting)
       ? startExport(workspace.deps.db, openSinks(exporting, failed), failed)
       : undefined;
@@ -166,10 +183,14 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
     await server.close();
     // A background adoption pass still running ends before the log closes.
     await workspace.adoption?.stop();
-    await decisions?.close();
+    await endExport();
     io.out("engram serve: stopped\n");
     return 0;
   } finally {
-    workspace.close();
+    try {
+      await endExport();
+    } finally {
+      workspace.close();
+    }
   }
 }

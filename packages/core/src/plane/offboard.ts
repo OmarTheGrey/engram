@@ -137,6 +137,7 @@ import {
 import { itemById, itemsByStoreRef } from "../items.ts";
 import { refItemId } from "../lint/det.ts";
 import { chainManifest, forgetSalts } from "../log/chain.ts";
+import { facetCommitter } from "../log/facet-commit.ts";
 import { REDACTED, REDACTED_HASH, redacted, redactedLintReason } from "../log/redact.ts";
 import type { PlaneDeps } from "../plane.ts";
 import { STORE_FAILURE_ID, scopeLevel } from "../policy/evaluate.ts";
@@ -598,6 +599,10 @@ async function run(
     // evidence hash of a source that survives, is not the erased item's alone:
     // it stays readable in that item, so matching it would only redact
     // findings about surviving items (review of PR #41).
+    // The facet commitments (log/facet-commit.ts, the review of card GV49's
+    // fix pass): made from each copy before it is redacted, recorded in the
+    // item's erase event.
+    const committer = facetCommitter(db, person);
     const surviving = currentItems(db).filter((i) => !ids.has(i.id));
     const survivingHashes = new Set(
       surviving.flatMap((i) => [strictContentHash(i.content), i.provenance.hash]),
@@ -613,6 +618,7 @@ async function run(
         const event = JSON.parse(String(row.body)) as MemoryEvent;
         if (!event.item) continue;
         const opened = openEvent(db, event).item as MemoryItem;
+        committer?.add({ ...event, item: opened }, Number(row.seq));
         hashes.add(strictContentHash(opened.content));
         leftContent.get(id)?.add(mergingContentHash(opened.content));
         const source = refItemId(opened.provenance.ref);
@@ -654,7 +660,7 @@ async function run(
         scope_from: i.scope,
         scope_to: null,
         decision: "allow",
-        reason: `erased with ${person} at offboarding: ${i.scope === person ? "" : `a question ${person} asked ${i.scope} (card TW16); `}${inStore(i)}; removed from the projection and redacted in the log's copies${leftContent.has(i.id) ? `; ${LEFT_CONTENT_CLAUSE} (${[...(leftContent.get(i.id) as Set<string>)].sort().join(", ")})` : ""}`,
+        reason: `erased with ${person} at offboarding: ${i.scope === person ? "" : `a question ${person} asked ${i.scope} (card TW16); `}${inStore(i)}; removed from the projection and redacted in the log's copies${committer?.clause(i.id) ?? ""}${leftContent.has(i.id) ? `; ${LEFT_CONTENT_CLAUSE} (${[...(leftContent.get(i.id) as Set<string>)].sort().join(", ")})` : ""}`,
         policy_id: ERASURE_ID,
       });
       eraseSeqs.push(erase.seq);

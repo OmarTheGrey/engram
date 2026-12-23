@@ -105,6 +105,7 @@ import {
   readGenesis,
   readHead,
 } from "./log/chain.ts";
+import { FACET_COMMIT_CLAUSE } from "./log/facet-commit.ts";
 import { merkleRoot } from "./log/merkle.ts";
 import { REDACTED } from "./log/redact.ts";
 import { sqliteSlack } from "./log/sqlite-bytes.ts";
@@ -547,6 +548,7 @@ export function receiptLimits(
   shred: ReceiptPredicate["shred"],
   declared = false,
   labelled = false,
+  committed = false,
 ): ReceiptLimit[] {
   const out: ReceiptLimit[] = [];
   const shredded = shred?.state === "shredded";
@@ -614,6 +616,13 @@ export function receiptLimits(
         out.push({
           target: "log",
           what: "the database server's dead tuples and archived write-ahead log keep earlier row versions until vacuum reuses them; no verifier on this side of the server reads them, so a receipt of a Postgres log is unchecked under either erasure mode",
+        });
+      // The second review of card GV49's fix pass: the facet commitments
+      // (log/facet-commit.ts) are a keyed residue of the erased content.
+      if (committed)
+        out.push({
+          target: "log",
+          what: "the person had set a facet withhold: each erased item's erase event keeps, per copy, a commitment to which of the facets she withheld that copy held, or to none, an HMAC under the log's digest key, which no erasure removes; a holder of that key (under redaction, anyone holding the log) can test it (ADR 0010's amendment of 2026-12-23)",
         });
       out.push({
         target: "log",
@@ -698,6 +707,13 @@ function declaredBefore(db: Db, ob: Offboarding): boolean {
   );
 }
 
+/** Whether this offboarding's erase events keep facet commitments (log/facet-commit.ts). */
+function committedIn(ob: Offboarding): boolean {
+  return ob.events.some(
+    (e) => isErase(e, ob.person) && e.reason.includes(`; ${FACET_COMMIT_CLAUSE} `),
+  );
+}
+
 function predicateOf(db: Db, input: PredicateInput): ReceiptPredicate {
   const { ob, policy } = input;
   const mode = shredding(policy) ? "shred" : "redact";
@@ -726,6 +742,7 @@ function predicateOf(db: Db, input: PredicateInput): ReceiptPredicate {
       shred,
       declaredBefore(db, ob),
       labelledErased(db, ob),
+      committedIn(ob),
     ),
     notes: [...NOTES],
   };

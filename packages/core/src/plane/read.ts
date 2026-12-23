@@ -127,11 +127,16 @@ export async function matching(
   // store hit are read whole and hashed (card GV3), not every item reached.
   // The hits' contents at the snapshot, in one look.
   reach.contents(hits.filter((h) => inScope.has(h.id)).map((h) => h.id));
-  const diverged = new Set(
-    hits
-      .filter((h) => inScope.has(h.id) && reach.hashOf(h.id) !== strictContentHash(h.content))
-      .map((h) => h.id),
-  );
+  // What the store matched, by its strict content hash, each in-scope hit in
+  // the store's order (card GV49: the second look reads it, items.ts restate).
+  const hitHash = new Map<string, string>();
+  const diverged = new Set<string>();
+  for (const h of hits) {
+    if (!inScope.has(h.id)) continue;
+    const hash = strictContentHash(h.content);
+    if (!hitHash.has(h.id)) hitHash.set(h.id, hash);
+    if (reach.hashOf(h.id) !== hash) diverged.add(h.id);
+  }
   const share = termShare(
     withContents(
       reach,
@@ -142,7 +147,7 @@ export async function matching(
   const order = [
     ...new Set(hits.map((i) => i.id).filter((id) => inScope.has(id) && !diverged.has(id))),
   ];
-  return { order: [...order, ...share.keys()], share };
+  return { order: [...order, ...share.keys()], share, hits: hitHash };
 }
 
 /**

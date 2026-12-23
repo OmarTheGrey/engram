@@ -8,10 +8,18 @@
 // postings in `item_text`, which a guard on the index reads: a posting
 // deleted hides an item from it). Someone with write access to the database can change one
 // of them and no chain check sees it. This check rebuilds the projection from
-// the events alone into a temporary SQLite copy (events.ts rebuild, the one
+// the events alone into an in-memory SQLite copy (events.ts rebuild, the one
 // projection rule) and compares it with the stored one, row by row in key
 // order, a page at a time, naming the first difference. It writes nothing to
-// the log: the log is only read.
+// the log: the log is only read, in one read-only snapshot that holds no
+// write lock, so an append by another handle or process lands meanwhile, is
+// not seen, and cannot be mistaken for a difference (card GV49 and its fix
+// pass: a writer never waits for the check). The copy holds the events'
+// bodies, plaintext where they are not sealed, and lives in this process's
+// memory alone: no
+// file of it is written, so none is left behind when the process dies (card
+// GV49; before, a temporary folder held it). It takes memory of the order of
+// the log's size.
 //
 // What it cannot judge: a content digest the stored row lacks (null: a handle
 // that could not open the key or a sealed content wrote it, which a handle
@@ -21,9 +29,6 @@
 // where this handle cannot, the digest is counted unchecked. It names tables,
 // ids and columns, never a content, a body, a digest or a posting (a posting
 // holds a word of content: a difference there names the item only).
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { storedDigest } from "../crypto/digest-key.ts";
 import type { Db, Row } from "../db/db.ts";
 import { migrate } from "../db/migrate.ts";
@@ -225,12 +230,64 @@ function comparePostings(db: Db, copy: Db): { rows: number; first: ProjectionDif
 }
 
 /**
- * Rebuilds the projection of `db`'s events into a temporary SQLite log and
- * compares it with `db`'s stored projection. `db` is only read; it opens the
- * log's digest key and sealed content as far as its handle can (a key
- * provider named on it, crypto/sealed.ts useSealing).
+ * Rebuilds the projection of `db`'s events into an in-memory SQLite log and
+ * compares it with `db`'s stored projection, in one read-only snapshot of
+ * `db` (atOneSnapshot), so the events and the projection compared are those
+ * of one moment. `db` is only read; it opens the log's digest key and sealed
+ * content as far as its handle can (a key provider named on it,
+ * crypto/sealed.ts useSealing).
  */
 export function verifyProjection(db: Db): ProjectionReport {
+  return atOneSnapshot(db, () => verifyAtOneMoment(db));
+}
+
+/**
+ * Runs `fn` in one read-only snapshot of the log that holds no write lock
+ * (the review of card GV49's fix pass): not db.transaction, which on Postgres
+ * takes the log's advisory lock, so every guard, read and write of a server on
+ * the same log waited for the whole rebuild and failed at its statement
+ * timeout. On Postgres a REPEATABLE READ READ ONLY transaction, whose
+ * snapshot is taken at its first statement; on SQLite BEGIN DEFERRED, whose
+ * snapshot (in WAL mode) is taken at its first read and takes no write lock,
+ * on a read-only handle (the CLI's) and a writable one alike. A writer
+ * commits meanwhile and the check does not see it. On Postgres the rebuild
+ * runs in this process between two statements, which the server counts as
+ * idle in a transaction and ends after the backend's timeout (postgres.ts,
+ * 30 seconds) on a large log; this transaction, holding no lock, lifts that
+ * limit for itself (SET LOCAL), while each statement keeps its own.
+ */
+function atOneSnapshot<T>(db: Db, fn: () => T): T {
+  const rollback = () => {
+    try {
+      db.exec("ROLLBACK");
+    } catch {
+      // The connection is gone; the error before it is the one to throw.
+    }
+  };
+  if (db.dialect === "postgres")
+    try {
+      db.exec(
+        "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL idle_in_transaction_session_timeout = 0",
+      );
+    } catch (e) {
+      // The second statement may fail after BEGIN opened the transaction.
+      rollback();
+      throw e;
+    }
+  // A failed BEGIN on SQLite opened nothing, so there is nothing to close.
+  else db.exec("BEGIN DEFERRED");
+  let result: T;
+  try {
+    result = fn();
+  } catch (e) {
+    rollback();
+    throw e;
+  }
+  db.exec("COMMIT");
+  return result;
+}
+
+function verifyAtOneMoment(db: Db): ProjectionReport {
   const notes: string[] = [];
   const has = (name: string) =>
     Number(
@@ -249,8 +306,7 @@ export function verifyProjection(db: Db): ProjectionReport {
   const firstKey = has("digest_keys")
     ? text(db.prepare("SELECT id FROM digest_keys ORDER BY pos LIMIT 1").get()?.id)
     : null;
-  const dir = mkdtempSync(join(tmpdir(), "engram-projection-"));
-  const copy = openSqlite(join(dir, "rebuilt.db"));
+  const copy = openSqlite(":memory:");
   try {
     migrate(copy);
     copy.exec("DELETE FROM projection_head");
@@ -438,6 +494,5 @@ export function verifyProjection(db: Db): ProjectionReport {
     };
   } finally {
     copy.close();
-    rmSync(dir, { recursive: true, force: true });
   }
 }
