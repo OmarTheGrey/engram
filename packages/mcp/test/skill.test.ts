@@ -9,7 +9,9 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
+import { agentToolList } from "../src/agent/profile.ts";
 import { LIMITS } from "../src/agent/tools.ts";
+import { instructionsFor } from "../src/instructions.ts";
 
 const SKILL = fileURLToPath(new URL("../skill/engram/", import.meta.url));
 const RULES = fileURLToPath(new URL("../skill/rules.md", import.meta.url));
@@ -57,6 +59,34 @@ describe("the Engram skill", () => {
     const rules = readFileSync(RULES, "utf8");
     expect(rules).toContain("{{skill}}");
     expect(rules.match(/^\d\. /gm)).toHaveLength(5);
+  });
+
+  it("tells the agent to call memory_guard before answering, in the rules, the skill and the instructions (card GV50, item 1)", () => {
+    const rules = readFileSync(RULES, "utf8");
+    const loops = readFileSync(join(SKILL, "references", "loops.md"), "utf8");
+    const instructions = instructionsFor(agentToolList().map((t) => t.name));
+    for (const [where, t] of [
+      ["rules.md", rules],
+      ["SKILL.md", text],
+      ["the instructions", instructions],
+    ] as const) {
+      expect(t, where).toContain("memory_guard");
+      expect(t, where).toMatch(/before (you )?answer(ing)?/i);
+    }
+    // SKILL.md's guard rule is among the rules that matter most, and its section points to the loops.
+    const most = text.slice(text.indexOf("## The rules that matter most"), text.indexOf("## 1. Orient"));
+    expect(most).toContain("`memory_guard`");
+    const guard = text.slice(text.indexOf("## 2a. Guard before answering"), text.indexOf("## 3. "));
+    expect(guard).toContain("`references/loops.md`");
+    expect(loops).toContain("tool: memory_guard");
+    // The two descriptions say which call is which.
+    const byName = new Map(agentToolList().map((t) => [t.name, t.description]));
+    expect(byName.get("memory_guard")).toMatch(/^Call before answering or acting from memory/);
+    expect(byName.get("memory_read")).toContain("when no answer is about to be given");
+    // A session without the govern toolset is not told to call a tool it lacks.
+    expect(instructionsFor(agentToolList({ toolsets: [] }).map((t) => t.name))).not.toContain(
+      "memory_guard",
+    );
   });
 
   it("claims no deny the plane does not give (card E8.19's review, 4 and M8)", () => {

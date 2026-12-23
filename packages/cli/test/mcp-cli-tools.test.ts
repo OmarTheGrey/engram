@@ -25,6 +25,7 @@ import {
   ROUTE_TOOLS,
   ROUTES_LEFT_OUT,
   ROUTES_TO_CLI_TOOLS,
+  TOOLSETS,
 } from "@engram/mcp";
 import { createEngramClient } from "@engram/sdk";
 import { attestations, listen, openWorkspace, ROUTE_ACTS, ROUTES } from "@engram/server";
@@ -33,6 +34,7 @@ import { type AgentWorkspace, agentClient } from "../../mcp/test/agent-helpers.t
 import { at, classify, fill, skillLoops } from "../../mcp/test/skill-calls.ts";
 import { connect } from "../src/connect.ts";
 import { mcpExtraTools } from "../src/mcp-tools.ts";
+import { command, helpText, parseOptions } from "../src/registry.ts";
 import type { Io } from "../src/run.ts";
 import { CLI_TOOLS } from "../src/tools/index.ts";
 import { cli, NOW, REPO, tempDir } from "./helpers.ts";
@@ -203,6 +205,19 @@ describe("the listing", () => {
     const text = mcp.getInstructions() ?? "";
     expect(text.length).toBeGreaterThan(0);
     expect(text.length).toBeLessThanOrEqual(INSTRUCTIONS_BUDGET);
+  });
+
+  it("the --toolsets help names every toolset of the agent profile and the CLI (card GV50, item 1)", () => {
+    const mcp = command("mcp");
+    const flagHelp = mcp === undefined ? "" : (parseOptions(mcp).toolsets?.help ?? "");
+    const block = helpText();
+    const start = block.indexOf("  --toolsets <list>");
+    const toolsetsHelp = block.slice(start, block.indexOf("  --allow-path", start));
+    const cliSets = [...new Set(CLI_TOOLS.map((t) => t.toolset))];
+    for (const name of [...TOOLSETS, ...cliSets]) {
+      expect(flagHelp, name).toMatch(new RegExp(`\\b${name}\\b`));
+      expect(toolsetsHelp, name).toMatch(new RegExp(`\\b${name}\\b`));
+    }
   });
 
   it("--toolsets keys lists core and the key tools only", async () => {
