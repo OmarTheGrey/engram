@@ -74,7 +74,10 @@ describe("the Engram skill", () => {
       expect(t, where).toMatch(/before (you )?answer(ing)?/i);
     }
     // SKILL.md's guard rule is among the rules that matter most, and its section points to the loops.
-    const most = text.slice(text.indexOf("## The rules that matter most"), text.indexOf("## 1. Orient"));
+    const most = text.slice(
+      text.indexOf("## The rules that matter most"),
+      text.indexOf("## 1. Orient"),
+    );
     expect(most).toContain("`memory_guard`");
     const guard = text.slice(text.indexOf("## 2a. Guard before answering"), text.indexOf("## 3. "));
     expect(guard).toContain("`references/loops.md`");

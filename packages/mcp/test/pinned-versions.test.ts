@@ -29,7 +29,7 @@ const TO_SAM = {
   class: "semantic",
   mode: "read",
   expires: "2027-01-01T00:00:00.000Z",
-};
+} as const;
 
 /** The item's next version, its words changed, as its owner writes it. */
 const rewritten = (item: MemoryItem, content: string) =>

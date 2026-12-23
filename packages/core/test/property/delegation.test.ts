@@ -294,9 +294,9 @@ import {
 } from "../../src/plane.ts";
 import { parsePolicy } from "../../src/policy/load.ts";
 import { clauseIn, type Delegation, plans } from "../../src/policy/person-acts.ts";
+import { WITHHOLD_WIDEN_ID } from "../../src/policy/withhold.ts";
 import { type Importer, type ImportSource, importedWrite } from "../../src/portable.ts";
 import type { Grant, MemoryEvent, MemoryItem, Policy } from "../../src/schema.ts";
-import { WITHHOLD_WIDEN_ID } from "../../src/policy/withhold.ts";
 import { addSeconds, compareTimestamps } from "../../src/time.ts";
 import {
   type FacetActEntry,

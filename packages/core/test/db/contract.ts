@@ -6,8 +6,8 @@
 // "documented differences" block pins per dialect (ADR 0024 amendments).
 import { afterEach, describe, expect, test } from "vitest";
 import type { Db, Param } from "../../src/db/db.ts";
-import { STATEMENT_CACHE_SIZE, statementCacheStats } from "../../src/db/statement-cache.ts";
 import { MIGRATIONS, migrate } from "../../src/db/migrate.ts";
+import { STATEMENT_CACHE_SIZE, statementCacheStats } from "../../src/db/statement-cache.ts";
 import { type Backend, backendDb } from "./backends.ts";
 
 const typed = (db: Db) =>

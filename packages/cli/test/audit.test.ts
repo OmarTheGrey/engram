@@ -307,9 +307,23 @@ describe("engram audit export and verify under shred, with the operator key", ()
     // The whole log's report too: the log holds wrapped keys.
     const whole = join(dir, "whole.json");
     writeFileSync(whole, e.out);
-    const wholeOk = await cli(["audit", "verify", "--db", db, "--report", whole, "--key", pub, "--policy", policy], { env });
+    const wholeOk = await cli(
+      ["audit", "verify", "--db", db, "--report", whole, "--key", pub, "--policy", policy],
+      { env },
+    );
     expect(wholeOk.code, wholeOk.out + wholeOk.err).toBe(0);
-    const wholeBare = await cli(["audit", "verify", "--db", db, "--report", whole, "--key", pub, "--policy", policy]);
+    const wholeBare = await cli([
+      "audit",
+      "verify",
+      "--db",
+      db,
+      "--report",
+      whole,
+      "--key",
+      pub,
+      "--policy",
+      policy,
+    ]);
     expect(wholeBare.code).toBe(2);
     expect(wholeBare.err).toContain("ENGRAM_OPERATOR_KEY");
     // ropa needs no key for its counts, but says nothing sealed was opened and names the variable.
