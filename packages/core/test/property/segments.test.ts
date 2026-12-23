@@ -32,7 +32,7 @@ import {
   verifyWithCuts,
 } from "../../src/log/cut.ts";
 import { rollupReads } from "../../src/log/rollup.ts";
-import { sealSegment, segmentAad } from "../../src/log/segment.ts";
+import { SEALED_LABEL, sealSegment, segmentAad } from "../../src/log/segment.ts";
 import { walkChain, writeCheckpoint } from "../../src/log/verify.ts";
 import { createPlane, offboard, type PlaneDeps } from "../../src/plane.ts";
 import type { MemoryEvent, Policy } from "../../src/schema.ts";
@@ -69,6 +69,11 @@ const arbOp = fc.oneof(
       scope: fc.constantFrom(...SCOPES),
       content: fc.constantFrom("alpha note", "beta note", "gamma note"),
       entry: fc.boolean(),
+      // Card GV51: a label (card GV9) on some writes, every level, categories of two lengths.
+      sensitivity: fc.option(fc.constantFrom("public", "normal", "private", "sensitive"), {
+        nil: undefined,
+      }),
+      category: fc.option(fc.constantFrom("pay", "healthcare"), { nil: undefined }),
     }),
   },
   { weight: 2, arbitrary: fc.record({ op: fc.constant("read" as const), lee: fc.boolean() }) },
@@ -128,6 +133,13 @@ async function play(db: Db, c: Case, ops: readonly Op[] = c.ops) {
           scope,
           owner: actor.id,
           content: op.content,
+          ...(op.sensitivity === undefined && op.category === undefined
+            ? {}
+            : {
+                schema_version: 2,
+                ...(op.sensitivity === undefined ? {} : { sensitivity: op.sensitivity }),
+                ...(op.category === undefined ? {} : { category: op.category }),
+              }),
           provenance: {
             kind: "user",
             ref: `doc/${next}`,
@@ -186,6 +198,18 @@ async function run(db: Db, twin: Db, c: Case, seen: Seen) {
       if (it === undefined || !it.scope.startsWith("person:") || it.content === "[erased]")
         continue;
       expect(isSealed(it.content), `event ${e.seq}'s content is sealed`).toBe(true);
+      // Card GV51: the label is never in plain in a file; one envelope, when held.
+      expect(it.sensitivity, `event ${e.seq}'s level is not in plain`).toBeUndefined();
+      expect(it.category, `event ${e.seq}'s category is not in plain`).toBeUndefined();
+      if (it[SEALED_LABEL] !== undefined) {
+        expect(isSealed(it[SEALED_LABEL]), `event ${e.seq}'s label`).toBe(true);
+        sealedRefs.push({
+          scope: it.scope,
+          event: String(body.id),
+          part: "label",
+          text: it[SEALED_LABEL] as string,
+        });
+      }
       for (const part of ["ref", "hash"]) {
         expect(isSealed(it.provenance[part]), `event ${e.seq}'s provenance.${part}`).toBe(true);
         sealedRefs.push({
