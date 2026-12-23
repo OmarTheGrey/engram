@@ -895,7 +895,9 @@ forEachBackend((backend) => {
           before: async (plane) => labelled(plane),
         });
         const whats = f.statement.predicate.cannot_prove.map((l) => l.what);
-        const added = whats.filter((w) => !plain.statement.predicate.cannot_prove.some((l) => l.what === w));
+        const added = whats.filter(
+          (w) => !plain.statement.predicate.cannot_prove.some((l) => l.what === w),
+        );
         expect(added).toHaveLength(1);
         expect(added[0]).toMatch(/labels \(sensitivity and category, card GV9\)/);
         for (const k of c.pinned) expect(whats).toContain(BEFORE_GV9[k]);

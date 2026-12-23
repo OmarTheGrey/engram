@@ -460,14 +460,17 @@ forEachBackend((backend) => {
     // The receipt's limits are rebuilt by its verifier, so the line every
     // receipt carries keeps its words (GV9 review, round 4), and a separate
     // limit names the label only when the offboarding erased a labelled item.
-    const log = [{ kind: "log" as const, name: "log", backend: db.dialect }];
+    const log = [{ kind: "log" as const, name: "log" as const, backend: db.dialect }];
     const plain = receiptLimits(log, "shred", null);
     const account = plain.find((l) => l.what.includes("are not sealed"));
     expect(account?.what).toMatch(/^provenance refs and hashes, the content hashes /);
     expect(plain.filter((l) => /label/.test(l.what))).toEqual([]);
     const withLabel = receiptLimits(log, "shred", null, false, true);
     expect(withLabel.filter((l) => !plain.some((p) => p.what === l.what))).toEqual([
-      { target: "log", what: expect.stringMatching(/labels \(sensitivity and category, card GV9\)/) },
+      {
+        target: "log",
+        what: expect.stringMatching(/labels \(sensitivity and category, card GV9\)/),
+      },
     ]);
     db.close();
   });
