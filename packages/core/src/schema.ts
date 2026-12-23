@@ -20,7 +20,7 @@ import { z } from "zod";
  * the version and adds a migration.
  *
  * 2 (2026-12-23, card GV9): an item may carry a sensitivity label, a level
- * (`sensitivity`) and a category (`category`). Migration 15 adds their
+ * (`sensitivity`) and a category (`category`). Migration 16 adds their
  * projection columns and rewrites no stored body. The version split (ADR
  * 0002's amendment of card GV9): the persisted contracts read version 1 or
  * 2, and a record is written at the lowest version that holds it, so a
@@ -93,7 +93,7 @@ export const CATEGORY_MAX = 64;
  * in a purpose's form (`pay`, `health`, `customer-support`). Free text in an
  * item; the closed set is the policy's (`sensitivity.categories`).
  * Bounded at CATEGORY_MAX characters, since it is a key of the projection's
- * label index (migration 15), whose rows Postgres caps: unbounded, a long
+ * label index (migration 16), whose rows Postgres caps: unbounded, a long
  * category was stored on SQLite and threw at the index on Postgres (GV9
  * review).
  */
