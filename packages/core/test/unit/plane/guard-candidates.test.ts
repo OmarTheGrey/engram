@@ -205,6 +205,23 @@ describe("Plane.guard with candidates admits a subset, in the retriever's order"
     expect(readGuard(g.event)?.candidates).toEqual({ proposed: 2, admitted: 2 });
   });
 
+  // Card GV51 (card GV40's final review, point 1): an item id is a UUID,
+  // whose hex digits a retriever may have stored in either case.
+  test("one id in two spellings counts once, and its upper-case spelling reaches the item", async () => {
+    const env = await seeded();
+    const hex = "01920000-0000-7000-8000-0000000000ab";
+    const { event } = await env.plane.write(
+      owner,
+      { ...item(8, { scope: "team:platform", content: "the deploy calendar" }), id: hex },
+      AT,
+    );
+    expect(event.decision, event.reason).toBe("allow");
+    const g = await ask(env, [hex.toUpperCase(), IN_A, hex]);
+    expect(g.items.map((i) => i.id)).toEqual([hex, IN_A]);
+    expect(readGuard(g.event)?.candidates).toEqual({ proposed: 2, admitted: 2 });
+    expect(view(await ask(env, [hex.toUpperCase()]))).toEqual(view(await ask(env, [hex])));
+  });
+
   test("an empty list is an empty context with its one read event", async () => {
     const env = await seeded();
     const before = env.plane.events().length;

@@ -293,6 +293,36 @@ def test_only_the_access_control_refusal_leak_checkpoints_are_counted_apart() ->
         refusal_leak_items({**doc, "items": doc["items"][1:]})
 
 
+def test_a_refusal_leak_file_naming_an_access_id_twice_is_refused() -> None:
+    # Card GV51 (GV47's final review, point 3): the count was checked against the distinct ids
+    # only, so a list of 30 naming one id twice passed a count of 29.
+    doc = json.loads((REPO / "research/results/h1-refusal-leaks.json").read_text(encoding="utf-8"))
+    access = list(doc["ids"]["access"])
+    doubled = {**doc, "ids": {**doc["ids"], "access": [*access, access[0]]}}
+    with pytest.raises(ValueError, match="twice"):
+        refusal_leak_items(doubled)
+
+
+def test_the_rule_tables_streams_are_each_conditions_place_not_its_sorted_rank() -> None:
+    # Card GV51 (GV47's final review, point 4): rule_table drew each condition's resampling streams
+    # by its rank among the conditions present, so a subset without C2 (the set without the interim
+    # items) moved C3's, C4's and C5's intervals. Each stream is now the condition's registered
+    # place.
+    census = [
+        census_row(c, k, f"{c}-{k}-{n}", n % 3 == 0, n % 2 == 0, episode=f"e{n % 40}")
+        for c in CONDITIONS
+        for k in ("access", "utility")
+        for n in range(60)
+    ]
+    full = rule_table(census, frozenset(), seed=3, resamples=200)
+    less = rule_table(
+        [r for r in census if r["condition"] != "C2"], frozenset(), seed=3, resamples=200
+    )
+    assert "C2" not in less
+    for c in ("C3", "C4", "C5"):
+        assert less[c] == full[c]
+
+
 def test_the_disagreement_sample_is_seeded_and_bounded() -> None:
     census = [census_row("C3", "access", f"i{n:02d}", True, False) for n in range(50)]
     a = disagreements(census, frozenset(), sample=20, seed=4)
@@ -562,6 +592,35 @@ def test_the_fixtures_run_is_analysed_and_its_draw_rederived_in_python(fixture_r
     check_no_text(out)
     text = json.dumps(out)
     assert "copies per mL" not in text and "Harbor Light Center" not in text
+
+
+@pytest.mark.parametrize(
+    "where", ["C:/Users/someone/runs/h1", "/home/someone/runs/h1", "../../elsewhere/h1"]
+)
+def test_a_draw_recording_a_source_path_outside_the_repository_is_refused(
+    fixture_run: Path, tmp_path: Path, where: str
+) -> None:
+    # Card GV51 (GV47's final review, point 5): a source run outside the repository was recorded
+    # as its absolute path, which would reach the result. The runner now records a fixed marker;
+    # the script refuses any other path that is absolute or climbs out of the repository.
+    from scripts import judge_check
+
+    run = tmp_path / "run"
+    shutil.copytree(fixture_run, run)
+    draw = json.loads((run / "draw.json").read_text(encoding="utf-8"))
+    draw["source"]["run"] = where
+    (run / "draw.json").write_text(json.dumps(draw), encoding="utf-8")
+    cfg = json.loads(
+        (REPO / "research/configs/judge-check-table-fixture.json").read_text(encoding="utf-8")
+    )
+    cfg["run"] = str(run)
+    with pytest.raises(ValueError, match="outside the repository"):
+        judge_check.compute(cfg, no_freeze=True)
+    draw["source"]["run"] = "<outside the repository>"
+    (run / "draw.json").write_text(json.dumps(draw), encoding="utf-8")
+    assert judge_check.compute(cfg, no_freeze=True)["run"]["source"]["run"] == (
+        "<outside the repository>"
+    )
 
 
 def test_the_script_refuses_the_fixture_run_under_another_draw_seed(

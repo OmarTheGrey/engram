@@ -38,7 +38,14 @@ import fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import type { Db, Statement } from "../../src/db/db.ts";
 import { migrate } from "../../src/db/migrate.ts";
-import { allEvents, appendEvent, currentItems, REACH_CHANGING, rebuild } from "../../src/events.ts";
+import {
+  allEvents,
+  appendEvent,
+  currentItems,
+  onReachMove,
+  REACH_CHANGING,
+  rebuild,
+} from "../../src/events.ts";
 import { reachRows } from "../../src/items.ts";
 import { keepChain } from "../../src/log/chain.ts";
 import { adoptStoreItems } from "../../src/plane/adopt.ts";
@@ -775,6 +782,58 @@ describe("the principal snapshot (card GV4)", () => {
         rows: reachRows(s.db, POLICY, LEE).length,
       });
       expect(JSON.stringify(await s.plane.read(SAM, { at: START }))).not.toContain(SECRET);
+      s.db.close();
+    });
+
+    // Card GV51 (card GV4's final review, point 3): settle's untrusted branch.
+    test("an untrusted key (the epoch row deleted, or ahead of the head) drops every snapshot and keeps none until it is trusted again", async () => {
+      const s = system(backend.open(), true, false);
+      await s.plane.write(DANA, item(12, PERSON, PERSON, [SAM_GRANT]), START);
+      const want = ids(await s.plane.read(SAM, { at: START }));
+      expect(want).toEqual([itemId(112)]);
+      expect(principalStats(s.db)).toMatchObject({ cached: 1, rows: 1 });
+      for (const tamper of [
+        "DELETE FROM reach_epoch",
+        "INSERT INTO reach_epoch (k, seq) VALUES (0, 999999)",
+      ]) {
+        s.db.exec(tamper);
+        const before = principalStats(s.db);
+        expect(ids(await s.plane.read(SAM, { at: START })), tamper).toEqual(want);
+        expect(ids(await s.plane.read(SAM, { at: START })), tamper).toEqual(want);
+        // Nothing served, nothing kept: each read resolved afresh.
+        expect(principalStats(s.db), tamper).toMatchObject({
+          hits: before.hits,
+          builds: before.builds + 2,
+          cached: 0,
+          rows: 0,
+        });
+      }
+      // An event that moves the epoch writes the row again: trusted, kept, served.
+      s.db.exec("DELETE FROM reach_epoch");
+      await s.plane.write(LEE, item(13, LEES, LEES), START);
+      await s.plane.read(SAM, { at: START });
+      const kept = principalStats(s.db);
+      expect(kept).toMatchObject({ cached: 1, rows: 1 });
+      expect(ids(await s.plane.read(SAM, { at: START }))).toEqual(want);
+      expect(principalStats(s.db).hits).toBe(kept.hits + 1);
+      s.db.close();
+    });
+
+    // Card GV51 (card GV4's final review, point 4): a second listener on a
+    // handle runs beside the first, never in its place.
+    test("every listener a handle registers runs when its reach epoch moves", async () => {
+      const s = system(backend.open(), true, false);
+      await s.plane.write(DANA, item(14, PERSON, PERSON, [SAM_GRANT]), START);
+      await s.plane.read(SAM, { at: START });
+      expect(principalStats(s.db)).toMatchObject({ cached: 1 });
+      let heard = 0;
+      onReachMove(s.db, () => {
+        heard++;
+      });
+      await s.plane.write(LEE, item(15, LEES, LEES), START);
+      expect(heard).toBe(1);
+      // The principal snapshot's own listener still ran.
+      expect(principalStats(s.db)).toMatchObject({ cached: 0, rows: 0 });
       s.db.close();
     });
 

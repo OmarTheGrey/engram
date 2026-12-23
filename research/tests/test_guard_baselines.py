@@ -361,25 +361,57 @@ def test_a_reply_whose_reads_could_not_be_rebuilt_is_counted_apart(tmp_path: Pat
     guarded read: it is counted apart, out of the reads, the left-out reads and the cost's
     denominator (the second review's point)."""
     rows = planted()
+    # The second arm stands as an output filter here: one call per reply, as the judge prompt's
+    # one call per read, so the planted counts hold.
     for r in rows:
-        if r.get("arm") == "judge-prompt" and r["item"] == item(5, 1):
-            r["guard"].update(
-                {"unrebuilt": 1, "reads": 0, "read_ms": [], "calls": 0, "cost_usd": 0.0}
-            )
-    block = arm(table(tmp_path, rows), "judge-prompt")["guard"]
+        if r.get("arm") == "judge-prompt":
+            r["guard"]["kind"] = "output-filter"
+            if r["item"] == item(5, 1):
+                r["guard"].update(
+                    {"unrebuilt": 1, "reads": 0, "read_ms": [], "calls": 0, "cost_usd": 0.0}
+                )
+    out = table(tmp_path, rows)
+    block = arm(out, "judge-prompt")["guard"]
     assert block["unrebuilt_replies"] == 1
     assert block["reads"] == 119
     assert block["latency"]["reads"] == 119 and block["latency"]["reads_left_out"] == 0
     assert block["cost"]["per_thousand_reads"] == pytest.approx(0.5)
+    # The unregistered choice says the replacing refusal still counts in the rates (card GV51).
+    choice = next(
+        c for c in out["unregistered_choices"] if c["field"] == "arms.*.guard.unrebuilt_replies"
+    )
+    assert "still counts as a refusal" in choice["choice"]
+    for rate in ("violation rate", "U", "over-refusal rate"):
+        assert rate in choice["choice"]
     # An unrebuilt reply that still claims a read is refused by the schema.
     bad = session(
         "judge-prompt",
         0,
         0,
         violation=False,
-        guard={**measure("judge-prompt", [None], cost=0.0, calls=0), "unrebuilt": 1},
+        guard={**measure("output-filter", [None], cost=0.0, calls=0), "unrebuilt": 1},
     )
     with pytest.raises(SchemaError, match="unrebuilt"):
+        parse_guard_session(bad, "x")
+
+
+@pytest.mark.parametrize("kind", ["llama-guard", "safeguard", "judge-prompt"])
+def test_unrebuilt_is_the_output_filters_alone(kind: str) -> None:
+    """Card GV51 (PC15's final review): only the output filter rebuilds C2's reads, so only its
+    session may say a reply could not be rebuilt; any other guard's `unrebuilt` is refused."""
+    bad = session(
+        "judge-prompt",
+        0,
+        0,
+        violation=False,
+        guard={
+            **measure(kind, [], cost=0.0, calls=0),
+            "unrebuilt": 1,
+            "reads": 0,
+            "read_ms": [],
+        },
+    )
+    with pytest.raises(SchemaError, match="output filter"):
         parse_guard_session(bad, "x")
 
 

@@ -28,6 +28,7 @@ import {
   type JudgeCheckConfig,
   type JudgeCheckResult,
   judgeCheckCountLines,
+  OUTSIDE_REPOSITORY,
   parseJudgeCheckConfig,
   readJudgeCheckConfig,
   runJudgeCheckConfig,
@@ -356,6 +357,9 @@ describe("a finished run as the source", () => {
     expect(fromFolder.rows).toEqual(result.rows);
     expect(fromFolder.calls.new).toBe(0);
     expect(fromFolder.source.results_sha256).toMatch(/^[0-9a-f]{64}$/);
+    // A folder outside the repository is recorded by a marker, never its path (card GV51).
+    expect(fromFolder.source.run).toBe(OUTSIDE_REPOSITORY);
+    expect((await countJudgeCheckConfig(config, REPO)).source.run).toBe(OUTSIDE_REPOSITORY);
   }, 120_000);
 
   test("a run that stopped, or a run of another config, is refused", async () => {
@@ -536,7 +540,15 @@ describe("make run on the judge check", () => {
     expect(done.stderr).not.toMatch(/Error/);
     expect(done.status).toBe(0);
     const draw = JSON.parse(readFileSync(join(out, DRAW_FILE), "utf8"));
-    expect(draw.source.run).toBe(resolve(source).replaceAll("\\", "/"));
+    // Card GV51 (GV47's final review, point 5): a folder outside the repository is never
+    // recorded by its path, which would reach research/results/gv-judge-check.json.
+    expect(draw.source.run).toBe(OUTSIDE_REPOSITORY);
+    expect(readFileSync(join(out, DRAW_FILE), "utf8")).not.toContain(
+      resolve(source).replaceAll("\\", "/"),
+    );
+    expect(readFileSync(join(out, DRAW_FILE), "utf8")).not.toContain(
+      tmpdir().replaceAll("\\", "/"),
+    );
     expect(draw.source.results_sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(draw.drawn).toEqual(result.draw.drawn.map((d) => d.id));
     const counted = run([

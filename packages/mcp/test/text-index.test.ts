@@ -5,7 +5,9 @@
 // tag carries the items as before, and a line names the text index and the
 // words matched. Without the option memory_guard's answer has no `matched`. A word inside a longer word is no match under the index,
 // as the card states.
+import { loadPreset } from "@engram/core";
 import { describe, expect, it } from "vitest";
+import { fakeKeyProvider } from "../../core/test/fakes/key-provider.ts";
 import { agentClient, agentWorkspace } from "./agent-helpers.ts";
 import { FIXTURE } from "./helpers.ts";
 
@@ -27,6 +29,32 @@ describe("memory_guard on the text index (card GV5)", () => {
     expect(r.text).toContain("engram: matched by words on the text index: release, freeze");
     // The words are the model's own question's, never the item's content.
     for (const f of FIXTURE) expect(JSON.stringify(r.structured)).not.toContain(f);
+  });
+
+  // Card GV51 (card GV5's final review, point 4): a person scope's item
+  // whose content is sealed is explained by the places of the question's
+  // words (term#<n>), never a word; memory_guard reads each word back from
+  // the model's own question.
+  it("under shred names the matched words of a sealed item from its term#<n> components", async () => {
+    const shred = { ...loadPreset("medium"), erasure: { mode: "shred" as const } };
+    const ws = await agentWorkspace(shred, {
+      retrieval: "index",
+      keyProvider: fakeKeyProvider({ seed: "gv51" }),
+    });
+    const { call } = await agentClient(ws);
+    const question = "When does the release freeze start?";
+    const r = await call("memory_guard", { question });
+    expect(r.isError, r.text).toBe(false);
+    const items = r.structured.items as GuardItem[];
+    expect(items[0]?.matched).toEqual(["release", "freeze"]);
+    expect(r.text).toContain("engram: matched by words on the text index: release, freeze");
+    // The explanation the log keeps names places, not words.
+    const explained = await call("memory_explain", { read_id: r.structured.decision_id });
+    const keys = Object.keys(
+      (explained.structured.explanations as { score: { components: Record<string, number> } }[])[0]
+        ?.score.components ?? {},
+    ).filter((k) => k.startsWith("term"));
+    expect(keys).toEqual(["term#1", "term#2"]);
   });
 
   it("a word inside a longer word is no match; without the option no item names matched words", async () => {

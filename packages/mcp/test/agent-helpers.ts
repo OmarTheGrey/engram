@@ -7,6 +7,7 @@
 import { createFakeAdapter } from "@engram/adapters";
 import {
   type Actor,
+  type KeyProvider,
   loadPreset,
   type MemoryItem,
   migrate,
@@ -67,7 +68,7 @@ export function userItem(n: number, scope: string, content: string): MemoryItem 
  */
 export async function agentWorkspace(
   policy: Policy = loadPreset("medium"),
-  options: { noninterference?: boolean; retrieval?: "index" } = {},
+  options: { noninterference?: boolean; retrieval?: "index"; keyProvider?: KeyProvider } = {},
 ) {
   const raw = openSqlite(":memory:");
   migrate(raw);
@@ -82,6 +83,8 @@ export async function agentWorkspace(
       newId,
       // Card GV5: as engram serve --retrieval index builds its plane.
       ...(options.retrieval === "index" ? { retrieval: { pipeline: "index" as const } } : {}),
+      // Card GV51: a person scope's content sealed, as under erasure.mode shred.
+      ...(options.keyProvider === undefined ? {} : { keyProvider: options.keyProvider }),
     },
     options.noninterference === true ? { responses: { noninterference: true } } : {},
   );
