@@ -11,7 +11,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** A small Python script that rewrote `research/scripts/f2_figure.py` in place passed an invalid `newline` argument to `Path.write_text`; Python truncated the file before raising, and a rerun read the empty file and wrote it back empty. Separately, the shell tool refused one PowerShell command whose quoted text held a parent-folder path, so that step was moved into a script file.
+**What.** A small Python script that rewrote `research/scripts/f2_figure.py` in place passed an invalid `newline` argument to `Path.write_text`; Python truncated the file before raising, and a rerun read the empty file and wrote it back empty. Separately, the shell tool refused one PowerShell command whose quoted text held a parent-folder path, so that step was moved into a script file; and an earlier .NET file call resolved a relative path against the main checkout and left an empty, untracked `research/analysis/freeze.py` there, found by the closing status check and removed.
 
 **Why.** The script was written in a PowerShell here-string, where the escape for a newline reached Python as two characters.
 
