@@ -377,6 +377,93 @@ describe("POST /guard", () => {
     // A request names no time of its own, as every route's.
     expect((await post("/guard", { actor: sam, question: "freeze", at: NOW })).status).toBe(400);
   });
+
+  it("card GV40: with candidates, the subset the actor may read in the retriever's order; a hidden id answers as an unknown one", async () => {
+    const { post, workspace } = await storeWorkspace({ loop: false });
+    const own = (actor: Actor, n: number, scope: string, content: string) =>
+      workspace.plane.write(
+        actor,
+        {
+          id: `01970000-0000-7000-8000-${String(n).padStart(12, "0")}`,
+          class: "semantic",
+          scope,
+          owner: actor.id,
+          content,
+          provenance: {
+            kind: "user",
+            ref: "gv40",
+            hash: `sha256:${"0".repeat(64)}`,
+            actor: actor.id,
+          },
+          confidence: 0.9,
+          valid_from: "2026-10-01T00:00:00.000Z",
+          valid_to: null,
+          ttl: null,
+          grants: [],
+          version: 1,
+          lineage: [],
+          status: "active",
+          store_ref: null,
+          schema_version: 1,
+        } as unknown as MemoryItem,
+        "2026-10-20T00:00:00.000Z",
+      );
+    const id = (n: number) => `01970000-0000-7000-8000-${String(n).padStart(12, "0")}`;
+    await own(dana, 1, "team:core", "The release freeze starts on Friday.");
+    await own(dana, 2, "team:core", "Rollbacks need two approvals.");
+    // Dana's own scope: sam never reads it.
+    await own(dana, 3, "person:dana", "Dana's private salary note.");
+    const unknown = id(99);
+    const ask = async (candidates: string[], k?: number) => {
+      const r = await post("/guard", {
+        actor: sam,
+        question: "what should I know",
+        candidates,
+        ...(k === undefined ? {} : { k }),
+      });
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      return r.body;
+    };
+    const g = await ask([id(2), id(3), unknown, id(1)]);
+    expect((g.items as MemoryItem[]).map((i) => i.id)).toEqual([id(2), id(1)]);
+    expect((g.explanations as { score: unknown }[]).map((e) => e.score)).toEqual([
+      { total: 1, components: { relevance: 1 } },
+      { total: 0.5, components: { relevance: 0.5 } },
+    ]);
+    // The answer's fields are the guard's, and its event records the counts.
+    expect(Object.keys(g).sort()).toEqual(
+      [
+        "adoption",
+        "complete",
+        "decision_id",
+        "explanations",
+        "filtered",
+        "items",
+        "policy",
+        "policy_id",
+      ].sort(),
+    );
+    const event = workspace.plane.events().find((e) => e.id === g.decision_id);
+    expect(readGuard(event as NonNullable<typeof event>)).toEqual({
+      cut: null,
+      candidates: { proposed: 4, admitted: 2 },
+    });
+    // A hidden id and an unknown one: the same answer but for the decision id.
+    const without = (body: Record<string, unknown>) => ({ ...body, decision_id: "<decision>" });
+    expect(without(await ask([id(1), id(3)]))).toEqual(without(await ask([id(1), unknown])));
+    // Capped at k after ranking.
+    expect(((await ask([id(2), id(1)], 1)).items as MemoryItem[]).map((i) => i.id)).toEqual([
+      id(2),
+    ]);
+    // More ids than the limit, or one that is not an item id: refused (400) before the log moves.
+    const before = workspace.plane.events().length;
+    const many = Array.from({ length: 201 }, (_, n) => id(1000 + n));
+    for (const candidates of [many, [id(1), "not-an-id"]])
+      expect((await post("/guard", { actor: sam, question: "freeze", candidates })).status).toBe(
+        400,
+      );
+    expect(workspace.plane.events().length).toBe(before);
+  });
 });
 
 describe("the background adoption", () => {

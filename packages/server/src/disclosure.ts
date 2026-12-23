@@ -509,6 +509,14 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
       unexercised:
         "the kit runs the adoption on its own clock, the same in both logs, so the age is answered and equal; it differs only through the real time a pass takes",
     },
+    // Card GV40: the request field `candidates` adds no declared field. Each
+    // proposed id is judged as POST /read/{itemId} judges it, so an id only
+    // the other log holds is dropped as one neither holds, and the admitted
+    // ids, their order, their scores (a rank among the admitted alone) and
+    // the read event's counts are drawn from what the asker may read; the
+    // kit's pairs propose hidden and missing ids beside readable ones and
+    // the property holds untagged. What the property cannot see, the
+    // retriever choosing the list, is in NONINTERFERENCE_LIMITS.
   ],
   listScopes: [seq],
   explain: [
@@ -791,6 +799,7 @@ export const NONINTERFERENCE_LIMITS: readonly string[] = [
   "GET /viewer answers noninterference true, the signal a client reads to say a field is not answered; the inspector does, the MCP export and audit tools do, and the terminal interface, which does not ask, words a read's missing counts so they are true either way",
   "under it engram_doctor answers the declared list and these limits alone, engram_audit_ropa the policy's fields without counts, engram_key_list this principal's own keys, and engram_key_revoke refuses another's key as one the key file never held",
   "engram_discover still counts harness memory files on this machine (paths, sizes and times, never the log), which no act in the log moves",
+  "a guard given candidates (card GV40, POST /guard's candidates, memory_guard's, the kit's recall): the plane answers one list of ids alike in two logs that agree on what the asker may read, but the list is the external retriever's, which has seen items the asker may not read, so which ids and how many reach the guard, and the guard's time over them, depend on those items: the composed system is outside the property and outside timing parity (card GV8), and the retriever must run inside the organisation's own trust boundary",
 ];
 
 /**

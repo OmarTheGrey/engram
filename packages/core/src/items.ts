@@ -477,6 +477,59 @@ export function reachOne(
   };
 }
 
+/** An id no item holds (not a UUIDv7): what reachSome asks the oracle's one-item read about for none. */
+const NO_ID = "00000000-0000-0000-0000-000000000000";
+
+/**
+ * A guard's reach over the ids an external retriever proposed (card GV40),
+ * under the log's lock: the items under `ids` the reader reaches and no
+ * withhold keeps, in id order, read whole by one seek of the key per id, and
+ * the out-of-reach count from the projection's counts, as reachOne gives it
+ * for one id. An id the log never held and one out of reach are alike here:
+ * neither is in `live`. They are not alike in time: a held id's row is read
+ * and opened before its reach is judged, so the guard's time on this path
+ * depends on items outside the asker's reach (the card's stated limit).
+ * Under card GV3's oracle (projection-seam.ts) it is the oracle's one-item
+ * read once per id.
+ */
+export function reachSome(
+  db: Db,
+  policy: Policy,
+  actor: Actor,
+  ids: readonly string[],
+  withheld: Withheld | undefined,
+): ReachNow {
+  const o = projectionOverride(db)?.one;
+  if (o) {
+    const each = ids.map((id) => o(db, policy, actor, id, withheld));
+    const base = each[0] ?? o(db, policy, actor, NO_ID, withheld);
+    // The oracle's one-item read may give more than its item (a by-id read
+    // keeps only the id it asked for), so each gives its own id alone.
+    const live = each.flatMap((n, j) => n.live.filter((i) => i.id === ids[j])).sort(byId);
+    return {
+      live,
+      outOfReach: base.outOfReach,
+      whole: (want) => new Map(live.filter((i) => want.includes(i.id)).map((i) => [i.id, i])),
+      current: (itemId) => base.current(itemId),
+      restate: () => undefined,
+    };
+  }
+  const found = itemsById(db, ids);
+  const kept = (i: MemoryItem) => withheld === undefined || !withheld(actor, i);
+  const live = [...found.values()].filter((i) => reachable(policy, actor, i) && kept(i)).sort(byId);
+  const reached =
+    withheld === undefined
+      ? reachableCount(db, policy, actor)
+      : reachableItems(db, policy, actor).filter(kept).length;
+  return {
+    live,
+    outOfReach: projectedTotal(db) - reached,
+    whole: (want) => new Map(live.filter((i) => want.includes(i.id)).map((i) => [i.id, i])),
+    current: (itemId) => found.get(itemId) ?? itemById(db, itemId),
+    restate: () => undefined,
+  };
+}
+
 /**
  * The projected items of `scope` (of class `cls` when named), in id order,
  * with the seq of the event that last changed each and how many read events

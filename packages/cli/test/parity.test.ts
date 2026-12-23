@@ -656,6 +656,8 @@ const PROBES: Record<string, (a: Actor) => string[][]> = {
   guard: () => [
     ["guard", "canary"],
     ["guard", "canary", "--k", "1"],
+    // Card GV40: a retriever's ids, every canary's and the never-held one.
+    ["guard", "canary", ...ids.flatMap((id) => ["--candidate", id])],
   ],
   // Card GV23: the guard statistics, times and counts only, with and without the level.
   // Its fix pass: against a server every probe actor has guarded on, so the answer is populated.

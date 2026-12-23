@@ -83,6 +83,30 @@ args: {"read_id": "$decision"}
 expect: ok
 ```
 
+## Guard what your own retriever found
+
+When the team keeps its own search index (a vector database the plane never sees), pass the item ids it found to memory_guard as `candidates`, in its order, at most 200. The plane matches nothing itself: it returns only the ids you may read, in the retriever's order, each explained with its rank among them, capped at k. An id you may not read and one that does not exist are dropped alike and say nothing, so never tell the user that the index held something you were not shown. Answer from what came back, as for any guard.
+
+```engram-call
+tool: memory_read
+args: {"query": "pull requests"}
+expect: ok
+save: first=items.0.item_id
+```
+
+```engram-call
+tool: memory_guard
+args: {"question": "how do we review pull requests?", "candidates": ["01990000-0000-7000-8000-000000009999", "$first"], "k": 3}
+expect: ok
+save: decision=decision_id, kept=items.0.item_id
+```
+
+```engram-call
+tool: memory_explain
+args: {"read_id": "$decision"}
+expect: ok
+```
+
 ## See how long the guard takes
 
 memory_guard_stats (the govern toolset) is the operator's view of this server's guards since it started: per stage, how many guards and the buckets that hold p50 and p99, the first guard after start kept apart, and the guards that released nothing. It holds bucketed times and counts only, never an exact time, an actor, a scope or an item. A server with credentials, and a credentialed HTTP transport of the MCP server, answer it only to the actors its operator named; when it is refused, the refusal is final for the session: carry on without it and tell the user the operator can read it. A count shown as not yet measured is not a zero. With `slo` it sets the served time's median and p99 against card GV2's proposed level and each stage's median against its share: observed service times, not the registered measurement, so never report a row as the level met.

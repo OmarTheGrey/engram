@@ -206,6 +206,9 @@ const PROBES: Record<string, (ctx: { actor: Actor; danaReadId: string; own: Own 
     { args: { question: "canary" } },
     { args: { question: "canary", k: 1 } },
     ...CANARIES.map((c) => ({ args: { question: c.nonce } })),
+    // Card GV40: a retriever proposing every canary id and the never-held one.
+    { args: { question: "canary", candidates: ids } },
+    { args: { question: "canary", candidates: [...ids].reverse(), k: 1 } },
   ],
   // Card GV23: the guard statistics, times and counts only, with and without the level.
   memory_guard_stats: () => [{ args: {} }, { args: { slo: true } }],

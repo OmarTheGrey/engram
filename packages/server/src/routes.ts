@@ -569,7 +569,7 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/guard",
     summary:
-      "The guard (card GV1): what the actor may be told for a question before the model is asked, at the server's clock: the first k (default 10) of the admitted, ranked items /read returns for the same text, each explained, the id of the read event recorded, each stage's time and whether the call ran in full. Runs no sweep and no adoption (the server adopts its store in the background and states the age of its last pass, in whole seconds); its answer carries no event, so no seq, sync report or chain head.",
+      "The guard (card GV1): what the actor may be told for a question before the model is asked, at the server's clock: the first k (default 10) of the admitted, ranked items /read returns for the same text, each explained, the id of the read event recorded, each stage's time and whether the call ran in full. Runs no sweep and no adoption (the server adopts its store in the background and states the age of its last pass, in whole seconds); its answer carries no event, so no seq, sync report or chain head. With candidates (card GV40), the item ids an external retriever proposes: the subset the read filter admits, in the retriever's order, each explained, capped at k.",
     request: C.GuardRequest,
     response: C.GuardResponse,
     errors: [400, 501],
@@ -582,6 +582,7 @@ export const ROUTES: readonly Route[] = [
         ...(body.purpose === undefined ? {} : { purpose: body.purpose }),
         ...(body.audience === undefined ? {} : { audience: body.audience }),
         ...(body.deadline_ms === undefined ? {} : { deadline_ms: body.deadline_ms }),
+        ...(body.candidates === undefined ? {} : { candidates: body.candidates }),
       });
       const { adoption } = workspace;
       // The stage timings go to the operator's decision export, never to the

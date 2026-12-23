@@ -620,6 +620,12 @@ export const GUARD = plane({
       throw new UsageError(`--deadline-ms ${deadline} is not a positive number of milliseconds`);
     const clock = callClock(values, io);
     const timings = values.timings === true;
+    // Card GV40: the ids an external retriever found, in its order; the plane checks each.
+    const candidates = values.candidate;
+    if (candidates !== undefined && candidates.length > 200)
+      throw new UsageError(
+        `--candidate given ${candidates.length} times; a retriever may propose at most 200 ids`,
+      );
     if (timings && serverOf(io, values) !== undefined)
       throw new UsageError(
         "--timings prints the stage times core measures in process, on this machine; a server never answers them (they grow with the whole log), so --timings takes no --server",
@@ -632,6 +638,7 @@ export const GUARD = plane({
       json: values.json === true,
       question,
       k,
+      candidates,
       purpose: values.purpose,
       deadlineMs,
       timings,
@@ -643,6 +650,7 @@ export const GUARD = plane({
       actor: must(actor),
       question: p.question,
       ...(p.k === undefined ? {} : { k: p.k }),
+      ...(p.candidates === undefined ? {} : { candidates: p.candidates }),
       ...(p.purpose === undefined ? {} : { purpose: p.purpose }),
       ...(p.deadlineMs === undefined ? {} : { deadline_ms: p.deadlineMs }),
     },
@@ -660,6 +668,7 @@ export const GUARD = plane({
         question: body.question,
         at,
         ...(body.k === undefined ? {} : { k: body.k }),
+        ...(body.candidates === undefined ? {} : { candidates: body.candidates }),
         ...(body.purpose === undefined ? {} : { purpose: body.purpose }),
         ...(body.deadline_ms === undefined ? {} : { deadline_ms: body.deadline_ms }),
       })

@@ -1308,10 +1308,12 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     name: "memory_guard",
     title: "Memory guard",
     description:
-      "Before answering from memory: what you may be told for a question, decided by the plane: the first k (1 to 100, default 10) admitted items, ranked, in the memory tag, and how fresh the store is, when there is one. It never scans the store itself. Structured: decision_id, rules.",
+      "Before answering from memory: what you may be told for a question: the first k (1-100, default 10) admitted items, ranked, in the memory tag, and the store's freshness. It never scans the store itself. candidates: ids your retriever found; you get those you may read, in order.",
     parameters: Type.Object({
       question: Type.String(),
       k: Type.Optional(Type.Integer({ minimum: 1, maximum: 100 })),
+      // Card GV40: bring your own retriever; the plane admits a subset of its ids.
+      candidates: Type.Optional(Type.Array(Type.String(), { maxItems: 200 })),
     }),
     annotations: RO,
     toolset: "govern",
@@ -1323,6 +1325,9 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
           actor: ctx.content,
           question: String(args.question),
           ...(args.k === undefined ? {} : { k: args.k }),
+          ...(args.candidates === undefined
+            ? {}
+            : { candidates: (args.candidates as unknown[]).map(String) }),
         },
       });
       if (answer.data === undefined) return failed(this as AgentTool, answer);

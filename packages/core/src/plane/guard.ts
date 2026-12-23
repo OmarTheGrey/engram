@@ -22,9 +22,34 @@
 // guard that silently ignores what it asked for. The guard runs no adoption
 // and no sweep: a surface that wants a store's own memories adopts them
 // apart (the server's opener, in the background; card GV1's route).
+//
+// Bring your own retriever (card GV40; ADR 0073 decision 18): with
+// `candidates`, up to GUARD_CANDIDATES_MAX item ids an external retriever
+// proposes in its order, the guard matches nothing itself. It returns the
+// subset the read filter admits for the asker, in the retriever's order, each
+// explained with its rank among the admitted ids as its relevance (1 - r/n,
+// its only score component), capped at k. Each id is judged as a read by id
+// judges it: an id the plane does not hold, one out of reach, one withheld
+// from the asker and one reached only through a grant the filter does not
+// admit are dropped alike, without a sign (ADR 0047); an item in reach that
+// the filter removes is counted in `filtered`. A repeated id counts once, at
+// its first place. The read event's reason records the distinct ids proposed
+// and the ids admitted before the cap. The question is still required (it is
+// what the model will be asked) and is matched against nothing.
+//
+// What does not hold on that path, stated rather than claimed: timing
+// parity (card GV8) and noninterference (card GV31) of the composed system.
+// The plane's answer to one list of ids depends only on what the asker may
+// read, but the list does not: the external retriever has seen hidden items,
+// and the number of ids it returns, and which, depend on them; and the guard
+// reads and opens the row of every held id before judging its reach, so its
+// time grows with the hidden ids proposed. The retriever must run inside the
+// organisation's own trust boundary, since what it returns reveals hidden
+// items to whoever runs it.
 import { type Actor, InvalidCallError } from "../actor.ts";
 import type { PlaneDeps, ReadResult } from "../plane.ts";
 import { NotImplementedYet } from "../plane.ts";
+import { Id } from "../schema.ts";
 import { filteredRead, READ_STAGES, type ReadStage } from "./read.ts";
 import { checkCall } from "./write.ts";
 
@@ -32,6 +57,13 @@ import { checkCall } from "./write.ts";
 export const GUARD_K_DEFAULT = 10;
 /** The largest cap a guard takes. */
 export const GUARD_K_MAX = 100;
+/**
+ * The most item ids an external retriever may propose to one guard (card
+ * GV40): twice the largest cap, so a retriever may oversample twentyfold at
+ * the default cap and twofold at the largest, and the fetch stays one bounded
+ * statement of key seeks.
+ */
+export const GUARD_CANDIDATES_MAX = 200;
 /** The guard's five stages, in order (plan section 5). */
 export const GUARD_STAGES = READ_STAGES;
 export type GuardStage = ReadStage;
@@ -48,6 +80,13 @@ export interface GuardQuery {
   audience?: readonly string[];
   /** The time the whole call may take, in milliseconds; refused until card GV7 lands. */
   deadline_ms?: number;
+  /**
+   * Item ids an external retriever proposes, in its order, at most
+   * GUARD_CANDIDATES_MAX (card GV40): the guard returns the subset the read
+   * filter admits, in that order, and matches the question against nothing.
+   * Absent, the guard is card GV1's.
+   */
+  candidates?: readonly string[];
   /** The guard's time: its event's ts and the time access is judged at; injected, never read from a clock. */
   at: string;
 }
@@ -94,9 +133,31 @@ const NOT_YET: readonly { field: "purpose" | "audience" | "deadline_ms"; card: s
 ];
 
 /**
- * Plane.guard (see the module comment). A malformed actor, time, question or
- * cap is refused with InvalidCallError, and a purpose, audience or deadline
- * with NotImplementedYet naming its card, before the log is touched.
+ * The candidates a guard was given (card GV40), distinct, in first-seen
+ * order; undefined when none were. A value that is not a list of at most
+ * GUARD_CANDIDATES_MAX item ids is refused with InvalidCallError.
+ */
+function candidatesOf(value: unknown): string[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value))
+    throw new InvalidCallError("Plane.guard: candidates must be a list of item ids");
+  if (value.length > GUARD_CANDIDATES_MAX)
+    throw new InvalidCallError(
+      `Plane.guard: candidates holds ${value.length} ids; a retriever may propose at most ${GUARD_CANDIDATES_MAX}`,
+    );
+  for (const [n, id] of value.entries())
+    if (typeof id !== "string" || !Id.safeParse(id).success)
+      throw new InvalidCallError(
+        `Plane.guard: candidate ${n} is ${JSON.stringify(id)}; expected an item id (a UUIDv7)`,
+      );
+  return [...new Set(value as string[])];
+}
+
+/**
+ * Plane.guard (see the module comment). A malformed actor, time, question,
+ * cap or candidate list is refused with InvalidCallError, and a purpose,
+ * audience or deadline with NotImplementedYet naming its card, before the
+ * log is touched.
  */
 export async function guard(
   deps: PlaneDeps,
@@ -114,11 +175,13 @@ export async function guard(
     throw new InvalidCallError(
       `Plane.guard: k must be an integer from 1 to ${GUARD_K_MAX}, not ${JSON.stringify(query.k)}`,
     );
+  const candidates = candidatesOf(query.candidates);
   for (const { field, card } of NOT_YET)
     if (query[field] !== undefined) throw new NotImplementedYet(`guard (${field})`, card);
   const marks: Partial<Record<GuardStage, number>> = {};
   const read = await filteredRead(deps, actor, { text: question, at: query.at }, undefined, {
     cap: k,
+    ...(candidates === undefined ? {} : { candidates }),
     ...(timer === undefined
       ? {}
       : {

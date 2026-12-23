@@ -19,7 +19,10 @@
 //     reach;
 //   - governed recall rendered in the shared memory tag
 //     (@engram/tag, packages/tag: read id, admitting rules, content
-//     escaped), the shape the pi extension and the MCP server show a model.
+//     escaped), the shape the pi extension and the MCP server show a model;
+//     given options, through the guard (POST /guard, card GV1), capped at k
+//     and, with `candidates`, over the ids a team's own retriever proposes
+//     (card GV40: bring your own retriever; the plane admits a subset).
 //
 // Like ADR 0022 says of MCP, an adapter governs what passes through its seam,
 // not state the framework keeps elsewhere (graph state, checkpointers, chat
@@ -194,6 +197,34 @@ export interface RememberInput {
   ref: string;
 }
 
+/**
+ * What a guarded recall asks (card GV40): the guard's cap and, from a team's
+ * own retriever (a vector database the plane never indexes), the item ids it
+ * proposes in its order, at most 200. The plane admits the subset the actor
+ * may read, in that order; an id it does not hold and one the actor may not
+ * read are dropped alike. Run the retriever inside the organisation's own
+ * trust boundary: it has seen items the actor may not read.
+ */
+export interface RecallOptions {
+  /** Item ids an external retriever proposes, in its order (POST /guard's candidates). */
+  candidates?: readonly string[];
+  /** How many admitted items to return: 1 to 100, default 10. */
+  k?: number;
+}
+
+/**
+ * A guarded recall (POST /guard): the details and tagged text as a read's,
+ * and the id of the read event the guard recorded in place of the event,
+ * which a guard's answer never carries (ADR 0073, decision 3).
+ */
+export interface GuardedRecall {
+  details: RecallDetails;
+  /** The memory tag (tagRecall): what a model may be shown. */
+  text: string;
+  /** The read event the guard appended; POST /explain/{readId} takes it. */
+  decision_id: string;
+}
+
 /** A governed recall: the read's details, its tagged text for the model, and its event. */
 export interface Recall {
   details: RecallDetails;
@@ -215,6 +246,12 @@ export interface EngramKit {
   remember(input: RememberInput): Promise<MemoryItem>;
   /** Reads through the plane's read filter (POST /read). */
   recall(text: string): Promise<Recall>;
+  /**
+   * Reads through the guard (POST /guard): the first k admitted items for
+   * the text, or, with `candidates` (card GV40), the subset of a team's own
+   * retriever's ids the actor may read, in the retriever's order.
+   */
+  recall(text: string, options: RecallOptions): Promise<GuardedRecall>;
   /** Reads one item by its id (POST /read/{itemId}): null when the actor may not read it. */
   get(itemId: string): Promise<{ item: MemoryItem | null; event: MemoryEvent }>;
   /** The scopes the actor can see (POST /scopes). */
@@ -301,8 +338,47 @@ export function createKit(options: KitOptions): EngramKit {
     return checked;
   };
 
+  /** A read (POST /read), or with options a guard (POST /guard, card GV40). */
+  function recall(text: string): Promise<Recall>;
+  function recall(text: string, options: RecallOptions): Promise<GuardedRecall>;
+  async function recall(text: string, options?: RecallOptions): Promise<Recall | GuardedRecall> {
+    await ready();
+    if (options !== undefined) {
+      const guarded = await client.POST("/api/v1/guard", {
+        body: {
+          actor: caller(),
+          question: text,
+          ...(options.k === undefined ? {} : { k: options.k }),
+          ...(options.candidates === undefined ? {} : { candidates: [...options.candidates] }),
+        },
+      });
+      if (guarded.data === undefined) throw callError(guarded);
+      const g = guarded.data;
+      const details = recallDetails(
+        g.decision_id,
+        g.policy_id,
+        g.filtered,
+        g.items as never,
+        g.explanations as never,
+      );
+      return { details, text: tagShown(details), decision_id: g.decision_id };
+    }
+    const answer = await client.POST("/api/v1/read", { body: { actor: caller(), text } });
+    if (answer.data === undefined) throw callError(answer);
+    const r = answer.data;
+    const details = recallDetails(
+      r.event.id,
+      r.event.policy_id,
+      r.filtered,
+      r.items as never,
+      r.explanations as never,
+    );
+    return { details, text: tagShown(details), event: r.event };
+  }
+
   return {
     actor,
+    recall,
     async remember(input) {
       await ready();
       const at = now();
@@ -337,20 +413,6 @@ export function createKit(options: KitOptions): EngramKit {
       const { item: stored, event } = answer.data;
       if (stored === null) throw new EngramRejected(event);
       return stored;
-    },
-    async recall(text) {
-      await ready();
-      const answer = await client.POST("/api/v1/read", { body: { actor: caller(), text } });
-      if (answer.data === undefined) throw callError(answer);
-      const r = answer.data;
-      const details = recallDetails(
-        r.event.id,
-        r.event.policy_id,
-        r.filtered,
-        r.items as never,
-        r.explanations as never,
-      );
-      return { details, text: tagShown(details), event: r.event };
     },
     async get(itemId) {
       await ready();

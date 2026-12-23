@@ -40,10 +40,19 @@
 // text would count it as filtered (review finding E8.14-1, the lead's
 // decision; ADR 0047, proposed). An item in a scope the reader may read is
 // counted as any read counts it, since the reader may read that scope.
+//
+// A guard given an external retriever's candidates (card GV40, plane/guard.ts)
+// is the by-id read over each proposed id at once: the store is never
+// searched and the core pipeline never runs; each id is judged as a read by
+// id judges it (an id out of reach, or reached only through a grant the
+// filter does not admit, answers as one the log never held), and the
+// admitted items keep the retriever's order, each scored by its rank among
+// them alone (relevance 1 - r/n, its only component), so an id the reader
+// may not read moves no score.
 import { type Actor, ExplainDeniedError, InvalidCallError, UnknownReadError } from "../actor.ts";
 import { strictContentHash } from "../content-hash.ts";
 import { appendEvent, headAfter, type ProjectionHead } from "../events.ts";
-import { reachOf, reachOne, readableScopes, termShare } from "../items.ts";
+import { reachOf, reachOne, reachSome, readableScopes, termShare } from "../items.ts";
 import type { PlaneDeps, ReadQuery, ReadResult, ReadWithin } from "../plane.ts";
 import { evaluateRead, type ReadCheck, readableScope, readRuleId } from "../policy/evaluate.ts";
 import { inForce, type Withheld, withheldFrom } from "../policy/withhold.ts";
@@ -229,11 +238,15 @@ export type ReadStage = (typeof READ_STAGES)[number];
  * admitted items ranked and capped, and the read event and its explanation
  * rows committed. `cap`, when given, keeps the first `cap` ranked admitted
  * items, before the explanation rows are written, and the event's reason
- * then names the guard (formatReadReason's `guard`).
+ * then names the guard (formatReadReason's `guard`). `candidates` (card
+ * GV40), distinct item ids in an external retriever's order, makes the read
+ * one over those ids alone, ranked in that order (see the module comment);
+ * the reason then names how many were proposed and admitted.
  */
 export interface ReadHooks {
   mark?: (stage: ReadStage) => void;
   cap?: number;
+  candidates?: readonly string[];
 }
 
 export async function filteredRead(
@@ -259,17 +272,22 @@ export async function filteredRead(
   const validAt = query.valid_at ?? requested;
   const within = query.within;
   if (within !== undefined) checkWithin(within);
+  // A guard's candidates (card GV40), in the retriever's order.
+  const proposed = hooks?.candidates;
+  const byIds = only !== undefined || proposed !== undefined;
+  const asked = new Set(proposed);
   // The items the reader reaches, by the projection's indexes (card GV3,
   // items.ts reachOf), as the log stood at its last event: an event after it
-  // is one the lock's second look reads again. A by-id read reads its one
-  // item under the lock and needs no snapshot.
-  const reach = only === undefined ? reachOf(db, policy, actor) : undefined;
+  // is one the lock's second look reads again. A by-id read, and a guard
+  // over candidates, reads its items under the lock and needs no snapshot.
+  const reach = byIds ? undefined : reachOf(db, policy, actor);
   // The readable scopes the actor belongs to: the store is never asked about
   // any other scope, not even one a grant reaches into (finding N1).
   const scopes = readableScopes(policy, actor);
   hooks?.mark?.("resolve");
-  // A by-id read neither searches the store nor runs the core pipeline.
-  const core = only === undefined && deps.retrieval?.pipeline === "core";
+  // A by-id read, and a guard over candidates, neither searches the store
+  // nor runs the core pipeline.
+  const core = !byIds && deps.retrieval?.pipeline === "core";
   const terms = queryTerms(query.text);
   const searched =
     core || reach === undefined ? undefined : await matching(deps, reach, scopes, query.text);
@@ -325,9 +343,11 @@ export async function filteredRead(
       within.owner !== actor.id &&
       rows.some((r) => r.target === "pause" && r.person === within.owner && inForce(r, at));
     const now =
-      reach === undefined
-        ? reachOne(db, policy, actor, only as string, withheld)
-        : reach.now(withheld);
+      reach !== undefined
+        ? reach.now(withheld)
+        : proposed !== undefined
+          ? reachSome(db, policy, actor, proposed, withheld)
+          : reachOne(db, policy, actor, only as string, withheld);
     const live = now.live;
     // The items out of reach, from the projection's count of every item
     // less what the reader reaches (card GV3): never a scan.
@@ -368,11 +388,13 @@ export async function filteredRead(
     const candidates = wholeOf(
       only !== undefined
         ? pool.filter((i) => i.id === only && byIdCandidate(policy, actor, i, at, validAt))
-        : core
-          ? wholeOf(pool).filter((i) => matchesQuery(i, terms))
-          : match
-            ? pool.filter((i) => hitRank.has(i.id))
-            : pool,
+        : proposed !== undefined
+          ? pool.filter((i) => asked.has(i.id) && byIdCandidate(policy, actor, i, at, validAt))
+          : core
+            ? wholeOf(pool).filter((i) => matchesQuery(i, terms))
+            : match
+              ? pool.filter((i) => hitRank.has(i.id))
+              : pool,
     );
     hooks?.mark?.("fetch");
 
@@ -401,27 +423,43 @@ export async function filteredRead(
       relevance.set(item.id, 1 - r / byHit.length);
     });
     const decisionOf = new Map(passed.map(({ item, decision }) => [item.id, decision]));
-    const admitted = core
-      ? // The core pipeline over what the filter admitted: ranked, then cut.
-        retrieve(
-          passed.map(({ item }) => item),
-          query.text,
-          at,
-          deps.retrieval?.limit,
-        ).map(({ item, components: parts, total }) => ({
-          item,
-          decision: decisionOf.get(item.id) as ReturnType<typeof evaluateRead>,
-          parts,
-          total,
-        }))
-      : passed.map(({ item, decision }) => {
-          const parts = scoreComponents(item, at, match ? relevance.get(item.id) : undefined);
-          const total = Object.values(parts).reduce((a, b) => a + b, 0);
-          return { item, decision, parts, total };
-        });
+    // A guard over candidates (card GV40): the retriever's order among the
+    // admitted ids, each scored by its rank among them alone.
+    const order = new Map(proposed?.map((id, r) => [id, r]));
+    const admitted =
+      proposed !== undefined
+        ? [...passed]
+            .sort((a, b) => (order.get(a.item.id) ?? 0) - (order.get(b.item.id) ?? 0))
+            .map(({ item, decision }, r, all) => {
+              const relevance = 1 - r / all.length;
+              return {
+                item,
+                decision,
+                parts: { relevance } as Record<string, number>,
+                total: relevance,
+              };
+            })
+        : core
+          ? // The core pipeline over what the filter admitted: ranked, then cut.
+            retrieve(
+              passed.map(({ item }) => item),
+              query.text,
+              at,
+              deps.retrieval?.limit,
+            ).map(({ item, components: parts, total }) => ({
+              item,
+              decision: decisionOf.get(item.id) as ReturnType<typeof evaluateRead>,
+              parts,
+              total,
+            }))
+          : passed.map(({ item, decision }) => {
+              const parts = scoreComponents(item, at, match ? relevance.get(item.id) : undefined);
+              const total = Object.values(parts).reduce((a, b) => a + b, 0);
+              return { item, decision, parts, total };
+            });
     // Candidates arrive ordered by id and the sort is stable, so ties keep id
-    // order; the core pipeline's list is already in its order.
-    if (!core) admitted.sort((a, b) => b.total - a.total);
+    // order; the core pipeline's list, and a retriever's, is already in its order.
+    if (!core && proposed === undefined) admitted.sort((a, b) => b.total - a.total);
     // A guard's cap (card GV1): its first `cap` ranked admitted items, cut
     // before any explanation row is written. A plain read has no cap, and
     // `shown` is `admitted` itself.
@@ -478,6 +516,9 @@ export async function filteredRead(
         ? undefined
         : {
             cut: shown.length < admitted.length ? { k: shown.length, of: admitted.length } : null,
+            ...(proposed === undefined
+              ? {}
+              : { candidates: { proposed: proposed.length, admitted: admitted.length } }),
           },
     );
     const appended = appendEvent(db, {

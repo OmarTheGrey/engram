@@ -82,6 +82,7 @@ export { accessTime } from "./plane/read.ts";
 import { type GuardQuery, type GuardResult, guard } from "./plane/guard.ts";
 
 export {
+  GUARD_CANDIDATES_MAX,
   GUARD_K_DEFAULT,
   GUARD_K_MAX,
   GUARD_STAGES,
@@ -646,6 +647,10 @@ export interface Plane {
    * adoption and no sweep. A malformed actor, time, question or cap is
    * refused with InvalidCallError, and a purpose, audience or deadline with
    * NotImplementedYet naming card GV10, GV34 or GV7, before the log is touched.
+   * With `candidates` (card GV40), item ids an external retriever proposed,
+   * at most GUARD_CANDIDATES_MAX: the subset the read filter admits, in the
+   * retriever's order, each explained with its rank among them as its
+   * relevance; an id out of reach answers as one the log never held.
    */
   guard(actor: Actor, query: GuardQuery): Promise<GuardResult>;
   /**

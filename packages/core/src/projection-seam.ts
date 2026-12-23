@@ -60,7 +60,12 @@ export interface ReachNow {
 export interface ProjectionReads {
   /** The reader's reach, read before the store's search. */
   reach(db: Db, policy: Policy, actor: Actor): Reach;
-  /** A read by id's reach under the log's lock: the item under `id` if reached and not withheld. */
+  /**
+   * A read by id's reach under the log's lock: the item under `id` if reached
+   * and not withheld. The oracle's (test/helpers/projection.ts) gives every
+   * item reached in `live`, so a caller keeps the id it asked for (read.ts,
+   * items.ts reachSome; card GV40's finding).
+   */
   one(db: Db, policy: Policy, actor: Actor, id: string, withheld: Withheld | undefined): ReachNow;
   /**
    * The items a retention decision of `scope` (and `cls`, when named) reads,

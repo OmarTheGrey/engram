@@ -112,6 +112,12 @@ guard options:
                               workspace: by the store's own search with --root, by the
                               plane's own match without, so a guard with no store can order
                               items differently from engram read --store
+  --candidate <id>            repeatable, at most 200: the item ids your own retriever (a
+                              vector database the plane never sees) found, in its order; the
+                              guard matches nothing itself and returns only those the actor
+                              may read, in that order, an id it may not read dropped as one
+                              never held (card GV40); run the retriever inside your own trust
+                              boundary, since it has seen what the actor may not read
   --timings                 in process only: each stage's time on this machine; no served
                               answer carries them, since they grow with the whole log
   --purpose <words>  --deadline-ms <n>  refused (exit 2) until cards GV10 and GV7 land

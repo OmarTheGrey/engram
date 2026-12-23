@@ -202,12 +202,16 @@ Plane
   readById(actor, itemId, {at, valid_at?}) -> ReadResult   read with one candidate at most, the item under the id; same
                                              filter, explanation and read event, its reason ending "; read by id <id>" (card E8.14)
   listScopes(actor, at) -> ScopeList         readable member scopes and the scopes of items a live grant admits; one read event (card E8.14)
-  guard(actor, {question, k?, at}) -> GuardResult   read with a name, a cap and a clock (card GV1): the first k (default 10)
+  guard(actor, {question, k?, candidates?, at}) -> GuardResult   read with a name, a cap and a clock (card GV1): the first k (default 10)
                                              of the ranked admitted items read returns, explanation rows for those only,
                                              the read event's id as decision_id (reason ending "; guard"), five stage
                                              timings from the injected PlaneDeps.timer (null without one), complete;
                                              no adoption on POST /guard, whose answer carries no event and no timing (ADR 0073;
-                                             GV1's fix pass: the timings go to the export's spans)
+                                             GV1's fix pass: the timings go to the export's spans); with candidates (card GV40,
+                                             at most 200 ids an external retriever proposes) no match: each id judged as by
+                                             readById, the admitted ones in the retriever's order, relevance their rank among
+                                             the admitted (1 - r/n, the only component), reason "; guard; <p> ids proposed,
+                                             <a> admitted"; parity and noninterference not claimed for the composed system
 
 visibleEvents(actor, events, view) -> MemoryEvent[]   pure, in core: events in the actor's member scopes and events it
                                                 made; an event naming no scope (a read, a bypass) only its maker sees;
