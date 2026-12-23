@@ -8,8 +8,9 @@
 // The match is a stated word match, not plane/retrieve.ts's substring match,
 // which Plane.read keeps with its bytes:
 //
-// - the tokeniser (wordTerms): the text lower-cased, decomposed (NFKD) with
-//   every combining mark removed, so "Café" and "cafe" are one word, then
+// - the tokeniser (wordTerms): the text decomposed (NFKD), then lower-cased,
+//   with every combining mark removed, so "Café" and "cafe" are one word and
+//   mathematical bold "𝐇𝐞𝐥𝐥𝐨" is "hello", then
 //   split on every run of characters that are neither a letter nor a number
 //   (Unicode \p{L} and \p{N}); words longer than MAX_TERM_LENGTH are dropped;
 //   no stemming, no synonyms. Structured content is matched by its JSON text,
@@ -47,14 +48,21 @@
 // index holds no plaintext of a sealed item: its row says it is sealed and
 // carries no word, and a guard matches such items over the opened projection,
 // so person-scope matching under shred stays linear in the asker's own
-// person scope. A plaintext index would outlive the shredded key.
+// person scope. A plaintext index would outlive the shredded key, and so
+// would an explanation row naming a matched word: an item whose content may
+// be stored sealed is explained by the places of the question's words it
+// holds (`term#<n>`), never the words (termComponents; review of card GV5).
 //
 // The fetch is ranked with a limit (TEXT_INDEX_FETCH_DEFAULT, or the plane's
-// `retrieval.fetch`): the items holding most of the question's words first,
-// ties by id, the stage where card GV7's recall knob acts. The rank is the
-// number of distinct question words an item holds, so every item's relevance
-// is explained term by term (ADR 0009's components; AGENTS.md, "What not to
-// do"): each matched word contributes one share of the question's words.
+// `retrieval.fetch`), the stage where card GV7's recall knob acts, in
+// fetchOrder: active items first (a retired one, which the read filter
+// removes, takes no place of the cut), then the most question words held,
+// then the latest valid_from, then id. A guard whose fetch left out a
+// matching item in the asker's reach says so in its reason (`; fetch cut at
+// <m>`, read-reason.ts). The rank is the number of distinct question words
+// an item holds, so every item's relevance is explained term by term (ADR
+// 0009's components; AGENTS.md, "What not to do"): each matched word
+// contributes one share of the question's words.
 import { sealedContentText } from "../crypto/sealed.ts";
 import type { Db } from "../db/db.ts";
 import type { MemoryItem } from "../schema.ts";
@@ -154,7 +162,13 @@ const SEPARATORS = /[^\p{L}\p{N}]+/u;
 /** The stated tokeniser's words of `text`, stopwords dropped, each once, in the order first met. */
 export function wordTerms(text: string): string[] {
   const out = new Set<string>();
-  for (const w of text.toLowerCase().normalize("NFKD").replace(MARKS, "").split(SEPARATORS))
+  // Decomposed first and lower-cased after (review of card GV5): a
+  // compatibility character decomposes to capitals (mathematical bold
+  // "𝐇𝐞𝐥𝐥𝐨" to "Hello", "㎁" to "nA"), which a fold before the
+  // decomposition would keep. Decomposed again after the fold, so a lower
+  // case that brings a mark (none in Unicode 16 after NFKD) loses it too.
+  const folded = text.normalize("NFKD").toLowerCase().normalize("NFKD").replace(MARKS, "");
+  for (const w of folded.split(SEPARATORS))
     if (w !== "" && w.length <= MAX_TERM_LENGTH && !STOP.has(w)) out.add(w);
   return [...out];
 }
@@ -177,14 +191,41 @@ export function matchedTerms(content: unknown, terms: readonly string[]): string
  * The score components of a word match: `term:<word>` for each matched word,
  * each one share of the question's words, so they sum to the item's share
  * and the total of its components is its score (ADR 0009). None for none.
+ * For an item whose content may be stored sealed (`sealed`; crypto/sealed.ts
+ * sealableOn) the key is `term#<n>` instead, n the word's place among the
+ * question's words from 1: the explanation row the log keeps then holds no
+ * word of sealed content, which would outlive a shredded key (review of card
+ * GV5), and the asker, who holds its own question, reads the word back from
+ * it (TERM_POSITION; memory_guard's `matched`).
  */
 export function termComponents(
   matched: readonly string[],
   terms: readonly string[],
+  sealed = false,
 ): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const t of matched) out[`term:${t}`] = 1 / terms.length;
+  for (const t of matched)
+    out[sealed ? `term#${terms.indexOf(t) + 1}` : `term:${t}`] = 1 / terms.length;
   return out;
+}
+
+/** A `term#<n>` component's key: the place of a question word, from 1, in a sealed item's explanation. */
+export const TERM_POSITION = /^term#([1-9][0-9]*)$/;
+
+/**
+ * The question's words an explanation's components name (card GV5): a
+ * `term:<word>` key's word, and a `term#<n>` key's n-th word of `question`
+ * under the stated tokeniser, in the order of the components; none on a read
+ * without the text index.
+ */
+export function termsNamed(components: Record<string, number>, question: string): string[] {
+  const words = wordTerms(question);
+  return Object.keys(components).flatMap((k) => {
+    if (k.startsWith("term:")) return [k.slice("term:".length)];
+    const m = TERM_POSITION.exec(k);
+    const w = m === null ? undefined : words[Number(m[1]) - 1];
+    return w === undefined ? [] : [w];
+  });
 }
 
 /** A scope's partition: the hex of its UTF-8, which holds no x. */
@@ -293,39 +334,79 @@ export function mergeTextIndex(db: Db): void {
 
 const marks = (n: number) => Array.from({ length: n }, () => "?").join(", ");
 
+/** One item a fetch offers: its id, how many distinct question words it holds, whether it is active, and its valid_from. */
+export interface Fetched {
+  id: string;
+  hits: number;
+  active: boolean;
+  valid_from: string;
+}
+
+/**
+ * The fetch's order (review of card GV5): active items first, so a retired
+ * or superseded item, which the read filter removes, takes no place of the
+ * cut; then the most question words held; then the latest valid_from, the
+ * time the ranking's recency is judged by (retrieve.ts scoreComponents);
+ * then the id. Times and ids compare as their code units, as both backends'
+ * ORDER BY compares them ("C" on Postgres).
+ */
+export function fetchOrder(a: Fetched, b: Fetched): number {
+  const byCode = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0);
+  return (
+    Number(b.active) - Number(a.active) ||
+    b.hits - a.hits ||
+    byCode(b.valid_from, a.valid_from) ||
+    byCode(a.id, b.id)
+  );
+}
+
 /**
  * The fetch: the items of `scopes`' partitions holding at least one of
- * `terms`, each with how many distinct terms it holds, most first, ties by
- * id, at most `limit`. Only the postings of those partitions are read.
+ * `terms`, each with how many distinct terms it holds, in fetchOrder, at
+ * most `limit`. Only the postings of those partitions are read, and each
+ * item's status and valid_from by its key.
  */
 export function fetchIndexed(
   db: Db,
   scopes: readonly string[],
   terms: readonly string[],
   limit: number,
-): { id: string; hits: number }[] {
+): Fetched[] {
   if (scopes.length === 0 || terms.length === 0) return [];
   const postings = scopes.flatMap((s) => terms.map((t) => postingOf(s, t)));
   const out = (rows: Record<string, unknown>[]) =>
-    rows.map((r) => ({ id: String(r.item_id), hits: Number(r.hits) }));
+    rows.map((r) => ({
+      id: String(r.item_id),
+      hits: Number(r.hits),
+      active: Number(r.active) === 1 || r.active === true,
+      valid_from: String(r.valid_from),
+    }));
   if (db.dialect === "postgres")
-    // Each posting a lateral seek of the posting table's key, kept apart by
-    // OFFSET 0, so it is planned as a seek whatever the statistics say.
+    // Each posting a lateral seek of the posting table's key, and each item's
+    // columns a seek of the items' key, kept apart by OFFSET 0, so both are
+    // planned as seeks whatever the statistics say.
     return out(
       db
         .prepare(
-          `SELECT p.item_id, count(*) AS hits FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS q(value)
-           CROSS JOIN LATERAL (SELECT item_id FROM item_text WHERE posting = q.value COLLATE "C" OFFSET 0) p
-           GROUP BY p.item_id ORDER BY hits DESC, p.item_id LIMIT ?`,
+          `SELECT h.item_id, h.hits, i.active, i.valid_from FROM (
+             SELECT p.item_id, count(*) AS hits FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS q(value)
+             CROSS JOIN LATERAL (SELECT item_id FROM item_text WHERE posting = q.value COLLATE "C" OFFSET 0) p
+             GROUP BY p.item_id) h
+           CROSS JOIN LATERAL (SELECT CASE WHEN status = 'active' THEN 1 ELSE 0 END AS active, valid_from
+             FROM items WHERE id = h.item_id OFFSET 0) i
+           ORDER BY i.active DESC, h.hits DESC, i.valid_from COLLATE "C" DESC, h.item_id LIMIT ?`,
         )
         .all(JSON.stringify(postings), limit),
     );
   return out(
     db
       .prepare(
-        `SELECT r.item_id, count(*) AS hits FROM json_each(?) AS q
-         JOIN item_text ON item_text MATCH q.value JOIN item_text_rows r ON r.n = item_text.rowid
-         GROUP BY r.item_id ORDER BY hits DESC, r.item_id LIMIT ?`,
+        `SELECT h.item_id, h.hits, CASE WHEN i.status = 'active' THEN 1 ELSE 0 END AS active, i.valid_from
+         FROM (SELECT r.item_id, count(*) AS hits FROM json_each(?) AS q
+           JOIN item_text ON item_text MATCH q.value JOIN item_text_rows r ON r.n = item_text.rowid
+           GROUP BY r.item_id) h
+         JOIN items i ON i.id = h.item_id
+         ORDER BY active DESC, h.hits DESC, i.valid_from DESC, h.item_id LIMIT ?`,
       )
       .all(JSON.stringify(postings.map(ftsString)), limit),
   );

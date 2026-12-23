@@ -2,8 +2,8 @@
 // (engram serve or engram mcp --retrieval index), memory_guard finds its
 // candidates by the plane's word match and names, per item, the question's
 // words it holds (`matched`, from the item's term:<word> components); the
-// tag carries the items as before. Without the option memory_guard's answer
-// has no `matched`. A word inside a longer word is no match under the index,
+// tag carries the items as before, and a line names the text index and the
+// words matched. Without the option memory_guard's answer has no `matched`. A word inside a longer word is no match under the index,
 // as the card states.
 import { describe, expect, it } from "vitest";
 import { agentClient, agentWorkspace } from "./agent-helpers.ts";
@@ -23,6 +23,8 @@ describe("memory_guard on the text index (card GV5)", () => {
     // The freeze line holds two of the question's three words (start is not starts: no stemming).
     expect(items[0]?.matched).toEqual(["release", "freeze"]);
     for (const i of items) expect((i.matched ?? []).length).toBeGreaterThan(0);
+    // The answer's text names the text index and the words matched (its review).
+    expect(r.text).toContain("engram: matched by words on the text index: release, freeze");
     // The words are the model's own question's, never the item's content.
     for (const f of FIXTURE) expect(JSON.stringify(r.structured)).not.toContain(f);
   });
@@ -38,5 +40,6 @@ describe("memory_guard on the text index (card GV5)", () => {
     const items = r.structured.items as GuardItem[];
     expect(items.length).toBeGreaterThan(0);
     for (const i of items) expect(i).not.toHaveProperty("matched");
+    expect(r.text).not.toContain("matched by words");
   });
 });

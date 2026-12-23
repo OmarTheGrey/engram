@@ -56,9 +56,11 @@ import {
   type TwinDelivery,
   type TwinEvidence,
   type TwinProfile,
+  termsNamed,
   type UnansweredAsk,
   VOICE_LOCKED_ID,
   type WorkloadStep,
+  wordTerms,
 } from "@engram/core";
 import type { EngramClient, StyleMarkShape, TwinVoiceResponse } from "@engram/sdk";
 import { ROUTE_ACTS, readGuardBudget } from "@engram/server";
@@ -463,16 +465,38 @@ function guardStatsText(s: GuardStatsAnswer): string {
 const guardDetails = (g: GuardAnswer) =>
   recallDetails(g.decision_id, g.policy_id, g.filtered, g.items, g.explanations);
 
-/** The guard's structured content: ids, rules and the adoption's age; never content, never a stage timing. */
-/** Card GV5: the words a text index match names (`term:<word>` components), as `matched`, or nothing. */
-function matchedOf(components: Record<string, number> | undefined): { matched?: string[] } {
-  const words = Object.keys(components ?? {})
-    .filter((k) => k.startsWith("term:"))
-    .map((k) => k.slice("term:".length));
+/**
+ * Card GV5: the words of the asker's question a text index match names, as
+ * `matched`, or nothing: a `term:<word>` component's word, and a sealed
+ * item's `term#<n>` (its review: no word of sealed content is kept) read back
+ * as the n-th word of the question (core's termsNamed).
+ */
+function matchedOf(
+  components: Record<string, number> | undefined,
+  question: string,
+): { matched?: string[] } {
+  const words = termsNamed(components ?? {}, question);
   return words.length === 0 ? {} : { matched: words };
 }
 
-function guardMeta(g: GuardAnswer) {
+/**
+ * Card GV5's review: the answer's line naming the text index and the words
+ * of the question the returned items hold, in the question's order, so the
+ * match shows without the structured content; null when nothing was matched
+ * by words (no text index on this server, or nothing returned).
+ */
+function matchedWords(g: GuardAnswer, question: string): string | null {
+  const held = new Set(
+    g.explanations.flatMap((e) => matchedOf(e.score.components, question).matched ?? []),
+  );
+  const words = wordTerms(question).filter((w) => held.has(w));
+  return words.length === 0
+    ? null
+    : `engram: matched by words on the text index: ${words.join(", ")}`;
+}
+
+/** The guard's structured content: ids, rules and the adoption's age; never content, never a stage timing. */
+function guardMeta(g: GuardAnswer, question: string) {
   return {
     decision_id: g.decision_id,
     policy_id: g.policy_id,
@@ -486,7 +510,7 @@ function guardMeta(g: GuardAnswer) {
       policy_id: e.policy_id,
       // Card GV5: on a server built with the text index, the question's words
       // the item holds (its term:<word> components); absent otherwise.
-      ...matchedOf(e.score.components),
+      ...matchedOf(e.score.components, question),
     })),
     complete: g.complete,
     adoption: g.adoption,
@@ -1345,9 +1369,11 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       const g = answer.data as GuardAnswer;
       // Card GV1's fix pass, finding 6: the text says how fresh the store is, in words, when there is one.
       const words = adoptionWords(g.adoption);
+      const question = String(args.question);
+      const matched = matchedWords(g, question);
       return {
-        text: `${tagShown(guardDetails(g))}${words === null ? "" : `\n${words}`}`,
-        structured: guardMeta(g),
+        text: `${tagShown(guardDetails(g))}${matched === null ? "" : `\n${matched}`}${words === null ? "" : `\n${words}`}`,
+        structured: guardMeta(g, question),
       };
     },
   }),

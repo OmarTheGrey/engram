@@ -11,8 +11,12 @@
 // the events, or filled by the migration, equals the incremental one; an
 // offboarding leaves no row and no word of the erased content in the index
 // or its shadow tables; under erasure.mode shred a person scope's content is
-// never indexed in plaintext; and an item withheld from the asker inside a
-// reached partition is filtered after the fetch, which is refilled past it.
+// never indexed in plaintext, nor named in an explanation row (its words are
+// given as places in the question); an item withheld from the asker inside a
+// reached partition is filtered after the fetch, which is refilled past it;
+// the fetch offers active items first and the guard's reason states its cut;
+// and compatibility characters fold to lower case after decomposition, so
+// both backends hold the same words (review of card GV5).
 import { readFileSync, writeFileSync } from "node:fs";
 import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
@@ -21,13 +25,15 @@ import { MIGRATIONS, migrate } from "../../../src/db/migrate.ts";
 import { openSqlite } from "../../../src/db/sqlite.ts";
 import { rebuild } from "../../../src/events.ts";
 import { offboard } from "../../../src/plane/offboard.ts";
-import { readCounts } from "../../../src/plane/read-reason.ts";
+import { readCounts, readGuard } from "../../../src/plane/read-reason.ts";
 import {
   fetchIndexed,
   MAX_TERM_LENGTH,
   partitionOf,
   postingOf,
   TEXT_INDEX_STOPWORDS,
+  termComponents,
+  termsNamed,
   textIndexState,
   wordTerms,
 } from "../../../src/plane/text-index.ts";
@@ -55,9 +61,10 @@ const TWIN = parsePolicy(
 const STOP = new Set(TEXT_INDEX_STOPWORDS);
 
 /**
- * The reference tokeniser: a code point at a time, lower-cased and
- * decomposed, combining marks skipped, a word ended by any code point that
- * is not a letter or a number. Written apart from wordTerms on purpose.
+ * The reference tokeniser: a code point at a time, decomposed and then
+ * lower-cased (a compatibility character decomposes to capitals), combining
+ * marks skipped, a word ended by any code point that is not a letter or a
+ * number. Written apart from wordTerms on purpose.
  */
 function refWords(text: string): string[] {
   const out: string[] = [];
@@ -67,7 +74,7 @@ function refWords(text: string): string[] {
       out.push(word);
     word = "";
   };
-  for (const ch of text.toLowerCase().normalize("NFKD")) {
+  for (const ch of text.normalize("NFKD").toLowerCase().normalize("NFKD")) {
     if (/^\p{M}$/u.test(ch)) continue;
     if (/^[\p{L}\p{N}]$/u.test(ch)) word += ch;
     else end();
@@ -92,6 +99,11 @@ describe("the stated tokeniser", () => {
     expect(wordTerms("the and of what")).toEqual([]);
     expect(wordTerms(`${"a".repeat(MAX_TERM_LENGTH + 1)} ok`)).toEqual(["ok"]);
     expect(wordTerms("release release RELEASE")).toEqual(["release"]);
+    // Review of card GV5: compatibility characters decompose to capitals,
+    // which are folded after the decomposition (mathematical bold, a unit
+    // sign, fullwidth letters).
+    expect(wordTerms("𝐇𝐞𝐥𝐥𝐨 ㎁ ＷＯＲＬＤ")).toEqual(["hello", "na", "world"]);
+    for (const w of wordTerms("𝐇𝐞𝐥𝐥𝐨 ㎁ Ⅻ ℌ ＷＯＲＬＤ Ǆ ﬀ")) expect(w).toBe(w.toLowerCase());
   });
 
   test("agrees with the reference tokeniser on a seeded corpus", () => {
@@ -100,6 +112,24 @@ describe("the stated tokeniser", () => {
       const text = sentence(rng, 2 + Math.floor(rng() * 10));
       expect(wordTerms(text), text).toEqual(refWords(text));
     }
+  });
+
+  test("a sealed item's components name places, which the asker's own question reads back as words", () => {
+    const q = refWords("When does the Release freeze start?");
+    expect(termComponents(["freeze", "release"], q)).toEqual({
+      "term:freeze": 1 / 3,
+      "term:release": 1 / 3,
+    });
+    expect(termComponents(["freeze", "release"], q, true)).toEqual({
+      "term#2": 1 / 3,
+      "term#1": 1 / 3,
+    });
+    expect(
+      termsNamed(
+        { "term#2": 0.5, "term:rota": 0.5, "term#9": 0.1, recency: 1 },
+        "When does the Release freeze start?",
+      ),
+    ).toEqual(["freeze", "rota"]);
   });
 
   test("a posting names its partition, the hex of the scope, then x, then the word", () => {
@@ -164,6 +194,9 @@ const VOCAB = [
   "deploy",
   "rollback",
   "incident",
+  "𝐇𝐞𝐥𝐥𝐨",
+  "hello",
+  "㎁",
 ];
 const SEPS = [" ", ", ", "-", "? ", "!\n", " / ", "...", "\t", "'"];
 
@@ -270,6 +303,7 @@ const QUESTIONS = [
   "who is on-call this rota",
   "naive ELLADA final",
   "Ελλάδα",
+  "hello na",
 ];
 
 /** What the oracle says a guard of `question` by the reader is offered: ids, each with its matched words. */
@@ -292,6 +326,40 @@ const matchedOf = (e: { item_id: string; score: { components: Record<string, num
   Object.keys(e.score.components)
     .filter((k) => k.startsWith("term:"))
     .map((k) => k.slice("term:".length));
+
+/** The positions (from 1) of the question's words a sealed item's explanation names (`term#<n>`). */
+const positionsOf = (e: { score: { components: Record<string, number> } }) =>
+  Object.keys(e.score.components)
+    .filter((k) => k.startsWith("term#"))
+    .map((k) => Number(k.slice("term#".length)));
+
+/** Every table of the log (the index's shadow tables among them) holding `needle`, in text or bytes. */
+function tablesHolding(db: Db, needle: string): string[] {
+  const names = (
+    db.dialect === "sqlite"
+      ? db
+          .prepare(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND sql NOT LIKE 'CREATE VIRTUAL%' ORDER BY name",
+          )
+          .all()
+      : db
+          .prepare(
+            "SELECT tablename AS name FROM pg_tables WHERE schemaname = current_schema() ORDER BY tablename",
+          )
+          .all()
+  ).map((r) => String(r.name));
+  const bytes = Buffer.from(needle, "utf8");
+  return names.filter((t) =>
+    db
+      .prepare(`SELECT * FROM ${t}`)
+      .all()
+      .some((row) =>
+        Object.values(row).some((v) =>
+          v instanceof Uint8Array ? Buffer.from(v).includes(bytes) : String(v).includes(needle),
+        ),
+      ),
+  );
+}
 
 /** A Db that records every statement touching the text index, with its parameters and rows. */
 function recording(db: Db): { db: Db; seen: { sql: string; params: Param[]; rows: unknown }[] } {
@@ -380,6 +448,8 @@ forEachBackend((backend: Backend) => {
         expect(readCounts(got.event)?.candidates, question).toBe(want.size);
         expect(new Set(got.items.map((i) => i.id)), question).toEqual(new Set(want.keys()));
         for (const e of got.explanations) {
+          // Every offered item is explained by a word (review of card GV5).
+          expect(matchedOf(e).length, `${question}: ${e.item_id}`).toBeGreaterThan(0);
           expect(matchedOf(e), `${question}: ${e.item_id}`).toEqual(want.get(e.item_id));
           const parts = Object.values(e.score.components).reduce((a, b) => a + b, 0);
           expect(e.score.total).toBeCloseTo(parts, 12);
@@ -543,9 +613,12 @@ forEachBackend((backend: Backend) => {
         source: "user",
       };
       const canary = "quokkazanzibar";
+      // A word of the sealed item alone (review of card GV5): no table of the
+      // log may hold it in plaintext, before a guard or after one.
+      const secret = "wombatkalahari";
       const { event } = await env.plane.write(
         dana,
-        item(1, { scope: dana.id, owner: dana.id, content: `my ${canary} notes` }),
+        item(1, { scope: dana.id, owner: dana.id, content: `my ${canary} ${secret} notes` }),
         AT,
       );
       expect(event.decision, event.reason).toBe("allow");
@@ -560,11 +633,46 @@ forEachBackend((backend: Backend) => {
       expect(snap.rows).toContainEqual({ item_id: id(2), scope: "team:a", sealed: 0 });
       expect(snap.postings.filter((p) => p.includes(canary))).toHaveLength(1);
       expect(snap.postings.some((p) => p.includes(partitionOf(dana.id)))).toBe(false);
-      const mine = await env.plane.guard(dana, { question: canary, k: 10, at: AT });
-      expect(mine.items.map((i) => i.id).sort()).toEqual([id(1), id(2)]);
-      expect(matchedOf(mine.explanations[0] as (typeof mine.explanations)[number])).toEqual([
-        canary,
+      expect(tablesHolding(env.db, secret)).toEqual([]);
+      const mine = await env.plane.guard(dana, {
+        question: `${canary} ${secret}`,
+        k: 10,
+        at: AT,
+      });
+      expect(mine.items.map((i) => i.id)).toEqual([id(1), id(2)]);
+      const [sealed, inTeam] = mine.explanations as [
+        (typeof mine.explanations)[number],
+        (typeof mine.explanations)[number],
+      ];
+      // The item in the clear names its word; the sealed one only the
+      // positions of the question's words it holds, never a word, in the
+      // answer and in the explanation row the log keeps.
+      expect(matchedOf(inTeam)).toEqual([canary]);
+      expect(matchedOf(sealed)).toEqual([]);
+      expect(positionsOf(sealed)).toEqual([1, 2]);
+      expect(sealed.score.components["term#1"]).toBeCloseTo(1 / 2, 12);
+      expect(tablesHolding(env.db, secret)).toEqual([]);
+      // Nor does a plain read, nor a grantee's guard over the sealed item.
+      await env.plane.read(dana, { text: secret, at: AT });
+      const sam: Actor = {
+        id: "person:sam",
+        level: "person",
+        memberships: ["person:sam"],
+        source: "user",
+      };
+      const granted = await env.plane.changeGrants(
+        dana,
+        id(1),
+        { add: [{ ...GRANT, to: sam.id }] },
+        AT,
+      );
+      expect(granted.event.decision, granted.event.reason).toBe("allow");
+      const theirs = await env.plane.guard(sam, { question: secret, k: 10, at: AT });
+      expect(theirs.items.map((i) => i.id)).toEqual([id(1)]);
+      expect(positionsOf(theirs.explanations[0] as (typeof theirs.explanations)[number])).toEqual([
+        1,
       ]);
+      expect(tablesHolding(env.db, secret)).toEqual([]);
     });
 
     test("an item withheld from the asker in a reached partition is filtered after the fetch, which is refilled past it", async () => {
@@ -604,6 +712,46 @@ forEachBackend((backend: Backend) => {
       // Dana, who withheld it, still meets her item.
       const own = await env.plane.guard(dana, { question: "budget plan review", k: 10, at: AT });
       expect(own.items.map((i) => i.id)).toEqual([id(1), id(2)]);
+    });
+
+    test("the fetch offers active items first, then most words, then the latest valid_from, and the guard's reason states its cut", async () => {
+      const env = envOn(backend.open(), { index: true, fetch: 2 });
+      const at = (day: string) => `2026-10-${day}T00:00:00Z`;
+      for (const [n, content, from] of [
+        [1, "budget plan review", at("20")],
+        [2, "budget plan", at("01")],
+        [3, "budget plan", at("10")],
+        [4, "budget", at("15")],
+      ] as const) {
+        const { event } = await env.plane.write(
+          WRITER,
+          item(n, { scope: "team:a", owner: WRITER.id, content, valid_from: from }),
+          AT,
+        );
+        expect(event.decision, event.reason).toBe("allow");
+      }
+      // The item with every word retired: it takes no place of the cut.
+      const first = (await env.plane.readById(WRITER, id(1), { at: AT })).items[0] as MemoryItem;
+      const retired = await env.plane.write(
+        WRITER,
+        { ...first, version: first.version + 1, status: "retired" } as MemoryItem,
+        AT,
+      );
+      expect(retired.event.decision, retired.event.reason).toBe("allow");
+      const cut = await env.plane.guard(READER, { question: "budget plan review", k: 10, at: AT });
+      expect(cut.items.map((i) => i.id)).toEqual([id(3), id(2)]);
+      expect(readGuard(cut.event)).toMatchObject({ cut: null, fetch: { limit: 2 } });
+      expect(cut.event.reason).toMatch(/; guard; fetch cut at 2$/);
+      // No cut: no clause, and the reason parses as any guard's.
+      const whole = await env.plane.guard(READER, { question: "review", k: 10, at: AT });
+      expect(whole.items).toEqual([]);
+      expect(whole.event.reason).toMatch(/; guard$/);
+      expect(readGuard(whole.event)).toEqual({ cut: null });
+      // The cap's cut and the fetch's together.
+      const both = await env.plane.guard(READER, { question: "budget plan", k: 1, at: AT });
+      expect(both.items.map((i) => i.id)).toEqual([id(3)]);
+      expect(both.event.reason).toMatch(/; guard; fetch cut at 2; cut to 1 of 2$/);
+      expect(readCounts(both.event)).not.toBeNull();
     });
 
     test("a question of stopwords alone offers every reached item; a fetch limit that is not a whole number is refused", async () => {

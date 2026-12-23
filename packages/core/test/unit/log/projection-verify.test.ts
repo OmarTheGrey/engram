@@ -140,6 +140,19 @@ forEachBackend((backend: Backend) => {
       { table: "reach_epoch", column: "seq" },
     ],
   ];
+  // Card GV5's review: the text index a guard on it reads is a projection too.
+  tampers.push(
+    [
+      "an item's text row marked sealed, so a guard matches it over the projection instead",
+      `UPDATE item_text_rows SET sealed = 1 WHERE item_id = '${uuid(5)}'`,
+      { table: "item_text_rows", column: "sealed" },
+    ],
+    [
+      "an item's text row deleted",
+      `DELETE FROM item_text_rows WHERE item_id = '${uuid(8)}'`,
+      { table: "item_text_rows", column: "row" },
+    ],
+  );
   for (const [what, sql, where] of tampers)
     test(`finds ${what}`, async () => {
       const db = await populated(backend);
@@ -151,4 +164,47 @@ forEachBackend((backend: Backend) => {
       expect(JSON.stringify(r)).not.toContain("note 7");
       db.close();
     });
+
+  test("finds an item's postings deleted from the text index, which hides it from a guard on the index, naming the item and never a word", async () => {
+    const db = await populated(backend);
+    expect(verifyProjection(db).rows.item_text).toBeGreaterThan(0);
+    db.exec(
+      db.dialect === "sqlite"
+        ? `DELETE FROM item_text WHERE rowid = (SELECT n FROM item_text_rows WHERE item_id = '${uuid(9)}')`
+        : `DELETE FROM item_text WHERE item_id = '${uuid(9)}'`,
+    );
+    const r = verifyProjection(db);
+    expect(r.verdict).toBe("DIFFERS");
+    expect(r.first).toMatchObject({
+      table: "item_text",
+      row: `item_text ${uuid(9)}`,
+      column: "postings",
+    });
+    expect(JSON.stringify(r)).not.toContain("xnote");
+    expect(JSON.stringify(r)).not.toContain("note 9");
+    db.close();
+  });
+
+  test("finds a posting added to the text index for an item that does not hold the word", async () => {
+    const db = await populated(backend);
+    const forged = `${Buffer.from(DANA.id, "utf8").toString("hex")}xsalary`;
+    if (db.dialect === "sqlite") {
+      // A contentless table takes a row's words whole: delete and insert again.
+      const n = Number(
+        db.prepare("SELECT n FROM item_text_rows WHERE item_id = ?").get(uuid(4))?.n,
+      );
+      db.prepare("DELETE FROM item_text WHERE rowid = ?").run(n);
+      const own = ["note", "4"].map((w) => `${Buffer.from(DANA.id, "utf8").toString("hex")}x${w}`);
+      db.prepare("INSERT INTO item_text (rowid, terms) VALUES (?, ?)").run(
+        n,
+        [...own, forged].join(" "),
+      );
+    } else
+      db.prepare("INSERT INTO item_text (posting, item_id) VALUES (?, ?)").run(forged, uuid(4));
+    const r = verifyProjection(db);
+    expect(r.verdict).toBe("DIFFERS");
+    expect(r.first).toMatchObject({ table: "item_text", row: `item_text ${uuid(4)}` });
+    expect(JSON.stringify(r)).not.toContain("salary");
+    db.close();
+  });
 });

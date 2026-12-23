@@ -3,8 +3,10 @@
 // not the projection a decision reads: the items table and card GV3's side
 // tables (its columns, `item_grants`, `item_counts`, `read_counts` and
 // `projection_head`, whose `withheld` flag, when cleared, makes a read skip
-// every withhold), and card GV4's `reach_epoch`, which keys the principal
-// snapshots. Someone with write access to the database can change one
+// every withhold), card GV4's `reach_epoch`, which keys the principal
+// snapshots, and card GV5's text index (`item_text_rows` and the
+// postings in `item_text`, which a guard on the index reads: a posting
+// deleted hides an item from it). Someone with write access to the database can change one
 // of them and no chain check sees it. This check rebuilds the projection from
 // the events alone into a temporary SQLite copy (events.ts rebuild, the one
 // projection rule) and compares it with the stored one, row by row in key
@@ -17,7 +19,8 @@
 // the digest of the rebuilt content under the log's first digest key, which
 // takes a handle that opens that key (and, under shred, the sealed content):
 // where this handle cannot, the digest is counted unchecked. It names tables,
-// ids and columns, never a content, a body or a digest.
+// ids and columns, never a content, a body, a digest or a posting (a posting
+// holds a word of content: a difference there names the item only).
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -26,6 +29,7 @@ import type { Db, Row } from "../db/db.ts";
 import { migrate } from "../db/migrate.ts";
 import { openSqlite } from "../db/sqlite.ts";
 import { rebuild } from "../events.ts";
+import { isSealedContent, postingsOf } from "../plane/text-index.ts";
 import type { MemoryItem } from "../schema.ts";
 
 /** The first place the stored projection differs from the one rebuilt from the events. */
@@ -97,6 +101,9 @@ const TABLES: TableSpec[] = [
   // The reach epoch (card GV4): an epoch edited by hand could make a handle
   // serve a principal snapshot an event has made stale.
   { table: "reach_epoch", keys: ["k"], columns: ["seq"] },
+  // Card GV5: one row per projected item (its FTS5 row number on SQLite is
+  // the copy's own, so not compared).
+  { table: "item_text_rows", keys: ["item_id"], columns: ["scope", "sealed"] },
 ];
 
 /** The rows after `after` (a key tuple) in key order, a page. */
@@ -143,6 +150,76 @@ const cmpKey = (a: (string | null)[], b: (string | null)[]) => {
   }
   return 0;
 };
+
+/**
+ * The text index's postings (card GV5) against those the rebuilt items hold:
+ * per posting, the items it lists, stored and rebuilt, so a posting deleted,
+ * added or moved to another item is found. The rebuilt items are the copy's,
+ * as stored (sealed content holds no posting on either side). Names the
+ * first item whose postings differ, never the posting.
+ */
+function comparePostings(db: Db, copy: Db): { rows: number; first: ProjectionDifference | null } {
+  const want = new Map<string, Set<string>>();
+  const items = copy.prepare(`SELECT id, body FROM items WHERE id > ? ORDER BY id LIMIT ${PAGE}`);
+  for (let after = ""; ; ) {
+    const rows = items.all(after);
+    for (const r of rows) {
+      const item = JSON.parse(String(r.body)) as MemoryItem;
+      if (isSealedContent(item.content)) continue;
+      for (const p of postingsOf(item.scope, item.content)) {
+        const ids = want.get(p) ?? new Set<string>();
+        ids.add(item.id);
+        want.set(p, ids);
+      }
+    }
+    if (rows.length < PAGE) break;
+    after = String(rows[rows.length - 1]?.id);
+  }
+  // The postings the log holds, and the items each lists.
+  let held: string[];
+  let listed: (posting: string) => string[];
+  if (db.dialect === "sqlite") {
+    db.exec(
+      "CREATE VIRTUAL TABLE IF NOT EXISTS temp.engram_verify_vocab USING fts5vocab(main, item_text, 'row')",
+    );
+    held = db
+      .prepare("SELECT term FROM temp.engram_verify_vocab ORDER BY term")
+      .all()
+      .map((r) => String(r.term));
+    const q = db.prepare(
+      "SELECT r.item_id FROM item_text JOIN item_text_rows r ON r.n = item_text.rowid WHERE item_text MATCH ?",
+    );
+    listed = (p) => q.all(`"${p}"`).map((r) => String(r.item_id));
+  } else {
+    held = db
+      .prepare("SELECT DISTINCT posting FROM item_text")
+      .all()
+      .map((r) => String(r.posting));
+    const q = db.prepare("SELECT item_id FROM item_text WHERE posting = ?");
+    listed = (p) => q.all(p).map((r) => String(r.item_id));
+  }
+  let rows = 0;
+  let first: ProjectionDifference | null = null;
+  const differs = (itemId: string, stored: string, rebuilt: string) => {
+    if (first === null || itemId < first.row.slice("item_text ".length))
+      first = {
+        table: "item_text",
+        row: `item_text ${itemId}`,
+        column: "postings",
+        stored,
+        rebuilt,
+      };
+  };
+  for (const p of [...new Set([...held, ...want.keys()])].sort()) {
+    const stored = new Set(listed(p));
+    const rebuilt = want.get(p) ?? new Set<string>();
+    rows += stored.size;
+    for (const id of stored) if (!rebuilt.has(id)) differs(id, "a posting more", "none");
+    for (const id of rebuilt) if (!stored.has(id)) differs(id, "a posting missing", "present");
+  }
+  if (db.dialect === "sqlite") db.exec("DROP TABLE IF EXISTS temp.engram_verify_vocab");
+  return { rows, first };
+}
 
 /**
  * Rebuilds the projection of `db`'s events into a temporary SQLite log and
@@ -284,6 +361,11 @@ export function verifyProjection(db: Db): ProjectionReport {
         y = b.next();
       }
       if (first !== null) break;
+    }
+    if (first === null && has("item_text_rows")) {
+      const p = comparePostings(db, copy);
+      counted.item_text = p.rows;
+      first = p.first;
     }
     if (first === null) {
       // The head: rebuilt from the events, but for the count of rows that

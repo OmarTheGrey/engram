@@ -176,8 +176,9 @@ export function checkDigestKey(target: DbTarget): CheckResult {
  * The plane's text index (card GV5), read without creating or changing
  * anything: whether its tables exist (migration 15) and whether it agrees
  * with the projection, one row per projected item and no other. A log that
- * does not agree is a warning: rebuilding the projection (events.ts
- * rebuild) fills the index again from the events. Never a word of content.
+ * does not agree is a warning naming engram log verify --projection, which
+ * compares every row and posting with the events and names the first item
+ * that differs (review of card GV5). Never a word of content.
  */
 export function checkTextIndex(target: DbTarget): CheckResult {
   const state = inspectTextIndex(target);
@@ -195,7 +196,7 @@ export function checkTextIndex(target: DbTarget): CheckResult {
     ];
   return [
     "warn",
-    `disagrees with the projection: ${plural(state.missing, "projected item")} without a row, ${plural(state.stray, "row")} of no projected item; a rebuild of the projection fills it again from the events`,
+    `disagrees with the projection: ${plural(state.missing, "projected item")} without a row, ${plural(state.stray, "row")} of no projected item; engram log verify --projection names the first item whose row or postings differ from the events`,
   ];
 }
 

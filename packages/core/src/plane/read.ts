@@ -51,6 +51,7 @@
 // may not read moves no score.
 import { type Actor, ExplainDeniedError, InvalidCallError, UnknownReadError } from "../actor.ts";
 import { strictContentHash } from "../content-hash.ts";
+import { sealableOn } from "../crypto/sealed.ts";
 import { appendEvent, headAfter, type ProjectionHead } from "../events.ts";
 import { reachOf, reachOne, reachSome, readableScopes, termShare } from "../items.ts";
 import type { PlaneDeps, ReadQuery, ReadResult, ReadWithin } from "../plane.ts";
@@ -75,7 +76,9 @@ import { confirmUnderLock, resolvePrincipal, StaleSnapshotError } from "./princi
 import { formatReadReason, shownReadReason } from "./read-reason.ts";
 import { matchesQuery, queryTerms, retrieve, scoreComponents } from "./retrieve.ts";
 import {
+  type Fetched,
   fetchIndexed,
+  fetchOrder,
   matchedTerms,
   sealedIn,
   TEXT_INDEX_FETCH_DEFAULT,
@@ -244,17 +247,21 @@ function fetchLimit(deps: PlaneDeps): number {
 /**
  * A guard's candidates on a plane built with the text index (card GV5,
  * text-index.ts), under the log's lock, in id order: the items of `pool`
- * holding a word of the question, ranked by how many distinct words each
- * holds (ties by id), the first `limit`. The index is asked about the
- * reader's readable member `scopes` only, so no posting of an item in
- * another scope is read; an item of the pool reached through a grant outside
- * those scopes, and one whose stored content is sealed (so the index holds
- * no word of it), is matched by the plane over its content. An item the
- * index returns that the pool does not hold (one withheld from the reader,
- * card TW11) is dropped after the fetch, and the fetch is asked again for as
- * many more, so the candidates are the first `limit` of the pool's own
- * matches whatever another actor withholds. No words (a question of
- * stopwords alone) asks for every item, as a read without terms does.
+ * holding a word of the question, in the fetch's order (text-index.ts
+ * fetchOrder: active first, then most words held, then the latest
+ * valid_from, then id), the first `limit`; `cut` says whether a matching
+ * item of the pool was left out, which the guard's reason states. The index
+ * is asked about the reader's readable member `scopes` only, so no posting
+ * of an item in another scope is read; an item of the pool reached through a
+ * grant outside those scopes, and one whose stored content is sealed (so the
+ * index holds no word of it), is matched by the plane over its content and
+ * ordered with the rest. An item the index returns that the pool does not
+ * hold (one withheld from the reader, card TW11) is dropped after the fetch,
+ * and the fetch is asked again for as many more, so the candidates are the
+ * first `limit` of the pool's own matches whatever another actor withholds.
+ * The fetch asks for one more than `limit`, so a cut is known. No words (a
+ * question of stopwords alone) asks for every item, as a read without terms
+ * does.
  */
 function indexCandidates(
   db: PlaneDeps["db"],
@@ -263,32 +270,34 @@ function indexCandidates(
   words: readonly string[],
   limit: number,
   wholeOf: (items: readonly MemoryItem[]) => MemoryItem[],
-): MemoryItem[] {
-  if (words.length === 0) return [...pool];
-  const held = new Set(pool.map((i) => i.id));
+): { items: MemoryItem[]; cut: boolean } {
+  if (words.length === 0) return { items: [...pool], cut: false };
+  const held = new Map(pool.map((i) => [i.id, i]));
   const readable = new Set(scopes);
   const sealed = new Set(sealedIn(db, scopes));
-  const hits = new Map<string, number>();
+  const found = new Map<string, Fetched>();
   for (const i of wholeOf(pool.filter((i) => !readable.has(i.scope) || sealed.has(i.id)))) {
-    const n = matchedTerms(i.content, words).length;
-    if (n > 0) hits.set(i.id, n);
+    const hits = matchedTerms(i.content, words).length;
+    if (hits > 0)
+      found.set(i.id, {
+        id: i.id,
+        hits,
+        active: i.status === "active",
+        valid_from: i.valid_from,
+      });
   }
-  for (let m = limit; ; ) {
+  for (let m = limit + 1; ; ) {
     const got = fetchIndexed(db, scopes, words, m);
     const kept = got.filter((g) => held.has(g.id));
-    if (got.length < m || kept.length >= limit) {
-      for (const g of kept.slice(0, limit)) hits.set(g.id, g.hits);
+    if (got.length < m || kept.length > limit) {
+      for (const g of kept.slice(0, limit + 1)) found.set(g.id, g);
       break;
     }
     m += got.length - kept.length;
   }
-  const chosen = new Set(
-    [...hits]
-      .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
-      .slice(0, limit)
-      .map(([id]) => id),
-  );
-  return pool.filter((i) => chosen.has(i.id));
+  const ordered = [...found.values()].sort(fetchOrder);
+  const chosen = new Set(ordered.slice(0, limit).map((f) => f.id));
+  return { items: pool.filter((i) => chosen.has(i.id)), cut: ordered.length > limit };
 }
 
 /** The five stages of a read a guard times (card GV1, plan section 5), in order. */
@@ -490,6 +499,10 @@ async function readOnce(
                 ? evaluateRead(policy, actor, i, at, validAt).admitted
                 : byIdCandidate(policy, actor, i, at, validAt)),
           );
+    // Card GV5: a guard on the text index, its candidates by the index.
+    const fetched = indexed
+      ? indexCandidates(db, pool, scopes, words, fetchLimit(deps), wholeOf)
+      : undefined;
     const candidates = wholeOf(
       only !== undefined
         ? pool.filter((i) => i.id === only && byIdCandidate(policy, actor, i, at, validAt))
@@ -497,8 +510,8 @@ async function readOnce(
           ? pool.filter((i) => asked.has(i.id) && byIdCandidate(policy, actor, i, at, validAt))
           : core
             ? wholeOf(pool).filter((i) => matchesQuery(i, terms))
-            : indexed
-              ? indexCandidates(db, pool, scopes, words, fetchLimit(deps), wholeOf)
+            : fetched !== undefined
+              ? fetched.items
               : match
                 ? pool.filter((i) => hitRank.has(i.id))
                 : pool,
@@ -562,10 +575,17 @@ async function readOnce(
             }))
           : passed.map(({ item, decision }) => {
               // Card GV5: a word match's relevance term by term (text-index.ts
-              // termComponents), each matched word one share of the question's.
+              // termComponents), each matched word one share of the question's;
+              // an item whose content may be stored sealed is explained by the
+              // places of the question's words it holds, never a word, since
+              // the explanation row outlives a shredded key (its review).
               const parts = indexed
                 ? {
-                    ...termComponents(matchedTerms(item.content, words), words),
+                    ...termComponents(
+                      matchedTerms(item.content, words),
+                      words,
+                      sealableOn(db, item.scope),
+                    ),
                     ...scoreComponents(item, at, undefined),
                   }
                 : scoreComponents(item, at, match ? relevance.get(item.id) : undefined);
@@ -634,6 +654,7 @@ async function readOnce(
             ...(proposed === undefined
               ? {}
               : { candidates: { proposed: proposed.length, admitted: admitted.length } }),
+            ...(fetched?.cut === true ? { fetch: { limit: fetchLimit(deps) } } : {}),
           },
     );
     const appended = appendEvent(db, {

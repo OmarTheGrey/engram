@@ -33,9 +33,10 @@
 // On a plane built with `retrieval: { pipeline: "index" }` (card GV5) the
 // fetch stage asks the plane's text index (text-index.ts) instead of the
 // store: a stated word match over the partitions of the asker's readable
-// scopes, never another's, ranked by matched words and cut at the fetch
-// limit, each returned item's relevance one `term:<word>` component per
-// matched word. The candidates then pass the read filter as any read's do;
+// scopes, never another's, active items first, then by matched words, cut at
+// the fetch limit (the reason says when it cut), each returned item's
+// relevance one `term:<word>` component per matched word (`term#<n>`, the
+// word's place in the question, for an item whose content may be sealed). The candidates then pass the read filter as any read's do;
 // Plane.read keeps its substring match. The guard runs no adoption
 // and no sweep: a surface that wants a store's own memories adopts them
 // apart (the server's opener, in the background; card GV1's route).
