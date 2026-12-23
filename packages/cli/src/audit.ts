@@ -16,7 +16,9 @@
 // actor may see (RD1) and names the actor by its shape only.
 //
 // Exit codes: export 0 written, 1 the log does not verify or an error;
-// verify 0 OK, 1 FAILED, 3 UNSIGNED (no --key), as `log verify`; 2 is usage.
+// verify 0 OK, 1 FAILED, 3 UNSIGNED (no --key), as `log verify`; 2 is usage,
+// and (card GV50, item 9) a log whose recount needs the operator key when
+// ENGRAM_OPERATOR_KEY names none.
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
@@ -36,6 +38,7 @@ import {
   ropaRecord,
   shredding,
   signAuditStatement,
+  statedCounting,
   useSealing,
   VERDICT_EXIT,
   verifyAuditReport,
@@ -139,9 +142,18 @@ function heldCheckpoint(io: Io, path: string): Checkpoint {
  * on the content the log sealed, and a recount opens the facet commitments an
  * offboarding chained under a wrapped digest key. With `required`, a log that
  * needs the key and has none named is refused, as the shared opener refuses
- * it: an export would sign counts it could not compute.
+ * it: an export would sign counts it could not compute. `required` may be a
+ * test of whether the log holds wrapped keys (card GV50, item 9: verify
+ * requires the key for such a log, or for a viewer's report counted by rule
+ * 3 under a shredding policy), and `why` the refusal's words.
  */
-function openExisting(values: Values, io: Io, policy?: Policy, required = false) {
+function openExisting(
+  values: Values,
+  io: Io,
+  policy?: Policy,
+  required: boolean | ((wrapped: boolean) => boolean) = false,
+  why = "the counts cannot be computed from what the log sealed",
+) {
   const target = dbTarget(values.db as string | undefined, io);
   const state = inspectLog(target);
   if (state.state === "absent") throw new Error(`no event log at ${target.label}`);
@@ -149,11 +161,13 @@ function openExisting(values: Values, io: Io, policy?: Policy, required = false)
   if (refusal !== undefined) throw new Error(refusal);
   const db = openDb(target);
   try {
-    const needs = holdsWrappedKeys(db) || (policy !== undefined && shredding(policy));
+    const wrapped = holdsWrappedKeys(db);
+    const needs = wrapped || (policy !== undefined && shredding(policy));
     const keyPath = operatorKeyPath(undefined, io.env, io.cwd);
-    if (needs && keyPath === undefined && required)
+    const must = typeof required === "function" ? required(wrapped) : required;
+    if (needs && keyPath === undefined && must)
       throw new UsageError(
-        `the log holds keys wrapped under an operator key, or the policy shreds: name the operator key file with ${OPERATOR_KEY_ENV}, or the counts cannot be computed from what the log sealed`,
+        `the log holds keys wrapped under an operator key, or the policy shreds: name the operator key file with ${OPERATOR_KEY_ENV}, or ${why}`,
       );
     if (needs && keyPath !== undefined) {
       let provider: KeyProvider;
@@ -301,7 +315,19 @@ async function verifyCommand(args: string[], io: Io): Promise<number> {
   const held = ((values.checkpoint as string[] | undefined) ?? []).map((c) =>
     heldCheckpoint(io, c),
   );
-  const db = openExisting(values, io, policy);
+  // Card GV50, item 9 (GV49's final review, point 2): a log holding wrapped
+  // keys, or a viewer's report counted by rule 3 (its recount opens the facet
+  // commitments an offboarding chained) under a shredding policy, cannot be
+  // recounted without the operator key: refused, exit 2, naming the variable,
+  // rather than a FAILED verdict that reads as an edited log.
+  const rule3 = viewer !== undefined && (statedCounting(envelope) ?? 1) >= 3;
+  const db = openExisting(
+    values,
+    io,
+    policy,
+    (wrapped) => wrapped || rule3,
+    "the report cannot be recounted against what the log sealed",
+  );
   try {
     const v = verifyAuditReport(db, envelope, {
       policy,
@@ -367,15 +393,25 @@ async function ropaCommand(args: string[], io: Io): Promise<number> {
   const { values } = parse(args, OPTIONS["audit ropa"], false);
   const policy = loadPolicy(values.policy, io.cwd);
   let items: ReturnType<typeof currentItems> | undefined;
+  let keyNote: string | undefined;
   if (values.db !== undefined) {
     const db = openExisting(values, io, policy);
     try {
       items = currentItems(db);
+      // Card GV50, item 9: the counts by class and status need no key, but
+      // say that the sealed content was not opened, and which variable opens it.
+      if (
+        (holdsWrappedKeys(db) || shredding(policy)) &&
+        operatorKeyPath(undefined, io.env, io.cwd) === undefined
+      )
+        keyNote = `the log holds keys wrapped under an operator key, or the policy shreds, and ${OPERATOR_KEY_ENV} names no operator key file: the counts are read from what the log keeps in plain, and nothing it sealed was opened`;
     } finally {
       db.close();
     }
   }
-  const record = ropaRecord(policy, items);
+  const built = ropaRecord(policy, items);
+  const record: RopaRecord =
+    keyNote === undefined ? built : { ...built, notes: [...built.notes, keyNote] };
   io.out(values.json ? `${JSON.stringify(record, null, 2)}\n` : ropaText(record));
   return 0;
 }

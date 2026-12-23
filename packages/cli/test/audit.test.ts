@@ -296,9 +296,29 @@ describe("engram audit export and verify under shred, with the operator key", ()
     expect(ok.out + ok.err).toMatch(/^engram audit verify: OK\n/);
     expect(ok.code).toBe(0);
     expect(ok.out).toMatch(/judged by the facet commitment/);
+    // Card GV50, item 9 (GV49's final review, point 2): without the key the
+    // verify is refused up front, exit 2, naming the variable, rather than a
+    // FAILED verdict that reads as an edited log.
     const bare = await cli([...verify, "--policy", policy, ...viewer]);
-    expect(bare.code).toBe(1);
-    expect(bare.out).toMatch(/fail {2}counts: .*cannot be recounted/);
-    expect(bare.out).toContain("ENGRAM_OPERATOR_KEY");
+    expect(bare.code).toBe(2);
+    expect(bare.out).toBe("");
+    expect(bare.err).toContain("ENGRAM_OPERATOR_KEY");
+    expect(bare.err).toContain("cannot be recounted");
+    // The whole log's report too: the log holds wrapped keys.
+    const whole = join(dir, "whole.json");
+    writeFileSync(whole, e.out);
+    const wholeOk = await cli(["audit", "verify", "--db", db, "--report", whole, "--key", pub, "--policy", policy], { env });
+    expect(wholeOk.code, wholeOk.out + wholeOk.err).toBe(0);
+    const wholeBare = await cli(["audit", "verify", "--db", db, "--report", whole, "--key", pub, "--policy", policy]);
+    expect(wholeBare.code).toBe(2);
+    expect(wholeBare.err).toContain("ENGRAM_OPERATOR_KEY");
+    // ropa needs no key for its counts, but says nothing sealed was opened and names the variable.
+    const ropa = await cli(["audit", "ropa", "--db", db, "--policy", policy]);
+    expect(ropa.code, ropa.out + ropa.err).toBe(0);
+    expect(ropa.out).toMatch(/note: .*ENGRAM_OPERATOR_KEY names no operator key file/);
+    const ropaKeyed = await cli(["audit", "ropa", "--db", db, "--policy", policy], { env });
+    expect(ropaKeyed.code, ropaKeyed.out + ropaKeyed.err).toBe(0);
+    expect(ropaKeyed.out).not.toContain("ENGRAM_OPERATOR_KEY");
+    expect(ropa.out.replace(/note: .*ENGRAM_OPERATOR_KEY.*\n/, "")).toBe(ropaKeyed.out);
   });
 });

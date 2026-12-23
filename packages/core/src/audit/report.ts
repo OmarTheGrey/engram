@@ -719,6 +719,22 @@ function differences(a: AuditStatement, b: AuditStatement): string[] {
 }
 
 /**
+ * The counting rule a report's statement names, read before it is verified
+ * (card GV50, item 9): `engram audit verify` asks for the operator key up
+ * front only when a recount could need it, a viewer's report counted by rule
+ * 3 or later opening the facet commitments an offboarding chained. 1 for a
+ * statement that names none; undefined for anything that is not a statement
+ * this plane issues (verification then fails on it as before).
+ */
+export function statedCounting(envelope: unknown): number | undefined {
+  const e = parseEnvelope(envelope);
+  if (typeof e === "string" || e.payloadType !== IN_TOTO_PAYLOAD_TYPE) return undefined;
+  const s = parseStatement(payloadBytes(e));
+  if (typeof s === "string") return undefined;
+  return s.predicate.counting === undefined ? 1 : s.predicate.counting;
+}
+
+/**
  * Checks a report against the log, in order, stopping at the first failure:
  * envelope (a DSSE envelope of an in-toto Statement), signature (over PAE,
  * under the pinned key), statement (an audit report in the plane's canonical
