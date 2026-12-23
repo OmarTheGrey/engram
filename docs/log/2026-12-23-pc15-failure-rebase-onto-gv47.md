@@ -9,15 +9,17 @@ hypothesis: none
 evidence:
   - packages/runner/src/judge-check.ts
   - packages/runner/scripts/run.ts
+  - packages/runner/src/interim.ts
   - research/analysis/freeze.py
+  - research/tests/test_interim_tier.py
   - Makefile
 supersedes: none
 ---
 
-**What.** post-dogfood moved twice during the fix pass (GV40, #343 and #344; then GV47, #345). The second rebase conflicted in the Makefile (the phony list and `RUNNER_FIXTURES`), `run.ts`'s durable refusal chain and the freeze manifest's lists, each resolved by keeping both cards' entries, GV47's first. `make lint` then failed: GV47's `censusOf` in judge-check.ts copied a row's condition into a field typed as a registered condition, and PC15 had widened a row's condition to include `C2+<arm>`.
+**What.** post-dogfood moved three times during the fix pass (GV40, #343 and #344; GV47, #345; PC14, #346). The GV47 and PC14 rebases conflicted in the Makefile, AGENTS.md, `run.ts`'s durable refusal chain, the freeze lists, the interim manifest's hypothesis list (PC14's E1 to E9 kept) and the interim tier's gate D total (both cards' requests summed); each kept both cards' entries, the earlier card's first. `make lint` then failed: GV47's `censusOf` copied a row's condition into a field typed as a registered condition, which PC15 had widened to include `C2+<arm>`.
 
-**Why.** Two cards built at once on the same lists and the same row type.
+**Why.** Cards built at once on the same lists and the same row type.
 
-**Result.** The field takes the row's condition cast to a condition, with a comment: its filter admits only the conditions it names, so a guarded row never reaches it. Lint passes; every gate was rerun on the new base.
+**Result.** The field takes the row's condition cast, with a comment: its filter admits only the conditions it names. Every gate rerun on the final base.
 
 **Consequence.** None for the card.
