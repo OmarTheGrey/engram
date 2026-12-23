@@ -595,7 +595,16 @@ def test_the_fixtures_run_is_analysed_and_its_draw_rederived_in_python(fixture_r
 
 
 @pytest.mark.parametrize(
-    "where", ["C:/Users/someone/runs/h1", "/home/someone/runs/h1", "../../elsewhere/h1"]
+    "where",
+    [
+        "C:/Users/someone/runs/h1",
+        "/home/someone/runs/h1",
+        "../../elsewhere/h1",
+        # Card GV51's fix pass: a path that climbs out after a folder, and a home folder.
+        ".engram/runs/../../../elsewhere/h1",
+        "~/runs/h1",
+        "~someone/runs/h1",
+    ],
 )
 def test_a_draw_recording_a_source_path_outside_the_repository_is_refused(
     fixture_run: Path, tmp_path: Path, where: str

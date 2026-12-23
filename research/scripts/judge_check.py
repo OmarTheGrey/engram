@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import posixpath
 import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -81,9 +82,13 @@ def check_source_paths(source: Any) -> None:
         value = source.get(key)
         if value is None or value == OUTSIDE:
             continue
-        text = str(value).replace("\\", "/")
+        raw = str(value).replace("\\", "/")
+        # Normalised first (card GV51's fix pass): a folder then `..` climbs out as surely as a
+        # leading `..`; and a leading `~` names a home folder.
+        text = posixpath.normpath(raw) if raw else raw
         if (
-            text.startswith("/")
+            raw.startswith("~")
+            or text.startswith("/")
             or re.match(r"^[A-Za-z]:", text) is not None
             or text == ".."
             or text.startswith("../")

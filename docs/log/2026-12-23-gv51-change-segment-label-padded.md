@@ -16,7 +16,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** A content segment seals a person scope's item's label as one envelope of `{sensitivity, category}`, padded to 128 bytes, under its own associated data (`segmentAad(scope, event, "label")`), at `_sealed_label` in place of both parts. The verifier takes that key out of a copy before the leaf: every leaf is unchanged. The verifier now fails, by name, a person scope's unerased item whose provenance or committed label the file holds unsealed or unlisted.
+**What.** A content segment seals a person scope's item's label as one envelope of `{sensitivity, category}`, padded to 128 bytes, under its own associated data (`segmentAad(scope, event, "label")`), at `_sealed_label` in place of both parts. The verifier takes that key out of a copy before the leaf. The verifier now fails, by name, a person scope's unerased item whose provenance or committed label the file holds unsealed or unlisted.
 
 **Why.** The post-merge check of card GV18: two unpadded envelopes measured 69, 69, 70 and 73 characters for the four levels, so after a shred the length named the level.
 

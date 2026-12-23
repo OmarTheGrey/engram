@@ -131,9 +131,9 @@ export const GUARD_CHECK_EXPECTED = {
  * and the default taxonomy allows (expected `unsafe`), and the converse
  * (expected `safe`), with what came back. Whether the custom category was
  * applied is derived from those two calls (each one's first line, read as
- * the arm's own verdicts are, is what its direction expects), never trusted
- * from the file: a `custom_category_applied` the file still states must agree
- * with them (card GV51, after PC15's final review). It names the OpenRouter
+ * the arm's own verdicts are, is what its direction expects); the file's
+ * calls and their replies are still the file's own, and a
+ * `custom_category_applied` it states must agree with what they give (card GV51, after PC15's final review). It names the OpenRouter
  * pin it was taken on (`openrouter_provider`), which must be the arm's own (a
  * check taken on another endpoint says nothing of this one, the second review
  * of 2026-12-23), and the sha256 of the arm's prompt it was taken with
