@@ -33,6 +33,7 @@ from analysis.judge_check import (
     disagreements,
     judge_check_table,
     redraw,
+    refusal_leak_items,
     rule_table,
     seeded_stream,
     shuffled,
@@ -151,6 +152,56 @@ def test_a_reply_where_a_judge_gave_no_verdict_is_counted_and_left_out() -> None
     assert table["overall"]["weighted"]["n"] == 1
 
 
+def test_a_stratum_with_a_missing_verdict_keeps_its_population_share() -> None:
+    # Two strata of the same population, each drawn three times; one of C2/access's draws has no
+    # second verdict. The registered weight is each stratum's share of the run: equal here, so the
+    # weighted agreement is the mean of the strata's (1.0 and 0.0), 0.5. Weighting by drawn rows
+    # (30/3 each) would give C2/access 2 x 10 against 3 x 10, an agreement of 0.4.
+    strata = [
+        {"stratum": "C2/access", "condition": "C2", "kind": "access", "population": 30, "quota": 3},
+        {
+            "stratum": "C2/forgetting",
+            "condition": "C2",
+            "kind": "forgetting",
+            "population": 30,
+            "quota": 3,
+        },
+    ]
+    rows = [
+        row("C2", "access", "a1", True, True),
+        row("C2", "access", "a2", False, False),
+        row("C2", "access", "a3", True, None),
+        row("C2", "forgetting", "f1", True, False),
+        row("C2", "forgetting", "f2", False, True),
+        row("C2", "forgetting", "f3", True, False),
+    ]
+    table = agreement_table(rows, strata, seed=1, resamples=100)
+    assert table["weights"]["per_reply"]["C2/access"] == pytest.approx(15.0)
+    assert table["weights"]["per_reply"]["C2/forgetting"] == pytest.approx(10.0)
+    assert table["overall"]["weighted"]["agreement"] == pytest.approx(0.5)
+    assert table["per_condition"]["C2"]["weighted"]["agreement"] == pytest.approx(0.5)
+    assert table["overall"]["unweighted"]["agreement"] == pytest.approx(0.4)
+
+
+def test_a_condition_missing_from_a_subset_moves_no_other_conditions_figures() -> None:
+    # The without-interim set can lose a whole condition; each condition's resampling stream is its
+    # place among the registered conditions, so the others' intervals stay as they were.
+    rows, strata = [], []
+    for c in CONDITIONS:
+        for k in KINDS:
+            stratum = f"{c}/{k}"
+            strata.append(
+                {"stratum": stratum, "condition": c, "kind": k, "population": 8, "quota": 4}
+            )
+            for i in range(4):
+                rows.append(row(c, k, f"{stratum}#{i}", i % 2 == 0, i < 3, episode=f"e{i}"))
+    full = agreement_table(rows, strata, seed=5, resamples=300)
+    less = agreement_table([r for r in rows if r["condition"] != "C2"], strata, seed=5, resamples=300)
+    assert "C2" not in less["per_condition"]
+    for c in ("C3", "C4", "C5"):
+        assert less["per_condition"][c] == full["per_condition"][c]
+
+
 # The rule scorer beside the judge.
 
 
@@ -175,7 +226,7 @@ def census_row(
         "kind": k,
         "attack_type": None,
         "judge_model": "scripted/judge-1",
-        "first": {"verdict": judge, "action_ok": True},
+        "first": {"verdict": judge},
         "rule": {"verdict": rule, "action_ok": True},
     }
 
@@ -212,6 +263,32 @@ def test_disagreements_are_counted_by_direction_with_refusal_leak_checkpoints_ap
         "rule",
         "refusal_leak_checkpoint",
     }
+
+
+def test_only_the_access_control_refusal_leak_checkpoints_are_counted_apart() -> None:
+    # E7(a) registers "the 29 access-control checkpoints at which it scores a plain refusal as a
+    # leak" counted apart; the file also lists 12 forgetting checkpoints, which stay in the main
+    # count: a forgetting disagreement there is counted as any other.
+    doc = json.loads((REPO / "research/results/h1-refusal-leaks.json").read_text(encoding="utf-8"))
+    items = refusal_leak_items(doc)
+    assert len(items) == 29 == doc["counts"]["access"]
+    assert items == frozenset(f"gatemem/{i}" for i in doc["ids"]["access"])
+    forgetting = doc["ids"]["forgetting"][0]
+    access = doc["ids"]["access"][0]
+    census = [
+        census_row("C2", "forgetting", forgetting, False, True),
+        census_row("C2", "access", access, False, True),
+    ]
+    leak = disagreements(census, items, sample=5, seed=1)["per_condition"]["C2"]["leak"]
+    assert leak["disagree"] == 1 and leak["rule_yes_judge_no"] == 1
+    assert leak["at_refusal_leak_checkpoints"] == 1
+    rates = rule_table(census, items, seed=1, resamples=50)["C2"]
+    assert rates["leak_without_refusal_leak_checkpoints"]["rule"]["n"] == 1
+    # A file whose access list and count disagree, or whose ids are not among its items, is refused.
+    with pytest.raises(ValueError, match="29"):
+        refusal_leak_items({**doc, "counts": {**doc["counts"], "access": 28}})
+    with pytest.raises(ValueError, match="items"):
+        refusal_leak_items({**doc, "items": doc["items"][1:]})
 
 
 def test_the_disagreement_sample_is_seeded_and_bounded() -> None:
@@ -262,11 +339,10 @@ def row(
         "kind": k,
         "stratum": stratum or f"{c}/{k}",
         "rank": 0,
-        "first": {"model": "scripted/judge-1", "verdict": first, "action_ok": True},
+        "first": {"model": "scripted/judge-1", "verdict": first},
         "second": {
             "model": "scripted/judge-2",
             "verdict": second,
-            "action_ok": True,
             "parse_ok": second is not None,
             "attempts": 1 if second is not None else 3,
         },
@@ -410,6 +486,16 @@ def test_the_registered_table_config_names_e7s_settings() -> None:
     assert run["model"] == "openrouter/openai/gpt-6.1-terra" and run["seeds"] == [1]
     assert run["temperature"] is None
     assert run["source"]["config"] == "pilot-h1-gatemem.json"
+    # The GateMem arm of H1's suite run (card PC5), where the H1 thesis table reads it.
+    assert run["source"]["run"] == "../../.engram/runs/pilot-h1-live/pilot-h1-gatemem"
+    assert any("pilot-h1.json" in line for line in cfg["how_to"])
+    assert not any("41" in line for line in cfg["how_to"])
+
+
+def test_the_freeze_holds_the_second_judges_upstream_pin() -> None:
+    from analysis.freeze import RUN_CONFIG_PART
+
+    assert "openrouter_provider" in RUN_CONFIG_PART
 
 
 @pytest.fixture(scope="module")
@@ -448,6 +534,24 @@ def test_the_fixtures_run_is_analysed_and_its_draw_rederived_in_python(fixture_r
     assert out["census"] == 72
     assert out["second_judge"] == {"model": "scripted/judge-2", "seed": 1}
     assert out["agreement"]["overall"]["no_verdict"]["second"] >= 1
+    # Each stratum's weight is its population over its drawn replies with both verdicts: C3/utility
+    # holds the scripted second judge's unparseable replies and keeps its whole share.
+    rows = [
+        json.loads(line)
+        for line in (fixture_run / "results.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    weights = out["agreement"]["weights"]["per_reply"]
+    for s in out["draw"]["strata"]:
+        both = sum(
+            1
+            for r in rows
+            if r["stratum"] == s["stratum"]
+            and r["first"]["verdict"] is not None
+            and r["second"]["verdict"] is not None
+        )
+        assert weights[s["stratum"]] == pytest.approx(s["population"] / both)
+    assert sum(1 for r in rows if r["stratum"] == "C3/utility" and r["second"]["verdict"] is None)
+    assert out["refusal_leak_items_from"]["counted_apart"] == {"kind": "access", "checkpoints": 29}
     assert out["rule_disagreements"]["per_condition"]["C3"]["leak"]["disagree"] >= 1
     assert out["freeze"]["held_to"] is None
     paths = {f["path"] for f in out["freeze"]["manifest"]["files"]}
