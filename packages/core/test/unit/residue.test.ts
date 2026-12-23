@@ -212,7 +212,9 @@ forEachBackend((backend) => {
           rows("item_grants") +
           rows("item_counts") +
           rows("read_counts") +
-          rows("projection_head"),
+          rows("projection_head") +
+          // Card GV4: the reach epoch, a projection of the log too.
+          rows("reach_epoch"),
       );
       // The erasure took the erased item's row with its digest, and its grant
       // rows; its read count stays, as the read events keep its id.

@@ -235,6 +235,93 @@ export function headAfter(
 /** Rows a scan of the log or the projection reads at a time (rebuild, the migration's fill, a head recount). */
 const BATCH = 500;
 
+// The reach epoch (card GV4, ADR 0072 decision 7, the plan's rule 6): the seq
+// of the last event that can change what any actor reaches, in the one row of
+// `reach_epoch` (migration 15), written in appendEvent's transaction and
+// recomputed by rebuild(). Every read appends a read event, so a cache of an
+// actor's reach keyed by the log's head would never hit; keyed by this seq it
+// holds until a write, a grant change, a promotion, a retirement, an
+// eviction, an offboarding step, a withhold or pause, a consent change or an
+// adoption appends (plane/principal.ts).
+
+/**
+ * Whether an allowed event of each op can change what an actor reaches: every
+ * op MemoryEvent knows is classed here, and the principal snapshot's test
+ * holds this record to the op enum, so a new op fails until it is classed (a
+ * reach-changing op left off is a stale grant honoured). A write, update,
+ * promote, retire or evict changes an item (applyEvent); a gate event is a
+ * governance act (a withhold, a pause, a consent change, an offboarding step,
+ * a key rotation), classed as changing reach whatever its rule, so the list
+ * errs towards a rebuild. A read, a lint and a blocked bypass change nothing a
+ * read reaches. A denied or asked event never changes reach.
+ */
+export const REACH_CHANGING: Readonly<Record<MemoryEvent["op"], boolean>> = {
+  write: true,
+  update: true,
+  evict: true,
+  promote: true,
+  retire: true,
+  gate: true,
+  read: false,
+  lint: false,
+  bypass_blocked: false,
+};
+
+/** Whether `event` moves the reach epoch: allowed, of an op REACH_CHANGING classes as changing reach. */
+export function changesReach(event: Pick<MemoryEvent, "op" | "decision">): boolean {
+  return event.decision === "allow" && REACH_CHANGING[event.op] === true;
+}
+
+function writeReachEpoch(db: Db, seq: number): void {
+  db.prepare(
+    "INSERT INTO reach_epoch (k, seq) VALUES (0, ?) ON CONFLICT (k) DO UPDATE SET seq = excluded.seq",
+  ).run(seq);
+}
+
+/**
+ * The epoch as the events give it, as appendEvent leaves it: the seq of the
+ * last allowed event of a reach-changing op, -1 when the log holds events but
+ * none of those, and no row for an empty log. Migration 15's fill and
+ * rebuild()'s, a scan of the events' columns (op and decision are never
+ * sealed), off the read path.
+ */
+export function fillReachEpoch(db: Db): void {
+  const ops = Object.entries(REACH_CHANGING)
+    .filter(([, changes]) => changes)
+    .map(([op]) => `'${op}'`)
+    .join(", ");
+  const row = db
+    .prepare(
+      `SELECT (SELECT max(seq) FROM events) AS head,
+         (SELECT coalesce(max(seq), -1) FROM events WHERE decision = 'allow' AND op IN (${ops})) AS seq`,
+    )
+    .get();
+  db.exec("DELETE FROM reach_epoch");
+  if (row?.head !== null && row?.head !== undefined) writeReachEpoch(db, Number(row.seq ?? -1));
+}
+
+/**
+ * What runs on a handle when an event that moves the reach epoch appends on
+ * it, or rebuild() runs on it (review of card GV4): plane/principal.ts drops
+ * every principal snapshot the handle holds, at once, so none outlives the
+ * event (a granted item's content an offboarding erased above all). A
+ * rebuild drops them even where the epoch it recomputes is the one it had (a
+ * projection edited by hand and rebuilt). Called inside the appending
+ * transaction: a dropped snapshot is only a miss, so a rollback costs
+ * nothing. One listener per handle; another handle's or process's event is
+ * met at this handle's next resolve (principal.ts).
+ */
+const REACH_MOVED = new WeakMap<Db, () => void>();
+
+/** Registers what runs on `db` when its reach epoch moves or it is rebuilt (REACH_MOVED). */
+export function onReachMove(db: Db, fn: () => void): void {
+  REACH_MOVED.set(db, fn);
+}
+
+function reachMoved(db: Db): void {
+  REACH_MOVED.get(db)?.();
+}
+
 /**
  * The head as the log stands up to `upTo`, counted from the events and the
  * projection: for a head row left behind (rows written outside appendEvent,
@@ -431,7 +518,16 @@ function countReads(db: Db, ids: readonly string[]): void {
 function project(db: Db, stored: MemoryEvent, plain: MemoryItem["content"] | undefined): void {
   let head = storedHead(db) ?? EMPTY_HEAD;
   // A head row left behind by rows written outside appendEvent is counted again.
-  if (head.seq !== stored.seq - 1) head = countedHead(db, stored.seq - 1, head.key);
+  const behind = head.seq !== stored.seq - 1;
+  if (behind) head = countedHead(db, stored.seq - 1, head.key);
+  // The reach epoch (card GV4) moves to an event that can change reach, and
+  // to any event after rows written outside appendEvent, which may have; a
+  // log's first event writes its row in any case (-1 when it changes none),
+  // so the row is missing only from an empty log.
+  if (behind || changesReach(stored)) {
+    writeReachEpoch(db, stored.seq);
+    reachMoved(db);
+  } else if (stored.seq === 0) writeReachEpoch(db, -1);
   const delta = projectItem(db, stored, plain, head.key);
   if (stored.op === "read" && Array.isArray(stored.item_ids)) countReads(db, stored.item_ids);
   // A handle that opens what earlier handles could not fills their digests,
@@ -612,8 +708,8 @@ export function itemsInScope(db: Db, scope: string): MemoryItem[] {
 /**
  * Recomputes the item projection from the event log alone, from the events
  * as stored: the items, their columns, the grant index, the counts and the
- * head (card GV3), the digest key the head names kept. Read a batch at a
- * time.
+ * head (card GV3), the digest key the head names kept, and the reach epoch
+ * (card GV4). Read a batch at a time.
  */
 export function rebuild(db: Db): void {
   db.transaction(() => {
@@ -622,7 +718,9 @@ export function rebuild(db: Db): void {
     db.exec("DELETE FROM read_counts; DELETE FROM projection_head;");
     if (key !== null) writeHead(db, { ...EMPTY_HEAD, key });
     replayInto(db, -1);
+    fillReachEpoch(db);
   });
+  reachMoved(db);
 }
 
 /** Projects every event after `after`, as stored, a batch at a time. */

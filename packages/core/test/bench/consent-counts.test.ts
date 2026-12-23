@@ -133,21 +133,23 @@ const SCENARIOS: Record<string, Scenario> = {
  * write or check looks its content up among the retired by the head's key and
  * the digest index, two statements, where the map's size had read the whole
  * scope in one; a read reads its snapshot's last event again (to know the
- * snapshot whole) and counts its reads in one statement.
+ * snapshot whole) and counts its reads in one statement. Card GV4: each
+ * append that can change reach writes the reach epoch, one statement more
+ * (an offboarding appends five such events here).
  */
 const EXPECTED: Record<string, { main: number; branch: number; now: number }> = {
-  "allowed person write": { main: 17, branch: 17, now: 19 },
+  "allowed person write": { main: 17, branch: 17, now: 20 },
   "its check": { main: 5, branch: 5, now: 6 },
-  "team write": { main: 15, branch: 15, now: 15 },
+  "team write": { main: 15, branch: 15, now: 16 },
   "person write denied after the consent check": { main: 6, branch: 6, now: 7 },
   "its check, denied": { main: 3, branch: 3, now: 2 },
   "non-member denial": { main: 6, branch: 6, now: 7 },
-  "owner's acceptance": { main: 23, branch: 22, now: 24 },
+  "owner's acceptance": { main: 23, branch: 22, now: 25 },
   read: { main: 8, branch: 8, now: 15 },
   // Card TW11: one more, the DELETE of the person's rows of withholds (side-tables.ts).
   // Card TW19: one more, the DELETE of the person's row of voice_locks.
   // Card TW18: one more, the DELETE of the rows of review_marks naming the person.
-  offboarding: { main: 35, branch: 39, now: 58 },
+  offboarding: { main: 35, branch: 39, now: 63 },
 };
 
 async function countOf(scenario: Scenario): Promise<QueryCounts> {

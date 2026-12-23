@@ -133,6 +133,12 @@ forEachBackend((backend: Backend) => {
       "UPDATE projection_head SET items = items + 1 WHERE k = 0",
       { table: "projection_head", column: "items" },
     ],
+    [
+      // Card GV4: an epoch set back could let a handle serve a stale principal snapshot.
+      "the reach epoch set back",
+      "UPDATE reach_epoch SET seq = seq - 1 WHERE k = 0",
+      { table: "reach_epoch", column: "seq" },
+    ],
   ];
   for (const [what, sql, where] of tampers)
     test(`finds ${what}`, async () => {

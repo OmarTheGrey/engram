@@ -97,7 +97,7 @@ async function migratedUnopened(backend: Backend) {
     source.prepare("SELECT pos, id, key, kek, alg, wrapped FROM digest_keys ORDER BY pos").all(),
   );
   source.close();
-  expect(migrate(old)).toEqual([14]);
+  expect(migrate(old)).toEqual(MIGRATIONS.filter((m) => m.id >= 14).map((m) => m.id));
   return { old, provider, key: ring.current.id };
 }
 

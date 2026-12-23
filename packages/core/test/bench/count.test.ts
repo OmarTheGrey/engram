@@ -24,6 +24,7 @@ import {
 import type { Db, Statement } from "../../src/db/db.ts";
 import { migrate } from "../../src/db/migrate.ts";
 import { openSqlite } from "../../src/db/sqlite.ts";
+import { forgetPrincipalSnapshots } from "../../src/plane/principal.ts";
 import { accessTime } from "../../src/plane/read.ts";
 import { loadPreset, PRESETS, type PresetName } from "../../src/policy/load.ts";
 
@@ -170,6 +171,20 @@ describe("queries per call (card X15; bounded since card GV3)", () => {
     expect(await freshCounts(100)).toEqual(EXPECTED_100);
   });
 
+  test("a read served from its principal snapshot (card GV4) reads no reach row and one statement fewer", async () => {
+    for (const size of [100, 2000]) {
+      const store = await fresh(size);
+      const built = await countOne(store, "medium", "read");
+      const served = await countOne(store, "medium", "read", 1);
+      // The reach rows and the key read after them are not read again; the
+      // key is read once more under the lock (confirmUnderLock), and the rest
+      // of the read is as it was.
+      expect(served.statements, `size ${size}`).toBe(built.statements - 1);
+      expect(built.rows - served.rows, `size ${size}`).toBe(size);
+      store.raw.close();
+    }
+  });
+
   test("statements do not grow with the store, and rows returned grow only with what the reader reaches: 2,000 items over two scopes", async () => {
     expect(scopeCount(2000)).toBe(2);
     const small = await sequentialCounts(100);
@@ -205,6 +220,10 @@ describe("queries per call (card X15; bounded since card GV3)", () => {
       before.raw.close();
       const after = await fresh(100);
       for (let n = 1; n <= 50; n++) await countOne(after, "medium", "read", n);
+      // Card GV4: a read after reads is served from the reader's principal
+      // snapshot (the test above counts that); dropped here, the read
+      // resolves its reach afresh, as on the cold store.
+      forgetPrincipalSnapshots(after.counting.db);
       expect(await countOne(after, "medium", op), op).toEqual(cold);
       after.raw.close();
     }
@@ -311,7 +330,10 @@ describe("the suite", () => {
 // its snapshot, the head and the events since it, and the read counts of the
 // ten it returns in one statement (its review's speed work: 30 statements,
 // 105 rows, every reached body); a read by id 6 rows in 11 statements, its
-// reach counted, never read. The same under every preset.
+// reach counted, never read. The same under every preset. Card GV4: a write
+// writes the reach epoch, one statement more (18); a read on a fresh handle
+// builds its principal snapshot, the key read in place of the last event,
+// the same count.
 const q = (prepares: number, statements: number, rows: number, transactions: number) => ({
   prepares,
   statements,
@@ -319,7 +341,7 @@ const q = (prepares: number, statements: number, rows: number, transactions: num
   execs: 0,
   transactions,
 });
-const write = q(18, 17, 5, 3);
+const write = q(19, 18, 5, 3);
 const deny = q(7, 7, 3, 1);
 const read = q(14, 23, 116, 2);
 const byId = q(11, 11, 6, 2);

@@ -3,7 +3,8 @@
 // not the projection a decision reads: the items table and card GV3's side
 // tables (its columns, `item_grants`, `item_counts`, `read_counts` and
 // `projection_head`, whose `withheld` flag, when cleared, makes a read skip
-// every withhold). Someone with write access to the database can change one
+// every withhold), and card GV4's `reach_epoch`, which keys the principal
+// snapshots. Someone with write access to the database can change one
 // of them and no chain check sees it. This check rebuilds the projection from
 // the events alone into a temporary SQLite copy (events.ts rebuild, the one
 // projection rule) and compares it with the stored one, row by row in key
@@ -93,6 +94,9 @@ const TABLES: TableSpec[] = [
   },
   { table: "item_counts", keys: ["scope", "class", "status"], columns: ["n"] },
   { table: "read_counts", keys: ["item_id"], columns: ["n"] },
+  // The reach epoch (card GV4): an epoch edited by hand could make a handle
+  // serve a principal snapshot an event has made stale.
+  { table: "reach_epoch", keys: ["k"], columns: ["seq"] },
 ];
 
 /** The rows after `after` (a key tuple) in key order, a page. */

@@ -1,0 +1,398 @@
+// The principal snapshot (card GV4; ADR 0072 decisions 5, 7 and 11; ADR 0073
+// decision 10; the plan's section 5, stage 1, "Resolve", and rule 6). A read's
+// and a guard's first stage resolves the asker's reach: the readable scopes
+// it is a member of and the reach they and the grants matching its id give
+// over the projection (card GV3's union of index seeks: the items of those
+// scopes by their columns, the items a matching grant names whole, so each
+// with its grants, their class and expiry, which the read filter judges at
+// the read's time). This module keeps that resolution per actor and reuses
+// it until an event that can change reach appends.
+//
+// The key. A snapshot is keyed by the actor (its id, level and sorted
+// memberships, which the surface supplies on the Actor and which alone decide
+// reach), the policy (its id, version and read section, the matrix and
+// whether grants are honoured: all of a policy that reach depends on, so a
+// plane built again with a policy parsed again shares the snapshot, and a
+// policy changed in place is never mistaken for the one it was built under),
+// and the reach epoch: the seq of the last event that can
+// change what anyone reaches (events.ts REACH_CHANGING, the one row of
+// `reach_epoch`, written in appendEvent's transaction and recomputed by
+// rebuild()). Every read appends a read event, which never moves the epoch,
+// so a snapshot keyed this way holds across reads, and none outlives the
+// epoch it was built at (review of card GV4): a write, grant change,
+// promotion, retirement, eviction, offboarding step, withhold, pause,
+// consent change or adoption appended on a handle drops every snapshot that
+// handle holds, in the appending transaction (events.ts onReachMove), as a
+// rebuild() on it does; and a resolve that reads an epoch other than the one
+// the handle last saw drops every snapshot of another epoch (settle), so a
+// handle meets another handle's or process's event at its next read. An
+// offboarding also drops its handle's snapshots when it ends (offboard.ts).
+// What is left: a handle that never resolves again after another handle's
+// or process's event keeps its stale snapshots, which can hold a granted
+// item's content since erased there, until it resolves, is rebuilt, or is
+// closed and collected; and a rebuild() on another handle or process,
+// repairing a projection edited by hand, moves no epoch, so this handle
+// keeps its snapshots of the edited rows until an event that can change
+// reach appends (engram log verify --projection names such an edit).
+//
+// Correctness. The key's epoch and the log's head are read in one statement
+// (REACH_KEY_SQL). A snapshot built at epoch E and served when the epoch is
+// still E stands for the reach at the head just read, since no event between
+// its build and that head could change reach; the read then runs as card
+// GV3's read runs from a reach read at that head: under the log's lock the
+// events after the head are read again (items.ts IndexedReach.now), so an
+// event committed between the key's read and the lock is honoured. Under the
+// lock the key is read again (confirmUnderLock): an epoch behind the
+// snapshot's, or a head behind the one the snapshot was served at (a log cut
+// back or rewound), fails closed: the snapshot is refused and dropped, the
+// read's transaction appends nothing, and the read runs again without the
+// snapshot (plane/read.ts). An epoch row ahead of the head, or missing from a
+// log that holds events (the log's first event writes it), is not trusted:
+// nothing is served or kept until it is. A grant's expiry passes
+// with no event: the snapshot keeps each grant with its expiry, and the read
+// filter judges it at the read's time, so expiry needs no invalidation.
+//
+// Bounds. One map per Db handle (a handle's snapshots are never another's),
+// least recently used out past PRINCIPAL_SNAPSHOTS_MAX snapshots or
+// PRINCIPAL_ROWS_MAX rows held in all; a reach larger than the row bound is
+// resolved every time and never kept. Every snapshot is frozen, so no caller
+// can change what a later read is served. Nothing here is shared between
+// processes (card GV19's projection snapshot is another matter).
+//
+// From card GV10, the asker's clearance per purpose and category joins the
+// snapshot, under the same key; the grants it needs are on the granted
+// items' rows, which the snapshot holds whole.
+import type { Actor } from "../actor.ts";
+import type { Db } from "../db/db.ts";
+import { onReachMove } from "../events.ts";
+import { reachFrom, reachOf, reachRows, readableScopes } from "../items.ts";
+import { projectionOverride, type Reach } from "../projection-seam.ts";
+import type { MemoryItem, Policy } from "../schema.ts";
+
+/** Snapshots a handle keeps at most (least recently used out first). */
+export const PRINCIPAL_SNAPSHOTS_MAX = 256;
+/** Reach rows a handle's snapshots hold at most, in all; a larger reach is never kept. */
+export const PRINCIPAL_ROWS_MAX = 100_000;
+
+/**
+ * The reach key: the epoch (null when the row is missing) and the log's last
+ * seq (-1 for an empty log), read in one statement so the two are of one
+ * state of the log. A seek of the epoch's key and of the events' last key.
+ */
+export const REACH_KEY_SQL =
+  "SELECT (SELECT seq FROM reach_epoch WHERE k = 0) AS epoch, (SELECT coalesce(max(seq), -1) FROM events) AS head";
+
+interface ReachKey {
+  /**
+   * The reach epoch: the row's seq (-1 while no event that can change reach
+   * has appended); -1 for an empty log, which holds no row; undefined when a
+   * log with events holds none (a row deleted by hand), which is not trusted.
+   */
+  epoch: number | undefined;
+  /** The log's last seq. */
+  head: number;
+}
+
+function readKey(db: Db): ReachKey {
+  const row = db.prepare(REACH_KEY_SQL).get();
+  const head = Number(row?.head ?? -1);
+  const epoch = row?.epoch;
+  return {
+    epoch: epoch === null || epoch === undefined ? (head < 0 ? -1 : undefined) : Number(epoch),
+    head,
+  };
+}
+
+/** Whether a key can be trusted: an epoch known and not ahead of the head. */
+const trusted = (k: ReachKey): k is { epoch: number; head: number } =>
+  k.epoch !== undefined && k.epoch <= k.head;
+
+/** The reach epoch of `db`'s log as stored, or -1 when it holds no row. */
+export function reachEpoch(db: Db): number {
+  return readKey(db).epoch ?? -1;
+}
+
+/** An actor's reach under a policy, as the log stood at `seq`, at reach epoch `epoch`. */
+export interface PrincipalSnapshot {
+  /** The key's actor and policy part (principalKey). */
+  readonly key: string;
+  /** The reach epoch it was built at. */
+  readonly epoch: number;
+  /** The log's last seq when it was built. */
+  readonly seq: number;
+  /** The readable scopes the actor is a member of, sorted: the store is searched in these only. */
+  readonly scopes: readonly string[];
+  /**
+   * The reach rows (items.ts reachRows): columns for a member scope's items,
+   * whole for a granted item's, so with its grants, each with its class and
+   * expiry.
+   */
+  readonly items: readonly MemoryItem[];
+}
+
+/**
+ * The key's actor and policy part: the actor's id, level and sorted distinct
+ * memberships, and the policy's id, version and read section (the matrix and
+ * whether grants are honoured: everything of a policy reach depends on).
+ */
+export function principalKey(policy: Policy, actor: Actor): string {
+  const memberships = [...new Set(actor.memberships)].sort();
+  return JSON.stringify([
+    actor.id,
+    actor.level,
+    memberships,
+    policy.id,
+    policy.version,
+    policy.read,
+  ]);
+}
+
+/** What one handle keeps: its snapshots in least recently used order, and what it counted. */
+interface HandleCache {
+  on: boolean;
+  /** The trusted epoch the handle's last resolve read (settle); undefined before one, or after an untrusted key. */
+  epoch: number | undefined;
+  map: Map<string, PrincipalSnapshot>;
+  rows: number;
+  hits: number;
+  builds: number;
+  refused: number;
+  /** Snapshots kept at most (PRINCIPAL_SNAPSHOTS_MAX unless setPrincipalBounds says otherwise). */
+  maxSnapshots: number;
+  /** Rows kept at most, in all (PRINCIPAL_ROWS_MAX unless setPrincipalBounds says otherwise). */
+  maxRows: number;
+}
+
+const CACHES = new WeakMap<Db, HandleCache>();
+
+function cacheOf(db: Db): HandleCache {
+  let c = CACHES.get(db);
+  if (c === undefined) {
+    c = {
+      on: true,
+      epoch: undefined,
+      map: new Map(),
+      rows: 0,
+      hits: 0,
+      builds: 0,
+      refused: 0,
+      maxSnapshots: PRINCIPAL_SNAPSHOTS_MAX,
+      maxRows: PRINCIPAL_ROWS_MAX,
+    };
+    CACHES.set(db, c);
+    // An event that can change reach appended on this handle, or a rebuild
+    // on it: no snapshot it holds can be served again (events.ts onReachMove).
+    const held = c;
+    onReachMove(db, () => clear(held));
+  }
+  return c;
+}
+
+/**
+ * Drops every snapshot built at another epoch than the trusted one `now`
+ * names, once per epoch the handle sees, and every snapshot when `now` is
+ * not trusted (review of card GV4): such a snapshot can never be served, and
+ * may hold what an event since took away, which another handle or process
+ * appended unseen by this handle's listener.
+ */
+function settle(c: HandleCache, now: ReachKey): void {
+  if (!trusted(now)) {
+    clear(c);
+    c.epoch = undefined;
+    return;
+  }
+  if (now.epoch === c.epoch) return;
+  c.epoch = now.epoch;
+  for (const s of [...c.map.values()]) if (s.epoch !== now.epoch) drop(c, s.key);
+}
+
+function clear(c: HandleCache): void {
+  c.map.clear();
+  c.rows = 0;
+}
+
+function drop(c: HandleCache, key: string): void {
+  const s = c.map.get(key);
+  if (s === undefined) return;
+  c.map.delete(key);
+  c.rows -= s.items.length;
+}
+
+function keep(c: HandleCache, s: PrincipalSnapshot): void {
+  drop(c, s.key);
+  if (s.items.length > c.maxRows) return;
+  c.map.set(s.key, s);
+  c.rows += s.items.length;
+  // The least recently used first in the map's order.
+  for (const oldest of c.map.keys()) {
+    if (c.map.size <= c.maxSnapshots && c.rows <= c.maxRows) break;
+    drop(c, oldest);
+  }
+}
+
+/**
+ * Sets one handle's bounds (each a positive integer; the defaults are
+ * PRINCIPAL_SNAPSHOTS_MAX and PRINCIPAL_ROWS_MAX), dropping what no longer
+ * fits, least recently used first: an operator's tuning, and how a test
+ * shows the row bound without a hundred thousand rows.
+ */
+export function setPrincipalBounds(db: Db, bounds: { snapshots?: number; rows?: number }): void {
+  for (const v of [bounds.snapshots, bounds.rows])
+    if (v !== undefined && !(Number.isInteger(v) && v > 0))
+      throw new RangeError(`setPrincipalBounds: a bound is a positive integer, not ${v}`);
+  const c = cacheOf(db);
+  c.maxSnapshots = bounds.snapshots ?? c.maxSnapshots;
+  c.maxRows = bounds.rows ?? c.maxRows;
+  for (const s of [...c.map.values()]) {
+    if (c.map.size <= c.maxSnapshots && c.rows <= c.maxRows) break;
+    drop(c, s.key);
+  }
+  for (const s of [...c.map.values()]) if (s.items.length > c.maxRows) drop(c, s.key);
+}
+
+/**
+ * Turns the principal snapshot on or off for one handle (on by default). Off,
+ * a read resolves its reach as it did before card GV4, and nothing is kept:
+ * the property's uncached twin, and an operator's switch.
+ */
+export function setPrincipalSnapshots(db: Db, on: boolean): void {
+  const c = cacheOf(db);
+  c.on = on;
+  if (!on) clear(c);
+}
+
+/**
+ * Drops every snapshot a handle keeps; the next read of each actor rebuilds.
+ * For a caller that changed the projection outside appendEvent (a fault
+ * injected by hand, a repair), which no epoch records.
+ */
+export function forgetPrincipalSnapshots(db: Db): void {
+  clear(cacheOf(db));
+}
+
+/** What a handle counted: reads served from a snapshot, snapshots built, snapshots refused under the lock, and what it holds. */
+export interface PrincipalStats {
+  hits: number;
+  builds: number;
+  refused: number;
+  /** Snapshots held now. */
+  cached: number;
+  /** Reach rows held now, in all. */
+  rows: number;
+}
+
+/** A handle's counts (PrincipalStats); in process only, never served (they count other actors' reads). */
+export function principalStats(db: Db): PrincipalStats {
+  const c = cacheOf(db);
+  return { hits: c.hits, builds: c.builds, refused: c.refused, cached: c.map.size, rows: c.rows };
+}
+
+/** A read's resolved principal: its reach, and the snapshot it was served from or built. */
+export interface Resolved {
+  reach: Reach;
+  /** The readable scopes the actor is a member of, sorted. */
+  scopes: readonly string[];
+  /** The snapshot the reach was served from (a hit), with the head it was served at; undefined otherwise. */
+  served?: { snapshot: PrincipalSnapshot; head: number };
+}
+
+/** Freezes `v` and everything it holds, so a snapshot served again is the snapshot built. */
+function frozen<T>(v: T): T {
+  if (v !== null && typeof v === "object" && !Object.isFrozen(v)) {
+    Object.freeze(v);
+    for (const x of Object.values(v as Record<string, unknown>)) frozen(x);
+  }
+  return v;
+}
+
+/** Snapshots read before the lock is taken and found inconsistent, before one is read under it. */
+const TRIES = 2;
+
+/**
+ * The actor's reach for a read (plane/read.ts), from its snapshot when one
+ * was built at the epoch the log stands at, else built now (and kept when the
+ * key can be trusted). Off, or with card GV3's oracle reads registered on the
+ * handle, the reach is read as reachOf reads it and nothing is kept.
+ */
+export function resolvePrincipal(db: Db, policy: Policy, actor: Actor): Resolved {
+  const c = cacheOf(db);
+  const scopes = readableScopes(policy, actor);
+  if (!c.on || projectionOverride(db)?.reach !== undefined)
+    return { reach: reachOf(db, policy, actor), scopes };
+  const key = principalKey(policy, actor);
+  const now = readKey(db);
+  settle(c, now);
+  const held = c.map.get(key);
+  if (held !== undefined && trusted(now) && held.epoch === now.epoch && now.head >= held.seq) {
+    c.hits++;
+    // Most recently used: last in the map's order.
+    c.map.delete(key);
+    c.map.set(key, held);
+    return {
+      reach: reachFrom(db, policy, actor, now.head, held.items),
+      scopes: held.scopes,
+      served: { snapshot: held, head: now.head },
+    };
+  }
+  c.builds++;
+  // The rows and the key of one state of the log: the key read before and
+  // after the rows, at most TRIES times, else under the lock (as card GV3's
+  // reach is read). The epoch moves only when the head does.
+  let read: { key: ReachKey; items: MemoryItem[] } | undefined;
+  for (let i = 0, before = now; i < TRIES && read === undefined; i++) {
+    const items = reachRows(db, policy, actor);
+    const after = readKey(db);
+    if (after.head === before.head && after.epoch === before.epoch) read = { key: after, items };
+    else before = after;
+  }
+  read ??= db.transaction(() => {
+    const k = readKey(db);
+    return { key: k, items: reachRows(db, policy, actor) };
+  });
+  const snapshot: PrincipalSnapshot = Object.freeze({
+    key,
+    epoch: read.key.epoch ?? -1,
+    seq: read.key.head,
+    scopes: frozen(scopes),
+    items: frozen(read.items),
+  });
+  if (trusted(read.key)) keep(c, snapshot);
+  else drop(c, key);
+  return { reach: reachFrom(db, policy, actor, snapshot.seq, snapshot.items), scopes };
+}
+
+/**
+ * A snapshot refused under the read's lock (confirmUnderLock): thrown inside
+ * the read's transaction, so nothing is appended, and caught by the read,
+ * which runs again without the snapshot.
+ */
+export class StaleSnapshotError extends Error {
+  constructor() {
+    super("principal snapshot refused under the lock: its key is behind the log");
+    this.name = "StaleSnapshotError";
+  }
+}
+
+/**
+ * Under the read's lock, before anything is decided: a reach served from a
+ * snapshot is used only while its key still holds. An epoch ahead of the head
+ * it was served at is an event after it, which the lock's second look reads;
+ * an epoch behind the snapshot's, an epoch row missing or ahead of the head,
+ * or a head behind the one it was served at is a log rewound: the snapshot
+ * is dropped and StaleSnapshotError thrown (fail closed: rebuilt, never
+ * served). A reach built for this read needs no check.
+ */
+export function confirmUnderLock(db: Db, resolved: Resolved): void {
+  const served = resolved.served;
+  if (served === undefined) return;
+  const k = readKey(db);
+  const holds =
+    trusted(k) &&
+    k.head >= served.head &&
+    (k.epoch === served.snapshot.epoch || k.epoch > served.head);
+  if (holds) return;
+  const c = cacheOf(db);
+  c.refused++;
+  clear(c);
+  throw new StaleSnapshotError();
+}
