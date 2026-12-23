@@ -27,10 +27,17 @@ export interface Backend {
 // Every Db a backend hands out, until it is closed: forEachBackend closes
 // what a test left open, failed or not, so a failing test leaks no connection.
 const handedOut = new Set<Db>();
+/** Each tracked handle's backend handle (card GV50, item 8: the statement cache's counts are the backend's). */
+const inner = new WeakMap<Db, Db>();
+
+/** The backend's own handle behind one a backend handed out, or `db` itself. */
+export function backendDb(db: Db): Db {
+  return inner.get(db) ?? db;
+}
 
 function tracked(db: Db): Db {
   handedOut.add(db);
-  return {
+  const handle: Db = {
     dialect: db.dialect,
     exec: (sql) => db.exec(sql),
     prepare: (sql) => db.prepare(sql),
@@ -39,6 +46,8 @@ function tracked(db: Db): Db {
       if (handedOut.delete(db)) db.close();
     },
   };
+  inner.set(handle, db);
+  return handle;
 }
 
 /** Closes every Db a backend handed out that the test did not close. */

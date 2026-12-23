@@ -20,6 +20,11 @@ export {
   rewritePlaceholders,
 } from "./db/postgres.ts";
 export { openSqlite } from "./db/sqlite.ts";
+export {
+  STATEMENT_CACHE_SIZE,
+  type StatementCacheStats,
+  statementCacheStats,
+} from "./db/statement-cache.ts";
 export * from "./diff.ts";
 export * from "./discover.ts";
 export * from "./distill/drift.ts";
