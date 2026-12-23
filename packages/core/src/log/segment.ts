@@ -26,7 +26,9 @@
 //     likewise (`_sealed_evidence`); the provenance ref, hash and session
 //     entry id, which the log stores in plain, are sealed in the file by the
 //     seal itself under the same key (associated data: a tag, the scope, the
-//     event's id and the part), listed in the entry's `sealed`. A question a
+//     event's id and the part), listed in the entry's `sealed`, and so is
+//     the item's label (card GV9: sensitivity and category, each where
+//     held), which the log also stores in plain. A question a
 //     person asked another person's twin (card TW16) is erased with the
 //     asker but sealed under the asked person's key, so it is refused.
 // The chain's leaf of an event commits to those parts by salted commitment,
@@ -44,6 +46,7 @@ import {
   CHAIN_SEED,
   chainCanonical,
   committedParts,
+  LABEL_PARTS,
   leafHash,
   type ManifestEntry,
   manifestDigest,
@@ -132,8 +135,22 @@ function sealedForFile(
     );
     sealed.push(`provenance.${part}`);
   }
+  // The label (card GV9), which an erasure drops and the log holds in plain
+  // (ADR 0051's amendment of 2026-12-23), is sealed in the file the same way,
+  // each part only where the item holds it (GV18's merge step over GV9).
+  const label: Record<string, unknown> = {};
+  const held = item as unknown as Record<string, unknown>;
+  for (const part of LABEL_PARTS) {
+    if (held[part] === undefined) continue;
+    label[part] = sealText(
+      key,
+      JSON.stringify(held[part]),
+      segmentAad(scope, String(body.id), part),
+    );
+    sealed.push(part);
+  }
   return {
-    body: { ...body, item: { ...item, provenance } as MemoryItem },
+    body: { ...body, item: { ...item, ...label, provenance } as MemoryItem },
     sealed,
   };
 }
