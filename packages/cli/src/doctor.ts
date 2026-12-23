@@ -174,7 +174,7 @@ export function checkDigestKey(target: DbTarget): CheckResult {
 
 /**
  * The plane's text index (card GV5), read without creating or changing
- * anything: whether its tables exist (migration 15) and whether it agrees
+ * anything: whether its tables exist (migration 16) and whether it agrees
  * with the projection, one row per projected item and no other. A log that
  * does not agree is a warning naming engram log verify --projection, which
  * compares every row and posting with the events and names the first item

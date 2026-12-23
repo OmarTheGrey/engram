@@ -1,4 +1,4 @@
-// Card GV5: the plane's text index (plane/text-index.ts, migration 15). On a
+// Card GV5: the plane's text index (plane/text-index.ts, migration 16). On a
 // plane built with `retrieval: { pipeline: "index" }` a guard's candidates
 // are exactly the items the asker reaches holding a word of its question
 // under the stated tokeniser, stopwords dropped (the oracle here is a
@@ -550,14 +550,14 @@ forEachBackend((backend: Backend) => {
       expect(textIndexState(env.db)).toMatchObject({ exists: true, agrees: true, missing: 0 });
       rebuild(env.db);
       expect(snapshot(env.db)).toEqual(incremental);
-      // The migration's fill: the tables dropped and migration 15 run again.
+      // The migration's fill: the tables dropped and migration 16 run again.
       env.db.transaction(() => {
         env.db.exec("DROP TABLE item_text");
         env.db.exec("DROP TABLE item_text_rows");
-        env.db.prepare("DELETE FROM schema_migrations WHERE id = ?").run(15);
+        env.db.prepare("DELETE FROM schema_migrations WHERE id = ?").run(16);
       });
       expect(textIndexState(env.db)).toMatchObject({ exists: false, agrees: false });
-      expect(migrate(env.db, MIGRATIONS)).toEqual([15]);
+      expect(migrate(env.db, MIGRATIONS)).toEqual([16]);
       expect(snapshot(env.db)).toEqual(incremental);
     });
 

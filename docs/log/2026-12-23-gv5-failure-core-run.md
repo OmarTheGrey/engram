@@ -14,7 +14,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** The first whole run of the core project with migration 15 failed 23 tests in 10 files. The test emptier deleted from FTS5's settings table, which FTS5 refuses; the register test read only `CREATE TABLE`, so the index's tables seemed created by no migration; three tests pinned the migrations a version 13 log applies as `[14]`; the residue test summed the projection tier without the index; the statement counts were pinned before the index. The guard harness's Postgres case timed out at 300 seconds in both full runs, under other agents' load.
+**What.** The first run of the core project with migration 15 (now 16) failed 23 tests in 10 files. The test emptier deleted from FTS5's settings table, which FTS5 refuses; the register test read only `CREATE TABLE`, so the index's tables seemed created by no migration; three tests pinned the migrations a version 13 log applies as `[14]`; the residue test summed the projection tier without the index; the statement counts were pinned before the index. The guard harness's Postgres case timed out at 300 seconds in both full runs, under other agents' load.
 
 **Why.** Each held an assumption a new projection breaks.
 

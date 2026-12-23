@@ -427,7 +427,7 @@ export function sealedIn(db: Db, scopes: readonly string[]): string[] {
 const BATCH = 500;
 
 /**
- * Migration 15's fill (card GV5): one row per projected item, from the items
+ * Migration 16's fill (card GV5): one row per projected item, from the items
  * as stored, a batch at a time.
  */
 export function fillTextIndex(db: Db): void {
@@ -442,7 +442,7 @@ export function fillTextIndex(db: Db): void {
 
 /** What engram doctor reports of the index (card GV5). */
 export interface TextIndexState {
-  /** Whether the log holds the index's tables (migration 15). */
+  /** Whether the log holds the index's tables (migration 16). */
   exists: boolean;
   /** Its rows: one per projected item. */
   rows: number;
