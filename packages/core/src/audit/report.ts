@@ -58,6 +58,7 @@ import type { Db } from "../db/db.ts";
 import { dogfoodReport, parseEventRows, printableRules } from "../dogfood.ts";
 import { applyEvent, erases } from "../events.ts";
 import { type ChainHead, chainCanonical, readGenesis, readHead } from "../log/chain.ts";
+import { readFacetCommitments } from "../log/facet-commit.ts";
 import { isRedactedContent } from "../log/redact.ts";
 import {
   type Checkpoint,
@@ -68,8 +69,14 @@ import {
 } from "../log/verify.ts";
 import { OFFBOARD_REPORT_ID } from "../plane/commit.ts";
 import { withholdRowsAt } from "../plane/withheld.ts";
-import { reachable } from "../policy/evaluate.ts";
-import { covers, inForce, ownRead, type Withheld, withheldFrom } from "../policy/withhold.ts";
+import {
+  covers,
+  inForce,
+  ownRead,
+  type RebuiltWithholdRow,
+  type Withheld,
+  withheldFrom,
+} from "../policy/withhold.ts";
 import {
   type MemoryEvent,
   type MemoryItem,
@@ -105,10 +112,13 @@ export const AUDIT_PREDICATE_TYPE = "urn:engram:audit-report:v1";
  * still verifies. The operator's whole-log report is counted alike by both,
  * so it names none and its bytes are as before. 3, card GV49: version 2,
  * with the withholds judged at the issuing time clamped to the head's latest
- * time, as a read's access time is (plane/read.ts accessTime), and with each
- * item a facet withhold kept from the viewer at the head named by a
- * commitment (`facet_held`), so the report can still be recounted once an
- * offboarding has taken the content the facet matched.
+ * time, as a read's access time is (plane/read.ts accessTime), and, for an
+ * item whose content an offboarding after the head redacted, the facet its
+ * copy held read from the commitments that offboarding chained in its erase
+ * event (log/facet-commit.ts), so the report can still be recounted. The
+ * report itself names nothing of it (the review of card GV49's fix pass: its
+ * viewer holds it, and a list of what is kept from the viewer told it how
+ * many items were and let it test any id it knew).
  */
 export type AuditCounting = 1 | 2 | 3;
 export const AUDIT_COUNTING: AuditCounting = 3;
@@ -150,14 +160,6 @@ export interface AuditPredicate {
   reach: AuditReach;
   /** A viewer's counting rule from version 2 (AuditCounting); absent: version 1, or the whole log. */
   counting?: number;
-  /**
-   * From counting rule 3 (card GV49): each item a facet withhold in force at
-   * the head kept from the viewer, of those it reaches, as facetHeldDigest
-   * (a sha256 of the log's id and the item's id, never the id), sorted;
-   * absent when there is none. Verification reads it only for an item whose
-   * content the log no longer holds.
-   */
-  facet_held?: string[];
   events: {
     /** Chained events in the window (within reach). */
     counted: number;
@@ -213,10 +215,20 @@ export interface AuditInput {
   /** The actors the oracle judges readers as (the dogfood report's declared actors); any other as --as alone builds it. */
   declared?: readonly Actor[];
   /**
-   * Verification of a report counted by rule 3 or later: the report's own
-   * `facet_held`, read only for an item whose content the log no longer holds.
+   * A recount by rule 3 or later of a log an offboarding has since redacted:
+   * the facet commitments it chained (log/facet-commit.ts readFacetCommitments),
+   * asked only for an item whose content the log no longer holds.
    */
-  facetHeld?: readonly string[];
+  facets?: FacetRecount;
+}
+
+/** What a rule 3 recount asks of the facet commitments, and what it found. */
+export interface FacetRecount {
+  /** Whether item `id`'s copy at `seq` held `facet`; undefined when no commitment can be read here. */
+  held: (id: string, seq: number, facet: string) => boolean | undefined;
+  /** Filled by the recount: the redacted items a commitment judged, and those none could. */
+  judged: Set<string>;
+  unknown: Set<string>;
 }
 
 /** The notes an audit statement carries, by name (a served one under card GV31's option rewords those naming the head). */
@@ -271,9 +283,12 @@ function viewAtHead(
   history: readonly MemoryEvent[],
   policy: Policy,
   at: string,
-  facets?: { log: string; viewer: Actor; given: readonly string[] | undefined },
-): { view: EventView; held: string[] } {
+  rule3?: { facets?: FacetRecount },
+): EventView {
   const items = new Map<string, MemoryItem>();
+  // The seq of the copy each item's state at the head was taken from: the
+  // facet commitments are per copy (log/facet-commit.ts).
+  const copy = new Map<string, number>();
   let latest: string | undefined;
   for (const e of history) {
     if (latest === undefined || compareTimestamps(e.ts, latest) > 0) latest = e.ts;
@@ -284,67 +299,45 @@ function viewAtHead(
     }
     const after = applyEvent(items.get(e.item_id), e);
     if (after) items.set(e.item_id, after);
+    if (after !== undefined && after === e.item) copy.set(e.item_id, e.seq);
   }
   // Counting rule 3 (card GV49): the withholds judged at the issuing time
   // clamped to the head's latest time, as a read judges access (accessTime).
   const time =
-    facets !== undefined && latest !== undefined && compareTimestamps(latest, at) > 0 ? latest : at;
+    rule3 !== undefined && latest !== undefined && compareTimestamps(latest, at) > 0 ? latest : at;
   const rows = withholdRowsAt(history);
   let withheld: Withheld | undefined = withheldFrom(rows, time);
-  let held: string[] = [];
-  if (facets !== undefined && withheld !== undefined) {
-    const facetRows = rows.filter((r) => r.target === "facet" && inForce(r, time));
-    const given = facets.given === undefined ? undefined : new Set(facets.given);
-    const digest = (id: string) => facetHeldDigest(facets.log, id);
-    // An item whose content the log no longer holds (an offboarding after the
-    // head redacted it): which facet it held cannot be read, so the signed
-    // report's own commitment says whether a facet row kept it.
-    const heldByReport = (item: MemoryItem) =>
-      given !== undefined &&
-      isRedactedContent(item.content) &&
-      facetRows.some((r) => r.person === item.owner && r.person === item.scope) &&
-      given.has(digest(item.id));
-    const byFacet = (item: MemoryItem) =>
-      facetRows.some((r) => covers(r, item)) || heldByReport(item);
-    const base = withheld;
+  if (rule3 !== undefined && withheld !== undefined) {
+    const live = rows.filter((r) => inForce(r, time));
+    const facets = rule3.facets;
+    // A facet row matches an item by its content. For an item whose content
+    // an offboarding after the head redacted, the commitment that offboarding
+    // chained for the copy at the head says which facet it held; with none
+    // readable here the item is counted unknown, and verification says so.
+    const covered = (r: RebuiltWithholdRow, item: MemoryItem): boolean => {
+      if (r.target !== "facet" || !isRedactedContent(item.content)) return covers(r, item);
+      if (item.scope !== r.person || item.owner !== r.person) return false;
+      const seq = copy.get(item.id);
+      const said =
+        facets === undefined || seq === undefined
+          ? undefined
+          : facets.held(item.id, seq, r.facet as string);
+      if (said === undefined) {
+        facets?.unknown.add(item.id);
+        return false;
+      }
+      facets?.judged.add(item.id);
+      return said;
+    };
     withheld = (reader, item) =>
-      base(reader, item) || (!ownRead(reader, item) && heldByReport(item));
-    held =
-      facetRows.length === 0
-        ? []
-        : [
-            ...new Set(
-              [...items.values()]
-                .filter(
-                  (i) =>
-                    !ownRead(facets.viewer, i) && reachable(policy, facets.viewer, i) && byFacet(i),
-                )
-                .map((i) => digest(i.id)),
-            ),
-          ].sort();
+      !ownRead(reader, item) && live.some((r) => r.person === item.owner && covered(r, item));
   }
   return {
-    view: {
-      policy,
-      at,
-      current: (id) => items.get(id),
-      ...(withheld === undefined ? {} : { withheld }),
-    },
-    held,
+    policy,
+    at,
+    current: (id) => items.get(id),
+    ...(withheld === undefined ? {} : { withheld }),
   };
-}
-
-/**
- * The commitment a viewer's report (counting rule 3) names an item a facet
- * withhold kept from the viewer by (card GV49): the sha256 of a fixed tag,
- * the log's id and the item's id. It names no item to a holder of the report
- * alone, an item id being a UUIDv7 with 74 random bits, and lets a holder of
- * the log test any item it holds.
- */
-export function facetHeldDigest(log: string, itemId: string): string {
-  return createHash("sha256")
-    .update(`engram.audit.facet-held.v1\u0000${log}\u0000${itemId}`)
-    .digest("hex");
 }
 
 /** The sha256 of a declared set: each actor's id, level and sorted memberships, sorted by id, in canonical form. */
@@ -374,20 +367,19 @@ export function auditPredicate(input: AuditInput): AuditPredicate {
   // event of an item withheld from the viewer is counted by neither; the
   // seventh: as the log stood at the head, under the version of the rule asked.
   const counting = input.counting ?? AUDIT_COUNTING;
-  let facetHeld: string[] = [];
   let shown: ((e: MemoryEvent) => boolean) | undefined;
   if (viewer !== undefined) {
     if (counting === 1) shown = (e: MemoryEvent) => eventVisibleTo(viewer, e, policy);
-    else {
-      const head = viewAtHead(
-        history,
-        policy,
-        at,
-        counting >= 3 ? { log: input.log, viewer, given: input.facetHeld } : undefined,
+    else
+      shown = shownInLogOrder(
+        viewer,
+        viewAtHead(
+          history,
+          policy,
+          at,
+          counting >= 3 ? (input.facets === undefined ? {} : { facets: input.facets }) : undefined,
+        ),
       );
-      facetHeld = head.held;
-      shown = shownInLogOrder(viewer, head.view);
-    }
   }
 
   const counted = new Set<number>();
@@ -453,9 +445,6 @@ export function auditPredicate(input: AuditInput): AuditPredicate {
     schema_version: UNLABELLED_VERSION,
     reach: viewer === undefined ? { whole_log: true } : shapeOf(viewer),
     ...(viewer !== undefined && counting > 1 ? { counting } : {}),
-    ...(viewer !== undefined && counting >= 3 && facetHeld.length > 0
-      ? { facet_held: facetHeld }
-      : {}),
     events: {
       counted: seqs.length,
       first_seq: seqs[0] ?? null,
@@ -818,6 +807,16 @@ export function verifyAuditReport(
 
   let recomputed: AuditStatement;
   let history: MemoryEvent[] = [];
+  // Rule 3's recount of an item an offboarding after the head redacted reads
+  // the facet commitments that offboarding chained (log/facet-commit.ts).
+  const facets: FacetRecount | undefined =
+    options.viewer !== undefined && counting >= 3
+      ? {
+          held: readFacetCommitments(db, head.seq, (body) => parseEvent(db, body)),
+          judged: new Set(),
+          unknown: new Set(),
+        }
+      : undefined;
   try {
     history = eventsTo(db, head.seq);
     recomputed = auditStatementOf(
@@ -832,24 +831,39 @@ export function verifyAuditReport(
         to: p.window.to,
         at: p.issued_at,
         ...(options.viewer === undefined ? {} : { viewer: options.viewer, counting }),
-        ...(Array.isArray(p.facet_held) ? { facetHeld: p.facet_held.map(String) } : {}),
+        ...(facets === undefined ? {} : { facets }),
         ...(options.declared === undefined ? {} : { declared: options.declared }),
       }),
     );
   } catch (err) {
     return fail("counts", (err as Error).message);
   }
+  const unrecountable =
+    "a facet withhold of a person offboarded after the report's head held items by their content, which the erasure took, so which of them it held cannot be recounted";
+  // Rule 3: an item the recount asked about that no commitment could judge
+  // (none recorded: a log with no digest key at the offboarding; or its key
+  // does not open here) leaves the counts unchecked, never OK, whether or
+  // not they happened to agree (the review of card GV49's fix pass).
+  if (facets !== undefined && facets.unknown.size > 0)
+    return fail(
+      "counts",
+      `${unrecountable} for ${facets.unknown.size} item${facets.unknown.size === 1 ? "" : "s"}: no facet commitment of ${facets.unknown.size === 1 ? "it" : "them"} opens here (the offboarding's log kept no digest key, or this handle cannot open it: give the operator key); this report cannot be checked against the log as it now stands`,
+    );
   const differ = differences(recomputed, s);
   if (differ.length > 0)
     return fail(
       "counts",
       `the statement recomputed from the log differs in ${differ.join(", ")}: ${
         options.viewer !== undefined && counting === 2 && facetsErased(db, history, head.seq)
-          ? "a facet withhold of a person offboarded after the report's head held items by their content, which the erasure took, so which of them it held cannot be recounted; this report cannot be checked against the log as it now stands"
+          ? `${unrecountable}; this report cannot be checked against the log as it now stands`
           : "the log was edited, or another policy or viewer is given"
       }`,
     );
   pass("counts");
+  if (facets !== undefined && facets.judged.size > 0)
+    notes.push(
+      `${facets.judged.size} item${facets.judged.size === 1 ? "" : "s"} an offboarding after the report's head erased ${facets.judged.size === 1 ? "was" : "were"} judged by the facet commitment${facets.judged.size === 1 ? "" : "s"} that offboarding chained in the log under its digest key, the facet ${facets.judged.size === 1 ? "it" : "they"} held being erased`,
+    );
 
   out.verdict = pinned ? "OK" : "UNSIGNED";
   if (!p.log.head_signed)

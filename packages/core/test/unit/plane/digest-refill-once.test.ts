@@ -25,7 +25,12 @@ const DANA: Actor = {
   source: "user",
   memberships: ["person:dana"],
 };
-const SAM: Actor = { id: "person:sam", level: "person", source: "user", memberships: ["person:sam"] };
+const SAM: Actor = {
+  id: "person:sam",
+  level: "person",
+  source: "user",
+  memberships: ["person:sam"],
+};
 
 const uuid = (n: number) => `01990000-0000-7000-8000-${String(n).padStart(12, "0")}`;
 const SCOPE = "person:dana";
@@ -141,7 +146,11 @@ test("every projected row was last changed by an event naming that row alone", a
   const mine = (k: number, over: Partial<MemoryItem> = {}) =>
     item(k, { scope: DANA.id, owner: DANA.id, ...over });
   for (const k of [1, 2, 3]) await plane.write(DANA, mine(k), "2026-11-01T09:00:00Z");
-  await plane.write(DANA, mine(1, { content: "fact one, again", version: 2 }), "2026-11-01T09:10:00Z");
+  await plane.write(
+    DANA,
+    mine(1, { content: "fact one, again", version: 2 }),
+    "2026-11-01T09:10:00Z",
+  );
   await plane.changeGrants(
     DANA,
     id(2),

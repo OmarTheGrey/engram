@@ -143,7 +143,12 @@ describe("POST /audit/export", () => {
       const { ws, client } = await opened(false);
       const owner = withheld
         ? user
-        : { id: "person:zed", level: "person" as const, memberships: ["person:zed"], source: "user" as const };
+        : {
+            id: "person:zed",
+            level: "person" as const,
+            memberships: ["person:zed"],
+            source: "user" as const,
+          };
       const written = await client.POST("/api/v1/items", {
         body: {
           actor: owner,
@@ -151,7 +156,12 @@ describe("POST /audit/export", () => {
             content: fact,
             scope: owner.id,
             owner: owner.id,
-            provenance: { kind: "user", ref: "gv49", hash: `sha256:${"0".repeat(64)}`, actor: owner.id },
+            provenance: {
+              kind: "user",
+              ref: "gv49",
+              hash: `sha256:${"0".repeat(64)}`,
+              actor: owner.id,
+            },
           }),
         },
       });

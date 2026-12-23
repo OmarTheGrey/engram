@@ -31,8 +31,8 @@ import {
   statementBytes,
   verifyAuditReport,
 } from "../../../src/audit/report.ts";
-import type { Db } from "../../../src/db/db.ts";
 import { keepDigestKey } from "../../../src/crypto/digest-key.ts";
+import type { Db } from "../../../src/db/db.ts";
 import { migrate } from "../../../src/db/migrate.ts";
 import { dogfoodReport, parseEventRows, printableRules } from "../../../src/dogfood.ts";
 import { allEvents } from "../../../src/events.ts";
@@ -928,9 +928,11 @@ forEachBackend((backend) => {
         const v = r.check();
         expect(v.checks.filter((c) => !c.ok)).toEqual([]);
         expect(v.verdict).toBe("OK");
-        // The items judged on the offboarding's commitments are counted in a note.
+        // The items judged on the offboarding's commitments are counted in a
+        // note: both of dana's, the fact and the plain note, each judged
+        // against the facet row by the copy at the head.
         expect(v.notes.join("\n")).toMatch(
-          /1 item an offboarding after the report's head erased was judged by the facet commitment/,
+          /2 items an offboarding after the report's head erased were judged by the facet commitments/,
         );
       });
 
