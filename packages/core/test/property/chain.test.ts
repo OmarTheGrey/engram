@@ -585,7 +585,10 @@ function tamperings(db: Db, c: Case, held: { size: number }): Tamper[] {
         const e = pick(withItem, 8);
         setBodyAt(db, e.seq, {
           ...e,
-          item: { ...(e.item as MemoryItem), _sealed_label: "forged text" } as MemoryItem,
+          item: {
+            ...(e.item as MemoryItem),
+            _sealed_label: "forged text",
+          } as unknown as MemoryItem,
         });
       },
     ],
