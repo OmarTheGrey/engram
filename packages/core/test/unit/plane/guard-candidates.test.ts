@@ -287,7 +287,10 @@ forEachBackend((backend) => {
           plane.guard(sara, { question: "deploy rota", candidates, at: AT });
         for (const spelling of [[upper], [lower], [upper, lower], [lower, upper]]) {
           const g = await guard(spelling);
-          expect(g.items.map((i) => i.id), JSON.stringify(spelling)).toEqual([upper]);
+          expect(
+            g.items.map((i) => i.id),
+            JSON.stringify(spelling),
+          ).toEqual([upper]);
           expect(readGuard(g.event)?.candidates).toEqual({ proposed: 1, admitted: 1 });
         }
         const plain = await plane.guard(sara, { question: "deploy rota", at: AT });
