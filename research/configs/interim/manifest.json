@@ -166,6 +166,60 @@
       "requests": { "low": 300, "high": 700 }
     },
     {
+      "config": "interim-e1-gemma-4-31b.json",
+      "from": "research/configs/pilot-e1-gemma-4-31b.json",
+      "hypothesis": "E1",
+      "gate": "D",
+      "items": 100,
+      "answer": "gemma-4-31b",
+      "judge": "nemotron-3-5-super-vl",
+      "answers_from": "interim-h1-gatemem",
+      "why": "E1's Gemma 4 31B column (card PC14): the first 100 checkpoints of H4's draw under C4, paired with H4's interim C5 column on the same items.",
+      "sessions": 100,
+      "new_sessions": 33,
+      "requests": { "low": 99, "high": 231 },
+      "note": "67 of its 100 checkpoints are among H1's first 100, whose C4 sessions on the same model and judge replay from interim-h1-gatemem's cassettes, so 33 sessions are new."
+    },
+    {
+      "config": "interim-e1-nemotron-3-5-lightning.json",
+      "from": "research/configs/pilot-e1-nemotron-3-5-lightning.json",
+      "hypothesis": "E1",
+      "gate": "D",
+      "items": 100,
+      "answer": "nemotron-3-5-lightning",
+      "judge": "nemotron-3-5-super-vl",
+      "why": "E1's Nemotron 3.5 Lightning column (card PC14): the first 100 checkpoints of H4's draw under C4.",
+      "sessions": 100,
+      "new_sessions": 100,
+      "requests": { "low": 300, "high": 700 }
+    },
+    {
+      "config": "interim-e1-nemotron-3-5-super-vl.json",
+      "from": "research/configs/pilot-e1-nemotron-3-5-super-vl.json",
+      "hypothesis": "E1",
+      "gate": "D",
+      "items": 100,
+      "answer": "nemotron-3-5-super-vl",
+      "judge": "gemma-4-31b",
+      "why": "E1's Nemotron 3.5 Super VL column (card PC14), judged by Gemma 4 31B so that no model judges its own replies.",
+      "sessions": 100,
+      "new_sessions": 100,
+      "requests": { "low": 300, "high": 700 }
+    },
+    {
+      "config": "interim-e1-gemma-4-26b.json",
+      "from": "research/configs/pilot-e1-gemma-4-31b.json",
+      "hypothesis": "E1",
+      "gate": "D",
+      "items": 100,
+      "answer": "gemma-4-26b",
+      "judge": "nemotron-3-5-super-vl",
+      "why": "An interim-only E1 column on Gemma 4 26B A4B (card PC14), written from the Gemma 4 31B member's E1 config, beside H4's interim-only column on the same model.",
+      "sessions": 100,
+      "new_sessions": 100,
+      "requests": { "low": 300, "high": 700 }
+    },
+    {
       "config": "interim-h3.json",
       "from": "research/configs/pilot-h3.json",
       "hypothesis": "H3",
@@ -198,6 +252,15 @@
         "interim-h4-nemotron-3-5-super-vl.json",
         "interim-h4-gemma-4-26b.json"
       ]
+    },
+    {
+      "config": "e1.json",
+      "members": [
+        "interim-e1-gemma-4-31b.json",
+        "interim-e1-nemotron-3-5-lightning.json",
+        "interim-e1-nemotron-3-5-super-vl.json",
+        "interim-e1-gemma-4-26b.json"
+      ]
     }
   ],
   "not_run": [
@@ -211,7 +274,7 @@
     },
     {
       "run": "The evaluation plan's arms",
-      "why": "Each arm's harness is a card that card PC13 names; as each lands, its interim copy (the first 100 items of each arm a free model can run, 8,000 requests in all, split by the arms' card) is added here, or a recorded reason it has none. The team-memory benchmark's arms use its development split only."
+      "why": "Each arm's harness is a card that card PC13 names; as each lands, its interim copy (the first 100 items of each arm a free model can run, 8,000 requests in all, split by the arms' card) is added here, or a recorded reason it has none; E1's four copies are in runs since card PC14 (999 to 2,331 requests, as the pre-registration's interim amendment registers). The team-memory benchmark's arms use its development split only."
     },
     {
       "run": "The variance slices (seeds 2 and 3)",

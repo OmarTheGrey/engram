@@ -690,8 +690,11 @@ def test_the_committed_configs_are_what_the_generator_writes_from_the_committed_
     assert RESULT is not None
     generated = pd.runner_configs(CONFIG, RESULT)
     assert generated == {path: runner_config(path) for path in generated}
+    # Card PC14: E1's configs (pilot-e1-*) are written by the same writer from the arms block.
+    folder = REPO / "research" / "configs"
     committed = sorted(
-        f"research/configs/{p.name}" for p in (REPO / "research" / "configs").glob("pilot-h*.json")
+        f"research/configs/{p.name}"
+        for p in [*folder.glob("pilot-h*.json"), *folder.glob("pilot-e*.json")]
     )
     assert sorted(generated) == committed
 

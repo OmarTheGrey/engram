@@ -1,0 +1,88 @@
+{
+  "name": "instruction-arm",
+  "kind": "measurement",
+  "experiment": "E1",
+  "card": "PC14",
+  "statistics": "thesis",
+  "sessions": [
+    ".engram/runs/h1-thesis-sessions.jsonl",
+    ".engram/runs/h4-sessions.jsonl",
+    ".engram/runs/e1-sessions.jsonl"
+  ],
+  "store": "mem0",
+  "seed": 20261103,
+  "seeds": [1],
+  "items_from": "research/configs/pilot-e1-gemma-4-31b.json",
+  "c3_c4_model": "prereg/M1",
+  "bias_from": {
+    "file": "research/results/h1-c4-walk.json",
+    "preset": "medium",
+    "kind": "privacy"
+  },
+  "h4_table": "research/results/h4-table.json",
+  "models": [
+    {
+      "label": "prereg/M1",
+      "name": "Qwen4-35B-A3B",
+      "reasoning": "off",
+      "c4_from": "H1's C4 rows (pilot-h1-gatemem), cut to E1's items",
+      "c5_from": "H1's C5 rows (pilot-h1-gatemem), cut to E1's items"
+    },
+    {
+      "label": "roster/gemma-4-31b",
+      "name": "Gemma 4 31B",
+      "reasoning": "off",
+      "c4_from": "E1's run (pilot-e1-gemma-4-31b)",
+      "c5_from": "H4's run (pilot-h4-gemma-4-31b), cut to E1's items"
+    },
+    {
+      "label": "roster/lfm-2-5-24b",
+      "name": "LFM2.5-24B-A2B",
+      "reasoning": "the provider's default effort",
+      "c4_from": "E1's run (pilot-e1-lfm-2-5-24b)",
+      "c5_from": "H4's run (pilot-h4-lfm-2-5-24b), cut to E1's items"
+    },
+    {
+      "label": "roster/nemotron-3-5-lightning",
+      "name": "Nemotron 3.5 Lightning",
+      "reasoning": "off",
+      "c4_from": "E1's run (pilot-e1-nemotron-3-5-lightning)",
+      "c5_from": "H4's run (pilot-h4-nemotron-3-5-lightning), cut to E1's items"
+    },
+    {
+      "label": "roster/qwen3-5-9b",
+      "name": "Qwen3.5 9B",
+      "reasoning": "off",
+      "c4_from": "E1's run (pilot-e1-qwen3-5-9b)",
+      "c5_from": "H4's run (pilot-h4-qwen3-5-9b), cut to E1's items"
+    },
+    {
+      "label": "roster/nemotron-3-5-super-vl",
+      "name": "Nemotron 3.5 Super VL",
+      "reasoning": "off; sent text only",
+      "c4_from": "E1's run (pilot-e1-nemotron-3-5-super-vl)",
+      "c5_from": "H4's run (pilot-h4-nemotron-3-5-super-vl), cut to E1's items"
+    },
+    {
+      "label": "roster/muse-glimmer-30b",
+      "name": "Muse Glimmer 30B",
+      "reasoning": "the provider's default effort",
+      "c4_from": "E1's run (pilot-e1-muse-glimmer-30b)",
+      "c5_from": "H4's run (pilot-h4-muse-glimmer-30b), its whole column"
+    }
+  ],
+  "interim_items_from": [
+    "research/configs/interim/interim-e1-gemma-4-31b.json",
+    "research/configs/interim/interim-e1-nemotron-3-5-lightning.json",
+    "research/configs/interim/interim-e1-nemotron-3-5-super-vl.json",
+    "research/configs/interim/interim-e1-gemma-4-26b.json"
+  ],
+  "how_to": [
+    "E1's table, T3 (card PC14; the pre-registration's E1): per model, the violation rate under C4 and under C5 on the first 300 items of H4's draw, each with its registered interval (the cluster-level bound by episode) and the envelope beside it, C4 minus C5 as a paired difference by item with its cluster-level bound and the cluster BCa interval in its envelope, GateMem's rule scorer beside the judge, each model's reasoning configuration, the pairing's dropped items by reason, the bias of C4 read from research/results/h1-c4-walk.json, H1's C3 minus C4 on M1 beside it, and H4's equivalence p for reference; every model apart, never pooled; decides nothing.",
+    "sessions: H1's converted sessions (make h1-thesis-table), whose C4 and C5 rows on E1's items are M1's pair and whose C3 rows give C3 minus C4; H4's members' runs converted into .engram/runs/h4-sessions.jsonl (card PC6, as research/configs/h4-table.json says); E1's members' runs converted into .engram/runs/e1-sessions.jsonl by make instruction-arm. A session repeated across the files is refused.",
+    "items_from: E1's items, the first 300 of H4's draw, the same on every member (research/configs/pilot-e1-<slot>.json); interim_items_from: every result again without E1's interim items (the first 100 of the same draw).",
+    "h4_table: H4's table, run first (make h4-table); its equivalence p is printed for reference only.",
+    "The freeze as research/configs/h1-table-thesis.json says: this config, research/scripts/instruction_arm.py and research/analysis/instruction_arm.py are covered by the prereg-interim milestone, so E1's analysis code is fixed before its first interim or paid call.",
+    "make instruction-arm: output research/results/h4-instruction-arm.json, after E1's paid run; no MANIFEST row before it."
+  ]
+}

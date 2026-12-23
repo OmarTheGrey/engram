@@ -257,6 +257,13 @@ def test_every_pilot_session_config_has_the_turn_limit_and_no_run_ceiling() -> N
         for pilot in design["pilots"].values()
         for run in pilot.get("runner_configs", [])
     }
+    # Card PC14: an evaluation arm's configs carry their pilot's cap until card PC19 writes the
+    # paid window's (the design config's arms block, which the design's result does not list).
+    arms = json.loads((REPO / "research/configs/pilot-design.json").read_text("utf-8"))["arms"]
+    for arm in arms.values():
+        for run in arm["runner_configs"]:
+            if "suite" not in run:
+                cap_of[Path(run["path"]).stem] = design["pilots"][arm["pilot"]]["cap_usd"]
     for config in pilots:
         # The pilot's cumulative cap in run order (card PC3), never above the ceiling.
         assert config["spend_cap_usd"] == cap_of[config["name"]], config["name"]

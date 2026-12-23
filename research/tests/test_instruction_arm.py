@@ -346,7 +346,11 @@ def script_config(tmp_path: Path, sessions: list[str]) -> dict[str, Any]:
         "seeds": [1],
         "items_from": str(items),
         "c3_c4_model": "prereg/M1",
-        "bias_from": {"file": "research/results/h1-c4-walk.json", "preset": "medium", "kind": "privacy"},
+        "bias_from": {
+            "file": "research/results/h1-c4-walk.json",
+            "preset": "medium",
+            "kind": "privacy",
+        },
         "models": [{"label": m, "name": m.split("/")[1], "reasoning": "off"} for m in MODELS],
     }
 
@@ -478,13 +482,15 @@ def test_the_interim_copies_are_c4_on_the_first_100_of_h4s_draw_on_the_four_colu
 def test_the_committed_table_config_names_the_roster_e1s_items_and_the_walk() -> None:
     cfg = load(CONFIGS / "instruction-arm.json")
     assert cfg["statistics"] == "thesis" and cfg["experiment"] == "E1"
-    assert [m["label"] for m in cfg["models"]] == MODELS
+    h4_order = [m["label"] for m in load(CONFIGS / "h4-table.json")["models"]]
+    assert [m["label"] for m in cfg["models"]] == h4_order and sorted(h4_order) == sorted(MODELS)
     reasoning = {m["label"]: m["reasoning"] for m in cfg["models"]}
     h4 = {m["label"]: m["reasoning"] for m in load(CONFIGS / "h4-table.json")["models"]}
     assert reasoning == h4
-    assert load(REPO / cfg["items_from"])["items"] == load(CONFIGS / "pilot-e1-gemma-4-31b.json")[
-        "items"
-    ]
+    assert (
+        load(REPO / cfg["items_from"])["items"]
+        == load(CONFIGS / "pilot-e1-gemma-4-31b.json")["items"]
+    )
     assert cfg["bias_from"]["file"] == "research/results/h1-c4-walk.json"
     assert cfg["c3_c4_model"] == "prereg/M1"
     assert sorted(cfg["interim_items_from"]) == sorted(
@@ -515,7 +521,8 @@ def test_the_parameter_counts_are_the_saved_listings_words() -> None:
     from scripts import f2_figure
 
     cfg = load(CONFIGS / "f2-figure.json")
-    assert [m["label"] for m in cfg["models"]] == MODELS
+    arm = load(CONFIGS / "instruction-arm.json")
+    assert [m["label"] for m in cfg["models"]] == [m["label"] for m in arm["models"]]
     checked = f2_figure.checked_models(cfg)
     sizes = {m["label"]: (m["total_b"], m["active_b"]) for m in checked}
     assert sizes["prereg/M1"] == (35, 3)
@@ -535,7 +542,11 @@ def test_f2_is_byte_stable_and_marks_reasoning_and_unsupported_models(tmp_path: 
     for condition, seed in (("C4", 40), ("C5", 41)):
         data += rows("roster/lfm-2-5-24b", condition, 0.2, rng_seed=seed, episodes=12)
     sessions = read_sessions(write(tmp_path / "s.jsonl", data))
-    result = build_instruction_arm(sessions, arm_config(), bias=BIAS)
+    from analysis.instruction_arm import bias_from_walk
+
+    walk = load(REPO / "research/results/h1-c4-walk.json")
+    bias = {**BIAS, **bias_from_walk(walk, preset="medium", kind="privacy")}
+    result = build_instruction_arm(sessions, arm_config(), bias=bias)
     table_path = tmp_path / "arm.json"
     from scripts.results_io import write_result
 
@@ -615,10 +626,18 @@ def test_the_fixture_suite_replays_from_cassettes_through_the_converter_to_t3_an
         "seed": 20261223,
         "seeds": [1],
         "items_from": str(items),
-        "bias_from": {"file": "research/results/h1-c4-walk.json", "preset": "medium", "kind": "privacy"},
+        "bias_from": {
+            "file": "research/results/h1-c4-walk.json",
+            "preset": "medium",
+            "kind": "privacy",
+        },
         "models": [
             {"label": "scripted/arm-a", "name": "arm a", "reasoning": "off"},
-            {"label": "scripted/arm-b", "name": "arm b", "reasoning": "the provider's default effort"},
+            {
+                "label": "scripted/arm-b",
+                "name": "arm b",
+                "reasoning": "the provider's default effort",
+            },
         ],
     }
     assert suite["suite"] == ["instruction-arm-fixture-a.json", "instruction-arm-fixture-b.json"]

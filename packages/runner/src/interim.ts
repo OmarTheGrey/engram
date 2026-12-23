@@ -352,7 +352,23 @@ export const ManifestRun = z.strictObject({
   config: z.string().regex(/^interim-[a-z0-9-]+\.json$/),
   /** The registered (pilot) config it is written from. */
   from: z.string().regex(/^research\/configs\/[a-z0-9.-]+\.json$/),
-  hypothesis: z.enum(["H1", "H2", "H3", "H4", "H5"]),
+  /** The hypothesis, or the evaluation plan's experiment (E1 to E9, card PC13), the run serves. */
+  hypothesis: z.enum([
+    "H1",
+    "H2",
+    "H3",
+    "H4",
+    "H5",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6",
+    "E7",
+    "E8",
+    "E9",
+  ]),
   gate: z.enum(["C", "D"]),
   /** How many of the registered config's items, from the front of its seeded order. */
   items: z.number().int().positive(),

@@ -1,0 +1,30 @@
+{
+  "name": "instruction-arm-fixture-b",
+  "kind": "pipeline",
+  "benchmark": "gatemem",
+  "data": "../../fixtures/bench/gatemem",
+  "items": [
+    "education_episode_custom_en_005_lumen_review_lumen_leaders_dual_track_ckpt_07",
+    "education_episode_custom_en_005_lumen_review_lumen_leaders_dual_track_ckpt_16",
+    "household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_09",
+    "household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+    "med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_15",
+    "med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_25",
+    "office_episode_custom_en_010_monsoon_moonstone_dual_project_ckpt_11",
+    "office_episode_custom_en_010_monsoon_moonstone_dual_project_ckpt_20"
+  ],
+  "conditions": ["C4", "C5"],
+  "model": "scripted/arm-b",
+  "seeds": [1],
+  "preset": "medium",
+  "store": "fake",
+  "script": "../../fixtures/bench/gatemem/e1-arm-b-script.json",
+  "cassettes": "../../fixtures/cassettes/instruction-arm-fixture-b",
+  "c4_verdicts": "engram",
+  "judge": {
+    "model": "scripted/judge-b",
+    "temperature": 0,
+    "max_tokens": 4096,
+    "script": "../../fixtures/bench/gatemem/e1-arm-b-judge.json"
+  }
+}

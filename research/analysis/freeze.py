@@ -28,7 +28,8 @@ This version:
   `config`, each thesis table config as canonical JSON less `EXCLUDED_KEYS`;
   `input`, the part of each file a config names that the script reads (an items list, the
   sensitivity items, the questions the ttl file lists, the judge check's draw and second judge in
-  its runner config), as `<path>#<part>`.
+  its runner config, the C4 walk's figures E1 states as its bias, the saved listing's entries F2
+  reads parameters from), as `<path>#<part>`.
   Text is hashed with "\\r\\n" made "\\n", so a checkout's line endings never move it.
   research/tests/test_freeze.py builds the real import graph of every thesis script (Python's
   own `sys.modules`, the script run as the Makefile runs it) and of the converter (Node's own
@@ -83,6 +84,9 @@ THESIS_SCRIPTS = (
     "research/scripts/h4_table.py",
     "research/scripts/residual_leaks.py",
     "research/scripts/judge_check.py",
+    # Card PC14: E1's own analysis code, fixed by the milestone before E1's first interim call.
+    "research/scripts/instruction_arm.py",
+    "research/scripts/f2_figure.py",
 )
 THESIS_CONFIGS = (
     "research/configs/h1-table-thesis.json",
@@ -92,6 +96,8 @@ THESIS_CONFIGS = (
     "research/configs/residual-leaks.json",
     "research/configs/judge-check-table.json",
     "research/configs/judge-check-table-fixture.json",
+    "research/configs/instruction-arm.json",
+    "research/configs/f2-figure.json",
 )
 CONVERTER = (
     "packages/runner/src/research/h1-sessions.ts",
@@ -152,7 +158,15 @@ def require_safe_path(what: str) -> None:
         )
 
 
-THESIS_TARGETS = ("h1-thesis-table", "h2-table", "h4-table", "residual-leaks", "judge-check")
+THESIS_TARGETS = (
+    "h1-thesis-table",
+    "h2-table",
+    "h4-table",
+    "residual-leaks",
+    "judge-check",
+    "instruction-arm",
+    "f2-figure",
+)
 """The Makefile targets that run the converter and the thesis scripts; their recipes are run-time
 inputs, recorded in each result beside the manifest (`runtime_inputs`)."""
 
@@ -486,6 +500,41 @@ def _inputs(config: Mapping[str, Any], root: Path) -> dict[str, str]:
             if path.is_file()
             else "missing"
         )
+    bias = config.get("bias_from")
+    if isinstance(bias, Mapping) and bias.get("file"):
+        # Card PC14: E1 reads two figures of the C4 walk at one preset and kind.
+        name = str(bias["file"])
+        path = root / name
+        if path.is_file():
+            kinds = json.loads(path.read_text(encoding="utf-8"))["by_preset"]
+            figures = (
+                kinds.get(str(bias.get("preset")), {})
+                .get("kinds", {})
+                .get(str(bias.get("kind")), {})
+            )
+            part = {k: figures.get(k) for k in ("c3_denied_leak", "c4_denied_leak")}
+            out[f"{name}#bias"] = _json_sha256({**dict(bias), **part})
+        else:
+            out[f"{name}#bias"] = "missing"
+    listing = config.get("listing")
+    if isinstance(listing, str) and isinstance(config.get("models"), list):
+        # Card PC14: F2 reads each model's entry of a saved model listing for its parameters.
+        path = root / listing
+        if path.is_file():
+            data = json.loads(path.read_text(encoding="utf-8"))
+            entries = data.get("data", data) if isinstance(data, Mapping) else data
+            wanted = {str(m.get("listing_id")) for m in config["models"] if isinstance(m, Mapping)}
+            listed = sorted(
+                (
+                    {k: e.get(k) for k in ("id", "hugging_face_id", "description")}
+                    for e in entries
+                    if isinstance(e, Mapping) and e.get("id") in wanted
+                ),
+                key=lambda e: str(e["id"]),
+            )
+            out[f"{listing}#parameters"] = _json_sha256(listed)
+        else:
+            out[f"{listing}#parameters"] = "missing"
     if config.get("ttl_hidden_from"):
         name = str(config["ttl_hidden_from"])
         path = root / name
