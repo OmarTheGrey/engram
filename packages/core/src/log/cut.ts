@@ -43,7 +43,7 @@ import {
 } from "node:zlib";
 import { isSealed } from "../crypto/sealed.ts";
 import type { Db } from "../db/db.ts";
-import type { MemoryEvent } from "../schema.ts";
+import { type MemoryEvent, type MemoryItem, PersonScope } from "../schema.ts";
 import {
   ATTESTATION_KEY,
   type AttestationRecord,
@@ -53,6 +53,7 @@ import {
   chainCanonical,
   chainLink,
   eventRecord,
+  LABEL_PARTS,
   leafHash,
   type ManifestEntry,
   manifestDigest,
@@ -69,6 +70,7 @@ import {
   verifyConsistency,
   wellFormedFrontier,
 } from "./merkle.ts";
+import { redacted } from "./redact.ts";
 import {
   type ChainReport,
   type ChainWalk,
@@ -420,6 +422,52 @@ function readRollup(f: RollupFile, options: CutVerifyOptions, report: CutFileRep
   return { report, file: f, pos: f.pos, boundary: f.boundary, head };
 }
 
+/**
+ * Where a segment file holds a person scope's item's label (card GV51,
+ * log/segment.ts): one envelope in place of both parts, padded to one width.
+ */
+export const SEALED_LABEL = "_sealed_label";
+
+/**
+ * A person scope's item not yet erased must reach the file with what an
+ * erasure rewrites sealed and listed (card GV51): its provenance ref and hash
+ * (and session entry id where held) and, where its entry commits to a label,
+ * the label's one envelope; its level or category in plain fails. The list's
+ * own entries are checked to be sealed above, so a sealer that wrote a part in
+ * plain and left it off the list fails here, by the part's name.
+ */
+function personPartsSealed(
+  body: MemoryEvent,
+  sealed: readonly string[],
+  data: Readonly<Record<string, string>>,
+  seq: number,
+): void {
+  const it = body.item as (MemoryItem & Record<string, unknown>) | undefined | null;
+  if (!isRecord(it) || !PersonScope.safeParse(it.scope).success) return;
+  if (chainCanonical(redacted(it)) === chainCanonical(it)) return;
+  const provenance = (isRecord(it.provenance) ? it.provenance : {}) as Record<string, unknown>;
+  for (const part of ["ref", "hash", "session_entry_id"]) {
+    if (part === "session_entry_id" && provenance[part] === undefined) continue;
+    need(
+      sealed.includes(`provenance.${part}`) && isSealed(provenance[part]),
+      "entries",
+      `event ${seq}'s provenance.${part} in ${String(it.scope)} is not sealed in the file, where an erasure cannot reach it`,
+    );
+  }
+  for (const part of LABEL_PARTS)
+    need(
+      it[part] === undefined,
+      "entries",
+      `event ${seq}'s label (${part}) in ${String(it.scope)} is in plain in the file, where an erasure cannot reach it`,
+    );
+  if (LABEL_PARTS.some((part) => data[part] !== undefined))
+    need(
+      sealed.includes(SEALED_LABEL) && isSealed(it[SEALED_LABEL]),
+      "entries",
+      `event ${seq}'s label in ${String(it.scope)} is committed in its entry and not sealed in the file`,
+    );
+}
+
 function readSegment(f: SegmentFile, options: CutVerifyOptions, report: CutFileReport): Read {
   need(
     Array.isArray(f.entries) &&
@@ -467,6 +515,7 @@ function readSegment(f: SegmentFile, options: CutVerifyOptions, report: CutFileR
         );
       }
       const data = JSON.parse(e.data) as Record<string, string>;
+      personPartsSealed(body, e.sealed ?? [], data, e.seq as number);
       const mark = stubMark(body);
       leaves.push(mark === null ? leafHash(eventRecord(body, data)) : mark.leaf);
       bodies.push(leafHash(e.body as string));

@@ -266,8 +266,12 @@ export function skeleton(event: MemoryEvent, given: Readonly<Record<string, stri
       provenance,
       sensitivity: _level,
       category: _category,
+      // A segment file's sealed label (log/segment.ts SEALED_LABEL, card
+      // GV51) stands in for both parts, which the commitments below cover;
+      // no item in the log holds the key, so no skeleton there moves.
+      _sealed_label: _sealedLabel,
       ...item
-    } = event.item;
+    } = event.item as MemoryItem & { _sealed_label?: unknown };
     const { ref: _ref, hash: _hash, session_entry_id: _entry, ...rest } = provenance ?? {};
     // A label part stands where the item holds it or its entry committed it
     // (an erasure drops it, the commitment stays); absent from both, no key,

@@ -28,7 +28,9 @@
 //     seal itself under the same key (associated data: a tag, the scope, the
 //     event's id and the part), listed in the entry's `sealed`, and so is
 //     the item's label (card GV9: sensitivity and category, each where
-//     held), which the log also stores in plain. A question a
+//     held), which the log also stores in plain, as one envelope padded to
+//     one width (card GV51: SEALED_LABEL), so its length names no level. A
+//     question a
 //     person asked another person's twin (card TW16) is erased with the
 //     asker but sealed under the asked person's key, so it is refused.
 // The chain's leaf of an event commits to those parts by salted commitment,
@@ -57,6 +59,7 @@ import {
   CUT_FILE_VERSION,
   encodeCutFile,
   fileCheckpoint,
+  SEALED_LABEL,
   SEGMENT_FORMAT,
   type SegmentEntry,
   type SegmentFile,
@@ -82,6 +85,23 @@ export const segmentAad = (scope: string, eventId: string, part: string) =>
   utf8(`engram.segment.v1\u0000${scope}\u0000${eventId}\u0000${part}`);
 
 const PROVENANCE_PARTS = ["ref", "hash", "session_entry_id"] as const;
+
+/**
+ * Where a segment file holds a person scope's item's label (card GV51): one
+ * envelope of `{sensitivity, category}` as the item held them, in place of
+ * both parts, opened with segmentAad(scope, event id, "label"). The key is
+ * no field of MemoryItem, so the chain's skeleton leaves it out
+ * (log/chain.ts) and the event's leaf is the one its log entry chained.
+ * Defined in log/cut.ts, whose verifier requires it.
+ */
+export { SEALED_LABEL };
+
+/**
+ * The width a label's JSON is padded to before it is sealed (card GV51), so
+ * every sealed label has one length: a level of at most 9 characters and a
+ * category of at most 64 (schema.ts) give at most 105 bytes.
+ */
+export const LABEL_SEAL_BYTES = 128;
 
 const isPersonScope = (scope: unknown) => PersonScope.safeParse(scope).success;
 
@@ -136,22 +156,37 @@ function sealedForFile(
     sealed.push(`provenance.${part}`);
   }
   // The label (card GV9), which an erasure drops and the log holds in plain
-  // (ADR 0051's amendment of 2026-12-23), is sealed in the file the same way,
-  // each part only where the item holds it (GV18's merge step over GV9).
-  const label: Record<string, unknown> = {};
+  // (ADR 0051's amendment of 2026-12-23), is sealed in the file too, as one
+  // envelope padded to LABEL_SEAL_BYTES (card GV51: two unpadded envelopes
+  // told the level by their length, a four-value enum), in place of both
+  // parts, under its own associated data.
+  const {
+    sensitivity: _level,
+    category: _category,
+    ...rest
+  } = item as MemoryItem & Record<string, unknown>;
   const held = item as unknown as Record<string, unknown>;
-  for (const part of LABEL_PARTS) {
-    if (held[part] === undefined) continue;
-    label[part] = sealText(
-      key,
-      JSON.stringify(held[part]),
-      segmentAad(scope, String(body.id), part),
-    );
-    sealed.push(part);
-  }
+  const label: Record<string, unknown> = {};
+  for (const part of LABEL_PARTS) if (held[part] !== undefined) label[part] = held[part];
+  if (Object.keys(label).length === 0)
+    return { body: { ...body, item: { ...item, provenance } as MemoryItem }, sealed };
+  const plain = JSON.stringify(label);
+  if (utf8(plain).length > LABEL_SEAL_BYTES)
+    return `event ${body.seq}'s label in ${scope} is longer than the ${LABEL_SEAL_BYTES} bytes a segment pads it to`;
   return {
-    body: { ...body, item: { ...item, ...label, provenance } as MemoryItem },
-    sealed,
+    body: {
+      ...body,
+      item: {
+        ...rest,
+        [SEALED_LABEL]: sealText(
+          key,
+          plain.padEnd(LABEL_SEAL_BYTES, " "),
+          segmentAad(scope, String(body.id), "label"),
+        ),
+        provenance,
+      } as unknown as MemoryItem,
+    },
+    sealed: [...sealed, SEALED_LABEL],
   };
 }
 
