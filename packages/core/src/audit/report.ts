@@ -59,7 +59,6 @@ import { dogfoodReport, parseEventRows, printableRules } from "../dogfood.ts";
 import { applyEvent, erases } from "../events.ts";
 import { type ChainHead, chainCanonical, readGenesis, readHead } from "../log/chain.ts";
 import { isCopy, readFacetCommitments } from "../log/facet-commit.ts";
-import { isRedactedContent } from "../log/redact.ts";
 import {
   type Checkpoint,
   type CheckpointSigner,
@@ -217,13 +216,19 @@ export interface AuditInput {
   /**
    * A recount by rule 3 or later of a log an offboarding has since redacted:
    * the facet commitments it chained (log/facet-commit.ts readFacetCommitments),
-   * asked only for an item whose content the log no longer holds.
+   * asked only for an item an erasure after the head took.
    */
   facets?: FacetRecount;
 }
 
 /** What a rule 3 recount asks of the facet commitments, and what it found. */
 export interface FacetRecount {
+  /**
+   * The items an erasure after the head took, from the log's erasure events
+   * (never from an item's content, which its person may set to the
+   * redaction marker's words): only these are judged by a commitment.
+   */
+  erased: ReadonlySet<string>;
   /** Whether item `id`'s copy number `copy` (from 1) held `facet`; undefined when no commitment can be read here. */
   held: (id: string, copy: number, facet: string) => boolean | undefined;
   /** Filled by the recount: the redacted items a commitment judged, and those none could. */
@@ -316,12 +321,15 @@ function viewAtHead(
   if (rule3 !== undefined && withheld !== undefined) {
     const live = rows.filter((r) => inForce(r, time));
     const facets = rule3.facets;
-    // A facet row matches an item by its content. For an item whose content
-    // an offboarding after the head redacted, the commitment that offboarding
-    // chained for the copy at the head says which facet it held; with none
-    // readable here the item is counted unknown, and verification says so.
+    // A facet row matches an item by its content. For an item an erasure
+    // after the head took (so its copies are redacted), the commitment that
+    // offboarding chained for the copy at the head says which facet it held;
+    // with none readable here the item is counted unknown, and verification
+    // says so. Which items those are is read from the log's erasure events,
+    // never from the content: a note whose words are the redaction marker's
+    // is judged by its words (the second review of card GV49's fix pass).
     const covered = (r: RebuiltWithholdRow, item: MemoryItem): boolean => {
-      if (r.target !== "facet" || !isRedactedContent(item.content)) return covers(r, item);
+      if (r.target !== "facet" || facets?.erased.has(item.id) !== true) return covers(r, item);
       if (item.scope !== r.person || item.owner !== r.person) return false;
       const n = copy.get(item.id);
       const said =
@@ -818,7 +826,7 @@ export function verifyAuditReport(
   const facets: FacetRecount | undefined =
     options.viewer !== undefined && counting >= 3
       ? {
-          held: readFacetCommitments(db, head.seq, (body) => parseEvent(db, body)),
+          ...readFacetCommitments(db, head.seq, (body) => parseEvent(db, body)),
           judged: new Set(),
           unknown: new Set(),
         }
@@ -853,7 +861,7 @@ export function verifyAuditReport(
   if (facets !== undefined && facets.unknown.size > 0)
     return fail(
       "counts",
-      `${unrecountable} for ${facets.unknown.size} item${facets.unknown.size === 1 ? "" : "s"}: no facet commitment of ${facets.unknown.size === 1 ? "it" : "them"} opens here (the offboarding's log kept no digest key, or this handle cannot open it: give the operator key); this report cannot be checked against the log as it now stands`,
+      `${unrecountable} for ${facets.unknown.size} item${facets.unknown.size === 1 ? "" : "s"}: no facet commitment of ${facets.unknown.size === 1 ? "it" : "them"} opens here (the offboarding's log kept no digest key, or this handle cannot open it: name the operator key file with ENGRAM_OPERATOR_KEY); this report cannot be checked against the log as it now stands`,
     );
   const differ = differences(recomputed, s);
   if (differ.length > 0)
