@@ -548,7 +548,7 @@ describe("the operator key rotation through the MCP client", () => {
 });
 
 describe("over --server", () => {
-  it("an erasure through a served workspace under the waiver is attested there as delegated", async () => {
+  it("an erasure through a served workspace under the waiver is refused there, its actor self-asserted (card GV50, item 4)", async () => {
     const home = await tempDir();
     const project = await tempDir();
     const db = join(home, ".engram", "engram.db");
@@ -595,17 +595,14 @@ describe("over --server", () => {
       });
       const r = await act("memory_erase", { person: "person:dana" });
       expect(r.plan).toMatch(/source user/);
-      expect(r.isError, r.text).toBe(false);
+      // Card GV50, item 4: POST /erase is taken only from a verified actor;
+      // under the waiver the server refuses it 403 before the plane is called.
+      expect(r.isError).toBe(true);
+      expect(r.text).toContain("--insecure-loopback");
       const erased = allEvents(workspace.deps.db).filter((e) =>
         e.policy_id.startsWith("engram/offboard/"),
       );
-      expect(erased.length).toBeGreaterThan(0);
-      const rows = attestations(workspace.deps.db);
-      for (const e of erased)
-        expect(rows.find((a) => a.event_id === e.id)).toMatchObject({
-          method: "delegated",
-          actor: "person:dana",
-        });
+      expect(erased).toEqual([]);
       // A local tool over --server needs a log on this machine named: the log is the server's.
       const local = await act("engram_log_verify");
       expect(local.isError).toBe(true);
