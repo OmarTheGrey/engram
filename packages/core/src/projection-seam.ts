@@ -19,6 +19,13 @@ type MemoryClass = MemoryItem["class"];
 export interface Match {
   order: string[];
   share: Map<string, number>;
+  /**
+   * The strict content hash of what the store matched, for each store hit in
+   * a scope the reader may read (card GV49): the second look keeps a hit on
+   * an item whose content at the snapshot an erasure redacted since when the
+   * store matched what the item holds now.
+   */
+  hits?: ReadonlyMap<string, string>;
 }
 
 /**

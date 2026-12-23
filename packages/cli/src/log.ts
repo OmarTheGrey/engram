@@ -114,7 +114,8 @@ function projectionText(r: ProjectionReport): string {
 
 /**
  * --projection (review of card GV3, finding 5): the projection rebuilt from
- * the events into a temporary copy and compared with the stored one, read
+ * the events into a temporary copy in memory (card GV49: no file of it) and
+ * compared with the stored one in one transaction of the log, read
  * only. The operator key, when the variable names one and the log holds a
  * wrapped key, opens its digest key, so keyed digests are checked too.
  */
@@ -154,7 +155,7 @@ async function verifyCommand(args: string[], io: Io): Promise<number> {
       throw new UsageError(
         "--projection checks the projection, not the chain: it takes no --key or --checkpoint",
       );
-    // Read only: the copy is rebuilt elsewhere; nothing of the log is written.
+    // Read only: the copy is rebuilt in memory; nothing of the log is written.
     const db =
       target.backend === "sqlite" && target.path !== MEMORY_DB
         ? openSqlite(target.path, { readOnly: true })

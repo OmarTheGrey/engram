@@ -49,7 +49,8 @@
 // (refillDigests, review of card GV3, finding 3).
 import { createHash, createHmac } from "node:crypto";
 import { contentHash } from "../content-hash.ts";
-import type { Db } from "../db/db.ts";
+import type { Db, Row as DbRow } from "../db/db.ts";
+import { itemsByIdsSql } from "../db/values.ts";
 import type { MemoryItem } from "../schema.ts";
 import { checkLiveOperatorKey, type KeyProvider } from "./keys.ts";
 import { plainContent, sealingProvider } from "./sealed.ts";
@@ -216,19 +217,45 @@ function keyProjection(db: Db, key: DigestKey): void {
   ).run();
 }
 
-/** Where a handle's refill stands (refillDigests): what it could open, and the last row it read. */
-const refills = new WeakMap<Db, { state: string; after: string; done: boolean; left: number }>();
+/**
+ * Where a handle's refill stands (refillDigests): what it could open, the
+ * pass it is in (the first, by id; or a later one, by the events since the
+ * pass before), how far that pass has read, the log's last seq when it
+ * started, and, once a pass reads to the end, the seq every null row it has
+ * read was last changed at or before (`since`) and the null rows left then.
+ */
+interface RefillState {
+  state: string;
+  pass: "ids" | "events";
+  /** The last id the first pass read, or the last event seq a later pass read. */
+  after: string;
+  /** The log's last seq when this pass started. */
+  from: number;
+  done: boolean;
+  since: number;
+  left: number;
+}
+const refills = new WeakMap<Db, RefillState>();
+
+/** The log's last seq, or -1 for an empty log. */
+const lastSeqOf = (db: Db): number =>
+  Number(db.prepare("SELECT coalesce(max(seq), -1) AS seq FROM events").get()?.seq ?? -1);
 
 /**
  * Fills, in the caller's transaction, up to `limit` content digests the
  * projection lacks (null: a handle that could not open the key or a sealed
  * content wrote the row, a migration among them; review of card GV3, finding
  * 3), keyed under `keyId` (null: plain), each row this handle can open.
- * Read by items_unkeyed in id order from where this handle last stopped, so
- * a row it cannot open is read once while what it can open stays as it is;
- * a provider or key attached since starts it over, as do rows missing since
- * it last read to the end (unkeyed, the head's count, above what it left
- * then). Returns the rows filled.
+ * The first pass reads items_unkeyed in id order from where this handle
+ * last stopped, so a row it cannot open is read once while what it can open
+ * stays as it is; a provider or key attached since starts it over. Rows
+ * missing since it last read to the end (unkeyed, the head's count, above
+ * what it left then) start a later pass, which reads only the rows the
+ * events since the pass before name, a page of events at a time, so a row
+ * this handle could not open is not read again (card GV49: before, every
+ * such row was, up to a batch with each append). Every row changed since a
+ * pass started was named by an event since then (every change to an item is
+ * an event naming it, events.ts project). Returns the rows filled.
  * Nothing when this handle cannot open the key.
  */
 export function refillDigests(
@@ -240,29 +267,61 @@ export function refillDigests(
   if (keyId !== null && projectionKey(db, keyId) === undefined) return 0;
   const state = `${keyId ?? ""}|${sealingProvider(db) === undefined ? 0 : 1}`;
   let at = refills.get(db);
-  if (at === undefined || at.state !== state || (at.done && unkeyed > at.left)) {
-    at = { state, after: "", done: false, left: 0 };
+  if (at === undefined || at.state !== state) {
+    at = { state, pass: "ids", after: "", from: lastSeqOf(db), done: false, since: -1, left: 0 };
     refills.set(db, at);
+  } else if (at.done && unkeyed > at.left) {
+    at.pass = "events";
+    at.after = String(at.since);
+    at.from = lastSeqOf(db);
+    at.done = false;
   }
   if (at.done) return 0;
   const batch = Math.min(limit, DIGEST_BATCH);
-  const rows = db
-    .prepare(
-      `SELECT id, body FROM items WHERE content_digest IS NULL AND id > ? ORDER BY id LIMIT ${batch}`,
-    )
-    .all(at.after);
   const set = db.prepare("UPDATE items SET content_digest = ? WHERE id = ?");
   let filled = 0;
-  for (const r of rows) {
+  const fill = (r: DbRow) => {
+    if (r.content_digest !== null && r.content_digest !== undefined) return;
     const digest = storedDigest(db, keyId, JSON.parse(String(r.body)) as MemoryItem);
-    if (digest === null) continue;
+    if (digest === null) return;
     set.run(digest, String(r.id));
     filled++;
+  };
+  let read: number;
+  if (at.pass === "ids") {
+    const rows = db
+      .prepare(
+        `SELECT id, body FROM items WHERE content_digest IS NULL AND id > ? ORDER BY id LIMIT ${batch}`,
+      )
+      .all(at.after);
+    for (const r of rows) fill(r);
+    read = rows.length;
+    if (read === batch) at.after = String(rows[rows.length - 1]?.id);
+  } else {
+    const events = db
+      .prepare(`SELECT seq, item_id FROM events WHERE seq > ? ORDER BY seq LIMIT ${batch}`)
+      .all(Number(at.after));
+    const ids = [
+      ...new Set(
+        events.flatMap((e) =>
+          e.item_id === null || e.item_id === undefined ? [] : [String(e.item_id)],
+        ),
+      ),
+    ];
+    if (ids.length > 0)
+      for (const r of db
+        .prepare(itemsByIdsSql(db, ["id", "body", "content_digest"]))
+        .all(JSON.stringify(ids)))
+        fill(r);
+    read = events.length;
+    if (read === batch) at.after = String(events[events.length - 1]?.seq);
   }
-  if (rows.length < batch) {
+  if (read < batch) {
     at.done = true;
+    // Every null row last changed at or before the pass's start has been read.
+    at.since = at.from;
     at.left = unkeyed - filled;
-  } else at.after = String(rows[rows.length - 1]?.id);
+  }
   return filled;
 }
 

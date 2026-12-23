@@ -22,7 +22,8 @@ import { addSeconds, compareTimestamps } from "./time.ts";
 
 export type EventInput = Omit<MemoryEvent, "seq">;
 
-const CHANGES_ITEM = new Set(["write", "update", "promote"]);
+/** The ops whose allowed event carries the item's new version (items.ts contentAt reads it too). */
+export const CHANGES_ITEM: ReadonlySet<string> = new Set(["write", "update", "promote"]);
 const RETIRES_ITEM = new Set(["retire", "evict"]);
 
 /**

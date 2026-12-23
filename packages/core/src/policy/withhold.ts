@@ -70,6 +70,14 @@ export interface WithholdRow {
   agent: boolean;
 }
 
+/**
+ * A row as the log's own events rebuild it (rowOfSetEvent, plane/withheld.ts
+ * withholdRowsAt): every field but `agent`, which the events do not record
+ * for a set within an agent's bound (card GV49: a rebuilt row read false
+ * there, a value no event stated, so it carries none).
+ */
+export type RebuiltWithholdRow = Omit<WithholdRow, "agent">;
+
 /** A row's own fields, as a set asks for it. */
 export interface WithholdSpec {
   target: WithholdTarget;
@@ -130,7 +138,7 @@ export function facetOfContent(content: MemoryItem["content"]): string | undefin
 }
 
 /** Whether `row` covers `item`: an item of the row's person scope, owned by the person, of its target. */
-export function covers(row: WithholdRow, item: MemoryItem): boolean {
+export function covers(row: RebuiltWithholdRow, item: MemoryItem): boolean {
   if (item.scope !== row.person || item.owner !== row.person) return false;
   switch (row.target) {
     case "item":
@@ -148,12 +156,16 @@ export function inForce(row: Pick<WithholdRow, "until">, at: string): boolean {
 }
 
 /** The rows in force at `at` that cover `item`, in the order given. */
-export function holding(rows: readonly WithholdRow[], item: MemoryItem, at: string): WithholdRow[] {
+export function holding<R extends RebuiltWithholdRow>(
+  rows: readonly R[],
+  item: MemoryItem,
+  at: string,
+): R[] {
   return rows.filter((r) => inForce(r, at) && covers(r, item));
 }
 
 /** The highest level among `rows`, or undefined for none: the item's level when several hold it. */
-export function heldLevel(rows: readonly WithholdRow[]): WithholdLevel | undefined {
+export function heldLevel(rows: readonly RebuiltWithholdRow[]): WithholdLevel | undefined {
   let top: WithholdLevel | undefined;
   for (const r of rows) if (top === undefined || levelRank(r.level) > levelRank(top)) top = r.level;
   return top;
@@ -167,7 +179,15 @@ export const ownRead = (reader: Pick<Actor, "id">, item: Pick<MemoryItem, "owner
  * Whether an item is kept from a reader: the predicate the read filter's
  * callers apply after evaluateRead admits. Bound to one time.
  */
-export type Withheld = (reader: Actor, item: MemoryItem) => boolean;
+export type Withheld = ((reader: Actor, item: MemoryItem) => boolean) & {
+  /**
+   * Whether deciding `item` for `reader` needs its content (card GV49): only
+   * a facet row reads it, so an item a facet row of its person could cover
+   * must be read whole first; any other is decided by its id, scope and owner.
+   * Absent: the caller passes every item whole.
+   */
+  needsContent?: (reader: Pick<Actor, "id">, item: Pick<MemoryItem, "scope" | "owner">) => boolean;
+};
 
 /**
  * The read filter's check over `rows` at `at`: an item is kept from every
@@ -175,13 +195,22 @@ export type Withheld = (reader: Actor, item: MemoryItem) => boolean;
  * is in force, so a caller with nothing held back runs exactly what it ran
  * before the card.
  */
-export function withheldFrom(rows: readonly WithholdRow[], at: string): Withheld | undefined {
+export function withheldFrom(
+  rows: readonly RebuiltWithholdRow[],
+  at: string,
+): Withheld | undefined {
   const live = rows.filter((r) => inForce(r, at));
   if (live.length === 0) return undefined;
-  const byPerson = new Map<string, WithholdRow[]>();
+  const byPerson = new Map<string, RebuiltWithholdRow[]>();
   for (const r of live) byPerson.set(r.person, [...(byPerson.get(r.person) ?? []), r]);
-  return (reader, item) =>
+  const facets = new Set(live.filter((r) => r.target === "facet").map((r) => r.person));
+  const withheld: Withheld = (reader, item) =>
     !ownRead(reader, item) && (byPerson.get(item.owner)?.some((r) => covers(r, item)) ?? false);
+  // covers reads the content for a facet row alone, and only of an item of
+  // the row's person scope that the person owns.
+  withheld.needsContent = (reader, item) =>
+    !ownRead(reader, item) && item.scope === item.owner && facets.has(item.owner);
+  return withheld;
 }
 
 /** The words a row is named by in reasons: what it holds and until when, never an item's content. */
@@ -225,12 +254,13 @@ const allowedGate = (e: GateFields, ids: readonly string[]) =>
 
 /**
  * The row an allowed set or pause event recorded, read from its reason, or
- * undefined for any other event. `agent` is not in the words, so it is read
- * as false: no reader of a rebuilt row (withheldFrom, covers) looks at it.
+ * undefined for any other event. `agent` is not in the words, so the row
+ * carries none (card GV49: it read false before, a value no event stated);
+ * no reader of a rebuilt row (withheldFrom, covers) needs it.
  */
-export function rowOfSetEvent(e: GateFields): WithholdRow | undefined {
+export function rowOfSetEvent(e: GateFields): RebuiltWithholdRow | undefined {
   if (!allowedGate(e, [WITHHOLD_SET_ID, WITHHOLD_PAUSE_ID])) return undefined;
-  const base = { set_by: e.actor, set_at: e.ts, set_seq: e.seq, agent: false };
+  const base = { set_by: e.actor, set_at: e.ts, set_seq: e.seq };
   const set = e.policy_id === WITHHOLD_SET_ID ? SET_WORDS.exec(e.reason) : null;
   if (set !== null) {
     const [, itemId, facet, level, until, person, id] = set;

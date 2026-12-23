@@ -174,13 +174,12 @@ import { keepsDigestKey } from "../crypto/digest-key.ts";
 import { unopenedRecord } from "../crypto/sealed.ts";
 import {
   appendEvent,
-  currentItems,
   erasedScopeContent,
   erasedStoreContent,
   eventsByItem,
   keptInStore,
 } from "../events.ts";
-import { itemById, itemsByStoreRef } from "../items.ts";
+import { itemById, itemsByStoreRef, projectedInScope } from "../items.ts";
 import type { PlaneDeps } from "../plane.ts";
 import { evaluateWrite, STORE_FAILURE_ID } from "../policy/evaluate.ts";
 import { shields } from "../policy/trust.ts";
@@ -517,7 +516,8 @@ export async function adoptStoreItems(
   // takes the least trusted of their kinds, whether its original went in
   // this adoption or an earlier one (review fix passes of PR #58, I-5, N-2).
   const goneKinds = new Map<string, Kind[]>();
-  for (const held of currentItems(db)) {
+  // The scope's items by the scope index (card GV49), not the whole projection.
+  for (const held of projectedInScope(db, scope)) {
     if (held.scope !== scope || (held.status !== "retired" && !vacated(held))) continue;
     const hash = mergingContentHash(held.content);
     goneKinds.set(hash, [...(goneKinds.get(hash) ?? []), held.provenance.kind]);
@@ -658,7 +658,7 @@ export async function adoptStoreItems(
   const unreadable = new Map((adapter.diagnostics?.() ?? []).map((d) => [d.key, d.reason]));
   await inWriteQueue(db, () =>
     db.transaction(() => {
-      for (const held of currentItems(db)) {
+      for (const held of projectedInScope(db, scope)) {
         if (held.scope !== scope || held.status === "retired" || present.has(held.id)) continue;
         if (held.store_ref?.adapter !== adapter.name) continue;
         // Written or changed since the listing, which may predate it.

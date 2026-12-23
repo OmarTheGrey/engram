@@ -80,6 +80,11 @@ export interface DecisionExport {
   /**
    * Adds attributes to the span of the event `eventId` when it is flushed
    * (card GV1's fix pass: a guard's stage timings, the operator's alone).
+   * Never lost to another request's flush (card GV49): the guard appends its
+   * event in one synchronous transaction and the route annotates it before
+   * its promise chain yields to the loop, while a flush runs only in a later
+   * turn (`later`) or at `close`, never inside a microtask. A caller that
+   * flushes inside a request (`flush`) must annotate before it.
    */
   annotate(eventId: string, attributes: Readonly<Record<string, number>>): void;
   /** Sends one span that no event maps to (a failed background adoption pass). */

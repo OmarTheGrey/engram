@@ -28,7 +28,8 @@ import { strictContentHash } from "./content-hash.ts";
 import { openItem, parseItem } from "./crypto/sealed.ts";
 import type { Db, Row } from "./db/db.ts";
 import { itemsByIdsSql } from "./db/values.ts";
-import { erases } from "./events.ts";
+import { CHANGES_ITEM, erases } from "./events.ts";
+import { isRedactedContent } from "./log/redact.ts";
 import { reachable, readableScope } from "./policy/evaluate.ts";
 import type { RetentionUsage } from "./policy/retention.ts";
 import type { Withheld } from "./policy/withhold.ts";
@@ -147,6 +148,18 @@ export function itemsById(db: Db, ids: readonly string[]): Map<string, MemoryIte
   return out;
 }
 
+/**
+ * The projected items whose scope is `scope` now, whole, in id order: a seek
+ * of the scope index (items_scope), never a read of the whole projection
+ * (card GV49; the store's adoption reads its scope's items so).
+ */
+export function projectedInScope(db: Db, scope: string): MemoryItem[] {
+  return db
+    .prepare("SELECT body FROM items WHERE scope = ? ORDER BY id")
+    .all(scope)
+    .map((r) => parseItem(db, r.body));
+}
+
 /** The projected items `actor` reaches, whole, in id order (card GV3). */
 export function reachableItems(db: Db, policy: Policy, actor: Actor): MemoryItem[] {
   const rows = reachRows(db, policy, actor);
@@ -217,8 +230,6 @@ function namedAfter(db: Db, seq: number): string[] {
   return [...out];
 }
 
-const CHANGES = new Set(["write", "update", "promote"]);
-
 /**
  * The content of item `id` as the projection held it when the log's last
  * event was `seq` (absent: not projected then): that of the last allowed
@@ -238,7 +249,7 @@ export function contentAt(db: Db, id: string, seq: number): MemoryItem["content"
     for (const r of rows) {
       const e = JSON.parse(String(r.body)) as MemoryEvent;
       if (erases(e)) return undefined;
-      if (e.decision === "allow" && CHANGES.has(e.op) && e.item)
+      if (e.decision === "allow" && CHANGES_ITEM.has(e.op) && e.item)
         return openItem(db, e.item).content;
     }
     if (rows.length < 20) return undefined;
@@ -248,6 +259,18 @@ export function contentAt(db: Db, id: string, seq: number): MemoryItem["content"
 }
 
 const byId = (a: MemoryItem, b: MemoryItem) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/**
+ * The ids of `items` held by their columns alone that `withheld` needs whole
+ * to decide for `reader` (card GV49): those its facet rows could cover, or
+ * every one when the predicate does not say.
+ */
+function wantedWhole(items: readonly MemoryItem[], reader: Actor, withheld: Withheld): string[] {
+  const needs = withheld.needsContent;
+  return items
+    .filter((i) => i.content === undefined && (needs === undefined || needs(reader, i)))
+    .map((i) => i.id);
+}
 
 /** The items containing a query term, each with the share of the terms it contains (plane/read.ts). */
 export function termShare(
@@ -393,8 +416,12 @@ class IndexedReach implements Reach {
       );
     };
     if (withheld !== undefined) {
-      const all = whole(live.map((i) => i.id));
-      live = live.map((i) => all.get(i.id) as MemoryItem).filter((i) => !withheld(this.#actor, i));
+      // Only an item a facet row could cover is read whole to decide it
+      // (card GV49): the rest are decided by their columns, so a withhold in
+      // force costs the bodies of its persons' own items, not the reach's.
+      const actor = this.#actor;
+      const all = whole(wantedWhole(live, actor, withheld));
+      live = live.map((i) => all.get(i.id) ?? i).filter((i) => !withheld(actor, i));
     }
     const seq = this.#seq;
     const at = this.#at;
@@ -416,12 +443,36 @@ class IndexedReach implements Reach {
           return c === undefined ? undefined : strictContentHash(c);
         };
         const moved = now.filter((i) => before(i.id) !== strictContentHash(i.content));
-        const stale = new Set(moved.map((i) => i.id));
+        // Card GV49: an item whose content at the snapshot an erasure has
+        // redacted since (the log no longer says what it held) cannot be
+        // judged against it; a store hit on it stands when the store matched
+        // what it holds now, in the store's order, as before card GV3, whose
+        // snapshot held the content itself.
+        const rescued = new Set(
+          moved
+            .filter(
+              (i) =>
+                searched.hits?.get(i.id) === strictContentHash(i.content) &&
+                isRedactedContent(at.get(i.id)),
+            )
+            .map((i) => i.id),
+        );
+        const restated = moved.filter((i) => !rescued.has(i.id));
+        const stale = new Set(restated.map((i) => i.id));
         const terms = (text ?? "").toLowerCase().split(/\s+/).filter(Boolean);
-        const share = new Map([...searched.share].filter(([id]) => !stale.has(id)));
-        for (const [id, s] of termShare(moved, terms)) share.set(id, s);
+        const share = new Map(
+          [...searched.share].filter(([id]) => !stale.has(id) && !rescued.has(id)),
+        );
+        for (const [id, s] of termShare(restated, terms)) share.set(id, s);
         // The store's hits first, in its order, then every item the plane matched.
-        const hits = searched.order.filter((id) => !searched.share.has(id) && !stale.has(id));
+        const wasHit = searched.order.filter((id) => !searched.share.has(id));
+        const kept =
+          rescued.size === 0
+            ? wasHit
+            : [...(searched.hits?.keys() ?? [])].filter(
+                (id) => rescued.has(id) || wasHit.includes(id),
+              );
+        const hits = kept.filter((id) => !stale.has(id));
         return { order: [...hits, ...share.keys()], share };
       },
     };
@@ -494,10 +545,14 @@ export function reachOne(
   const kept = (i: MemoryItem) => withheld === undefined || !withheld(actor, i);
   const live =
     target !== undefined && reachable(policy, actor, target) && kept(target) ? [target] : [];
-  const reached =
-    withheld === undefined
-      ? reachableCount(db, policy, actor)
-      : reachableItems(db, policy, actor).filter(kept).length;
+  let reached: number;
+  if (withheld === undefined) reached = reachableCount(db, policy, actor);
+  else {
+    // By columns, each item a facet row could cover read whole (card GV49).
+    const rows = reachRows(db, policy, actor);
+    const whole = itemsById(db, wantedWhole(rows, actor, withheld));
+    reached = rows.map((i) => whole.get(i.id) ?? i).filter(kept).length;
+  }
   return {
     live,
     outOfReach: projectedTotal(db) - reached,
@@ -583,9 +638,17 @@ export function scopeRetention(
     if (within === Number.POSITIVE_INFINITY) return null;
     if (activeCount(db, scope, cls) <= within) return null;
   }
+  // On Postgres each item's read count is a lateral subquery kept apart
+  // (OFFSET 0), so it is planned as a seek of read_counts' key per item: as
+  // a plain join, a log not yet analysed planned a scan of the read counts
+  // and a hash join (card GV49, the plan test's sweep of a whole scope).
+  const counts =
+    db.dialect === "postgres"
+      ? "LEFT JOIN LATERAL (SELECT n FROM read_counts WHERE item_id = i.id OFFSET 0) r ON true"
+      : "LEFT JOIN read_counts r ON r.item_id = i.id";
   const rows = db
     .prepare(
-      `SELECT i.id, i.body, i.seq, r.n FROM items i LEFT JOIN read_counts r ON r.item_id = i.id
+      `SELECT i.id, i.body, i.seq, r.n FROM items i ${counts}
        WHERE i.scope = ?${cls === undefined ? "" : " AND i.class = ?"} ORDER BY i.id`,
     )
     .all(...(cls === undefined ? [scope] : [scope, cls]));

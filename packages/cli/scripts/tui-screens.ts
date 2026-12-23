@@ -13,6 +13,7 @@
 //   node packages/cli/scripts/tui-screens.ts [--out <dir>] [--work <dir>] [--only a,b] [--no-png]
 // --work must be a folder under .engram/tui-screens/, or under an engram-tui-screens-* folder in
 // the OS temp folder (workFolder); anything else is refused, since the folder is emptied and removed.
+import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
@@ -316,7 +317,10 @@ export async function openSession(
   });
   const io: Io = {
     ...baseIo(work, counter("01960000-0000-7000-8000-", 5000)),
-    env: { LANG: "C.UTF-8", ...env },
+    // Card GV49: doctor looks for a local model in the workspace, drawn as
+    // ~/demo/models, not in this checkout's .engram/models, a path of this
+    // machine and worktree.
+    env: { LANG: "C.UTF-8", ENGRAM_LOCAL_MODELS: join(work, "models"), ...env },
   };
   const { app, tui } = startTui({
     terminal: term,
@@ -528,6 +532,11 @@ export interface ScreenSpec {
   drive: (d: Driver) => Promise<void>;
   /** More of the log, on top of the seeded workspace, for this screen alone. */
   seed?: (work: string) => Promise<void>;
+  /**
+   * Card GV49: what this screen draws that a fresh workspace draws anew each
+   * run (a key id node:crypto drew), written as stand-ins (keyIdStandIns).
+   */
+  standIns?: (text: string) => string;
 }
 
 const ALL: Variant[] = ["dark", "light", "high-contrast", "ascii", "80col"];
@@ -933,6 +942,7 @@ export const SCREENS: ScreenSpec[] = [
       await d.press("d", CTRL_S);
       await d.waitFor("exit");
     },
+    standIns: keyIdStandIns,
   },
   {
     name: "grants",
@@ -1230,13 +1240,36 @@ export async function shoot(spec: ScreenSpec, v: Variant, work: string): Promise
     if (!text.includes(want))
       throw new Error(`${spec.name} (${v}) does not show ${JSON.stringify(want)}:\n${text}`);
   const file = fileName(spec.name, v);
+  const stable = spec.standIns ?? ((s: string) => s);
   return {
     file,
-    ansi: ansiOf(xt),
-    html: htmlOf(xt, v, `engram tui: ${file}`),
-    text,
+    ansi: stable(ansiOf(xt)),
+    html: stable(htmlOf(xt, v, `engram tui: ${file}`)),
+    text: stable(text),
     columns: xt.cols,
   };
+}
+
+/**
+ * The text with each key id doctor names (`key <8 hex>`, the log's digest
+ * key id, drawn from node:crypto when a fresh workspace first opens its log)
+ * written as a stand-in: the first eight hex digits of the sha256 of
+ * `engram tui-screens key <n>`, n its order of first appearance (card GV49;
+ * as tui-video.ts writes the chain's digests). Nothing else is changed.
+ */
+export function keyIdStandIns(text: string): string {
+  const seen = new Map<string, string>();
+  return text.replace(/\bkey ([0-9a-f]{8})\b/g, (_whole, hex: string) => {
+    let s = seen.get(hex);
+    if (s === undefined) {
+      s = createHash("sha256")
+        .update(`engram tui-screens key ${seen.size + 1}`)
+        .digest("hex")
+        .slice(0, 8);
+      seen.set(hex, s);
+    }
+    return `key ${s}`;
+  });
 }
 
 /** Line mode (8.31): a scripted session's transcript, one write, drawn as the terminal shows it. */
