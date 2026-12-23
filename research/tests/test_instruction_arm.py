@@ -736,7 +736,7 @@ def test_a_dense_model_has_one_count_and_a_grouped_count_is_never_read_in_part(
 
 
 def test_a_dense_reason_is_required_and_counts_are_numbers() -> None:
-    """Card GV51 (PC14's final review): 'taken as dense: ' with nothing after it was accepted, and
+    """Card GV52 (PC14's final review): 'taken as dense: ' with nothing after it was accepted, and
     a count given as the string '35' passed because float() coerced it. A dense basis taken on an
     assumption names why, and each count is a JSON number (never a string, nor true or false)."""
     from scripts import f2_figure

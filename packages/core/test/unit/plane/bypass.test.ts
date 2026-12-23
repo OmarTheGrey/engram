@@ -89,7 +89,7 @@ describe("Plane.recordBypass", () => {
     );
   });
 
-  // Card GV51 (card GV18's sixth review, point 5): the hooks guard Engram's
+  // Card GV52 (card GV18's sixth review, point 5): the hooks guard Engram's
   // own files (the log, keys, outputs, cuts, a harness's settings) under the
   // name ENGRAM_FILES, which is no store; the reason says what they are.
   test("a path among Engram's own files says so, not that it is a store's root", async () => {

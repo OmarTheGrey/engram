@@ -813,7 +813,7 @@ function cutFolderArg(
 ): { folder: string; made: string | undefined } {
   const parent = workspaceFolder(ctx);
   const cuts = join(parent, CUTS_FOLDER);
-  // Card GV51 (GV18's sixth review, point 1): a link or junction at cuts/
+  // Card GV52 (GV18's sixth review, point 1): a link or junction at cuts/
   // would carry the file wherever it points, outside what the hook guards,
   // while every path below it still looks inside: refused, nothing made.
   if (
@@ -850,7 +850,7 @@ const samePath = (a: string, b: string): boolean =>
     : a === b;
 
 /**
- * Takes back the folders a refused cut made (card GV51, GV18's sixth review,
+ * Takes back the folders a refused cut made (card GV52, GV18's sixth review,
  * point 4): from `folder` up to `made`, the first one this call made, each
  * only while empty, so nothing the cut did not make is touched.
  */

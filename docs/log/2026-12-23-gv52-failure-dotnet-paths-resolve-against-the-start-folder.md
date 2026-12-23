@@ -2,7 +2,7 @@
 date: 2026-12-23
 author: claude-orchestrator
 type: failure
-card: GV51
+card: GV52
 chapter: implementation
 pillar: research
 hypothesis: none
@@ -11,7 +11,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** An edit made through PowerShell's `[IO.File]::ReadAllText` and `WriteAllText` with a relative path, after `cd` into the GV51 worktree, wrote an empty file into the main checkout.
+**What.** An edit made through PowerShell's `[IO.File]::ReadAllText` and `WriteAllText` with a relative path, after `cd` into the GV52 worktree, wrote an empty file into the main checkout.
 
 **Why.** .NET resolves a relative path against the process's own folder, which the agent shell keeps at the main checkout, not against PowerShell's location. The read failed there, as the main checkout held no such test file, and `WriteAllText` given the resulting null wrote a zero-byte `packages/runner/test/judge-check.test.ts`.
 

@@ -26,7 +26,7 @@ them. Nothing checks that the evidence is the longest phrase of the listing that
 nor that the basis is true: a coordinated rewrite of the counts, the evidence and the basis
 together (a shorter substring stating one count, with "dense, as stated" or a "taken as dense:"
 reason) passes, and the reason after "taken as dense: " is read for being there, not for what it
-says. Those three fields are reviewed by a person (card GV51, after PC14's final review).
+says. Those three fields are reviewed by a person (card GV52, after PC14's final review).
 
 Two panels share the difference axis: on the left against total parameters, on the right against
 active parameters, each on a log scale. Each model is one mark: its paired mean difference with its

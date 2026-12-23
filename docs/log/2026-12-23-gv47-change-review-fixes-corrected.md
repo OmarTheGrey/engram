@@ -22,4 +22,4 @@ supersedes: docs/log/2026-12-23-gv47-change-review-fixes.md
 
 **Result.** Each with a test that failed first, in squash commit 0a51489c0 (#345). Pilot-run code edited: run.ts (`--source-run`) and the Makefile's `run` recipe (`JC_SOURCE_RUN`); `make -n run` on pilot-h1.json and rn1-gatemem-probe.json is unchanged. No preset, MANIFEST row or result moved.
 
-**Consequence.** Corrected by card GV51.
+**Consequence.** Corrected by card GV52.

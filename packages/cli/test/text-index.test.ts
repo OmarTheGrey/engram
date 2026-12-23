@@ -68,7 +68,7 @@ describe("engram guard --retrieval index (card GV5)", () => {
       expect(Object.keys(e.score.components).some((k) => k.startsWith("term:"))).toBe(false);
   });
 
-  // Card GV51 (card GV5's final review, point 4): a sealable item's
+  // Card GV52 (card GV5's final review, point 4): a sealable item's
   // explanation names a word by its place in the question (`term#<n>`), so
   // no row of the log keeps a word of sealed content; the asker holds the
   // question, and the CLI prints the word beside its place.

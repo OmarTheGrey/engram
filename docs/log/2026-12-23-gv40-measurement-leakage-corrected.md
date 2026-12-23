@@ -24,4 +24,4 @@ supersedes: docs/log/2026-12-23-gv40-measurement-leakage.md
 
 **Result.** 9,770 probes, 0 leaks (was 9,746): the HTTP API's 4,470 (was 4,454), the CLI's 2,348 and the TUI's 2,352 (were 2,344 and 2,348); MCP's condition C7 suite 552 and pi's 48 unchanged. Denied against never-held comparisons 1,970, of which 1,868 alike (were 1,915 and 1,813): every new pair alike. sha256 9d887cf0ca2b7cddacf70bc280f157da63d45d2e15d88d694a29045020154764.
 
-**Consequence.** The register and the results page regenerated; the claims ledger checked with CHECK=1 and unchanged, not regenerated (corrected by card GV51).
+**Consequence.** The register and the results page regenerated; the claims ledger checked with CHECK=1 and unchanged, not regenerated (corrected by card GV52).

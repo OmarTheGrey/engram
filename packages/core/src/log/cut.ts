@@ -423,14 +423,14 @@ function readRollup(f: RollupFile, options: CutVerifyOptions, report: CutFileRep
 }
 
 /**
- * Where a segment file holds a person scope's item's label (card GV51,
+ * Where a segment file holds a person scope's item's label (card GV52,
  * log/segment.ts): one envelope in place of both parts, padded to one width.
  */
 export const SEALED_LABEL = "_sealed_label";
 
 /**
  * A person scope's item not yet erased must reach the file with what an
- * erasure rewrites sealed and listed (card GV51): its provenance ref and hash
+ * erasure rewrites sealed and listed (card GV52): its provenance ref and hash
  * (and session entry id where held) and, where its entry commits to a label,
  * the label's one envelope; its level or category in plain fails. The list's
  * own entries are checked to be sealed above, so a sealer that wrote a part in
@@ -525,7 +525,7 @@ function readSegment(f: SegmentFile, options: CutVerifyOptions, report: CutFileR
       personPartsSealed(body, e.sealed ?? [], data, e.seq as number);
       const mark = stubMark(body);
       // The label's envelope stands in the file for both label parts, which the
-      // entry's commitments cover (card GV51): the leaf is the skeleton of the
+      // entry's commitments cover (card GV52): the leaf is the skeleton of the
       // body without it, as the log chained it. Taken out here alone, on a
       // copy, so a log item that holds the key is a change the chain sees.
       const chained = withoutSealedLabel(body);

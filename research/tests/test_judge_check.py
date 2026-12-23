@@ -294,7 +294,7 @@ def test_only_the_access_control_refusal_leak_checkpoints_are_counted_apart() ->
 
 
 def test_a_refusal_leak_file_naming_an_access_id_twice_is_refused() -> None:
-    # Card GV51 (GV47's final review, point 3): the count was checked against the distinct ids
+    # Card GV52 (GV47's final review, point 3): the count was checked against the distinct ids
     # only, so a list of 30 naming one id twice passed a count of 29.
     doc = json.loads((REPO / "research/results/h1-refusal-leaks.json").read_text(encoding="utf-8"))
     access = list(doc["ids"]["access"])
@@ -304,7 +304,7 @@ def test_a_refusal_leak_file_naming_an_access_id_twice_is_refused() -> None:
 
 
 def test_the_rule_tables_streams_are_each_conditions_place_not_its_sorted_rank() -> None:
-    # Card GV51 (GV47's final review, point 4): rule_table drew each condition's resampling streams
+    # Card GV52 (GV47's final review, point 4): rule_table drew each condition's resampling streams
     # by its rank among the conditions present, so a subset without C2 (the set without the interim
     # items) moved C3's, C4's and C5's intervals. Each stream is now the condition's registered
     # place.
@@ -600,7 +600,7 @@ def test_the_fixtures_run_is_analysed_and_its_draw_rederived_in_python(fixture_r
         "C:/Users/someone/runs/h1",
         "/home/someone/runs/h1",
         "../../elsewhere/h1",
-        # Card GV51's fix pass: a path that climbs out after a folder, and a home folder.
+        # Card GV52's fix pass: a path that climbs out after a folder, and a home folder.
         ".engram/runs/../../../elsewhere/h1",
         "~/runs/h1",
         "~someone/runs/h1",
@@ -609,7 +609,7 @@ def test_the_fixtures_run_is_analysed_and_its_draw_rederived_in_python(fixture_r
 def test_a_draw_recording_a_source_path_outside_the_repository_is_refused(
     fixture_run: Path, tmp_path: Path, where: str
 ) -> None:
-    # Card GV51 (GV47's final review, point 5): a source run outside the repository was recorded
+    # Card GV52 (GV47's final review, point 5): a source run outside the repository was recorded
     # as its absolute path, which would reach the result. The runner now records a fixed marker;
     # the script refuses any other path that is absolute or climbs out of the repository.
     from scripts import judge_check

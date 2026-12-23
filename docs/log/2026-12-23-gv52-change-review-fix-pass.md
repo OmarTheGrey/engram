@@ -2,7 +2,7 @@
 date: 2026-12-23
 author: claude-orchestrator
 type: change
-card: GV51
+card: GV52
 chapter: implementation
 pillar: govern
 hypothesis: none
@@ -12,7 +12,7 @@ evidence:
   - packages/core/src/log/chain.ts
   - research/scripts/judge_check.py
   - packages/runner/src/live.ts
-  - docs/tasks/GV51.md
+  - docs/tasks/GV52.md
 supersedes: none
 ---
 

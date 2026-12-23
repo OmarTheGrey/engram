@@ -754,7 +754,7 @@ forEachBackend((backend: Backend) => {
       expect(readCounts(both.event)).not.toBeNull();
     });
 
-    // Card GV51 (card GV5's final review, point 1): only retired items beyond
+    // Card GV52 (card GV5's final review, point 1): only retired items beyond
     // the fetch's limit is no cut, since the read filter removes them anyway.
     test("a fetch that leaves out only retired items states no cut", async () => {
       const env = envOn(backend.open(), { index: true, fetch: 2 });
@@ -783,7 +783,7 @@ forEachBackend((backend: Backend) => {
       expect(readGuard(g.event)).toEqual({ cut: null });
     });
 
-    // Card GV51 (card GV5's final review, point 5): a guard over a retriever's
+    // Card GV52 (card GV5's final review, point 5): a guard over a retriever's
     // candidates on a plane built with the text index reads those ids alone.
     test("a guard over candidates on an indexed plane never asks the index", async () => {
       const recorded = recording(backend.open());

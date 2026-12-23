@@ -54,7 +54,7 @@ const n4 = (x: number) => x.toFixed(4);
 
 /**
  * The lines that explain one returned item: score components, admitting
- * rule, grants, validity. Given the guard's `question` (card GV51, card
+ * rule, grants, validity. Given the guard's `question` (card GV52, card
  * GV5's final review, point 4), a sealable item's `term#<n>` component, the
  * place of a question word the log keeps in place of the word, is printed
  * with the word beside it, read back from the question the asker holds.

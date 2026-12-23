@@ -158,7 +158,7 @@ const NOT_YET: readonly { field: "purpose" | "audience" | "deadline_ms"; card: s
  * keeps a caller's id as given, so an item may be stored in either case: one
  * id in two spellings counts once (its first spelling kept), and the read
  * matches it to the items stored under it in either case (plane/read.ts;
- * card GV51 and its fix pass).
+ * card GV52 and its fix pass).
  */
 function candidatesOf(value: unknown): string[] | undefined {
   if (value === undefined) return undefined;

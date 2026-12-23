@@ -316,7 +316,7 @@ export function fillReachEpoch(db: Db): void {
  * projection edited by hand and rebuilt). Called inside the appending
  * transaction: a dropped snapshot is only a miss, so a rollback costs
  * nothing. Every listener a handle registers runs, in the order registered
- * (card GV51, card GV4's final review, point 4: a second one, such as card
+ * (card GV52, card GV4's final review, point 4: a second one, such as card
  * GV10's clearance, once replaced the first and left its snapshots held);
  * another handle's or process's event is met at this handle's next resolve
  * (principal.ts).

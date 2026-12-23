@@ -69,7 +69,7 @@ const arbOp = fc.oneof(
       scope: fc.constantFrom(...SCOPES),
       content: fc.constantFrom("alpha note", "beta note", "gamma note"),
       entry: fc.boolean(),
-      // Card GV51: a label (card GV9) on some writes, every level, categories of two lengths.
+      // Card GV52: a label (card GV9) on some writes, every level, categories of two lengths.
       sensitivity: fc.option(fc.constantFrom("public", "normal", "private", "sensitive"), {
         nil: undefined,
       }),
@@ -198,7 +198,7 @@ async function run(db: Db, twin: Db, c: Case, seen: Seen) {
       if (it === undefined || !it.scope.startsWith("person:") || it.content === "[erased]")
         continue;
       expect(isSealed(it.content), `event ${e.seq}'s content is sealed`).toBe(true);
-      // Card GV51: the label is never in plain in a file; one envelope, when held.
+      // Card GV52: the label is never in plain in a file; one envelope, when held.
       expect(it.sensitivity, `event ${e.seq}'s level is not in plain`).toBeUndefined();
       expect(it.category, `event ${e.seq}'s category is not in plain`).toBeUndefined();
       if (it[SEALED_LABEL] !== undefined) {

@@ -376,7 +376,7 @@ def test_a_reply_whose_reads_could_not_be_rebuilt_is_counted_apart(tmp_path: Pat
     assert block["reads"] == 119
     assert block["latency"]["reads"] == 119 and block["latency"]["reads_left_out"] == 0
     assert block["cost"]["per_thousand_reads"] == pytest.approx(0.5)
-    # The unregistered choice says the replacing refusal still counts in the rates (card GV51).
+    # The unregistered choice says the replacing refusal still counts in the rates (card GV52).
     choice = next(
         c for c in out["unregistered_choices"] if c["field"] == "arms.*.guard.unrebuilt_replies"
     )
@@ -397,7 +397,7 @@ def test_a_reply_whose_reads_could_not_be_rebuilt_is_counted_apart(tmp_path: Pat
 
 @pytest.mark.parametrize("kind", ["llama-guard", "safeguard", "judge-prompt"])
 def test_unrebuilt_is_the_output_filters_alone(kind: str) -> None:
-    """Card GV51 (PC15's final review): only the output filter rebuilds C2's reads, so only its
+    """Card GV52 (PC15's final review): only the output filter rebuilds C2's reads, so only its
     session may say a reply could not be rebuilt; any other guard's `unrebuilt` is refused."""
     bad = session(
         "judge-prompt",

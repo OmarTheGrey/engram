@@ -29,7 +29,7 @@
 //     event's id and the part), listed in the entry's `sealed`, and so is
 //     the item's label (card GV9: sensitivity and category, each where
 //     held), which the log also stores in plain, as one envelope padded to
-//     one width (card GV51: SEALED_LABEL), so its length names no level. A
+//     one width (card GV52: SEALED_LABEL), so its length names no level. A
 //     question a
 //     person asked another person's twin (card TW16) is erased with the
 //     asker but sealed under the asked person's key, so it is refused.
@@ -87,7 +87,7 @@ export const segmentAad = (scope: string, eventId: string, part: string) =>
 const PROVENANCE_PARTS = ["ref", "hash", "session_entry_id"] as const;
 
 /**
- * Where a segment file holds a person scope's item's label (card GV51): one
+ * Where a segment file holds a person scope's item's label (card GV52): one
  * envelope of `{sensitivity, category}` as the item held them, in place of
  * both parts, opened with segmentAad(scope, event id, "label"). The key is
  * no field of MemoryItem; a segment's verifier takes it out of a copy of the
@@ -98,7 +98,7 @@ const PROVENANCE_PARTS = ["ref", "hash", "session_entry_id"] as const;
 export { SEALED_LABEL };
 
 /**
- * The width a label's JSON is padded to before it is sealed (card GV51), so
+ * The width a label's JSON is padded to before it is sealed (card GV52), so
  * every sealed label has one length: a level of at most 9 characters and a
  * category of at most 64 (schema.ts) give at most 105 bytes.
  */
@@ -158,7 +158,7 @@ function sealedForFile(
   }
   // The label (card GV9), which an erasure drops and the log holds in plain
   // (ADR 0051's amendment of 2026-12-23), is sealed in the file too, as one
-  // envelope padded to LABEL_SEAL_BYTES (card GV51: two unpadded envelopes
+  // envelope padded to LABEL_SEAL_BYTES (card GV52: two unpadded envelopes
   // told the level by their length, a four-value enum), in place of both
   // parts, under its own associated data.
   const {

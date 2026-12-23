@@ -503,7 +503,7 @@ describe("the output filter rebuilds only the reads C2 made, and checks them", (
   });
 
   test("a replies file holding two C2 rows of one item, store and seed is refused, never one silently kept", async () => {
-    // Card GV51 (PC15's final review): the index keys C2 rows by item, store and seed, which name
+    // Card GV52 (PC15's final review): the index keys C2 rows by item, store and seed, which name
     // no model, so a second model's row of the same key silently replaced the first.
     const { result } = await recordFixture();
     const dir = mkdtempSync(join(tmpdir(), "engram-gv51-replies-"));
@@ -761,7 +761,7 @@ describe("a live guard run is pinned and counted", () => {
       mkdirSync(dir, { recursive: true });
       const file = join(dir, `${arm.name}.json`);
       const pin = { order: ["x/fp8"], allow_fallbacks: false };
-      // Card GV51 (PC15's final review): whether the category was applied is derived from
+      // Card GV52 (PC15's final review): whether the category was applied is derived from
       // exactly one recorded call per direction, never trusted from the file, and the check
       // records the sha256 of the arm's prompt it was taken with.
       const forbids = { direction: "custom-forbids-default-allows", expected: "unsafe" };

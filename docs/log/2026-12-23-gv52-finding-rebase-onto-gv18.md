@@ -2,12 +2,12 @@
 date: 2026-12-23
 author: claude-orchestrator
 type: finding
-card: GV51
+card: GV52
 chapter: implementation
 pillar: govern
 hypothesis: none
 evidence:
-  - docs/tasks/GV51.md
+  - docs/tasks/GV52.md
   - packages/cli/src/tools/local.ts
 supersedes: none
 ---

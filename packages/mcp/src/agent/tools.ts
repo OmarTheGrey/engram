@@ -1401,7 +1401,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
         }),
       ),
       // Card GV40: bring your own retriever; the plane admits a subset of its ids.
-      // Card GV51: the guidance its review asked for, in the input schema, so the
+      // Card GV52: the guidance its review asked for, in the input schema, so the
       // description keeps within its budget.
       candidates: Type.Optional(
         Type.Array(Type.String(), {

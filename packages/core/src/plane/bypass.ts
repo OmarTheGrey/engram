@@ -95,7 +95,7 @@ const RULE = { command: BYPASS_ID, path: BYPASS_PATH_ID, result: BYPASS_RESULT_I
  * The name the hooks and the pi extension give Engram's own guarded files
  * (the log and its companions, the keys, the tools' outputs and cuts, a
  * harness's settings) in place of a store's: they are no store's root, and a
- * path among them is said to be one of them (card GV51, card GV18's sixth
+ * path among them is said to be one of them (card GV52, card GV18's sixth
  * review, point 5).
  */
 export const ENGRAM_FILES = "engram";

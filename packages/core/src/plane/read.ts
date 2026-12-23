@@ -377,7 +377,7 @@ async function readOnce(
   // A guard's candidates (card GV40), in the retriever's order.
   const proposed = hooks?.candidates;
   const byIds = only !== undefined || proposed !== undefined;
-  // Matched as stored, in either case (card GV51's fix pass): each proposal
+  // Matched as stored, in either case (card GV52's fix pass): each proposal
   // is sought in its given spelling, in lower case and in upper case, keys of
   // one primary-key seek, and an item answers the proposal its id equals
   // without regard to case (an id stored in mixed case is reached only by its

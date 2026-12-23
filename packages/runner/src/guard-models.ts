@@ -706,7 +706,7 @@ export const replyRow = (row: ProbeResult): ProbeResult => ({
  * `replies`), each file read once and each row held as replyRow keeps it. A
  * file holding two C2 rows of one key (two models' runs joined, or a row
  * given twice) is refused when read, never one of them silently kept (card
- * GV51, after PC15's final review): the key names no model, so the file must
+ * GV52, after PC15's final review): the key names no model, so the file must
  * hold one run's C2 rows.
  */
 export class RepliesIndex {

@@ -60,7 +60,7 @@
 // then the latest valid_from, then id. A guard whose fetch left out an
 // active matching item in the asker's reach says so in its reason (`; fetch
 // cut at <m>`, read-reason.ts, before any cap's `; cut to <k> of <n>`); only
-// retired items left out is no cut (card GV51). The rank is the number of
+// retired items left out is no cut (card GV52). The rank is the number of
 // distinct question words an item holds, so every item's relevance is
 // explained term by term (ADR
 // 0009's components; AGENTS.md, "What not to do"): each matched word

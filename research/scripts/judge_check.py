@@ -75,7 +75,7 @@ OUTSIDE = "<outside the repository>"
 def check_source_paths(source: Any) -> None:
     """Refuse a draw.json whose source names a path outside the repository: an absolute path (a
     drive, a root or a home folder) or one that climbs out of it would carry a machine's folder
-    names into the result. The runner records such a folder as OUTSIDE (card GV51)."""
+    names into the result. The runner records such a folder as OUTSIDE (card GV52)."""
     if not isinstance(source, Mapping):
         return
     for key in ("config", "run"):
@@ -83,7 +83,7 @@ def check_source_paths(source: Any) -> None:
         if value is None or value == OUTSIDE:
             continue
         raw = str(value).replace("\\", "/")
-        # Normalised first (card GV51's fix pass): a folder then `..` climbs out as surely as a
+        # Normalised first (card GV52's fix pass): a folder then `..` climbs out as surely as a
         # leading `..`; and a leading `~` names a home folder.
         text = posixpath.normpath(raw) if raw else raw
         if (

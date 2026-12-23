@@ -497,7 +497,7 @@ export interface JudgeCheckSummary {
 
 /**
  * What draw.json, the count and their output record for a source run or
- * config outside the repository (card GV51): never its path, which would
+ * config outside the repository (card GV52): never its path, which would
  * carry a machine's folder names (a home folder's, say) into draw.json and
  * from there into research/results/gv-judge-check.json. The run is still
  * tied to its folder's content by `results_sha256`, and a resume onto

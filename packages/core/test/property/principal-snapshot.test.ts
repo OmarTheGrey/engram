@@ -785,7 +785,7 @@ describe("the principal snapshot (card GV4)", () => {
       s.db.close();
     });
 
-    // Card GV51 (card GV4's final review, point 3): settle's untrusted branch.
+    // Card GV52 (card GV4's final review, point 3): settle's untrusted branch.
     test("an untrusted key (the epoch row deleted, or ahead of the head) drops every snapshot and keeps none until it is trusted again", async () => {
       const s = system(backend.open(), true, false);
       await s.plane.write(DANA, item(12, PERSON, PERSON, [SAM_GRANT]), START);
@@ -819,7 +819,7 @@ describe("the principal snapshot (card GV4)", () => {
       s.db.close();
     });
 
-    // Card GV51 (card GV4's final review, point 4): a second listener on a
+    // Card GV52 (card GV4's final review, point 4): a second listener on a
     // handle runs beside the first, never in its place.
     test("every listener a handle registers runs when its reach epoch moves", async () => {
       const s = system(backend.open(), true, false);

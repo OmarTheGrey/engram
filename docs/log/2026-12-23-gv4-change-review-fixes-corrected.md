@@ -23,4 +23,4 @@ supersedes: docs/log/2026-12-23-gv4-change-review-fixes.md
 
 **Result.** The card's acceptance file: 15 tests on SQLite and embedded Postgres, exit 0. Pilot-run code edited: events.ts, offboard.ts, read.ts (a comment). Registered bytes: the drops change no answer, event or statement count; the gates were rerun on the merged commit 0218c55aa (#347).
 
-**Consequence.** Corrected by card GV51: no uncommitted file is cited.
+**Consequence.** Corrected by card GV52: no uncommitted file is cited.

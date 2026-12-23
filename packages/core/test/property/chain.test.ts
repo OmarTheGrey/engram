@@ -576,7 +576,7 @@ function tamperings(db: Db, c: Case, held: { size: number }): Tamper[] {
       },
     ],
     [
-      // Card GV51's fix pass (its review, blocking finding 2): the key a
+      // Card GV52's fix pass (its review, blocking finding 2): the key a
       // segment file seals a label at is no field of a log item; added to a
       // stored event, the chain must see it like any other field.
       "a segment's sealed-label key added to a stored item",

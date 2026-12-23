@@ -573,7 +573,7 @@ describe("the log, the audit report and the erasure receipt", () => {
       ["codex", codex("Bash", { command: `cat ${free}` })],
     ] as const)
       expect((await hook(harness, input)).out, harness).toBe("");
-    // The hook's reason says what the path is (card GV51, card GV18's sixth
+    // The hook's reason says what the path is (card GV52, card GV18's sixth
     // review, point 5): one of Engram's own files, not a store's root.
     const why = await hook("claude-code", {
       tool_name: "Read",
@@ -586,7 +586,7 @@ describe("the log, the audit report and the erasure receipt", () => {
     const sealed = await call("engram_log_seal", { key: priv });
     expect(sealed.ok).toBe(false);
     expect(sealed.text).toContain("engram/log/seal/redaction");
-    // A refused cut leaves no empty folder behind (card GV51, the sixth
+    // A refused cut leaves no empty folder behind (card GV52, the sixth
     // review's point 4), nor does one refused with a folder named.
     expect(readdirSync(cuts).sort()).toEqual(before);
     const named = await call("engram_log_seal", { key: priv, out: join(cuts, "refused", "deep") });
@@ -594,7 +594,7 @@ describe("the log, the audit report and the erasure receipt", () => {
     expect(existsSync(join(cuts, "refused"))).toBe(false);
   });
 
-  // Card GV51 (card GV18's sixth review, point 1): a link or junction at
+  // Card GV52 (card GV18's sixth review, point 1): a link or junction at
   // <.engram>/cuts would carry a cut's file wherever it points, outside the
   // place the hook guards; the tools refuse it and write nothing.
   it("a cuts folder that is a link or junction is refused, and nothing is written where it points", async () => {

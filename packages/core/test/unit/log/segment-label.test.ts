@@ -108,7 +108,7 @@ forEachBackend((backend) => {
           if (e.kind !== "event" || e.body === undefined) return false;
           return (JSON.parse(e.body) as MemoryEvent).item?.id === labelled.id;
         });
-        // Card GV51: the label is one envelope, padded to one width, so its
+        // Card GV52: the label is one envelope, padded to one width, so its
         // length tells nothing of the level or the category.
         expect(entry?.sealed).toEqual(expect.arrayContaining([SEALED_LABEL]));
         expect(entry?.sealed).not.toContain("sensitivity");
@@ -191,7 +191,7 @@ forEachBackend((backend) => {
       return { db, files, doc };
     }
 
-    // Card GV51 (the post-merge check of card GV18's label sealing): two
+    // Card GV52 (the post-merge check of card GV18's label sealing): two
     // envelopes, unpadded, told the level by their length (public 69, normal
     // 69, private 70, sensitive 73) and the category's length too.
     test("every level and every category, short or long, seals to one length", async () => {
@@ -220,7 +220,7 @@ forEachBackend((backend) => {
       }
     });
 
-    // Card GV51: the verifier requires a person scope's label and provenance
+    // Card GV52: the verifier requires a person scope's label and provenance
     // to be sealed and listed, so a sealer that wrote either in plain fails.
     test("a person scope's label or provenance in plain in a file fails --segment by name", async () => {
       const { db, files, doc } = await sealedWith([{ sensitivity: "sensitive", category: "pay" }]);

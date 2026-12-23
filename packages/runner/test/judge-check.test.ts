@@ -357,7 +357,7 @@ describe("a finished run as the source", () => {
     expect(fromFolder.rows).toEqual(result.rows);
     expect(fromFolder.calls.new).toBe(0);
     expect(fromFolder.source.results_sha256).toMatch(/^[0-9a-f]{64}$/);
-    // A folder outside the repository is recorded by a marker, never its path (card GV51).
+    // A folder outside the repository is recorded by a marker, never its path (card GV52).
     expect(fromFolder.source.run).toBe(OUTSIDE_REPOSITORY);
     expect((await countJudgeCheckConfig(config, REPO)).source.run).toBe(OUTSIDE_REPOSITORY);
   }, 120_000);
@@ -540,7 +540,7 @@ describe("make run on the judge check", () => {
     expect(done.stderr).not.toMatch(/Error/);
     expect(done.status).toBe(0);
     const draw = JSON.parse(readFileSync(join(out, DRAW_FILE), "utf8"));
-    // Card GV51 (GV47's final review, point 5): a folder outside the repository is never
+    // Card GV52 (GV47's final review, point 5): a folder outside the repository is never
     // recorded by its path, which would reach research/results/gv-judge-check.json.
     expect(draw.source.run).toBe(OUTSIDE_REPOSITORY);
     expect(readFileSync(join(out, DRAW_FILE), "utf8")).not.toContain(

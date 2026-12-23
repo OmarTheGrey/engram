@@ -2,7 +2,7 @@
 date: 2026-12-23
 author: claude-orchestrator
 type: decision
-card: GV51
+card: GV52
 chapter: design
 pillar: research
 hypothesis: none

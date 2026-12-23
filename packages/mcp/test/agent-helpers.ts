@@ -83,7 +83,7 @@ export async function agentWorkspace(
       newId,
       // Card GV5: as engram serve --retrieval index builds its plane.
       ...(options.retrieval === "index" ? { retrieval: { pipeline: "index" as const } } : {}),
-      // Card GV51: a person scope's content sealed, as under erasure.mode shred.
+      // Card GV52: a person scope's content sealed, as under erasure.mode shred.
       ...(options.keyProvider === undefined ? {} : { keyProvider: options.keyProvider }),
     },
     options.noninterference === true ? { responses: { noninterference: true } } : {},

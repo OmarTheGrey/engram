@@ -31,7 +31,7 @@ describe("memory_guard on the text index (card GV5)", () => {
     for (const f of FIXTURE) expect(JSON.stringify(r.structured)).not.toContain(f);
   });
 
-  // Card GV51 (card GV5's final review, point 4): a person scope's item
+  // Card GV52 (card GV5's final review, point 4): a person scope's item
   // whose content is sealed is explained by the places of the question's
   // words (term#<n>), never a word; memory_guard reads each word back from
   // the model's own question.

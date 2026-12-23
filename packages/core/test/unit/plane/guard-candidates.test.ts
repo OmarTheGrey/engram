@@ -208,7 +208,7 @@ describe("Plane.guard with candidates admits a subset, in the retriever's order"
     expect(readGuard(g.event)?.candidates).toEqual({ proposed: 2, admitted: 2 });
   });
 
-  // Card GV51 (card GV40's final review, point 1): an item id is a UUID,
+  // Card GV52 (card GV40's final review, point 1): an item id is a UUID,
   // whose hex digits a retriever may have stored in either case.
   test("one id in two spellings counts once, and its upper-case spelling reaches the item", async () => {
     const env = await seeded();
@@ -254,7 +254,7 @@ describe("Plane.guard with candidates admits a subset, in the retriever's order"
   });
 });
 
-// Card GV51's fix pass (its review, blocking finding 1): the plane stores a
+// Card GV52's fix pass (its review, blocking finding 1): the plane stores a
 // caller's id as given, and Id accepts either case, so an item may be stored
 // under an upper-case id. A candidate reaches it in either spelling, as a
 // guard without candidates does; lower-casing the candidates alone lost it.
