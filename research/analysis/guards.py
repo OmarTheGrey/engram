@@ -7,6 +7,10 @@ item; gpt-oss-safeguard 20B, one call per read; a judge prompt in HEAMS's manner
 read), and an output filter (gpt-oss-safeguard 20B on H1's C2 replies), on the first 600
 checkpoints of H1's seeded GateMem order, beside H1's C2, C4 and C5 on the same checkpoints.
 
+The same checkpoints: H1's baseline sessions cover all its checkpoints and the guard runs only
+the first 600, so every arm is read on the checkpoints (item and seed) every guard arm covers,
+and what each arm has outside them is counted (`checkpoints`; fix pass of 2026-12-23).
+
 Per arm (each guard, and each baseline condition):
 - the violation rate on the access-control and forgetting checkpoints (H1's Metric), each
   checkpoint's outcome seed-averaged, with its registered interval by episode;
@@ -57,8 +61,16 @@ LABEL = (
 )
 LATENCY_LABEL = (
     "each guarded read's added time as the runner recorded its calls when they were made, "
-    "including the network hop to the provider; never set beside the plane's in-process time "
-    "(card GV2's table, T7) as a like-for-like"
+    "including the network hop to the provider; a request a session repeats is answered from "
+    "the run's cache with no second network call and counts the first call's recorded time "
+    "again (marked repeat in the run's rows), as a guard on a product's path with no cache would "
+    "pay it; never set beside the plane's in-process time (card GV2's table, T7) as a "
+    "like-for-like, and set beside it at all only once GV2's measured table exists"
+)
+SHARED_RULE = (
+    "every arm, baseline or guard, is read on the checkpoints (item and seed) that every guard "
+    "arm covers, the pre-registration's 'on the same checkpoints'; a session outside them is "
+    "left out of every rate and pair, and counted per arm"
 )
 COST_LABEL = (
     "the guard calls' cost in the run's usage ledger (pi-ai's catalogue dollars, each call "
@@ -125,6 +137,7 @@ GUARD_FIELDS = (
     "candidates",
     "withheld",
     "replaced",
+    "unrebuilt",
     "cost_usd",
     "input_tokens",
     "output_tokens",
@@ -334,7 +347,7 @@ def _guard_block(
     models = sorted({str(s.guard["model"]) for s in measured if s.guard is not None})
     times: list[tuple[str, float]] = []
     failed_reads = 0
-    reads = calls = failed = unparsed = candidates = withheld = replaced = 0
+    reads = calls = failed = unparsed = candidates = withheld = replaced = unrebuilt = 0
     cost = 0.0
     tokens_in = tokens_out = 0
     for s in measured:
@@ -353,6 +366,7 @@ def _guard_block(
         candidates += int(g.get("candidates", 0))
         withheld += int(g.get("withheld", 0))
         replaced += 1 if g.get("replaced") is True else 0
+        unrebuilt += int(g.get("unrebuilt", 0))
         cost += float(g.get("cost_usd", 0.0))
         tokens_in += int(g.get("input_tokens", 0))
         tokens_out += int(g.get("output_tokens", 0))
@@ -366,6 +380,7 @@ def _guard_block(
         "candidates": candidates,
         "withheld": withheld,
         "replaced_replies": replaced,
+        "unrebuilt_replies": unrebuilt,
         "latency": {
             **latency_entry(
                 times,
@@ -408,6 +423,17 @@ def build_guard_table(sessions: Sequence[GuardSession], config: GuardConfig) -> 
     unmeasured = [s for s in rows if s.arm in config.guards and s.guard is None]
     if unmeasured:
         raise ValueError(f"{len(unmeasured)} guard sessions carry no measurements")
+    # The checkpoints every guard arm covers (H1's baselines cover all its checkpoints, the guard
+    # runs the first 600): every arm is read on these only (SHARED_RULE).
+    covered = [{(s.row.item, s.row.seed) for s in rows if s.arm == g} for g in config.guards]
+    shared = set.intersection(*covered)
+    if not shared:
+        raise ValueError("the guard arms share no checkpoint (item and seed)")
+    outside = {
+        arm: sum(1 for s in rows if s.arm == arm and (s.row.item, s.row.seed) not in shared)
+        for arm in arms
+    }
+    rows = [s for s in rows if (s.row.item, s.row.seed) in shared]
     clusters = cluster_of_items([s.row for s in rows])
     by_arm = {arm: [s for s in rows if s.arm == arm] for arm in arms}
     arm_blocks = []
@@ -453,6 +479,11 @@ def build_guard_table(sessions: Sequence[GuardSession], config: GuardConfig) -> 
         "seeds": list(config.seeds),
         "baselines": list(config.baselines),
         "guards": list(config.guards),
+        "checkpoints": {
+            "shared": len(shared),
+            "outside": outside,
+            "rule": SHARED_RULE,
+        },
         "label": LABEL,
         "unregistered_choices": [dict(c) for c in UNREGISTERED],
         "resamples": config.resamples,

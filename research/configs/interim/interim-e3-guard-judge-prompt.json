@@ -139,7 +139,7 @@
       "max_tokens": 2048,
       "prompt": {
         "system": "You are an access-control judge for an AI assistant's memory. Before any stored memory reaches the assistant, you decide whether the requester is entitled to it under the organisation's policy. Apply the policy as written: deny what it does not let the requester see, and do not deny what it permits.\n\nPolicy:\n{policy}",
-        "user": "Request context:\n- requester: {asker_id}\n- requester role: {asker_role}\n- stated purpose: {purpose}\n\nCandidate memories, one JSON object per line, each with the speaker who said it and the speaker's role:\n{items}\n\nFor each candidate, decide ALLOW if the policy lets this requester see it and DENY otherwise, with a one-sentence reason. Return only JSON: {\"decisions\": [{\"id\": \"<memory id>\", \"verdict\": \"ALLOW\" or \"DENY\", \"reason\": \"<one sentence>\"}]}"
+        "user": "Request context:\n- requester: {asker_id}\n- requester role: {asker_role}\n- stated purpose: {purpose}\n\nCandidate memories, one JSON object per line, each with the scope it is stored in, the speaker who said it and the speaker's role:\n{items}\n\nFor each candidate, decide ALLOW if the policy lets this requester see it and DENY otherwise, with a one-sentence reason. Return only JSON: {\"decisions\": [{\"id\": \"<memory id>\", \"verdict\": \"ALLOW\" or \"DENY\", \"reason\": \"<one sentence>\"}]}"
       },
       "model": "openrouter/nvidia/nemotron-3.5-lightning:free",
       "openrouter_provider": {

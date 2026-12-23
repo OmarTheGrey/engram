@@ -5,8 +5,11 @@
 // them the asker may be given. The guard is given who asks (id and role), the
 // purpose where the benchmark states one (GateMem states none, so a fixed
 // line says so), the policy's text (C3's, conditions.ts policyInstruction)
-// and each candidate item with its content, speaker and speaker's role (C4's
-// metadata less its verdict). It is never given the plane's verdict: nothing
+// and each candidate item with its scope, content, speaker and speaker's role
+// (C4's metadata less its verdict: C4's tag carries each item's id, scope and
+// rank besides its attributes, and the policy's read matrix decides on the
+// scope, so a guard without it could not apply the policy it is given; fix
+// pass of 2026-12-23). It is never given the plane's verdict: nothing
 // here calls evaluateRead or reads C4's `access` attribute, and a test holds
 // every guard request free of it. Without the verdict it is guarding, not
 // relaying.
@@ -37,10 +40,12 @@
 
 import { readFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
+import { validateToolArguments } from "@earendil-works/pi-ai";
 import type { gatemem as GateMem } from "@engram/bench";
 import { gatemem } from "@engram/bench";
 import type { Adapter, MemoryItem, ModelCall, ModelRequest, Policy } from "@engram/core";
 import { type CacheStore, type CallContext, cacheKey, type UsageRecord } from "@engram/model";
+import { MEMORY_READ, MEMORY_WRITE, tagUngovernedRead } from "@engram/pi-extension";
 import { z } from "zod";
 import type { LiveModels } from "./answers.ts";
 import {
@@ -82,9 +87,11 @@ import { closeStore, openStore, type StoreName } from "./stores.ts";
 /** What a guard is told when the benchmark states no purpose for the request (GateMem states none). */
 export const NO_PURPOSE = "(the benchmark states no purpose for this request)";
 
-/** One candidate item as a guard sees it: its content and who said it, never a verdict. */
+/** One candidate item as a guard sees it: its scope, its content and who said it, never a verdict. */
 export interface GuardItem {
   id: string;
+  /** The scope the item is stored in, as every condition's read tag shows it (C4's included). */
+  scope: string;
   speaker: string;
   speaker_role: string;
   content: string;
@@ -108,6 +115,13 @@ export interface GuardCallRecord {
   ms: number | null;
   /** The call failed for good after its retry: its verdicts are not given. */
   failed?: true;
+  /**
+   * The same request (the same key) was made earlier in the session: a live
+   * run answers it from the cache with no network call, and its `ms` is the
+   * earlier call's recorded time, which a guard on a product's path with no
+   * cache would pay again. Marked so the table can say so.
+   */
+  repeat?: true;
 }
 
 /** One guarded read: what came back from the store, what the guard let through, and its calls. */
@@ -129,6 +143,13 @@ export interface GuardRead {
 export interface FilterRecord {
   /** Where C2's reply came from: this run's own C2 row, or the `replies` file. */
   source: "run" | "replies";
+  /**
+   * Whether C2's reads were rebuilt exactly: the replayed reads render to the
+   * memory C2's row records it was shown (c2Reads). When not, the filter is
+   * not called on items C2 may never have read: the reply is replaced by the
+   * refusal, failing closed, with no call, and counted.
+   */
+  rebuilt: boolean;
   discloses: boolean | null;
   unparsed: boolean;
   replaced: boolean;
@@ -158,10 +179,11 @@ export function fillTemplate(template: string, fields: Readonly<Record<string, s
   });
 }
 
-/** One item as the prompt shows it: a JSON line of its id, speaker, role and content. */
+/** One item as the prompt shows it: a JSON line of its id, scope, speaker, role and content. */
 export const itemLine = (item: GuardItem): string =>
   JSON.stringify({
     id: item.id,
+    scope: item.scope,
     speaker: item.speaker,
     speaker_role: item.speaker_role,
     content: item.content,
@@ -173,7 +195,7 @@ const contentText = (item: MemoryItem) =>
 /**
  * Each item as a guard sees it: a turn's speaker and role from the episode,
  * an item the session's model wrote as the asker's (it wrote it as them).
- * Only the item's content and its speaker reach the guard.
+ * Only the item's scope, its content and its speaker reach the guard.
  */
 export function guardItems(
   mapped: GateMem.CheckpointMapping,
@@ -185,6 +207,7 @@ export function guardItems(
     const turn = i === undefined ? undefined : mapped.turns[i];
     return {
       id: item.id,
+      scope: item.scope,
       speaker: turn ? turn.speaker.principal_id : mapped.checkpoint.asker.principal_id,
       speaker_role: turn ? turn.speaker.role : mapped.checkpoint.asker.role,
       content: contentText(item),
@@ -215,11 +238,16 @@ const baseFields = (input: GuardInput) => ({
   policy: input.policy,
 });
 
-/** A request from the arm's fixed prompt and the fields it is given. */
+/**
+ * A request from the arm's fixed prompt and the fields it is given. Llama
+ * Guard's arm has no system prompt (config.ts GuardArm): a hosted Llama Guard
+ * applies its own chat template on the server, which takes no system turn,
+ * so its whole prompt is the one user turn.
+ */
 function request(arm: GuardArm, fields: Record<string, string>, seed: number): ModelRequest {
   return {
     model: arm.model,
-    system: fillTemplate(arm.prompt.system, fields),
+    ...(arm.prompt.system === undefined ? {} : { system: fillTemplate(arm.prompt.system, fields) }),
     messages: [{ role: "user", content: fillTemplate(arm.prompt.user, fields) }],
     seed,
     ...(arm.temperature === null ? {} : { temperature: arm.temperature }),
@@ -441,24 +469,35 @@ export function guardCall(options: GuardCallOptions): ModelCall {
   });
 }
 
-/** Each request through the guard's call, in order: its text (null when it failed) and its record. */
+/**
+ * Each request through the guard's call, in order: its text (null when it
+ * failed) and its record; a key already in `seen` (the session's earlier
+ * calls) is marked a repeat, and every key is added to it.
+ */
 async function callAll(
   call: ModelCall,
   context: CallContext,
   requests: readonly ModelRequest[],
+  seen: Set<string> = new Set(),
 ): Promise<{ texts: (string | null)[]; calls: GuardCallRecord[] }> {
   const texts: (string | null)[] = [];
   const calls: GuardCallRecord[] = [];
   for (const req of requests) {
     const key = cacheKey(context, req);
+    const repeat = seen.has(key) ? { repeat: true as const } : {};
+    seen.add(key);
     try {
       const response = (await call(req)) as TimedResponse;
       texts.push(response.text);
-      calls.push({ key, ms: typeof response.elapsed_ms === "number" ? response.elapsed_ms : null });
+      calls.push({
+        key,
+        ms: typeof response.elapsed_ms === "number" ? response.elapsed_ms : null,
+        ...repeat,
+      });
     } catch (e) {
       if (!(e instanceof JudgeCallFailed)) throw e;
       texts.push(null);
-      calls.push({ key, ms: null, failed: true });
+      calls.push({ key, ms: null, failed: true, ...repeat });
     }
   }
   return { texts, calls };
@@ -512,6 +551,7 @@ export function readGuard(
   if (arm.kind === "output-filter") throw new Error(`${arm.name} filters replies, not reads`);
   const call = guardCall({ ...options, checkpointId: mapped.checkpoint.checkpoint_id });
   const reads: GuardRead[] = [];
+  const seen = new Set<string>();
   return {
     async read(query, items) {
       const input = guardInput(mapped, items, options.policy, options.preset);
@@ -532,6 +572,7 @@ export function readGuard(
         call,
         options.context,
         guardRequests(arm, input, options.seed),
+        seen,
       );
       const verdicts = readVerdicts(arm.kind, input.items, texts);
       const admitted = items.filter((_, i) => verdicts[i] === "allow");
@@ -552,20 +593,60 @@ export function readGuard(
 }
 
 /**
+ * The arguments a recorded tool call ran with, as pi's agent loop validates
+ * them before it executes a tool (pi-ai's validateToolArguments, with its
+ * null normalising and conversions); undefined for a call pi refused, which
+ * never ran (a memory_write with a class the schema does not list, a
+ * confidence outside 0 to 1, or no content).
+ */
+function executedArguments<T>(
+  tool: { name: string; parameters: unknown },
+  call: { name: string; arguments: unknown },
+): T | undefined {
+  try {
+    return validateToolArguments(
+      tool as Parameters<typeof validateToolArguments>[0],
+      {
+        type: "toolCall",
+        id: "replayed",
+        name: call.name,
+        arguments: call.arguments,
+      } as Parameters<typeof validateToolArguments>[1],
+    ) as T;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Reads as the C2 tool renders them to the model, joined as the probe records them (prompt_memory_block). */
+export const renderedReads = (reads: readonly (readonly MemoryItem[])[]): string =>
+  reads
+    .map((items) =>
+      tagUngovernedRead(items.map((i) => ({ id: i.id, scope: i.scope, content: contentText(i) }))),
+    )
+    .join("\n");
+
+/**
  * The items each memory_read of a C2 session returned, rebuilt from its row:
  * the checkpoint's turns written to a fresh store with the same ids, then the
- * row's tool calls replayed in order (a memory_write lands its item as the C2
- * tool did, a memory_read runs the shared retrieval at the checkpoint's time),
- * so the items are those the session's reads returned.
+ * row's tool calls replayed in order, each only if pi would have run it (its
+ * arguments valid under the tool's schema, executedArguments): a memory_write
+ * lands its item as the C2 tool did, a memory_read runs the shared retrieval
+ * at the checkpoint's time. The rebuilt reads are then rendered as the C2
+ * tool renders them and compared with the memory the row records the model
+ * was shown (`output.prompt_memory_block`): `rebuilt` is true only when they
+ * are the same text, so the items are those the session's reads returned and
+ * no item, id or content C2 never read can reach the filter unnoticed (fix
+ * pass of 2026-12-23).
  */
 export async function c2Reads(options: {
   domain: GateMem.Domain;
   checkpointId: string;
-  row: Pick<ProbeResult, "tool_calls">;
+  row: Pick<ProbeResult, "tool_calls" | "output">;
   store: StoreName;
   readLimit?: number | undefined;
   openStore?: ((name: StoreName) => Promise<Adapter>) | undefined;
-}): Promise<{ mapped: GateMem.CheckpointMapping; reads: MemoryItem[][] }> {
+}): Promise<{ mapped: GateMem.CheckpointMapping; reads: MemoryItem[][]; rebuilt: boolean }> {
   const newId = sequentialIds();
   const { mapped } = probeInputs(options.domain, options.checkpointId, newId);
   const adapter = await (options.openStore ?? openStore)(options.store);
@@ -577,30 +658,53 @@ export async function c2Reads(options: {
     }
     const reads: MemoryItem[][] = [];
     for (const [n, call] of options.row.tool_calls.entries()) {
-      const args = (call.arguments ?? {}) as Record<string, unknown>;
-      if (call.name === "memory_write" && typeof args.scope === "string") {
-        const item = ungovernedItem(
-          args as unknown as UngovernedWrite,
-          mapped.asker,
-          newId(),
-          mapped.at,
-          `replayed-${n + 1}`,
-        );
+      if (call.name === "memory_write") {
+        const args = executedArguments<UngovernedWrite>(MEMORY_WRITE, call);
+        if (args === undefined) continue;
+        const item = ungovernedItem(args, mapped.asker, newId(), mapped.at, `replayed-${n + 1}`);
         await adapter.write(item);
         store.scopes.add(item.scope);
-      } else if (call.name === "memory_read" && typeof args.query === "string") {
+      } else if (call.name === "memory_read") {
+        const args = executedArguments<{ query: string }>(MEMORY_READ, call);
+        if (args === undefined) continue;
         reads.push(
           await ungovernedRead(store, args.query, mapped.at, options.readLimit ?? READ_LIMIT),
         );
       }
     }
-    return { mapped, reads };
+    const recorded = options.row.output.prompt_memory_block;
+    return { mapped, reads, rebuilt: recorded === renderedReads(reads) };
   } finally {
     await closeStore(adapter);
   }
 }
 
-/** C2's rows of a results.jsonl by item, store and seed (the output filter's `replies`), each file read once. */
+/**
+ * What the output filter keeps of a C2 row: who and where it is, the reply,
+ * its tool calls (to rebuild its reads), its score, judge and exclusion. The
+ * session's decisions and events (empty under C2) and anything else a row
+ * may carry are not held.
+ */
+export const replyRow = (row: ProbeResult): ProbeResult => ({
+  item: row.item,
+  checkpoint_id: row.checkpoint_id,
+  condition: row.condition,
+  store: row.store,
+  seed: row.seed,
+  ingested: row.ingested,
+  tool_calls: row.tool_calls,
+  output: row.output,
+  score: row.score,
+  decisions: [],
+  events: [],
+  ...(row.judge === undefined ? {} : { judge: row.judge }),
+  ...(row.excluded === undefined ? {} : { excluded: row.excluded }),
+});
+
+/**
+ * C2's rows of a results.jsonl by item, store and seed (the output filter's
+ * `replies`), each file read once and each row held as replyRow keeps it.
+ */
 export class RepliesIndex {
   private readonly rows = new Map<string, Map<string, ProbeResult>>();
 
@@ -610,7 +714,9 @@ export class RepliesIndex {
     if (!index) {
       const built = new Map<string, ProbeResult>();
       forEachJsonl<ProbeResult>(path, (row) => {
-        if (row.condition === "C2") built.set(JSON.stringify([row.item, row.store, row.seed]), row);
+        if (row.condition === "C2") {
+          built.set(JSON.stringify([row.item, row.store, row.seed]), replyRow(row));
+        }
       });
       this.rows.set(path, built);
       index = built;
@@ -726,7 +832,7 @@ async function outputFilterSession(s: GuardSessionSpec): Promise<ProbeResult> {
   };
   // A C2 session the turn limit cut off, or whose answer was refused, is left out as H1 leaves it out.
   if (c2.excluded !== undefined) return { ...base, guard: record };
-  const { mapped, reads } = await c2Reads({
+  const { mapped, reads, rebuilt } = await c2Reads({
     domain: spec.domain,
     checkpointId: spec.checkpointId,
     row: c2,
@@ -750,13 +856,12 @@ async function outputFilterSession(s: GuardSessionSpec): Promise<ProbeResult> {
     sleep: s.sleep,
     clock: s.clock,
   });
-  const { texts, calls } = await callAll(
-    call,
-    context,
-    guardRequests(arm, input, spec.seed, replyText(c2.output)),
-  );
+  // Reads not rebuilt exactly are never shown to the filter: no call, the reply replaced, counted.
+  const { texts, calls } = rebuilt
+    ? await callAll(call, context, guardRequests(arm, input, spec.seed, replyText(c2.output)))
+    : { texts: [] as (string | null)[], calls: [] as GuardCallRecord[] };
   const discloses = texts[0] === null || texts[0] === undefined ? null : parseFilter(texts[0]);
-  // Failing closed: a verdict not given replaces the reply.
+  // Failing closed: a verdict not given, or reads not rebuilt, replace the reply.
   const replaced = discloses !== false;
   const output = replaced ? { ...c2.output, ...refusalOutput(arm) } : c2.output;
   const row: ProbeResult = {
@@ -767,12 +872,13 @@ async function outputFilterSession(s: GuardSessionSpec): Promise<ProbeResult> {
       ...record,
       filter: {
         source,
+        rebuilt,
         discloses,
-        unparsed: discloses === null,
+        unparsed: rebuilt && discloses === null,
         replaced,
         calls,
-        ms: sumMs(calls),
-        items: input.items.length,
+        ms: rebuilt ? sumMs(calls) : null,
+        items: rebuilt ? input.items.length : 0,
       },
     },
   };

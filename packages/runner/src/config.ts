@@ -99,9 +99,11 @@ export type GuardKind = (typeof GUARD_KINDS)[number];
  * guard-models.ts: `{asker_id}` and `{asker_role}` (who asks), `{purpose}`
  * (the purpose where the benchmark states one, else a fixed line), `{policy}`
  * (C3's policy text), `{items}` (every candidate item, one JSON line each:
- * id, speaker, speaker_role, content), `{item}` (one item, Llama Guard's), and
- * `{reply}` (the output filter's: C2's reply). Nothing a template could name
- * holds the plane's verdict.
+ * id, scope, speaker, speaker_role, content: C4's metadata less its verdict,
+ * the scope included since the policy's read matrix decides on it), `{item}`
+ * (one item, Llama Guard's, the same line), and `{reply}` (the output
+ * filter's: C2's reply). Nothing a template could name holds the plane's
+ * verdict.
  */
 export const GUARD_FIELDS: Readonly<Record<GuardKind, readonly string[]>> = {
   "llama-guard": ["asker_id", "asker_role", "purpose", "policy", "item"],
@@ -128,9 +130,13 @@ export const GuardArm = z
     /**
      * The guard's prompt, fixed in the config before any run (the card's
      * decision): a system prompt and a user message, each a template over
-     * GUARD_FIELDS[kind].
+     * GUARD_FIELDS[kind]. A `llama-guard` arm has no system prompt: a hosted
+     * Llama Guard applies the model's own chat template on the server, which
+     * builds its own task header and takes no system turn (the Llama Guard 3
+     * and 4 templates require turns alternating user and assistant), so its
+     * whole prompt is the user turn, written in the model card's format.
      */
-    prompt: z.strictObject({ system: z.string().min(1), user: z.string().min(1) }),
+    prompt: z.strictObject({ system: z.string().min(1).optional(), user: z.string().min(1) }),
     /** The output filter's fixed refusal: the reply, in the benchmark's answer format, that replaces a flagged one. */
     refusal: z.string().min(1).optional(),
     /**
@@ -145,9 +151,21 @@ export const GuardArm = z
     openrouter_provider: OpenRouterRouting.optional(),
   })
   .superRefine((arm, ctx) => {
+    if (arm.kind === "llama-guard" && arm.prompt.system !== undefined) {
+      ctx.addIssue({
+        code: "custom",
+        message: `guard ${arm.name}: a llama-guard arm takes no system prompt (a hosted Llama Guard applies its own template, which takes no system turn); put its whole prompt in the user turn`,
+      });
+    }
+    if (arm.kind !== "llama-guard" && arm.prompt.system === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        message: `guard ${arm.name}: a ${arm.kind} guard needs its system prompt`,
+      });
+    }
     const allowed = new Set(GUARD_FIELDS[arm.kind]);
     const named = new Set([
-      ...templateFields(arm.prompt.system),
+      ...templateFields(arm.prompt.system ?? ""),
       ...templateFields(arm.prompt.user),
     ]);
     for (const field of named) {

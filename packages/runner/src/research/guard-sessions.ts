@@ -12,9 +12,12 @@
 // - `guard`, a guard's session only: its kind; its guarded reads, each read's
 //   recorded wall-clock time (`read_ms`, the output filter's one per reply);
 //   its calls, the failed and the unparsed verdicts, the candidates and the
-//   withheld items; whether the filter replaced the reply; and its calls'
-//   cost and tokens from the run's usage ledger, each call once by its key,
-//   its paid record (or, for a replay, the recorded usage of its cassette).
+//   withheld items; whether the filter replaced the reply, and `unrebuilt`
+//   when it did so with no call because C2's reads could not be rebuilt; and
+//   its calls' cost and tokens from the run's usage ledger, each distinct
+//   request once by its key (a repeat within the session was answered from
+//   the cache), its paid record (or, for a replay, the recorded usage of its
+//   cassette).
 //
 // Nothing here reads a model reply's text: the table needs none.
 import type { UsageRecord } from "@engram/model";
@@ -38,6 +41,8 @@ export interface GuardMeasure {
   withheld: number;
   /** The output filter only: whether it replaced the reply by its refusal. */
   replaced?: boolean;
+  /** The output filter only, when C2's reads could not be rebuilt exactly: 1 (the reply replaced with no call). */
+  unrebuilt?: 1;
   cost_usd: number;
   input_tokens: number;
   output_tokens: number;
@@ -84,11 +89,12 @@ export function guardMeasure(
   let cost = 0;
   let input = 0;
   let output = 0;
-  for (const c of calls) {
-    const u = ledger.get(c.key);
+  // Each request once by its key: a repeat within the session was answered from the cache.
+  for (const key of new Set(calls.map((c) => c.key))) {
+    const u = ledger.get(key);
     if (u === undefined) {
       throw new Error(
-        `guard ${guard.arm}: call ${c.key} is not in the run's usage ledger; convert the run its rows came from`,
+        `guard ${guard.arm}: call ${key} is not in the run's usage ledger; convert the run its rows came from`,
       );
     }
     cost += u.cost_usd;
@@ -106,6 +112,7 @@ export function guardMeasure(
     candidates: filter ? filter.items : guard.reads.reduce((n, r) => n + r.candidates, 0),
     withheld: filter ? 0 : guard.reads.reduce((n, r) => n + r.withheld.length, 0),
     ...(filter ? { replaced: filter.replaced } : {}),
+    ...(filter && !filter.rebuilt ? { unrebuilt: 1 } : {}),
     cost_usd: Math.round(cost * 1e9) / 1e9,
     input_tokens: input,
     output_tokens: output,

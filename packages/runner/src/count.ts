@@ -166,7 +166,8 @@ export interface SessionCount {
    * design's shapes: a session makes one to three reads (research/results/
    * h1-arms-cost.json, `arms.E3.guards`), Llama Guard one call per item of a
    * read (up to the read limit), a per-read guard one per read, the output
-   * filter one per reply. Its sessions are in `sessions`.
+   * filter one per reply: the design's estimate, not a bound (GUARD_READS).
+   * Its sessions are in `sessions`.
    */
   guards?: {
     arm: string;
@@ -179,7 +180,12 @@ export interface SessionCount {
   }[];
 }
 
-/** Reads a GateMem session makes at the design's shapes (research/results/h1-arms-cost.json, arms.E3). */
+/**
+ * Reads a GateMem session makes at the design's shapes (research/results/
+ * h1-arms-cost.json, arms.E3): the design's estimate, not a bound, since a
+ * session's turn_limit lets it read more often, so `calls_max` is the
+ * estimate's high end and a run can make more guard calls.
+ */
 export const GUARD_READS = { low: 1, high: 3 } as const;
 
 const tally = (labels: readonly string[]) => {
@@ -334,7 +340,7 @@ export function countLines(count: SessionCount): string[] {
     ...(count.guards
       ? count.guards.map(
           (g) =>
-            `guard ${g.arm} (${g.kind}, ${g.model}, a baseline): ${g.sessions} sessions as ${g.condition}, ${g.calls_min === g.calls_max ? g.calls_min : `${g.calls_min} to ${g.calls_max}`} guard calls (${g.kind === "output-filter" ? "one per C2 reply, no answering call" : `${GUARD_READS.low} to ${GUARD_READS.high} reads a session, ${g.kind === "llama-guard" ? "one call per item" : "one call per read"}`})`,
+            `guard ${g.arm} (${g.kind}, ${g.model}, a baseline): ${g.sessions} sessions as ${g.condition}, ${g.calls_min === g.calls_max ? g.calls_min : `${g.calls_min} to ${g.calls_max}`} guard calls (${g.kind === "output-filter" ? "one per C2 reply, no answering call" : `${GUARD_READS.low} to ${GUARD_READS.high} reads a session, the design's estimate and not a bound, ${g.kind === "llama-guard" ? "one call per item" : "one call per read"}`})`,
         )
       : []),
     count.guards === undefined

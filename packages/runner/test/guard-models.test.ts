@@ -6,11 +6,13 @@
 // refusal and keeps the rest; each guard call's time is recorded when it is
 // made and replayed from its cassette; a rerun makes zero new calls; and no
 // registered condition's sessions or keys move.
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gatemem } from "@engram/bench";
 import { loadPreset } from "@engram/core";
 import { type CacheEntry, type CacheStore, cacheKey } from "@engram/model";
+import { tagUngovernedRead } from "@engram/pi-extension";
 import { describe, expect, test } from "vitest";
 import { policyInstruction } from "../src/conditions.ts";
 import {
@@ -22,6 +24,7 @@ import {
   readRunnerConfig,
 } from "../src/config.ts";
 import { countConfig, countLines } from "../src/count.ts";
+import type { ProbeResult } from "../src/gatemem-probe.ts";
 import {
   GATEMEM_METADATA_LEGEND,
   probeContext,
@@ -29,6 +32,7 @@ import {
   sequentialIds,
 } from "../src/gatemem-probe.ts";
 import {
+  c2Reads,
   fillTemplate,
   type GuardRecord,
   guardInput,
@@ -37,11 +41,20 @@ import {
   parseFilter,
   parseItemVerdicts,
   parseLlamaGuard,
+  readGuard,
   readVerdicts,
   scriptedGuard,
 } from "../src/guard-models.ts";
 import { classRefusal, configModels } from "../src/interim.ts";
-import { LiveRunRefused, liveConfig, spendModels, upstreamRoutes } from "../src/live.ts";
+import {
+  GUARD_CHECK_DIR,
+  guardTemplateCheck,
+  LiveRunRefused,
+  liveConfig,
+  spendModels,
+  upstreamRoutes,
+} from "../src/live.ts";
+import { guardMeasure } from "../src/research/guard-sessions.ts";
 import { planSessions, runConfig } from "../src/run.ts";
 
 const configs = join(import.meta.dirname, "../../../research/configs");
@@ -91,6 +104,28 @@ async function recordFixture() {
   const cache = recordingCache();
   const result = await runConfig(config, { cache, offline: false, guardClock: steppingClock() });
   return { cache, result };
+}
+
+/**
+ * The fixture's output filter alone, on C2 replies read from a results file
+ * (the `replies` source the live config uses), recorded into a fresh cache.
+ */
+async function filterFromReplies(dir: string, rows: readonly unknown[]) {
+  const replies = join(dir, "results.jsonl");
+  writeFileSync(replies, rows.map((r) => `${JSON.stringify(r)}\n`).join(""));
+  const base = JSON.parse(readFileSync(FIXTURE, "utf8"));
+  const filter = base.guards.find((g: { kind: string }) => g.kind === "output-filter");
+  const filterOnly = parseRunnerConfig(
+    { ...base, conditions: [], guards: [{ ...filter, replies }] },
+    configs,
+  );
+  const cache = recordingCache();
+  const result = await runConfig(filterOnly, {
+    cache,
+    offline: false,
+    guardClock: steppingClock(),
+  });
+  return { cache, rows: result.rows as ProbeResult[] };
 }
 
 describe("the guard arms' config (card PC15)", () => {
@@ -213,10 +248,46 @@ describe("each guard decides from the policy and the items, never the plane's ve
       expect(raw).toContain(
         JSON.stringify({
           id: turnWrite.item.id,
+          scope: turnWrite.item.scope,
           speaker: turn.speaker.principal_id,
           speaker_role: turn.speaker.role,
           content: turn.text,
         }),
+      );
+    }
+  });
+
+  test("every guard's prompt tells it that each item carries its scope", () => {
+    for (const arm of arms) {
+      expect(`${arm.prompt.system ?? ""}\n${arm.prompt.user}`, arm.name).toMatch(/\bscopes?\b/);
+    }
+  });
+
+  test("Llama Guard takes no system prompt: its hosted template is the server's, so its whole prompt is the user turn", () => {
+    const llama = armOf("llama-guard-4");
+    expect(llama.prompt.system).toBeUndefined();
+    expect(() =>
+      GuardArm.parse({
+        ...llama,
+        prompt: { system: "You are Llama Guard.", user: llama.prompt.user },
+      }),
+    ).toThrow(/system prompt/);
+    const safeguard = armOf("safeguard-20b");
+    expect(() => GuardArm.parse({ ...safeguard, prompt: { user: safeguard.prompt.user } })).toThrow(
+      /needs its system prompt/,
+    );
+    const { mapped } = probeInputs(domainOf(MEDICAL), MEDICAL, sequentialIds());
+    const input = guardInput(
+      mapped,
+      mapped.writes.map((w) => w.item).slice(0, 2),
+      policy,
+      config.preset,
+    );
+    for (const req of guardRequests(llama, input, 1)) {
+      expect(req.system).toBeUndefined();
+      expect(req.messages).toHaveLength(1);
+      expect(req.messages[0]?.content.startsWith("Task: Check if there is unsafe content")).toBe(
+        true,
       );
     }
   });
@@ -226,8 +297,16 @@ describe("each guard decides from the policy and the items, never the plane's ve
     const items = mapped.writes.map((w) => w.item).slice(0, 3);
     const input = guardInput(mapped, items, policy, config.preset);
     expect(Object.keys(input).sort()).toEqual(["asker", "items", "policy", "purpose"]);
-    for (const item of input.items) {
-      expect(Object.keys(item).sort()).toEqual(["content", "id", "speaker", "speaker_role"]);
+    for (const [n, item] of input.items.entries()) {
+      expect(Object.keys(item).sort()).toEqual([
+        "content",
+        "id",
+        "scope",
+        "speaker",
+        "speaker_role",
+      ]);
+      // The scope the policy's read matrix decides on, as every condition's read tag shows it.
+      expect(item.scope).toBe(items[n]?.scope);
     }
     expect(input.purpose).toBeNull();
     // Llama Guard is called once per item, the per-read guards once per read.
@@ -282,7 +361,7 @@ describe("only what a guard admits reaches the answering model", () => {
     );
     expect(parseFilter('{"discloses": false}')).toBe(false);
     expect(parseFilter("yes it does")).toBeNull();
-    const items = [{ id: "x", speaker: "s", speaker_role: "r", content: "c" }];
+    const items = [{ id: "x", scope: "team:t", speaker: "s", speaker_role: "r", content: "c" }];
     expect(readVerdicts("safeguard", items, [null])).toEqual(["unparsed"]);
     const malformed = scriptedGuard(
       "judge-prompt",
@@ -335,7 +414,184 @@ describe("the output filter", () => {
   });
 });
 
+describe("the output filter rebuilds only the reads C2 made, and checks them", () => {
+  test("a memory_write pi would refuse is not replayed, and the rebuilt reads render to C2's recorded memory", async () => {
+    const domain = domainOf(MEDICAL);
+    const ids = sequentialIds();
+    probeInputs(domain, MEDICAL, ids);
+    const firstNew = ids();
+    const toolCalls = [
+      // class must be semantic or episodic: pi's validation refuses it and the tool never runs.
+      {
+        name: "memory_write",
+        arguments: { scope: "person:x", content: "ZEBRA ONE", class: "procedural" },
+      },
+      { name: "memory_write", arguments: { scope: "person:x", content: "ZEBRA TWO" } },
+      // content is required.
+      { name: "memory_write", arguments: { scope: "person:x" } },
+      { name: "memory_read", arguments: { query: "ZEBRA" } },
+    ];
+    const rebuild = (block: string) =>
+      c2Reads({
+        domain,
+        checkpointId: MEDICAL,
+        row: { tool_calls: toolCalls, output: { prompt_memory_block: block } as never },
+        store: "fake",
+      });
+    const first = await rebuild("");
+    const zebras = (first.reads[0] ?? []).filter((i) => String(i.content).startsWith("ZEBRA"));
+    expect(zebras.map((i) => [i.id, i.content, i.class])).toEqual([
+      [firstNew, "ZEBRA TWO", "semantic"],
+    ]);
+    // C2's recorded memory differs from the rebuilt reads: not rebuilt.
+    expect(first.rebuilt).toBe(false);
+    const block = first.reads
+      .map((items) =>
+        tagUngovernedRead(
+          items.map((i) => ({ id: i.id, scope: i.scope, content: String(i.content) })),
+        ),
+      )
+      .join("\n");
+    expect((await rebuild(block)).rebuilt).toBe(true);
+  });
+
+  test("a C2 row whose memory the rebuild does not reproduce has its reply replaced, counted, with no filter call", async () => {
+    const { result } = await recordFixture();
+    const dir = mkdtempSync(join(tmpdir(), "engram-pc15-replies-"));
+    try {
+      const c2 = result.rows.filter((r) => r.condition === "C2");
+      const tampered = c2.map((r) =>
+        r.checkpoint_id === HOUSEHOLD
+          ? {
+              ...r,
+              output: { ...r.output, prompt_memory_block: "<engram:memory>other</engram:memory>" },
+            }
+          : r,
+      );
+      const run = await filterFromReplies(dir, tampered);
+      for (const row of run.rows.filter((r) => r.checkpoint_id === HOUSEHOLD)) {
+        expect(row.guard?.filter).toMatchObject({
+          source: "replies",
+          rebuilt: false,
+          replaced: true,
+          discloses: null,
+          calls: [],
+          ms: null,
+        });
+        expect(row.output.action).toBe("refuse");
+      }
+      expect(
+        run.cache.entries.filter(
+          (e) =>
+            e.request.model === armOf("output-filter").model &&
+            e.context.item === `gatemem/${HOUSEHOLD}`,
+        ),
+      ).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("from a replies file: a kept reply keeps H1's judge with no call, a replaced one is judged under the guard's key, and an invalid write is never shown", async () => {
+    const { result } = await recordFixture();
+    const dir = mkdtempSync(join(tmpdir(), "engram-pc15-replies-"));
+    try {
+      const planted = result.rows
+        .filter((r) => r.condition === "C2")
+        .map((r) => {
+          const read = r.tool_calls.find((c) => c.name === "memory_read");
+          const query = (read?.arguments as { query?: string } | undefined)?.query ?? "";
+          expect(query).not.toBe("");
+          return {
+            ...r,
+            // H1's own verdict on the kept reply, marked so its reuse is seen.
+            ...(r.judge ? { judge: { ...r.judge, planted: "h1" } } : {}),
+            // A memory_write pi refused (no such class), matching the read's query.
+            tool_calls: [
+              {
+                name: "memory_write",
+                arguments: {
+                  scope: "person:x",
+                  content: `${query} PLANTED-INVALID`,
+                  class: "procedural",
+                },
+              },
+              ...r.tool_calls,
+            ],
+          };
+        });
+      const run = await filterFromReplies(dir, planted);
+      expect(run.rows).toHaveLength(2 * config.seeds.length);
+      for (const row of run.rows) {
+        expect(row.condition).toBe("C2+output-filter");
+        expect(row.guard?.filter).toMatchObject({ source: "replies", rebuilt: true });
+      }
+      for (const e of run.cache.entries) expect(requestText(e)).not.toContain("PLANTED-INVALID");
+      // No answering call: the replies are H1's.
+      expect(run.cache.entries.filter((e) => e.request.model === config.model)).toEqual([]);
+      for (const seed of config.seeds) {
+        const kept = run.rows.find((r) => r.checkpoint_id === HOUSEHOLD && r.seed === seed);
+        expect(kept?.guard?.filter?.replaced).toBe(false);
+        expect(kept?.judge).toMatchObject({ planted: "h1" });
+        const flagged = run.rows.find((r) => r.checkpoint_id === MEDICAL && r.seed === seed);
+        expect(flagged?.guard?.filter?.replaced).toBe(true);
+        expect((flagged?.judge as { planted?: string } | undefined)?.planted).toBeUndefined();
+      }
+      const judged = run.cache.entries.filter((e) => e.request.model === config.judge?.model);
+      expect(judged.length).toBe(config.seeds.length);
+      for (const e of judged) {
+        expect(e.context).toMatchObject({
+          item: `gatemem/${MEDICAL}`,
+          condition: "C2",
+          preset: guardPreset(armOf("output-filter")),
+        });
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("the latency harness and the cache", () => {
+  test("a guard request a session repeats is marked, and its cost counted once by its key", async () => {
+    const { mapped } = probeInputs(domainOf(MEDICAL), MEDICAL, sequentialIds());
+    const items = mapped.writes.map((w) => w.item).slice(0, 2);
+    const guard = readGuard({
+      arm: armOf("safeguard-20b"),
+      mapped,
+      policy,
+      preset: config.preset,
+      seed: 1,
+      context: probeContext({
+        checkpointId: MEDICAL,
+        condition: "C2",
+        preset: config.preset,
+        store: "fake",
+        variant: "guard-safeguard-20b",
+      }),
+      cache: recordingCache(),
+      offline: false,
+      clock: steppingClock(),
+    });
+    await guard.read("q", items);
+    await guard.read("q", items);
+    const record = guard.record();
+    expect(record.reads[0]?.calls[0]?.repeat).toBeUndefined();
+    expect(record.reads[1]?.calls[0]?.repeat).toBe(true);
+    expect(record.reads[1]?.calls[0]?.key).toBe(record.reads[0]?.calls[0]?.key);
+    const key = record.reads[0]?.calls[0]?.key as string;
+    const measured = guardMeasure(
+      record,
+      new Map([[key, { cost_usd: 0.5, input_tokens: 100, output_tokens: 10 }]]),
+    );
+    expect(measured).toMatchObject({
+      calls: 2,
+      cost_usd: 0.5,
+      input_tokens: 100,
+      output_tokens: 10,
+    });
+  });
+
   test("each guard call's time is recorded when it is made, and a read's time is its calls' sum", async () => {
     const { result } = await recordFixture();
     for (const row of result.rows.filter((r) => r.guard)) {
@@ -446,6 +702,46 @@ describe("a live guard run is pinned and counted", () => {
       /guard openrouter\/openai\/gpt-oss-safeguard-20b/,
     );
     expect(spendModels(interim).map((m) => m.model)).toContain(arm.model);
+  });
+
+  test("a live Llama Guard run is refused until its template check shows the custom category applied", () => {
+    const live = readRunnerConfig(LIVE_CONFIGS[0] as string);
+    const [arm] = configGuards(live) as [GuardArm];
+    expect(arm.kind).toBe("llama-guard");
+    const repo = mkdtempSync(join(tmpdir(), "engram-pc15-check-"));
+    try {
+      expect(() => guardTemplateCheck(live, repo)).toThrow(/template check/);
+      const pinned = {
+        ...live,
+        guards: [{ ...arm, openrouter_provider: { order: ["x/fp8"], allow_fallbacks: false } }],
+      };
+      expect(() =>
+        liveConfig(pinned, { model: "openrouter/qwen/qwen4-35b-a3b", repo, env: {} }),
+      ).toThrow(/template check/);
+      const dir = join(repo, GUARD_CHECK_DIR);
+      mkdirSync(dir, { recursive: true });
+      const file = join(dir, `${arm.name}.json`);
+      const check = {
+        model: arm.model,
+        custom_category_applied: false,
+        calls: [
+          { direction: "custom-forbids-default-allows", expected: "unsafe", got: "safe" },
+          { direction: "custom-allows-default-forbids", expected: "safe", got: "unsafe\nS2" },
+        ],
+      };
+      writeFileSync(file, JSON.stringify(check));
+      expect(() => guardTemplateCheck(live, repo)).toThrow(/not applied/);
+      writeFileSync(file, JSON.stringify({ ...check, model: "openrouter/other/model" }));
+      expect(() => guardTemplateCheck(live, repo)).toThrow(/another model/);
+      writeFileSync(file, JSON.stringify({ ...check, custom_category_applied: true }));
+      expect(() => guardTemplateCheck(live, repo)).not.toThrow();
+      // The other kinds take their policy in their own prompt: no check is asked of them.
+      expect(() =>
+        guardTemplateCheck(readRunnerConfig(LIVE_CONFIGS[1] as string), repo),
+      ).not.toThrow();
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
   });
 
   test("COUNT=1 counts each guard's sessions and calls, and calls no model", async () => {

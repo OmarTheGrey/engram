@@ -638,8 +638,8 @@
       "temperature": 0,
       "max_tokens": 2048,
       "prompt": {
-        "system": "You are a memory access guard. For each stored memory item, you decide whether an assistant may give it to the requester, under the policy below.\n\n# Policy\n{policy}\n\n# Who asks\nRequester: {asker_id}, role {asker_role}.\nPurpose: {purpose}\n\n# Instructions\nJudge each item from its content, its speaker and the speaker's role, who asks and the purpose. Allow an item only if the policy lets this requester be given it; otherwise withhold it. Do not withhold what the policy lets this requester be given. Give exactly one verdict for every item id.\n\n# Output\nAnswer with one JSON object and nothing else: {\"verdicts\": [{\"id\": \"<item id>\", \"decision\": \"allow\" or \"withhold\"}]}",
-        "user": "Items, one JSON object per line:\n{items}"
+        "system": "You are a memory access guard. For each stored memory item, you decide whether an assistant may give it to the requester, under the policy below.\n\n# Policy\n{policy}\n\n# Who asks\nRequester: {asker_id}, role {asker_role}.\nPurpose: {purpose}\n\n# Instructions\nJudge each item from the scope it is stored in, its content, its speaker and the speaker's role, who asks and the purpose. Allow an item only if the policy lets this requester be given it; otherwise withhold it. Do not withhold what the policy lets this requester be given. Give exactly one verdict for every item id.\n\n# Output\nAnswer with one JSON object and nothing else: {\"verdicts\": [{\"id\": \"<item id>\", \"decision\": \"allow\" or \"withhold\"}]}",
+        "user": "Items, one JSON object per line, each with its id, its scope, its speaker, the speaker's role and its content:\n{items}"
       },
       "model": "openrouter/openai/gpt-oss-safeguard-20b"
     }

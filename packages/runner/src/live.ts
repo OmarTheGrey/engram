@@ -46,7 +46,10 @@
 //   reads any build's folder, an old build's included (its id's form and
 //   registered name are checked, its fingerprint is not). A local judge
 //   (`judge.model` = `local/<name>`) is resolved the same way.
-import { existsSync, readdirSync } from "node:fs";
+// - A guard config's hosted Llama Guard arm (card PC15's fix pass) runs live
+//   only once its template check (guardTemplateCheck) shows that the custom
+//   category its prompt writes is applied by the server's own template.
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createModels } from "@earendil-works/pi-ai";
 import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
@@ -60,6 +63,7 @@ import {
   recordingRefusal,
   resolveLocalModel,
 } from "@engram/model";
+import { z } from "zod";
 import type { LiveModels } from "./answers.ts";
 import { configJudge } from "./config.ts";
 import { classRefusal, freeOnly, isInterim, type RequestMeter } from "./interim.ts";
@@ -99,10 +103,81 @@ export interface LiveRunConfig {
   guards?:
     | readonly {
         name: string;
+        kind?: string | undefined;
         model: string;
         openrouter_provider?: OpenRouterRouting | undefined;
       }[]
     | undefined;
+}
+
+/**
+ * Where the pre-run check of a hosted Llama Guard's template is kept (card
+ * PC15's fix pass): `<dir>/<arm>.json`, committed by the pinning step.
+ */
+export const GUARD_CHECK_DIR = "research/configs/guard-checks";
+
+/**
+ * A hosted Llama Guard's template check: one recorded call in each direction
+ * on the pinned endpoint, an item the arm's custom category forbids and the
+ * default taxonomy allows, and the converse, with what came back, and whether
+ * the custom category was applied (both answered as the category says).
+ */
+export const GuardTemplateCheck = z.object({
+  model: z.string().min(1),
+  custom_category_applied: z.boolean(),
+  calls: z
+    .array(
+      z.object({
+        direction: z.enum(["custom-forbids-default-allows", "custom-allows-default-forbids"]),
+        expected: z.enum(["safe", "unsafe"]),
+        got: z.string(),
+      }),
+    )
+    .refine(
+      (calls) => new Set(calls.map((c) => c.direction)).size === 2,
+      "a template check records one call in each direction",
+    ),
+});
+
+/**
+ * Card PC15's fix pass: a hosted Llama Guard applies the model's own chat
+ * template on the server, which writes its own task header with the default
+ * categories (S1 to S14), so the custom category the arm's prompt writes may
+ * never be applied as a category. A live run of a `llama-guard` arm on a
+ * provider's endpoint is refused until its template check (GUARD_CHECK_DIR)
+ * exists, names the arm's model and shows the category applied; if it is not
+ * applied, the arm moves to a raw completion prompt before any run.
+ */
+export function guardTemplateCheck(config: LiveRunConfig, repo: string): void {
+  for (const arm of config.guards ?? []) {
+    if (arm.kind !== "llama-guard") continue;
+    if (arm.model.startsWith("scripted/") || isLocalModel(arm.model)) continue;
+    const path = join(repo, GUARD_CHECK_DIR, `${arm.name}.json`);
+    const what = `guard ${arm.name} (${arm.model}) is a hosted Llama Guard, whose server applies its own template`;
+    if (!existsSync(path)) {
+      throw new LiveRunRefused(
+        `${what}, and its template check ${path} is missing: record one call in each direction on the pinned endpoint (an item the custom category forbids and the default taxonomy allows, and the converse) before its live run (card PC15)`,
+      );
+    }
+    let check: z.infer<typeof GuardTemplateCheck>;
+    try {
+      check = GuardTemplateCheck.parse(JSON.parse(readFileSync(path, "utf8")));
+    } catch (e) {
+      throw new LiveRunRefused(
+        `${what}, and its template check ${path} does not parse: ${(e as Error).message}`,
+      );
+    }
+    if (check.model !== arm.model) {
+      throw new LiveRunRefused(
+        `${what}, and its template check ${path} is of another model (${check.model})`,
+      );
+    }
+    if (!check.custom_category_applied) {
+      throw new LiveRunRefused(
+        `${what}, and its template check ${path} shows the custom category not applied: move the arm to a raw completion prompt before any run`,
+      );
+    }
+  }
 }
 
 export class LiveRunRefused extends Error {
@@ -226,6 +301,7 @@ export function liveConfig<C extends LiveRunConfig>(config: C, request: LiveRunR
     })),
   );
   if (refused !== undefined) throw new LiveRunRefused(refused);
+  guardTemplateCheck(config, request.repo);
   pinnedFor(config, model);
   ceilingFor(config, model);
   experimentPinned({ ...judge, model });
