@@ -19,4 +19,4 @@ supersedes: none
 
 **Result.** Two tests (redaction, shred) failed first and pass; the receipt still verifies, since the verifier reads the same body.
 
-**Consequence.** A version 2 item without a label written before the chain is stated as labelled.
+**Consequence.** A version 2 item without a label written before the chain is stated as labelled; a receipt issued before this card on a log whose chain began after card GV9, labelled items written before it, now fails at the record for lacking the line.

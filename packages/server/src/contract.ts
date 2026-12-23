@@ -280,7 +280,7 @@ export const GuardRequest = z.strictObject({
     .max(GUARD_CANDIDATES_MAX)
     .optional()
     .meta({
-      description: `Bring your own retriever (card GV40): up to ${GUARD_CANDIDATES_MAX} item ids an external retriever proposes, in its order. The guard then matches the question against nothing and returns the subset the read filter admits for the actor, in that order, each explained with its rank among the admitted ids as its relevance, capped at k; an id the plane does not hold and one the actor may not read are dropped alike, without a sign. A repeated id counts once, its hex digits read in either case. Refused (400) for more ids or one that is not an item id. Timing parity and noninterference do not hold for the system the retriever is part of, since it has seen items the actor may not read: run it inside the organisation's trust boundary.`,
+      description: `Bring your own retriever (card GV40): up to ${GUARD_CANDIDATES_MAX} item ids an external retriever proposes, in its order. The guard then matches the question against nothing and returns the subset the read filter admits for the actor, in that order, each explained with its rank among the admitted ids as its relevance, capped at k; an id the plane does not hold and one the actor may not read are dropped alike, without a sign. An id is matched as stored, in either case of its hex digits, and a repeated id counts once. Refused (400) for more ids or one that is not an item id. Timing parity and noninterference do not hold for the system the retriever is part of, since it has seen items the actor may not read: run it inside the organisation's trust boundary.`,
     }),
 });
 

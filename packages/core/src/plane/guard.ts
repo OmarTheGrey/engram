@@ -154,9 +154,11 @@ const NOT_YET: readonly { field: "purpose" | "audience" | "deadline_ms"; card: s
  * The candidates a guard was given (card GV40), distinct, in first-seen
  * order; undefined when none were. A value that is not a list of at most
  * GUARD_CANDIDATES_MAX item ids is refused with InvalidCallError. An item id
- * is a UUID, whose hex digits RFC 9562 reads in either case and the plane
- * writes in lower case, so each id is lower-cased before the duplicates go:
- * one id in two spellings counts once and reaches its item (card GV51).
+ * is a UUID, whose hex digits RFC 9562 reads in either case, and the plane
+ * keeps a caller's id as given, so an item may be stored in either case: one
+ * id in two spellings counts once (its first spelling kept), and the read
+ * matches it to the items stored under it in either case (plane/read.ts;
+ * card GV51 and its fix pass).
  */
 function candidatesOf(value: unknown): string[] | undefined {
   if (value === undefined) return undefined;
@@ -171,7 +173,13 @@ function candidatesOf(value: unknown): string[] | undefined {
       throw new InvalidCallError(
         `Plane.guard: candidate ${n} is ${JSON.stringify(id)}; expected an item id (a UUIDv7)`,
       );
-  return [...new Set((value as string[]).map((id) => id.toLowerCase()))];
+  const seen = new Set<string>();
+  return (value as string[]).filter((id) => {
+    const key = id.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 /**

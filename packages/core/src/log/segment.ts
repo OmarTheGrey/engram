@@ -90,9 +90,10 @@ const PROVENANCE_PARTS = ["ref", "hash", "session_entry_id"] as const;
  * Where a segment file holds a person scope's item's label (card GV51): one
  * envelope of `{sensitivity, category}` as the item held them, in place of
  * both parts, opened with segmentAad(scope, event id, "label"). The key is
- * no field of MemoryItem, so the chain's skeleton leaves it out
- * (log/chain.ts) and the event's leaf is the one its log entry chained.
- * Defined in log/cut.ts, whose verifier requires it.
+ * no field of MemoryItem; a segment's verifier takes it out of a copy of the
+ * body before the leaf (log/cut.ts), so the event's leaf is the one its log
+ * entry chained, and the chain's own skeleton keeps it, so a log item that
+ * holds it fails engram log verify. Defined in log/cut.ts.
  */
 export { SEALED_LABEL };
 

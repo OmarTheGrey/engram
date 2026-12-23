@@ -1406,7 +1406,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       candidates: Type.Optional(
         Type.Array(Type.String(), {
           maxItems: GUARD_CANDIDATES_MAX,
-          description: `Item ids your own retriever found, in its order, at most ${GUARD_CANDIDATES_MAX}; a repeated id counts once. You get back only those you may read, in that order; an id you may not read and one never held are dropped alike. The question then matches nothing itself.`,
+          description: `Item ids your own retriever found, in its order, at most ${GUARD_CANDIDATES_MAX}; matched as stored, in either case; a repeated id counts once. You get back only those you may read, in that order; an id you may not read and one never held are dropped alike. The question then matches nothing itself.`,
         }),
       ),
     }),

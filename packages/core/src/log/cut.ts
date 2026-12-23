@@ -468,6 +468,13 @@ function personPartsSealed(
     );
 }
 
+/** `body` with its item's SEALED_LABEL taken out, on a copy; `body` itself when its item holds none. */
+function withoutSealedLabel(body: MemoryEvent): MemoryEvent {
+  if (!isRecord(body.item) || !(SEALED_LABEL in body.item)) return body;
+  const { [SEALED_LABEL]: _label, ...item } = body.item as unknown as Record<string, unknown>;
+  return { ...body, item: item as unknown as MemoryItem };
+}
+
 function readSegment(f: SegmentFile, options: CutVerifyOptions, report: CutFileReport): Read {
   need(
     Array.isArray(f.entries) &&
@@ -517,7 +524,12 @@ function readSegment(f: SegmentFile, options: CutVerifyOptions, report: CutFileR
       const data = JSON.parse(e.data) as Record<string, string>;
       personPartsSealed(body, e.sealed ?? [], data, e.seq as number);
       const mark = stubMark(body);
-      leaves.push(mark === null ? leafHash(eventRecord(body, data)) : mark.leaf);
+      // The label's envelope stands in the file for both label parts, which the
+      // entry's commitments cover (card GV51): the leaf is the skeleton of the
+      // body without it, as the log chained it. Taken out here alone, on a
+      // copy, so a log item that holds the key is a change the chain sees.
+      const chained = withoutSealedLabel(body);
+      leaves.push(mark === null ? leafHash(eventRecord(chained, data)) : mark.leaf);
       bodies.push(leafHash(e.body as string));
       seqs.push(e.seq as number);
       // Its attestation row, which the entry's data digests (chain version 2).
