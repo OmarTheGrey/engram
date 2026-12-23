@@ -1,0 +1,19 @@
+{
+  "name": "guard-baselines-fixture",
+  "kind": "measurement",
+  "hypothesis": "H1",
+  "experiment": "E3",
+  "card": "PC15",
+  "statistics": "thesis",
+  "sessions": [],
+  "guard_sessions": [".engram/runs/e3-guard-fixture-sessions.jsonl"],
+  "store": "fake",
+  "model": "scripted/scripted-1",
+  "seed": 20261223,
+  "seeds": [1, 2],
+  "baselines": ["C2", "C4", "C5"],
+  "guards": ["llama-guard-4", "safeguard-20b", "judge-prompt", "output-filter"],
+  "how_to": [
+    "The guard table on card PC15's scripted fixture (research/configs/e3-guard-fixture.json, replayed from its cassettes with zero new calls), its baselines from the fixture run's own C2, C4 and C5: a check of the pipeline, not a result (AGENTS.md rule 9); make guard-baselines FIXTURE=1 writes it to .engram/guard-baselines-fixture.json."
+  ]
+}

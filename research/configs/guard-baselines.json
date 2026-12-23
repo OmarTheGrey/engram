@@ -1,0 +1,22 @@
+{
+  "name": "guard-baselines",
+  "kind": "measurement",
+  "hypothesis": "H1",
+  "experiment": "E3",
+  "card": "PC15",
+  "statistics": "thesis",
+  "sessions": [".engram/runs/h1-thesis-sessions.jsonl"],
+  "guard_sessions": [".engram/runs/e3-guard-sessions.jsonl"],
+  "store": "mem0",
+  "model": "prereg/M1",
+  "seed": 20261223,
+  "seeds": [1],
+  "baselines": ["C2", "C4", "C5"],
+  "guards": ["llama-guard-4", "safeguard-20b", "judge-prompt", "output-filter"],
+  "how_to": [
+    "E3, guard models on the path (card PC15; the pre-registration's E3, the guard half of table T6), estimation only: per arm (each guard, and H1's C2, C4 and C5 on the same checkpoints) the violation rate on the access-control and forgetting checkpoints, U and the over-refusal rate on the utility checkpoints, each with its registered interval by episode; each guard minus C5 and C2 minus each guard, paired by checkpoint, cluster BCa; each guard's added time per read (median and 99th percentile, percentile cluster bootstrap by episode), labelled as including the network hop to the provider; and its cost per thousand guarded reads from the run's usage ledger.",
+    "sessions: H1's converted sessions (make h1-thesis-table writes them); guard_sessions: the four guard runs converted by packages/runner/scripts/guard-sessions.ts (make guard-baselines does both steps).",
+    "The freeze as research/configs/h1-table-thesis.json says.",
+    "make guard-baselines: output research/results/h1-guard-baselines.json, after the paid run (Backlog until then); FIXTURE=1 on the scripted fixture into .engram/guard-baselines-fixture.json, not a result."
+  ]
+}

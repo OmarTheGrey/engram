@@ -281,7 +281,9 @@ export function parseReadings(value: unknown): Map<string, Reading> {
   return out;
 }
 
-const isH1Condition = (c: Condition): c is H1Session["condition"] => H1_CONDITIONS.includes(c);
+// A guarded variant's row (card PC15, `C2+<arm>`) names no H1 condition and is skipped as C1 is.
+const isH1Condition = (c: string): c is H1Session["condition"] =>
+  (H1_CONDITIONS as readonly string[]).includes(c);
 
 interface ConvertHooks<R> {
   /** GateMem: the checkpoint's kind. */
@@ -296,7 +298,7 @@ interface ConvertHooks<R> {
   metaOf?: (row: R) => Partial<H1Session>;
 }
 
-function convert<R extends { item: string; condition: Condition; store: string; seed: number }>(
+function convert<R extends { item: string; condition: string; store: string; seed: number }>(
   benchmark: H1Session["benchmark"],
   rows: readonly R[],
   outcomeOf: (row: R) => Scored | undefined,

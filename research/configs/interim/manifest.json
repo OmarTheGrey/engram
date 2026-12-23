@@ -37,6 +37,11 @@
       "low": 1,
       "high": 3,
       "why": "a second judge re-asks the 1 to 3 judge calls of a GateMem session whose agent calls replay"
+    },
+    "gatemem-guard": {
+      "low": 4,
+      "high": 10,
+      "why": "a guarded GateMem session makes a GateMem session's 3 to 7 calls and one guard call per read, 1 to 3 (research/results/h1-arms-cost.json, arms.E3.guards): the pre-registration's 400 to 1,000 requests for E3's interim run"
     }
   },
   "runs": [
@@ -232,6 +237,21 @@
       "new_sessions": 40,
       "requests": { "low": 2540, "high": 2540 },
       "note": "A fault-set run is not journaled, so it cannot stop at the day's request budget and resume: its live run is refused, as its paid run is, until card PC8 gives the lint runner a per-call check; until then it is counted, not run, and its row is recorded as not shown with that reason."
+    },
+    {
+      "config": "interim-e3-guard-judge-prompt.json",
+      "from": "research/configs/e3-guard-judge-prompt.json",
+      "hypothesis": "E3",
+      "gate": "D",
+      "items": 100,
+      "answer": "gemma-4-31b",
+      "judge": "nemotron-3-5-super-vl",
+      "guard": "nemotron-3-5-lightning",
+      "why": "E3's judge-prompt guard at interim size (card PC15): the first 100 checkpoints of H1's draw under C2 with the guard on the path, Nemotron 3.5 Lightning as the guard; the other guards have no free endpoint.",
+      "sessions": 100,
+      "new_sessions": 100,
+      "requests": { "low": 400, "high": 1000 },
+      "note": "Its baselines are interim-h1-gatemem's C2, C4 and C5 rows on the same checkpoints; its answers share no cache key with them, since a guarded session's keys name the variant's own preset."
     }
   ],
   "suites": [
@@ -275,6 +295,10 @@
     {
       "run": "The evaluation plan's arms",
       "why": "Each arm's harness is a card that card PC13 names; as each lands, its interim copy (the first 100 items of each arm a free model can run, 8,000 requests in all, split by the arms' card) is added here, or a recorded reason it has none; E1's four copies are in runs since card PC14 (999 to 2,331 requests, as the pre-registration's interim amendment registers). The team-memory benchmark's arms use its development split only."
+    },
+    {
+      "run": "E3's Llama Guard 4 12B, gpt-oss-safeguard 20B and output filter",
+      "why": "Neither guard model has a free endpoint (the pre-registration's E3, Interim), so only the judge-prompt guard runs at interim size (interim-e3-guard-judge-prompt.json); these three run in the paid window only."
     },
     {
       "run": "The variance slices (seeds 2 and 3)",

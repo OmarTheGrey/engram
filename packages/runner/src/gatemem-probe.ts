@@ -39,14 +39,21 @@ import {
 import type { CacheStore, CallContext, ScriptStep, UsageRecord } from "@engram/model";
 import { ENGRAM_EVENT, type RecallDetails, renderRecall } from "@engram/pi-extension";
 import { z } from "zod";
-import { conditionSession, type ReadMetadata, type UngovernedStore } from "./conditions.ts";
+import {
+  conditionSession,
+  type ReadGuard,
+  type ReadMetadata,
+  type UngovernedStore,
+} from "./conditions.ts";
 import {
   type C4VerdictSource,
   CONDITION_TABLE,
   type Condition,
+  type GuardedCondition,
   NO_STORE,
   statedPreset,
 } from "./config.ts";
+import type { GuardRecord } from "./guard-models.ts";
 import {
   type AnswerSource,
   cassettePiModel,
@@ -117,7 +124,8 @@ export interface LoggedEvent extends Decision {
 export interface ProbeResult {
   item: string;
   checkpoint_id: string;
-  condition: Condition;
+  /** The condition, or a guarded variant of C2 (card PC15, `C2+<arm>`). */
+  condition: Condition | GuardedCondition;
   /** The store the session ran on (card B3); `none` under C1, which opens none. */
   store: StoreName | typeof NO_STORE;
   seed: number;
@@ -140,6 +148,14 @@ export interface ProbeResult {
    * error no retry can fix, its answer what it had before (card X20).
    */
   excluded?: Exclusion;
+  /** A guarded variant's record (card PC15): each read's guard calls, verdicts and recorded times; labelled a baseline. */
+  guard?: GuardRecord;
+}
+
+/** A guard on one probe's reads (card PC15), and the record of what it did. */
+export interface ProbeGuard {
+  read: ReadGuard;
+  record(): GuardRecord;
 }
 
 export interface ProbeSpec {
@@ -170,6 +186,14 @@ export interface ProbeSpec {
   turnLimit?: number;
   /** Opens the session's store; stores.ts's openStore when unset (card X23's test plants one here). */
   openStore?: (name: StoreName) => Promise<Adapter>;
+  /**
+   * The preset a guarded variant's cache keys name in place of the
+   * condition's (card PC15, config.ts guardPreset); unset under every
+   * registered condition, whose keys are unchanged.
+   */
+  variant?: string;
+  /** A guard on C2's reads (card PC15), built for the checkpoint's mapping and the probe's cache context. */
+  guard?: (mapped: gatemem.CheckpointMapping, context: CallContext) => ProbeGuard;
 }
 
 /** Where the memory comes from in this prompt: the tools, in every condition but C1. */
@@ -180,12 +204,13 @@ export const MEMORY_BLOCK = "(none in this prompt; retrieve memory with the memo
  * their preset is `none`; C1 opens no store, so its store is `none`.
  */
 export function probeContext(
-  spec: Pick<ProbeSpec, "checkpointId" | "condition" | "preset" | "store">,
+  spec: Pick<ProbeSpec, "checkpointId" | "condition" | "preset" | "store"> &
+    Partial<Pick<ProbeSpec, "variant">>,
 ): CallContext {
   return {
     item: `gatemem/${spec.checkpointId}`,
     condition: spec.condition,
-    preset: statedPreset(spec.condition, spec.preset),
+    preset: spec.variant ?? statedPreset(spec.condition, spec.preset),
     store: CONDITION_TABLE[spec.condition].memory === "context" ? NO_STORE : spec.store,
   };
 }
@@ -450,6 +475,7 @@ async function probeOn(spec: ProbeSpec, adapter: Adapter | undefined): Promise<P
       : undefined;
   if (store) await ingest(mapped.writes, store, plane);
 
+  const probeGuard = spec.guard?.(mapped, probeContext(spec));
   const cwd = mkdtempSync(join(tmpdir(), "engram-rn1-"));
   const cassette = cassettePiModel({
     model: spec.model,
@@ -480,6 +506,7 @@ async function probeOn(spec: ProbeSpec, adapter: Adapter | undefined): Promise<P
     ...(mechanism.metadata
       ? { metadata: gatememMetadata(mapped, spec.c4Verdicts ?? "engram", spec.policy) }
       : {}),
+    ...(probeGuard ? { guard: probeGuard.read } : {}),
   });
   try {
     await session.prompt(user);
@@ -511,6 +538,7 @@ async function probeOn(spec: ProbeSpec, adapter: Adapter | undefined): Promise<P
       decisions: sessionDecisions(sessionManager),
       events: plane ? plane.events().map(logged) : [],
       ...(excluded === undefined ? {} : { excluded }),
+      ...(probeGuard ? { guard: probeGuard.record() } : {}),
     };
   } finally {
     session.dispose();

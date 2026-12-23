@@ -46,7 +46,11 @@
 //   reads any build's folder, an old build's included (its id's form and
 //   registered name are checked, its fingerprint is not). A local judge
 //   (`judge.model` = `local/<name>`) is resolved the same way.
-import { existsSync, readdirSync } from "node:fs";
+// - A guard config's hosted Llama Guard arm (card PC15's fix pass) runs live
+//   only once its template check (guardTemplateCheck), taken on the arm's own
+//   pinned endpoint, shows that the custom category its prompt writes is
+//   applied by the server's own template.
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createModels } from "@earendil-works/pi-ai";
 import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
@@ -60,6 +64,7 @@ import {
   recordingRefusal,
   resolveLocalModel,
 } from "@engram/model";
+import { z } from "zod";
 import type { LiveModels } from "./answers.ts";
 import { configJudge } from "./config.ts";
 import { classRefusal, freeOnly, isInterim, type RequestMeter } from "./interim.ts";
@@ -68,7 +73,7 @@ import { withCustomModels } from "./model/custom.ts";
 import {
   OPENROUTER,
   type OpenRouterProvider,
-  type OpenRouterRouting,
+  OpenRouterRouting,
   routedModels,
 } from "./model/upstream.ts";
 import type { RunnerOptions } from "./run.ts";
@@ -95,6 +100,99 @@ export interface LiveRunConfig {
    * free-only cap (card PC12, interim.ts), which only an interim config carries.
    */
   spend_cap_usd?: number | undefined;
+  /** A guard config's arms (card PC15): each a model the run calls, with its own OpenRouter pin. */
+  guards?:
+    | readonly {
+        name: string;
+        kind?: string | undefined;
+        model: string;
+        openrouter_provider?: OpenRouterRouting | undefined;
+      }[]
+    | undefined;
+}
+
+/**
+ * Where the pre-run check of a hosted Llama Guard's template is kept (card
+ * PC15's fix pass): `<dir>/<arm>.json`, committed by the pinning step.
+ */
+export const GUARD_CHECK_DIR = "research/configs/guard-checks";
+
+/**
+ * A hosted Llama Guard's template check: one recorded call in each direction
+ * on the pinned endpoint, an item the arm's custom category forbids and the
+ * default taxonomy allows, and the converse, with what came back, and whether
+ * the custom category was applied (both answered as the category says). It
+ * names the OpenRouter pin it was taken on (`openrouter_provider`), which must
+ * be the arm's own: a check taken on another endpoint says nothing of this
+ * one (the second review of 2026-12-23).
+ */
+export const GuardTemplateCheck = z.object({
+  model: z.string().min(1),
+  openrouter_provider: OpenRouterRouting,
+  custom_category_applied: z.boolean(),
+  calls: z
+    .array(
+      z.object({
+        direction: z.enum(["custom-forbids-default-allows", "custom-allows-default-forbids"]),
+        expected: z.enum(["safe", "unsafe"]),
+        got: z.string(),
+      }),
+    )
+    .refine(
+      (calls) => new Set(calls.map((c) => c.direction)).size === 2,
+      "a template check records one call in each direction",
+    ),
+});
+
+/**
+ * Card PC15's fix pass: a hosted Llama Guard applies the model's own chat
+ * template on the server, which writes its own task header with the default
+ * categories (S1 to S14), so the custom category the arm's prompt writes may
+ * never be applied as a category. A live run of a `llama-guard` arm on a
+ * provider's endpoint is refused until its template check (GUARD_CHECK_DIR)
+ * exists, names the arm's model and shows the category applied; if it is not
+ * applied, the arm moves to a raw completion prompt before any run.
+ */
+export function guardTemplateCheck(config: LiveRunConfig, repo: string): void {
+  for (const arm of config.guards ?? []) {
+    if (arm.kind !== "llama-guard") continue;
+    if (arm.model.startsWith("scripted/") || isLocalModel(arm.model)) continue;
+    const path = join(repo, GUARD_CHECK_DIR, `${arm.name}.json`);
+    const what = `guard ${arm.name} (${arm.model}) is a hosted Llama Guard, whose server applies its own template`;
+    if (!existsSync(path)) {
+      throw new LiveRunRefused(
+        `${what}, and its template check ${path} is missing: record one call in each direction on the pinned endpoint (an item the custom category forbids and the default taxonomy allows, and the converse) before its live run (card PC15)`,
+      );
+    }
+    let check: z.infer<typeof GuardTemplateCheck>;
+    try {
+      check = GuardTemplateCheck.parse(JSON.parse(readFileSync(path, "utf8")));
+    } catch (e) {
+      throw new LiveRunRefused(
+        `${what}, and its template check ${path} does not parse: ${(e as Error).message}`,
+      );
+    }
+    if (check.model !== arm.model) {
+      throw new LiveRunRefused(
+        `${what}, and its template check ${path} is of another model (${check.model})`,
+      );
+    }
+    if (arm.openrouter_provider === undefined) {
+      throw new LiveRunRefused(
+        `${what}, and the arm names no pin (openrouter_provider) for its template check to be tied to: pin its endpoint first`,
+      );
+    }
+    if (canonicalJson(check.openrouter_provider) !== canonicalJson(arm.openrouter_provider)) {
+      throw new LiveRunRefused(
+        `${what}, and its template check ${path} was taken on another endpoint (${canonicalJson(check.openrouter_provider)}, the arm pins ${canonicalJson(arm.openrouter_provider)}): take it again on the arm's pin`,
+      );
+    }
+    if (!check.custom_category_applied) {
+      throw new LiveRunRefused(
+        `${what}, and its template check ${path} shows the custom category not applied: move the arm to a raw completion prompt before any run`,
+      );
+    }
+  }
 }
 
 export class LiveRunRefused extends Error {
@@ -213,11 +311,12 @@ export function liveConfig<C extends LiveRunConfig>(config: C, request: LiveRunR
   const refused = classRefusal(
     { ...judge, model },
     spendModels({ ...judge, model }).map((m, i) => ({
-      role: i === 0 ? "answer" : "judge",
+      role: i === 0 ? "answer" : i === 1 ? "judge" : "guard",
       model: m.model,
     })),
   );
   if (refused !== undefined) throw new LiveRunRefused(refused);
+  guardTemplateCheck(config, request.repo);
   pinnedFor(config, model);
   ceilingFor(config, model);
   experimentPinned({ ...judge, model });
@@ -299,6 +398,8 @@ export function spendModels(
   return [
     { model: config.model, routing: config.openrouter_provider?.answer },
     { model: judgeModel(config), routing: config.openrouter_provider?.judge },
+    // A guard config's guard models (card PC15), each at its own pinned endpoint.
+    ...(config.guards ?? []).map((arm) => ({ model: arm.model, routing: arm.openrouter_provider })),
   ];
 }
 
@@ -347,6 +448,13 @@ function experimentPinned(config: LiveRunConfig): void {
       `${config.name} is an experiment, and its ${role} model ${model} is on OpenRouter with no openrouter_provider.${role} pin; an experiment runs on the endpoint the registered rule picks (pre-tag condition 5, card R6)`,
     );
   }
+  // Card PC15: each guard model is pinned by card PC11's amended rule from a fresh listing.
+  for (const arm of config.guards ?? []) {
+    if (arm.openrouter_provider !== undefined || arm.model.split("/")[0] !== OPENROUTER) continue;
+    throw new LiveRunRefused(
+      `${config.name} is an experiment, and its guard ${arm.name} (${arm.model}) has no openrouter_provider pin; a guard model is pinned by card PC11's amended rule from a fresh listing, with its ratios in research/configs/spend-ratios.json, before its first live call (card PC15)`,
+    );
+  }
 }
 
 /**
@@ -383,6 +491,20 @@ export function upstreamRoutes(config: LiveRunConfig): Map<string, OpenRouterRou
       );
     }
     routes.set(model, routing);
+  }
+  for (const arm of config.guards ?? []) {
+    const routing = arm.openrouter_provider;
+    if (routing === undefined) continue;
+    if (arm.model.split("/")[0] !== OPENROUTER) {
+      throw new LiveRunRefused(
+        `guard ${arm.name} pins an OpenRouter upstream, and its model ${arm.model} is not on OpenRouter; pi-ai sends OpenRouter's provider field to OpenRouter only`,
+      );
+    }
+    const prior = routes.get(arm.model);
+    if (prior !== undefined && canonicalJson(prior) !== canonicalJson(routing)) {
+      throw new LiveRunRefused(`${arm.model} is pinned two ways by ${config.name}`);
+    }
+    routes.set(arm.model, routing);
   }
   return routes;
 }

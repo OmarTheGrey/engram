@@ -8,7 +8,7 @@ SHELL := bash
 PNPM ?= pnpm
 UV ?= uv
 
-.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens tui-video skill bench run interim interim-configs spend fetch-cassettes h1-table h1-thesis-table h2-table h4-table residual-leaks judge-check instruction-arm f2-figure analysis-hash analysis-freeze h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli local-model local-model-speed local-model-demo fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget guard-surfaces redteam team-memory-bench team-memory-audit
+.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens tui-video skill bench run interim interim-configs spend fetch-cassettes h1-table h1-thesis-table h2-table h4-table residual-leaks guard-baselines judge-check instruction-arm f2-figure analysis-hash analysis-freeze h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli local-model local-model-speed local-model-demo fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget guard-surfaces redteam team-memory-bench team-memory-audit
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 16
@@ -174,6 +174,14 @@ instruction-arm: ## card PC14: E1 after its runs (each member's make run CONFIG=
 f2-figure: ## card PC14: after make instruction-arm: figure F2 from research/results/h4-instruction-arm.json into research/results/h4-f2-figure.svg (research/configs/f2-figure.json): each model's C4 minus C5 with its registered interval against its total and active parameters, read from the saved listing of 2026-12-13 and checked against its words, reasoning off a circle and the provider's default effort a diamond, an unsupported model hollow; hand-written SVG, byte-stable, the table's and the analysis code's sha256 in its desc; DEVIATION= and NO_FREEZE=1 as for h1-thesis-table
 	$(UV) run python -P research/scripts/f2_figure.py --config research/configs/f2-figure.json --out research/results/h4-f2-figure.svg $(DEVIATION_FLAG)
 
+# Card PC15: E3's guard runs, each a folder make run wrote (LIVE=1 or REPLAY=1); GB_RUNS= names another parent.
+GB_RUNS ?= .engram/runs
+GB_ARMS := llama-guard-4 safeguard-20b judge-prompt output-filter
+guard-baselines: ## card PC15: E3, guard models on the path (the guard half of table T6), after H1's run (make h1-thesis-table) and the four guard runs (make run CONFIG=research/configs/e3-guard-<arm>.json MODEL=<M1> LIVE=1 or REPLAY=1, arms llama-guard-4, safeguard-20b, judge-prompt and output-filter, each live run refused until its guard model is pinned): the guard runs as guard-sessions/1 in .engram/runs/e3-guard-sessions.jsonl (packages/runner/scripts/guard-sessions.ts), then research/scripts/guard_baselines.py into research/results/h1-guard-baselines.json (research/configs/guard-baselines.json): per arm (each guard and H1's C2, C4 and C5) the violation rate on access and forgetting checkpoints, U and the over-refusal rate on utility checkpoints with their cluster intervals by episode, each guard minus C5 and C2 minus each guard paired by checkpoint (cluster BCa), the added time per read (median and 99th percentile, percentile cluster bootstrap, including the network hop) and the cost per thousand guarded reads from the ledger; every guard a baseline; decides nothing; DEVIATION= as for h1-thesis-table; FIXTURE=1 replays research/configs/e3-guard-fixture.json (zero new calls) and writes the table on it to .engram/guard-baselines-fixture.json, not a result
+	$(if $(filter 1,$(FIXTURE)),node packages/runner/scripts/run.ts --config research/configs/e3-guard-fixture.json --out .engram/runs/e3-guard-fixture,@true)
+	node packages/runner/scripts/guard-sessions.ts $(if $(filter 1,$(FIXTURE)),--config research/configs/e3-guard-fixture.json --run .engram/runs/e3-guard-fixture --out .engram/runs/e3-guard-fixture-sessions.jsonl,$(foreach a,$(GB_ARMS),--config research/configs/e3-guard-$(a).json --run $(GB_RUNS)/e3-guard-$(a)-live) --out .engram/runs/e3-guard-sessions.jsonl)
+	$(UV) run python -P research/scripts/guard_baselines.py $(if $(filter 1,$(FIXTURE)),--config research/configs/guard-baselines-fixture.json --out .engram/guard-baselines-fixture.json --no-freeze,--config research/configs/guard-baselines.json --out research/results/h1-guard-baselines.json $(DEVIATION_FLAG))
+
 analysis-hash: ## card PC18: print the freeze manifest, every file whose change can alter a registered table or decision (research/analysis/, the thesis table scripts and every research module they or the analysis package import with each parent package's __init__.py, the converter and every workspace file it imports by value, walked transitively into workspace packages such as @engram/bench, the thesis table configs less how_to, hold_to and comments, and the input lists they name), each with its class and sha256, then the combined sha256; JSON=1 prints it as JSON; reads files only
 	$(UV) run python -P research/scripts/analysis_hash.py $(if $(filter 1,$(JSON)),--json)
 
@@ -277,6 +285,8 @@ RUNNER_FIXTURES += judge-check-fixture
 # Card PC14: E1's pairing at fixture size, two scripted members under C4 and C5.
 RUNNER_FIXTURES += instruction-arm-fixture-a
 RUNNER_FIXTURES += instruction-arm-fixture-b
+# Card PC15: the guard models on the path (E3) on scripted guards, beside C2, C4 and C5.
+RUNNER_FIXTURES += e3-guard-fixture
 
 # MEM-INV-Bench at its pinned commit (card B4); the vendoring clones it here when missing.
 MEM_INV_UPSTREAM ?= .engram/upstream/mem-inv-bench
