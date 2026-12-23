@@ -819,6 +819,97 @@ forEachBackend((backend) => {
     });
   });
 
+  // GV9 review, round 4: the verifier rebuilds what a receipt cannot prove
+  // from the log and compares it with the receipt, so a limit's words are
+  // part of every receipt already issued. An offboarding that erased no
+  // labelled item keeps the three limits the code before card GV9 wrote, byte
+  // for byte (pinned below as that code wrote them), and such a receipt still
+  // verifies; one that erased a labelled item adds one limit naming the
+  // label, the way card TW40 adds its line only when the person declared.
+  describe("labels (card GV9): what a receipt cannot prove", () => {
+    const BEFORE_GV9 = {
+      redact:
+        "under redaction the database's file and write-ahead log keep the redacted content in unreclaimed bytes (free pages, freed cells, the WAL) until PRAGMA secure_delete = ON, VACUUM and PRAGMA wal_checkpoint(TRUNCATE) (measured in most cases, research/results/h3-erasure-residue.json): a verifier answers unchecked until a SQLite log's bytes show none, and always for a Postgres log; any copy or backup of the log taken before the erasure keeps it",
+      shred:
+        "provenance refs and hashes, the content hashes erase events keep, and content written before erasure.mode was shred are not sealed: their copies in free pages, the write-ahead log or a backup are reached by nothing",
+      sealed:
+        "copies of its records taken before the erasure are sealed under the shredded key and do not open",
+    };
+    /** The limit as the code before card GV9 wrote it, for one this code wrote. */
+    const asBefore = (what: string) =>
+      what.startsWith("under redaction the database's file")
+        ? BEFORE_GV9.redact
+        : what.includes("are not sealed: their copies in free pages")
+          ? BEFORE_GV9.shred
+          : what.startsWith("copies of its records taken before the erasure") &&
+              what.includes("shredded key")
+            ? BEFORE_GV9.sealed
+            : what;
+    const sealingStore = () => markSealingStore({ ...createFakeAdapter({ history: false }) });
+    const cases: { name: string; setup: () => Setup; pinned: (keyof typeof BEFORE_GV9)[] }[] = [
+      { name: "redaction", setup: () => ({}), pinned: ["redact"] },
+      { name: "shred", setup: () => ({ mode: "shred" }), pinned: ["shred"] },
+      {
+        name: "shred over a sealing store",
+        setup: () => ({ mode: "shred", issuedAgainst: sealingStore() }),
+        pinned: ["shred", "sealed"],
+      },
+    ];
+    /** Alice's labelled item in her person scope, written before the offboarding. */
+    const labelled = async (plane: ReturnType<typeof createPlane>) => {
+      const own = item(6, {
+        scope: ALICE,
+        owner: ALICE,
+        content: `${CANARY} health`,
+        schema_version: 2,
+        sensitivity: "sensitive",
+        category: "health",
+      } as Parameters<typeof item>[1]);
+      expect((await plane.write(alice, own, at(5))).event.decision).toBe("allow");
+    };
+
+    for (const c of cases)
+      test(`${c.name}: no labelled item erased, the limits the code before card GV9 wrote, and its receipt verifies`, async () => {
+        const f = await receipted(backend.open(), c.setup());
+        const whats = f.statement.predicate.cannot_prove.map((l) => l.what);
+        for (const k of c.pinned) expect(whats).toContain(BEFORE_GV9[k]);
+        expect(whats.filter((w) => /label/.test(w))).toEqual([]);
+        // A receipt as the code before card GV9 issued it, signed by the operator.
+        const before = resigned(f.statement, (s) => {
+          s.predicate.cannot_prove = s.predicate.cannot_prove.map((l) => ({
+            ...l,
+            what: asBefore(l.what),
+          }));
+        });
+        const v = await verifyErasureReceipt(f.db, before, f.options);
+        if (c.setup().issuedAgainst === undefined)
+          expect(apartFromBytes(v), JSON.stringify(v.checks)).toBe("valid");
+        else expect(v.checks.find((x) => x.name === "record")?.status).toBe("ok");
+      });
+
+    for (const c of cases.slice(0, 2))
+      test(`${c.name}: a labelled item erased adds one limit naming the label, and the receipt verifies`, async () => {
+        const plain = await receipted(backend.open(), c.setup());
+        const f = await receipted(backend.open(), {
+          ...c.setup(),
+          before: async (plane) => labelled(plane),
+        });
+        const whats = f.statement.predicate.cannot_prove.map((l) => l.what);
+        const added = whats.filter((w) => !plain.statement.predicate.cannot_prove.some((l) => l.what === w));
+        expect(added).toHaveLength(1);
+        expect(added[0]).toMatch(/labels \(sensitivity and category, card GV9\)/);
+        for (const k of c.pinned) expect(whats).toContain(BEFORE_GV9[k]);
+        const v = await verifyErasureReceipt(f.db, reparse(f.text), f.options);
+        expect(apartFromBytes(v), JSON.stringify(v.checks)).toBe("valid");
+        // Dropping the label's limit, re-signed by the operator, fails at the record.
+        const lying = resigned(f.statement, (s) => {
+          s.predicate.cannot_prove = s.predicate.cannot_prove.filter((l) => l.what !== added[0]);
+        });
+        const w = await verifyErasureReceipt(f.db, lying, f.options);
+        expect([w.verdict, failedAt(w)]).toEqual(["invalid", "record"]);
+      });
+  });
+
   test("E9.14-6: checkpoints signed under a rotation's old key verify when both keys are trusted", async () => {
     const f = await receipted(backend.open(), {
       before: async (_plane, deps) => {
