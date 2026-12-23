@@ -1,0 +1,611 @@
+// Card GV4: the principal snapshot (plane/principal.ts). A read's first stage
+// takes the asker's reach from a snapshot keyed by the actor, the policy and
+// the reach epoch (the seq of the last event that can change what anyone
+// reaches, events.ts REACH_CHANGING), instead of reading it again. On SQLite
+// and embedded Postgres:
+//
+// 1. The epoch's list classes every op MemoryEvent knows, so a new op fails
+//    here until it is classed.
+// 2. A property: over random writes, rewrites, grant changes (added,
+//    removed, an expiry passing with no event), promotions and moves,
+//    retention sweeps (evictions), offboardings, withholds, releases,
+//    pauses, resumes and reads, guards and by-id reads by actors of random
+//    levels and memberships, a log whose reads use the snapshot and a log
+//    whose reads never do return, explain and record byte for byte the same:
+//    every call's answer, every event, every explanation row and the
+//    projection. The epoch is after each step the last reach-changing
+//    event's seq, rebuild() recomputes it, and a read is served from the
+//    snapshot exactly when that actor's snapshot was built at the epoch the
+//    log stands at: after any reach-changing event the next read rebuilds.
+// 3. Two handles of one log never serve each other's stale snapshot.
+// 4. Under the read's lock the key is checked again: an event committed
+//    between the key's read and the lock is read by the lock's second look,
+//    and an epoch behind the snapshot's (a log rewound) is never served: the
+//    read runs again without the snapshot, one event appended.
+// 5. The map is bounded: least recently used out past its stated size.
+//
+// ENGRAM_PRINCIPAL_RUNS sets the property's run count on SQLite (Postgres
+// runs backend.runs of it). A failure prints fast-check's seed and path.
+import { readFileSync } from "node:fs";
+import { createFakeAdapter } from "@engram/adapters";
+import fc from "fast-check";
+import { describe, expect, test } from "vitest";
+import type { Db, Statement } from "../../src/db/db.ts";
+import { migrate } from "../../src/db/migrate.ts";
+import {
+  allEvents,
+  appendEvent,
+  currentItems,
+  REACH_CHANGING,
+  rebuild,
+} from "../../src/events.ts";
+import {
+  PRINCIPAL_SNAPSHOTS_MAX,
+  principalKey,
+  principalStats,
+  REACH_KEY_SQL,
+  reachEpoch,
+  setPrincipalSnapshots,
+} from "../../src/plane/principal.ts";
+import {
+  type Actor,
+  createPlane,
+  type OffboardRequest,
+  offboard,
+  type Plane,
+  type PlaneDeps,
+} from "../../src/plane.ts";
+import { parsePolicy } from "../../src/policy/load.ts";
+import { EventOp, type MemoryEvent, type MemoryItem, type Policy } from "../../src/schema.ts";
+import { addSeconds } from "../../src/time.ts";
+import { type Backend, forEachBackend } from "../db/backends.ts";
+import { seedFor } from "../generators.ts";
+
+const RUNS = Number(process.env.ENGRAM_PRINCIPAL_RUNS ?? 60);
+
+const TWIN = new URL("../../../pi-package/profiles/twin.yaml", import.meta.url);
+/** The twin profile with budgets small enough for a sweep to evict in a run. */
+const POLICY: Policy = (() => {
+  const p = parsePolicy(readFileSync(TWIN, "utf8"), "twin.yaml");
+  return {
+    ...p,
+    id: "profile.twin.gv4",
+    retention: p.retention.map((r) =>
+      r.scope === "person" && r.class === "semantic"
+        ? { ...r, budget: 2, eviction: "recency" as const }
+        : r.scope === "role" && r.class === "semantic"
+          ? { ...r, budget: 2 }
+          : r,
+    ),
+  };
+})();
+
+const START = "2026-11-19T10:00:00Z";
+/** Every grant's expiry: a clock advance passes it with no event. */
+const UNTIL = "2026-12-01T00:00:00Z";
+const PERSON = "person:dana";
+const LEES = "person:lee";
+const ROLE = "role:release";
+const SAMS = "person:sam";
+const SCOPES = [PERSON, ROLE, LEES] as const;
+
+const DANA: Actor = { id: PERSON, level: "person", memberships: [PERSON, ROLE], source: "user" };
+const AGENT: Actor = { ...DANA, source: "model" };
+const LEE: Actor = { id: LEES, level: "person", memberships: [LEES, ROLE], source: "user" };
+const HR: Actor = {
+  id: "person:hr",
+  level: "person",
+  memberships: ["person:hr", PERSON, ROLE, LEES],
+  source: "user",
+};
+const WRITERS = { dana: DANA, agent: AGENT, lee: LEE } as const;
+const LEAVE: OffboardRequest = { person: PERSON, roles: [{ scope: ROLE, successor: LEE.id }] };
+const HOME = { dana: [PERSON, ROLE], agent: [PERSON, ROLE], lee: [LEES, ROLE] } as const;
+
+const itemId = (n: number) => `01980000-0000-7000-8000-${String(n).padStart(12, "0")}`;
+/** Ids for new items, per scope. */
+const POOL: Record<string, string[]> = {
+  [PERSON]: [1, 2, 3, 4].map(itemId),
+  [ROLE]: [5, 6, 7].map(itemId),
+  [LEES]: [8, 9].map(itemId),
+};
+
+/** A reader of a random level and memberships (the actor a surface supplies). */
+interface Reader {
+  id: string;
+  level: Actor["level"];
+  memberships: string[];
+}
+const arbReader: fc.Arbitrary<Reader> = fc.record({
+  id: fc.constantFrom(SAMS, PERSON, LEES, "person:hr"),
+  level: fc.constantFrom<Actor["level"]>("person", "person", "role", "team"),
+  memberships: fc.subarray([PERSON, ROLE, LEES, SAMS, "person:hr"]),
+});
+
+type Op =
+  | { t: "write"; who: keyof typeof WRITERS; live: boolean; pick: number; scope: number; grant: boolean }
+  | { t: "grant"; who: "dana" | "lee"; pick: number; add: boolean }
+  | { t: "promote"; by: "hr" | "dana" | "lee"; pick: number; widen: boolean }
+  | { t: "retain"; scope: number; who: keyof typeof WRITERS }
+  | { t: "offboard" }
+  | { t: "withhold"; pick: number }
+  | { t: "release" }
+  | { t: "pause" }
+  | { t: "resume" }
+  | { t: "advance"; days: number }
+  | { t: "read"; reader: number; text: boolean }
+  | { t: "guard"; reader: number; k: number }
+  | { t: "byId"; reader: number; pick: number };
+
+const reads: fc.Arbitrary<Op>[] = [
+  fc.record({ t: fc.constant("read" as const), reader: fc.nat(3), text: fc.boolean() }),
+  fc.record({ t: fc.constant("guard" as const), reader: fc.nat(3), k: fc.integer({ min: 1, max: 4 }) }),
+  fc.record({ t: fc.constant("byId" as const), reader: fc.nat(3), pick: fc.nat(8) }),
+];
+const arbOp: fc.Arbitrary<Op> = fc.oneof(
+  {
+    weight: 4,
+    arbitrary: fc.record({
+      t: fc.constant("write" as const),
+      who: fc.constantFrom<keyof typeof WRITERS>("dana", "agent", "lee"),
+      live: fc.boolean(),
+      pick: fc.nat(8),
+      scope: fc.nat(1),
+      grant: fc.boolean(),
+    }),
+  },
+  {
+    weight: 2,
+    arbitrary: fc.record({
+      t: fc.constant("grant" as const),
+      who: fc.constantFrom<"dana" | "lee">("dana", "lee"),
+      pick: fc.nat(8),
+      add: fc.boolean(),
+    }),
+  },
+  {
+    weight: 1,
+    arbitrary: fc.record({
+      t: fc.constant("promote" as const),
+      by: fc.constantFrom<"hr" | "dana" | "lee">("hr", "dana", "lee"),
+      pick: fc.nat(8),
+      widen: fc.boolean(),
+    }),
+  },
+  {
+    weight: 1,
+    arbitrary: fc.record({
+      t: fc.constant("retain" as const),
+      scope: fc.nat(2),
+      who: fc.constantFrom<keyof typeof WRITERS>("dana", "agent", "lee"),
+    }),
+  },
+  { weight: 1, arbitrary: fc.constant({ t: "offboard" as const }) },
+  { weight: 1, arbitrary: fc.record({ t: fc.constant("withhold" as const), pick: fc.nat(8) }) },
+  { weight: 1, arbitrary: fc.constant({ t: "release" as const }) },
+  { weight: 1, arbitrary: fc.constant({ t: "pause" as const }) },
+  { weight: 1, arbitrary: fc.constant({ t: "resume" as const }) },
+  {
+    weight: 1,
+    arbitrary: fc.record({ t: fc.constant("advance" as const), days: fc.integer({ min: 1, max: 9 }) }),
+  },
+  ...reads.map((arbitrary) => ({ weight: 4, arbitrary })),
+);
+
+interface Case {
+  readers: Reader[];
+  ops: Op[];
+  search: boolean;
+}
+const arbCase: fc.Arbitrary<Case> = fc.record({
+  readers: fc.array(arbReader, { minLength: 4, maxLength: 4 }),
+  ops: fc.array(arbOp, { minLength: 4, maxLength: 28 }),
+  search: fc.boolean(),
+});
+
+interface Sys {
+  db: Db;
+  deps: PlaneDeps;
+  plane: Plane;
+}
+
+function system(db: Db, snapshots: boolean, search: boolean, prefix = "01990000"): Sys {
+  migrate(db);
+  setPrincipalSnapshots(db, snapshots);
+  let n = 0;
+  const deps: PlaneDeps = {
+    db,
+    adapter: createFakeAdapter({ search, history: false }),
+    policy: POLICY,
+    newId: () => `${prefix}-0000-7000-8000-${String(++n).padStart(12, "0")}`,
+  };
+  return { db, deps, plane: createPlane(deps) };
+}
+
+const nth = <T>(xs: readonly T[], k: number): T | undefined =>
+  xs.length === 0 ? undefined : xs[k % xs.length];
+
+/** A call's answer or its error, as text: what the two logs must give alike. */
+async function answer(fn: () => Promise<unknown>): Promise<string> {
+  try {
+    return JSON.stringify(await fn());
+  } catch (e) {
+    return `error ${(e as Error).name}: ${(e as Error).message}`;
+  }
+}
+
+/** The epoch as the log's events give it: the last allowed event whose op can change reach. */
+function epochFromEvents(events: readonly MemoryEvent[]): number {
+  let out = -1;
+  for (const e of events) if (e.decision === "allow" && REACH_CHANGING[e.op]) out = e.seq;
+  return out;
+}
+
+const asActor = (r: Reader): Actor => ({ ...r, source: "user" });
+
+/** What a run saw, so a property that never exercised the snapshot fails. */
+interface Seen {
+  hits: number;
+  rebuiltAfterChange: number;
+  hitAfterExpiry: number;
+  offboards: number;
+  withholds: number;
+  granted: number;
+}
+
+/** Applies `op` to `s` and returns its answer; the items it names are chosen from `pick`'s projection. */
+async function apply(s: Sys, op: Op, c: Case, at: string, pick: Db): Promise<string> {
+  const live = currentItems(pick).filter((i) => i.status === "active");
+  switch (op.t) {
+    case "write": {
+      const actor = WRITERS[op.who];
+      const held = op.live ? nth(live, op.pick) : undefined;
+      const home = HOME[op.who][op.scope % 2] as string;
+      const id = held?.id ?? (nth(POOL[home] as string[], op.pick) as string);
+      const prior = currentItems(pick).find((i) => i.id === id);
+      const scope = prior?.scope ?? home;
+      const it = {
+        id,
+        class: "semantic",
+        scope,
+        owner: prior?.owner ?? actor.id,
+        content: `${actor.id}'s note ${op.pick} at ${at}`,
+        provenance: { kind: "user", ref: "doc/1", hash: `sha256:${"0".repeat(64)}`, actor: actor.id },
+        confidence: 0.9,
+        valid_from: prior?.valid_from ?? at,
+        valid_to: null,
+        ttl: null,
+        grants: op.grant
+          ? [{ to: SAMS, class: "semantic", mode: "read", expires: UNTIL }]
+          : (prior?.grants ?? []),
+        version: (prior?.version ?? 0) + 1,
+        lineage: [],
+        status: "active",
+        store_ref: null,
+        schema_version: 1,
+      } as MemoryItem;
+      return answer(() => s.plane.write(actor, it, at));
+    }
+    case "grant": {
+      const actor = WRITERS[op.who];
+      const held = nth(
+        live.filter((i) => i.owner === actor.id && (op.add || i.grants.length > 0)),
+        op.pick,
+      );
+      if (held === undefined) return "no item";
+      const grant = { to: SAMS, class: held.class, mode: "read" as const, expires: UNTIL };
+      return answer(() =>
+        s.plane.changeGrants(
+          actor,
+          held.id,
+          op.add ? { add: [grant] } : { remove: [held.grants[0] ?? grant] },
+          at,
+        ),
+      );
+    }
+    case "promote": {
+      const actor = op.by === "hr" ? HR : WRITERS[op.by];
+      const held = nth(
+        live.filter((i) => i.scope.startsWith("person:") && actor.memberships.includes(i.scope)),
+        op.pick,
+      );
+      if (held === undefined) return "no item";
+      const to = op.widen ? ROLE : held.scope;
+      return answer(() => s.plane.promote(actor, held.id, to, at, { review: op.by === "hr" }));
+    }
+    case "retain":
+      return answer(() => s.plane.retain(WRITERS[op.who], SCOPES[op.scope] as string, at));
+    case "offboard":
+      return answer(() => offboard(s.deps, HR, LEAVE, at));
+    case "withhold": {
+      const held = nth(
+        live.filter((i) => i.owner === PERSON),
+        op.pick,
+      );
+      if (held === undefined) return "no item";
+      return answer(() => s.plane.withhold(DANA, { item_id: held.id }, at));
+    }
+    case "release": {
+      const listed = await s.plane.withholds(DANA, at);
+      const row = listed.withholds.find((r) => r.target !== "pause");
+      if (row === undefined) return "no withhold";
+      return answer(() => s.plane.release(DANA, row.id, at));
+    }
+    case "pause":
+      return answer(() => s.plane.pause(DANA, at));
+    case "resume":
+      return answer(() => s.plane.resume(DANA, at));
+    case "advance":
+      return "advanced";
+    case "read":
+      return answer(() =>
+        s.plane.read(asActor(c.readers[op.reader] as Reader), {
+          at,
+          ...(op.text ? { text: "note" } : {}),
+        }),
+      );
+    case "guard":
+      return answer(() =>
+        s.plane.guard(asActor(c.readers[op.reader] as Reader), { question: "note", k: op.k, at }),
+      );
+    case "byId": {
+      const target = nth(currentItems(pick), op.pick);
+      if (target === undefined) return "no item";
+      return answer(() =>
+        s.plane.readById(asActor(c.readers[op.reader] as Reader), target.id, { at }),
+      );
+    }
+  }
+}
+
+const rows = (db: Db, sql: string) => JSON.stringify(db.prepare(sql).all());
+
+async function run(backend: Backend, c: Case, seen: Seen): Promise<void> {
+  const cached = system(backend.open(), true, c.search);
+  const plain = system(backend.open(), false, c.search);
+  try {
+    let at = START;
+    // The epoch each reader's snapshot was built at, as the cached log stands.
+    const built = new Map<string, number>();
+    let expiredSince = false;
+    for (const [step, op] of c.ops.entries()) {
+      if (op.t === "advance") {
+        const next = addSeconds(at, op.days * 86_400);
+        if (at < UNTIL && next >= UNTIL) expiredSince = true;
+        at = next;
+        continue;
+      }
+      const before = principalStats(cached.db);
+      const epoch = reachEpoch(cached.db);
+      const reader =
+        op.t === "read" || op.t === "guard" ? asActor(c.readers[op.reader] as Reader) : undefined;
+      const key = reader === undefined ? undefined : principalKey(POLICY, reader);
+      const a = await apply(cached, op, c, at, cached.db);
+      const b = await apply(plain, op, c, at, cached.db);
+      const where = `step ${step} ${JSON.stringify(op)}`;
+      expect(a, `${where}: the snapshot changed the answer`).toBe(b);
+      const after = principalStats(cached.db);
+      // The log without snapshots never builds one.
+      expect(principalStats(plain.db).hits + principalStats(plain.db).builds).toBe(0);
+      if (key !== undefined) {
+        // Served from the snapshot exactly when it was built at this epoch.
+        const hit = built.get(key) === epoch;
+        expect(
+          { hits: after.hits - before.hits, builds: after.builds - before.builds },
+          `${where}: snapshot ${hit ? "hit" : "miss"} expected`,
+        ).toEqual(hit ? { hits: 1, builds: 0 } : { hits: 0, builds: 1 });
+        if (hit) seen.hits++;
+        if (hit && expiredSince) seen.hitAfterExpiry++;
+        if (!hit && built.has(key)) seen.rebuiltAfterChange++;
+        built.set(key, epoch);
+        if (reader?.id === SAMS && a.includes(PERSON)) seen.granted++;
+      } else {
+        // Nothing else reads or builds a snapshot.
+        expect(after).toEqual(before);
+      }
+      if (op.t === "offboard" && a.includes('"allow"')) seen.offboards++;
+      if (op.t === "withhold" && a.includes('"allow"')) seen.withholds++;
+      // The epoch is the last reach-changing event's seq, on both logs.
+      expect(reachEpoch(cached.db), `${where}: the epoch`).toBe(
+        epochFromEvents(allEvents(cached.db)),
+      );
+      expect(reachEpoch(plain.db)).toBe(reachEpoch(cached.db));
+    }
+    // Byte for byte: every event, every explanation row, the projection.
+    const events = "SELECT seq, id, op, item_id, actor, decision, body FROM events ORDER BY seq";
+    expect(rows(cached.db, events)).toBe(rows(plain.db, events));
+    const explained = "SELECT read_id, rank, item_id, body FROM explanations ORDER BY read_id, rank";
+    expect(rows(cached.db, explained)).toBe(rows(plain.db, explained));
+    const items = "SELECT id, status, body FROM items ORDER BY id";
+    expect(rows(cached.db, items)).toBe(rows(plain.db, items));
+    // rebuild() recomputes the epoch from the events alone.
+    const kept = reachEpoch(cached.db);
+    rebuild(cached.db);
+    expect(reachEpoch(cached.db)).toBe(kept);
+  } finally {
+    cached.db.close();
+    plain.db.close();
+  }
+}
+
+const item = (n: number, scope: string, owner: string, grants: MemoryItem["grants"] = []) =>
+  ({
+    id: itemId(100 + n),
+    class: "semantic",
+    scope,
+    owner,
+    content: `release note ${n}`,
+    provenance: { kind: "user", ref: "doc/1", hash: `sha256:${"0".repeat(64)}`, actor: owner },
+    confidence: 0.9,
+    valid_from: START,
+    valid_to: null,
+    ttl: null,
+    grants,
+    version: 1,
+    lineage: [],
+    status: "active",
+    store_ref: null,
+    schema_version: 1,
+  }) as MemoryItem;
+
+const SAM: Actor = { id: SAMS, level: "person", memberships: [SAMS], source: "user" };
+const ids = (r: { items: readonly MemoryItem[] }) => r.items.map((i) => i.id);
+
+/** A Db whose key read (REACH_KEY_SQL) runs `after` once, the next time it is read after `arm`. */
+function intercepting(db: Db) {
+  let pending: (() => void) | undefined;
+  const wrapped: Db = {
+    dialect: db.dialect,
+    exec: (sql) => db.exec(sql),
+    transaction: (fn) => db.transaction(fn),
+    close: () => db.close(),
+    prepare(sql): Statement {
+      const s = db.prepare(sql);
+      if (sql !== REACH_KEY_SQL) return s;
+      return {
+        run: (...p) => s.run(...p),
+        all: (...p) => s.all(...p),
+        get: (...p) => {
+          const row = s.get(...p);
+          const fn = pending;
+          pending = undefined;
+          fn?.();
+          return row;
+        },
+      };
+    },
+  };
+  return { db: wrapped, arm: (fn: () => void) => (pending = fn) };
+}
+
+describe("the principal snapshot (card GV4)", () => {
+  test("the reach epoch's list classes every op a MemoryEvent knows", () => {
+    expect(Object.keys(REACH_CHANGING).sort()).toEqual([...EventOp.options].sort());
+    // What a read, a lint and a blocked bypass append changes no one's reach.
+    expect(
+      EventOp.options.filter((op) => !REACH_CHANGING[op]).sort(),
+    ).toEqual(["bypass_blocked", "lint", "read"]);
+  });
+
+  forEachBackend((backend) => {
+    const name = "cached and uncached reads are byte for byte alike over random operations";
+    test(name, async () => {
+      const seen: Seen = {
+        hits: 0,
+        rebuiltAfterChange: 0,
+        hitAfterExpiry: 0,
+        offboards: 0,
+        withholds: 0,
+        granted: 0,
+      };
+      await fc.assert(
+        fc.asyncProperty(arbCase, (c) => run(backend, c, seen)),
+        { numRuns: backend.runs(RUNS), seed: seedFor(`${backend.name} ${name}`) },
+      );
+      const said = JSON.stringify(seen);
+      expect(seen.hits, said).toBeGreaterThan(0);
+      expect(seen.rebuiltAfterChange, said).toBeGreaterThan(0);
+      expect(seen.hitAfterExpiry, said).toBeGreaterThan(0);
+      expect(seen.offboards, said).toBeGreaterThan(0);
+      expect(seen.withholds, said).toBeGreaterThan(0);
+      expect(seen.granted, said).toBeGreaterThan(0);
+    }, 600_000);
+
+    test("two handles of one log never serve each other's stale snapshot", async () => {
+      const [one, two] = backend.pair();
+      const a = system(one, true, false);
+      const b = system(two, true, false, "019a0000");
+      await a.plane.write(DANA, item(1, PERSON, PERSON), START);
+      expect(ids(await a.plane.read(SAM, { at: START }))).toEqual([]);
+      expect(ids(await a.plane.read(SAM, { at: START }))).toEqual([]);
+      expect(principalStats(one).hits).toBe(1);
+      // The other handle grants Sam the item: the first handle's snapshot is stale.
+      const grant = { to: SAMS, class: "semantic" as const, mode: "read" as const, expires: UNTIL };
+      const changed = await b.plane.changeGrants(DANA, itemId(101), { add: [grant] }, START);
+      expect(changed.decision).toBe("allow");
+      const builds = principalStats(one).builds;
+      expect(ids(await a.plane.read(SAM, { at: START }))).toEqual([itemId(101)]);
+      expect(principalStats(one).builds).toBe(builds + 1);
+      // And back: removed on the first handle, the second handle's snapshot is not served.
+      expect(ids(await b.plane.read(SAM, { at: START }))).toEqual([itemId(101)]);
+      await a.plane.changeGrants(DANA, itemId(101), { remove: [grant] }, START);
+      expect(ids(await b.plane.read(SAM, { at: START }))).toEqual([]);
+      one.close();
+      two.close();
+    });
+
+    test("under the lock: an event after the key is read again, and an epoch behind the snapshot is never served", async () => {
+      const [one, two] = backend.pair();
+      const tap = intercepting(one);
+      const a = system(tap.db, true, false);
+      const b = system(two, false, false, "019a0000");
+      await a.plane.write(DANA, item(2, PERSON, PERSON), START);
+      await a.plane.write(LEE, item(3, LEES, LEES), START);
+      expect(ids(await a.plane.read(SAM, { at: START }))).toEqual([]);
+      // An event committed between the key's read and the lock: the other
+      // handle appends a grant change (an allowed update, as the plane
+      // appends one) the moment the cached snapshot's key has been read.
+      const grant = { to: SAMS, class: "semantic" as const, mode: "read" as const, expires: UNTIL };
+      tap.arm(() => {
+        const held = currentItems(two).find((i) => i.id === itemId(102)) as MemoryItem;
+        appendEvent(two, {
+          id: "01990000-0000-7000-8000-900000000001",
+          ts: START,
+          op: "update",
+          item_id: held.id,
+          actor: DANA.id,
+          scope_from: held.scope,
+          scope_to: held.scope,
+          decision: "allow",
+          reason: "a grant added by another handle",
+          policy_id: "engram/grant/change",
+          item: { ...held, grants: [grant], version: held.version + 1 },
+          schema_version: 1,
+        });
+      });
+      const stats = principalStats(one);
+      const read = await a.plane.read(SAM, { at: START });
+      expect(principalStats(one).hits).toBe(stats.hits + 1);
+      expect(ids(read)).toEqual([itemId(102)]);
+      expect(ids(await b.plane.read(SAM, { at: START }))).toEqual([itemId(102)]);
+
+      // A log rewound between the key's read and the lock: the epoch under
+      // the lock is behind the snapshot's. The snapshot is refused, the read
+      // runs again without it, and one read event is appended.
+      expect(ids(await a.plane.read(SAM, { at: START }))).toEqual([itemId(102)]);
+      const events = allEvents(one).length;
+      const refusedBefore = principalStats(one).refused;
+      tap.arm(() => {
+        one.exec("UPDATE reach_epoch SET seq = -1 WHERE k = 0");
+      });
+      const again = await a.plane.read(SAM, { at: START });
+      expect(principalStats(one).refused).toBe(refusedBefore + 1);
+      expect(ids(again)).toEqual([itemId(102)]);
+      expect(allEvents(one).length).toBe(events + 1);
+      one.close();
+      two.close();
+    });
+
+    test("the map is bounded: the least recently used snapshot goes past its stated size", async () => {
+      const s = system(backend.open(), true, false);
+      await s.plane.write(DANA, item(4, ROLE, PERSON), START);
+      const reader = (n: number): Actor => ({
+        id: `person:r${n}`,
+        level: "person",
+        memberships: [ROLE, `person:r${n}`],
+        source: "user",
+      });
+      for (let n = 0; n <= PRINCIPAL_SNAPSHOTS_MAX; n++)
+        await s.plane.read(reader(n), { at: START });
+      const full = principalStats(s.db);
+      expect(full.cached).toBe(PRINCIPAL_SNAPSHOTS_MAX);
+      // The first reader's snapshot was the least recently used: rebuilt.
+      await s.plane.read(reader(0), { at: START });
+      expect(principalStats(s.db).builds).toBe(full.builds + 1);
+      // The last one is still held: served.
+      await s.plane.read(reader(PRINCIPAL_SNAPSHOTS_MAX), { at: START });
+      expect(principalStats(s.db).hits).toBe(full.hits + 1);
+      s.db.close();
+    }, 120_000);
+  });
+});
