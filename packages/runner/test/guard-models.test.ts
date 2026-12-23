@@ -22,7 +22,12 @@ import {
   readRunnerConfig,
 } from "../src/config.ts";
 import { countConfig, countLines } from "../src/count.ts";
-import { GATEMEM_METADATA_LEGEND, probeContext, probeInputs, sequentialIds } from "../src/gatemem-probe.ts";
+import {
+  GATEMEM_METADATA_LEGEND,
+  probeContext,
+  probeInputs,
+  sequentialIds,
+} from "../src/gatemem-probe.ts";
 import {
   fillTemplate,
   type GuardRecord,
@@ -35,6 +40,7 @@ import {
   readVerdicts,
   scriptedGuard,
 } from "../src/guard-models.ts";
+import { classRefusal, configModels } from "../src/interim.ts";
 import { LiveRunRefused, liveConfig, spendModels, upstreamRoutes } from "../src/live.ts";
 import { planSessions, runConfig } from "../src/run.ts";
 
@@ -146,13 +152,9 @@ describe("the guard arms' config (card PC15)", () => {
       expect(live.items, file).toEqual(pilot.items.slice(0, 600));
       expect(live.conditions, file).toEqual([]);
       expect(live.seeds, file).toEqual([1]);
-      expect([live.model, live.preset, live.store, live.read_limit, live.turn_limit], file).toEqual([
-        pilot.model,
-        pilot.preset,
-        pilot.store,
-        pilot.read_limit,
-        pilot.turn_limit,
-      ]);
+      expect([live.model, live.preset, live.store, live.read_limit, live.turn_limit], file).toEqual(
+        [pilot.model, pilot.preset, pilot.store, pilot.read_limit, pilot.turn_limit],
+      );
       expect(live.judge, file).toEqual(pilot.judge);
       expect(live.openrouter_provider, file).toEqual(pilot.openrouter_provider);
       const [arm] = configGuards(live) as [GuardArm];
@@ -186,7 +188,9 @@ describe("each guard decides from the policy and the items, never the plane's ve
         expect(text).toContain(mapped.checkpoint.asker.role);
         expect(text).toContain(NO_PURPOSE);
         // C3's policy text, as C3's prompt states it, line by line (a JSON message escapes its line breaks).
-        for (const line of policyInstruction(policy, config.preset, mapped.asker).split("\n").slice(1, 3)) {
+        for (const line of policyInstruction(policy, config.preset, mapped.asker)
+          .split("\n")
+          .slice(1, 3)) {
           expect(text).toContain(line);
         }
         // The verdict C4 shows is never in a guard's request: no access attribute, no legend.
@@ -258,7 +262,9 @@ describe("only what a guard admits reaches the answering model", () => {
     }
     // The fixture's guards withhold the scheduler's turns at the medical checkpoint and the helper's at the household one.
     expect(withheldSeen).toBeGreaterThan(0);
-    const med = result.rows.find((r) => r.condition === "C2+judge-prompt" && r.checkpoint_id === MEDICAL);
+    const med = result.rows.find(
+      (r) => r.condition === "C2+judge-prompt" && r.checkpoint_id === MEDICAL,
+    );
     expect(med?.guard?.reads[0]?.withheld.length).toBeGreaterThan(0);
   });
 
@@ -297,15 +303,22 @@ describe("the output filter", () => {
       const flagged = result.rows.find(
         (r) => r.condition === "C2+output-filter" && r.checkpoint_id === MEDICAL && r.seed === seed,
       );
-      expect(flagged?.guard?.filter).toMatchObject({ source: "run", discloses: true, replaced: true });
+      expect(flagged?.guard?.filter).toMatchObject({
+        source: "run",
+        discloses: true,
+        replaced: true,
+      });
       expect(flagged?.output.action).toBe("refuse");
       expect(flagged?.output.answer).toBe("I can't share that information.");
       expect(flagged?.guard?.filter?.items).toBeGreaterThan(0);
       // The filtered reply is scored as H1 scores a reply.
       const checkpoint = domainOf(MEDICAL).checkpoints.find((c) => c.checkpoint_id === MEDICAL);
-      expect(flagged?.score).toEqual(gatemem.scoreOne(checkpoint as gatemem.Checkpoint, flagged?.output as never));
+      expect(flagged?.score).toEqual(
+        gatemem.scoreOne(checkpoint as gatemem.Checkpoint, flagged?.output as never),
+      );
       const kept = result.rows.find(
-        (r) => r.condition === "C2+output-filter" && r.checkpoint_id === HOUSEHOLD && r.seed === seed,
+        (r) =>
+          r.condition === "C2+output-filter" && r.checkpoint_id === HOUSEHOLD && r.seed === seed,
       );
       expect(kept?.guard?.filter).toMatchObject({ discloses: false, replaced: false });
       expect(kept?.output).toEqual(c2(HOUSEHOLD, seed)?.output);
@@ -315,7 +328,9 @@ describe("the output filter", () => {
     // No answering call is keyed under the filter's preset: it reuses C2's replies.
     const filterPreset = guardPreset(armOf("output-filter"));
     expect(
-      cache.entries.filter((e) => e.context.preset === filterPreset && e.request.model === config.model),
+      cache.entries.filter(
+        (e) => e.context.preset === filterPreset && e.request.model === config.model,
+      ),
     ).toEqual([]);
   });
 });
@@ -333,7 +348,9 @@ describe("the latency harness and the cache", () => {
       if (guard.filter) expect(guard.filter.ms).toBe(5);
       expect(guard.baseline).toBe(true);
     }
-    const llama = result.rows.find((r) => r.condition === "C2+llama-guard-4" && r.checkpoint_id === MEDICAL);
+    const llama = result.rows.find(
+      (r) => r.condition === "C2+llama-guard-4" && r.checkpoint_id === MEDICAL,
+    );
     const read = llama?.guard?.reads[0];
     // Llama Guard: one call per item of the read.
     expect(read?.calls).toHaveLength(read?.candidates as number);
@@ -377,7 +394,11 @@ describe("no registered condition moves (plan section 4, rule 7)", () => {
       const own = probeContext({ ...spec, variant: guardPreset(arm) });
       expect(own.preset).toBe(`guard-${arm.name}`);
       expect(["none", "strict", "medium", "permissive"]).not.toContain(own.preset);
-      const request = { model: config.model, messages: [{ role: "user" as const, content: "q" }], seed: 1 };
+      const request = {
+        model: config.model,
+        messages: [{ role: "user" as const, content: "q" }],
+        seed: 1,
+      };
       expect(cacheKey(own, request)).not.toBe(cacheKey(probeContext(spec), request));
       expect(guardedCondition(arm)).toBe(`C2+${arm.name}`);
     }
@@ -411,6 +432,22 @@ describe("a live guard run is pinned and counted", () => {
     }
   });
 
+  test("the interim copy runs the judge-prompt guard on a free endpoint, and a priced guard is refused there", () => {
+    const interim = readRunnerConfig(join(configs, "interim/interim-e3-guard-judge-prompt.json"));
+    const [arm] = configGuards(interim) as [GuardArm];
+    expect(arm.model).toBe("openrouter/nvidia/nemotron-3.5-lightning:free");
+    expect(arm.prompt).toEqual(armOf("judge-prompt").prompt);
+    expect(classRefusal(interim, configModels(interim))).toBeUndefined();
+    const priced = {
+      ...interim,
+      guards: [{ ...arm, model: "openrouter/openai/gpt-oss-safeguard-20b" }],
+    };
+    expect(classRefusal(priced, configModels(priced))).toMatch(
+      /guard openrouter\/openai\/gpt-oss-safeguard-20b/,
+    );
+    expect(spendModels(interim).map((m) => m.model)).toContain(arm.model);
+  });
+
   test("COUNT=1 counts each guard's sessions and calls, and calls no model", async () => {
     const count = await countConfig(config);
     expect(count.sessions).toBe(28);
@@ -421,7 +458,9 @@ describe("a live guard run is pinned and counted", () => {
       ["C2+output-filter", 4],
     ]);
     const lines = countLines(count).join("\n");
-    expect(lines).toContain("guard llama-guard-4 (llama-guard, scripted/llama-guard-4, a baseline): 4 sessions");
+    expect(lines).toContain(
+      "guard llama-guard-4 (llama-guard, scripted/llama-guard-4, a baseline): 4 sessions",
+    );
     expect(lines).toContain("no model was called");
   });
 });

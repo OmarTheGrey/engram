@@ -378,6 +378,14 @@ describe("the interim configs are written from the registered ones", () => {
       expect(judge).toBe(run.judge === null ? undefined : free.models[run.judge]?.model);
       expect(judge).not.toBe(answer);
       for (const m of [answer, judge]) if (m !== undefined) expect(isFreeModel(m)).toBe(true);
+      // Card PC15: a guard config's arms run on the manifest's free guard model, and nothing else moves.
+      const guards = (written.guards ?? []) as { model: string }[];
+      expect(guards.length > 0).toBe(run.guard !== undefined);
+      for (const g of guards) {
+        expect(g.model).toBe(free.models[run.guard as string]?.model);
+        expect(isFreeModel(g.model)).toBe(true);
+        expect(g.model).not.toBe(answer);
+      }
     },
   );
 
@@ -440,6 +448,7 @@ describe("the interim configs are written from the registered ones", () => {
       const config = JSON.parse(readFileSync(join(INTERIM, run.config), "utf8")) as {
         benchmark: string;
         conditions?: string[];
+        guards?: unknown[];
       };
       if (config.benchmark === "fault-set") {
         expect(run.sessions).toBe(run.items * 2);
@@ -448,11 +457,16 @@ describe("the interim configs are written from the registered ones", () => {
         );
         continue;
       }
-      expect(run.sessions, run.config).toBe(run.items * (config.conditions?.length ?? 0));
+      // Card PC15: a guard arm's sessions count as a condition's, at the guarded session's shape.
+      expect(run.sessions, run.config).toBe(
+        run.items * ((config.conditions?.length ?? 0) + (config.guards?.length ?? 0)),
+      );
       const shape =
         run.config === "interim-h1-gatemem-judge2.json"
           ? manifest.shapes["gatemem-judge"]
-          : manifest.shapes[config.benchmark];
+          : config.guards !== undefined
+            ? manifest.shapes["gatemem-guard"]
+            : manifest.shapes[config.benchmark];
       const extra = run.extra_requests?.count ?? 0;
       expect(run.requests, run.config).toEqual({
         low: run.new_sessions * (shape?.low ?? 0) + extra,

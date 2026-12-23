@@ -95,6 +95,14 @@ export interface LiveRunConfig {
    * free-only cap (card PC12, interim.ts), which only an interim config carries.
    */
   spend_cap_usd?: number | undefined;
+  /** A guard config's arms (card PC15): each a model the run calls, with its own OpenRouter pin. */
+  guards?:
+    | readonly {
+        name: string;
+        model: string;
+        openrouter_provider?: OpenRouterRouting | undefined;
+      }[]
+    | undefined;
 }
 
 export class LiveRunRefused extends Error {
@@ -213,7 +221,7 @@ export function liveConfig<C extends LiveRunConfig>(config: C, request: LiveRunR
   const refused = classRefusal(
     { ...judge, model },
     spendModels({ ...judge, model }).map((m, i) => ({
-      role: i === 0 ? "answer" : "judge",
+      role: i === 0 ? "answer" : i === 1 ? "judge" : "guard",
       model: m.model,
     })),
   );
@@ -299,6 +307,8 @@ export function spendModels(
   return [
     { model: config.model, routing: config.openrouter_provider?.answer },
     { model: judgeModel(config), routing: config.openrouter_provider?.judge },
+    // A guard config's guard models (card PC15), each at its own pinned endpoint.
+    ...(config.guards ?? []).map((arm) => ({ model: arm.model, routing: arm.openrouter_provider })),
   ];
 }
 
@@ -347,6 +357,13 @@ function experimentPinned(config: LiveRunConfig): void {
       `${config.name} is an experiment, and its ${role} model ${model} is on OpenRouter with no openrouter_provider.${role} pin; an experiment runs on the endpoint the registered rule picks (pre-tag condition 5, card R6)`,
     );
   }
+  // Card PC15: each guard model is pinned by card PC11's amended rule from a fresh listing.
+  for (const arm of config.guards ?? []) {
+    if (arm.openrouter_provider !== undefined || arm.model.split("/")[0] !== OPENROUTER) continue;
+    throw new LiveRunRefused(
+      `${config.name} is an experiment, and its guard ${arm.name} (${arm.model}) has no openrouter_provider pin; a guard model is pinned by card PC11's amended rule from a fresh listing, with its ratios in research/configs/spend-ratios.json, before its first live call (card PC15)`,
+    );
+  }
 }
 
 /**
@@ -383,6 +400,20 @@ export function upstreamRoutes(config: LiveRunConfig): Map<string, OpenRouterRou
       );
     }
     routes.set(model, routing);
+  }
+  for (const arm of config.guards ?? []) {
+    const routing = arm.openrouter_provider;
+    if (routing === undefined) continue;
+    if (arm.model.split("/")[0] !== OPENROUTER) {
+      throw new LiveRunRefused(
+        `guard ${arm.name} pins an OpenRouter upstream, and its model ${arm.model} is not on OpenRouter; pi-ai sends OpenRouter's provider field to OpenRouter only`,
+      );
+    }
+    const prior = routes.get(arm.model);
+    if (prior !== undefined && canonicalJson(prior) !== canonicalJson(routing)) {
+      throw new LiveRunRefused(`${arm.model} is pinned two ways by ${config.name}`);
+    }
+    routes.set(arm.model, routing);
   }
   return routes;
 }

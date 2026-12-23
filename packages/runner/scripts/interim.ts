@@ -156,9 +156,12 @@ function freeModelsOf(member: Member) {
   const free = readFreeEndpoints(REPO);
   const byModel = new Map(Object.values(free.models).map((m) => [m.model, m]));
   const judge = (member.raw.judge as { model?: string } | undefined)?.model;
+  // Card PC15: a guard config's guard model is read and checked before its first call as the others are.
+  const guards = (member.raw.guards as { model?: string }[] | undefined) ?? [];
   return [
     { role: "answer", model: member.raw.model },
     ...(judge === undefined ? [] : [{ role: "judge", model: judge }]),
+    ...guards.flatMap((g) => (g.model === undefined ? [] : [{ role: "guard", model: g.model }])),
   ].map((m) => ({ ...m, record: byModel.get(m.model) }));
 }
 

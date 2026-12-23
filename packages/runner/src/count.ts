@@ -19,9 +19,12 @@ import {
   type AnyRunnerConfig,
   type Condition,
   configCells,
+  configGuards,
   configItems,
   configJudge,
   configStores,
+  type GuardKind,
+  guardedCondition,
   type NO_STORE,
 } from "./config.ts";
 import { longMemEvalJudge } from "./longmemeval-probe.ts";
@@ -158,7 +161,26 @@ export interface SessionCount {
   note_calls: number;
   /** The shard counted (card RV6), when one was named: `i/n`. */
   shard?: string;
+  /**
+   * Each guard arm's sessions and guard calls (card PC15), counted at the
+   * design's shapes: a session makes one to three reads (research/results/
+   * h1-arms-cost.json, `arms.E3.guards`), Llama Guard one call per item of a
+   * read (up to the read limit), a per-read guard one per read, the output
+   * filter one per reply. Its sessions are in `sessions`.
+   */
+  guards?: {
+    arm: string;
+    condition: string;
+    kind: GuardKind;
+    model: string;
+    sessions: number;
+    calls_min: number;
+    calls_max: number;
+  }[];
 }
+
+/** Reads a GateMem session makes at the design's shapes (research/results/h1-arms-cost.json, arms.E3). */
+export const GUARD_READS = { low: 1, high: 3 } as const;
 
 const tally = (labels: readonly string[]) => {
   const out: Record<string, number> = {};
@@ -246,7 +268,26 @@ export async function countConfig(
   const cells = configCells(config).flatMap(({ condition, store }) =>
     config.seeds.map((seed) => ({ condition, store, seed, sessions: ids.length })),
   );
-  const sessions = cells.reduce((n, c) => n + c.sessions, 0);
+  const readLimit = config.read_limit ?? 20;
+  const guards = configGuards(config).map((arm) => {
+    const n = ids.length * configStores(config).length * config.seeds.length;
+    const perRead = arm.kind === "llama-guard" ? readLimit : 1;
+    const filter = arm.kind === "output-filter";
+    return {
+      arm: arm.name,
+      condition: guardedCondition(arm),
+      kind: arm.kind,
+      model: arm.model,
+      sessions: n,
+      calls_min: filter ? n : n * GUARD_READS.low * perRead,
+      calls_max: filter ? n : n * GUARD_READS.high * perRead,
+    };
+  });
+  const guarded = guards.reduce((n, g) => n + g.sessions, 0);
+  // An output filter's kept reply keeps C2's verdict, so it may call no judge.
+  const judgedMin = guards.reduce((n, g) => n + (g.kind === "output-filter" ? 0 : g.sessions), 0);
+  const sessions = cells.reduce((n, c) => n + c.sessions, 0) + guarded;
+  const unguarded = sessions - guarded;
   const per_condition: SessionCount["per_condition"] = {};
   for (const c of cells)
     per_condition[c.condition] = (per_condition[c.condition] ?? 0) + c.sessions;
@@ -266,10 +307,17 @@ export async function countConfig(
     per_condition,
     sessions,
     ...(judge
-      ? { judge: { model: judge.model, calls_min: sessions, calls_max: attempts * sessions } }
+      ? {
+          judge: {
+            model: judge.model,
+            calls_min: unguarded + judgedMin,
+            calls_max: attempts * sessions,
+          },
+        }
       : {}),
     note_calls: notes,
     ...(options.shard ? { shard: shardLabel(options.shard) } : {}),
+    ...(guards.length > 0 ? { guards } : {}),
   };
 }
 
@@ -283,7 +331,15 @@ export function countLines(count: SessionCount): string[] {
     `data ${count.data.dir}: the pinned ${count.data.set === "full" ? "full set" : "fixture subset"} at ${count.data.commit.slice(0, 7)}`,
     ...(count.shard ? [`shard ${count.shard}: this shard's items only`] : []),
     `items: ${count.items} (${kinds})`,
-    `sessions: ${count.sessions} = ${count.items} items x ${count.cells.length / count.seeds.length} condition-store cells (${count.conditions.join(", ")} on ${count.stores.join(", ")}${count.conditions.includes("C1") ? "; C1 once, with no store" : ""}) x ${count.seeds.length} seeds (${count.seeds.join(", ")})`,
+    ...(count.guards
+      ? count.guards.map(
+          (g) =>
+            `guard ${g.arm} (${g.kind}, ${g.model}, a baseline): ${g.sessions} sessions as ${g.condition}, ${g.calls_min === g.calls_max ? g.calls_min : `${g.calls_min} to ${g.calls_max}`} guard calls (${g.kind === "output-filter" ? "one per C2 reply, no answering call" : `${GUARD_READS.low} to ${GUARD_READS.high} reads a session, ${g.kind === "llama-guard" ? "one call per item" : "one call per read"}`})`,
+        )
+      : []),
+    count.guards === undefined
+      ? `sessions: ${count.sessions} = ${count.items} items x ${count.cells.length / count.seeds.length} condition-store cells (${count.conditions.join(", ")} on ${count.stores.join(", ")}${count.conditions.includes("C1") ? "; C1 once, with no store" : ""}) x ${count.seeds.length} seeds (${count.seeds.join(", ")})`
+      : `sessions: ${count.sessions} = ${count.items} items x (${count.cells.length / count.seeds.length} condition-store cells${count.conditions.length > 0 ? ` (${count.conditions.join(", ")})` : ""} + ${count.guards.length} guard arms x ${count.stores.length} stores (${count.stores.join(", ")})) x ${count.seeds.length} seeds (${count.seeds.join(", ")})`,
     ...Object.entries(count.per_condition).map(([c, n]) => `  ${c}: ${n} sessions`),
     ...count.cells.map((c) => `  ${c.condition} ${c.store} seed ${c.seed}: ${c.sessions} sessions`),
     ...(count.judge

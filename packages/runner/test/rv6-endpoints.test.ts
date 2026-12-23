@@ -312,11 +312,15 @@ const sessionExperiments = readdirSync(CONFIGS)
 // against the roster below.
 // With them, the smoke run's and B1's pilot copies (pipeline configs, the lead's answer of
 // 2026-12-01, "Both on terra").
+// Card PC15: the evaluation arms' configs (card PC13's experiments, `e<n>-`) run on card PC11's
+// roster as the pilots do, so they are checked against it too.
+const onRoster = (f: string) => f.startsWith("pilot-") || /^e\d+-/.test(f);
 const PILOTS = readdirSync(CONFIGS)
-  .filter((f) => f.startsWith("pilot-") && f.endsWith(".json"))
+  .filter((f) => onRoster(f) && f.endsWith(".json"))
   .filter((f) => RUNNER_BENCHMARKS.has(String(raw(f).benchmark)))
+  .filter((f) => !f.startsWith("e") || raw(f).kind === "experiment")
   .sort();
-const experiments = sessionExperiments.filter((f) => !f.startsWith("pilot-"));
+const experiments = sessionExperiments.filter((f) => !onRoster(f));
 const LIVE = [
   ...new Set([
     "smoke-h1-gatemem.json",

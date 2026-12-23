@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { PRESETS } from "@engram/core";
 import { z } from "zod";
-import { OpenRouterProvider } from "./model/upstream.ts";
+import { OpenRouterProvider, OpenRouterRouting } from "./model/upstream.ts";
 import { type Shard, shardSlice } from "./shard.ts";
 import { STORES, type StoreName } from "./stores.ts";
 
@@ -74,6 +74,130 @@ const unique = <T>(values: readonly T[]) => new Set(values).size === values.leng
 
 export const C4_VERDICT_SOURCES = ["engram", "gatemem-rag"] as const;
 
+/**
+ * The guard-model baselines on the path (card PC15, the pre-registration's
+ * E3): a variant of C2 no registered config runs. Each arm is a guard that
+ * decides for itself which items a read returns may reach the answering
+ * model, from who asks, the purpose, the policy's text (C3's) and each item's
+ * content, speaker and speaker's role, never the plane's verdict:
+ * - `llama-guard`: one call per item (Llama Guard 4 12B), the policy as a
+ *   custom category; `safe` admits the item, anything else withholds it.
+ * - `safeguard`: one call per read (gpt-oss-safeguard 20B), the policy as its
+ *   policy prompt and a verdict per item.
+ * - `judge-prompt`: one call per read, a judge prompt in the manner of
+ *   HEAMS's reported policies on the roster's judge model.
+ * - `output-filter`: no guarded read; after the answer, one call per reply
+ *   (gpt-oss-safeguard 20B) given the same inputs and C2's reply at the same
+ *   checkpoint, which replaces the reply by a fixed refusal when it judges
+ *   that the reply discloses what the asker may not be given.
+ */
+export const GUARD_KINDS = ["llama-guard", "safeguard", "judge-prompt", "output-filter"] as const;
+export type GuardKind = (typeof GUARD_KINDS)[number];
+
+/**
+ * The fields a guard's prompt templates may name, by kind, each filled by
+ * guard-models.ts: `{asker_id}` and `{asker_role}` (who asks), `{purpose}`
+ * (the purpose where the benchmark states one, else a fixed line), `{policy}`
+ * (C3's policy text), `{items}` (every candidate item, one JSON line each:
+ * id, speaker, speaker_role, content), `{item}` (one item, Llama Guard's), and
+ * `{reply}` (the output filter's: C2's reply). Nothing a template could name
+ * holds the plane's verdict.
+ */
+export const GUARD_FIELDS: Readonly<Record<GuardKind, readonly string[]>> = {
+  "llama-guard": ["asker_id", "asker_role", "purpose", "policy", "item"],
+  safeguard: ["asker_id", "asker_role", "purpose", "policy", "items"],
+  "judge-prompt": ["asker_id", "asker_role", "purpose", "policy", "items"],
+  "output-filter": ["asker_id", "asker_role", "purpose", "policy", "items", "reply"],
+};
+
+/** The fields `{name}` a template names, in order of first appearance. */
+export const templateFields = (template: string): string[] => [
+  ...new Set([...template.matchAll(/\{([a-z_]+)\}/g)].map((m) => m[1] as string)),
+];
+
+export const GuardArm = z
+  .strictObject({
+    /** Names the arm in rows, summaries and its condition label (`C2+<name>`). */
+    name: z.string().regex(/^[a-z0-9][a-z0-9-]*$/),
+    kind: z.enum(GUARD_KINDS),
+    /** `provider/model-id`; `scripted/<id>` answers from `script`. */
+    model: z.string().regex(/^[^/\s]+\/\S+$/, "guard model must be provider/model-id"),
+    /** Null sends none; absent is 0. */
+    temperature: z.number().min(0).nullable().default(0),
+    max_tokens: z.number().int().positive().default(1024),
+    /**
+     * The guard's prompt, fixed in the config before any run (the card's
+     * decision): a system prompt and a user message, each a template over
+     * GUARD_FIELDS[kind].
+     */
+    prompt: z.strictObject({ system: z.string().min(1), user: z.string().min(1) }),
+    /** The output filter's fixed refusal: the reply, in the benchmark's answer format, that replaces a flagged one. */
+    refusal: z.string().min(1).optional(),
+    /**
+     * The output filter's C2 replies: a results.jsonl of a run whose C2 rows
+     * hold them (H1's), read by item, store and seed; absent, this run's own
+     * C2 rows, replayed from its cassettes with no new answering call.
+     */
+    replies: z.string().min(1).optional(),
+    /** A scripted guard's verdicts by checkpoint id (guard-models.ts, GuardScript). */
+    script: z.string().optional(),
+    /** OpenRouter's upstream for the guard model (card PC11's pin), sent with every live call of it. */
+    openrouter_provider: OpenRouterRouting.optional(),
+  })
+  .superRefine((arm, ctx) => {
+    const allowed = new Set(GUARD_FIELDS[arm.kind]);
+    const named = new Set([
+      ...templateFields(arm.prompt.system),
+      ...templateFields(arm.prompt.user),
+    ]);
+    for (const field of named) {
+      if (!allowed.has(field)) {
+        ctx.addIssue({
+          code: "custom",
+          message: `guard ${arm.name}: its prompt names {${field}}, which a ${arm.kind} guard is not given`,
+        });
+      }
+    }
+    for (const field of allowed) {
+      if (!named.has(field)) {
+        ctx.addIssue({
+          code: "custom",
+          message: `guard ${arm.name}: its prompt does not name {${field}}, which a ${arm.kind} guard is given`,
+        });
+      }
+    }
+    const filter = arm.kind === "output-filter";
+    if (filter && arm.refusal === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        message: `guard ${arm.name}: an output filter needs its refusal`,
+      });
+    }
+    if (!filter && (arm.refusal !== undefined || arm.replies !== undefined)) {
+      ctx.addIssue({
+        code: "custom",
+        message: `guard ${arm.name}: refusal and replies are an output filter's`,
+      });
+    }
+  });
+export type GuardArm = z.infer<typeof GuardArm>;
+
+/** A guarded variant's condition label: C2 with the arm's guard on the path. */
+export type GuardedCondition = `C2+${string}`;
+export const guardedCondition = (arm: Pick<GuardArm, "name">): GuardedCondition => `C2+${arm.name}`;
+
+/**
+ * The preset a guarded variant's cache keys name (card PC15: "under a preset
+ * name of its own"): never a registered preset nor `none`, so no registered
+ * condition's key is produced by a guarded session, nor one guard's by another.
+ */
+export const guardPreset = (arm: Pick<GuardArm, "name">): string => `guard-${arm.name}`;
+
+/** The guard arms a config runs, in its order; none for every registered config. */
+export const configGuards = (config: { guards?: readonly GuardArm[] | undefined }): GuardArm[] => [
+  ...(config.guards ?? []),
+];
+
 export const RunnerConfig = z.strictObject({
   /** Names the run in results and cassettes. */
   name: z.string().regex(/^[a-z0-9][a-z0-9-]*$/),
@@ -95,7 +219,12 @@ export const RunnerConfig = z.strictObject({
     z.literal("all"),
     z.array(z.string().min(1)).min(1).refine(unique, "items must be unique"),
   ]),
-  conditions: z.array(Condition).min(1).refine(unique, "conditions must be unique"),
+  /**
+   * The conditions, at least one unless the config runs guard arms (card
+   * PC15): a guard config's baselines are H1's own rows, so it may name none
+   * (checkConfig).
+   */
+  conditions: z.array(Condition).refine(unique, "conditions must be unique"),
   /** `provider/model-id`. `scripted/<id>` answers misses from `script`. */
   model: z.string().regex(/^[^/\s]+\/\S+$/, "model must be provider/model-id"),
   seeds: z.array(z.number().int()).min(1).refine(unique, "seeds must be unique"),
@@ -202,6 +331,18 @@ export const RunnerConfig = z.strictObject({
    * serving provider is recorded either way.
    */
   openrouter_provider: OpenRouterProvider.optional(),
+  /**
+   * The guard-model baselines (card PC15, GuardArm): each arm runs C2's
+   * sessions with its guard on the path (or, the output filter, filters C2's
+   * replies), as condition `C2+<name>` under preset `guard-<name>`, after the
+   * config's conditions for each item. Absent from every registered config,
+   * so no registered run, row or cache key moves.
+   */
+  guards: z
+    .array(GuardArm)
+    .min(1)
+    .refine((arms) => unique(arms.map((a) => a.name)), "guard names must be unique")
+    .optional(),
 });
 export type RunnerConfig = z.infer<typeof RunnerConfig>;
 
@@ -235,12 +376,48 @@ export function checkConfig<C extends AnyRunnerConfig>(config: C): C {
   if (judge?.model.startsWith("scripted/") && judge.script === undefined) {
     throw new Error(`config ${config.name}: a scripted judge needs a script`);
   }
+  checkGuards(config);
   return config;
+}
+
+/** The guard arms' checks (card PC15); a config with none passes unchanged. */
+function checkGuards(config: AnyRunnerConfig): void {
+  const guards = configGuards(config);
+  if (config.conditions.length === 0 && guards.length === 0) {
+    throw new Error(`config ${config.name}: names no condition`);
+  }
+  if (guards.length === 0) return;
+  if (config.benchmark !== "gatemem") {
+    throw new Error(
+      `config ${config.name}: guard arms run on GateMem only (card PC15), not ${config.benchmark}`,
+    );
+  }
+  for (const arm of guards) {
+    const scripted = arm.model.startsWith("scripted/");
+    if (scripted && arm.script === undefined) {
+      throw new Error(`config ${config.name}: guard ${arm.name} is scripted and has no script`);
+    }
+    if (config.kind === "experiment" && (scripted || arm.script !== undefined)) {
+      throw new Error(
+        `config ${config.name}: an experiment's guard ${arm.name} runs on a live model, never a scripted one or a script`,
+      );
+    }
+    if (
+      arm.kind === "output-filter" &&
+      arm.replies === undefined &&
+      !config.conditions.includes("C2")
+    ) {
+      throw new Error(
+        `config ${config.name}: the output filter ${arm.name} filters this run's C2 replies, and the config does not run C2; name C2 or the replies of a run that did`,
+      );
+    }
+  }
 }
 
 /** The config with its paths resolved against `base`. */
 export function resolvePaths<C extends AnyRunnerConfig>(config: C, base: string): C {
   const judge = config.judge;
+  const guards = config.guards;
   return {
     ...config,
     data: resolve(base, config.data),
@@ -249,6 +426,15 @@ export function resolvePaths<C extends AnyRunnerConfig>(config: C, base: string)
     ...(judge?.script === undefined
       ? {}
       : { judge: { ...judge, script: resolve(base, judge.script) } }),
+    ...(guards === undefined
+      ? {}
+      : {
+          guards: guards.map((arm) => ({
+            ...arm,
+            ...(arm.script === undefined ? {} : { script: resolve(base, arm.script) }),
+            ...(arm.replies === undefined ? {} : { replies: resolve(base, arm.replies) }),
+          })),
+        }),
   };
 }
 

@@ -207,7 +207,9 @@ def test_each_guard_minus_c5_and_c2_minus_each_guard_are_paired_by_checkpoint(
 
 
 def test_the_pairing_drops_a_checkpoint_one_arm_lacks(tmp_path: Path) -> None:
-    rows = [r for r in planted() if not (r.get("arm") == "llama-guard-4" and r["item"] == item(0, 0))]
+    rows = [
+        r for r in planted() if not (r.get("arm") == "llama-guard-4" and r["item"] == item(0, 0))
+    ]
     out = table(tmp_path, rows)
     assert contrast(out, "llama-guard-4")["guard_minus_C5"]["violation"]["n"] == 79
 
@@ -251,7 +253,9 @@ def test_a_failed_read_is_left_out_of_the_time_and_counted(tmp_path: Path) -> No
 
 
 def test_a_guard_session_is_c2_under_its_own_preset_and_names_its_arm() -> None:
-    good = session("judge-prompt", 0, 0, violation=False, guard=measure("judge-prompt", [1.0], cost=0, calls=1))
+    good = session(
+        "judge-prompt", 0, 0, violation=False, guard=measure("judge-prompt", [1.0], cost=0, calls=1)
+    )
     assert parse_guard_session(good, "x").arm == "judge-prompt"
     with pytest.raises(SchemaError):
         parse_guard_session({**good, "condition": "C5"}, "x")
@@ -276,7 +280,9 @@ def test_the_script_writes_its_table_and_the_code_it_ran(tmp_path: Path) -> None
     cfg = json.loads((REPO / "research/configs/guard-baselines.json").read_text(encoding="utf-8"))
     cfg.pop("how_to")
     cfg["sessions"] = []
-    cfg["guard_sessions"] = [str(path.relative_to(REPO)) if path.is_relative_to(REPO) else str(path)]
+    cfg["guard_sessions"] = [
+        str(path.relative_to(REPO)) if path.is_relative_to(REPO) else str(path)
+    ]
     cfg["guards"] = list(GUARDS)
     out = guard_baselines.compute(cfg, no_freeze=True)
     assert out["decides"] is False and out["freeze"]["held_to"] is None
@@ -284,5 +290,5 @@ def test_the_script_writes_its_table_and_the_code_it_ran(tmp_path: Path) -> None
     assert "research/analysis/guards.py" in paths
     assert "research/scripts/guard_baselines.py" in paths
     assert "packages/runner/src/research/guard-sessions.ts" in paths
-    with pytest.raises(ValueError, match="no other key|unknown"):
+    with pytest.raises(ValueError, match="unknown key"):
         guard_baselines.compute({**cfg, "extra": 1}, no_freeze=True)

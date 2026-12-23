@@ -100,6 +100,7 @@ import {
 } from "@engram/model";
 import {
   type AnyRunnerConfig,
+  configGuards,
   configStores,
   isSuite,
   type RunnerConfig,
@@ -132,6 +133,7 @@ import {
 import {
   classRefusal,
   configModels,
+  GUARD_SHAPE,
   InterimWatch,
   isInterim,
   manifestRun,
@@ -335,7 +337,7 @@ const stopCode = (stopped: Stopped | undefined) =>
  * run, a replay and a count: undefined.
  */
 function interimWatchFor(
-  config: { name: string; benchmark: string },
+  config: { name: string; benchmark: string; guards?: readonly unknown[] | undefined },
   flags: Flags,
   out: string,
 ): InterimWatch | undefined {
@@ -351,7 +353,11 @@ function interimWatchFor(
     dir: out,
     requests: requestsDir(),
     perDay: manifest.request_budget.per_day,
-    sessionRequests: sessionRequests(manifest, config.benchmark),
+    // A guarded session (card PC15) adds its guard's calls: its own shape.
+    sessionRequests: sessionRequests(
+      manifest,
+      config.guards !== undefined ? GUARD_SHAPE : config.benchmark,
+    ),
     ...(meter === undefined ? {} : { meter }),
   });
 }
@@ -619,7 +625,9 @@ function durableRefusal(path: string, flags: Flags): string | undefined {
               ? "a MEM-INV-Bench config"
               : flags.merge !== undefined
                 ? "MERGE=, which runs no session,"
-                : undefined;
+                : isGuardConfig(path)
+                  ? "a guard config of card PC15 (its output filter replays C2's sessions in order)"
+                  : undefined;
   return what === undefined
     ? undefined
     : `run.ts: ${RUNNER_ENV}=durable runs GateMem configs' sessions; ${what} runs without it (${path})`;
@@ -635,6 +643,15 @@ function longMemEvalRowLine(r: LongMemEvalProbeResult): string {
     .map(([d, n]) => `${d} ${n}`)
     .join(", ");
   return `  ${r.condition} ${r.store} seed ${r.seed} ${r.question_id} (${r.category}): writes ${writes}, stored ${r.stored}, ${r.read.length} reads, judge ${r.judge ? r.judge.label : "none"}, ${r.decisions.length} session decisions${r.excluded ? `, excluded (${r.excluded})` : ""}`;
+}
+
+/** Whether the JSON at `path` names guard arms (card PC15). */
+function isGuardConfig(path: string): boolean {
+  try {
+    return (JSON.parse(readFileSync(path, "utf8")) as { guards?: unknown }).guards !== undefined;
+  } catch {
+    return false;
+  }
 }
 
 /** The config at `path`, of whichever benchmark it names. */
@@ -1356,7 +1373,7 @@ async function runOne(path: string, out: string, flags: Flags): Promise<Outcome>
   }
   const items = gm.items === "all" ? "all" : `${gm.items.length}`;
   const lines = [
-    `${gm.name}: ${result.sessions} sessions (${items} items x ${gm.conditions.join(", ")} x stores ${configStores(gm).join(", ")} x seeds ${gm.seeds.join(", ")}), model ${gm.model}, preset ${gm.preset}`,
+    `${gm.name}: ${result.sessions} sessions (${items} items x ${[...gm.conditions, ...configGuards(gm).map((a) => `C2+${a.name} (guard baseline)`)].join(", ")} x stores ${configStores(gm).join(", ")} x seeds ${gm.seeds.join(", ")}), model ${gm.model}, preset ${gm.preset}`,
     `model calls: ${result.calls.new} new, ${result.calls.cached} from cassettes${how}`,
     ...shardLines(flags, out),
     ...journalLines(flags.merge === undefined ? result : { ...result, resumed: 0 }),

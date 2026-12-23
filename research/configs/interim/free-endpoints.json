@@ -78,7 +78,11 @@
     "nemotron-3-5-lightning": {
       "model": "openrouter/nvidia/nemotron-3.5-lightning:free",
       "name": "NVIDIA: Nemotron 3.5 Lightning (free)",
-      "roles": ["H4 column", "second judge of H1's interim replies"],
+      "roles": [
+        "H4 column",
+        "second judge of H1's interim replies",
+        "judge-prompt guard of E3's interim run"
+      ],
       "paid": "openrouter/nvidia/nemotron-3.5-lightning",
       "registered_slot": "H4 member nemotron-3-5-lightning",
       "listing": {

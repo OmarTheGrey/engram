@@ -139,12 +139,18 @@ export function configModels(config: {
   model?: unknown;
   judge?: { model?: unknown } | undefined;
   openrouter_provider?: { answer_model?: unknown } | undefined;
+  guards?: readonly { model?: unknown }[] | undefined;
 }): { role: string; model: string | undefined }[] {
   const str = (v: unknown) => (typeof v === "string" ? v : undefined);
   return [
     { role: "answer", model: str(config.model) },
     { role: "answer", model: str(config.openrouter_provider?.answer_model) },
     { role: "judge", model: str(config.judge?.model) },
+    // A guard config's guard models (card PC15) are held to the class rule as the others are.
+    ...(Array.isArray(config.guards) ? config.guards : []).map((g) => ({
+      role: "guard",
+      model: str(g?.model),
+    })),
   ];
 }
 
@@ -375,6 +381,8 @@ export const ManifestRun = z.strictObject({
   /** Keys of the free endpoints' record. */
   answer: z.string().min(1),
   judge: z.string().min(1).nullable(),
+  /** The free model each guard arm of the registered config runs on (card PC15), a key of the record. */
+  guard: z.string().min(1).optional(),
   /** An interim run whose live cassettes are seeded from another's first, so the sessions both run replay. */
   answers_from: z
     .string()
@@ -457,6 +465,8 @@ export const DIFFERS_IN = [
   "judge.max_tokens",
   "openrouter_provider",
   "spend_cap_usd",
+  "guards.model",
+  "guards.openrouter_provider",
 ] as const;
 
 /** The key of a config's items: `questions` for a fault-set config, `items` otherwise. */
@@ -508,6 +518,16 @@ export function interimConfig(
       `${run.config}: ${run.from} ${hasJudge ? "has" : "has no"} judge, and the manifest names ${run.judge ?? "none"}`,
     );
   }
+  const guard = run.guard === undefined ? undefined : free.models[run.guard];
+  if (run.guard !== undefined && guard === undefined) {
+    throw new Error(`${run.config}: no free model ${run.guard}`);
+  }
+  const guarded = Array.isArray(registered.guards);
+  if (guarded !== (guard !== undefined)) {
+    throw new Error(
+      `${run.config}: ${run.from} ${guarded ? "has" : "has no"} guard arms, and the manifest names ${run.guard ?? "no guard model"}`,
+    );
+  }
   const name = run.config.replace(/\.json$/, "");
   const pinned =
     answer.endpoint !== null && (judge === undefined || judge.endpoint !== null)
@@ -535,7 +555,19 @@ export function interimConfig(
     } else if (k === "openrouter_provider") {
       if (pinned !== undefined) out[k] = pinned;
     } else if (k === "spend_cap_usd") out[k] = FREE_CAP;
-    else if ((PATH_KEYS as readonly string[]).includes(k) && typeof v === "string") {
+    else if (k === "guards") {
+      // Card PC15: each guard arm on the free guard model, pinned once its endpoint is recorded.
+      out[k] = (v as Record<string, unknown>[]).map((arm) => {
+        const { openrouter_provider: _pin, ...rest } = arm;
+        return {
+          ...rest,
+          model: (guard as FreeModel).model,
+          ...(guard?.endpoint && pinned !== undefined
+            ? { openrouter_provider: pin(guard.endpoint.tag) }
+            : {}),
+        };
+      });
+    } else if ((PATH_KEYS as readonly string[]).includes(k) && typeof v === "string") {
       out[k] = rebase(v, fromFile, toFile);
     } else out[k] = v;
   }
@@ -640,6 +672,15 @@ export function comparable(config: Record<string, unknown>, file: string): Recor
     if (k === "judge" && typeof v === "object" && v !== null) {
       const { model: _model, max_tokens: _max, ...rest } = v as Record<string, unknown>;
       out[k] = rest;
+    } else if (k === "guards" && Array.isArray(v)) {
+      out[k] = v.map((arm) => {
+        const {
+          model: _model,
+          openrouter_provider: _pin,
+          ...rest
+        } = arm as Record<string, unknown>;
+        return rest;
+      });
     } else if ((PATH_KEYS as readonly string[]).includes(k) && typeof v === "string") {
       out[k] = resolve(dirname(file), v);
     } else out[k] = v;
@@ -859,6 +900,9 @@ export function manifestRun(manifest: InterimManifest, name: string): ManifestRu
 }
 
 /** The design's high requests for one session of a run, from its benchmark's shape. */
+/** The manifest's request shape of a guarded GateMem session (card PC15): the session's, and its guard's calls. */
+export const GUARD_SHAPE = "gatemem-guard";
+
 export function sessionRequests(manifest: InterimManifest, benchmark: string): number {
   const shape = manifest.shapes[benchmark];
   if (shape === undefined) throw new Error(`the manifest has no request shape for ${benchmark}`);

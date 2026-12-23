@@ -29,13 +29,18 @@ import { answersFor, type LiveModels } from "./answers.ts";
 import {
   type Condition,
   configCells,
+  configGuards,
   configItems,
   configJudge,
   configStores,
+  type GuardArm,
+  type GuardedCondition,
+  guardedCondition,
   type NO_STORE,
   type RunnerConfig,
 } from "./config.ts";
 import { type ProbeResult, probeContext, runProbe } from "./gatemem-probe.ts";
+import { RepliesIndex, runGuardSession } from "./guard-models.ts";
 import {
   callCounts,
   DURABLE_DIR,
@@ -99,6 +104,12 @@ export interface RunnerOptions {
    * command sets it.
    */
   openStore?: (name: StoreName) => Promise<Adapter>;
+  /**
+   * The clock a guard call's recorded time is measured by (card PC15);
+   * performance.now when unset. A seam for card PC15's test, which counts
+   * time with a fake clock; no command sets it.
+   */
+  guardClock?: () => number;
 }
 
 /** What a run's summary is of: the rows' condition, store, score, judge and exclusion. */
@@ -190,12 +201,23 @@ export function durableWidth(env: NodeJS.ProcessEnv = process.env): number {
 
 /** One session of a GateMem config, in the order the config runs them. */
 export interface PlannedSession {
-  key: { item: string; condition: Condition; store: StoreName | typeof NO_STORE; seed: number };
+  key: {
+    item: string;
+    condition: Condition | GuardedCondition;
+    store: StoreName | typeof NO_STORE;
+    seed: number;
+  };
   domain: gatemem.Domain;
   checkpoint: gatemem.Domain["checkpoints"][number] | undefined;
+  /** The guard arm a guarded variant's session runs (card PC15); absent for a condition's. */
+  arm?: GuardArm;
 }
 
-/** Every session of a config (a shard's, with `shard`), item by item, each item's cells and seeds in config order. */
+/**
+ * Every session of a config (a shard's, with `shard`), item by item, each
+ * item's cells and seeds in config order, then each guard arm's (card PC15)
+ * on every store and seed.
+ */
 export function planSessions(
   config: RunnerConfig,
   domains: readonly gatemem.Domain[],
@@ -212,6 +234,18 @@ export function planSessions(
           domain,
           checkpoint,
         });
+      }
+    }
+    for (const arm of configGuards(config)) {
+      for (const store of configStores(config)) {
+        for (const seed of config.seeds) {
+          planned.push({
+            key: { item: `gatemem/${item}`, condition: guardedCondition(arm), store, seed },
+            domain,
+            checkpoint,
+            arm,
+          });
+        }
       }
     }
   }
@@ -231,9 +265,12 @@ export function sessionRunner(
   const policy = loadPreset(config.preset);
   const cache = options.cache ?? fileCache(config.cassettes);
   const judge = configJudge(config);
-  return ({ key, domain, checkpoint }) => {
+  const replies = new RepliesIndex();
+  return ({ key, domain, checkpoint, arm }) => {
     const item = key.item.slice("gatemem/".length);
-    const { condition, store, seed } = key;
+    const { store, seed } = key;
+    // A guarded variant's session is C2's, with its guard (card PC15).
+    const condition: Condition = arm ? "C2" : (key.condition as Condition);
     const spec = {
       domain,
       checkpointId: item,
@@ -255,6 +292,23 @@ export function sessionRunner(
       ...(config.turn_limit === undefined ? {} : { turnLimit: config.turn_limit }),
       ...(options.openStore === undefined ? {} : { openStore: options.openStore }),
     };
+    if (arm) {
+      return retrySession(
+        () =>
+          runGuardSession({
+            arm,
+            spec,
+            checkpoint,
+            judge,
+            live: options.live,
+            sleep: options.sleep,
+            clock: options.guardClock,
+            replies,
+          }),
+        options.sessionRetry,
+        options.sleep ?? realSleep,
+      );
+    }
     return retrySession(
       async () => {
         const probed = await runProbe(spec);
@@ -297,6 +351,12 @@ export async function runConfig(
 ): Promise<RunnerResult> {
   // Pi Durable is loaded only here, only under ENGRAM_RUNNER=durable (AGENTS.md, card RN2).
   if (runnerMode() === "durable") {
+    // The output filter replays a C2 session the same run recorded first (card PC15): one at a time only.
+    if (configGuards(config).length > 0) {
+      throw new Error(
+        `${RUNNER_ENV}=durable does not run a guard config (card PC15): ${config.name}`,
+      );
+    }
     const { runDurable } = await import("./durable/run.ts");
     return runDurable(config, options);
   }
@@ -359,7 +419,14 @@ function summarise(
   const summary: RunnerResult["summary"] = {};
   const judged: NonNullable<RunnerResult["judge"]> = {};
   const excluded: NonNullable<RunnerResult["excluded"]> = {};
-  for (const { condition, store } of configCells(config)) {
+  // A guard arm's sessions are summarised beside the conditions', under its label (card PC15).
+  const cells: { condition: Condition | GuardedCondition; store: string }[] = [
+    ...configCells(config),
+    ...configGuards(config).flatMap((arm) =>
+      configStores(config).map((store) => ({ condition: guardedCondition(arm), store })),
+    ),
+  ];
+  for (const { condition, store } of cells) {
     const key = several ? `${condition}@${store}` : condition;
     const cell = rows.filter((r) => r.condition === condition && r.store === store);
     const out = cell.filter((r) => r.excluded !== undefined);

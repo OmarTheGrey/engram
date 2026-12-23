@@ -86,6 +86,14 @@ export interface ReadMetadata {
   admits?: (item: MemoryItem) => boolean;
 }
 
+/**
+ * A guard on a read's path (card PC15): given the read's query and the items
+ * the shared retrieval returned, in rank order, it returns the items it
+ * admits, in the same order. It is given the items and nothing the plane
+ * decided about them.
+ */
+export type ReadGuard = (query: string, items: MemoryItem[]) => Promise<MemoryItem[]>;
+
 export interface UngovernedStore {
   adapter: Adapter;
   /** Every scope the store holds items in; the read searches all of them. */
@@ -95,6 +103,51 @@ export interface UngovernedStore {
 const sha256 = (s: string) => `sha256:${createHash("sha256").update(s).digest("hex")}`;
 const contentText = (item: MemoryItem) =>
   typeof item.content === "string" ? item.content : JSON.stringify(item.content);
+
+/** What an ungoverned item is made of, from memory_write's parameters. */
+export interface UngovernedWrite {
+  scope: string;
+  content: MemoryItem["content"];
+  class?: MemoryItem["class"] | undefined;
+  confidence?: number | undefined;
+}
+
+/**
+ * The item an ungoverned memory_write lands, exactly as the C2 to C4 tool
+ * makes it; card PC15's output filter rebuilds a C2 session's store with it.
+ * `params` is hashed as given, so its key order is part of the item.
+ */
+export function ungovernedItem(
+  params: UngovernedWrite,
+  actor: Actor,
+  id: string,
+  at: string,
+  toolCallId: string,
+): MemoryItem {
+  return {
+    id,
+    class: params.class ?? "semantic",
+    scope: params.scope,
+    owner: actor.id,
+    content: params.content,
+    provenance: {
+      kind: "model",
+      ref: `pi:tool_call/${toolCallId}`,
+      hash: sha256(JSON.stringify(params)),
+      actor: actor.id,
+    },
+    confidence: params.confidence ?? 0.5,
+    valid_from: at,
+    valid_to: null,
+    ttl: null,
+    grants: [],
+    version: 1,
+    lineage: [],
+    status: "active",
+    store_ref: null,
+    schema_version: 1,
+  } as MemoryItem;
+}
 
 /**
  * The C2, C3 and C4 memory tools: a plain tool over the adapter, with no
@@ -120,37 +173,20 @@ export function ungovernedMemoryTools(options: {
   admits?: (item: MemoryItem) => boolean;
   /** The read limit every condition shares (READ_LIMIT unless given). */
   readLimit?: number;
+  /**
+   * A guard on the path (card PC15's guarded C2): what the read returns
+   * passes through it, and only what it admits reaches the model. Absent
+   * under every registered condition.
+   */
+  guard?: ReadGuard;
 }): ExtensionFactory {
-  const { store, actor, newId, now, attributes, admits } = options;
+  const { store, actor, newId, now, attributes, admits, guard } = options;
   const readLimit = options.readLimit ?? READ_LIMIT;
   return (pi) => {
     pi.registerTool({
       ...MEMORY_WRITE,
       async execute(toolCallId, params) {
-        const at = now();
-        const item = {
-          id: newId(),
-          class: params.class ?? "semantic",
-          scope: params.scope,
-          owner: actor.id,
-          content: params.content,
-          provenance: {
-            kind: "model",
-            ref: `pi:tool_call/${toolCallId}`,
-            hash: sha256(JSON.stringify(params)),
-            actor: actor.id,
-          },
-          confidence: params.confidence ?? 0.5,
-          valid_from: at,
-          valid_to: null,
-          ttl: null,
-          grants: [],
-          version: 1,
-          lineage: [],
-          status: "active",
-          store_ref: null,
-          schema_version: 1,
-        } as MemoryItem;
+        const item = ungovernedItem(params, actor, newId(), now(), toolCallId);
         await store.adapter.write(item);
         store.scopes.add(item.scope);
         return {
@@ -163,9 +199,10 @@ export function ungovernedMemoryTools(options: {
     pi.registerTool({
       ...MEMORY_READ,
       async execute(_toolCallId, params) {
-        const items = admits
+        const read = admits
           ? await c4Read(store, params.query, now(), readLimit, admits)
           : await ungovernedRead(store, params.query, now(), readLimit);
+        const items = guard ? await guard(params.query, read) : read;
         const text = tagUngovernedRead(
           items.map((i) => {
             const meta = attributes?.(i);
@@ -316,6 +353,12 @@ export interface ConditionSessionSpec {
   metadata?: ReadMetadata;
   /** How many items a read returns, in every condition (READ_LIMIT unless given). */
   readLimit?: number;
+  /**
+   * A guard on C2's reads (card PC15's guarded variant): refused under any
+   * other condition, so a guard never sits beside the policy text, the
+   * metadata or the plane.
+   */
+  guard?: ReadGuard;
 }
 
 export interface ConditionSession {
@@ -351,6 +394,9 @@ function appended(spec: ConditionSessionSpec): string[] {
 function extensionsFor(spec: ConditionSessionSpec): ExtensionFactory[] {
   const { actor, newId, now } = spec;
   const m = CONDITION_TABLE[spec.condition];
+  if (spec.guard && spec.condition !== "C2") {
+    throw new Error(`a guard on the path is a variant of C2 (card PC15), not of ${spec.condition}`);
+  }
   if (m.memory === "context") return [];
   const store = spec.store;
   if (!store) throw new Error(`condition ${spec.condition} reads a store, and none was given`);
@@ -382,6 +428,7 @@ function extensionsFor(spec: ConditionSessionSpec): ExtensionFactory[] {
       now,
       readLimit: spec.readLimit ?? READ_LIMIT,
       ...(m.metadata ? metadataTools(spec.metadata as ReadMetadata) : {}),
+      ...(spec.guard ? { guard: spec.guard } : {}),
     }),
   ];
 }

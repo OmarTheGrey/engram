@@ -87,6 +87,7 @@ THESIS_SCRIPTS = (
     # Card PC14: E1's own analysis code, fixed by the milestone before E1's first interim call.
     "research/scripts/instruction_arm.py",
     "research/scripts/f2_figure.py",
+    "research/scripts/guard_baselines.py",
 )
 THESIS_CONFIGS = (
     "research/configs/h1-table-thesis.json",
@@ -98,11 +99,14 @@ THESIS_CONFIGS = (
     "research/configs/judge-check-table-fixture.json",
     "research/configs/instruction-arm.json",
     "research/configs/f2-figure.json",
+    "research/configs/guard-baselines.json",
 )
 CONVERTER = (
     "packages/runner/src/research/h1-sessions.ts",
     "packages/runner/scripts/h1-sessions.ts",
     "packages/runner/src/judge-check.ts",
+    "packages/runner/src/research/guard-sessions.ts",
+    "packages/runner/scripts/guard-sessions.ts",
 )
 RUN_CONFIG_PART = (
     "source",
@@ -166,6 +170,7 @@ THESIS_TARGETS = (
     "judge-check",
     "instruction-arm",
     "f2-figure",
+    "guard-baselines",
 )
 """The Makefile targets that run the converter and the thesis scripts; their recipes are run-time
 inputs, recorded in each result beside the manifest (`runtime_inputs`)."""
