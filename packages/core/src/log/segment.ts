@@ -104,6 +104,11 @@ export { SEALED_LABEL };
  */
 export const LABEL_SEAL_BYTES = 128;
 
+/** A label's JSON padded with spaces to LABEL_SEAL_BYTES, the width it is sealed at. */
+export function padLabel(plain: string): string {
+  return plain.padEnd(LABEL_SEAL_BYTES, " ");
+}
+
 const isPersonScope = (scope: unknown) => PersonScope.safeParse(scope).success;
 
 /** Why `body`'s erasable parts may not go into a file as they are, or how they go; null: as stored. */
@@ -181,7 +186,7 @@ function sealedForFile(
         ...rest,
         [SEALED_LABEL]: sealText(
           key,
-          plain.padEnd(LABEL_SEAL_BYTES, " "),
+          padLabel(plain),
           segmentAad(scope, String(body.id), "label"),
         ),
         provenance,

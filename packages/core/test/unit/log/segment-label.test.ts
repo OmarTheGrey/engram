@@ -18,7 +18,13 @@ import {
   verifyCutFiles,
   verifyWithCuts,
 } from "../../../src/log/cut.ts";
-import { SEALED_LABEL, sealSegment, segmentAad } from "../../../src/log/segment.ts";
+import {
+  LABEL_SEAL_BYTES,
+  padLabel,
+  SEALED_LABEL,
+  sealSegment,
+  segmentAad,
+} from "../../../src/log/segment.ts";
 import { walkChain, writeCheckpoint } from "../../../src/log/verify.ts";
 import { createPlane, offboard, type PlaneDeps } from "../../../src/plane.ts";
 import type { MemoryEvent, MemoryItem, Policy } from "../../../src/schema.ts";
@@ -154,7 +160,10 @@ forEachBackend((backend) => {
     });
 
     /** A shred log, one person's items written with each label, sealed; the file and its plane. */
-    async function sealedWith(labels: { sensitivity?: string; category?: string }[]) {
+    async function sealedWith(
+      labels: { sensitivity?: string; category?: string }[],
+      roleItem = false,
+    ) {
       const db = backend.open();
       migrate(db);
       keepChain(db, seededKeeper(51));
@@ -177,6 +186,11 @@ forEachBackend((backend) => {
         } as Partial<MemoryItem>);
         const { event } = await plane.write(DANA, it, AT);
         expect(event.decision, `${JSON.stringify(label)}: ${event.reason}`).toBe("allow");
+      }
+      if (roleItem) {
+        const it = item(40, { schema_version: 2, scope: "role:lead", content: "the lead's rota" });
+        const { event } = await plane.write(DANA, it, AT);
+        expect(event.decision, event.reason).toBe("allow");
       }
       const files: CutFile[] = [];
       const r = sealSegment(db, {
@@ -264,5 +278,57 @@ forEachBackend((backend) => {
         db.close();
       }
     });
+
+    // Card GV52's fix round 2 (its review, a point of defence in depth): the
+    // verifier takes the label's envelope out of a body only where its entry's
+    // sealed list names it, so the key planted on any other body (here a role
+    // scope's item, which is never sealed) moves the event's leaf, and the
+    // checkpoint refuses it before the bodies' root is consulted.
+    test("a sealed-label key on a body whose entry does not list it moves the leaf", async () => {
+      const { db, files, doc } = await sealedWith([{ sensitivity: "private" }], true);
+      try {
+        const opts = { verify: ed25519Check, pin: signer.publicKey };
+        const name = (files[0] as CutFile).name;
+        const d = JSON.parse(JSON.stringify(doc)) as SegmentFile;
+        const e = d.entries.find(
+          (x) =>
+            x.kind === "event" &&
+            x.body !== undefined &&
+            (JSON.parse(x.body) as MemoryEvent).item?.scope === "role:lead",
+        );
+        if (e === undefined || e.body === undefined) throw new Error("no role entry");
+        expect(e.sealed ?? []).not.toContain(SEALED_LABEL);
+        const body = JSON.parse(e.body) as MemoryEvent;
+        (body.item as unknown as Record<string, unknown>)[SEALED_LABEL] = "forged text";
+        e.body = JSON.stringify(body);
+        const r = verifyCutFiles([{ name, bytes: encodeCutFile(d).bytes }], opts);
+        expect(r.ok).toBe(false);
+        expect(r.first_break?.check).toBe("checkpoint");
+        expect(verifyCutFiles(files, opts).ok).toBe(true);
+      } finally {
+        db.close();
+      }
+    });
+  });
+});
+
+// Card GV52's fix round 2 (its review, a non-blocking point): the label is
+// padded to LABEL_SEAL_BYTES in UTF-8 bytes, the unit its length check
+// counts, so every sealed label has one length whatever characters the
+// schema may one day admit (today a category is ASCII, so the bytes and the
+// UTF-16 units agree).
+describe("a label's padding", () => {
+  test("pads to LABEL_SEAL_BYTES bytes, ASCII or not", () => {
+    const bytes = (s: string) => new TextEncoder().encode(s).length;
+    for (const plain of [
+      JSON.stringify({ sensitivity: "private" }),
+      JSON.stringify({ sensitivity: "sensitive", category: "pay" }),
+      JSON.stringify({ category: "café-paie" }),
+      JSON.stringify({ category: "日本語" }),
+    ]) {
+      const padded = padLabel(plain);
+      expect(bytes(padded), plain).toBe(LABEL_SEAL_BYTES);
+      expect(padded.trimEnd(), plain).toBe(plain);
+    }
   });
 });

@@ -299,6 +299,86 @@ forEachBackend((backend) => {
         db.close();
       }
     });
+
+    // Card GV52's fix round 2 (its second review, blocking finding): two
+    // items whose ids differ only in case are two items, and a proposal is
+    // answered by one of them at most, so the guard never returns an id the
+    // retriever did not propose and never admits more ids than were proposed.
+    test("two items whose ids differ only in case: one item per proposal, its exact spelling first", async () => {
+      const db = backend.open();
+      try {
+        migrate(db);
+        let n = 0;
+        const deps: PlaneDeps = {
+          db,
+          adapter: createFakeAdapter(),
+          policy: testPolicy(),
+          newId: () => id(960_000 + ++n),
+        };
+        const plane = createPlane(deps);
+        const upper = "01920000-0000-7000-8000-0000000000AB";
+        const lower = upper.toLowerCase();
+        const mixed = "01920000-0000-7000-8000-0000000000aB";
+        // A case twin in a scope sara does not reach, beside one she does.
+        const hiddenUpper = "01920000-0000-7000-8000-0000000000CD";
+        const shownLower = hiddenUpper.toLowerCase();
+        for (const [n2, itemId, scope] of [
+          [10, upper, "team:platform"],
+          [11, lower, "team:platform"],
+          [12, hiddenUpper, "team:payments"],
+          [13, shownLower, "team:platform"],
+        ] as const) {
+          const { event } = await plane.write(
+            owner,
+            { ...item(n2, { scope, content: `the deploy rota ${n2}` }), id: itemId },
+            AT,
+          );
+          expect(event.decision, event.reason).toBe("allow");
+        }
+        const guard = (candidates: string[]) =>
+          plane.guard(sara, { question: "deploy rota", candidates, at: AT });
+        for (const [candidates, want] of [
+          [[lower], [lower]],
+          [[upper], [upper]],
+          // No exact spelling: the lower-case one answers.
+          [[mixed], [lower]],
+          // One id in two spellings counts once, at its first spelling.
+          [[upper, lower], [upper]],
+          [[lower, upper], [lower]],
+          // The exact spelling out of reach answers as an unknown id would.
+          [[hiddenUpper], [shownLower]],
+        ] as const) {
+          const g = await guard([...candidates]);
+          expect(
+            g.items.map((i) => i.id),
+            JSON.stringify(candidates),
+          ).toEqual([...want]);
+          expect(readGuard(g.event), JSON.stringify(candidates)).toEqual({
+            cut: null,
+            candidates: { proposed: 1, admitted: 1 },
+          });
+        }
+        // At the limit, with a cut: the reason still parses, admitted never above proposed.
+        const many = [
+          lower,
+          ...Array.from({ length: GUARD_CANDIDATES_MAX - 1 }, (_, j) => id(970_000 + j)),
+        ];
+        const g = await plane.guard(sara, {
+          question: "deploy rota",
+          candidates: many,
+          k: 1,
+          at: AT,
+        });
+        expect(g.items.map((i) => i.id)).toEqual([lower]);
+        expect(readGuard(g.event)).toEqual({
+          cut: null,
+          candidates: { proposed: GUARD_CANDIDATES_MAX, admitted: 1 },
+        });
+        expect(readCounts(g.event)).not.toBeNull();
+      } finally {
+        db.close();
+      }
+    });
   });
 });
 
