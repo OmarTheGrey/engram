@@ -156,6 +156,75 @@ class Offboarding(TypedDict, closed=True):
     completers: NotRequired[list[Completer]]
 
 
+type Category = str
+
+
+Defaults = TypedDict(
+    "Defaults",
+    {
+        "scope": Literal["person", "role", "team", "org"],
+        "class": Literal["episodic", "semantic", "procedural"],
+        "level": Literal["public", "normal", "private", "sensitive"],
+        "category": NotRequired[str],
+    },
+    closed=True,
+)
+
+
+Defaults1 = TypedDict(
+    "Defaults1",
+    {
+        "scope": Literal["person", "role", "team", "org"],
+        "class": Literal["episodic", "semantic", "procedural"],
+        "level": NotRequired[Literal["public", "normal", "private", "sensitive"]],
+        "category": str,
+    },
+    closed=True,
+)
+
+
+class Clearance(TypedDict, closed=True):
+    member: str
+    reader: NotRequired[Literal["person", "role", "team", "org"]]
+    purpose: NotRequired[str]
+    reach: dict[str, Literal["public", "normal", "private", "sensitive"]]
+
+
+class Clearance1(TypedDict, closed=True):
+    member: NotRequired[str]
+    reader: Literal["person", "role", "team", "org"]
+    purpose: NotRequired[str]
+    reach: dict[str, Literal["public", "normal", "private", "sensitive"]]
+
+
+class Secrets(TypedDict, closed=True):
+    level: NotRequired[Literal["public", "normal", "private", "sensitive"]]
+    category: NotRequired[str]
+
+
+class Pii(TypedDict, closed=True):
+    level: NotRequired[Literal["public", "normal", "private", "sensitive"]]
+    category: NotRequired[str]
+
+
+class Identifiers(TypedDict, closed=True):
+    level: NotRequired[Literal["public", "normal", "private", "sensitive"]]
+    category: NotRequired[str]
+
+
+class Labellers(TypedDict, closed=True):
+    secrets: NotRequired[Secrets]
+    pii: NotRequired[Pii]
+    identifiers: NotRequired[Identifiers]
+
+
+class Sensitivity(TypedDict, closed=True):
+    categories: NotRequired[list[Category]]
+    defaults: NotRequired[list[Defaults | Defaults1]]
+    clearance: NotRequired[list[Clearance | Clearance1]]
+    labellers: NotRequired[Labellers]
+
+
 class Policy(TypedDict, closed=True):
     id: str
     version: int
@@ -174,4 +243,5 @@ class Policy(TypedDict, closed=True):
     confirmation: NotRequired[Confirmation]
     purposes: NotRequired[Purposes]
     offboarding: NotRequired[Offboarding]
+    sensitivity: NotRequired[Sensitivity]
     schema_version: Literal[1]

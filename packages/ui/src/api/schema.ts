@@ -1494,8 +1494,10 @@ export interface components {
                 adapter: string;
                 key: string;
             } | null;
-            /** @constant */
-            schema_version: 1;
+            /** @enum {string} */
+            sensitivity?: "public" | "normal" | "private" | "sensitive";
+            category?: string;
+            schema_version: 1 | 2;
             /** @constant */
             class: "procedural";
             content: {
@@ -1530,8 +1532,10 @@ export interface components {
                 adapter: string;
                 key: string;
             } | null;
-            /** @constant */
-            schema_version: 1;
+            /** @enum {string} */
+            sensitivity?: "public" | "normal" | "private" | "sensitive";
+            category?: string;
+            schema_version: 1 | 2;
             /** @enum {string} */
             class: "episodic" | "semantic";
             content: string | {
@@ -1561,8 +1565,7 @@ export interface components {
                 cost_usd: number;
             };
             item_ids?: string[];
-            /** @constant */
-            schema_version: 1;
+            schema_version: 1 | 2;
         };
         Policy: {
             id: string;
@@ -1689,6 +1692,44 @@ export interface components {
                 redirect_days?: number;
                 completers?: string[];
             };
+            sensitivity?: {
+                categories?: string[];
+                defaults?: {
+                    /** @enum {string} */
+                    scope: "person" | "role" | "team" | "org";
+                    /** @enum {string} */
+                    class: "episodic" | "semantic" | "procedural";
+                    /** @enum {string} */
+                    level?: "public" | "normal" | "private" | "sensitive";
+                    category?: string;
+                }[];
+                clearance?: {
+                    member?: string;
+                    /** @enum {string} */
+                    reader?: "person" | "role" | "team" | "org";
+                    purpose?: string;
+                    reach: {
+                        [key: string]: "public" | "normal" | "private" | "sensitive";
+                    };
+                }[];
+                labellers?: {
+                    secrets?: {
+                        /** @enum {string} */
+                        level?: "public" | "normal" | "private" | "sensitive";
+                        category?: string;
+                    };
+                    pii?: {
+                        /** @enum {string} */
+                        level?: "public" | "normal" | "private" | "sensitive";
+                        category?: string;
+                    };
+                    identifiers?: {
+                        /** @enum {string} */
+                        level?: "public" | "normal" | "private" | "sensitive";
+                        category?: string;
+                    };
+                };
+            };
             /** @constant */
             schema_version: 1;
         };
@@ -1720,8 +1761,7 @@ export interface components {
                 valid_from: string;
                 valid_to: string | null;
             };
-            /** @constant */
-            schema_version: 1;
+            schema_version: 1 | 2;
         };
         LintFinding: {
             /** Format: uuid */
@@ -1735,8 +1775,7 @@ export interface components {
             severity: "info" | "warn" | "error";
             message: string;
             evidence: string[];
-            /** @constant */
-            schema_version: 1;
+            schema_version: 1 | 2;
         };
         JsonValue: unknown;
         /** @description Who acts: id, the level it reads as, its member scopes, and the provenance kind of what it writes. On a server with credentials (ADR 0042) the id and level must be the credential's and the memberships a subset of its own, and the source sent is ignored for the credential's; in process and under --insecure-loopback it is taken as the caller asserts it. */
@@ -1771,8 +1810,7 @@ export interface components {
                 cost_usd: number;
             };
             item_ids?: string[];
-            /** @constant */
-            schema_version: 1;
+            schema_version: 1 | 2;
         };
         WriteRequest: {
             actor: components["schemas"]["Actor"];
@@ -2551,8 +2589,10 @@ export interface components {
                     adapter: string;
                     key: string;
                 } | null;
-                /** @constant */
-                schema_version: 1;
+                /** @enum {string} */
+                sensitivity?: "public" | "normal" | "private" | "sensitive";
+                category?: string;
+                schema_version: 1 | 2;
                 /** @constant */
                 class: "procedural";
                 content: {
@@ -4679,8 +4719,7 @@ export interface components {
                     cost_usd: number;
                 };
                 item_ids?: string[];
-                /** @constant */
-                schema_version: 1;
+                schema_version: 1 | 2;
             }[];
             /**
              * @description The row's portability class (card TW31, docs/bundle.md): provided (the person wrote or imported it), observed (the person's own run recorded it from a document or a tool), inferred (a model or a compaction wrote it), external (another principal's words) or adopted (found in a store folder, never written or accepted by the person). Computed at export from the log, never stored; an import reads it only to lower what it records.
@@ -5384,7 +5423,7 @@ export interface components {
             /** @constant */
             status: "ok";
             /** @constant */
-            schema_version: 1;
+            schema_version: 2;
         };
         ErrorResponse: {
             error: {
@@ -5646,8 +5685,7 @@ export interface components {
                     cost_usd: number;
                 };
                 item_ids?: string[];
-                /** @constant */
-                schema_version: 1;
+                schema_version: 1 | 2;
             }[];
             /**
              * @description The row's portability class (card TW31, docs/bundle.md): provided (the person wrote or imported it), observed (the person's own run recorded it from a document or a tool), inferred (a model or a compaction wrote it), external (another principal's words) or adopted (found in a store folder, never written or accepted by the person). Computed at export from the log, never stored; an import reads it only to lower what it records.
@@ -5885,8 +5923,7 @@ export interface components {
                 valid_from: string;
                 valid_to: string | null;
             };
-            /** @constant */
-            schema_version: 1;
+            schema_version: 1 | 2;
         };
         /** @description The actor's memory bundle (docs/bundle.md), version 2: every item in its own person scope and its own items in the other scopes the read matrix lets it read, of every status, ordered by id, each with the events naming it that the actor may see and its portability class; with `portable`, the provided and observed rows only. `engram export` writes it as JSONL, a header line then one row per line. */
         NI_ExportResponse: {
@@ -6227,8 +6264,7 @@ export interface components {
             severity: "info" | "warn" | "error";
             message: string;
             evidence: string[];
-            /** @constant */
-            schema_version: 1;
+            schema_version: 1 | 2;
         };
         NI_LintResponse: {
             /** @enum {string} */

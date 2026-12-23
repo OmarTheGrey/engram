@@ -63,6 +63,7 @@ import {
   resolveFinding,
   reviewMarks,
   runCaseSuite,
+  SCHEMA_VERSION,
   scopeDiff,
   servedImport,
   sourceLineage,
@@ -2330,7 +2331,7 @@ export const ROUTES: readonly Route[] = [
     summary: "The server answers.",
     response: C.HealthResponse,
     errors: [],
-    handler: async () => ({ status: "ok", schema_version: 1 }),
+    handler: async () => ({ status: "ok", schema_version: SCHEMA_VERSION }),
   }),
 ];
 

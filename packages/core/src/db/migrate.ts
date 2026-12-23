@@ -780,6 +780,44 @@ export const MIGRATIONS: readonly Migration[] = [
     },
     fill: fillTextIndex,
   },
+  {
+    // Card GV9 (ADR 0072, decision 10; ADR 0073, decision 30): schema
+    // version 2, the sensitivity label on items. The item projection gains
+    // two columns copied from each body, the stated level (`sensitivity`)
+    // and category (`category`), null where the body states none, and an
+    // index over them by scope for the clearance filter card GV10 builds.
+    // No stored body is rewritten: the hash chain commits to stored bodies
+    // and starts after the migrations that rewrote them (ADR 0038, decision
+    // 6). A version 1 item's columns stay null rather than holding a
+    // default, since the default is the policy's for its scope level and
+    // class and a policy may change (card GV10 resolves it at read). Both
+    // columns are a projection of the log: events.ts `project` writes them
+    // in appendEvent's transaction and rebuild() recomputes them.
+    id: 17,
+    name: "the sensitivity label's projection columns (card GV9)",
+    up: {
+      sqlite: `
+      ALTER TABLE items ADD COLUMN sensitivity TEXT;
+      ALTER TABLE items ADD COLUMN category TEXT;
+      UPDATE items SET
+        sensitivity = json_extract(body, '$.sensitivity'),
+        category = json_extract(body, '$.category')
+      WHERE json_extract(body, '$.sensitivity') IS NOT NULL
+         OR json_extract(body, '$.category') IS NOT NULL;
+      CREATE INDEX items_label ON items (scope, sensitivity, category, id);
+    `,
+      postgres: `
+      ALTER TABLE items ADD COLUMN sensitivity TEXT;
+      ALTER TABLE items ADD COLUMN category TEXT COLLATE "C";
+      UPDATE items SET
+        sensitivity = body::jsonb ->> 'sensitivity',
+        category = body::jsonb ->> 'category'
+      WHERE body::jsonb ->> 'sensitivity' IS NOT NULL
+         OR body::jsonb ->> 'category' IS NOT NULL;
+      CREATE INDEX items_label ON items (scope, sensitivity, category, id);
+    `,
+    },
+  },
 ];
 
 /**

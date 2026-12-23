@@ -140,7 +140,13 @@ import { chainManifest, forgetSalts } from "../log/chain.ts";
 import { REDACTED, REDACTED_HASH, redacted, redactedLintReason } from "../log/redact.ts";
 import type { PlaneDeps } from "../plane.ts";
 import { STORE_FAILURE_ID, scopeLevel } from "../policy/evaluate.ts";
-import { type MemoryEvent, type MemoryItem, Principal, SCHEMA_VERSION, Scope } from "../schema.ts";
+import {
+  type MemoryEvent,
+  type MemoryItem,
+  Principal,
+  Scope,
+  UNLABELLED_VERSION,
+} from "../schema.ts";
 import { sweepPersonRows } from "../side-tables.ts";
 import { isAsk, mayBeAsk } from "./ask-mark.ts";
 import {
@@ -271,7 +277,11 @@ async function run(
 ): Promise<DeletionReport> {
   const { db, adapter, newId } = deps;
   const { person, roles } = request;
-  const base = { ts: at, actor: actor.id, schema_version: SCHEMA_VERSION as typeof SCHEMA_VERSION };
+  const base = {
+    ts: at,
+    actor: actor.id,
+    schema_version: UNLABELLED_VERSION as typeof UNLABELLED_VERSION,
+  };
   const empty = {
     items: [],
     store_refs: [],

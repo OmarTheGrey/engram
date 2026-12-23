@@ -60,7 +60,7 @@ import {
   endWords,
   plans,
 } from "../policy/person-acts.ts";
-import { Id, type MemoryEvent, OptOut as OptOutSchema, SCHEMA_VERSION } from "../schema.ts";
+import { Id, type MemoryEvent, OptOut as OptOutSchema, UNLABELLED_VERSION } from "../schema.ts";
 import { addSeconds, compareTimestamps } from "../time.ts";
 import { type EventAttestation, eventAttestations } from "./attestations.ts";
 import { ERASING_ID, erasingReason, erasureOpen, type MarksOf } from "./commit.ts";
@@ -287,7 +287,7 @@ const eventBase = (actor: Actor, at: string, scope: string | null) => ({
   actor: actor.id,
   scope_from: scope,
   scope_to: scope,
-  schema_version: SCHEMA_VERSION as typeof SCHEMA_VERSION,
+  schema_version: UNLABELLED_VERSION as typeof UNLABELLED_VERSION,
 });
 
 /**

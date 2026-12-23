@@ -30,8 +30,8 @@ import {
   MemoryClass,
   type MemoryItem,
   type Policy,
-  SCHEMA_VERSION,
   ScopeLevel,
+  UNLABELLED_VERSION,
 } from "../schema.ts";
 
 export const ROPA_FORMAT = "engram-ropa/1";
@@ -230,7 +230,7 @@ export function ropaRecord(policy: Policy, items?: readonly MemoryItem[]): RopaR
   return {
     format: ROPA_FORMAT,
     policy: { id: policy.id, version: policy.version, sha256: policySha256(policy) },
-    schema_version: SCHEMA_VERSION,
+    schema_version: UNLABELLED_VERSION,
     not_held: NOT_HELD.map((n) => ({ ...n })),
     levels,
     erasure: {

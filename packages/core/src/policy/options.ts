@@ -15,7 +15,8 @@
 // options that plan's cards read. `confirmation`, `purposes` and
 // `offboarding` are refused as whole blocks, an empty one too: an empty
 // `offboarding: {}` would already mean a thirty-day redirect window (card
-// TW28), and each block's content is the option.
+// TW28), and each block's content is the option. Card GV9 added the four
+// options of the `sensitivity` block, each refused at its own key.
 import type { Policy } from "../schema.ts";
 
 /**
@@ -29,6 +30,14 @@ export const NOT_BUILT_YET: readonly { path: readonly string[]; card: string }[]
   { path: ["purposes"], card: "TW20" },
   // The leaver's notice, redirect window and completing actors (ADR 0063, decision 13).
   { path: ["offboarding"], card: "TW28" },
+  // Card GV9 (ADR 0072, decisions 10 and 12; ADR 0073, decision 30): the
+  // sensitivity block, refused option by option, so an empty block holds
+  // every option absent. GV10 builds the categories, defaults and
+  // clearances; GV11 the labellers.
+  { path: ["sensitivity", "categories"], card: "GV10" },
+  { path: ["sensitivity", "defaults"], card: "GV10" },
+  { path: ["sensitivity", "clearance"], card: "GV10" },
+  { path: ["sensitivity", "labellers"], card: "GV11" },
 ];
 
 /** One option a policy sets that nothing builds yet. */

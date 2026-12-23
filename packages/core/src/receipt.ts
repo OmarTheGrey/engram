@@ -117,7 +117,7 @@ import {
 import { HANDOVER_ID, NOT_HANDED_OVER_ID } from "./plane/offboard.ts";
 import { CONSENT_DECLARE_ID } from "./policy/consent.ts";
 import { STORE_FAILURE_ID } from "./policy/evaluate.ts";
-import { type MemoryEvent, type Policy, SCHEMA_VERSION, Timestamp } from "./schema.ts";
+import { type MemoryEvent, type Policy, Timestamp, UNLABELLED_VERSION } from "./schema.ts";
 
 export const RECEIPT_FORMAT = "engram-erasure-receipt/1";
 export const RECEIPT_PREDICATE_TYPE = "urn:engram:erasure-receipt:v1";
@@ -648,7 +648,7 @@ function predicateOf(db: Db, input: PredicateInput): ReceiptPredicate {
     subject: input.subject,
     erasure_mode: mode,
     policy_sha256: policySha256(policy),
-    schema_version: SCHEMA_VERSION,
+    schema_version: UNLABELLED_VERSION,
     log: {
       id: input.log,
       head: { size: input.head.size, hash: input.head.hash, seq: input.head.seq },

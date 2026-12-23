@@ -72,8 +72,8 @@ import {
   type MemoryEvent,
   type MemoryItem,
   type Policy,
-  SCHEMA_VERSION,
   Timestamp,
+  UNLABELLED_VERSION,
 } from "../schema.ts";
 import { compareTimestamps } from "../time.ts";
 import { type EventView, eventVisibleTo, shownInLogOrder } from "../visible.ts";
@@ -361,7 +361,7 @@ export function auditPredicate(input: AuditInput): AuditPredicate {
       head_signed: headSigned,
     },
     policy_sha256: judged.report.policy_sha256,
-    schema_version: SCHEMA_VERSION,
+    schema_version: UNLABELLED_VERSION,
     reach: viewer === undefined ? { whole_log: true } : shapeOf(viewer),
     ...(viewer !== undefined && counting > 1 ? { counting } : {}),
     events: {

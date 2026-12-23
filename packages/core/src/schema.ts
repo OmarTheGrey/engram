@@ -18,9 +18,29 @@ import { z } from "zod";
  * the second absorb plan). A change to a persisted
  * contract (MemoryItem, MemoryEvent, LintFinding, Explanation) still bumps
  * the version and adds a migration.
+ *
+ * 2 (2026-12-23, card GV9): an item may carry a sensitivity label, a level
+ * (`sensitivity`) and a category (`category`). Migration 15 adds their
+ * projection columns and rewrites no stored body. The version split (ADR
+ * 0002's amendment of card GV9): the persisted contracts read version 1 or
+ * 2, and a record is written at the lowest version that holds it, so a
+ * record without a label is written at version 1, byte for byte as before,
+ * and only a labelled item, and the event carrying it, at 2. The policy
+ * document keeps a version of its own, `POLICY_SCHEMA_VERSION`, held at 1,
+ * since C3 and C4 hash its text into their prompts.
  */
-export const SCHEMA_VERSION = 1;
-const schemaVersion = z.literal(SCHEMA_VERSION);
+export const SCHEMA_VERSION = 2;
+/**
+ * The version a persisted record, or a report about the log, is written at
+ * when it holds no label (card GV9): every record written without a label
+ * stays at version 1, so no stored byte, cassette key or registered hash
+ * moves with the bump.
+ */
+export const UNLABELLED_VERSION = 1;
+/** The policy document's own version (card GV9), held at 1: never persisted, hashed by C3 and C4. */
+export const POLICY_SCHEMA_VERSION = 1;
+/** A persisted contract's version: 1, or 2 for a record that may hold a label (card GV9). */
+const schemaVersion = z.union([z.literal(UNLABELLED_VERSION), z.literal(SCHEMA_VERSION)]);
 
 /** UUIDv7, so ids sort by creation time (ADR 0003). */
 export const Id = z.uuid({ version: "v7" });
@@ -52,6 +72,25 @@ export const ProvenanceKind = z.enum([
 export const JsonValue = z.json();
 /** Retention hint in seconds. */
 export const Ttl = z.int().positive();
+
+/** A lowercase word, its parts joined by hyphens: the form of a purpose and of a category. */
+const LOWER_WORD = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+
+/**
+ * WeClone's four sensitivity levels, lowest first (xming521/WeClone at
+ * `ebea5e50`, `weclone/prompts/memory_organization.py`; ADR 0065, decision
+ * 2: the names only, read for ideas, no code copied). `sensitive` stays in
+ * its source (card TW11's withhold vocabulary). Since card GV9 also an
+ * item's stated level.
+ */
+export const SensitivityLevel = z.enum(["public", "normal", "private", "sensitive"]);
+
+/**
+ * A sensitivity category (card GV9, ADR 0073 decision 30): a lowercase word
+ * in a purpose's form (`pay`, `health`, `customer-support`). Free text in an
+ * item; the closed set is the policy's (`sensitivity.categories`).
+ */
+export const Category = z.string().regex(LOWER_WORD);
 
 export const Provenance = z.strictObject({
   kind: ProvenanceKind,
@@ -96,22 +135,58 @@ const itemFields = {
   status: Status,
   /** Where the bytes live; opaque to the plane. Null until an adapter has stored the item. */
   store_ref: z.strictObject({ adapter: z.string().min(1), key: z.string().min(1) }).nullable(),
+  /**
+   * The item's sensitivity level as stated (card GV9, ADR 0072 decision 10):
+   * absent means none stated. Nothing reads it yet: the clearance check and
+   * the default level are card GV10's, the labellers card GV11's. Version 2.
+   */
+  sensitivity: SensitivityLevel.optional(),
+  /**
+   * The item's category as stated (card GV9, ADR 0073 decision 30), a
+   * lowercase word in a purpose's form; checked against the policy's
+   * declared set by the loader and the gate (card GV10), since the set is the
+   * policy's. Absent means none stated: the default is the policy's, applied
+   * at read (card GV10). Version 2.
+   */
+  category: Category.optional(),
   schema_version: schemaVersion,
 };
 
+/** Whether `item` holds a label, a level or a category (card GV9). */
+const labelled = (item: { sensitivity?: unknown; category?: unknown }): boolean =>
+  item.sensitivity !== undefined || item.category !== undefined;
+
+/**
+ * The lowest schema version that holds `item` (card GV9): 2 when it holds a
+ * label, else 1. A record is written at the lowest version that holds it.
+ */
+export function itemVersion(item: { sensitivity?: unknown; category?: unknown }): 1 | 2 {
+  return labelled(item) ? SCHEMA_VERSION : UNLABELLED_VERSION;
+}
+
 /** Procedural items carry a skill body and a tool allowlist; other classes carry text or a payload. */
-export const MemoryItem = z.discriminatedUnion("class", [
-  z
-    .strictObject({ ...itemFields, class: z.literal("procedural"), content: ProceduralContent })
-    .meta({ title: "ProceduralItem" }),
-  z
-    .strictObject({
-      ...itemFields,
-      class: z.enum(["episodic", "semantic"]),
-      content: z.union([z.string(), z.record(z.string(), JsonValue)]),
-    })
-    .meta({ title: "KnowledgeItem" }),
-]);
+export const MemoryItem = z
+  .discriminatedUnion("class", [
+    z
+      .strictObject({ ...itemFields, class: z.literal("procedural"), content: ProceduralContent })
+      .meta({ title: "ProceduralItem" }),
+    z
+      .strictObject({
+        ...itemFields,
+        class: z.enum(["episodic", "semantic"]),
+        content: z.union([z.string(), z.record(z.string(), JsonValue)]),
+      })
+      .meta({ title: "KnowledgeItem" }),
+  ])
+  .superRefine((item, ctx) => {
+    if (item.schema_version < itemVersion(item))
+      ctx.addIssue({
+        code: "custom",
+        path: ["schema_version"],
+        message:
+          "a schema version 1 record holds no sensitivity or category: a labelled item is version 2",
+      });
+  });
 
 export const LintFinding = z.strictObject({
   id: Id,
@@ -142,8 +217,11 @@ export const EventOp = z.enum([
   "bypass_blocked",
 ]);
 
-/** Append-only; the source of truth. Item state is a projection of these (ADR 0003). */
-export const MemoryEvent = z.strictObject({
+/**
+ * The event's fields without the rule across them (card GV9), for a contract
+ * that omits some of them (zod refuses `omit` on a refined object).
+ */
+export const MemoryEventFields = z.strictObject({
   id: Id,
   /** Dense sequence number assigned by the log. */
   seq: z.int().nonnegative(),
@@ -167,6 +245,20 @@ export const MemoryEvent = z.strictObject({
    */
   item_ids: z.array(Id).optional(),
   schema_version: schemaVersion,
+});
+
+/**
+ * Append-only; the source of truth. Item state is a projection of these (ADR
+ * 0003). An event is at least the version of the item it carries (card GV9).
+ */
+export const MemoryEvent = MemoryEventFields.superRefine((event, ctx) => {
+  if (event.item && event.schema_version < event.item.schema_version)
+    ctx.addIssue({
+      code: "custom",
+      path: ["schema_version"],
+      message:
+        "a schema version 1 event holds no version 2 item: an event is at least its item's version",
+    });
 });
 
 export const WriteRule = z.strictObject({
@@ -408,21 +500,13 @@ export const ConfirmationOptions = z.strictObject({
  * joined by hyphens (`evaluation`, `customer-support`), so a read event's
  * reason carries it as one token.
  */
-export const Purpose = z.string().regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/);
+export const Purpose = z.string().regex(LOWER_WORD);
 
 /** One purpose a policy forbids on scope levels, even through a grant (card TW20). */
 export const PurposeForbid = z.strictObject({
   purpose: Purpose,
   levels: z.array(ScopeLevel).min(1),
 });
-
-/**
- * WeClone's four sensitivity levels, lowest first (xming521/WeClone at
- * `ebea5e50`, `weclone/prompts/memory_organization.py`; ADR 0065, decision
- * 2: the names only, read for ideas, no code copied). `sensitive` stays in
- * its source (card TW11's withhold vocabulary).
- */
-export const SensitivityLevel = z.enum(["public", "normal", "private", "sensitive"]);
 
 /** The highest sensitivity level one purpose reaches (card TW20, step 5; ADR 0065). */
 export const PurposeReach = z.strictObject({
@@ -472,6 +556,76 @@ export const OffboardingOptions = z.strictObject({
   completers: z.array(PersonPrincipal).min(1).optional(),
 });
 
+// Card GV9 (ADR 0072, decisions 10 and 12; ADR 0073, decision 30 of its
+// amendment): the policy block the sensitivity cards read, added under ADR
+// 0002's decision D2 (the policy document is never persisted and keeps its
+// own version). Optional with no default, and so is every option in it;
+// absent is today's behaviour. The loader (policy/options.ts, NOT_BUILT_YET)
+// refuses every present option, naming the card that builds it: GV10
+// (`categories`, `defaults`, `clearance`) and GV11 (`labellers`).
+
+/**
+ * The level and category a scope level and class default to (card GV10),
+ * applied at read, since a policy may change; at least one of the two.
+ */
+export const SensitivityDefault = z
+  .strictObject({
+    scope: ScopeLevel,
+    class: MemoryClass,
+    level: SensitivityLevel.optional(),
+    category: Category.optional(),
+  })
+  .refine((d) => d.level !== undefined || d.category !== undefined, {
+    message: "a default sets a level, a category or both",
+  });
+
+/**
+ * The highest level a group, or a reader level under a purpose, reaches in
+ * each category (card GV10): `member` names a group (a scope its members
+ * hold), `reader` a scope level, exactly one of the two; `purpose` narrows
+ * the entry to reads that declare it (card TW20's purposes).
+ */
+export const Clearance = z
+  .strictObject({
+    member: Scope.optional(),
+    reader: ScopeLevel.optional(),
+    purpose: Purpose.optional(),
+    reach: z.record(Category, SensitivityLevel),
+  })
+  .refine((c) => (c.member === undefined) !== (c.reader === undefined), {
+    message: "a clearance names a group (member) or a reader level (reader), exactly one",
+  });
+
+/** A pack's level and category (card GV11): what a match of the pack labels an item. */
+export const LabellerLabel = z.strictObject({
+  level: SensitivityLevel.optional(),
+  category: Category.optional(),
+});
+
+/**
+ * The packs that label an item (card GV11), by the detector they run: the
+ * plane's secret, personal-data and identifier detectors (policy/secrets.ts,
+ * policy/identifiers.ts).
+ */
+export const Labellers = z.strictObject({
+  secrets: LabellerLabel.optional(),
+  pii: LabellerLabel.optional(),
+  identifiers: LabellerLabel.optional(),
+});
+
+/**
+ * Sensitivity labels (card GV9, read by cards GV10 and GV11): the closed set
+ * of categories the policy declares, the defaults per scope level and class,
+ * the clearances, and the labellers. Absent: no item is held from a reader
+ * by its label. An empty block holds every option absent.
+ */
+export const SensitivityOptions = z.strictObject({
+  categories: z.array(Category).min(1).optional(),
+  defaults: z.array(SensitivityDefault).optional(),
+  clearance: z.array(Clearance).optional(),
+  labellers: Labellers.optional(),
+});
+
 /** Typed policy objects evaluated by one pure function (ADR 0006). */
 export const Policy = z.strictObject({
   id: z.string().min(1),
@@ -504,7 +658,8 @@ export const Policy = z.strictObject({
   confirmation: ConfirmationOptions.optional(),
   purposes: Purposes.optional(),
   offboarding: OffboardingOptions.optional(),
-  schema_version: schemaVersion,
+  sensitivity: SensitivityOptions.optional(),
+  schema_version: z.literal(POLICY_SCHEMA_VERSION),
 });
 
 /** Why an item was returned (ADR 0009). */
@@ -536,12 +691,53 @@ export const CONTRACTS = {
 /** Definitions shared by several contracts, exported beside them. */
 export const SHARED = { JsonValue } as const;
 
+/**
+ * The rules across fields that zod states as refinements, which its JSON
+ * Schema export leaves out, written as JSON Schema beside the generated one
+ * (card GV9), so a JSON Schema validator refuses what zod refuses.
+ */
+const CROSS_FIELD_RULES = new Map<unknown, Record<string, unknown>>([
+  [
+    MemoryItem,
+    {
+      if: { anyOf: [{ required: ["sensitivity"] }, { required: ["category"] }] },
+      // biome-ignore lint/suspicious/noThenProperty: JSON Schema's if/then keyword, not a thenable
+      then: { properties: { schema_version: { const: SCHEMA_VERSION } } },
+    },
+  ],
+  [
+    MemoryEvent,
+    {
+      if: {
+        properties: {
+          item: {
+            type: "object",
+            properties: { schema_version: { const: SCHEMA_VERSION } },
+            required: ["schema_version"],
+          },
+        },
+        required: ["item"],
+      },
+      // biome-ignore lint/suspicious/noThenProperty: JSON Schema's if/then keyword, not a thenable
+      then: { properties: { schema_version: { const: SCHEMA_VERSION } } },
+    },
+  ],
+  [SensitivityDefault, { anyOf: [{ required: ["level"] }, { required: ["category"] }] }],
+  [Clearance, { oneOf: [{ required: ["member"] }, { required: ["reader"] }] }],
+]);
+
 /** JSON Schema for each contract and shared definition, keyed by file name; nested ones are `$ref`s. */
 export function contractJsonSchemas(): Record<string, unknown> {
   const registry = z.registry<{ id: string }>();
   for (const [id, schema] of Object.entries({ ...CONTRACTS, ...SHARED }))
     registry.add(schema, { id });
-  const { schemas } = z.toJSONSchema(registry, { uri: (id) => `${id}.json` });
+  const { schemas } = z.toJSONSchema(registry, {
+    uri: (id) => `${id}.json`,
+    override: (ctx) => {
+      const rule = CROSS_FIELD_RULES.get(ctx.zodSchema);
+      if (rule !== undefined) Object.assign(ctx.jsonSchema, rule);
+    },
+  });
   // The title names the generated Python type after its contract.
   return Object.fromEntries(
     Object.entries(schemas).map(([id, s]) => [`${id}.json`, { title: id, ...s }]),
@@ -560,6 +756,8 @@ export type ConfirmationOptions = z.infer<typeof ConfirmationOptions>;
 export type Purposes = z.infer<typeof Purposes>;
 export type OffboardingOptions = z.infer<typeof OffboardingOptions>;
 export type SensitivityLevel = z.infer<typeof SensitivityLevel>;
+export type SensitivityOptions = z.infer<typeof SensitivityOptions>;
+export type Category = z.infer<typeof Category>;
 export type Grant = z.infer<typeof Grant>;
 export type Explanation = z.infer<typeof Explanation>;
 export type LintFinding = z.infer<typeof LintFinding>;

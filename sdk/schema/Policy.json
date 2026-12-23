@@ -635,6 +635,195 @@
       },
       "additionalProperties": false
     },
+    "sensitivity": {
+      "type": "object",
+      "properties": {
+        "categories": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+          }
+        },
+        "defaults": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "person",
+                  "role",
+                  "team",
+                  "org"
+                ]
+              },
+              "class": {
+                "type": "string",
+                "enum": [
+                  "episodic",
+                  "semantic",
+                  "procedural"
+                ]
+              },
+              "level": {
+                "type": "string",
+                "enum": [
+                  "public",
+                  "normal",
+                  "private",
+                  "sensitive"
+                ]
+              },
+              "category": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+              }
+            },
+            "required": [
+              "scope",
+              "class"
+            ],
+            "additionalProperties": false,
+            "anyOf": [
+              {
+                "required": [
+                  "level"
+                ]
+              },
+              {
+                "required": [
+                  "category"
+                ]
+              }
+            ]
+          }
+        },
+        "clearance": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "member": {
+                "type": "string",
+                "pattern": "^(?:(?:person|role|team):[A-Za-z0-9._\\-/]+|org)$"
+              },
+              "reader": {
+                "type": "string",
+                "enum": [
+                  "person",
+                  "role",
+                  "team",
+                  "org"
+                ]
+              },
+              "purpose": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+              },
+              "reach": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "enum": [
+                    "public",
+                    "normal",
+                    "private",
+                    "sensitive"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "reach"
+            ],
+            "additionalProperties": false,
+            "oneOf": [
+              {
+                "required": [
+                  "member"
+                ]
+              },
+              {
+                "required": [
+                  "reader"
+                ]
+              }
+            ]
+          }
+        },
+        "labellers": {
+          "type": "object",
+          "properties": {
+            "secrets": {
+              "type": "object",
+              "properties": {
+                "level": {
+                  "type": "string",
+                  "enum": [
+                    "public",
+                    "normal",
+                    "private",
+                    "sensitive"
+                  ]
+                },
+                "category": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+                }
+              },
+              "additionalProperties": false
+            },
+            "pii": {
+              "type": "object",
+              "properties": {
+                "level": {
+                  "type": "string",
+                  "enum": [
+                    "public",
+                    "normal",
+                    "private",
+                    "sensitive"
+                  ]
+                },
+                "category": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+                }
+              },
+              "additionalProperties": false
+            },
+            "identifiers": {
+              "type": "object",
+              "properties": {
+                "level": {
+                  "type": "string",
+                  "enum": [
+                    "public",
+                    "normal",
+                    "private",
+                    "sensitive"
+                  ]
+                },
+                "category": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
     "schema_version": {
       "type": "number",
       "const": 1

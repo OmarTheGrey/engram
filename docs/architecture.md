@@ -43,7 +43,9 @@ MemoryItem
   version, lineage              every update is a new version pointing at the one it supersedes
   status          candidate | active | retired
   store_ref       { adapter, key }      opaque; where the bytes live
-  schema_version
+  sensitivity?    public | normal | private | sensitive    the stated level (schema version 2, card GV9)
+  category?       a lowercase word (pay, health, ...)     the stated category (schema version 2, card GV9)
+  schema_version  1, or 2 when the item holds a label; each record is written at the lowest version that holds it (ADR 0002's amendment of card GV9)
 
 MemoryEvent  (append only, source of truth; item state is a projection)
   seq, ts, op (write | read | update | evict | promote | retire | lint | gate | bypass_blocked)

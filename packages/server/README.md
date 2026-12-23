@@ -36,7 +36,7 @@ make ui                     # once, so / serves the inspector
 engram serve --root <store folder> --owner alice --insecure-loopback --as person:alice --member person:alice
 engram key create --keys keys.json --as person:alice --source user --expires 2027-01-01T00:00:00Z   # or a key, printed once
 engram serve --root <store folder> --owner alice --keys keys.json
-curl -s http://127.0.0.1:7313/api/v1/health      # {"status":"ok","schema_version":1}
+curl -s http://127.0.0.1:7313/api/v1/health      # {"status":"ok","schema_version":2}
 ```
 
 From TypeScript, use the generated client rather than raw fetch:

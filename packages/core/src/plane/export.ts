@@ -29,7 +29,7 @@ import {
   type NotPortable,
   notPortable,
 } from "../portable.ts";
-import { type MemoryEvent, SCHEMA_VERSION } from "../schema.ts";
+import { type MemoryEvent, UNLABELLED_VERSION } from "../schema.ts";
 import { disclosedEvent, disclosedItem } from "../visible.ts";
 import { PORTABILITY_CLASSES } from "./origins.ts";
 import { accessTime } from "./read.ts";
@@ -151,7 +151,7 @@ export async function exportBundle(
       decision: "allow",
       reason: exportReason(rows, policy, portable ? omitted : undefined),
       policy_id: readRuleId(policy, actor),
-      schema_version: SCHEMA_VERSION,
+      schema_version: UNLABELLED_VERSION,
     });
     return {
       rows,

@@ -86,6 +86,9 @@ const ITEMS: TableSpec = {
     "valid_to",
     "ttl_expires",
     "retired_by",
+    // Card GV9: the stated label.
+    "sensitivity",
+    "category",
   ],
   hidden: ["body"],
 };

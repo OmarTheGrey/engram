@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Engram",
-    "version": "0.0.0+schema.1",
+    "version": "0.0.0+schema.2",
     "description": "The Engram control plane over HTTP (ADR 0027): every route calls the Plane. A server started with credentials (ADR 0042) takes a bearer API key or a JWT of its issuer and binds the request's actor to it; one started with --insecure-loopback answers on loopback with self-asserted actors."
   },
   "servers": [
@@ -9600,9 +9600,30 @@
                   }
                 ]
               },
+              "sensitivity": {
+                "type": "string",
+                "enum": [
+                  "public",
+                  "normal",
+                  "private",
+                  "sensitive"
+                ]
+              },
+              "category": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+              },
               "schema_version": {
-                "type": "number",
-                "const": 1
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "const": 1
+                  },
+                  {
+                    "type": "number",
+                    "const": 2
+                  }
+                ]
               },
               "class": {
                 "type": "string",
@@ -9797,9 +9818,30 @@
                   }
                 ]
               },
+              "sensitivity": {
+                "type": "string",
+                "enum": [
+                  "public",
+                  "normal",
+                  "private",
+                  "sensitive"
+                ]
+              },
+              "category": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+              },
               "schema_version": {
-                "type": "number",
-                "const": 1
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "const": 1
+                  },
+                  {
+                    "type": "number",
+                    "const": 2
+                  }
+                ]
               },
               "class": {
                 "type": "string",
@@ -9978,8 +10020,16 @@
             }
           },
           "schema_version": {
-            "type": "number",
-            "const": 1
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 1
+              },
+              {
+                "type": "number",
+                "const": 2
+              }
+            ]
           }
         },
         "required": [
@@ -10632,6 +10682,171 @@
             },
             "additionalProperties": false
           },
+          "sensitivity": {
+            "type": "object",
+            "properties": {
+              "categories": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+                }
+              },
+              "defaults": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "scope": {
+                      "type": "string",
+                      "enum": [
+                        "person",
+                        "role",
+                        "team",
+                        "org"
+                      ]
+                    },
+                    "class": {
+                      "type": "string",
+                      "enum": [
+                        "episodic",
+                        "semantic",
+                        "procedural"
+                      ]
+                    },
+                    "level": {
+                      "type": "string",
+                      "enum": [
+                        "public",
+                        "normal",
+                        "private",
+                        "sensitive"
+                      ]
+                    },
+                    "category": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+                    }
+                  },
+                  "required": [
+                    "scope",
+                    "class"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "clearance": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "member": {
+                      "type": "string",
+                      "pattern": "^(?:(?:person|role|team):[A-Za-z0-9._\\-/]+|org)$"
+                    },
+                    "reader": {
+                      "type": "string",
+                      "enum": [
+                        "person",
+                        "role",
+                        "team",
+                        "org"
+                      ]
+                    },
+                    "purpose": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+                    },
+                    "reach": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+                      },
+                      "additionalProperties": {
+                        "type": "string",
+                        "enum": [
+                          "public",
+                          "normal",
+                          "private",
+                          "sensitive"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "reach"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "labellers": {
+                "type": "object",
+                "properties": {
+                  "secrets": {
+                    "type": "object",
+                    "properties": {
+                      "level": {
+                        "type": "string",
+                        "enum": [
+                          "public",
+                          "normal",
+                          "private",
+                          "sensitive"
+                        ]
+                      },
+                      "category": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "pii": {
+                    "type": "object",
+                    "properties": {
+                      "level": {
+                        "type": "string",
+                        "enum": [
+                          "public",
+                          "normal",
+                          "private",
+                          "sensitive"
+                        ]
+                      },
+                      "category": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "identifiers": {
+                    "type": "object",
+                    "properties": {
+                      "level": {
+                        "type": "string",
+                        "enum": [
+                          "public",
+                          "normal",
+                          "private",
+                          "sensitive"
+                        ]
+                      },
+                      "category": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          },
           "schema_version": {
             "type": "number",
             "const": 1
@@ -10762,8 +10977,16 @@
             "additionalProperties": false
           },
           "schema_version": {
-            "type": "number",
-            "const": 1
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 1
+              },
+              {
+                "type": "number",
+                "const": 2
+              }
+            ]
           }
         },
         "required": [
@@ -10821,8 +11044,16 @@
             }
           },
           "schema_version": {
-            "type": "number",
-            "const": 1
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 1
+              },
+              {
+                "type": "number",
+                "const": 2
+              }
+            ]
           }
         },
         "required": [
@@ -11037,8 +11268,16 @@
             }
           },
           "schema_version": {
-            "type": "number",
-            "const": 1
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 1
+              },
+              {
+                "type": "number",
+                "const": 2
+              }
+            ]
           }
         },
         "required": [
@@ -14437,9 +14676,30 @@
                   }
                 ]
               },
+              "sensitivity": {
+                "type": "string",
+                "enum": [
+                  "public",
+                  "normal",
+                  "private",
+                  "sensitive"
+                ]
+              },
+              "category": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+              },
               "schema_version": {
-                "type": "number",
-                "const": 1
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "const": 1
+                  },
+                  {
+                    "type": "number",
+                    "const": 2
+                  }
+                ]
               },
               "class": {
                 "type": "string",
@@ -23399,8 +23659,16 @@
                   }
                 },
                 "schema_version": {
-                  "type": "number",
-                  "const": 1
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "const": 1
+                    },
+                    {
+                      "type": "number",
+                      "const": 2
+                    }
+                  ]
                 }
               },
               "required": [
@@ -26391,7 +26659,7 @@
           },
           "schema_version": {
             "type": "number",
-            "const": 1
+            "const": 2
           }
         },
         "required": [
@@ -27754,8 +28022,16 @@
                   }
                 },
                 "schema_version": {
-                  "type": "number",
-                  "const": 1
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "const": 1
+                    },
+                    {
+                      "type": "number",
+                      "const": 2
+                    }
+                  ]
                 }
               },
               "required": [
@@ -28796,8 +29072,16 @@
             "additionalProperties": false
           },
           "schema_version": {
-            "type": "number",
-            "const": 1
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 1
+              },
+              {
+                "type": "number",
+                "const": 2
+              }
+            ]
           }
         },
         "required": [
@@ -30459,8 +30743,16 @@
             }
           },
           "schema_version": {
-            "type": "number",
-            "const": 1
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 1
+              },
+              {
+                "type": "number",
+                "const": 2
+              }
+            ]
           }
         },
         "required": [

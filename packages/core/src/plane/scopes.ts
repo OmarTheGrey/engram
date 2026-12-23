@@ -23,7 +23,7 @@ import { type Actor, checkCall } from "../actor.ts";
 import { appendEvent, currentItems } from "../events.ts";
 import type { PlaneDeps } from "../plane.ts";
 import { evaluateRead, readableScope, readRuleId } from "../policy/evaluate.ts";
-import { type MemoryEvent, SCHEMA_VERSION } from "../schema.ts";
+import { type MemoryEvent, UNLABELLED_VERSION } from "../schema.ts";
 import { accessTime } from "./read.ts";
 import { withholdLookup } from "./withheld.ts";
 
@@ -104,7 +104,7 @@ export async function listScopes(deps: PlaneDeps, actor: Actor, requested: strin
       ),
       policy_id: readRuleId(policy, actor),
       item_ids: [],
-      schema_version: SCHEMA_VERSION,
+      schema_version: UNLABELLED_VERSION,
     });
     return { scopes, event };
   });

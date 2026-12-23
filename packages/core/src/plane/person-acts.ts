@@ -63,8 +63,8 @@ import {
   MemoryItem as MemoryItemShape,
   OptOut as OptOutShape,
   ProvenanceKind,
-  SCHEMA_VERSION,
   Timestamp,
+  UNLABELLED_VERSION,
 } from "../schema.ts";
 import { addSeconds } from "../time.ts";
 import { askOpening } from "./ask-mark.ts";
@@ -284,7 +284,7 @@ const gateBase = (actor: Actor, at: string, scope: string | null) => ({
   actor: actor.id,
   scope_from: scope,
   scope_to: scope,
-  schema_version: SCHEMA_VERSION as typeof SCHEMA_VERSION,
+  schema_version: UNLABELLED_VERSION as typeof UNLABELLED_VERSION,
 });
 
 /** Whether a plan names an import as `person`'s own: core cannot see the bundle, only the form. */

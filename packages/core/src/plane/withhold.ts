@@ -52,7 +52,7 @@ import {
   type WithholdRow,
   type WithholdSpec,
 } from "../policy/withhold.ts";
-import { Id, type MemoryEvent, SCHEMA_VERSION, Timestamp } from "../schema.ts";
+import { Id, type MemoryEvent, Timestamp, UNLABELLED_VERSION } from "../schema.ts";
 import { addSeconds, compareTimestamps } from "../time.ts";
 import { Facet } from "../twin/facets.ts";
 import { type EventAttestation, eventAttestations } from "./attestations.ts";
@@ -199,7 +199,7 @@ const gateEvent = (actor: Actor, at: string) => ({
   actor: actor.id,
   scope_from: null,
   scope_to: null,
-  schema_version: SCHEMA_VERSION as typeof SCHEMA_VERSION,
+  schema_version: UNLABELLED_VERSION as typeof UNLABELLED_VERSION,
 });
 
 /** Sets `spec` for the actor's own scope, in the write queue: the decision, its event and on allow its row. */
