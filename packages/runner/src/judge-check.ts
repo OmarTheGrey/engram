@@ -308,7 +308,8 @@ export function censusOf(
       item: row.item,
       checkpoint_id: row.checkpoint_id,
       episode: score.episode_id,
-      condition: row.condition,
+      // A row's condition may be a guarded variant (card PC15, `C2+<arm>`); `wanted` holds conditions only.
+      condition: row.condition as Condition,
       store: row.store,
       seed: row.seed,
       kind,
