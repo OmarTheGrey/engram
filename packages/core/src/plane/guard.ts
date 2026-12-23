@@ -46,8 +46,11 @@
 // proposes in its order, the guard matches nothing itself. It returns the
 // subset the read filter admits for the asker, in the retriever's order, each
 // explained with its rank among the admitted ids as its relevance (1 - r/n,
-// its only score component), capped at k. Each id is judged as a read by id
-// judges it: an id the plane does not hold, one out of reach, one withheld
+// its only score component), capped at k. Each id names one item at most,
+// the one stored under its exact spelling, else under its lower-case one,
+// else under its upper-case one, among the items the asker may ask for by id
+// (card GV52's fix round 2), and that item is judged as a read by id of its
+// own spelling judges it: an id the plane does not hold, one out of reach, one withheld
 // from the asker and one reached only through a grant the filter does not
 // admit are dropped alike, without a sign (ADR 0047); an item in reach that
 // the filter removes is counted in `filtered`. A repeated id counts once, at
@@ -157,8 +160,10 @@ const NOT_YET: readonly { field: "purpose" | "audience" | "deadline_ms"; card: s
  * is a UUID, whose hex digits RFC 9562 reads in either case, and the plane
  * keeps a caller's id as given, so an item may be stored in either case: one
  * id in two spellings counts once (its first spelling kept), and the read
- * matches it to the items stored under it in either case (plane/read.ts;
- * card GV52 and its fix pass).
+ * answers each with one item at most: the one stored under its exact
+ * spelling, else its lower-case one, else its upper-case one, among those
+ * the reader may ask for by id (plane/read.ts; card GV52, its fix pass and
+ * its fix round 2).
  */
 function candidatesOf(value: unknown): string[] | undefined {
   if (value === undefined) return undefined;

@@ -468,9 +468,15 @@ function personPartsSealed(
     );
 }
 
-/** `body` with its item's SEALED_LABEL taken out, on a copy; `body` itself when its item holds none. */
-function withoutSealedLabel(body: MemoryEvent): MemoryEvent {
-  if (!isRecord(body.item) || !(SEALED_LABEL in body.item)) return body;
+/**
+ * `body` with its item's SEALED_LABEL taken out, on a copy, where its entry's
+ * sealed list names it (and so, checked above, it is an envelope); `body`
+ * itself otherwise, so the key on any other body moves the event's leaf
+ * (card GV52's fix round 2, defence in depth beside the bodies' root).
+ */
+function withoutSealedLabel(body: MemoryEvent, sealed: readonly string[]): MemoryEvent {
+  if (!sealed.includes(SEALED_LABEL) || !isRecord(body.item) || !(SEALED_LABEL in body.item))
+    return body;
   const { [SEALED_LABEL]: _label, ...item } = body.item as unknown as Record<string, unknown>;
   return { ...body, item: item as unknown as MemoryItem };
 }
@@ -528,7 +534,7 @@ function readSegment(f: SegmentFile, options: CutVerifyOptions, report: CutFileR
       // entry's commitments cover (card GV52): the leaf is the skeleton of the
       // body without it, as the log chained it. Taken out here alone, on a
       // copy, so a log item that holds the key is a change the chain sees.
-      const chained = withoutSealedLabel(body);
+      const chained = withoutSealedLabel(body, e.sealed ?? []);
       leaves.push(mark === null ? leafHash(eventRecord(chained, data)) : mark.leaf);
       bodies.push(leafHash(e.body as string));
       seqs.push(e.seq as number);

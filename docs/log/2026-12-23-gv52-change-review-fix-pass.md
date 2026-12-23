@@ -22,4 +22,4 @@ supersedes: none
 
 **Result.** Left for PC19: `parse_guard_session`'s `guard.kind` check and the shared `_place` of 4; judge-check-table.json's note, a thesis config under the freeze's hash. Pilot-run code edited: read.ts, cut.ts, chain.ts (the strip removed), live.ts (a comment). Registered bytes: replays and rows rerun.
 
-**Consequence.** Gates in PR.md.
+**Consequence.** Gates on 4cd40a032, each exit 0: make test-invariants, make lint, make lint-docs, make api-check, cmp, the targeted tests on both backends (348 passed), the 19 replays and the GateMem bench (zero new calls).

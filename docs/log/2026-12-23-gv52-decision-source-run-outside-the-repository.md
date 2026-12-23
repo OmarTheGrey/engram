@@ -18,6 +18,6 @@ supersedes: none
 
 **Why.** An absolute path carries a machine's folder names, a home folder's among them, into gv-judge-check.json. Refusing such a folder outright would block a run read from another worktree or a merged shard folder; the marker keeps the run usable, and `results_sha256` still ties it to its run, so a resume onto another run is still refused.
 
-**Result.** The runner test asserts the marker and that neither the folder nor the temporary folder's path appears in draw.json; the script refuses three planted outside paths and accepts the marker.
+**Result.** The runner test asserts the marker and that neither the folder nor the temporary folder's path appears in draw.json; the script refuses six planted outside paths (two absolute, two climbing out, two home folders) and accepts the marker.
 
 **Consequence.** Fixed before E7's live run.

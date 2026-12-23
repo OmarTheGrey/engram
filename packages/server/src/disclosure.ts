@@ -524,7 +524,10 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
         "the kit runs the adoption on its own clock, the same in both logs, so the age is answered and equal; it differs only through the real time a pass takes",
     },
     // Card GV40: the request field `candidates` adds no declared field. Each
-    // proposed id is judged as POST /read/{itemId} judges it, so an id only
+    // proposed id names one item at most (its exact spelling, else lower
+    // case, else upper case, among the items the asker may ask for by id;
+    // card GV52's fix round 2), judged as POST /read/{that item's id} judges
+    // it, so an id only
     // the other log holds is dropped as one neither holds, and the admitted
     // ids, their order, their scores (a rank among the admitted alone) and
     // the read event's counts are drawn from what the asker may read; the

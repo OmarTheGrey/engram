@@ -816,12 +816,17 @@ function cutFolderArg(
   // Card GV52 (GV18's sixth review, point 1): a link or junction at cuts/
   // would carry the file wherever it points, outside what the hook guards,
   // while every path below it still looks inside: refused, nothing made.
+  // A link is named as one; a folder that resolves elsewhere without being
+  // one (a mount point, say) is named by where it resolves (fix round 2).
+  // Checked before the folder is made, so a link put there between this
+  // check and the CLI's write is not caught (a finding of card GV52).
+  const isLink = linkAt(cuts);
   if (
-    linkAt(cuts) ||
+    isLink ||
     (existsSync(cuts) && !samePath(canonical(cuts), join(canonical(parent), CUTS_FOLDER)))
   )
     throw new ToolRefusal(
-      `the cuts folder ${cuts} is a link or junction to ${canonical(cuts)}: a cut's file holds every actor's read events, so this tool writes it only in the cuts folder itself, never where a link carries it; remove the link (an empty folder of that name is made at the next cut)`,
+      `the cuts folder ${cuts} ${isLink ? "is a link or junction to" : "resolves to"} ${canonical(cuts)}: a cut's file holds every actor's read events, so this tool writes it only in the cuts folder itself, never where a link carries it; remove the ${isLink ? "link" : "redirect"} (an empty folder of that name is made at the next cut)`,
     );
   const given = pathArg(ctx, args, "out", "out");
   if (given !== undefined && !within(canonical(cuts), given))

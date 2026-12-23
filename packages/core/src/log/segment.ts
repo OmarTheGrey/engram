@@ -104,9 +104,14 @@ export { SEALED_LABEL };
  */
 export const LABEL_SEAL_BYTES = 128;
 
-/** A label's JSON padded with spaces to LABEL_SEAL_BYTES, the width it is sealed at. */
+/**
+ * A label's JSON padded with spaces to LABEL_SEAL_BYTES UTF-8 bytes, the
+ * width it is sealed at and the unit its length check counts (card GV52's
+ * fix round 2: padEnd counted UTF-16 units, the same only while a label is
+ * ASCII). The caller has checked it is no longer than that.
+ */
 export function padLabel(plain: string): string {
-  return plain.padEnd(LABEL_SEAL_BYTES, " ");
+  return plain + " ".repeat(Math.max(0, LABEL_SEAL_BYTES - utf8(plain).length));
 }
 
 const isPersonScope = (scope: unknown) => PersonScope.safeParse(scope).success;
@@ -184,11 +189,7 @@ function sealedForFile(
       ...body,
       item: {
         ...rest,
-        [SEALED_LABEL]: sealText(
-          key,
-          padLabel(plain),
-          segmentAad(scope, String(body.id), "label"),
-        ),
+        [SEALED_LABEL]: sealText(key, padLabel(plain), segmentAad(scope, String(body.id), "label")),
         provenance,
       } as unknown as MemoryItem,
     },
