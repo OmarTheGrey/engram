@@ -2,6 +2,7 @@
 // list for every backend (ADR 0024): a migration whose text differs by dialect
 // gives one text per dialect, and the rest is shared.
 import { fillIndexedProjection, fillReachEpoch } from "../events.ts";
+import { fillTextIndex } from "../plane/text-index.ts";
 import type { Db, Dialect } from "./db.ts";
 
 export interface Migration {
@@ -728,6 +729,56 @@ export const MIGRATIONS: readonly Migration[] = [
     `,
     },
     fill: fillReachEpoch,
+  },
+  {
+    // Card GV5: the plane's text index (plane/text-index.ts), over which
+    // Plane.guard finds its candidates when the plane is built with
+    // retrieval.pipeline index. `item_text_rows` holds one row per projected
+    // item: its scope (the partition), whether its stored content is sealed
+    // (then it holds no word: decision entry 2026-12-23-gv5-decision-shred).
+    // `item_text` holds the postings: on SQLite an FTS5 table keyed by the
+    // row's number, contentless (no copy of the text), deletes and
+    // secure-delete on, under FTS5's ascii tokenizer, which leaves the
+    // plane's words as they are; on Postgres a table under a btree key
+    // (posting, item), sought per posting at every size. A posting is a word
+    // prefixed by its scope's partition, so a query names only the
+    // partitions it may read. A projection of the log: written by
+    // events.ts `project` in appendEvent's transaction and recomputed by
+    // rebuild(); `fill` builds it from the projected items a batch at a time.
+    // Side tables: no event body, item or explanation changes and
+    // schema_version stays (AGENTS.md rule 5, ADR 0038's pattern).
+    id: 16,
+    name: "the text index (card GV5)",
+    up: {
+      sqlite: `
+      CREATE TABLE item_text_rows (
+        n INTEGER PRIMARY KEY,
+        item_id TEXT NOT NULL UNIQUE,
+        scope TEXT NOT NULL,
+        sealed INTEGER NOT NULL
+      );
+      CREATE INDEX item_text_rows_sealed ON item_text_rows (scope) WHERE sealed = 1;
+      CREATE VIRTUAL TABLE item_text USING fts5(
+        terms, content='', contentless_delete=1, tokenize='ascii', detail='none'
+      );
+      INSERT INTO item_text (item_text, rank) VALUES ('secure-delete', 1);
+    `,
+      postgres: `
+      CREATE TABLE item_text_rows (
+        item_id TEXT COLLATE "C" PRIMARY KEY,
+        scope TEXT COLLATE "C" NOT NULL,
+        sealed INTEGER NOT NULL
+      );
+      CREATE INDEX item_text_rows_sealed ON item_text_rows (scope) WHERE sealed = 1;
+      CREATE TABLE item_text (
+        posting TEXT COLLATE "C" NOT NULL,
+        item_id TEXT COLLATE "C" NOT NULL,
+        PRIMARY KEY (posting, item_id)
+      );
+      CREATE INDEX item_text_item ON item_text (item_id);
+    `,
+    },
+    fill: fillTextIndex,
   },
 ];
 

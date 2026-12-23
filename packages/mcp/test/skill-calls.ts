@@ -39,6 +39,8 @@
 // `<!-- engram-call asked: {"by": "person:sam", "question": "..."} -->` (card
 // TW62) has a colleague ask dana a question before the loop, its id saved as
 // "$question", since no tool of dana's session asks dana.
+// `<!-- engram-call retrieval: "index" -->` (card GV5) builds the loop's
+// workspace on the plane's text index, as engram serve --retrieval index does.
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -85,6 +87,8 @@ export interface SkillLoop {
   asks: { asker: string; question: string }[];
   /** A question a colleague asked the person before the loop (card TW62), saved as "$question". */
   asked?: { by: string; question: string };
+  /** The loop's workspace on the plane's text index (card GV5). */
+  retrieval?: "index";
   calls: SkillCall[];
 }
 
@@ -113,6 +117,7 @@ export function parseCalls(file: string, text: string): SkillLoop[] {
   let procedure: Record<string, unknown> | undefined;
   let asks: { asker: string; question: string }[] = [];
   let asked: { by: string; question: string } | undefined;
+  let retrieval: "index" | undefined;
   let block: { start: number; body: string[] } | undefined;
   lines.forEach((line, i) => {
     if (block === undefined && line.startsWith("## ")) {
@@ -123,6 +128,7 @@ export function parseCalls(file: string, text: string): SkillLoop[] {
       procedure = undefined;
       asks = [];
       asked = undefined;
+      retrieval = undefined;
     }
     const question = /^<!-- engram-call asked: (.*) -->$/.exec(line.trim());
     if (block === undefined && question !== null) asked = JSON.parse(question[1] as string);
@@ -134,6 +140,8 @@ export function parseCalls(file: string, text: string): SkillLoop[] {
     if (block === undefined && files !== null) cli = JSON.parse(files[1] as string);
     const distilled = /^<!-- engram-call procedure: (.*) -->$/.exec(line.trim());
     if (block === undefined && distilled !== null) procedure = JSON.parse(distilled[1] as string);
+    const indexed = /^<!-- engram-call retrieval: (.*) -->$/.exec(line.trim());
+    if (block === undefined && indexed !== null) retrieval = JSON.parse(indexed[1] as string);
     const askLine = /^<!-- engram-call asks: (.*) -->$/.exec(line.trim());
     if (block === undefined && askLine !== null) asks = JSON.parse(askLine[1] as string);
     if (block === undefined && line.trim() === "```engram-call") {
@@ -163,6 +171,7 @@ export function parseCalls(file: string, text: string): SkillLoop[] {
           ...(cli === undefined ? {} : { cli }),
           ...(procedure === undefined ? {} : { procedure }),
           ...(asked === undefined ? {} : { asked }),
+          ...(retrieval === undefined ? {} : { retrieval }),
           calls: [],
         };
         loops.push(current);

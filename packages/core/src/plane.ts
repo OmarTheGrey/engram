@@ -1155,9 +1155,17 @@ export interface PlaneDeps {
    * 0009 as accepted). `{ pipeline: "core" }`: the core retrieval pipeline
    * (plane/retrieve.ts) over the reachable projection, after the read
    * filter, cut to `limit` when given; the store is never searched (ADR
-   * 0009, proposed amendment of 2026-11-02).
+   * 0009, proposed amendment of 2026-11-02). `{ pipeline: "index" }` (card
+   * GV5): Plane.guard finds its candidates by the plane's text index
+   * (plane/text-index.ts), a stated word match over the partitions of the
+   * asker's readable scopes, ranked by matched words and cut at `fetch`
+   * (default TEXT_INDEX_FETCH_DEFAULT, the stage card GV7's deadline sets),
+   * each item's relevance explained word by word; the store is never
+   * searched by a guard. Plane.read and every other call are as unset. Set
+   * only by `engram serve`, `engram mcp` and `engram guard` with
+   * `--retrieval index`; absent from every preset and registered config.
    */
-  retrieval?: { pipeline: "core"; limit?: number };
+  retrieval?: { pipeline: "core"; limit?: number } | { pipeline: "index"; fetch?: number };
   /**
    * The model-based lints' model (card L3): the injected ModelCall (AGENTS.md
    * rule 4), the `provider/model-id` it names and the config's seed. Unset,

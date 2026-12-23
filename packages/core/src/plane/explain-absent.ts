@@ -70,6 +70,10 @@ import { withholdLookup } from "./withheld.ts";
 
 /** The rule of the match stage: the read's query text did not make the item a candidate. */
 export const ABSENT_MATCH_ID = "engram/read/match";
+/** The core retrieval pipeline's read limit, when the plane has one (card GV5 adds a pipeline without it). */
+const coreLimitOf = (deps: Pick<PlaneDeps, "retrieval">): number | undefined =>
+  deps.retrieval?.pipeline === "core" ? deps.retrieval.limit : undefined;
+
 /** The rule of the rank cut: the core retrieval pipeline's read limit. */
 export const ABSENT_RANK_CUT_ID = "engram/read/rank-cut";
 
@@ -202,7 +206,7 @@ export async function readOutcomes(
     admitted.push(item);
     admittedBy.set(item.id, decision.policy_id);
   }
-  const limit = deps.retrieval?.limit;
+  const limit = coreLimitOf(deps);
   const kept =
     core && limit !== undefined
       ? new Set(retrieve(admitted, query.text, at, limit).map((r) => r.item.id))
@@ -305,6 +309,6 @@ export async function explainAbsent(
     absent: true,
     stage: outcome.stage,
     policy_id: outcome.policy_id,
-    reason: `absent at the ${outcome.stage} stage: ${stageReason(outcome.stage, deps.retrieval?.limit)}`,
+    reason: `absent at the ${outcome.stage} stage: ${stageReason(outcome.stage, coreLimitOf(deps))}`,
   };
 }

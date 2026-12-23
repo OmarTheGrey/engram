@@ -32,7 +32,7 @@ import type { Actor } from "@engram/core";
 import { type Authority, createMcpServer, serveHttp, serveStdio, toolsetsOf } from "@engram/mcp";
 import { createEngramClient, type EngramClient } from "@engram/sdk";
 import { adoptionFailureReporter, type LocalWorkspace } from "@engram/server";
-import { parse } from "./commands.ts";
+import { parse, retrievalOf } from "./commands.ts";
 import { connect, serverOf, withToken } from "./connect.ts";
 import { mcpExtraTools } from "./mcp-tools.ts";
 import { AUTH_OPTIONS, OPTIONS } from "./registry.ts";
@@ -152,6 +152,12 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
   if (values.noninterference === true && values.tools === "c7")
     throw new UsageError(
       "--noninterference shapes the agent profile's answers; condition C7's tools (--tools c7) are a registered condition and keep theirs",
+    );
+  // Card GV5: memory_guard on the plane's text index; over --server the server's own.
+  const retrieval = retrievalOf(values.retrieval, serverOf(io, values));
+  if (retrieval !== undefined && values.tools === "c7")
+    throw new UsageError(
+      "--retrieval index builds the agent profile's guard; condition C7's tools (--tools c7) are a registered condition and read as they always have",
     );
   // Over --server the server's own option shapes the answers (engram serve --noninterference).
   if (values.noninterference === true && serverOf(io, values) !== undefined)
@@ -285,6 +291,8 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
       // alike, as engram serve --noninterference; the CLI's own tools are
       // classed, refused or stripped by their disclosure (tools/noninterference.ts).
       ...(values.noninterference === true ? { responses: { noninterference: true } } : {}),
+      // Card GV5: memory_guard's candidates by the plane's text index.
+      ...(retrieval === undefined ? {} : { retrieval }),
     }),
     (ws) => {
       opened = ws;

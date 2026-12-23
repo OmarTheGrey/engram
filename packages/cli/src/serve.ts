@@ -22,7 +22,7 @@ import {
   type ServeAuth,
   startExport,
 } from "@engram/server";
-import { parse } from "./commands.ts";
+import { parse, retrievalOf } from "./commands.ts";
 import { OPTIONS } from "./registry.ts";
 import type { Io } from "./run.ts";
 import { buildActor, checkTime, UsageError } from "./setup.ts";
@@ -91,6 +91,8 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
       ? null
       : buildActor({ as: values.as, level: values.level, member: values.member }, values.owner);
   const exporting = exportConfig(values, io.env, io.cwd);
+  // Card GV5: every guard on the plane's text index, when asked.
+  const retrieval = retrievalOf(values.retrieval, undefined);
   const workspace = openWorkspace({
     store: values.store,
     root: values.root,
@@ -118,6 +120,7 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
     },
     // Card GV31: the answers without the declared fields the option removes.
     ...(values.noninterference === true ? { responses: { noninterference: true } } : {}),
+    ...(retrieval === undefined ? {} : { retrieval }),
   });
   let decisions: DecisionExport | undefined;
   try {
@@ -149,7 +152,7 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
         ? "insecure loopback: actors are self-asserted"
         : `authenticated, resource ${server.resource}`;
     io.out(
-      `engram serve: listening on ${server.url} (log ${workspace.target.label}, ${workspace.policyLabel}, ${store}, viewer ${viewer?.id ?? "none"}, ${access}${values.noninterference === true ? ", noninterference: the declared fields removed (engram doctor --disclosure)" : ""})\n`,
+      `engram serve: listening on ${server.url} (log ${workspace.target.label}, ${workspace.policyLabel}, ${store}, viewer ${viewer?.id ?? "none"}, ${access}${values.noninterference === true ? ", noninterference: the declared fields removed (engram doctor --disclosure)" : ""}${retrieval === "index" ? ", guards on the text index" : ""})\n`,
     );
     if (decisions)
       io.out(

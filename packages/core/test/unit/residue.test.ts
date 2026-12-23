@@ -207,6 +207,18 @@ forEachBackend((backend) => {
       expect(side).toEqual([]);
       // Every row of the side tables was searched in the projection's tier.
       const rows = (t: string) => Number(env.db.prepare(`SELECT count(*) AS n FROM ${t}`).get()?.n);
+      // Card GV5: the text index's tables too (FTS5's own shadow tables on SQLite).
+      const textIndex =
+        env.db.dialect === "sqlite"
+          ? [
+              "item_text",
+              "item_text_rows",
+              "item_text_data",
+              "item_text_idx",
+              "item_text_docsize",
+              "item_text_config",
+            ]
+          : ["item_text", "item_text_rows"];
       expect(scan.searched.projection).toBe(
         rows("items") +
           rows("item_grants") +
@@ -214,7 +226,8 @@ forEachBackend((backend) => {
           rows("read_counts") +
           rows("projection_head") +
           // Card GV4: the reach epoch, a projection of the log too.
-          rows("reach_epoch"),
+          rows("reach_epoch") +
+          textIndex.reduce((n, t) => n + rows(t), 0),
       );
       // The erasure took the erased item's row with its digest, and its grant
       // rows; its read count stays, as the read events keep its id.

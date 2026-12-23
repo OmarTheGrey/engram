@@ -67,7 +67,7 @@ export function userItem(n: number, scope: string, content: string): MemoryItem 
  */
 export async function agentWorkspace(
   policy: Policy = loadPreset("medium"),
-  options: { noninterference?: boolean } = {},
+  options: { noninterference?: boolean; retrieval?: "index" } = {},
 ) {
   const raw = openSqlite(":memory:");
   migrate(raw);
@@ -75,7 +75,14 @@ export async function agentWorkspace(
   let n = 0;
   const newId = () => id(++n);
   const workspace = workspaceOf(
-    { db, adapter: createFakeAdapter(), policy, newId },
+    {
+      db,
+      adapter: createFakeAdapter(),
+      policy,
+      newId,
+      // Card GV5: as engram serve --retrieval index builds its plane.
+      ...(options.retrieval === "index" ? { retrieval: { pipeline: "index" as const } } : {}),
+    },
     options.noninterference === true ? { responses: { noninterference: true } } : {},
   );
   const app = createApp(workspace, { port: 7313, now: () => NOW });

@@ -464,6 +464,14 @@ const guardDetails = (g: GuardAnswer) =>
   recallDetails(g.decision_id, g.policy_id, g.filtered, g.items, g.explanations);
 
 /** The guard's structured content: ids, rules and the adoption's age; never content, never a stage timing. */
+/** Card GV5: the words a text index match names (`term:<word>` components), as `matched`, or nothing. */
+function matchedOf(components: Record<string, number> | undefined): { matched?: string[] } {
+  const words = Object.keys(components ?? {})
+    .filter((k) => k.startsWith("term:"))
+    .map((k) => k.slice("term:".length));
+  return words.length === 0 ? {} : { matched: words };
+}
+
 function guardMeta(g: GuardAnswer) {
   return {
     decision_id: g.decision_id,
@@ -476,6 +484,9 @@ function guardMeta(g: GuardAnswer) {
       rank: e.rank,
       score: e.score.total,
       policy_id: e.policy_id,
+      // Card GV5: on a server built with the text index, the question's words
+      // the item holds (its term:<word> components); absent otherwise.
+      ...matchedOf(e.score.components),
     })),
     complete: g.complete,
     adoption: g.adoption,

@@ -160,6 +160,7 @@ import {
 } from "./commit.ts";
 import { forgetPrincipalSnapshots } from "./principal.ts";
 import { inWriteQueue } from "./queue.ts";
+import { mergeTextIndex } from "./text-index.ts";
 
 export const HANDOVER_ID = "engram/offboard/handover";
 /** The rule of the deny left for an item whose handover conflicted on every attempt (P50-3). */
@@ -653,6 +654,11 @@ async function run(
     // every event it redacted (ADR 0038, decision 3); a handle that keeps no
     // chain appends none.
     chainManifest(db, redactedSeqs, eraseSeqs);
+    // Card GV5: each erase event took its item's row out of the text index
+    // (events.ts project), and secure-delete its words out of their
+    // doclists; on SQLite the segments are merged too, so no word of the
+    // erased content survives in a segment's page.
+    if (erased.length > 0) mergeTextIndex(db);
     return { erased, redactedEvents, explanationRows };
   });
   const ids = new Set(erased.map((i) => i.id));

@@ -329,18 +329,18 @@ function snapshot(db: Db): { rows: unknown[]; postings: string[] } {
     .map((r) => ({ item_id: r.item_id, scope: r.scope, sealed: Number(r.sealed) }));
   let postings: string[];
   if (db.dialect === "sqlite") {
-    db.exec("CREATE VIRTUAL TABLE IF NOT EXISTS temp.item_text_vocab USING fts5vocab(main, item_text, 'row')");
+    db.exec(
+      "CREATE VIRTUAL TABLE IF NOT EXISTS temp.item_text_vocab USING fts5vocab(main, item_text, 'row')",
+    );
     postings = db
       .prepare("SELECT term, doc FROM temp.item_text_vocab ORDER BY term")
       .all()
       .map((r) => `${String(r.term)}:${Number(r.doc)}`);
   } else {
     postings = db
-      .prepare(
-        "SELECT r.item_id, l AS term FROM item_text_rows r, unnest(tsvector_to_array(r.terms)) AS l ORDER BY l, r.item_id",
-      )
+      .prepare("SELECT posting, count(*) AS doc FROM item_text GROUP BY posting ORDER BY posting")
       .all()
-      .map((r) => `${String(r.term)}@${String(r.item_id)}`);
+      .map((r) => `${String(r.posting)}:${Number(r.doc)}`);
   }
   return { rows, postings };
 }
@@ -349,8 +349,14 @@ function snapshot(db: Db): { rows: unknown[]; postings: string[] } {
 function indexBytes(db: Db): Uint8Array {
   const tables =
     db.dialect === "sqlite"
-      ? ["item_text_rows", "item_text_data", "item_text_idx", "item_text_docsize", "item_text_config"]
-      : ["item_text_rows"];
+      ? [
+          "item_text_rows",
+          "item_text_data",
+          "item_text_idx",
+          "item_text_docsize",
+          "item_text_config",
+        ]
+      : ["item_text_rows", "item_text"];
   const parts: Buffer[] = [];
   for (const t of tables)
     for (const row of db.prepare(`SELECT * FROM ${t}`).all())
@@ -409,23 +415,28 @@ forEachBackend((backend: Backend) => {
         const env = envOn(rec.db, { index: true });
         await seed(env, corpus(31, hidden));
         rec.seen.length = 0;
-        for (const question of QUESTIONS) await env.plane.guard(READER, { question, k: 100, at: AT });
+        for (const question of QUESTIONS)
+          await env.plane.guard(READER, { question, k: 100, at: AT });
         // Every posting the guards asked for, and how many items each lists.
         const asked = new Set<string>();
         for (const s of rec.seen)
-          if (/MATCH|@@/.test(s.sql))
-            for (const q of JSON.parse(String(s.params[0])) as string[]) asked.add(q.slice(1, -1));
+          if (/MATCH|posting = q\.value/.test(s.sql))
+            for (const q of JSON.parse(String(s.params[0])) as string[])
+              asked.add(q.replace(/^"|"$/g, ""));
         for (const p of asked) expect(p.startsWith(partitionOf("team:c")), p).toBe(false);
         const counts = [...asked].sort().map((p) => {
           const n =
             raw.dialect === "sqlite"
-              ? raw.prepare("SELECT count(*) AS n FROM item_text WHERE item_text MATCH ?").get(`"${p}"`)
-              : raw
-                  .prepare("SELECT count(*) AS n FROM item_text_rows WHERE terms @@ CAST(? AS tsquery)")
-                  .get(`'${p}'`);
+              ? raw
+                  .prepare("SELECT count(*) AS n FROM item_text WHERE item_text MATCH ?")
+                  .get(`"${p}"`)
+              : raw.prepare("SELECT count(*) AS n FROM item_text WHERE posting = ?").get(p);
           return `${p}:${Number(n?.n)}`;
         });
-        runs.push({ seen: rec.seen.map((s) => ({ ...s, sql: s.sql.replace(/\s+/g, " ") })), postings: counts });
+        runs.push({
+          seen: rec.seen.map((s) => ({ ...s, sql: s.sql.replace(/\s+/g, " ") })),
+          postings: counts,
+        });
         // The hidden items are indexed: the postings exist, in a partition never asked.
         const all = fetchIndexed(raw, ["team:c"], ["release", "freeze"], 10_000);
         expect(all.length > 0).toBe(hidden > 0);
@@ -444,6 +455,8 @@ forEachBackend((backend: Backend) => {
         const a = await plain.plane.read(READER, { text: question, at: AT });
         const b = await indexed.plane.read(READER, { text: question, at: AT });
         expect(b).toEqual(a);
+      }
+      for (const question of QUESTIONS) {
         // A guard without the option is the plain read's first k (card GV1).
         const g = await plain.plane.guard(READER, { question, k: 3, at: AT });
         const r = await plain.plane.read(READER, { text: question, at: AT });
@@ -469,7 +482,7 @@ forEachBackend((backend: Backend) => {
       expect(snapshot(env.db)).toEqual(incremental);
       // The migration's fill: the tables dropped and migration 15 run again.
       env.db.transaction(() => {
-        if (env.db.dialect === "sqlite") env.db.exec("DROP TABLE item_text");
+        env.db.exec("DROP TABLE item_text");
         env.db.exec("DROP TABLE item_text_rows");
         env.db.prepare("DELETE FROM schema_migrations WHERE id = ?").run(15);
       });
@@ -499,7 +512,12 @@ forEachBackend((backend: Backend) => {
         expect(event.decision, event.reason).toBe("allow");
       }
       expect(snapshot(env.db).postings.some((p) => p.includes(canary))).toBe(true);
-      const report = await offboard(env.deps, dana, { person: dana.id, roles: [] }, "2026-10-26T12:00:00Z");
+      const report = await offboard(
+        env.deps,
+        dana,
+        { person: dana.id, roles: [] },
+        "2026-10-26T12:00:00Z",
+      );
       expect(report.decision, report.reason).toBe("allow");
       expect(snapshot(env.db)).toEqual({ rows: [], postings: [] });
       expect(scanBytes(indexBytes(env.db), [{ key: "canary", text: canary }])).toEqual([]);
@@ -512,7 +530,7 @@ forEachBackend((backend: Backend) => {
 
     test("under erasure.mode shred a person scope's content is never indexed in plaintext, and its owner's guard still finds it", async () => {
       const provider = fakeKeyProvider({ seed: "gv5" });
-      const shred: Policy = { ...TWIN, id: "profile.twin+shred", erasure: { mode: "shred" } };
+      const shred: Policy = testPolicy({ id: "test+shred", erasure: { mode: "shred" } });
       const env = envOn(backend.open(), {
         index: true,
         policy: shred,
@@ -531,11 +549,12 @@ forEachBackend((backend: Backend) => {
         AT,
       );
       expect(event.decision, event.reason).toBe("allow");
-      await env.plane.write(
+      const team = await env.plane.write(
         dana,
         item(2, { scope: "team:a", owner: dana.id, content: `team ${canary} notes` }),
         AT,
       );
+      expect(team.event.decision, team.event.reason).toBe("allow");
       const snap = snapshot(env.db);
       expect(snap.rows).toContainEqual({ item_id: id(1), scope: dana.id, sealed: 1 });
       expect(snap.rows).toContainEqual({ item_id: id(2), scope: "team:a", sealed: 0 });
@@ -543,7 +562,9 @@ forEachBackend((backend: Backend) => {
       expect(snap.postings.some((p) => p.includes(partitionOf(dana.id)))).toBe(false);
       const mine = await env.plane.guard(dana, { question: canary, k: 10, at: AT });
       expect(mine.items.map((i) => i.id).sort()).toEqual([id(1), id(2)]);
-      expect(matchedOf(mine.explanations[0] as (typeof mine.explanations)[number])).toEqual([canary]);
+      expect(matchedOf(mine.explanations[0] as (typeof mine.explanations)[number])).toEqual([
+        canary,
+      ]);
     });
 
     test("an item withheld from the asker in a reached partition is filtered after the fetch, which is refilled past it", async () => {
@@ -592,7 +613,8 @@ forEachBackend((backend: Backend) => {
       const all = await env.plane.guard(READER, { question: "what is the", k: 100, at: AT });
       const reached = items.filter(
         (x) =>
-          READER.memberships.includes(x.item.scope) || x.item.grants.some((g) => g.to === READER.id),
+          READER.memberships.includes(x.item.scope) ||
+          x.item.grants.some((g) => g.to === READER.id),
       );
       expect(all.items).toHaveLength(reached.length);
       const bad = envOn(backend.open(), { index: true, fetch: 0 });

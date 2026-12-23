@@ -97,6 +97,8 @@ async function migratedUnopened(backend: Backend) {
     source.prepare("SELECT pos, id, key, kek, alg, wrapped FROM digest_keys ORDER BY pos").all(),
   );
   source.close();
+  // Migration 14 and every later one (card GV4 added 15, the reach epoch;
+  // card GV5 16, the text index).
   expect(migrate(old)).toEqual(MIGRATIONS.filter((m) => m.id >= 14).map((m) => m.id));
   return { old, provider, key: ring.current.id };
 }

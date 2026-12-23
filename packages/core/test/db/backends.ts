@@ -230,7 +230,23 @@ export function logEmptier(db: Db): () => void {
   };
   refuse();
   const { tables, references } = logTables(db);
-  const left = new Set(tables.filter((t) => t !== "schema_migrations"));
+  // Card GV5: an FTS5 table (the text index) is emptied through itself, by
+  // its delete-all command, which leaves its shadow tables (FTS5's own, which
+  // refuse a DELETE of their settings) as a fresh migration made them.
+  const virtual =
+    db.dialect === "sqlite"
+      ? db
+          .prepare(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND sql LIKE 'CREATE VIRTUAL TABLE%'",
+          )
+          .all()
+          .map((r) => String(r.name))
+      : [];
+  const shadow = (t: string) =>
+    virtual.some((v) =>
+      ["data", "idx", "docsize", "config", "content"].some((s) => t === `${v}_${s}`),
+    );
+  const left = new Set(tables.filter((t) => t !== "schema_migrations" && !shadow(t)));
   const order: string[] = [];
   while (left.size > 0) {
     // A table no remaining table references (itself aside) can go now.
@@ -243,7 +259,11 @@ export function logEmptier(db: Db): () => void {
       left.delete(t);
     }
   }
-  const sql = order.map((t) => `DELETE FROM ${t};`).join("\n");
+  const sql = order
+    .map((t) =>
+      virtual.includes(t) ? `INSERT INTO ${t} (${t}) VALUES ('delete-all');` : `DELETE FROM ${t};`,
+    )
+    .join("\n");
   return () => {
     refuse();
     db.transaction(() => db.exec(sql));

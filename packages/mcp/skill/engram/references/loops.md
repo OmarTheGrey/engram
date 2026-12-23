@@ -107,6 +107,25 @@ args: {"read_id": "$decision"}
 expect: ok
 ```
 
+## Guard on the text index
+
+A server started with `engram serve --retrieval index` (or a session of `engram mcp --retrieval index`) finds memory_guard's candidates by the plane's own text index instead of the store: a word match over the scopes you read, case, accents and punctuation aside, common words such as "the" and "when" dropped, no stemming, so "start" does not find "starts" and a word inside a longer word is no match. Each item then names `matched`, the words of your question it holds, ranked by how many; ask with the words the memory would use. Without the option no item names `matched`. `engram_doctor` says whether the index exists and agrees with the log.
+
+<!-- engram-call retrieval: "index" -->
+
+```engram-call
+tool: memory_guard
+args: {"question": "When does the release freeze start?"}
+expect: ok
+save: decision=decision_id
+```
+
+```engram-call
+tool: memory_explain
+args: {"read_id": "$decision"}
+expect: ok
+```
+
 ## See how long the guard takes
 
 memory_guard_stats (the govern toolset) is the operator's view of this server's guards since it started: per stage, how many guards and the buckets that hold p50 and p99, the first guard after start kept apart, and the guards that released nothing. It holds bucketed times and counts only, never an exact time, an actor, a scope or an item. A server with credentials, and a credentialed HTTP transport of the MCP server, answer it only to the actors its operator named; when it is refused, the refusal is final for the session: carry on without it and tell the user the operator can read it. A count shown as not yet measured is not a zero. With `slo` it sets the served time's median and p99 against card GV2's proposed level and each stage's median against its share: observed service times, not the registered measurement, so never report a row as the level met.

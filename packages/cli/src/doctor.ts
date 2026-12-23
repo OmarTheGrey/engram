@@ -70,6 +70,7 @@ import {
   hasCredentialFlags,
   inspectDigestKey,
   inspectOperatorKeys,
+  inspectTextIndex,
   loadOperatorKey,
   NONINTERFERENCE_LIMITS,
   OPERATOR_KEY_ENV,
@@ -168,6 +169,33 @@ export function checkDigestKey(target: DbTarget): CheckResult {
   return [
     "ok",
     `keyed: key ${report.id}${report.wrapped ? ", wrapped under the key provider" : ", held in the log unwrapped"}${report.keys > 1 ? ` (${report.keys} keys)` : ""}; ${plural(report.keyedNotes, "keyed note")}; ${plain}`,
+  ];
+}
+
+/**
+ * The plane's text index (card GV5), read without creating or changing
+ * anything: whether its tables exist (migration 15) and whether it agrees
+ * with the projection, one row per projected item and no other. A log that
+ * does not agree is a warning: rebuilding the projection (events.ts
+ * rebuild) fills the index again from the events. Never a word of content.
+ */
+export function checkTextIndex(target: DbTarget): CheckResult {
+  const state = inspectTextIndex(target);
+  if (state === undefined) return ["skip", "no log yet; the first open by a surface makes it"];
+  if (!state.exists)
+    return [
+      "ok",
+      `not built yet: its migration is pending, and the next open by a surface fills it from ${plural(state.items, "projected item")}`,
+    ];
+  const sealed = state.sealed === 0 ? "" : `, ${state.sealed} of them sealed (no word indexed)`;
+  if (state.agrees)
+    return [
+      "ok",
+      `${plural(state.rows, "row")}, one per projected item${sealed}; engram serve, mcp and guard use it with --retrieval index`,
+    ];
+  return [
+    "warn",
+    `disagrees with the projection: ${plural(state.missing, "projected item")} without a row, ${plural(state.stray, "row")} of no projected item; a rebuild of the projection fills it again from the events`,
   ];
 }
 
@@ -931,6 +959,7 @@ export async function doctorCommand(args: string[], io: Io): Promise<number> {
 
   await check("log", () => checkLog(target));
   await check("digest key", () => checkDigestKey(target));
+  await check("text index", () => checkTextIndex(target));
   await check("operator key", () => {
     let shreds = false;
     try {

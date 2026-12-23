@@ -998,6 +998,8 @@ forEachBackend((backend: Backend) => {
       "INSERT INTO digest_keys (pos, id, key, kek, alg, wrapped) VALUES (?, ?, ?, ?, ?, ?)",
       a.db.prepare("SELECT pos, id, key, kek, alg, wrapped FROM digest_keys ORDER BY pos").all(),
     );
+    // Migration 14 and every later one (card GV4 added 15, the reach epoch;
+    // card GV5 16, the text index).
     expect(migrate(old)).toEqual(MIGRATIONS.filter((m) => m.id >= 14).map((m) => m.id));
     expect(sideState(old)).toEqual(sideState(a.db));
     expect(sideState(old)).toEqual(expectedSideState(old, a.key));

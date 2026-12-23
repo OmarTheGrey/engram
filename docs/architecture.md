@@ -176,6 +176,10 @@ The harness (`packages/core/bench/guard.ts`, `make perf-budget MEASURE=guard`) s
 
 The measured table is not yet here: it is taken on a quiet reference machine, which the machine card GV2 was built on was not (other agents' test runs shared it), and no figure is given until its samples are committed. The present read path is expected to miss the level at 100,000 items by a wide margin before cards GV3 to GV6, since a guard reads the whole projection twice; the table will say by how much and at which stage, and a miss at gate C is explained and carded, never tuned.
 
+### The guard's text index (card GV5)
+
+A plane built with `retrieval: { pipeline: "index" }` (`--retrieval index` on `engram serve`, `engram mcp` and `engram guard`; absent from every preset and registered config) finds a guard's candidates in its own text index instead of asking the store. The index is a projection of the log beside the items (migration 15, `packages/core/src/plane/text-index.ts`), kept by `project` in the append's transaction and recomputed by `rebuild()`, kept whether or not the option is set: on SQLite a contentless FTS5 table, on Postgres a posting table keyed by (posting, item). The plane tokenises (lower case, accents and punctuation aside, words of letters and numbers, a stated stopword list, no stemming), and every word is stored prefixed by its scope's partition, so a guard reads the postings of its readable scopes only. A sealed item under shred holds no word and an item reached through a grant outside those scopes is matched over its content. The fetch ranks by matched words and stops at 1,000; each matched word is a `term:<word>` component of the item's score. Plane.read keeps its substring match. An offboarding deletes an erased item's postings in its transaction and merges FTS5's segments.
+
 ## Interfaces
 
 ```

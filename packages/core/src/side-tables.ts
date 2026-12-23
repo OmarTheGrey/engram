@@ -112,4 +112,14 @@ export const TABLES_NOT_PERSON_KEYED: Readonly<Record<string, string>> = {
     "the projection's one head row (card GV3): the last event's seq and id, the highest ts, a flag, a count and a key id",
   reach_epoch:
     "the reach epoch's one row (card GV4): the seq of the last event that can change what an actor reaches, a number",
+  item_text_rows:
+    "the text index's rows (card GV5): one per projected item, its scope and whether it is sealed; deleted with the item when an offboarding erases it",
+  item_text:
+    "the text index's postings (card GV5; on SQLite an FTS5 table keeping no copy of the text, on Postgres a posting table): a projected item's words, deleted with the item when an offboarding erases it, the SQLite segments then merged",
+  item_text_data:
+    "FTS5's segments of the text index (card GV5): its postings, secure-delete removing an erased item's words and the offboarding merging the segments",
+  item_text_idx:
+    "FTS5's index of the text index's segments (card GV5): segment ids and terms' page bounds",
+  item_text_docsize: "FTS5's sizes of the text index's rows (card GV5): numbers",
+  item_text_config: "FTS5's settings of the text index (card GV5): its version and secure-delete",
 };
