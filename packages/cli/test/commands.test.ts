@@ -64,6 +64,8 @@ commands:
   ingest scan       count a person's own prompts in sessions and exports; ingest stage stages them
   log verify        verify the event log's hash chain: the first broken link, or OK or UNSIGNED
   log checkpoint    record a checkpoint of the chain's head, signed with --key when given
+  log rollup        move the next range's read events and their explanations into a signed, compressed file
+  log seal          copy the chain since the last segment into a signed, compressed segment file (shred only)
   audit export      a signed, content-free report of a window of the log: counts, head, checkpoint
   audit verify      check a signed audit report against the log: OK, FAILED or UNSIGNED
   audit ropa        a record of processing per scope level from the policy: counts and categories only
@@ -697,6 +699,11 @@ log verify options (on this machine only; never --server):
                               events into a temporary copy and name the first difference; read
                               only; exit 0 OK, 1 DIFFERS; ENGRAM_OPERATOR_KEY lets it check
                               keyed digests of a log whose key is wrapped
+  --segment <file>            a rollup or segment file (log rollup, log seal; card GV18);
+                              repeatable, segments in order: each recomputes the checkpoint it
+                              carries, follows the segment before it and is the cut the log
+                              chains at its position; a failure is FAILED, naming the file;
+                              with no log at --db, the files are checked alone
 
 log checkpoint options:
   --db <path|url>             the event log (default as above); it must exist
@@ -706,6 +713,27 @@ log checkpoint options:
   nothing is signed unless the whole log verifies first, every earlier signature under
   this --key and every --checkpoint given; the key is the operator's to hold, and a
   signature proves only that its holder saw that head
+
+log rollup options (card GV18; under any erasure mode; on this machine only):
+  --key <private.pem> --out <folder>   required: the checkpoint's key, the file's folder
+  --through <seq>             roll up to this seq (default the head); it begins where the last
+                              rollup ended
+  --checkpoint <file>         a checkpoint kept outside the log; repeatable; the log must extend it
+  each read event's body leaves a stub (seq, id, actor, time, rule, returned ids), so every
+  decision, budget and retention sweep reads as before; a read whose reason names more than
+  its counts (an ask, an export, a scope listing, a by-id read, a validity time, an agent's
+  act) and a read through a grant stay live; a read event holds no item content, so no
+  erasure rewrites one; the file holds actor and item ids, which no erasure rewrites either;
+  nothing is cut unless the log verifies first
+
+log seal options (card GV18; under erasure.mode shred only; on this machine only):
+  --key <private.pem> --out <folder>   required: the checkpoint's key, the file's folder
+  --policy <preset|path>      the policy; under redact the seal is refused
+                              (engram/log/seal/redaction)
+  --checkpoint <file>         a checkpoint kept outside the log; repeatable; the log must extend it
+  the live log keeps every event; what an erasure would rewrite must be sealed under its
+  person scope's data key (provenance is sealed in the file), or the seal is refused
+  (engram/log/seal/unsealed); ENGRAM_OPERATOR_KEY names the operator key
 
 audit export options (card E9.15; on this machine only; never --server):
   --from <iso> --to <iso>     the window, from <= ts < to, on the events' own times

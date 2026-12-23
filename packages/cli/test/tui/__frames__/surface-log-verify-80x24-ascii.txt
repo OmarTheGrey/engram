@@ -1,10 +1,10 @@
  engram  Verify the log                        in process  person:dana (person)
    2 more above: pgup
-   ~ More flags: 1
+   ~ More flags: 2
 
- [ Verify ]  [ Checkpoint the log ]  [ Export an audit report ]
- [ Verify an audit report ]  [ Record of processing ]
- [ Verify an erasure receipt ]
+ [ Verify ]  [ Checkpoint the log ]  [ Roll up read events ]  [ Seal a segment ]
+ [ Export an audit report ]  [ Verify an audit report ]
+ [ Record of processing ]  [ Verify an erasure receipt ]
 
  ! unsigned   exit 3  intact; no pinned, signed outside checkpoint covers it
 

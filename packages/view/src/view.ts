@@ -720,9 +720,31 @@ export type ExplainView =
       rows: ExplainRow[];
       counts: ReadCounts | null;
       categories: { key: keyof ReadCounts; label: string; count: number }[];
-      /** What to say when `counts` is null (countsNote), else null. */
+      /** What to say when `counts` is null (countsNote, or rolledUpLine for a rolled-up read), else null. */
       countsNote: string | null;
+      /** Where a rolled-up read's rows went (card GV18, `engram log rollup`), else null. */
+      rolledUp: RolledUp | null;
     };
+
+type ServedRollup = NonNullable<ExplainResponse["rolled_up"]>;
+/**
+ * The rollup that holds a read's reason and explanation rows (POST /explain's
+ * `rolled_up`, card GV18). A server under --noninterference answers the
+ * file's sha256 alone (GV18's fourth review: the number counts earlier
+ * rollups, which another actor's read can make).
+ */
+export type RolledUp = Omit<ServedRollup, "rollup" | "file"> &
+  Partial<Pick<ServedRollup, "rollup" | "file">>;
+
+/**
+ * What every surface says of a rolled-up read (GV18's second review): where
+ * its explanations and counts went and how the file is checked, never that
+ * its reason predates the counted format, which is false for such a read.
+ */
+export const rolledUpLine = (r: RolledUp) =>
+  r.rollup === undefined || r.file === undefined
+    ? `This read was rolled up into a rollup file (sha256 ${r.sha256}): its explanations and counts are in that file, which the operator keeps and finds by the read's seq; engram log verify --segment checks it.`
+    : `This read was rolled up into rollup ${r.rollup} (file ${r.file}, sha256 ${r.sha256}): its explanations and counts are in that file, which the operator keeps; engram log verify --segment checks it.`;
 
 /** Why a read's counts are not shown, when the server says it answers under --noninterference (card GV31). */
 export const COUNTS_NOT_ANSWERED =
@@ -804,6 +826,7 @@ export function explainView(
   if (target === "other" || response === null)
     return { kind: "other", event, reader: event.actor, line: otherReaderLine(event.actor) };
   const counts = response.counts;
+  const rolledUp = response.rolled_up ?? null;
   return {
     kind: "own",
     event,
@@ -815,7 +838,15 @@ export function explainView(
       counts === null
         ? []
         : FILTER_CATEGORIES.map(([key, label]) => ({ key, label, count: counts[key] })),
-    countsNote: counts === null ? countsNote(noninterference) : null,
+    // A rolled-up read's counts are in its rollup's file (card GV18): said so,
+    // whatever the server's signal, rather than a reason that is not its own.
+    countsNote:
+      counts !== null
+        ? null
+        : rolledUp !== null
+          ? rolledUpLine(rolledUp)
+          : countsNote(noninterference),
+    rolledUp,
   };
 }
 

@@ -321,7 +321,8 @@ forEachBackend((backend) => {
             )
             .get();
     expect(Number(indexed?.n)).toBe(1);
-    expect(MIGRATIONS.at(-1)?.id).toBe(LABEL_MIGRATION);
+    // GV18's merge step: a later migration (18, the cuts) follows the label's.
+    expect(MIGRATIONS.find((m) => m.id === LABEL_MIGRATION)?.name).toMatch(/card GV9/);
     db.close();
   });
 

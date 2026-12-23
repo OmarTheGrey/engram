@@ -76,6 +76,9 @@ const ACTION_WORD: Readonly<Record<string, string>> = {
   "key create": "Create",
   "key revoke": "Revoke",
   "log checkpoint": "Record",
+  // Card GV18.
+  "log rollup": "Roll up",
+  "log seal": "Seal",
   retain: "Sweep",
   export: "Export",
   // Card TUI-W.
@@ -518,6 +521,24 @@ function ownConfirmation(
           `Creates a key for ${who}${source}${until} in ${file}: the file keeps only its hash, and the key is shown once.`,
           "It makes no plane call and no event; engram key revoke withdraws it later.",
         ],
+      };
+    }
+    // Card GV18: a cut of the log, named with its key and folder.
+    case "log rollup":
+    case "log seal": {
+      const log = typeof flags.db === "string" ? flags.db : "the log";
+      const key = typeof flags.key === "string" ? flags.key : "the --key given";
+      const out = typeof flags.out === "string" ? flags.out : "the --out folder";
+      return {
+        ...base,
+        lines:
+          spec.name === "log rollup"
+            ? [
+                `Moves the next range's read events of ${log} and their explanation rows into a new file in ${out}, sealed by a checkpoint signed with ${key}, once the whole log verifies; each read leaves a stub, so every count and decision reads as before.`,
+              ]
+            : [
+                `Copies the chain since the last segment of ${log} into a new file in ${out}, sealed by a checkpoint signed with ${key}, under erasure.mode shred only; the log keeps every event.`,
+              ],
       };
     }
     case "log checkpoint": {

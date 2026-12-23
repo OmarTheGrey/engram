@@ -80,6 +80,7 @@ import {
   createPlane,
   type Db,
   type DigestKeyring,
+  eventById,
   type KeyProvider,
   keepChain,
   keepsChain,
@@ -92,6 +93,7 @@ import {
   type ReadResult,
   readDigestKeyring,
   readGenesis,
+  rolledUpRead,
   STORE_COMMANDS,
   syncBeforeRead,
   toolBypass,
@@ -530,9 +532,22 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
           // Only the reader may explain a read (decision D5): another
           // actor's read id is refused by the Plane.
           const explanations = await plane.explain(agent, params.read_id);
+          // A rolled-up read (card GV18's second review) says where its rows
+          // went, as the MCP tool does; asked only once Plane.explain has
+          // refused every read that is not the agent's own.
+          const event = eventById(db, params.read_id);
+          const rolled = event ? rolledUpRead(db, event) : null;
+          const next =
+            rolled === null
+              ? ""
+              : `\nnext: this read was rolled up into rollup ${rolled.rollup} (file ${rolled.file}); its explanations are in that file, which the operator keeps and engram log verify --segment checks`;
           return {
-            text: JSON.stringify(explanations, null, 2),
-            details: { read_id: params.read_id, explanations },
+            text: `${JSON.stringify(explanations, null, 2)}${next}`,
+            details: {
+              read_id: params.read_id,
+              explanations,
+              ...(rolled === null ? {} : { rolled_up: rolled }),
+            },
           };
         });
       },

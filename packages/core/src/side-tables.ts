@@ -122,4 +122,8 @@ export const TABLES_NOT_PERSON_KEYED: Readonly<Record<string, string>> = {
     "FTS5's index of the text index's segments (card GV5): segment ids and terms' page bounds",
   item_text_docsize: "FTS5's sizes of the text index's rows (card GV5): numbers",
   item_text_config: "FTS5's settings of the text index (card GV5): its version and secure-delete",
+  rollups:
+    "the read-event rollups (card GV18): seq ranges, counts, chain positions, checkpoint roots and file names, no person's content",
+  segments:
+    "the content segments (card GV18): chain positions, seq ranges, counts, checkpoint roots and file names, no person's content",
 };

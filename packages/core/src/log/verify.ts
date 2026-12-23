@@ -30,8 +30,17 @@
 //                head recompute at its size, and its signature verifies
 //   held         each checkpoint the operator kept outside the log does too
 //
-// The walk reads both chain versions (log/chain.ts): the genesis's version,
+// The walk reads every chain version (log/chain.ts): the genesis's version,
 // raised by each version entry to exactly the next one this verifier knows.
+// From version 3 (card GV18, ADR 0038's amendment of 2026-12-23) it reads
+// cuts: a rolled-up read event's stub supplies the leaf its entry hashes,
+// and the rollup's boundary, chained after it, must commit to exactly the
+// stubs that name it (their count, leaves and canonical forms) over a seq
+// range that begins where the last rollup ended; a segment's boundary must
+// describe the entries since the last segment and the segments before it;
+// each boundary names the previous cut's checkpoint (size and root), so the
+// cut checkpoints form one chain. The files a cut wrote are verified by
+// log/cut.ts, alone or against this walk.
 //
 // A row that is not what this chain writes (a null body, a manifest whose
 // lists are not lists of seqs) fails the check that reads it; it never
@@ -76,6 +85,8 @@ import {
   attestationDigest,
   CHAIN_SEED,
   CHAIN_VERSION,
+  CUT_VERSION,
+  type CutPoint,
   chainCanonical,
   chainLink,
   chainTables,
@@ -85,12 +96,17 @@ import {
   type Genesis,
   LABEL_PARTS,
   leafHash,
+  MAX_CHAIN_VERSION,
   type Manifest,
+  manifestDigest,
+  type RollupBoundary,
   readAttestations,
   readHead,
+  type SealBoundary,
+  stubMark,
   type VersionRecord,
 } from "./chain.ts";
-import { merkleRoot } from "./merkle.ts";
+import { merkleRoot, rootsAt, TreeBuilder } from "./merkle.ts";
 import { redacted, redactedLintReason } from "./redact.ts";
 
 export type Verdict = "OK" | "FAILED" | "UNSIGNED";
@@ -123,7 +139,7 @@ export interface ChainReport {
   first_break: Break | null;
   /** The log's id, from its genesis; null when there is none. */
   log: string | null;
-  /** The chain's version at the last entry the walk reached (1 or 2); null when it reached no genesis. */
+  /** The chain's version at the last entry the walk reached (1 to 3); null when it reached no genesis. */
   version: number | null;
   counts: {
     /** Chain entries, the genesis included. */
@@ -140,6 +156,12 @@ export interface ChainReport {
     attested: number;
     /** Attestation rows of events chained under version 1 or before the chain began: nothing vouches for them. */
     attestations_uncovered: number;
+    /** Read events whose body a rollup moved to its file, leaving a stub (card GV18). */
+    rolled_up: number;
+    /** Rollup boundaries chained (card GV18). */
+    rollups: number;
+    /** Segment boundaries chained (card GV18). */
+    seals: number;
   };
   /** The head the walk reached: entry count, chain hash and RFC 6962 root. */
   head: { size: number; hash: string; root: string } | null;
@@ -246,9 +268,105 @@ interface Walk {
   leaves: string[];
   hashes: string[];
   counts: ChainReport["counts"];
+  /** The cuts' boundaries, in chain order (card GV18). */
+  cuts: ChainCut[];
 }
 
-/** The checks up to `commitments`. */
+/** A cut's boundary as the walk read it (card GV18). */
+export interface ChainCut {
+  pos: number;
+  record: RollupBoundary | SealBoundary;
+  /** The checkpoint the cut is sealed by: the tree up to and including its boundary. */
+  point: CutPoint;
+}
+
+/** A rolled-up read event's stub as the walk read it. */
+interface Stub {
+  seq: number;
+  pos: number;
+  leaf: string;
+  /** leafHash of the stub's canonical form, which the rollup's `stubs` root covers. */
+  stub: string;
+}
+
+/** The rule a rollup or segment boundary must keep, or a reason it does not; `s` is the walk's state. */
+const isCutPoint = (v: unknown): v is CutPoint | null =>
+  v === null ||
+  (isRecord(v) &&
+    Number.isSafeInteger(v.size) &&
+    typeof v.root === "string" &&
+    /^[0-9a-f]{64}$/.test(v.root) &&
+    Object.keys(v).length === 2);
+
+const isHex = (v: unknown) => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
+const isDigest = (v: unknown) => typeof v === "string" && /^sha256:[0-9a-f]{64}$/.test(v);
+const isCount = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0;
+
+function rollupShape(v: Record<string, unknown>): boolean {
+  return (
+    v.kind === "rollup" &&
+    Number.isSafeInteger(v.n) &&
+    (v.n as number) >= 1 &&
+    isCount(v.from) &&
+    isCount(v.through) &&
+    // A rollup moves at least one read event: one that moves none is never written.
+    Number.isSafeInteger(v.events) &&
+    (v.events as number) >= 1 &&
+    isHex(v.leaves) &&
+    isHex(v.stubs) &&
+    isHex(v.explanations) &&
+    isCutPoint(v.prev) &&
+    Object.keys(v).length === 9
+  );
+}
+
+function sealShape(v: Record<string, unknown>): boolean {
+  const seqs = v.seqs;
+  return (
+    v.kind === "seal" &&
+    Number.isSafeInteger(v.n) &&
+    (v.n as number) >= 1 &&
+    isCount(v.from) &&
+    isCount(v.events) &&
+    (seqs === null ||
+      (isRecord(seqs) &&
+        isCount(seqs.from) &&
+        isCount(seqs.through) &&
+        Object.keys(seqs).length === 2)) &&
+    isDigest(v.manifest) &&
+    isHex(v.bodies) &&
+    isCutPoint(v.prev) &&
+    Object.keys(v).length === 8
+  );
+}
+
+const samePoint = (a: CutPoint | null, b: CutPoint | null) =>
+  a === null || b === null ? a === b : a.size === b.size && a.root === b.root;
+
+/** What the walk read: the chain's leaves, hashes and cuts, or where it broke (card GV18's cuts use it). */
+export interface ChainWalk {
+  failure: Break | null;
+  genesis: Genesis | null;
+  version: number | null;
+  leaves: string[];
+  hashes: string[];
+  cuts: ChainCut[];
+}
+
+/** The chain walked up to `attestations`, as verifyChain walks it, without the checkpoints. */
+export function walkChain(db: Db): ChainWalk {
+  const w = walk(db);
+  return {
+    failure: w.failure,
+    genesis: w.genesis,
+    version: w.version,
+    leaves: w.leaves,
+    hashes: w.hashes,
+    cuts: w.cuts,
+  };
+}
+
+/** The checks up to `attestations`. */
 function walk(db: Db): Walk {
   const checks: Check[] = [];
   const counts = {
@@ -260,6 +378,9 @@ function walk(db: Db): Walk {
     checkpoints: 0,
     attested: 0,
     attestations_uncovered: 0,
+    rolled_up: 0,
+    rollups: 0,
+    seals: 0,
   };
   const out: Walk = {
     checks,
@@ -269,6 +390,7 @@ function walk(db: Db): Walk {
     leaves: [],
     hashes: [],
     counts,
+    cuts: [],
   };
   const fail = (
     check: string,
@@ -302,6 +424,8 @@ function walk(db: Db): Walk {
     genesis.kind !== "genesis" ||
     !Number.isSafeInteger(genesis.version) ||
     genesis.version < 1 ||
+    // A chain begins at CHAIN_VERSION at most; CUT_VERSION is reached only by
+    // a cut's version entry (card GV18).
     genesis.version > CHAIN_VERSION ||
     typeof genesis.log !== "string" ||
     !/^[0-9a-f]+$/.test(genesis.log) ||
@@ -321,6 +445,9 @@ function walk(db: Db): Walk {
   out.version = genesis.version;
   out.leaves.push(genesisLeaf);
   out.hashes.push(genesisHash);
+  // The tree kept while walking, so a cut's root costs O(log n) (GV18's review).
+  const tree = new TreeBuilder();
+  tree.push(genesisLeaf);
   checks.push({ name: "genesis", ok: true });
 
   const events = new Map<number, Row>();
@@ -344,12 +471,23 @@ function walk(db: Db): Walk {
   let version = genesis.version;
   let next = genesis.start;
   let prev = genesisHash;
+  // Cuts (card GV18): stubs by the rollup they name, the seqs a boundary
+  // claimed, and where the next rollup and segment must begin.
+  const stubs = new Map<number, Stub[]>();
+  const doneRollups = new Set<number>();
+  const stubIds = new Set<string>();
+  let rollupFrom = genesis.start;
+  let sealFrom = 0;
+  let lastCut: CutPoint | null = null;
 
   for (let i = 1; i < rows.length; i++) {
     const row = rows[i] as Row;
     const pos = Number(row.pos);
     if (pos !== i) return fail("links", `position ${i} is missing: the next entry is at ${pos}`, i);
-    let record: string;
+    let record: string | undefined;
+    /** Set instead of `record` for a stub, whose leaf it names. */
+    let stubLeaf: string | undefined;
+    let cut: RollupBoundary | SealBoundary | undefined;
     if (row.kind === "event") {
       const seq = row.seq === null ? null : Number(row.seq);
       if (seq !== next)
@@ -400,7 +538,27 @@ function walk(db: Db): Walk {
           pos,
           seq,
         );
-      record = eventRecord(body, c as Record<string, string>);
+      const mark = stubMark(body);
+      if (mark !== null) {
+        // A rolled-up read event (card GV18): its leaf is the one its stub
+        // names, which the stored hash pins; the rollup's boundary, chained
+        // after it (and so under chain version 3, which the cut moved the
+        // chain to after the event), commits to the stub and the leaf, and a
+        // stub no boundary names fails below.
+        if (doneRollups.has(mark.rollup))
+          return fail(
+            "links",
+            `event ${seq} is a stub of rollup ${mark.rollup}, whose boundary is chained before it: no rollup made it`,
+            pos,
+            seq,
+          );
+        stubLeaf = mark.leaf;
+        const list = stubs.get(mark.rollup) ?? [];
+        list.push({ seq, pos, leaf: mark.leaf, stub: leafHash(chainCanonical(body)) });
+        stubs.set(mark.rollup, list);
+        stubIds.add(String(body.id));
+        counts.rolled_up++;
+      } else record = eventRecord(body, c as Record<string, string>);
       if (version >= 2) digests.set(seq, digest);
       bodies.set(seq, body);
       given.set(seq, commits);
@@ -486,13 +644,106 @@ function walk(db: Db): Walk {
       if (record !== String(row.data))
         return fail("links", "a version record is not one this chain writes", pos);
       const to = v.version as number;
-      if (to !== version + 1 || to > CHAIN_VERSION)
+      if (to !== version + 1 || to > MAX_CHAIN_VERSION)
         return fail(
           "links",
-          `the version entry moves the chain to version ${to}, which is not the next version after ${version} (this verifier knows up to ${CHAIN_VERSION})`,
+          `the version entry moves the chain to version ${to}, which is not the next version after ${version} (this verifier knows up to ${MAX_CHAIN_VERSION})`,
           pos,
         );
       version = to;
+    } else if (row.kind === "rollup" || row.kind === "seal") {
+      // A cut's boundary (card GV18, chain version 3).
+      const v = parsed(row.data);
+      const kind = String(row.kind);
+      if (version < CUT_VERSION)
+        return fail(
+          "links",
+          `a ${kind} boundary is chained under chain version ${version}, which has no cuts`,
+          pos,
+        );
+      if (!isRecord(v) || !(kind === "rollup" ? rollupShape(v) : sealShape(v)))
+        return fail("links", `a ${kind} boundary is not one this chain writes`, pos);
+      record = chainCanonical(v);
+      if (record !== String(row.data))
+        return fail("links", `a ${kind} boundary is not in the chain's canonical form`, pos);
+      cut = v as unknown as RollupBoundary | SealBoundary;
+      if (!samePoint(cut.prev, lastCut))
+        return fail(
+          "links",
+          `${kind} ${cut.n} names the previous cut as ${cut.prev === null ? "none" : `size ${cut.prev.size}`}, where the chain's previous cut is ${lastCut === null ? "none" : `at size ${lastCut.size}`}: the chain of cut checkpoints is broken`,
+          pos,
+        );
+      if (cut.kind === "rollup") {
+        const b = cut;
+        if (b.n !== counts.rollups + 1)
+          return fail(
+            "links",
+            `rollup ${b.n} is chained where rollup ${counts.rollups + 1} comes next`,
+            pos,
+          );
+        if (b.from !== rollupFrom || b.through < b.from || b.through > next - 1)
+          return fail(
+            "links",
+            `rollup ${b.n} covers seqs ${b.from} to ${b.through}, where it must begin at seq ${rollupFrom} and end at a seq chained before it (${next - 1})`,
+            pos,
+          );
+        const mine = stubs.get(b.n) ?? [];
+        stubs.delete(b.n);
+        doneRollups.add(b.n);
+        const outside = mine.find((s) => s.seq < b.from || s.seq > b.through);
+        if (outside !== undefined)
+          return fail(
+            "links",
+            `event ${outside.seq} is a stub of rollup ${b.n}, which covers seqs ${b.from} to ${b.through}`,
+            outside.pos,
+            outside.seq,
+          );
+        if (
+          mine.length !== b.events ||
+          merkleRoot(mine.map((s) => s.leaf)) !== b.leaves ||
+          merkleRoot(mine.map((s) => s.stub)) !== b.stubs
+        )
+          return fail(
+            "links",
+            `rollup ${b.n} commits to ${b.events} stubs, and the events table holds ${mine.length} that ${mine.length === b.events ? "do not match it: a stub was edited, or a body put back" : "it names"}`,
+            pos,
+          );
+        rollupFrom = b.through + 1;
+        counts.rollups++;
+      } else {
+        const b = cut;
+        if (b.n !== counts.seals + 1)
+          return fail(
+            "links",
+            `seal ${b.n} is chained where seal ${counts.seals + 1} comes next`,
+            pos,
+          );
+        const held = entrySeq.slice(sealFrom).filter((s): s is number => s !== null);
+        const seqs =
+          held.length === 0 ? null : { from: held[0] as number, through: held.at(-1) as number };
+        const manifest = out.cuts
+          .filter((c) => c.record.kind === "seal")
+          .map((c) => ({
+            n: c.record.n,
+            from: (c.record as SealBoundary).from,
+            through: c.pos,
+            size: c.point.size,
+            root: c.point.root,
+          }));
+        if (
+          b.from !== sealFrom ||
+          b.events !== held.length ||
+          chainCanonical(b.seqs) !== chainCanonical(seqs) ||
+          b.manifest !== manifestDigest(manifest)
+        )
+          return fail(
+            "links",
+            `seal ${b.n} does not describe the entries from chain position ${sealFrom} to it (${held.length} events) or the segments before it`,
+            pos,
+          );
+        sealFrom = pos + 1;
+        counts.seals++;
+      }
     } else {
       return fail(
         "links",
@@ -500,20 +751,46 @@ function walk(db: Db): Walk {
         pos,
       );
     }
-    const leaf = leafHash(record);
+    const leaf = stubLeaf ?? leafHash(record as string);
     const hash = chainLink(prev, leaf);
     if (hash !== String(row.hash))
       return fail(
         "links",
-        "the entry does not recompute: it, or one before it, was changed",
+        stubLeaf === undefined
+          ? "the entry does not recompute: it, or one before it, was changed"
+          : "the stub's leaf does not recompute the entry: the stub was edited, or an entry before it was changed",
         pos,
         row.seq === null ? null : Number(row.seq),
       );
     entrySeq.push(row.kind === "event" ? Number(row.seq) : null);
     out.leaves.push(leaf);
+    tree.push(leaf);
     out.hashes.push(hash);
     out.version = version;
     prev = hash;
+    if (cut !== undefined) {
+      lastCut = { size: pos + 1, root: tree.root() };
+      out.cuts.push({ pos, record: cut, point: lastCut });
+    }
+  }
+  const stray = [...stubs.entries()][0];
+  if (stray !== undefined) {
+    const s = stray[1][0] as Stub;
+    return fail(
+      "links",
+      `event ${s.seq} is a stub of rollup ${stray[0]}, which no boundary chains: its body was swapped for a stub no rollup made`,
+      s.pos,
+      s.seq,
+    );
+  }
+  if (stubIds.size > 0) {
+    // A rolled-up read's explanation rows went to its file with its body.
+    for (const r of db.prepare("SELECT DISTINCT read_id FROM explanations").all())
+      if (stubIds.has(String(r.read_id)))
+        return fail(
+          "links",
+          `read ${String(r.read_id)} was rolled up, yet explanation rows of it are in the log: put back or never moved`,
+        );
   }
   counts.entries = rows.length;
   checks.push({ name: "links", ok: true });
@@ -701,7 +978,30 @@ const CUT = `so the verdict is UNSIGNED: a tail cut back to a checkpoint stored 
  * in order, stopping at the first broken link.
  */
 export function verifyChain(db: Db, options: VerifyOptions = {}): ChainReport {
+  return verifyChainWalk(db, options).report;
+}
+
+/** verifyChain's report and the walk it read (card GV18: a cut reads the leaves it verified). */
+export function verifyChainWalk(
+  db: Db,
+  options: VerifyOptions = {},
+): { report: ChainReport; walk: ChainWalk } {
   const w = walk(db);
+  const report = judgeWalk(db, w, options);
+  return {
+    report,
+    walk: {
+      failure: report.first_break,
+      genesis: w.genesis,
+      version: w.version,
+      leaves: w.leaves,
+      hashes: w.hashes,
+      cuts: w.cuts,
+    },
+  };
+}
+
+function judgeWalk(db: Db, w: Walk, options: VerifyOptions): ChainReport {
   const notes: string[] = [];
   const report: ChainReport = {
     verdict: "FAILED",
@@ -724,6 +1024,15 @@ export function verifyChain(db: Db, options: VerifyOptions = {}): ChainReport {
   if (w.failure !== null || !w.genesis) return report;
   const log = w.genesis.log;
   const size = w.leaves.length;
+  // Every stored and held checkpoint's root in one pass over the leaves (GV18's review),
+  // where each was a merkleRoot over a slice; a size not asked for is computed alone.
+  const stored = storedCheckpoints(db);
+  const sizes = [...stored, ...(options.held ?? [])].flatMap((c) => {
+    const n = typeof c.note === "string" ? parseNote(c.note) : null;
+    return n === null ? [] : [n.size];
+  });
+  const roots = rootsAt(w.leaves, sizes);
+  const rootAt = (n: number) => roots.get(n) ?? merkleRoot(w.leaves.slice(0, n));
 
   /** Whether a checkpoint at a size the chain holds recomputes, and whether its signature counts. */
   const judge = (c: Checkpoint, what: string): string | { signed: boolean; size: number } => {
@@ -732,7 +1041,7 @@ export function verifyChain(db: Db, options: VerifyOptions = {}): ChainReport {
     if (f.log !== log) return `${what} is of log ${f.log}, not this log (${log})`;
     if (f.size < 1 || f.size > size)
       return `${what} covers ${f.size} entries, but the chain holds ${size}: its tail was cut`;
-    if (merkleRoot(w.leaves.slice(0, f.size)) !== f.root || w.hashes[f.size - 1] !== f.head)
+    if (rootAt(f.size) !== f.root || w.hashes[f.size - 1] !== f.head)
       return `${what} at size ${f.size} does not match the chain at that size: the log was rewritten`;
     if (typeof c.signature !== "string" || typeof c.key !== "string")
       return { signed: false, size: f.size };
@@ -744,7 +1053,6 @@ export function verifyChain(db: Db, options: VerifyOptions = {}): ChainReport {
     return { signed: true, size: f.size };
   };
 
-  const stored = storedCheckpoints(db);
   report.counts.checkpoints = stored.length;
   const judged: { signed: boolean; size: number; held: boolean }[] = [];
   for (const c of stored) {
@@ -803,6 +1111,10 @@ export function verifyChain(db: Db, options: VerifyOptions = {}): ChainReport {
     notes.push(
       `the chain is at version ${w.version}, which chains no attestation; the next event a writer that keeps the chain appends moves it to version ${CHAIN_VERSION}`,
     );
+  if (w.counts.rollups > 0 || w.counts.seals > 0)
+    notes.push(
+      `the log was cut (chain version 3): ${w.counts.rolled_up} read events rolled up in ${w.counts.rollups} rollups and ${w.counts.seals} segments sealed; the chain vouches for each stub and boundary, and a rollup's or segment's own file is checked with --segment`,
+    );
   if (judged.length > 0 && (options.held ?? []).length === 0 && !cut) notes.push(LIMIT);
   notes.push(
     "the chain vouches for the log only: an erasure verified here may still have left content in a store (card E1.5, finding E1.5-1); the deletion report and the dogfood report are where that shows",
@@ -834,15 +1146,31 @@ export function writeCheckpoint(
         `checkpoint: the log does not verify (${r.first_break?.check}: ${r.first_break?.detail}); no checkpoint is written`,
       );
     const { size, root, hash: head } = r.head;
-    const note = checkpointNote(r.log, size, root, head, at);
-    const signature = signer ? signer.sign(Buffer.from(note, "utf8")) : null;
-    const key = signer ? signer.key : null;
-    const n = Number(
-      db.prepare("SELECT coalesce(max(n) + 1, 0) AS n FROM chain_checkpoints").get()?.n ?? 0,
-    );
-    db.prepare(
-      "INSERT INTO chain_checkpoints (n, size, root, head, at, note, key, signature) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-    ).run(n, size, root, head, at, note, key, signature);
-    return { n, log: r.log, size, root, head, at, note, key, signature };
+    return storeCheckpoint(db, r.log, { size, root, head }, at, signer);
   });
+}
+
+/**
+ * Signs and stores a checkpoint of `point`, in the caller's transaction,
+ * with no verification of its own: writeCheckpoint verifies first, and a cut
+ * (card GV18) verifies before and after it appends its boundary.
+ */
+export function storeCheckpoint(
+  db: Db,
+  log: string,
+  point: { size: number; root: string; head: string },
+  at: string,
+  signer?: CheckpointSigner,
+): StoredCheckpoint {
+  const { size, root, head } = point;
+  const note = checkpointNote(log, size, root, head, at);
+  const signature = signer ? signer.sign(Buffer.from(note, "utf8")) : null;
+  const key = signer ? signer.key : null;
+  const n = Number(
+    db.prepare("SELECT coalesce(max(n) + 1, 0) AS n FROM chain_checkpoints").get()?.n ?? 0,
+  );
+  db.prepare(
+    "INSERT INTO chain_checkpoints (n, size, root, head, at, note, key, signature) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+  ).run(n, size, root, head, at, note, key, signature);
+  return { n, log, size, root, head, at, note, key, signature };
 }

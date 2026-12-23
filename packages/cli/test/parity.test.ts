@@ -910,6 +910,15 @@ const EXEMPT: Record<string, { reason: string; holds?: string[] }> = {
     reason: "an operator's checkpoint of the chain's head: a hash, no content",
     holds: ["log", "checkpoint", "--db", "engram.db", "--out", "checkpoint.json"],
   },
+  // Card GV18.
+  "log rollup": {
+    reason:
+      "an operator's cut of the log on the machine holding it and the key: it prints counts, a seq range, the file's name and sha256 and the checkpoint, never content; the file holds read events and explanation rows, which hold ids and scores, no content (packages/core/test/property/rollup.test.ts)",
+  },
+  "log seal": {
+    reason:
+      "an operator's content segment under shred only, on the machine holding the log and the key: it prints counts, positions, the file's name and sha256 and the checkpoint, never content; the file's erasable parts are sealed under their person scope's key (packages/core/test/property/segments.test.ts)",
+  },
   "audit export": {
     reason:
       "an operator's signed report of the log on the machine holding it and the key: counts, hashes and seqs only, no content by construction (card E9.15; packages/core/test/unit/audit/report.test.ts and packages/cli/test/audit.test.ts check its bytes for every content, id, actor, scope, grant, lineage and reason)",

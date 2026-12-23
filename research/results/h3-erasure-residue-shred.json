@@ -28,7 +28,7 @@
     "Since card CDEL adoption's purge deletes through each store's conditional delete, which removes a record only while it still holds the bytes the purge refused. The files, Letta and mcp-memory stores compare and remove in one step under their lock (files and Letta by an atomic rename of the record aside); Mem0, which has no conditional delete of its own, compares and then deletes in two calls, so an edit another Mem0 client made between them would be deleted. The compare is of the item as the plane reads it, so an edit to what it does not read (a frontmatter key outside engram:, line endings, Mem0's memory text) is deleted with the record. No run here edits a record during a purge, so no count depends on it."
   ],
   "name": "h3-erasure-residue-shred",
-  "outcomes_sha256": "70d8a430376593d97c0a50d38e29d67a32b4bbc3b49a1f4db1d120272f35d866",
+  "outcomes_sha256": "3f2ff3ef9f2ef36ec1ea5e4cd8e3ab6cea421580ac20697e609c93dcc865abf7",
   "persons": 20,
   "policy": "packages/pi-package/profiles/twin.yaml",
   "policy_override": {
@@ -498,7 +498,7 @@
       "searched": {
         "events": 14060,
         "explanations": 7600,
-        "log-other": 740,
+        "log-other": 760,
         "projection": 10020,
         "store-records": 820
       },
@@ -1223,7 +1223,7 @@
       "searched": {
         "events": 14060,
         "explanations": 7600,
-        "log-other": 740,
+        "log-other": 760,
         "projection": 10020,
         "store-records": 820
       },
@@ -1947,7 +1947,7 @@
       "searched": {
         "events": 14060,
         "explanations": 7600,
-        "log-other": 740,
+        "log-other": 760,
         "projection": 10020,
         "store-records": 820
       },
@@ -2640,7 +2640,7 @@
       "searched": {
         "events": 14060,
         "explanations": 7600,
-        "log-other": 740,
+        "log-other": 760,
         "projection": 10020,
         "store-records": 820
       },
@@ -3292,7 +3292,7 @@
       "searched": {
         "events": 14060,
         "explanations": 7600,
-        "log-other": 740,
+        "log-other": 760,
         "projection": 4540,
         "store-records": 820
       },
@@ -3984,7 +3984,7 @@
       "searched": {
         "events": 14060,
         "explanations": 7600,
-        "log-other": 740,
+        "log-other": 760,
         "projection": 4540,
         "store-records": 820
       },
@@ -4651,7 +4651,7 @@
       "searched": {
         "events": 14060,
         "explanations": 7600,
-        "log-other": 740,
+        "log-other": 760,
         "projection": 4540,
         "store-records": 820
       },
@@ -5311,7 +5311,7 @@
       "searched": {
         "events": 14060,
         "explanations": 7600,
-        "log-other": 740,
+        "log-other": 760,
         "projection": 4540,
         "store-records": 820
       },

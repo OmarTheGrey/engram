@@ -7,11 +7,13 @@
 // delegated authority, and the plane still decides.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { keepChain, rollupReads } from "@engram/core";
 import { attestations, attested, ROUTE_ACTS, ROUTES } from "@engram/server";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Type } from "typebox";
 import { describe, expect, it } from "vitest";
+import { fixedSigner, seededKeeper } from "../../core/test/helpers/chain.ts";
 import { nextLine, type Outcome } from "../src/agent/kit.ts";
 import { agentToolList, agentTools } from "../src/agent/profile.ts";
 import { ROUTE_TOOLS, ROUTES_LEFT_OUT, ROUTES_TO_CLI_TOOLS, TOOLSETS } from "../src/agent/tools.ts";
@@ -351,6 +353,53 @@ describe("the agent profile's tools, each through an MCP client", () => {
     expect(explained.structured).toMatchObject({ read_id: readIdOf(r.text) });
   });
 
+  it("memory_explain of a rolled-up read (card GV18's review) answers no explanations and names the rollup file that holds them", async () => {
+    const ws = await agentWorkspace();
+    // Seeded salts and a fixed key (the testing convention: no drawn randomness).
+    keepChain(ws.db, seededKeeper(18));
+    const { call } = await agentClient(ws);
+    const r = await call("memory_read", { query: "release freeze" });
+    const readId = readIdOf(r.text);
+    const cut = rollupReads(ws.db, { at: NOW, signer: fixedSigner(), write: () => undefined });
+    expect(cut.n).toBe(1);
+    const explained = await call("memory_explain", { read_id: readId });
+    expect(explained.isError).toBe(false);
+    expect(explained.structured).toMatchObject({
+      read_id: readId,
+      explanations: [],
+      rolled_up: { rollup: 1, file: cut.file, sha256: cut.sha256 },
+    });
+    expect(explained.text).toContain(
+      `next: this read was rolled up into rollup 1 (file ${cut.file}); its explanations are in that file`,
+    );
+    // The route names it too; a read never rolled up has no such field.
+    const later = await call("memory_read", { query: "release freeze" });
+    const live = await call("memory_explain", { read_id: readIdOf(later.text) });
+    expect(live.structured).not.toHaveProperty("rolled_up");
+    expect(JSON.parse(live.text)[0]).toMatchObject({ rank: 1 });
+  });
+
+  it("memory_explain of a rolled-up read under responses.noninterference names the file by its sha256 alone (GV18's fourth review)", async () => {
+    const ws = await agentWorkspace(undefined, { noninterference: true });
+    keepChain(ws.db, seededKeeper(18));
+    const { call } = await agentClient(ws);
+    const r = await call("memory_read", { query: "release freeze" });
+    const readId = readIdOf(r.text);
+    const cut = rollupReads(ws.db, { at: NOW, signer: fixedSigner(), write: () => undefined });
+    expect(cut.n).toBe(1);
+    const explained = await call("memory_explain", { read_id: readId });
+    expect(explained.isError).toBe(false);
+    // The number counts earlier rollups, which another actor's read alone can make.
+    expect(explained.structured).toEqual({
+      read_id: readId,
+      explanations: [],
+      rolled_up: { sha256: cut.sha256 },
+    });
+    expect(explained.text).toContain(
+      `next: this read was rolled up into a rollup file (sha256 ${cut.sha256}); its explanations are in that file`,
+    );
+    expect(explained.text).not.toMatch(/rollup [0-9]|undefined/);
+  });
   it("memory_guard (card GV1) tags the capped context with its decision id; its structured content holds ids, rules and timings, no content and no event", async () => {
     const ws = await agentWorkspace();
     const { call } = await agentClient(ws);

@@ -266,6 +266,14 @@ export function classify(
     if (decisions.size === 1 && typeof one === "string") return one;
   }
   if (s.answered === true && s.event === undefined) return "ok";
+  // A CLI tool's answer (packages/cli answerOf) names its verdict and exit:
+  // ok only when the command exited 0, so a FAILED or UNSIGNED verify is not
+  // ok (GV18's review: the class read the verdict's presence alone).
+  // A tool that runs no command (a signing key) names a verdict and no exit.
+  if (typeof s.verdict === "string")
+    return s.exit === 0 || s.exit === undefined
+      ? "ok"
+      : `verdict ${s.verdict} (exit ${String(s.exit)})`;
   return readOnly ? "ok" : "no decision";
 }
 

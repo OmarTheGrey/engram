@@ -75,6 +75,19 @@ import { lintHead } from "./redact.ts";
 /** The chain format's version a writer begins and keeps a chain at (card E1.9: 2 chains attestations). */
 export const CHAIN_VERSION = 2;
 
+/**
+ * The chain version of a log that was cut (card GV18, ADR 0038's amendment
+ * of 2026-12-23): 3 adds two kinds of entry, a rollup's boundary and a
+ * segment's boundary, and the stub a rolled-up read event leaves in the
+ * events table. A chain moves to it only at its first cut, by one version
+ * entry; a log never cut stays at CHAIN_VERSION, appending and verifying
+ * byte for byte as before.
+ */
+export const CUT_VERSION = 3;
+
+/** The highest chain version this code reads. */
+export const MAX_CHAIN_VERSION = CUT_VERSION;
+
 /** The key of an event entry's data that holds its attestation's digest, from chain version 2. */
 export const ATTESTATION_KEY = "attestation";
 
@@ -533,9 +546,14 @@ export function keepsChain(db: Db): boolean {
 export function chainVersion(db: Db): number | undefined {
   const genesis = readGenesis(db);
   if (!genesis) return undefined;
-  // Only a genesis below the current version can be followed by version
-  // entries; a current one is read without walking the chain table.
-  if (genesis.version >= CHAIN_VERSION) return genesis.version;
+  return versionAfter(db, genesis);
+}
+
+/** The version a chain begun at `genesis` is at: the genesis's, or its last version entry's. */
+function versionAfter(db: Db, genesis: Genesis): number {
+  // Only a genesis below the highest version can be followed by version
+  // entries; one at it is read without walking the chain table.
+  if (genesis.version >= MAX_CHAIN_VERSION) return genesis.version;
   const row = db
     .prepare("SELECT data FROM chain WHERE kind = 'version' ORDER BY pos DESC LIMIT 1")
     .get();
@@ -554,7 +572,16 @@ export function chainVersion(db: Db): number | undefined {
  */
 function upgrade(db: Db): void {
   if (current.has(db)) return;
-  let version = chainVersion(db) ?? CHAIN_VERSION;
+  // A genesis at CHAIN_VERSION or above needs no upgrade, and is read
+  // without walking the chain table, as before card GV18: a cut's version
+  // entry (CUT_VERSION) never makes an append read more.
+  const genesis = readGenesis(db);
+  let version =
+    genesis === undefined
+      ? CHAIN_VERSION
+      : genesis.version >= CHAIN_VERSION
+        ? genesis.version
+        : versionAfter(db, genesis);
   if (version >= CHAIN_VERSION) {
     current.add(db);
     return;
@@ -599,6 +626,149 @@ export function forgetSalts(db: Db, seqs: readonly number[]): void {
   if (seqs.length === 0 || !chainTables(db)) return;
   const remove = db.prepare("DELETE FROM chain_salts WHERE seq = ?");
   for (const seq of seqs) remove.run(seq);
+}
+
+// Cuts (card GV18, ADR 0038's amendment of 2026-12-23; log/rollup.ts and
+// log/segment.ts). A rollup moves the bodies of a range's read events into a
+// file, with their explanation rows, and leaves in the events table, for
+// each, a stub: the body with its reason replaced by a line naming the
+// rollup and the leaf its entry hashes. Every other field stays, the
+// returned ids included (ids, not content), so the columns, the time, the
+// rule and the read counts a budget, retention, an audit or the projection's
+// rebuild reads are unchanged by construction. The chain's entry for the
+// event is not touched: its leaf, computed from the body when it was
+// chained, is now read from the stub, and the rollup's boundary entry,
+// chained after it, commits to every stub and every leaf it moved, so a stub
+// no rollup made, or a body put back, fails verification. A segment's
+// boundary closes the run of entries a content segment holds.
+
+/** A rolled-up read event's reason: the rollup that holds its body and the leaf its chain entry hashes. */
+const STUB_REASON =
+  /^rolled up into rollup ([1-9][0-9]*); its reason and explanations are in the rollup file, leaf ([0-9a-f]{64})$/;
+
+/** The stub a rolled-up read event leaves in the events table (see above). */
+export function stubOf(body: MemoryEvent, rollup: number, leaf: string): MemoryEvent {
+  return {
+    ...body,
+    reason: `rolled up into rollup ${rollup}; its reason and explanations are in the rollup file, leaf ${leaf}`,
+  };
+}
+
+/** The rollup and leaf a stub names, or null when `event` is not a rolled-up read event's stub. */
+export function stubMark(
+  event: Pick<MemoryEvent, "op" | "reason">,
+): { rollup: number; leaf: string } | null {
+  if (event.op !== "read" || typeof event.reason !== "string") return null;
+  const m = STUB_REASON.exec(event.reason);
+  return m ? { rollup: Number(m[1]), leaf: m[2] as string } : null;
+}
+
+/** What a reader is shown for a rolled-up read's reason (shownStubReason). */
+export const SHOWN_STUB_REASON =
+  "rolled up; its reason and explanations are in a rollup file, which the operator finds by the read's seq";
+
+/**
+ * A stub's reason as a reader is shown it: one fixed line, naming neither
+ * the leaf nor the rollup. The leaf (card GV18's third review) hashes the
+ * read's original body, whose reason holds the out-of-reach count card RD2
+ * never shows a reader, unsalted for a read made in process, so a reader who
+ * was shown the rest of its read could hash each guess of the count and
+ * match it; it also commits to the seq. The number (the fourth review) counts
+ * the rollups before it, and a rollup that moves no read writes nothing, so
+ * it told a reader how many earlier rollups held another actor's read. The
+ * operator finds the file by the read's seq (the rollups table's ranges);
+ * the stored stub keeps both for the verifier. Null for any other text.
+ */
+export function shownStubReason(reason: string): string | null {
+  return STUB_REASON.test(reason) ? SHOWN_STUB_REASON : null;
+}
+
+/** A checkpoint a cut is linked to: its size and RFC 6962 root. */
+export interface CutPoint {
+  size: number;
+  root: string;
+}
+
+/** A rollup's boundary entry (chain version 3). */
+export interface RollupBoundary {
+  kind: "rollup";
+  /** The rollup's number, from 1. */
+  n: number;
+  /** The seq range it covered, both ends included. */
+  from: number;
+  through: number;
+  /** How many read events it moved. */
+  events: number;
+  /** RFC 6962 root over the moved events' chain leaves, in seq order. */
+  leaves: string;
+  /** RFC 6962 root over the stubs left in their place, each leafHash of its canonical form. */
+  stubs: string;
+  /** RFC 6962 root over the explanation rows it moved, in seq and rank order. */
+  explanations: string;
+  /** The previous cut's checkpoint, of either kind; null for the first. */
+  prev: CutPoint | null;
+}
+
+/** A segment's boundary entry (chain version 3): it closes the entries its segment holds. */
+export interface SealBoundary {
+  kind: "seal";
+  n: number;
+  /** The first chain position the segment holds; the boundary is its last. */
+  from: number;
+  /** How many event entries it holds. */
+  events: number;
+  /** The first and last event seq it holds; null when it holds none. */
+  seqs: { from: number; through: number } | null;
+  /** The digest of its manifest of the segments before it (sha256 of its canonical form). */
+  manifest: string;
+  /**
+   * RFC 6962 root over its event bodies as the file holds them (each the
+   * leafHash of the stored text, parts sealed in the file included), so a
+   * byte of a sealed part edited in the file is detected too.
+   */
+  bodies: string;
+  prev: CutPoint | null;
+}
+
+/** One segment a later segment's manifest names: its number, chain positions and checkpoint. */
+export interface ManifestEntry {
+  n: number;
+  /** Its first chain position. */
+  from: number;
+  /** Its boundary's chain position, its last. */
+  through: number;
+  /** Its checkpoint's size (through + 1) and RFC 6962 root. */
+  size: number;
+  root: string;
+}
+
+/** The digest a segment's boundary names of its manifest. */
+export const manifestDigest = (entries: readonly ManifestEntry[]): string =>
+  cutDigest("segments", entries);
+
+/** A digest of a canonical value, `sha256:<hex>`, under a domain tag. */
+export function cutDigest(tag: string, value: unknown): string {
+  return `sha256:${sha256(`engram.${tag}.v1\n`, chainCanonical(value)).toString("hex")}`;
+}
+
+/**
+ * Appends a cut's entry (a boundary, or a version entry) as the writer
+ * appends every entry, inside the caller's transaction. A cut moves the
+ * chain to CUT_VERSION first, one version entry per version it moves up.
+ */
+export function appendCutEntry(db: Db, record: RollupBoundary | SealBoundary): void {
+  if (!keepers.has(db))
+    throw new Error("a cut is made only on a handle that keeps the chain (keepChain)");
+  upgrade(db);
+  const genesis = readGenesis(db);
+  let version = genesis === undefined ? CHAIN_VERSION : versionAfter(db, genesis);
+  while (version < CUT_VERSION) {
+    version++;
+    const text = chainCanonical({ kind: "version", version } satisfies VersionRecord);
+    append(db, "version", null, text, text);
+  }
+  const text = chainCanonical(record);
+  append(db, record.kind, null, text, text);
 }
 
 /**

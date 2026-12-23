@@ -6,8 +6,10 @@
 //     folder is named `.engram`, else <home>/.engram (never the log's folder
 //     as such: a log at <home>/engram.db makes no tool folder of the home);
 //   - in it, `secrets/` (a created API key's file), `exports/` and `audit/`
-//     (a tool's outputs), `keys.json` (the default key file) and `ingest/`
-//     (the person's source cache, card TW21);
+//     (a tool's outputs), `cuts/` (a rollup's or segment's file, which holds
+//     other actors' read events or the chain's bodies, card GV18),
+//     `keys.json` (the default key file) and `ingest/` (the person's source
+//     cache, card TW21);
 //   - <home>/.engram-keys: operator and signing keys, outside the log's
 //     folder and any repository, as ADR 0051 asks of an operator key;
 //   - the store roots, the log and its -wal, -shm and -journal files;
@@ -32,6 +34,13 @@ export const KEY_FOLDER = ".engram-keys";
 /** The folders in the workspace's `.engram` the tools write their outputs to. */
 export const EXPORTS_FOLDER = "exports";
 export const AUDIT_FOLDER = "audit";
+/**
+ * The folder in the workspace's `.engram` a cut's file goes in (card GV18):
+ * a rollup holds every actor's read events and explanation rows, a segment
+ * the chain's bodies, so the MCP tools write a cut nowhere else and the hook
+ * keeps an agent's shell and file tools out (GV18's fifth review).
+ */
+export const CUTS_FOLDER = "cuts";
 
 /** What kind of place a protected path is; a use of a path may allow some kinds. */
 export type PlaceKind =
@@ -75,6 +84,9 @@ export function protectedPlaces(p: Places): { path: string; kind: PlaceKind; wha
       { path: join(d, SECRETS_FOLDER), kind: "secrets" as const, what: "the secrets folder" },
       { path: join(d, EXPORTS_FOLDER), kind: "output" as const, what: "the exports folder" },
       { path: join(d, AUDIT_FOLDER), kind: "output" as const, what: "the audit folder" },
+      // Card GV18: a cut's file holds other actors' read events and
+      // explanation rows; a verification may read it (an artifact).
+      { path: join(d, CUTS_FOLDER), kind: "output" as const, what: "the cuts folder" },
       // Card TW21: the person's source cache, which a span check trusts; no
       // path argument may name it, and the hook keeps an agent's tools out.
       { path: join(d, INGEST_FOLDER), kind: "cache" as const, what: "the ingest source cache" },

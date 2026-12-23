@@ -28,6 +28,7 @@ import {
 } from "node:fs";
 import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
+import { Readable } from "node:stream";
 import { loadPreset } from "@engram/core";
 import { DISCLOSURES } from "@engram/server";
 import { afterEach, describe, expect, it } from "vitest";
@@ -484,6 +485,97 @@ describe("the log, the audit report and the erasure receipt", () => {
       checkpoint: [out],
     });
     expect(ok.structured.verdict).toBe("OK");
+  });
+
+  it("a rollup moves the reads to a new folder's file, which log verify checks; a seal is refused under redaction (card GV18)", async () => {
+    const { call, project, home, db, root } = await launched();
+    const read = await cli(["read", "--root", root, "--owner", "dana", "--db", db], {
+      home,
+      cwd: project,
+    });
+    expect(read.code, read.err).toBe(0);
+    const key = await call("engram_signing_key_create");
+    const priv = key.structured.private_key_file as string;
+    // A cut's file holds every actor's read events and explanation rows (a
+    // segment, the chain's bodies), so a tool writes it only under cuts/ in
+    // the workspace's .engram folder, where the hook keeps an agent out
+    // (GV18's fifth review): a folder in the project is refused, nothing made.
+    for (const name of ["engram_log_rollup", "engram_log_seal"]) {
+      const outside = await call(name, { key: priv, out: join(project, "dump") });
+      expect(outside.ok, name).toBe(false);
+      expect(outside.text).toContain("lies outside the cuts folder");
+      expect(existsSync(join(project, "dump"))).toBe(false);
+    }
+    const cuts = join(home, ".engram", "cuts");
+    // The folder must be new: a tool never writes beside a file it did not make.
+    mkdirSync(join(cuts, "taken"), { recursive: true });
+    const taken = await call("engram_log_rollup", { key: priv, out: join(cuts, "taken") });
+    expect(taken.ok).toBe(false);
+    const r = await call("engram_log_rollup", { key: priv, out: join(cuts, "mine") });
+    expect(r.ok, r.text).toBe(true);
+    expect(dirname(r.structured.path as string)).toBe(join(realpathSync.native(cuts), "mine"));
+    expect(r.structured).toMatchObject({ verdict: "rolled up", kind: "rollup", n: 1 });
+    const file = r.structured.path as string;
+    expect(readFileSync(file).subarray(0, 4).toString("hex")).toBe("28b52ffd");
+    // Two default folders in the same second do not clash (GV18's review).
+    const first = await call("engram_log_rollup", { key: priv });
+    const second = await call("engram_log_rollup", { key: priv });
+    expect(first.ok, first.text).toBe(true);
+    expect(second.ok, second.text).toBe(true);
+    expect(second.structured.folder).not.toBe(first.structured.folder);
+    const v = await call("engram_log_verify", {
+      key: key.structured.public_key_file as string,
+      segment: [file],
+    });
+    expect(v.structured.verdict, v.text).toBe("UNSIGNED");
+    expect(v.structured.segments).toMatchObject({ ok: true });
+    // The hook keeps the agent's own file and shell tools out of the file the
+    // tool answered, in Claude Code and in Codex (GV18's fifth review).
+    const codex = (tool_name: string, tool_input: Record<string, unknown>) => ({
+      session_id: "s",
+      turn_id: "t",
+      transcript_path: null,
+      cwd: project,
+      hook_event_name: "PreToolUse",
+      model: "gpt-5.5-codex",
+      permission_mode: "default",
+      tool_name,
+      tool_input,
+      tool_use_id: "call_1",
+    });
+    const hook = (harness: string, input: unknown) =>
+      cli(["hook", harness, "--db", db], {
+        home,
+        cwd: project,
+        env: { CODEX_HOME: join(home, ".codex") },
+        stdin: Readable.from([JSON.stringify(input)]),
+      });
+    for (const [harness, input] of [
+      ["claude-code", { tool_name: "Read", tool_input: { file_path: file }, cwd: project }],
+      [
+        "claude-code",
+        { tool_name: "Bash", tool_input: { command: `zstd -dc ${file}` }, cwd: project },
+      ],
+      ["codex", codex("Bash", { command: `cat ${file}` })],
+      ["codex", codex("Bash", { command: `cp ${file} ${join(project, "copy.zst")}` })],
+    ] as const) {
+      const h = await hook(harness, input);
+      expect(h.code, h.err).toBe(0);
+      const out = JSON.parse(h.out || "{}").hookSpecificOutput;
+      expect(out?.permissionDecision, `${harness} ${JSON.stringify(input)}`).toBe("deny");
+      // Denied for the path, not for input the hook could not read.
+      expect(out?.permissionDecisionReason).not.toContain("not a PreToolUse");
+    }
+    // The control: the same input shapes on a file of the project go on.
+    const free = join(project, "notes.txt");
+    for (const [harness, input] of [
+      ["claude-code", { tool_name: "Read", tool_input: { file_path: free }, cwd: project }],
+      ["codex", codex("Bash", { command: `cat ${free}` })],
+    ] as const)
+      expect((await hook(harness, input)).out, harness).toBe("");
+    const sealed = await call("engram_log_seal", { key: priv });
+    expect(sealed.ok).toBe(false);
+    expect(sealed.text).toContain("engram/log/seal/redaction");
   });
 
   it("an audit report signed for this session verifies OK against the log", async () => {

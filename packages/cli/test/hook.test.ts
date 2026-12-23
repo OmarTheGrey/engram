@@ -212,6 +212,10 @@ describe("engram hook claude-code", () => {
       ["Read", { file_path: join(home, ".engram", "audit", "audit-1.json") }],
       ["Read", { file_path: join(home, ".engram", "keys.json") }],
       ["Read", { file_path: join(dir, ".codex", "config.toml") }],
+      // A cut's file holds every actor's read events (GV18's fifth review).
+      ["Read", { file_path: join(home, ".engram", "cuts", "t", "engram.rollup-1.json.zst") }],
+      ["Bash", { command: `zstd -dc ${join(home, ".engram", "cuts", "t", "x.json.zst")}` }],
+      ["Grep", { pattern: "rolled", path: join(home, ".engram", "cuts") }],
     ] as const) {
       const r = await run(tool, args);
       expect(r.code).toBe(0);

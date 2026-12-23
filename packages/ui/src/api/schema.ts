@@ -2071,8 +2071,14 @@ export interface components {
         ExplainResponse: {
             read_id: string;
             explanations: components["schemas"]["Explanation"][];
-            /** @description The counts the read event's reason records as its reader is shown them (core's readerCounts, decision 5 of the Gate B plan); null for a read event written before that format. They never carry out_of_reach, the count of items outside the reader's reach, which only the log keeps (card RD2). Audit data for the human inspector: a surface that answers a model (the MCP tools, the pi extension) does not pass the counts on. */
+            /** @description The counts the read event's reason records as its reader is shown them (core's readerCounts, decision 5 of the Gate B plan); null for a read event written before that format, for a read a rollup moved out of the log (its counts are in the rollup's file, which rolled_up names; card GV18), and on a server under --noninterference (card GV31), so null alone never says which. They never carry out_of_reach, the count of items outside the reader's reach, which only the log keeps (card RD2). Audit data for the human inspector: a surface that answers a model (the MCP tools, the pi extension) does not pass the counts on. */
             counts: components["schemas"]["ReadCounts"] | null;
+            /** @description Present only when the read was rolled up (card GV18, `engram log rollup`): its explanations and its reason's counts left the log for that rollup's file, which the operator keeps, so explanations is empty and counts null. Absent for every other read, whose answer is as before. On a server under --noninterference (card GV31) it holds sha256 alone: the rollup's number and the file's name, which carries it, count the earlier rollups, which another actor's read can make (GV18's fourth review); the operator finds the file by the read's seq or its sha256. */
+            rolled_up?: {
+                rollup: number;
+                file: string;
+                sha256: string;
+            };
         };
         /** @description The counts a read event's reason records: returned of candidates, the filtered total and its categories, the admitted items a read limit cut (when the plane has one), and, in the log's own record only, the projected items outside the reader's reach (never candidates). */
         ReadCounts: {
@@ -5904,6 +5910,12 @@ export interface components {
             read_id: string;
             explanations: components["schemas"]["NI_Explanation"][];
             counts: (components["schemas"]["NI_ReadCounts"] | null) | null;
+            /** @description Present only when the read was rolled up (card GV18, `engram log rollup`): its explanations and its reason's counts left the log for that rollup's file, which the operator keeps, so explanations is empty and counts null. Absent for every other read, whose answer is as before. On a server under --noninterference (card GV31) it holds sha256 alone: the rollup's number and the file's name, which carries it, count the earlier rollups, which another actor's read can make (GV18's fourth review); the operator finds the file by the read's seq or its sha256. */
+            rolled_up?: {
+                rollup?: number;
+                file?: string;
+                sha256: string;
+            };
         };
         NI_Explanation: {
             item_id: string | null;

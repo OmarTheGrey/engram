@@ -812,6 +812,8 @@ describe("the leak probe", () => {
     expect(rest).toEqual([
       "engram_audit_verify",
       "engram_key_revoke",
+      "engram_log_rollup",
+      "engram_log_seal",
       "engram_operator_key_rotate",
       "engram_signing_key_create",
       "engram_verify_receipt",
@@ -836,7 +838,8 @@ describe("the skill's examples of the CLI's tools", () => {
         const r = await s.call(c.tool, args);
         const where = `${c.file}:${c.line} ${c.tool} ${JSON.stringify(args)}\n${r.text}`;
         const readOnly =
-          CLI_TOOLS.find((t) => t.name === c.tool)?.annotations.readOnlyHint === true;
+          CLI_TOOLS.find((t) => t.name === c.tool)?.annotations.readOnlyHint === true ||
+          AGENT_TOOLS.find((t) => t.name === c.tool)?.annotations?.readOnlyHint === true;
         expect(classify(r, readOnly), where).toBe(c.expect);
         for (const v of c.save) {
           const value = at(r.structured, v.path);

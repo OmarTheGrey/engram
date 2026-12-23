@@ -40,6 +40,7 @@
 // it was offered is the first m in the fetch's order, not every match. A plain read's
 // reason has none of these clauses, byte for byte as before the cards.
 import { z } from "zod";
+import { shownStubReason } from "../log/chain.ts";
 import { clauseIn, withoutClause } from "../policy/person-acts.ts";
 import type { MemoryEvent } from "../schema.ts";
 
@@ -199,6 +200,10 @@ const REASON =
  * older read's or another event's, is returned as it is but for that count.
  */
 export function shownReadReason(reason: string): string {
+  // Card GV18's third review: a rolled-up read's stub is shown without the
+  // chain leaf it keeps, which commits to the out-of-reach count and the seq.
+  const stub = shownStubReason(reason);
+  if (stub !== null) return stub;
   // Card TW62's second review, finding A: a read made with a key an agent
   // made for its person ends with that key's clause, which stays shown.
   const c = clauseIn(reason);
