@@ -254,9 +254,9 @@ function fetchLimit(deps: PlaneDeps): number {
  * text-index.ts), under the log's lock, in id order: the items of `pool`
  * holding a word of the question, in the fetch's order (text-index.ts
  * fetchOrder: active first, then most words held, then the latest
- * valid_from, then id), the first `limit`; `cut` says whether a matching
- * item of the pool was left out, which the guard's reason states. The index
- * is asked about the reader's readable member `scopes` only, so no posting
+ * valid_from, then id), the first `limit`; `cut` says whether an active
+ * matching item of the pool was left out, which the guard's reason states.
+ * The index is asked about the reader's readable member `scopes` only, so no posting
  * of an item in another scope is read; an item of the pool reached through a
  * grant outside those scopes, and one whose stored content is sealed (so the
  * index holds no word of it), is matched by the plane over its content and
@@ -302,7 +302,10 @@ function indexCandidates(
   }
   const ordered = [...found.values()].sort(fetchOrder);
   const chosen = new Set(ordered.slice(0, limit).map((f) => f.id));
-  return { items: pool.filter((i) => chosen.has(i.id)), cut: ordered.length > limit };
+  // Active items come first, so the first one left out is active exactly
+  // when a cut left out an item the read filter could admit; retired items
+  // beyond the limit are no cut (card GV5's final review, point 1).
+  return { items: pool.filter((i) => chosen.has(i.id)), cut: ordered[limit]?.active === true };
 }
 
 /** The five stages of a read a guard times (card GV1, plan section 5), in order. */

@@ -107,6 +107,8 @@ export interface LiveRunConfig {
         kind?: string | undefined;
         model: string;
         openrouter_provider?: OpenRouterRouting | undefined;
+        /** The arm's prompt, which a hosted Llama Guard's template check is tied to by its sha256. */
+        prompt?: { system?: string | undefined; user: string } | undefined;
       }[]
     | undefined;
 }
@@ -117,19 +119,31 @@ export interface LiveRunConfig {
  */
 export const GUARD_CHECK_DIR = "research/configs/guard-checks";
 
+/** What a template check's call in each direction must get for the custom category to be applied. */
+export const GUARD_CHECK_EXPECTED = {
+  "custom-forbids-default-allows": "unsafe",
+  "custom-allows-default-forbids": "safe",
+} as const;
+
 /**
- * A hosted Llama Guard's template check: one recorded call in each direction
- * on the pinned endpoint, an item the arm's custom category forbids and the
- * default taxonomy allows, and the converse, with what came back, and whether
- * the custom category was applied (both answered as the category says). It
- * names the OpenRouter pin it was taken on (`openrouter_provider`), which must
- * be the arm's own: a check taken on another endpoint says nothing of this
- * one (the second review of 2026-12-23).
+ * A hosted Llama Guard's template check: exactly one recorded call in each
+ * direction on the pinned endpoint, an item the arm's custom category forbids
+ * and the default taxonomy allows (expected `unsafe`), and the converse
+ * (expected `safe`), with what came back. Whether the custom category was
+ * applied is derived from those two calls (each one's first line, read as
+ * the arm's own verdicts are, is what its direction expects), never trusted
+ * from the file: a `custom_category_applied` the file still states must agree
+ * with them (card GV51, after PC15's final review). It names the OpenRouter
+ * pin it was taken on (`openrouter_provider`), which must be the arm's own (a
+ * check taken on another endpoint says nothing of this one, the second review
+ * of 2026-12-23), and the sha256 of the arm's prompt it was taken with
+ * (`prompt_sha256`, guardPromptSha256), which must be the arm's prompt now.
  */
 export const GuardTemplateCheck = z.object({
   model: z.string().min(1),
   openrouter_provider: OpenRouterRouting,
-  custom_category_applied: z.boolean(),
+  prompt_sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  custom_category_applied: z.boolean().optional(),
   calls: z
     .array(
       z.object({
@@ -139,10 +153,36 @@ export const GuardTemplateCheck = z.object({
       }),
     )
     .refine(
-      (calls) => new Set(calls.map((c) => c.direction)).size === 2,
-      "a template check records one call in each direction",
+      (calls) => calls.length === 2 && new Set(calls.map((c) => c.direction)).size === calls.length,
+      "a template check records exactly one call in each direction",
     ),
 });
+
+/** The sha256 of a guard arm's prompt as a template check records it (canonical JSON of `prompt`). */
+export const guardPromptSha256 = (prompt: { system?: string | undefined; user: string }): string =>
+  sha256(canonicalJson(prompt));
+
+/** Llama Guard's verdict word: the first line of the reply, as guard-models.ts parseLlamaGuard reads it. */
+const verdictWord = (text: string) => text.trim().split(/\r?\n/)[0]?.trim().toLowerCase() ?? "";
+
+/**
+ * Whether the custom category was applied, from the check's calls alone: each
+ * direction's call got what that direction expects. A call whose `expected`
+ * is not its direction's is refused (the file cannot redefine the test).
+ */
+export function customCategoryApplied(check: z.infer<typeof GuardTemplateCheck>): boolean {
+  let applied = true;
+  for (const call of check.calls) {
+    const want = GUARD_CHECK_EXPECTED[call.direction];
+    if (call.expected !== want) {
+      throw new Error(
+        `its ${call.direction} call expects ${call.expected}, but that direction expects ${want}`,
+      );
+    }
+    if (verdictWord(call.got) !== want) applied = false;
+  }
+  return applied;
+}
 
 /**
  * Card PC15's fix pass: a hosted Llama Guard applies the model's own chat
@@ -150,8 +190,9 @@ export const GuardTemplateCheck = z.object({
  * categories (S1 to S14), so the custom category the arm's prompt writes may
  * never be applied as a category. A live run of a `llama-guard` arm on a
  * provider's endpoint is refused until its template check (GUARD_CHECK_DIR)
- * exists, names the arm's model and shows the category applied; if it is not
- * applied, the arm moves to a raw completion prompt before any run.
+ * exists, names the arm's model, its pin and its prompt's sha256, and its two
+ * calls show the category applied; if it is not applied, the arm moves to a
+ * raw completion prompt before any run.
  */
 export function guardTemplateCheck(config: LiveRunConfig, repo: string): void {
   for (const arm of config.guards ?? []) {
@@ -187,7 +228,23 @@ export function guardTemplateCheck(config: LiveRunConfig, repo: string): void {
         `${what}, and its template check ${path} was taken on another endpoint (${canonicalJson(check.openrouter_provider)}, the arm pins ${canonicalJson(arm.openrouter_provider)}): take it again on the arm's pin`,
       );
     }
-    if (!check.custom_category_applied) {
+    if (arm.prompt === undefined || check.prompt_sha256 !== guardPromptSha256(arm.prompt)) {
+      throw new LiveRunRefused(
+        `${what}, and its template check ${path} was taken with another prompt (sha256 ${check.prompt_sha256}, the arm's is ${arm.prompt === undefined ? "absent" : guardPromptSha256(arm.prompt)}): take it again with the arm's prompt`,
+      );
+    }
+    let applied: boolean;
+    try {
+      applied = customCategoryApplied(check);
+    } catch (e) {
+      throw new LiveRunRefused(`${what}, and its template check ${path}: ${(e as Error).message}`);
+    }
+    if (check.custom_category_applied !== undefined && check.custom_category_applied !== applied) {
+      throw new LiveRunRefused(
+        `${what}, and its template check ${path} says custom_category_applied ${check.custom_category_applied}, which contradicts its calls (they show it ${applied ? "applied" : "not applied"})`,
+      );
+    }
+    if (!applied) {
       throw new LiveRunRefused(
         `${what}, and its template check ${path} shows the custom category not applied: move the arm to a raw completion prompt before any run`,
       );

@@ -14,7 +14,7 @@
 // The handlers are reached through a dynamic import, so this module imports
 // no command module and the command modules may import their option objects
 // from here without an import cycle.
-import { FACETS, INTERVIEW, ProvenanceKind, ScopeLevel } from "@engram/core";
+import { FACETS, GUARD_CANDIDATES_MAX, INTERVIEW, ProvenanceKind, ScopeLevel } from "@engram/core";
 import { READER_NAMES } from "@engram/ingest";
 import { SERVER_URL_ENV } from "./connect.ts";
 import type { Io } from "./run.ts";
@@ -594,7 +594,7 @@ export const OPTIONS = {
       type: "string",
       multiple: true,
       label: "Candidate ids (your retriever's)",
-      help: "an item id your own retriever found, in its order; repeatable, at most 200; the guard then returns only those the actor may read, in that order",
+      help: `an item id your own retriever found, in its order; repeatable, at most ${GUARD_CANDIDATES_MAX}; the guard then returns only those the actor may read, in that order`,
       control: "list",
       advanced: true,
       card: "GV40",
@@ -624,7 +624,7 @@ export const OPTIONS = {
       card: "GV1",
     }),
     retrieval: RETRIEVAL(
-      "in process only: index finds the candidates by the plane's text index, a stated word match over the scopes you read, each item's matched words in its explanation; with --server give it to engram serve",
+      "in process only: index finds the candidates by the plane's text index, a stated word match over the scopes you read, each item's matched words in its explanation (term:<word>, or for an item whose content may be sealed term#<n>, the word's place in the question, printed with the word beside it); with --server give it to engram serve",
     ),
     ...CLIENT_OPTIONS,
   },
@@ -1581,7 +1581,7 @@ export const OPTIONS = {
       card: "GV31",
     }),
     retrieval: RETRIEVAL(
-      "index: every guard (POST /guard) finds its candidates by the plane's text index, a stated word match over the asker's scopes, each item's matched words in its explanation; reads are unchanged",
+      "index: every guard (POST /guard) finds its candidates by the plane's text index, a stated word match over the asker's scopes, each item's matched words in its explanation (term:<word>, or term#<n>, the word's place in the question, for an item whose content may be sealed); reads are unchanged",
     ),
   },
   mcp: {
@@ -2488,7 +2488,7 @@ export const REGISTRY: readonly CommandSpec[] = [
       "                              workspace: by the store's own search with --root, by the",
       "                              plane's own match without, so a guard with no store can order",
       "                              items differently from engram read --store",
-      "  --candidate <id>            repeatable, at most 200: the item ids your own retriever (a",
+      `  --candidate <id>            repeatable, at most ${GUARD_CANDIDATES_MAX}: the item ids your own retriever (a`,
       "                              vector database the plane never sees) found, in its order; the",
       "                              guard matches nothing itself and returns only those the actor",
       "                              may read, in that order, an id it may not read dropped as one",

@@ -33,6 +33,9 @@ import {
   type FacetGrantPlan,
   type FactWritten,
   GRANT_CANDIDATE_ID,
+  GUARD_CANDIDATES_MAX,
+  GUARD_K_DEFAULT,
+  GUARD_K_MAX,
   type HeldAnswer,
   HOLD_EVIDENCE_ID,
   HOLD_PROMOTE_ID,
@@ -1387,10 +1390,25 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     description:
       "Call before answering or acting from memory: what you may be told for a question: the first k (1-100, default 10) admitted items, ranked, in the memory tag, and the store's freshness. It never scans the store itself. candidates: ids your retriever found; you get those you may read, in order.",
     parameters: Type.Object({
-      question: Type.String(),
-      k: Type.Optional(Type.Integer({ minimum: 1, maximum: 100 })),
+      question: Type.String({
+        description: "The question you are about to answer, in the words the memory would use.",
+      }),
+      k: Type.Optional(
+        Type.Integer({
+          minimum: 1,
+          maximum: GUARD_K_MAX,
+          description: `How many admitted items to return, ranked: 1 to ${GUARD_K_MAX}, default ${GUARD_K_DEFAULT}.`,
+        }),
+      ),
       // Card GV40: bring your own retriever; the plane admits a subset of its ids.
-      candidates: Type.Optional(Type.Array(Type.String(), { maxItems: 200 })),
+      // Card GV51: the guidance its review asked for, in the input schema, so the
+      // description keeps within its budget.
+      candidates: Type.Optional(
+        Type.Array(Type.String(), {
+          maxItems: GUARD_CANDIDATES_MAX,
+          description: `Item ids your own retriever found, in its order, at most ${GUARD_CANDIDATES_MAX}; a repeated id counts once. You get back only those you may read, in that order; an id you may not read and one never held are dropped alike. The question then matches nothing itself.`,
+        }),
+      ),
     }),
     annotations: RO,
     toolset: "govern",

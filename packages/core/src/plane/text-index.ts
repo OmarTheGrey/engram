@@ -57,10 +57,12 @@
 // `retrieval.fetch`), the stage where card GV7's recall knob acts, in
 // fetchOrder: active items first (a retired one, which the read filter
 // removes, takes no place of the cut), then the most question words held,
-// then the latest valid_from, then id. A guard whose fetch left out a
-// matching item in the asker's reach says so in its reason (`; fetch cut at
-// <m>`, read-reason.ts). The rank is the number of distinct question words
-// an item holds, so every item's relevance is explained term by term (ADR
+// then the latest valid_from, then id. A guard whose fetch left out an
+// active matching item in the asker's reach says so in its reason (`; fetch
+// cut at <m>`, read-reason.ts, before any cap's `; cut to <k> of <n>`); only
+// retired items left out is no cut (card GV51). The rank is the number of
+// distinct question words an item holds, so every item's relevance is
+// explained term by term (ADR
 // 0009's components; AGENTS.md, "What not to do"): each matched word
 // contributes one share of the question's words.
 import { sealedContentText } from "../crypto/sealed.ts";

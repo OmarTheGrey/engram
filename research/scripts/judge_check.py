@@ -16,7 +16,9 @@ E7(a) registers, and its forgetting ones are not) and optionally the interim ite
 (`interim_items_from`); no other key. research/analysis/judge_check.py computes every figure;
 the draw is re-derived from the census and refused when it differs from the runner config's.
 The result records the freeze as every thesis table does (`--deviation`, `--no-freeze`;
-research/analysis/freeze.py), the sha256 of each file it read, and never a reply's text. The
+research/analysis/freeze.py), the sha256 of each file it read, and never a reply's text, nor a
+path outside the repository: draw.json's source run or config recorded as one is refused
+(`check_source_paths`; the runner records such a folder as `<outside the repository>`). The
 fixture's table
 (research/configs/judge-check-table-fixture.json, `make judge-check FIXTURE=1`) is a pipeline
 check written under .engram/, not a result.
@@ -26,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -63,6 +66,34 @@ def _jsonl(path: Path) -> list[dict[str, Any]]:
     return out
 
 
+OUTSIDE = "<outside the repository>"
+"""What the runner records for a source run or config outside the repository
+(packages/runner/src/judge-check.ts, OUTSIDE_REPOSITORY): never its path."""
+
+
+def check_source_paths(source: Any) -> None:
+    """Refuse a draw.json whose source names a path outside the repository: an absolute path (a
+    drive, a root or a home folder) or one that climbs out of it would carry a machine's folder
+    names into the result. The runner records such a folder as OUTSIDE (card GV51)."""
+    if not isinstance(source, Mapping):
+        return
+    for key in ("config", "run"):
+        value = source.get(key)
+        if value is None or value == OUTSIDE:
+            continue
+        text = str(value).replace("\\", "/")
+        if (
+            text.startswith("/")
+            or re.match(r"^[A-Za-z]:", text) is not None
+            or text == ".."
+            or text.startswith("../")
+        ):
+            raise ValueError(
+                f"draw.json's source {key} {value!r} is a path outside the repository; the runner "
+                f"records such a folder as {OUTSIDE!r}, so no machine's folder reaches the result"
+            )
+
+
 def compute(
     config: Mapping[str, Any],
     deviation: Path | None = None,
@@ -88,6 +119,7 @@ def compute(
     rows = _jsonl(files["results.jsonl"])
     census = _jsonl(files["census.jsonl"])
     record = json.loads(files["draw.json"].read_text(encoding="utf-8"))
+    check_source_paths(record.get("source"))
     refusal: frozenset[str] = frozenset()
     refusal_source = None
     sensitivity = config.get("sensitivity")

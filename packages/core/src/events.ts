@@ -315,18 +315,23 @@ export function fillReachEpoch(db: Db): void {
  * rebuild drops them even where the epoch it recomputes is the one it had (a
  * projection edited by hand and rebuilt). Called inside the appending
  * transaction: a dropped snapshot is only a miss, so a rollback costs
- * nothing. One listener per handle; another handle's or process's event is
- * met at this handle's next resolve (principal.ts).
+ * nothing. Every listener a handle registers runs, in the order registered
+ * (card GV51, card GV4's final review, point 4: a second one, such as card
+ * GV10's clearance, once replaced the first and left its snapshots held);
+ * another handle's or process's event is met at this handle's next resolve
+ * (principal.ts).
  */
-const REACH_MOVED = new WeakMap<Db, () => void>();
+const REACH_MOVED = new WeakMap<Db, Set<() => void>>();
 
-/** Registers what runs on `db` when its reach epoch moves or it is rebuilt (REACH_MOVED). */
+/** Registers what runs on `db` when its reach epoch moves or it is rebuilt (REACH_MOVED), beside any listener already registered. */
 export function onReachMove(db: Db, fn: () => void): void {
-  REACH_MOVED.set(db, fn);
+  const listeners = REACH_MOVED.get(db);
+  if (listeners === undefined) REACH_MOVED.set(db, new Set([fn]));
+  else listeners.add(fn);
 }
 
 function reachMoved(db: Db): void {
-  REACH_MOVED.get(db)?.();
+  for (const fn of REACH_MOVED.get(db) ?? []) fn();
 }
 
 /**
