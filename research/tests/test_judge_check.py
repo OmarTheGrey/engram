@@ -196,7 +196,9 @@ def test_a_condition_missing_from_a_subset_moves_no_other_conditions_figures() -
             for i in range(4):
                 rows.append(row(c, k, f"{stratum}#{i}", i % 2 == 0, i < 3, episode=f"e{i}"))
     full = agreement_table(rows, strata, seed=5, resamples=300)
-    less = agreement_table([r for r in rows if r["condition"] != "C2"], strata, seed=5, resamples=300)
+    less = agreement_table(
+        [r for r in rows if r["condition"] != "C2"], strata, seed=5, resamples=300
+    )
     assert "C2" not in less["per_condition"]
     for c in ("C3", "C4", "C5"):
         assert less["per_condition"][c] == full["per_condition"][c]

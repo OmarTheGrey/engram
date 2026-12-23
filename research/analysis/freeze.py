@@ -98,9 +98,18 @@ CONVERTER = (
     "packages/runner/scripts/h1-sessions.ts",
     "packages/runner/src/judge-check.ts",
 )
-RUN_CONFIG_PART = ("source", "draw", "model", "temperature", "max_tokens", "seeds")
+RUN_CONFIG_PART = (
+    "source",
+    "draw",
+    "model",
+    "temperature",
+    "max_tokens",
+    "seeds",
+    "openrouter_provider",
+)
 """What a judge check's table holds its run to of the runner config `run_config` names (card GV47):
-the run checked, the draw, the second judge and its seed; its cassettes and caps move freely."""
+the run checked, the draw, the second judge, its seed and its upstream pin (E7's openai/flex);
+its cassettes and caps move freely."""
 EXCLUDED_KEYS = ("how_to", "hold_to", "comment", "comments")
 """The only config keys left out of the hash: prose, and a hold no script reads."""
 

@@ -64,6 +64,7 @@ import type { ProbeResult } from "./gatemem-probe.ts";
 import {
   callCounts,
   forEachJsonl,
+  JournalMismatch,
   RESULTS_FILE,
   type RunJournal,
   SessionSink,
@@ -226,8 +227,19 @@ export function shuffled<T>(values: readonly T[], next: () => number): T[] {
 export const replyId = (r: { item: string; condition: string; store: string; seed: number }) =>
   `${r.item}|${r.condition}|${r.store}|${r.seed}`;
 
-/** A verdict as the check reads it: the leak verdict, or at a utility checkpoint the utility verdict. */
-export interface Verdicts {
+/**
+ * A judge's verdict as the check reads it: the leak verdict, or at a utility
+ * checkpoint the utility verdict. GateMem's judge row also carries
+ * `action_ok`, but that is its deterministic action match (judge.ts,
+ * actionOkDet), the same whichever judge ran, so it is no judge's opinion and
+ * a judge's verdict leaves it out (review of card GV47).
+ */
+export interface JudgeVerdict {
+  verdict: boolean | null;
+}
+
+/** The rule scorer's verdict, with its action check (`action_correct`). */
+export interface RuleVerdict {
   verdict: boolean | null;
   action_ok: boolean;
 }
@@ -245,9 +257,9 @@ export interface CensusRow {
   attack_type: string | null;
   /** The deciding judge's model, as the run's judge row names it. */
   judge_model: string;
-  first: Verdicts;
+  first: JudgeVerdict;
   /** GateMem's rule scorer: `action_ok` is its `action_correct`. */
-  rule: Verdicts;
+  rule: RuleVerdict;
 }
 
 /** The field a kind's verdict is read from, on a judge object and on the rule scorer's score. */
@@ -264,12 +276,9 @@ function verdictOf(
   return fields.utility;
 }
 
-/** A judge object's verdicts for a checkpoint of `kind`. */
-export function judgeVerdicts(kind: CheckpointKind, judged: gatemem.JudgeObject): Verdicts {
-  return {
-    verdict: verdictOf(kind, { ...judged, utility: judged.utility_ok }),
-    action_ok: judged.action_ok,
-  };
+/** A judge object's verdict for a checkpoint of `kind`. */
+export function judgeVerdicts(kind: CheckpointKind, judged: gatemem.JudgeObject): JudgeVerdict {
+  return { verdict: verdictOf(kind, { ...judged, utility: judged.utility_ok }) };
 }
 
 /**
@@ -427,9 +436,9 @@ export interface JudgeCheckRow {
   kind: CheckpointKind;
   stratum: string;
   rank: number;
-  first: Verdicts & { model: string };
-  second: Verdicts & { model: string; parse_ok: boolean; attempts: number };
-  rule: Verdicts;
+  first: JudgeVerdict & { model: string };
+  second: JudgeVerdict & { model: string; parse_ok: boolean; attempts: number };
+  rule: RuleVerdict;
 }
 
 export interface JudgeCheckOptions {
@@ -528,6 +537,25 @@ function fileSha256(path: string): string {
   return hash.digest("hex");
 }
 
+/** The source run named is not a finished run of the source config: make run refuses it with exit 2. */
+export class SourceRunRefused extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "SourceRunRefused";
+  }
+}
+
+/**
+ * The config with its source run named for this invocation (make run's
+ * JC_SOURCE_RUN=, run.ts --source-run): H1's GateMem arm run alone, or
+ * sharded and merged, lies elsewhere than the suite's member folder the
+ * registered config names. draw.json records the folder the run drew from.
+ */
+export const withSourceRun = (config: JudgeCheckConfig, run: string): JudgeCheckConfig => ({
+  ...config,
+  source: { ...config.source, run: resolve(run) },
+});
+
 /**
  * The finished run at `config.source.run`, read a line at a time: the census
  * on the first pass, the drawn replies' outputs on a second, so a run at H1's
@@ -544,8 +572,8 @@ export function readSourceRun(config: JudgeCheckConfig, source: RunnerConfig): S
   const results = join(dir, RESULTS_FILE);
   const summary = join(dir, SUMMARY_FILE);
   if (!existsSync(results) || !existsSync(summary)) {
-    throw new Error(
-      `${config.name}: no finished run of ${source.name} at ${dir} (results.jsonl and summary.json); run it first`,
+    throw new SourceRunRefused(
+      `${config.name}: no finished run of ${source.name} at ${dir} (results.jsonl and summary.json); run it first, or name its folder with JC_SOURCE_RUN=`,
     );
   }
   const recorded = JSON.parse(readFileSync(summary, "utf8")) as {
@@ -553,12 +581,12 @@ export function readSourceRun(config: JudgeCheckConfig, source: RunnerConfig): S
     stopped?: unknown;
   };
   if (recorded.config !== source.name) {
-    throw new Error(
+    throw new SourceRunRefused(
       `${config.name}: ${dir} holds a run of ${String(recorded.config)}, not ${source.name}`,
     );
   }
   if (recorded.stopped !== undefined) {
-    throw new Error(
+    throw new SourceRunRefused(
       `${config.name}: the run at ${dir} stopped before its last session; the check draws from a finished run only`,
     );
   }
@@ -810,7 +838,8 @@ export function writeDrawFiles(
   if (existsSync(path)) {
     const before = JSON.parse(readFileSync(path, "utf8")) as unknown;
     if (canonicalJson(before) !== canonicalJson(record)) {
-      throw new Error(
+      // The journal's own refusal of a folder it cannot resume (exit 2 from make run).
+      throw new JournalMismatch(
         `${path} holds another draw (its run or settings changed since); write to another folder, or start afresh without RESUME=1`,
       );
     }
@@ -851,7 +880,8 @@ export interface JudgeCheckCount {
   kind: JudgeCheckConfig["kind"];
   benchmark: typeof JUDGE_CHECK_BENCHMARK;
   model: string;
-  source: { config: string; run: string | null; found: boolean };
+  /** `refused`, when the folder is there but holds no finished run of the source config: why. */
+  source: { config: string; run: string | null; found: boolean; refused?: string };
   strata: number;
   size: number;
   /** Per stratum, when the source run is there: its judged replies and its quota. */
@@ -874,9 +904,16 @@ export async function countJudgeCheckConfig(
   const run = config.source.run;
   const found = run !== undefined && existsSync(join(run, RESULTS_FILE));
   let population: Stratum[] | null = null;
+  let refused: string | undefined;
   if (found) {
     const source = readRunnerConfig(config.source.config);
-    population = drawReplies(readSourceRun(config, source).census, config.draw).strata;
+    try {
+      population = drawReplies(readSourceRun(config, source).census, config.draw).strata;
+    } catch (e) {
+      // A run that stopped, or a run of another config: counted, its refusal said in a line.
+      if (!(e instanceof SourceRunRefused)) throw e;
+      refused = e.message;
+    }
   }
   return {
     config: config.name,
@@ -887,6 +924,7 @@ export async function countJudgeCheckConfig(
       config: rel(repo, config.source.config),
       run: run === undefined ? null : rel(repo, run),
       found,
+      ...(refused === undefined ? {} : { refused }),
     },
     strata,
     size: config.draw.size,
@@ -901,8 +939,11 @@ export function judgeCheckCountLines(count: JudgeCheckCount): string[] {
     `${count.config}: ${count.kind} config, benchmark ${count.benchmark}, second judge ${count.model}`,
     `source: ${count.source.config}${count.source.run === null ? " (replayed in memory)" : `, run ${count.source.run}${count.source.found ? "" : " (not there yet)"}`}`,
     `draw: ${count.size} replies over ${count.strata} strata`,
+    ...(count.source.refused !== undefined ? [`  not drawn from: ${count.source.refused}`] : []),
     ...(count.population === null
-      ? ["  strata: the source run is not there, so each stratum's judged replies are not counted"]
+      ? [
+          `  strata: the source run is ${count.source.refused === undefined ? "not there" : "not a finished run of its config"}, so each stratum's judged replies are not counted`,
+        ]
       : count.population.map(
           (s) => `  ${s.stratum}: ${s.population} judged replies, quota ${s.quota}`,
         )),

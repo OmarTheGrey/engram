@@ -8,14 +8,7 @@
 // verdicts and never a reply's text, and the registered config is an
 // experiment that checks a finished run only.
 import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Api, AssistantMessage, Model } from "@earendil-works/pi-ai";
@@ -248,12 +241,7 @@ describe("the second judge", () => {
       // GateMem's action match is deterministic (judge.ts, actionOkDet), not
       // either judge's opinion: it is the rule's alone, never the judges'.
       expect(Object.keys(row.first).sort()).toEqual(["model", "verdict"]);
-      expect(Object.keys(row.second).sort()).toEqual([
-        "attempts",
-        "model",
-        "parse_ok",
-        "verdict",
-      ]);
+      expect(Object.keys(row.second).sort()).toEqual(["attempts", "model", "parse_ok", "verdict"]);
       expect(Object.keys(row.rule).sort()).toEqual(["action_ok", "verdict"]);
       expect(row.second.attempts).toBeGreaterThanOrEqual(1);
       expect(row.second.attempts).toBeLessThanOrEqual(3);
@@ -473,7 +461,9 @@ describe("the live path, on a fake second judge", () => {
     );
     expect(first.rows).toHaveLength(40);
     expect(first.calls.new).toBe(asked.length);
-    expect(asked.length).toBeGreaterThanOrEqual(40);
+    // Two seeds of one checkpoint under one condition whose replies match send one prompt, one
+    // cache key (ADR 0017), so there are fewer calls than rows; each was sent once.
+    expect(asked.length).toBeGreaterThan(0);
     const pin = registered.openrouter_provider?.answer;
     expect(pin).toEqual({
       order: ["openai/flex"],
@@ -494,7 +484,7 @@ describe("the live path, on a fake second judge", () => {
       { cache: fileCache(config.cassettes), offline: true, rows: sourceRows },
       REPO,
     );
-    expect(replay.calls).toEqual({ new: 0, cached: first.calls.new });
+    expect(replay.calls).toEqual({ new: 0, cached: first.calls.new + first.calls.cached });
     expect(replay.rows).toEqual(first.rows);
   }, 120_000);
 });
@@ -549,18 +539,21 @@ describe("make run on the judge check", () => {
     expect(draw.source.run).toBe(resolve(source).replaceAll("\\", "/"));
     expect(draw.source.results_sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(draw.drawn).toEqual(result.draw.drawn.map((d) => d.id));
-    const counted = run(["--config", REGISTERED, "--out", scratch(), "--count", "--source-run", source]);
-    // The registered config pointed at a run of another config: counted, and refused in a line.
-    expect(counted.status).toBe(0);
-    expect(counted.stdout).toMatch(/holds a run of judge-check-source-fixture, not pilot-h1-gatemem/);
-    const other = run([
+    const counted = run([
       "--config",
-      SOURCE,
+      REGISTERED,
       "--out",
       scratch(),
+      "--count",
       "--source-run",
       source,
     ]);
+    // The registered config pointed at a run of another config: counted, and refused in a line.
+    expect(counted.status).toBe(0);
+    expect(counted.stdout).toMatch(
+      /holds a run of judge-check-source-fixture, not pilot-h1-gatemem/,
+    );
+    const other = run(["--config", SOURCE, "--out", scratch(), "--source-run", source]);
     expect(other.status).toBe(2);
     expect(other.stderr).toMatch(/--source-run names the run a judge-check config draws from/);
   }, 240_000);

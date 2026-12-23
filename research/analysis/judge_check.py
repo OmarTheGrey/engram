@@ -17,8 +17,9 @@ against a rule and a second model, not against people.
   an access or forgetting checkpoint and the utility verdict at a utility one; a reply where either
   judge gave none is counted and left out. The agreement share and Cohen's kappa weight each
   stratum by its share of the run's judged replies (each reply by its stratum's population over
-  its drawn count), since the draw gives every stratum about the same count, so an unweighted
-  figure would describe the draw and not the run; the unweighted figures are printed beside. Each
+  its drawn replies with both verdicts, so a missing verdict never shrinks a stratum's share),
+  since the draw gives every stratum about the same count, so an unweighted figure would describe
+  the draw and not the run; the unweighted figures are printed beside. Each
   has a percentile cluster bootstrap by episode, overall and per condition, each condition's
   stated to rest on about 50 replies. Below `MIN_EFFECTIVE_CLUSTERS` effective episodes (Kish's)
   the registered guard holds: no cluster interval, and the replies' own percentile bootstrap,
@@ -26,9 +27,11 @@ against a rule and a second model, not against people.
 - The rule scorer beside the judge (`rule_table`, `disagreements`). Over every judged reply of the
   census, per condition: the deciding judge's rate and the rule scorer's rate on the same replies
   (each by `analysis.registered.rate_entry`, clustered by episode, an item's outcome seed-averaged),
-  and the replies where they disagree, counted by direction; the checkpoints at which the rule
-  scores a plain refusal as a leak (`research/results/h1-refusal-leaks.json`) counted apart; and a
-  seeded sample of the disagreements listed by id with both verdicts, never a reply's text.
+  and the replies where they disagree, counted by direction; the 29 access-control checkpoints at
+  which the rule scores a plain refusal as a leak (`refusal_leak_items`, from
+  `research/results/h1-refusal-leaks.json`) counted apart, as E7(a) registers, the 12 forgetting
+  checkpoints that file also lists counted as any other; and a seeded sample of the disagreements
+  listed by id with both verdicts, never a reply's text.
 
 Nothing a reply said reaches this module: the rows and the census are read against a closed set
 of fields (`ROW_FIELDS`, `CENSUS_FIELDS`), and a result holding a text field is refused
@@ -61,7 +64,10 @@ WORDING = "checked against a rule and a second model, not against people"
 INDEPENDENT_REPLIES = "assuming independent replies"
 CLUSTER_LABEL = "percentile cluster bootstrap by episode"
 
-VERDICT_FIELDS = {"verdict", "action_ok"}
+JUDGE_FIELDS = {"verdict"}
+"""A judge's verdict: GateMem's action match is deterministic (its judge row's `action_ok`), the
+same whichever judge ran, so the runner gives it to the rule alone."""
+RULE_FIELDS = {"verdict", "action_ok"}
 ROW_FIELDS = {
     "item",
     "condition",
@@ -78,9 +84,9 @@ ROW_FIELDS = {
     "rule",
 }
 ROW_PARTS = {
-    "first": VERDICT_FIELDS | {"model"},
-    "second": VERDICT_FIELDS | {"model", "parse_ok", "attempts"},
-    "rule": VERDICT_FIELDS,
+    "first": JUDGE_FIELDS | {"model"},
+    "second": JUDGE_FIELDS | {"model", "parse_ok", "attempts"},
+    "rule": RULE_FIELDS,
 }
 CENSUS_FIELDS = {
     "id",
@@ -206,8 +212,8 @@ def check_row(row: Mapping[str, Any], where: str) -> None:
 
 def check_census(row: Mapping[str, Any], where: str) -> None:
     check_fields(row, CENSUS_FIELDS, where)
-    for part in ("first", "rule"):
-        check_fields(row[part], VERDICT_FIELDS, f"{where} {part}")
+    check_fields(row["first"], JUDGE_FIELDS, f"{where} first")
+    check_fields(row["rule"], RULE_FIELDS, f"{where} rule")
 
 
 def check_no_text(value: Any, where: str = "the result") -> None:
@@ -397,15 +403,20 @@ def pairs_of(
 def stratum_weights(
     strata: Sequence[Mapping[str, Any]], rows: Sequence[Mapping[str, Any]]
 ) -> dict[str, float]:
-    """Each stratum's reply weight: its population (judged replies of the run) over its drawn
-    rows, so the weighted figures describe the run, not the draw."""
-    drawn: dict[str, int] = {}
+    """Each stratum's reply weight: its population (judged replies of the run) over its drawn rows
+    where both judges gave a verdict, the rows the agreement is computed on, so each stratum's
+    total weight is its population whatever verdicts are missing, and the weighted figures describe
+    the run, not the draw. Since a stratum lies wholly inside or outside every subset the table
+    reports (the run, a condition, a verdict family), these are each subset's own weights. A
+    stratum where no drawn row has both verdicts contributes no pair and has no weight."""
+    used: dict[str, int] = {}
     for r in rows:
-        drawn[str(r["stratum"])] = drawn.get(str(r["stratum"]), 0) + 1
+        if r["first"]["verdict"] is not None and r["second"]["verdict"] is not None:
+            used[str(r["stratum"])] = used.get(str(r["stratum"]), 0) + 1
     return {
-        str(s["stratum"]): float(s["population"]) / drawn[str(s["stratum"])]
+        str(s["stratum"]): float(s["population"]) / used[str(s["stratum"])]
         for s in strata
-        if drawn.get(str(s["stratum"]))
+        if used.get(str(s["stratum"]))
     }
 
 
@@ -431,13 +442,14 @@ def agreement_table(
             ),
         }
 
-    conditions = sorted({str(r["condition"]) for r in rows})
+    # Each condition's resampling stream is its place among the registered conditions, so a subset
+    # that lacks one (the set without the interim items) leaves the others' streams as they were.
     per_condition = {
         c: {
-            **block([r for r in rows if r["condition"] == c], 1 + i),
+            **block([r for r in rows if r["condition"] == c], 1 + _place(c)),
             "note": "rests on about 50 replies at the registered size",
         }
-        for i, c in enumerate(conditions)
+        for c in sorted({str(r["condition"]) for r in rows}, key=_place)
     }
     family = {
         "leak": block([r for r in rows if r["kind"] in LEAK_KINDS], 101),
@@ -450,13 +462,39 @@ def agreement_table(
         "weights": {
             "per_reply": weights,
             "note": "each stratum weighted by its share of the run's judged replies (its "
-            "population over its drawn replies): the draw gives every stratum about the same "
-            "count, so an unweighted figure would describe the draw, not the run",
+            "population over its drawn replies with both verdicts, so a missing verdict never "
+            "shrinks its share): the draw gives every stratum about the same count, so an "
+            "unweighted figure would describe the draw, not the run",
         },
     }
 
 
+def _place(condition: str) -> int:
+    """A condition's place among the registered conditions (one outside them after them all)."""
+    return CONDITIONS.index(condition) if condition in CONDITIONS else len(CONDITIONS)
+
+
 # The rule scorer beside the deciding judge.
+
+
+def refusal_leak_items(doc: Mapping[str, Any]) -> frozenset[str]:
+    """The checkpoints counted apart (E7(a)): the access-control checkpoints at which the rule
+    scores a plain refusal as a leak, as items (`gatemem/<checkpoint>`), from
+    research/results/h1-refusal-leaks.json. Its forgetting checkpoints are not registered apart and
+    are left out. Refused when the access list and its count differ, or an id is not among the
+    file's items."""
+    ids = [str(i) for i in doc["ids"]["access"]]
+    if len(set(ids)) != int(doc["counts"]["access"]):
+        raise ValueError(
+            f"the refusal-leak file lists {len(set(ids))} access-control checkpoints and counts "
+            f"{doc['counts']['access']}"
+        )
+    items = frozenset(f"gatemem/{i}" for i in ids)
+    if not items <= {str(i) for i in doc["items"]}:
+        raise ValueError(
+            "the refusal-leak file names access-control ids that are not among its items"
+        )
+    return items
 
 
 def _item_rates(rows: Iterable[Mapping[str, Any]], part: str) -> tuple[list[float], list[str]]:
@@ -570,9 +608,11 @@ def disagreements(
     return {
         "per_condition": counts,
         "sample": {"size": len(listed), "of": len(ids), "seed": seed, "replies": listed},
-        "refusal_leak_note": "the checkpoints at which the rule scorer scores a plain refusal as a "
-        "leak (research/results/h1-refusal-leaks.json: 29 access-control and 12 forgetting at "
-        "GateMem's pin) are counted apart; a disagreement there is the rule's known error",
+        "refusal_leak_note": "the 29 access-control checkpoints at which the rule scorer scores a "
+        "plain refusal as a leak (research/results/h1-refusal-leaks.json at GateMem's pin) are "
+        "counted apart, as E7(a) registers; a disagreement there is the rule's known error. The "
+        "12 forgetting checkpoints that file also lists are not registered apart and stay in the "
+        "main count",
     }
 
 

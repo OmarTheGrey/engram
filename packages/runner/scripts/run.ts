@@ -148,6 +148,8 @@ import {
   judgeCheckCountLines,
   readJudgeCheckConfig,
   runJudgeCheckConfig,
+  SourceRunRefused,
+  withSourceRun,
 } from "../src/judge-check.ts";
 import {
   countFaultSetConfig,
@@ -251,6 +253,8 @@ interface Flags {
   merge?: number | undefined;
   /** Score and record the NLI cassettes' misses with the pinned model (card L7). */
   recordNli?: boolean;
+  /** A judge-check config's source run for this invocation (card GV47, make run JC_SOURCE_RUN=). */
+  sourceRun?: string | undefined;
 }
 
 /** The real NLI scorer for --record-nli, the pinned model fetched first when missing (card L7). */
@@ -1028,6 +1032,7 @@ async function runJudgeCheck(path: string, out: string, flags: Flags): Promise<O
     return FAILED;
   }
   let config = readJudgeCheckConfig(path);
+  if (flags.sourceRun !== undefined) config = withSourceRun(config, flags.sourceRun);
   const named = flags.live || flags.replay;
   if (flags.count) {
     const count = await countJudgeCheckConfig(config, REPO);
@@ -1384,11 +1389,12 @@ async function main(): Promise<number> {
       shard: { type: "string" },
       merge: { type: "string" },
       "record-nli": { type: "boolean", default: false },
+      "source-run": { type: "string" },
     },
   });
   if (!values.config || !values.out) {
     console.error(
-      "usage: run.ts --config <runner-config.json> --out <dir> [--record | --count | (--live | --replay) --model <provider/model-id> [--cassettes <dir>]] [--resume] [--shard i/n | --merge n] [--record-nli]",
+      "usage: run.ts --config <runner-config.json> --out <dir> [--record | --count | (--live | --replay) --model <provider/model-id> [--cassettes <dir>]] [--resume] [--shard i/n | --merge n] [--record-nli] [--source-run <dir>]",
     );
     return 2;
   }
@@ -1418,7 +1424,17 @@ async function main(): Promise<number> {
     shard,
     merge,
     recordNli: values["record-nli"] === true,
+    sourceRun: values["source-run"],
   };
+  if (
+    flags.sourceRun !== undefined &&
+    (isSuite(values.config) || !isJudgeCheckConfig(values.config))
+  ) {
+    console.error(
+      `run.ts: --source-run names the run a judge-check config draws from (card GV47); ${values.config} is not one`,
+    );
+    return 2;
+  }
   if (
     flags.recordNli &&
     (flags.live || flags.count || flags.record || flags.shard || flags.merge !== undefined)
@@ -1504,7 +1520,8 @@ async function main(): Promise<number> {
       e instanceof UnpinnedData ||
       e instanceof JournalMismatch ||
       e instanceof ShardRefused ||
-      e instanceof SpendCapRefused
+      e instanceof SpendCapRefused ||
+      e instanceof SourceRunRefused
     ) {
       console.error(`run.ts: ${e.message}`);
       return 2;

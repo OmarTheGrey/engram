@@ -4,7 +4,7 @@
   "benchmark": "judge-check",
   "source": {
     "config": "pilot-h1-gatemem.json",
-    "run": "../../.engram/runs/pilot-h1-gatemem-live"
+    "run": "../../.engram/runs/pilot-h1-live/pilot-h1-gatemem"
   },
   "draw": {
     "seed": 20261213,

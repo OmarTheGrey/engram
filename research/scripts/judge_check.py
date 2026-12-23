@@ -9,13 +9,15 @@ The config names the judge check's runner config (`run_config`, research/configs
 whose `draw`, `model` and `seeds` the run must have used), the folder its run wrote (`run`:
 results.jsonl, census.jsonl and draw.json; `make run CONFIG=research/configs/judge-check.json
 MODEL=<the second judge> LIVE=1` writes .engram/runs/judge-check-live), the resampling seed
-(`seed`), the disagreement sample's size and seed (`sample`, `sample_seed`), the checkpoints
-where the rule scorer scores a plain refusal as a leak (`sensitivity.items_from`,
-research/results/h1-refusal-leaks.json) and optionally the interim items (`interim_items_from`);
-no other key. research/analysis/judge_check.py computes every figure; the draw is re-derived from
-the census and refused when it differs from the runner config's. The result records the freeze
-as every thesis table does (`--deviation`, `--no-freeze`; research/analysis/freeze.py), the
-sha256 of each file it read, and never a reply's text. The fixture's table
+(`seed`), the disagreement sample's size and seed (`sample`, `sample_seed`), the file naming the
+checkpoints where the rule scorer scores a plain refusal as a leak (`sensitivity.items_from`,
+research/results/h1-refusal-leaks.json; its 29 access-control checkpoints are counted apart, as
+E7(a) registers, and its forgetting ones are not) and optionally the interim items
+(`interim_items_from`); no other key. research/analysis/judge_check.py computes every figure;
+the draw is re-derived from the census and refused when it differs from the runner config's.
+The result records the freeze as every thesis table does (`--deviation`, `--no-freeze`;
+research/analysis/freeze.py), the sha256 of each file it read, and never a reply's text. The
+fixture's table
 (research/configs/judge-check-table-fixture.json, `make judge-check FIXTURE=1`) is a pipeline
 check written under .engram/, not a result.
 """
@@ -29,7 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from analysis.freeze import config_path_of, freeze_record
-from analysis.judge_check import check_no_text, judge_check_table
+from analysis.judge_check import check_no_text, judge_check_table, refusal_leak_items
 from analysis.partner import check_keys
 from analysis.registered import interim_from
 from scripts.results_io import REPO, load_config, sha256_file, write_result
@@ -91,8 +93,12 @@ def compute(
     sensitivity = config.get("sensitivity")
     if isinstance(sensitivity, Mapping) and sensitivity.get("items_from"):
         path = root / str(sensitivity["items_from"])
-        refusal = frozenset(str(i) for i in json.loads(path.read_text(encoding="utf-8"))["items"])
-        refusal_source = {"file": sensitivity["items_from"], "sha256": sha256_file(path)}
+        refusal = refusal_leak_items(json.loads(path.read_text(encoding="utf-8")))
+        refusal_source = {
+            "file": sensitivity["items_from"],
+            "sha256": sha256_file(path),
+            "counted_apart": {"kind": "access", "checkpoints": len(refusal)},
+        }
     interim, interim_sources = interim_from(list(config.get("interim_items_from", [])), root)
     table = judge_check_table(
         rows,
