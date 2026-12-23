@@ -723,6 +723,36 @@ forEachBackend((backend) => {
     });
   });
 
+  // The second review of card GV49's fix pass: a person who set a facet
+  // withhold leaves facet commitments in her erase events, a keyed residue
+  // the receipt names among what it cannot prove; anyone else's does not.
+  describe("the facet commitments an offboarding keeps (card GV49)", () => {
+    for (const mode of ["redact", "shred"] as const)
+      test(`a person who set a facet withhold: the receipt names the commitments, and verifies as before${mode === "shred" ? ", under shred" : ""}`, async () => {
+        const f = await receipted(backend.open(), {
+          ...(mode === "shred" ? { mode } : {}),
+          before: async (plane) => {
+            const c = await plane.withhold(alice, { facet: "expertise" }, at(5));
+            expect(c.decision, c.event.reason).toBe("allow");
+          },
+        });
+        const named = f.statement.predicate.cannot_prove.filter((l) =>
+          l.what.includes("facet withhold"),
+        );
+        expect(named).toHaveLength(1);
+        expect(named[0]?.what).toContain("ADR 0010's amendment of 2026-12-23");
+        const v = await verifyErasureReceipt(f.db, reparse(f.text), f.options);
+        expect(v.checks.filter((c) => c.status === "fail")).toEqual([]);
+      });
+
+    test("a person who never set one: no such limit", async () => {
+      const f = await receipted(backend.open());
+      expect(
+        f.statement.predicate.cannot_prove.some((l) => l.what.includes("facet withhold")),
+      ).toBe(false);
+    });
+  });
+
   describe("under shred (ADR 0051)", () => {
     test("the receipt names the shredded key by version and operator key, and the key's row is a tombstone", async () => {
       const f = await receipted(backend.open(), { mode: "shred" });

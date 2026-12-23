@@ -8,9 +8,9 @@
 import { createHash, createPrivateKey, createPublicKey } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { openSqlite } from "@engram/core";
+import { openSqlite, parsePolicy } from "@engram/core";
 import { describe, expect, it } from "vitest";
-import { cli, fixtureCopy, NOW, readArgs, tempDir } from "./helpers.ts";
+import { cli, fixtureCopy, NOW, REPO, readArgs, tempDir } from "./helpers.ts";
 
 /** An Ed25519 key pair in PEM files, from a fixed seed (no randomness in the test). */
 function keys(dir: string, seed: string) {
@@ -233,5 +233,72 @@ describe("engram audit export and verify", () => {
     expect(
       (await cli(["audit", "export", "--member", "team:x", ...WINDOW, "--key", priv])).code,
     ).toBe(2);
+  });
+});
+
+// The second review of card GV49's fix pass (probe P4): audit export and
+// verify open the log with the operator key ENGRAM_OPERATOR_KEY names, as
+// verify-receipt does, so under shred a viewer's report counted by rule 3
+// sees what the log sealed, and after its person's offboarding the facet
+// commitments that offboarding chained under the wrapped digest key open.
+describe("engram audit export and verify under shred, with the operator key", () => {
+  it("a viewer's report over a facet withhold verifies after its person's offboarding with ENGRAM_OPERATOR_KEY named, and says how without it", async () => {
+    const dir = await tempDir();
+    const root = await tempDir();
+    const keyDir = await tempDir();
+    const db = join(dir, "engram.db");
+    const policy = join(dir, "twin-shred.json");
+    const twin = join(REPO, "packages/pi-package/profiles/twin.yaml");
+    writeFileSync(
+      policy,
+      JSON.stringify({
+        ...parsePolicy(readFileSync(twin, "utf8"), twin),
+        erasure: { mode: "shred" },
+      }),
+    );
+    const opKey = join(keyDir, "operator.key");
+    expect((await cli(["operator-key", "create", "--out", opKey])).code).toBe(0);
+    const env = { ENGRAM_OPERATOR_KEY: opKey };
+    const ws = ["--root", root, "--owner", "dana", "--db", db, "--policy", policy];
+    const fact = ["--facet", "expertise", "--key", "databases", "--content", "Postgres"];
+    const w = await cli(["write", ...ws, ...fact], { env });
+    expect(w.code, w.out + w.err).toBe(0);
+    const held = await cli(["withhold", "set", "--facet", "expertise", ...ws], { env });
+    expect(held.code, held.out + held.err).toBe(0);
+    const { priv, pub } = keys(dir, "operator");
+    const cp = await cli(["log", "checkpoint", "--db", db, "--key", priv], { env });
+    expect(cp.code, cp.out + cp.err).toBe(0);
+    const viewer = ["--as", "person:helper", "--member", "person:dana"];
+    const out = join(dir, "report.json");
+    const e = await cli(
+      [...["audit", "export", "--db", db, ...WINDOW, "--key", priv], "--policy", policy],
+      { env },
+    );
+    expect(e.code, e.out + e.err).toBe(0);
+    const v = await cli(
+      [...["audit", "export", "--db", db, ...WINDOW, "--key", priv, "--policy", policy], ...viewer],
+      { env },
+    );
+    expect(v.code, v.out + v.err).toBe(0);
+    writeFileSync(out, v.out);
+    // Without the key the export is refused, as the shared opener refuses a
+    // shredding log: it would sign counts it cannot compute from what was sealed.
+    const keyless = await cli([
+      ...["audit", "export", "--db", db, ...WINDOW, "--key", priv, "--policy", policy],
+      ...viewer,
+    ]);
+    expect(keyless.code).toBe(2);
+    expect(keyless.err).toContain("ENGRAM_OPERATOR_KEY");
+    const gone = await cli(["erase", "--person", "person:dana", ...ws], { env });
+    expect(gone.code, gone.out + gone.err).toBe(0);
+    const verify = ["audit", "verify", "--db", db, "--report", out, "--key", pub];
+    const ok = await cli([...verify, "--policy", policy, ...viewer], { env });
+    expect(ok.out + ok.err).toMatch(/^engram audit verify: OK\n/);
+    expect(ok.code).toBe(0);
+    expect(ok.out).toMatch(/judged by the facet commitment/);
+    const bare = await cli([...verify, "--policy", policy, ...viewer]);
+    expect(bare.code).toBe(1);
+    expect(bare.out).toMatch(/fail {2}counts: .*cannot be recounted/);
+    expect(bare.out).toContain("ENGRAM_OPERATOR_KEY");
   });
 });

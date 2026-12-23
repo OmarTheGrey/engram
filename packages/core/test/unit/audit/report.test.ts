@@ -32,11 +32,13 @@ import {
   verifyAuditReport,
 } from "../../../src/audit/report.ts";
 import { keepDigestKey } from "../../../src/crypto/digest-key.ts";
+import { parseEvent } from "../../../src/crypto/sealed.ts";
 import type { Db } from "../../../src/db/db.ts";
 import { migrate } from "../../../src/db/migrate.ts";
 import { dogfoodReport, parseEventRows, printableRules } from "../../../src/dogfood.ts";
 import { allEvents } from "../../../src/events.ts";
 import { keepChain, readGenesis, readHead } from "../../../src/log/chain.ts";
+import { readFacetCommitments } from "../../../src/log/facet-commit.ts";
 import { writeCheckpoint } from "../../../src/log/verify.ts";
 import { offboard } from "../../../src/plane/offboard.ts";
 import { createPlane } from "../../../src/plane.ts";
@@ -962,6 +964,85 @@ forEachBackend((backend) => {
       expect(v.checks.at(-1)).toMatchObject({ name: "counts", ok: false });
       expect(v.checks.at(-1)?.detail).toMatch(/cannot be recounted/);
       expect(v.checks.at(-1)?.detail).not.toMatch(/the log was edited|person:dana/);
+    });
+
+    // The second review of card GV49's fix pass (probe P1): whether an
+    // offboarding after the head erased an item is read from the log's
+    // erasure events, never from the item's content, so a note whose words
+    // are the redaction marker, which a person or her agent may write, is
+    // judged by its words like any other and the report verifies.
+    for (const keyed of [false, true])
+      test(`a note holding the redaction marker under a live facet withhold, no offboarding, leaves a rule 3 report verifying${keyed ? " on a keyed log" : ""}`, async () => {
+        const db = backend.open();
+        migrate(db);
+        keepChain(db, seededKeeper(734));
+        if (keyed) keepDigestKey(db, { newKey: () => new Uint8Array(32).fill(51) });
+        let n = 0;
+        const policy = testPolicy();
+        const plane = createPlane({
+          db,
+          adapter: createFakeAdapter(),
+          policy,
+          newId: () => id(734_000 + ++n),
+        });
+        const planted: [number, Partial<MemoryItem>][] = [
+          [1, { content: { facet: "expertise", key: "databases", value: "Postgres" } }],
+          [2, { content: "[erased]" }],
+          [3, { class: "procedural", content: { body: "[erased]", tools: [] } }],
+        ];
+        for (const [k, over] of planted) {
+          const w = await plane.write(
+            danaUser,
+            item(k, { scope: "person:dana", owner: "person:dana", ...over }),
+            "2026-11-01T09:00:00Z",
+          );
+          expect(w.event.decision, w.event.reason).toBe("allow");
+        }
+        const c = await plane.withhold(danaUser, { facet: "expertise" }, "2026-11-01T11:00:00Z");
+        expect(c.decision, c.event.reason).toBe("allow");
+        writeCheckpoint(db, "2026-11-01T12:00:00Z", signer, pinned);
+        const statement = auditStatement(db, {
+          from: FROM,
+          to: TO,
+          at: W_ISSUED,
+          policy,
+          ...pinned,
+          viewer: helper,
+        });
+        const text = envelopeText(signAuditStatement(statement, signer));
+        const v = verifyAuditReport(db, reparse(text), { policy, ...pinned, viewer: helper });
+        expect(v.checks.filter((x) => !x.ok)).toEqual([]);
+        expect(v.verdict).toBe("OK");
+        expect(v.notes.join("\n")).not.toMatch(/judged by the facet commitment/);
+      });
+
+    // The second review of card GV49's fix pass: an erased copy's facet is
+    // committed only when it is one its person ever withheld; any other is
+    // committed as none, so a holder of the digest key cannot test it.
+    test("an offboarding commits an erased copy's facet only when its person withheld that facet", async () => {
+      const r = await issued(true, false, true, true);
+      const w = await r.plane.write(
+        danaUser,
+        item(3, {
+          scope: "person:dana",
+          owner: "person:dana",
+          content: { facet: "employment", key: "employer", value: "Acme" },
+        }),
+        "2026-11-01T12:10:00Z",
+      );
+      expect(w.event.decision, w.event.reason).toBe("allow");
+      const gone = await offboard(
+        r.deps,
+        danaUser,
+        { person: "person:dana", roles: [] },
+        "2026-11-01T13:00:00Z",
+      );
+      expect(gone.decision, gone.reason).toBe("allow");
+      const commits = readFacetCommitments(r.db, 0, (body) => parseEvent(r.db, body));
+      expect([...commits.erased].sort()).toEqual([id(1), id(2), id(3)].sort());
+      expect(commits.held(id(1), 1, "expertise")).toBe(true);
+      expect(commits.held(id(3), 1, "employment")).toBe(false);
+      expect(commits.held(id(3), 1, "")).toBe(true);
     });
 
     // The review of card GV49's blocking finding: the viewer is a holder of
