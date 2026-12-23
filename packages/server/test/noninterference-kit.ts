@@ -1283,8 +1283,13 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
       },
     },
   ],
-  promote: (ctx) =>
-    byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id, to: "team:x", review: true } })),
+  promote: (ctx) => [
+    ...byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id, to: "team:x", review: true } })),
+    // Card GV50, item 5: pinned to the version its plan showed.
+    ...byId(ctx, (id) => ({
+      body: { actor: ctx.asker, item_id: id, to: "team:x", review: true, reviewed_version: 1 },
+    })),
+  ],
   approvals: ({ asker }) => [
     { body: { actor: asker } },
     { body: { actor: asker, kind: "user" } },
@@ -1393,6 +1398,10 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
     { body: { actor: ctx.asker, item_id: freshId(10), add: [grantA(OUTSIDER)] } },
     { body: { actor: ctx.asker, item_id: freshId(10), remove: [grantA(OUTSIDER)] } },
     ...byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id, add: [grantA(OUTSIDER)] } })),
+    // Card GV50, item 5: pinned to the version its plan showed.
+    ...byId(ctx, (id) => ({
+      body: { actor: ctx.asker, item_id: id, add: [grantA(OUTSIDER)], version: 1 },
+    })),
   ],
   consent: ({ asker }) => [
     { body: { actor: asker } },
@@ -1904,6 +1913,16 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
   ],
   actsPlan: (ctx) => [
     ...byId(ctx, (id) => ({ body: { actor: ctx.asker, act: "withhold-set", item_id: id } })),
+    // Card GV50, item 4: the plan of A's own offboarding, and of another's.
+    { body: { actor: ctx.asker, act: "offboard", id: ctx.asker.id } },
+    {
+      body: {
+        actor: ctx.asker,
+        act: "offboard",
+        id: "person:bob",
+        handover: [{ scope: "role:ops", successor: ctx.asker.id }],
+      },
+    },
     { body: { actor: ctx.asker, act: "withhold-pause" } },
     // A's own pause (set by the pause route before this; resume runs last).
     { body: { actor: ctx.asker, act: "withhold-resume" } },
@@ -2606,6 +2625,14 @@ const PLAN_OF: Readonly<Record<string, (b: Body) => PlanRequest | undefined>> = 
     reply: b.reply as NonNullable<PlanRequest["reply"]>,
   }),
   twinConfirm: (b) => ({ act: "confirm", id: str(b.item_id) ?? "" }),
+  // Card GV50, item 4: an offboarding as it stands.
+  erase: (b) => ({
+    act: "offboard",
+    id: str(b.person) ?? "",
+    ...(Array.isArray(b.handover)
+      ? { handover: b.handover as NonNullable<PlanRequest["handover"]> }
+      : {}),
+  }),
   answerAsk: (b) => ({
     act: "ask-answer",
     id: str(b.ask_id) ?? "",

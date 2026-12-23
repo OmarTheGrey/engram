@@ -25,14 +25,20 @@ import {
   ROUTE_TOOLS,
   ROUTES_LEFT_OUT,
   ROUTES_TO_CLI_TOOLS,
+  TOOLSETS,
 } from "@engram/mcp";
 import { createEngramClient } from "@engram/sdk";
 import { attestations, listen, openWorkspace, ROUTE_ACTS, ROUTES } from "@engram/server";
 import { afterEach, describe, expect, it } from "vitest";
-import { type AgentWorkspace, agentClient } from "../../mcp/test/agent-helpers.ts";
+import {
+  type AgentWorkspace,
+  agentClient,
+  askingAgentClient,
+} from "../../mcp/test/agent-helpers.ts";
 import { at, classify, fill, skillLoops } from "../../mcp/test/skill-calls.ts";
 import { connect } from "../src/connect.ts";
 import { mcpExtraTools } from "../src/mcp-tools.ts";
+import { command, helpText, parseOptions } from "../src/registry.ts";
 import type { Io } from "../src/run.ts";
 import { CLI_TOOLS } from "../src/tools/index.ts";
 import { cli, NOW, REPO, tempDir } from "./helpers.ts";
@@ -109,12 +115,13 @@ async function served(
   );
   open.push(conn);
   const extraTools = mcpExtraTools({ io, flags, allowPaths });
-  const mcp = await agentClient({ client: conn.client, newId: io.newId } as AgentWorkspace, actor, {
-    extraTools,
-    ...options,
-  });
+  const ws = { client: conn.client, newId: io.newId } as AgentWorkspace;
+  const mcp = await agentClient(ws, actor, { extraTools, ...options });
   const log = () => (conn.workspace as NonNullable<typeof conn.workspace>).deps.db;
-  return { ...mcp, home, project, db, root, log, extraTools };
+  /** A second session on the same launch whose client declares form elicitation and answers `answer` (card TW62). */
+  const asking = (answer: "accept" | "decline") =>
+    askingAgentClient(ws, answer, actor, { extraTools, ...options });
+  return { ...mcp, home, project, db, root, log, extraTools, write, asking };
 }
 
 const listing = async (mcp: Awaited<ReturnType<typeof served>>["mcp"]) =>
@@ -205,6 +212,19 @@ describe("the listing", () => {
     expect(text.length).toBeLessThanOrEqual(INSTRUCTIONS_BUDGET);
   });
 
+  it("the --toolsets help names every toolset of the agent profile and the CLI (card GV50, item 1)", () => {
+    const mcp = command("mcp");
+    const flagHelp = mcp === undefined ? "" : (parseOptions(mcp).toolsets?.help ?? "");
+    const block = helpText();
+    const start = block.indexOf("  --toolsets <list>");
+    const toolsetsHelp = block.slice(start, block.indexOf("  --allow-path", start));
+    const cliSets = [...new Set(CLI_TOOLS.map((t) => t.toolset))];
+    for (const name of [...TOOLSETS, ...cliSets]) {
+      expect(flagHelp, name).toMatch(new RegExp(`\\b${name}\\b`));
+      expect(toolsetsHelp, name).toMatch(new RegExp(`\\b${name}\\b`));
+    }
+  });
+
   it("--toolsets keys lists core and the key tools only", async () => {
     const { mcp } = await served(DANA, { toolsets: ["keys"] });
     const names = (await listing(mcp)).map((t) => t.name);
@@ -288,6 +308,74 @@ describe("through the MCP client", () => {
         surface: "mcp_stdio",
         actor: "person:dana",
       });
+  });
+
+  // Card GV50's review, its blocking finding: the plane's plan is bound into
+  // the token, so a person-scope write between the plan and the confirm
+  // refuses the confirm, nothing erased; the act sends the plan it showed.
+  it("a delegated erasure's token binds the plane's plan: a write after the plan refuses the confirm, nothing erased", async () => {
+    const { call, write, root, log } = await served();
+    const md = () => readdirSync(root).filter((f) => f.endsWith(".md"));
+    const plan = await call("memory_erase", { person: "person:dana" });
+    expect(plan.structured.outcome).toBe("plan");
+    expect(String(plan.structured.plan)).toMatch(
+      /offboard person:dana: erase 1 item of person:dana/,
+    );
+    await write("nonce-9b11 a second note of dana's");
+    expect(md()).toHaveLength(3);
+    const stale = await call("memory_erase", {
+      person: "person:dana",
+      confirm: plan.structured.confirm,
+    });
+    expect(stale.isError, stale.text).toBe(true);
+    expect(stale.text).toMatch(/changed since it was shown; nothing was done/);
+    expect(md()).toHaveLength(3);
+    expect(allEvents(log()).filter((e) => e.policy_id.startsWith("engram/offboard/"))).toEqual([]);
+    // A fresh plan names what the act erases, and the begun event names that plan.
+    const fresh = await call("memory_erase", { person: "person:dana" });
+    const shown =
+      /the plane's plan, which the act names under your person's delegated authority: (.+?; this cannot be undone)/.exec(
+        String(fresh.structured.plan),
+      )?.[1];
+    expect(shown).toMatch(/erase 2 items of person:dana/);
+    const done = await call("memory_erase", {
+      person: "person:dana",
+      confirm: fresh.structured.confirm,
+    });
+    expect(done.isError, done.text).toBe(false);
+    expect(done.structured).toMatchObject({ decision: "allow", erased: 2 });
+    const begun = allEvents(log()).find((e) =>
+      e.reason.includes("offboarding of person:dana begun"),
+    );
+    expect(begun?.reason).toContain(shown as string);
+  });
+
+  // Card GV50's review: the most irreversible person act asks the person in
+  // the client first, as every other person act does (card TW62).
+  it("a delegated erasure asks the person where the client can: a decline erases nothing, an accept is recorded", async () => {
+    const { asking, root, log } = await served();
+    const md = () => readdirSync(root).filter((f) => f.endsWith(".md"));
+    const twice = async (call: Awaited<ReturnType<typeof asking>>["call"]) => {
+      const plan = await call("memory_erase", { person: "person:dana" });
+      expect(plan.structured.outcome).toBe("plan");
+      return call("memory_erase", { person: "person:dana", confirm: plan.structured.confirm });
+    };
+    const no = await asking("decline");
+    const declined = await twice(no.call);
+    expect(declined.isError, declined.text).toBe(false);
+    expect(declined.structured.outcome).toBe("declined");
+    expect(no.asked).toHaveLength(1);
+    expect(no.asked[0]).toMatch(/erase person:dana/);
+    expect(md()).toHaveLength(2);
+    const yes = await asking("accept");
+    const done = await twice(yes.call);
+    expect(done.isError, done.text).toBe(false);
+    expect(done.structured).toMatchObject({ decision: "allow", erased: 1 });
+    expect(yes.asked).toHaveLength(1);
+    const begun = allEvents(log()).find((e) =>
+      e.reason.includes("offboarding of person:dana begun"),
+    );
+    expect(begun?.reason).toMatch(/asked/);
   });
 
   it("under --authority model the erasure is the plane's deny, with its next line, and nothing is erased", async () => {
@@ -533,7 +621,7 @@ describe("the operator key rotation through the MCP client", () => {
 });
 
 describe("over --server", () => {
-  it("an erasure through a served workspace under the waiver is attested there as delegated", async () => {
+  it("an erasure through a served workspace under the waiver is refused there, its actor self-asserted (card GV50, item 4)", async () => {
     const home = await tempDir();
     const project = await tempDir();
     const db = join(home, ".engram", "engram.db");
@@ -580,17 +668,14 @@ describe("over --server", () => {
       });
       const r = await act("memory_erase", { person: "person:dana" });
       expect(r.plan).toMatch(/source user/);
-      expect(r.isError, r.text).toBe(false);
+      // Card GV50, item 4: POST /erase is taken only from a verified actor;
+      // under the waiver the server refuses it 403 before the plane is called.
+      expect(r.isError).toBe(true);
+      expect(r.text).toContain("--insecure-loopback");
       const erased = allEvents(workspace.deps.db).filter((e) =>
         e.policy_id.startsWith("engram/offboard/"),
       );
-      expect(erased.length).toBeGreaterThan(0);
-      const rows = attestations(workspace.deps.db);
-      for (const e of erased)
-        expect(rows.find((a) => a.event_id === e.id)).toMatchObject({
-          method: "delegated",
-          actor: "person:dana",
-        });
+      expect(erased).toEqual([]);
       // A local tool over --server needs a log on this machine named: the log is the server's.
       const local = await act("engram_log_verify");
       expect(local.isError).toBe(true);

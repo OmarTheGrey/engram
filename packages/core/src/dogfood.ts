@@ -433,6 +433,8 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/withhold/resume",
   "engram/withhold/set",
   "engram/withhold/unknown",
+  // Card GV50: a move or widening of a withheld item, refused until a release.
+  "engram/withhold/widen",
   "engram/write/conflict",
   "engram/write/consent",
   "engram/write/content-size",

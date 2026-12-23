@@ -115,12 +115,14 @@ interface Setup {
   twice?: true;
   /** Issue without a store identity. */
   noIdentity?: true;
+  /** Writes before the chain begins (card GV50, item 10): unchained events, then keepChain. */
+  preChain?: (plane: ReturnType<typeof createPlane>, deps: PlaneDeps) => Promise<void>;
 }
 
 /** The fixture: a chained, keyed log; alice's person items, a team item and a role item; her offboarding; its receipt. */
 async function receipted(db: Db, setup: Setup = {}): Promise<Fixture> {
   migrate(db);
-  keepChain(db, seededKeeper(914));
+  if (setup.preChain === undefined) keepChain(db, seededKeeper(914));
   const digest = keepDigestKey(db, { newKey: () => seededBytes("digest 914")(32) });
   const policy = setup.mode === "shred" ? shredPolicy() : testPolicy();
   const provider = setup.mode === "shred" ? fakeKeyProvider({ seed: "keys 914" }) : undefined;
@@ -135,6 +137,10 @@ async function receipted(db: Db, setup: Setup = {}): Promise<Fixture> {
     ...(provider ? { keyProvider: provider } : {}),
   };
   const plane = createPlane(deps);
+  if (setup.preChain !== undefined) {
+    await setup.preChain(plane, deps);
+    keepChain(db, seededKeeper(914));
+  }
   const mine = (k: number) => item(k, { scope: ALICE, owner: ALICE, content: `${CANARY} ${k}` });
   await plane.write(alice, mine(1), at(1));
   await plane.write(alice, mine(2), at(2));
@@ -918,7 +924,8 @@ forEachBackend((backend) => {
         else expect(v.checks.find((x) => x.name === "record")?.status).toBe("ok");
       });
 
-    for (const c of cases.slice(0, 2))
+    // Card GV50, item 10 (GV9's final review, point 4): the sealing store's case is pinned too.
+    for (const c of cases)
       test(`${c.name}: a labelled item erased adds one limit naming the label, and the receipt verifies`, async () => {
         const plain = await receipted(backend.open(), c.setup());
         const f = await receipted(backend.open(), {
@@ -933,13 +940,51 @@ forEachBackend((backend) => {
         expect(added[0]).toMatch(/labels \(sensitivity and category, card GV9\)/);
         for (const k of c.pinned) expect(whats).toContain(BEFORE_GV9[k]);
         const v = await verifyErasureReceipt(f.db, reparse(f.text), f.options);
-        expect(apartFromBytes(v), JSON.stringify(v.checks)).toBe("valid");
+        if (c.setup().issuedAgainst === undefined)
+          expect(apartFromBytes(v), JSON.stringify(v.checks)).toBe("valid");
+        else expect(v.checks.find((x) => x.name === "record")?.status).toBe("ok");
         // Dropping the label's limit, re-signed by the operator, fails at the record.
         const lying = resigned(f.statement, (s) => {
           s.predicate.cannot_prove = s.predicate.cannot_prove.filter((l) => l.what !== added[0]);
         });
         const w = await verifyErasureReceipt(f.db, lying, f.options);
         expect([w.verdict, failedAt(w)]).toEqual(["invalid", "record"]);
+      });
+
+    // Card GV50, item 10 (GV9's final review, point 1): a labelled item
+    // written before the chain began has no chain entry committing to its
+    // label, and the erasure takes the label from its body; its redacted body
+    // keeps schema version 2, so the limit is still stated, under redaction
+    // and under shred, and the receipt still verifies. An unlabelled write
+    // before the chain adds no limit.
+    for (const c of cases)
+      test(`${c.name}: a labelled item written before the chain began still states the label's limit`, async () => {
+        const plain = await receipted(backend.open(), c.setup());
+        const unlabelledFirst = await receipted(backend.open(), {
+          ...c.setup(),
+          preChain: async (plane) => {
+            const own = item(7, { scope: ALICE, owner: ALICE, content: `${CANARY} early` });
+            expect((await plane.write(alice, own, at(0))).event.decision).toBe("allow");
+          },
+        });
+        expect(unlabelledFirst.statement.predicate.cannot_prove.map((l) => l.what)).toEqual(
+          plain.statement.predicate.cannot_prove.map((l) => l.what),
+        );
+        const f = await receipted(backend.open(), {
+          ...c.setup(),
+          preChain: async (plane) => labelled(plane),
+        });
+        expect(readGenesis(f.db)?.start).toBeGreaterThan(0);
+        const whats = f.statement.predicate.cannot_prove.map((l) => l.what);
+        const added = whats.filter(
+          (w) => !plain.statement.predicate.cannot_prove.some((l) => l.what === w),
+        );
+        expect(added).toHaveLength(1);
+        expect(added[0]).toMatch(/labels \(sensitivity and category, card GV9\)/);
+        const v = await verifyErasureReceipt(f.db, reparse(f.text), f.options);
+        if (c.setup().issuedAgainst === undefined)
+          expect(apartFromBytes(v), JSON.stringify(v.checks)).toBe("valid");
+        else expect(v.checks.find((x) => x.name === "record")?.status).toBe("ok");
       });
   });
 

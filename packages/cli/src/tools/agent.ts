@@ -49,6 +49,8 @@ export function toolContext(launch: McpLaunch, ctx: AgentContext): ToolContext {
     allowPaths: launch.allowPaths,
     // Card TW62: a person act asks the person in the client where it can.
     ...(ctx.ask === undefined ? {} : { ask: ctx.ask.bind(ctx) }),
+    // Card GV50's review: what the plan bound, as the confirm step showed it.
+    ...(ctx.confirmed === undefined ? {} : { confirmed: ctx.confirmed }),
   };
 }
 
@@ -82,6 +84,7 @@ export function agentToolOf(tool: CliTool, launch: McpLaunch): AgentTool {
     toolset: tool.toolset,
     acts: tool.authority ? "authority" : "content",
     example: tool.example,
+    ...(tool.verifiedOnly === true ? { verifiedOnly: true as const } : {}),
     ...(tool.plan === undefined
       ? {}
       : {
@@ -91,7 +94,12 @@ export function agentToolOf(tool: CliTool, launch: McpLaunch): AgentTool {
           confirm: async (args: Record<string, unknown>, ctx: AgentContext) => {
             const plan = await planTool(tool, args, toolContext(launch, ctx));
             // No plan: this call changes nothing for good (a print-only install).
-            return plan === undefined ? undefined : planText(plan);
+            if (plan === undefined) return undefined;
+            // A plan that rests on more than the arguments binds it into the
+            // token (card GV50's review): a token whose plan moved is refused.
+            return plan.bound === undefined
+              ? planText(plan)
+              : { text: planText(plan), bound: plan.bound };
           },
         }),
     async run(args, ctx): Promise<ToolResult> {

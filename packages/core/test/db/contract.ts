@@ -7,7 +7,8 @@
 import { afterEach, describe, expect, test } from "vitest";
 import type { Db, Param } from "../../src/db/db.ts";
 import { MIGRATIONS, migrate } from "../../src/db/migrate.ts";
-import type { Backend } from "./backends.ts";
+import { STATEMENT_CACHE_SIZE, statementCacheStats } from "../../src/db/statement-cache.ts";
+import { type Backend, backendDb } from "./backends.ts";
 
 const typed = (db: Db) =>
   db.dialect === "postgres"
@@ -304,6 +305,108 @@ export function dbContract(backend: Backend): void {
       const db = fresh();
       db.close();
       expect(() => db.prepare("SELECT 1 AS one").get()).toThrow();
+    });
+  });
+
+  // Card GV50, item 8: a bounded least recently used cache per handle, of
+  // prepared statements on SQLite and of the placeholder rewrite on Postgres,
+  // keyed by SQL text; what a caller observes is the same as without it.
+  describe("the statement cache", () => {
+    // A handle of the backend's own (pair: never Postgres's pooled one, whose
+    // connection outlives the test), its second connection closed at once.
+    const fresh = () => {
+      const [db, other] = backend.pair();
+      other.close();
+      open.push(db);
+      return db;
+    };
+    const stats = (db: Db) => {
+      const s = statementCacheStats(backendDb(db));
+      if (s === undefined) throw new Error("the backend registered no statement cache");
+      return s;
+    };
+
+    test("the same text reuses its entry, with the same results", () => {
+      const db = fresh();
+      db.exec("CREATE TABLE c (a INTEGER)");
+      const sql = "INSERT INTO c (a) VALUES (?)";
+      const before = stats(db);
+      db.prepare(sql).run(1);
+      db.prepare(sql).run(2);
+      db.prepare(sql).run(3);
+      const after = stats(db);
+      expect(after.misses - before.misses).toBe(1);
+      expect(after.hits - before.hits).toBe(2);
+      const read = "SELECT a FROM c WHERE a >= ? ORDER BY a";
+      expect(db.prepare(read).all(2)).toEqual([{ a: 2 }, { a: 3 }]);
+      expect(db.prepare(read).all(1)).toEqual([{ a: 1 }, { a: 2 }, { a: 3 }]);
+      expect(db.prepare(read).get(3)).toEqual({ a: 3 });
+      expect(db.prepare(read).get(4)).toBeUndefined();
+    });
+
+    test("a cached statement works after it threw", () => {
+      const db = fresh();
+      db.exec("CREATE TABLE u (a INTEGER PRIMARY KEY)");
+      const insert = "INSERT INTO u (a) VALUES (?)";
+      db.prepare(insert).run(1);
+      expect(() => db.prepare(insert).run(1)).toThrow();
+      expect(db.prepare(insert).run(2).changes).toBe(1);
+      expect(db.prepare("SELECT a FROM u ORDER BY a").all()).toEqual([{ a: 1 }, { a: 2 }]);
+      // Inside a transaction that rolls back, then after it.
+      expect(() =>
+        db.transaction(() => {
+          db.prepare(insert).run(3);
+          db.prepare(insert).run(3);
+        }),
+      ).toThrow();
+      expect(db.prepare(insert).run(3).changes).toBe(1);
+      expect(db.prepare("SELECT a FROM u ORDER BY a").all()).toEqual([
+        { a: 1 },
+        { a: 2 },
+        { a: 3 },
+      ]);
+    });
+
+    test("a text that does not prepare is not kept", () => {
+      const db = fresh();
+      const before = stats(db);
+      const bad = db.dialect === "postgres" ? "SELECT ?1 AS n" : "SELEC 1";
+      expect(() => db.prepare(bad).get()).toThrow();
+      expect(() => db.prepare(bad).get()).toThrow();
+      expect(stats(db).size).toBe(before.size);
+    });
+
+    test("close lets go of every entry, and nothing prepared runs after it", () => {
+      const db = fresh();
+      const sql = "SELECT 1 AS one";
+      const s = db.prepare(sql);
+      expect(s.get()).toEqual({ one: 1 });
+      db.close();
+      expect(stats(db).size).toBe(0);
+      expect(() => s.get()).toThrow();
+      expect(() => db.prepare(sql).get()).toThrow();
+    });
+
+    test("the bound evicts the least recently used text", () => {
+      const db = fresh();
+      const before = stats(db);
+      expect(before.capacity).toBe(STATEMENT_CACHE_SIZE);
+      const text = (i: number) => `SELECT ${i} AS n`;
+      db.prepare(text(0)).get();
+      for (let i = 1; i <= STATEMENT_CACHE_SIZE + 10; i++) {
+        expect(db.prepare(text(i)).get()).toEqual({ n: i });
+        // Text 1 is used again each time, so it is never the least recently used.
+        expect(db.prepare(text(1)).get()).toEqual({ n: 1 });
+      }
+      const after = stats(db);
+      expect(after.size).toBe(STATEMENT_CACHE_SIZE);
+      expect(after.evictions - before.evictions).toBeGreaterThanOrEqual(11);
+      const misses = after.misses;
+      expect(db.prepare(text(0)).get()).toEqual({ n: 0 });
+      expect(stats(db).misses).toBe(misses + 1);
+      const kept = stats(db).hits;
+      expect(db.prepare(text(1)).get()).toEqual({ n: 1 });
+      expect(stats(db).hits).toBe(kept + 1);
     });
   });
 }

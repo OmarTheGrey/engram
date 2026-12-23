@@ -145,6 +145,8 @@ export interface AgentTool {
   replay?: true;
   /** Asks a person's twin as the launch actor (card TW13, ADR 0063 decision 6): refused when it is self-asserted over HTTP. */
   asks?: true;
+  /** Erases a person scope (card GV50, item 4): refused when the launch actor is self-asserted over HTTP. */
+  verifiedOnly?: true;
   run(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult>;
 }
 

@@ -328,6 +328,32 @@ function erasure(args: Record<string, unknown>, ctx: ToolContext) {
   };
 }
 
+/**
+ * The plane's plan of an offboarding as it stands (card GV50, item 4; POST
+ * /acts/plan, act offboard), under delegated authority only: the person's
+ * own act, and one under --authority model, names none.
+ */
+async function offboardPlan(
+  ctx: ToolContext,
+  e: ReturnType<typeof erasure>,
+): Promise<string | undefined> {
+  if (ctx.authority === undefined) return undefined;
+  const answer = await ctx.asAuthority(() =>
+    ctx.authorityClient.POST("/api/v1/acts/plan", {
+      body: { actor: ctx.authority as Actor, act: "offboard", id: e.person, handover: e.handover },
+    }),
+  );
+  const plan = (answer.data as { plan?: string | null } | undefined)?.plan;
+  return typeof plan === "string" ? plan : undefined;
+}
+
+/** The plane's plan a confirmed erasure's token bound (ToolPlan.bound), or undefined. */
+function shownPlan(confirmed: unknown): string | undefined {
+  if (typeof confirmed !== "object" || confirmed === null) return undefined;
+  const plan = (confirmed as { plan?: unknown }).plan;
+  return typeof plan === "string" ? plan : undefined;
+}
+
 export const ERASE: CliTool = {
   name: "memory_erase",
   disclosure: {
@@ -370,8 +396,13 @@ export const ERASE: CliTool = {
   ),
   annotations: notes("Erase a person", { destructive: true }),
   authority: true,
+  // Card GV50, item 4: never from a self-asserted actor.
+  verifiedOnly: true,
   async plan(args, ctx): Promise<ToolPlan> {
     const e = erasure(args, ctx);
+    // Card GV50, item 4: under delegated authority the plane's own plan of the
+    // offboarding as it stands, bound into the token and named by the act.
+    const core = await offboardPlan(ctx, e);
     // The counts the acting actor may see (the review's minor): each scope's
     // items, as the scope diff from before the first event shows them to it.
     const seen = async (scope: string) => {
@@ -391,6 +422,11 @@ export const ERASE: CliTool = {
       tool: this.name,
       steps: [
         `offboard ${e.person} as ${e.actor.id} (source ${e.actor.source ?? "none"}); the plane decides, and a deny erases nothing`,
+        ...(core === undefined
+          ? []
+          : [
+              `the plane's plan, which the act names under your person's delegated authority: ${core}`,
+            ]),
         `scopes: ${counted.join("; ")}`,
         ...e.handover.map((h) => `hand ${h.scope} and its items over to ${h.successor}`),
         `erase every item, version and status of ${e.person}, in the log and the store; this cannot be undone`,
@@ -408,7 +444,11 @@ export const ERASE: CliTool = {
         receipt: e.receipt ?? null,
         key: e.key ?? null,
         reclaim: e.reclaim,
+        plan: core ?? null,
       },
+      // Card GV50's review: the plane's plan bound into the token, so a
+      // confirm after the offboarding moved is refused, and the act sends it.
+      bound: { plan: core ?? null },
     };
   },
   async run(args, ctx) {
@@ -444,12 +484,37 @@ export const ERASE: CliTool = {
     // A person's act: under delegation the authority actor through its own
     // client, its events attested as delegated (ADR 0060); under --authority
     // model the content actor, which the plane denies.
+    // Card GV50, item 4 and its review: under delegation the plan the confirm
+    // step showed and bound into the token (ctx.confirmed), never worded
+    // again here, so the plane refuses it (engram/delegated/stale) when the
+    // offboarding moved between the confirm and the act. Outside the MCP
+    // dispatch no plan was shown, so none is named and a delegated act is
+    // refused (engram/delegated/plan): it fails closed.
+    const core = shownPlan(ctx.confirmed);
+    // Card TW62: the person is asked in the client first, where it can be.
+    const asked =
+      ctx.authority === undefined
+        ? {}
+        : await askPersonFirst(
+            ctx,
+            `erase ${e.person}, every item, version and status, which cannot be undone`,
+          );
+    if (asked === null) {
+      claim?.release();
+      return {
+        ok: true,
+        text: `${this.name}: your person declined the erasure when the client asked them; nothing was erased`,
+        structured: { outcome: "declined" },
+      };
+    }
     const body = {
       actor: e.actor,
       person: e.person,
       handover: e.handover,
       receipt: target !== undefined,
       reclaim: e.reclaim,
+      ...(core === undefined ? {} : { plan: core }),
+      ...asked,
     };
     let called: Parameters<typeof result>[0];
     try {

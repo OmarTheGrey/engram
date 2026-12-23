@@ -96,7 +96,7 @@ import { type DeclaredReading, declaredLookup } from "./consent.ts";
 import { inWriteQueue } from "./queue.ts";
 import { accessTime } from "./read.ts";
 import { budgetRefusal, enforceBudget } from "./retention.ts";
-import { unlessHeld, withholdLookup } from "./withheld.ts";
+import { unlessHeld, widenedRefusal, withholdLookup } from "./withheld.ts";
 import { refProblem, retiredContent } from "./write.ts";
 
 export { PROMOTE_CONFLICT_ID };
@@ -333,6 +333,21 @@ export function promotionDecision(
       reason: `item ${item.id} is a twin's answer held for ${item.owner}'s review (card TW18): its owner releases, edits or declines it; it is never promoted, so the twin's words never become an active item`,
       policy_id: HOLD_PROMOTE_ID,
     };
+  // Card GV50, item 2: a promotion that widens an item a withhold in force
+  // holds would take it out of the withhold; only a release lets it go. An
+  // actor the gate refused as unable to reach it keeps that refusal.
+  if (decided.check !== "membership" && decided.decision !== "deny") {
+    const widened = widenedRefusal(db, item, toScope, at, "promotion");
+    if (widened)
+      return {
+        ...decided,
+        decision: "deny",
+        check: "reviewer",
+        transition: null,
+        promoted: null,
+        ...widened,
+      };
+  }
   // Card TW7's review fix pass (finding 2): the owner's acceptance never puts
   // a candidate profile fact beside its occupied slot's fact; the person
   // writes the new value themselves.

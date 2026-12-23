@@ -25,6 +25,7 @@
 // a compiled postgres-worker.js instead (ADR 0024 amendments).
 import { MessageChannel, receiveMessageOnPort, Worker } from "node:worker_threads";
 import { type Db, DbTimeoutError, type Param, type Row, type Statement } from "./db.ts";
+import { registerStatementCache, StatementCache } from "./statement-cache.ts";
 import { nestedTransactions } from "./transaction.ts";
 
 /** How long the server lets a statement run before DbTimeoutError, unless the caller says otherwise. */
@@ -154,11 +155,10 @@ export function rewritePlaceholders(sql: string): string {
 }
 
 /**
- * Whether a failed statement is the server's statement timeout: SQLSTATE
- * 57014 (query_canceled) after at least `timeoutMs`, the statement_timeout
- * this connection set. Decided by the code and the elapsed time, never by the
- * message, which follows the server's lc_messages (review finding P2-14); a
- * 57014 sooner is another cancel (pg_cancel_backend).
+ * Whether a failed statement is the server's statement timeout: SQLSTATE 57014 (query_canceled)
+ * after at least `timeoutMs`, the statement_timeout this connection set. Decided by the code and
+ * the elapsed time, never by the message, which follows the server's lc_messages (review finding
+ * P2-14); a 57014 sooner is another cancel (pg_cancel_backend).
  */
 export function isServerTimeout(
   code: string | undefined,
@@ -244,11 +244,15 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
     throw e;
   }
 
-  return {
+  // Card GV50, item 8: each SQL text's placeholder rewrite, kept per handle in
+  // a bounded least recently used cache (statement-cache.ts); a text the
+  // rewrite refuses throws on every prepare, as before, and is never kept.
+  const rewrites = new StatementCache<string>();
+  const handle: Db = {
     dialect: "postgres",
     exec,
     prepare(sql): Statement {
-      const text = rewritePlaceholders(sql);
+      const text = rewrites.get(sql, () => rewritePlaceholders(sql));
       const query = (params: Param[]) => call({ op: "query", sql: text, params });
       return {
         run: (...p: Param[]) => ({ changes: query(p).changes }),
@@ -259,6 +263,7 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
     transaction: nestedTransactions(exec, POSTGRES_BEGIN),
     close() {
       if (closed) return;
+      rewrites.clear();
       try {
         call({ op: "close" });
       } finally {
@@ -267,4 +272,6 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
       }
     },
   };
+  registerStatementCache(handle, rewrites as StatementCache<unknown>);
+  return handle;
 }

@@ -453,12 +453,25 @@ function manifestOf(db: Db, ob: Offboarding): ReceiptPredicate["manifest"] {
  * part, so the answer is read from the chain the receipt already binds, the
  * same at issue and at verification. An entry whose commitments do not parse
  * counts as none; the chain check reports it.
+ *
+ * An event written before the chain began (card GV50, item 10; GV9's final
+ * review, point 1) has no chain entry to commit to a label, and the erasure
+ * dropped the label from its body. Its redacted body keeps the item's schema
+ * version (log/redact.ts: a version 2 item holds no label as well), and only
+ * a label raises a record to version 2 (events.ts, `versioned`), so a body at
+ * version 2 or later counts as labelled: the limit is stated, never left out.
+ * A log whose chain began before every labelled write gives the same answer
+ * as before, so an unlabelled log's limits keep their bytes.
  */
 function labelledErased(db: Db, ob: Offboarding): boolean {
   const entry = db.prepare("SELECT data FROM chain WHERE kind = 'event' AND seq = ?");
+  const body = db.prepare("SELECT body FROM events WHERE seq = ?");
   for (const seq of chainedManifest(db, ob).redacted) {
     const row = entry.get(seq);
-    if (row === undefined) continue;
+    if (row === undefined) {
+      if (preChainLabelled(body.get(seq)?.body)) return true;
+      continue;
+    }
     let commits: unknown;
     try {
       commits = JSON.parse(String(row.data));
@@ -469,6 +482,22 @@ function labelledErased(db: Db, ob: Offboarding): boolean {
       if (LABEL_PARTS.some((part) => part in commits)) return true;
   }
   return false;
+}
+
+/** Whether an unchained event's redacted body held an item at a labelled schema version (labelledErased). */
+function preChainLabelled(text: unknown): boolean {
+  if (typeof text !== "string") return false;
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return false;
+  }
+  if (typeof value !== "object" || value === null) return false;
+  const held = (value as { item?: unknown }).item;
+  if (typeof held !== "object" || held === null) return false;
+  const version = (held as { schema_version?: unknown }).schema_version;
+  return typeof version === "number" && version > UNLABELLED_VERSION;
 }
 
 interface KeyRow {

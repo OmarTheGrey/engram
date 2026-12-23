@@ -15,6 +15,7 @@ import {
   rowOfSetEvent,
   type Withheld,
   type WithholdRow,
+  widenRefusal,
 } from "../policy/withhold.ts";
 import type { MemoryEvent, MemoryItem } from "../schema.ts";
 import { OFFBOARD_REPORT_ID } from "./commit.ts";
@@ -50,6 +51,30 @@ export function withholdLookup(db: Db, at: string): Withheld {
 export function heldRows(db: Db, item: MemoryItem, at: string): WithholdRow[] {
   logHead(db);
   return withholdMarked(db) ? holding(withholdRows(db, item.owner), item, at) : [];
+}
+
+/**
+ * Why a version of `held` in `toScope`, or its promotion into it, is refused
+ * while a withhold in force holds it (card GV50, item 2; policy/withhold.ts
+ * widenRefusal), or null. Only a move asks the log anything: a version or
+ * a promotion that stays in the item's scope returns at once. A move reads
+ * the log's head first (accessTime, which refreshes withholdMarked: the
+ * write path's own head is commit.ts's seq and leaves the mark as the
+ * handle last read it), then the rows behind the mark, so a log that never
+ * held a withhold reads none. The rows are judged at the log's access time,
+ * as unlessHeld judges them.
+ */
+export function widenedRefusal(
+  db: Db,
+  held: MemoryItem | undefined,
+  toScope: string,
+  at: string,
+  act: "version" | "promotion",
+): { reason: string; policy_id: string } | null {
+  if (held === undefined || toScope === held.scope) return null;
+  const access = accessTime(db, at);
+  if (!withholdMarked(db)) return null;
+  return widenRefusal(withholdRows(db, held.owner), held, toScope, access, act);
 }
 
 /**

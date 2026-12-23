@@ -60,3 +60,11 @@ Status: accepted, 2026-12-09, by the orchestrating session under the lead's inst
 - **Decision 6.** The events still name no item and no scope, so they are shown only to their maker; the notices list answers only the person (and the agent for its person) and anyone else with nothing, so no member of the person scope learns from it that something is held back.
 - **Alternatives.** "An agent may release what it set: rejected" is overturned by the lead's words of 2026-12-09; the restraint is lifted in the open, with the person told, rather than refused.
 - **Consequences.** The instructions line "Only the user lifts a twin_withhold." is removed; the one line shown when `twin_notices` is listed covers it: "Act as the user (confirm, lift, answer, a key) only when they ask; tell them: twin_notices lists each act." (ADR 0060's amendment of this date).
+
+## Amendment (2026-12-23, card GV50): a withheld item cannot leave its withhold without a release
+
+Status: accepted, 2026-12-23, by the orchestrating session under the lead's instruction of 2026-12-03 and the lead's words of 2026-12-23; the lead may overturn it.
+
+- **The gap.** A row covers only items of its person scope that the person owns (`covers`). A version of a withheld item written in another scope, or a promotion of it into a wider one, took it out of every row that held it: the person, or an agent acting for them, could undo the withhold without the release this record makes a person act.
+- **Decision.** For every actor, the plane refuses a version of an item a withhold in force holds whose scope leaves the person scope, and a promotion of such an item into another scope, under `engram/withhold/widen` (`plane/withheld.ts` `widenedRefusal`, over `policy/withhold.ts` `widenRefusal`). The refusal is one deny event; its reason tells the person to release the withhold first and names the rows by id only. A finding's edit-scope resolve goes through the same write. A version in the same scope stands. Anyone other than the owner is refused before this as for an unknown id, as decision 8 says, and never told of the withhold.
+- **Consequence.** The person must now release before moving their own withheld item. A log that never held a withhold reads no row for it; a move reads the log's head first. The registered presets decide every fixture as before, since no fixture holds a withhold.

@@ -17,7 +17,9 @@
 // and the reach epoch: the seq of the last event that can
 // change what anyone reaches (events.ts REACH_CHANGING, the one row of
 // `reach_epoch`, written in appendEvent's transaction and recomputed by
-// rebuild()). Every read appends a read event, which never moves the epoch,
+// rebuild()), with that event's identity (card GV50, item 3: its chain hash,
+// or its id on an unchained log), so a log cut back and grown again to the
+// same epoch seq under other events is another epoch. Every read appends a read event, which never moves the epoch,
 // so a snapshot keyed this way holds across reads, and none outlives the
 // epoch it was built at (review of card GV4): a write, grant change,
 // promotion, retirement, eviction, offboarding step, withhold, pause,
@@ -25,26 +27,31 @@
 // handle holds, in the appending transaction (events.ts onReachMove), as a
 // rebuild() on it does; and a resolve that reads an epoch other than the one
 // the handle last saw drops every snapshot of another epoch (settle), so a
-// handle meets another handle's or process's event at its next read. An
-// offboarding also drops its handle's snapshots when it ends (offboard.ts).
+// handle meets another handle's or process's event at its next resolve: a
+// read that resolves reach (a search read, a guard without candidates), or
+// its own next reach-changing append (card GV50, item 3, correcting "its next
+// read": a read by id and a guard given candidates resolve no reach, so they
+// neither meet the event nor are served a snapshot). An offboarding also
+// drops its handle's snapshots when it ends (offboard.ts).
 // What is left: a handle that never resolves again after another handle's
 // or process's event keeps its stale snapshots, which can hold a granted
 // item's content since erased there, until it resolves, is rebuilt, or is
 // closed and collected; and a rebuild() on another handle or process,
-// repairing a projection edited by hand, moves no epoch, so this handle
-// keeps its snapshots of the edited rows until an event that can change
-// reach appends (engram log verify --projection names such an edit).
+// repairing a projection edited by hand, moves no epoch and changes no
+// epoch event, so this handle keeps its snapshots of the edited rows until
+// an event that can change reach appends (engram log verify --projection
+// names such an edit).
 //
-// Correctness. The key's epoch and the log's head are read in one statement
-// (REACH_KEY_SQL). A snapshot built at epoch E and served when the epoch is
+// Correctness. The key's epoch, its event's identity and the log's head are
+// read in one statement (REACH_KEY_SQL). A snapshot built at epoch E and served when the epoch is
 // still E stands for the reach at the head just read, since no event between
 // its build and that head could change reach; the read then runs as card
 // GV3's read runs from a reach read at that head: under the log's lock the
 // events after the head are read again (items.ts IndexedReach.now), so an
 // event committed between the key's read and the lock is honoured. Under the
 // lock the key is read again (confirmUnderLock): an epoch behind the
-// snapshot's, or a head behind the one the snapshot was served at (a log cut
-// back or rewound), fails closed: the snapshot is refused and dropped, the
+// snapshot's, an epoch at its seq under another event, or a head behind the
+// one the snapshot was served at (a log cut back or rewound), fails closed: the snapshot is refused and dropped, the
 // read's transaction appends nothing, and the read runs again without the
 // snapshot (plane/read.ts). An epoch row ahead of the head, or missing from a
 // log that holds events (the log's first event writes it), is not trusted:
@@ -75,12 +82,17 @@ export const PRINCIPAL_SNAPSHOTS_MAX = 256;
 export const PRINCIPAL_ROWS_MAX = 100_000;
 
 /**
- * The reach key: the epoch (null when the row is missing) and the log's last
- * seq (-1 for an empty log), read in one statement so the two are of one
- * state of the log. A seek of the epoch's key and of the events' last key.
+ * The reach key: the epoch (null when the row is missing), the log's last
+ * seq (-1 for an empty log) and the identity of the epoch's event, read in
+ * one statement so the three are of one state of the log. The identity (card
+ * GV50, item 3) is the chain's hash at the epoch's seq when the log keeps the
+ * chain (a link that commits to every entry before it), else the event's id;
+ * null when neither row is there (an epoch of -1). A seek of the epoch's key,
+ * of the events' last key, of the chain's unique seq and of the events'
+ * primary key: no scan (guard-plans.test.ts holds it on both backends).
  */
 export const REACH_KEY_SQL =
-  "SELECT (SELECT seq FROM reach_epoch WHERE k = 0) AS epoch, (SELECT coalesce(max(seq), -1) FROM events) AS head";
+  "SELECT (SELECT seq FROM reach_epoch WHERE k = 0) AS epoch, (SELECT coalesce(max(seq), -1) FROM events) AS head, (SELECT coalesce((SELECT c.hash FROM chain c WHERE c.seq = r.seq AND c.kind = 'event'), (SELECT e.id FROM events e WHERE e.seq = r.seq)) FROM reach_epoch r WHERE r.k = 0) AS ident";
 
 interface ReachKey {
   /**
@@ -91,20 +103,32 @@ interface ReachKey {
   epoch: number | undefined;
   /** The log's last seq. */
   head: number;
+  /**
+   * The epoch event's identity (REACH_KEY_SQL): its chain hash, or its id on
+   * an unchained log; null when the log holds neither. A log cut back and
+   * grown again to the same epoch seq under other events has another one.
+   */
+  ident: string | null;
 }
 
 function readKey(db: Db): ReachKey {
   const row = db.prepare(REACH_KEY_SQL).get();
   const head = Number(row?.head ?? -1);
   const epoch = row?.epoch;
+  const ident = row?.ident;
   return {
     epoch: epoch === null || epoch === undefined ? (head < 0 ? -1 : undefined) : Number(epoch),
     head,
+    ident: ident === null || ident === undefined ? null : String(ident),
   };
 }
 
+/** Whether two keys name one epoch: its seq and its event's identity (card GV50, item 3). */
+const sameEpoch = (a: { epoch: number | undefined; ident: string | null }, b: ReachKey): boolean =>
+  a.epoch === b.epoch && a.ident === b.ident;
+
 /** Whether a key can be trusted: an epoch known and not ahead of the head. */
-const trusted = (k: ReachKey): k is { epoch: number; head: number } =>
+const trusted = (k: ReachKey): k is ReachKey & { epoch: number } =>
   k.epoch !== undefined && k.epoch <= k.head;
 
 /** The reach epoch of `db`'s log as stored, or -1 when it holds no row. */
@@ -118,6 +142,8 @@ export interface PrincipalSnapshot {
   readonly key: string;
   /** The reach epoch it was built at. */
   readonly epoch: number;
+  /** The identity of the epoch's event when it was built (ReachKey.ident). */
+  readonly ident: string | null;
   /** The log's last seq when it was built. */
   readonly seq: number;
   /** The readable scopes the actor is a member of, sorted: the store is searched in these only. */
@@ -152,6 +178,8 @@ interface HandleCache {
   on: boolean;
   /** The trusted epoch the handle's last resolve read (settle); undefined before one, or after an untrusted key. */
   epoch: number | undefined;
+  /** That epoch's event identity (ReachKey.ident). */
+  ident: string | null;
   map: Map<string, PrincipalSnapshot>;
   rows: number;
   hits: number;
@@ -171,6 +199,7 @@ function cacheOf(db: Db): HandleCache {
     c = {
       on: true,
       epoch: undefined,
+      ident: null,
       map: new Map(),
       rows: 0,
       hits: 0,
@@ -190,20 +219,23 @@ function cacheOf(db: Db): HandleCache {
 
 /**
  * Drops every snapshot built at another epoch than the trusted one `now`
- * names, once per epoch the handle sees, and every snapshot when `now` is
- * not trusted (review of card GV4): such a snapshot can never be served, and
- * may hold what an event since took away, which another handle or process
- * appended unseen by this handle's listener.
+ * names (its seq or its event's identity: card GV50, item 3), once per epoch
+ * the handle sees, and every snapshot when `now` is not trusted (review of
+ * card GV4): such a snapshot can never be served, and may hold what an event
+ * since took away, which another handle or process appended unseen by this
+ * handle's listener.
  */
 function settle(c: HandleCache, now: ReachKey): void {
   if (!trusted(now)) {
     clear(c);
     c.epoch = undefined;
+    c.ident = null;
     return;
   }
-  if (now.epoch === c.epoch) return;
+  if (sameEpoch(c, now)) return;
   c.epoch = now.epoch;
-  for (const s of [...c.map.values()]) if (s.epoch !== now.epoch) drop(c, s.key);
+  c.ident = now.ident;
+  for (const s of [...c.map.values()]) if (!sameEpoch(s, now)) drop(c, s.key);
 }
 
 function clear(c: HandleCache): void {
@@ -323,7 +355,7 @@ export function resolvePrincipal(db: Db, policy: Policy, actor: Actor): Resolved
   const now = readKey(db);
   settle(c, now);
   const held = c.map.get(key);
-  if (held !== undefined && trusted(now) && held.epoch === now.epoch && now.head >= held.seq) {
+  if (held !== undefined && trusted(now) && sameEpoch(held, now) && now.head >= held.seq) {
     c.hits++;
     // Most recently used: last in the map's order.
     c.map.delete(key);
@@ -342,7 +374,7 @@ export function resolvePrincipal(db: Db, policy: Policy, actor: Actor): Resolved
   for (let i = 0, before = now; i < TRIES && read === undefined; i++) {
     const items = reachRows(db, policy, actor);
     const after = readKey(db);
-    if (after.head === before.head && after.epoch === before.epoch) read = { key: after, items };
+    if (after.head === before.head && sameEpoch(before, after)) read = { key: after, items };
     else before = after;
   }
   read ??= db.transaction(() => {
@@ -352,6 +384,7 @@ export function resolvePrincipal(db: Db, policy: Policy, actor: Actor): Resolved
   const snapshot: PrincipalSnapshot = Object.freeze({
     key,
     epoch: read.key.epoch ?? -1,
+    ident: read.key.ident,
     seq: read.key.head,
     scopes: frozen(scopes),
     items: frozen(read.items),
@@ -387,9 +420,7 @@ export function confirmUnderLock(db: Db, resolved: Resolved): void {
   if (served === undefined) return;
   const k = readKey(db);
   const holds =
-    trusted(k) &&
-    k.head >= served.head &&
-    (k.epoch === served.snapshot.epoch || k.epoch > served.head);
+    trusted(k) && k.head >= served.head && (sameEpoch(served.snapshot, k) || k.epoch > served.head);
   if (holds) return;
   const c = cacheOf(db);
   c.refused++;

@@ -508,6 +508,11 @@ export const PromoteRequest = z.strictObject({
   item_id: z.string(),
   to: z.string(),
   review: z.boolean().optional(),
+  // Card GV50, item 5: a promotion pinned to the version its plan showed.
+  reviewed_version: z.int().positive().optional().meta({
+    description:
+      "The item version the promoter's plan showed: a promotion of any other version is refused (engram/approval/stale), so it never lands on content changed since. Never stored.",
+  }),
 });
 
 export const GateResponse = z.strictObject({
@@ -978,6 +983,11 @@ export const GrantRequest = z.strictObject({
   }),
   remove: z.array(Grant).optional().meta({
     description: "Grants to remove, each exactly as the item carries it.",
+  }),
+  // Card GV50, item 5: a grant change pinned to the version its plan showed.
+  version: z.int().positive().optional().meta({
+    description:
+      "The item version the change was planned on: a change of the item at any other version is one deny event (engram/grant/stale), so a grant is never made over text its owner did not see. Never stored.",
   }),
 });
 
@@ -1531,6 +1541,14 @@ export const ActPlanRequest = z.strictObject({
   all: z.literal(true).optional().meta({
     description: "hold-mark: every answer (card TW18); facet names a facet.",
   }),
+  // Card GV50, item 4: an offboarding's plan names each role handed over.
+  handover: z
+    .array(z.strictObject({ scope: z.string(), successor: z.string() }))
+    .optional()
+    .meta({
+      description:
+        "offboard: each role scope handed over and its successor, as POST /erase will name them; id names the person scope.",
+    }),
 });
 export const ActPlanResponse = z
   .strictObject({
@@ -2614,6 +2632,16 @@ export const EraseRequest = z.strictObject({
   reclaim: z.boolean().optional().meta({
     description:
       "SQLite only: after the statement, secure_delete, VACUUM and a truncating checkpoint, so no erased byte stays in the log's file.",
+  }),
+  // Card GV50, item 4 (ADR 0071's amendment of 2026-12-23): an offboarding
+  // made under delegated authority names its plan, as every person act does.
+  plan: z.string().optional().meta({
+    description:
+      "Under delegated authority: the plan the offboarding was confirmed on, as POST /acts/plan words it (act offboard). A delegated offboarding naming none, or one that no longer names it as it stands, is refused (engram/delegated/plan, engram/delegated/stale). Read only under delegation.",
+  }),
+  asked: z.literal("elicitation").optional().meta({
+    description:
+      "Under delegated authority: the MCP session's record that its client asked the person, who accepted (ADR 0067, decision 6).",
   }),
 });
 export const EraseResponse = z

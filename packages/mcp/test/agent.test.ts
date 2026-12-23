@@ -667,7 +667,7 @@ describe("the agent profile's tools, each through an MCP client", () => {
 
   it("memory_lint, memory_findings and memory_resolve_finding: a finding found, listed and resolved", async () => {
     const ws = await agentWorkspace();
-    const { call } = await agentClient(ws);
+    const { call, act } = await agentClient(ws);
     await call("memory_write", { scope: "person:dana", content: "An agent's note." });
     const lint = await call("memory_lint", { scope: "person:dana" });
     expect(lint.isError).toBe(false);
@@ -713,7 +713,8 @@ describe("the agent profile's tools, each through an MCP client", () => {
       item_id: dup?.item_id,
       decision: "allow",
     });
-    const unknown = await call("memory_resolve_finding", {
+    // Card GV50, item 5: edit-scope takes a token, as retire does.
+    const unknown = await act("memory_resolve_finding", {
       finding_id: id(998),
       action: "edit-scope",
       scope: "org",

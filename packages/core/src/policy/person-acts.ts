@@ -87,6 +87,8 @@ export const PERSON_ACTS = [
   "hold-release",
   "hold-edit",
   "hold-decline",
+  // Card GV50, item 4 (ADR 0071's amendment of 2026-12-23): an offboarding.
+  "offboard",
 ] as const;
 export type PersonAct = (typeof PERSON_ACTS)[number];
 
@@ -211,6 +213,16 @@ export const plans = {
     `edit held answer ${h.id} v${h.version} to ${asker} as ${strictContentHash(editRecord(reply))}`,
   holdDecline: (h: { id: string; version: number }, asker: string) =>
     `decline held answer ${h.id} v${h.version} to ${asker}`,
+  // Card GV50, item 4: an offboarding, as it stands: how many items of the
+  // person scope it erases, the sha256 of their ids (its review: a set that
+  // changes under the same count goes stale) and each role handed over, in
+  // the request's order.
+  offboard: (
+    person: string,
+    subject: { items: number; ids: string },
+    handover: readonly { scope: string; successor: string }[],
+  ) =>
+    `offboard ${person}: erase ${subject.items} item${subject.items === 1 ? "" : "s"} of ${person} (ids ${subject.ids})${handover.length === 0 ? "" : `, handing over ${handover.map((h) => `${h.scope} to ${h.successor}`).join(", ")}`}; this cannot be undone`,
 } as const;
 
 /** How a declaration's, a withhold's or a pause's end is worded in its plan: as requested. */
@@ -240,6 +252,7 @@ export function actOfPlan(plan: string): PersonAct | undefined {
   if (plan.startsWith("release held answer ")) return "hold-release";
   if (plan.startsWith("edit held answer ")) return "hold-edit";
   if (plan.startsWith("decline held answer ")) return "hold-decline";
+  if (plan.startsWith("offboard ")) return "offboard";
   return undefined;
 }
 
