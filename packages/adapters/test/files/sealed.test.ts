@@ -189,6 +189,46 @@ describe("the sealing wrapper", () => {
     expect(back?.content).not.toBe(REDACTED);
   });
 
+  // GV9 review, round 3, blocking 1: a labelled item's sensitivity and
+  // category were in the file's frontmatter in clear under shred, so a copy
+  // of the file outlived the erasure's shred with the label readable.
+  test("a labelled item's sensitivity and category are in the folder only sealed, read back whole, and a copy taken before the shred no longer opens", async () => {
+    const { root, adapter, deps, plane } = await setup();
+    const labelled = {
+      ...note(1, "Alice's clinic visit is on Tuesday."),
+      schema_version: 2,
+      sensitivity: "sensitive",
+      category: "cardiology",
+    } as MemoryItem;
+    const w = await plane.write(alice, labelled, at(1));
+    expect(w.event.decision).toBe("allow");
+    const text = await folderText(root);
+    expect(text).not.toContain("clinic");
+    expect(text).not.toContain("cardiology");
+    expect(text).not.toMatch(/sensitivity/);
+    expect(text).not.toMatch(/schema_version: 2/);
+    const ref = w.item?.store_ref as NonNullable<MemoryItem["store_ref"]>;
+    const back = await adapter.read(ref);
+    expect([back?.content, back?.sensitivity, back?.category, back?.schema_version]).toEqual([
+      "Alice's clinic visit is on Tuesday.",
+      "sensitive",
+      "cardiology",
+      2,
+    ]);
+    const read = await plane.read(alice, { text: "clinic", at: at(2) });
+    expect(read.items.map((i) => [i.id, i.sensitivity, i.category])).toEqual([
+      [id(1), "sensitive", "cardiology"],
+    ]);
+    const file = (await readdir(root)).find((f) => f.endsWith(".md")) as string;
+    const copy = await readFile(join(root, file), "utf8");
+    const report = await offboard(deps, alice, { person: ALICE, roles: [] }, at(3));
+    expect(report.shredded).toEqual({ versions: [1] });
+    await writeFile(join(root, file), copy);
+    const after = await adapter.read(ref);
+    expect([after?.sensitivity, after?.category]).toEqual([undefined, undefined]);
+    expect(String(after?.content)).toMatch(/^engram:sealed:v1:/);
+  });
+
   test("content that begins with the sealed prefix round-trips in a person scope and a team scope, and adoption takes it as content (E9.13-1)", async () => {
     const env = await setup();
     const { root, adapter, deps, plane } = env;
