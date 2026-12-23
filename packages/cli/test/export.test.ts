@@ -185,4 +185,55 @@ describe("engram serve with a decision export", () => {
     expect(spans.map((s) => s.name)).toEqual(["search_memory"]);
     expect(readFileSync(file, "utf8")).not.toContain(SECRET);
   });
+
+  it("card GV49: a port already in use still ends the export, the background adoption's decisions sent before the log closes", async () => {
+    const dir = await tempDir();
+    const file = join(dir, "busy.jsonl");
+    const taken = createServer();
+    await new Promise<void>((done) => taken.listen(0, "127.0.0.1", done));
+    const { port } = taken.address() as AddressInfo;
+    const lines: string[] = [];
+    let n = 920_000;
+    try {
+      const code = await run(
+        [
+          "serve",
+          "--insecure-loopback",
+          "--port",
+          String(port),
+          "--store",
+          "files",
+          "--root",
+          await fixtureCopy(),
+          "--owner",
+          "dana",
+          "--db",
+          join(dir, "engram.db"),
+          "--export-jsonl",
+          file,
+        ],
+        {
+          out: (s) => lines.push(s),
+          err: (s) => lines.push(s),
+          cwd: HOME,
+          home: HOME,
+          now: () => NOW,
+          newId: () => testId(++n),
+          env: {},
+          nodeVersion: process.versions.node,
+          repo: undefined,
+        },
+      );
+      expect(code).not.toBe(0);
+    } finally {
+      await new Promise<void>((done) => taken.close(() => done()));
+    }
+    expect(lines.join("")).not.toContain("listening on");
+    // The adoption pass the opener started ran to its end and its decisions
+    // left before the log closed; none holds the memory's content.
+    const spans = spansIn(file);
+    expect(spans.length).toBeGreaterThan(0);
+    expect(spans.every((s) => s.attributes["engram.op"] !== "read")).toBe(true);
+    expect(readFileSync(file, "utf8")).not.toContain(SECRET);
+  });
 });

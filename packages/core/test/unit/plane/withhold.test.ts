@@ -394,14 +394,17 @@ describe("card TW11: erased with the person (the plan's rule 10)", () => {
 // Card GV31's seventh fix pass: a signed audit report is recounted with the
 // rows as they stood at its head, rebuilt from the log's own events. After
 // every act the rebuilt rows are the side table's, but for `agent`, which
-// the events' words do not carry and no reader of a rebuilt row looks at.
+// the events' words do not carry, so a rebuilt row has no such field (card
+// GV49: it read false before, a value no event stated).
 describe("card GV31: the withhold rows rebuilt from the log", () => {
   test("equal the side table after each set, pause, release, resume and the offboarding", async () => {
     const made = await seeded();
     const { plane, db } = made;
     const same = () => {
       const strip = (rows: readonly WithholdRow[]) => rows.map(({ agent: _agent, ...r }) => r);
-      expect(strip(withholdRowsAt(allEvents(db)))).toEqual(strip(withholdRows(db)));
+      const rebuilt = withholdRowsAt(allEvents(db));
+      for (const r of rebuilt) expect(r).not.toHaveProperty("agent");
+      expect(rebuilt).toEqual(strip(withholdRows(db)));
     };
     const one = await plane.withhold(dana, { item_id: id(1) }, T2);
     same();

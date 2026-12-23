@@ -12,6 +12,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  keyIdStandIns,
   OUT,
   REPO,
   SCREENS,
@@ -59,6 +60,25 @@ describe("make tui-screens", () => {
     expect(existsSync(join(work, "home", ".engram", "tui.json"))).toBe(false);
     rmSync(temp, { recursive: true, force: true });
   }, 60_000);
+
+  it("card GV49: draws the doctor screen byte for byte alike on two fresh workspaces, its digest key id a stand-in and no folder of this checkout", async () => {
+    const spec = SCREENS.find((s) => s.name === "doctor");
+    if (spec === undefined) throw new Error("no screen doctor");
+    const shots: string[] = [];
+    for (const n of [1, 2]) {
+      const temp = mkdtempSync(join(tmpdir(), TEMP_PREFIX));
+      const work = join(temp, "work");
+      const shot = await shoot(spec, "dark", work);
+      shots.push(shot.ansi);
+      rmSync(temp, { recursive: true, force: true });
+      expect(shot.ansi, `run ${n}`).toMatch(/digest key {6}keyed: key [0-9a-f]{8},/);
+      expect(shot.ansi).not.toContain(work);
+      expect(shot.ansi).not.toContain(REPO);
+    }
+    // Each fresh log draws its own key; the stand-in is the same.
+    expect(shots[1]).toBe(shots[0]);
+    expect(shots[0]).toContain(`key ${keyIdStandIns("key 00000000").slice(4)},`);
+  }, 120_000);
 
   it("takes a work folder only under .engram/tui-screens/ or a temp folder of its own prefix, which it empties (N-2)", async () => {
     expect(workFolder(WORK)).toBe(WORK);

@@ -28,6 +28,7 @@ import {
   GuardStats,
   percentileBound,
   readGuardBudget,
+  SLO_NEEDS,
   type StatsPlumbing,
   type StatsRequest,
   sloReport,
@@ -419,9 +420,12 @@ describe("the service level comparison", () => {
     const fixture = JSON.parse(
       readFileSync(join(REPO, "fixtures/guard-stats/slo-agreement.json"), "utf8"),
     ) as {
+      buckets_ms: number[];
+      needs: { p50: number; p99: number };
       budget: Omit<Parameters<typeof sloReport>[1], "source">;
       cases: {
         name: string;
+        budget?: Omit<Parameters<typeof sloReport>[1], "source">;
         stages: Record<(typeof GUARD_STAGES)[number], [number, number][]>;
         served: [number, number][];
         expect: Record<string, string>;
@@ -429,6 +433,13 @@ describe("the service level comparison", () => {
     };
     const registered = readGuardBudget();
     expect({ ...fixture.budget, source: registered.source }).toEqual(registered);
+    // Card GV49: the bounds and floors the Python side reads are the statistics' own.
+    expect(fixture.buckets_ms).toEqual([...GUARD_STATS_BUCKETS_MS]);
+    expect(fixture.needs).toEqual(SLO_NEEDS);
+    // Every verdict the rule can give is exercised, one budget of a case's own among them.
+    const verdictsSeen = new Set(fixture.cases.flatMap((c) => Object.values(c.expect)));
+    expect([...verdictsSeen].sort()).toEqual(["over", "spans", "too_few", "within"]);
+    expect(fixture.cases.some((c) => c.budget !== undefined)).toBe(true);
     const expand = (pairs: [number, number][]) =>
       pairs.flatMap(([v, n]) => Array.from({ length: n }, () => v));
     for (const c of fixture.cases) {
@@ -446,7 +457,10 @@ describe("the service level comparison", () => {
           served_ms: ms,
         });
       });
-      const rows = sloReport(stats.snapshot(), { ...fixture.budget, source: "fixture" }).rows;
+      const rows = sloReport(stats.snapshot(), {
+        ...(c.budget ?? fixture.budget),
+        source: "fixture",
+      }).rows;
       const got = Object.fromEntries(
         rows.map((r) => [r.stage === "served" ? `served_${r.quantile}` : r.stage, r.verdict]),
       );

@@ -256,7 +256,7 @@ describe("engram erase --receipt and engram verify-receipt", () => {
     const text = readFileSync(receipt, "utf8");
     const payload = Buffer.from(JSON.parse(text).payload, "base64").toString("utf8");
     for (const t of [text, payload]) {
-      expect(t).not.toContain("4417");
+      expect(t).not.toContain("code is 4417");
       expect(t).not.toContain("locker");
       expect(t).not.toContain("dana");
       expect(t).not.toContain(root);
@@ -468,7 +468,7 @@ describe("engram erase --receipt and engram verify-receipt", () => {
       "policy_id",
       "seq",
     ]);
-    expect(e.out).not.toContain("4417");
+    expect(e.out).not.toContain("code is 4417");
   });
 });
 

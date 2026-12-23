@@ -109,7 +109,8 @@ describe("POST /erase", () => {
     expect(statement.predicateType).toBe("urn:engram:erasure-receipt:v1");
     expect(statement.predicate).toMatchObject({ results: { items_erased: 2 } });
     const text = JSON.stringify(statement);
-    for (const leak of ["locker", "4417", "blue runbook", "dana", id(501)])
+    // The code as the memory words it, not the digits alone, which a random digest may hold (card GV49).
+    for (const leak of ["locker", "code is 4417", "blue runbook", "dana", id(501)])
       expect(text).not.toContain(leak);
     ws.close();
   });

@@ -968,7 +968,10 @@ describe("secrets", () => {
       const text = JSON.stringify(answer);
       for (const s of secrets) expect(text, name).not.toContain(s);
       expect(text, name).not.toMatch(/PRIVATE KEY/);
-      expect(text, name).not.toContain("4417");
+      // The memory's words, and its code as a word of its own: the digits
+      // alone also turn up inside a random sha256 or id (card GV49).
+      expect(text, name).not.toContain("locker code");
+      expect(text, name).not.toMatch(/\b4417\b/);
     }
   });
 });

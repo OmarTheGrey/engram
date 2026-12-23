@@ -304,7 +304,7 @@ describe("the plane under erasure.mode shred", () => {
       });
       // The copy (a free page, a backup) opens to the redaction marker only.
       expect(openEvent(db, copy).item?.content).toBe(REDACTED);
-      expect(storedText(db)).not.toContain("4417");
+      expect(storedText(db)).not.toContain("code is 4417");
       // The chain verifies across a shredded offboarding as across a redacting one.
       const chain = verifyChain(db);
       expect(chain.first_break).toBeNull();

@@ -12,7 +12,7 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createFakeAdapter } from "@engram/adapters";
+import { type Adapter, createFakeAdapter } from "@engram/adapters";
 import {
   type DecisionSpan,
   DecisionSpanShape,
@@ -57,14 +57,17 @@ async function temp() {
  * each time it is read, so every stage of a guard takes STEP; exporting to
  * `sinks` when given, else with no export at all (engram serve's default).
  */
-function guardApp(sinks?: Parameters<typeof startExport>[1]) {
+function guardApp(
+  sinks?: Parameters<typeof startExport>[1],
+  adapter: Adapter = createFakeAdapter(),
+) {
   const db = openSqlite(":memory:");
   migrate(db);
   let n = 0;
   let t = 0;
   const workspace = workspaceOf({
     db,
-    adapter: createFakeAdapter(),
+    adapter,
     policy: loadPreset("medium"),
     newId: () => id(++n),
     timer: () => (t += STEP),
@@ -246,6 +249,91 @@ describe("a guard's stage spans (card GV23)", () => {
     // The flush close ran was the pending one: a later turn writes nothing more.
     await nextTurn();
     expect(lines()).toHaveLength(1 + 6);
+  });
+
+  it("card GV49: two guards answered in the same turn share one deferred flush, each span annotated with its own stage times", async () => {
+    const flushes: string[][] = [];
+    const spans: DecisionSpan[] = [];
+    const sink = {
+      label: "test",
+      send(sent: readonly DecisionSpan[]) {
+        flushes.push(sent.map((s) => s.name));
+        spans.push(...sent);
+      },
+      close: async () => undefined,
+    };
+    const { post } = guardApp([sink]);
+    await post("/items", { actor: dana, item: itemFor(1, { content: "alpha beta" }) });
+    await nextTurn();
+    flushes.length = 0;
+    spans.length = 0;
+    // Both requests run to their answers before the loop turns.
+    const [a, b] = await Promise.all([
+      post("/guard", { actor: dana, question: "alpha" }),
+      post("/guard", { actor: dana, question: "beta" }),
+    ]);
+    expect(flushes).toEqual([]);
+    await nextTurn();
+    // One flush, in the log's order, each guard's decision span followed by its five stages.
+    expect(flushes).toHaveLength(1);
+    const ids = [String(a.body.decision_id), String(b.body.decision_id)];
+    expect(spans.map((s) => [s.name, s.attributes["engram.event.id"]])).toEqual(
+      ids.flatMap((eventId) => [
+        ["search_memory", eventId],
+        ...GUARD_STAGES.map((stage) => [`engram.guard.${stage}`, eventId]),
+      ]),
+    );
+    for (const eventId of ids) {
+      const decision = spans.find(
+        (s) => s.name === "search_memory" && s.attributes["engram.event.id"] === eventId,
+      );
+      // The two guards read one shared timer while interleaved, so a stage
+      // may take several steps; each span still carries all five of its own.
+      for (const stage of GUARD_STAGES) {
+        const ms = decision?.attributes[`engram.guard.${stage}_ms`];
+        expect(typeof ms, `${eventId} ${stage}`).toBe("number");
+        expect((ms as number) % STEP, `${eventId} ${stage}`).toBe(0);
+      }
+    }
+    // Nothing left over: a later turn sends nothing.
+    await nextTurn();
+    expect(flushes).toHaveLength(1);
+  });
+
+  it("card GV49: a flush another request left pending, run while a guard waits on its store search, never sends the guard's span without its stage times", async () => {
+    // A store whose search answers a turn later, so the flush the write's
+    // answer scheduled runs in the middle of the guard. The guard's event is
+    // appended, and annotated, in one synchronous step after the search
+    // (filteredRead's transaction, then the route): no flush runs between.
+    const inner = createFakeAdapter();
+    const slow: Adapter = {
+      ...inner,
+      search: async (query, scopes) => {
+        await nextTurn();
+        return (inner.search as NonNullable<Adapter["search"]>)(query, scopes);
+      },
+    };
+    const flushes: DecisionSpan[][] = [];
+    const sink = {
+      label: "test",
+      send(sent: readonly DecisionSpan[]) {
+        flushes.push([...sent]);
+      },
+      close: async () => undefined,
+    };
+    const { post } = guardApp([sink], slow);
+    const write = post("/items", { actor: dana, item: itemFor(1, { content: "alpha" }) });
+    await write;
+    // The write's flush is pending; the guard starts before it runs.
+    const g = await post("/guard", { actor: dana, question: "alpha" });
+    await nextTurn();
+    expect(flushes.length).toBe(2);
+    expect(flushes[0]?.map((s) => s.name)).toEqual(["upsert_memory"]);
+    const decision = flushes[1]?.[0];
+    expect(decision?.attributes["engram.event.id"]).toBe(g.body.decision_id);
+    for (const stage of GUARD_STAGES)
+      expect(decision?.attributes[`engram.guard.${stage}_ms`], stage).toBe(STEP);
+    expect(flushes[1]).toHaveLength(6);
   });
 
   it("derives the five stage span ids from one hash of the event id, and parses the start once", () => {

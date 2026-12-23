@@ -4,17 +4,20 @@
 // one differs. A tampered withhold flag (which makes reads skip every
 // withhold), a tampered grant row, an item column, a read count, a missing
 // row and a forged digest are each found; an untouched log is OK.
+import { readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { createFakeAdapter } from "@engram/adapters";
 import { expect, test } from "vitest";
 import type { Actor } from "../../../src/actor.ts";
 import { keepDigestKey } from "../../../src/crypto/digest-key.ts";
 import type { Db } from "../../../src/db/db.ts";
 import { migrate } from "../../../src/db/migrate.ts";
+import { appendEvent } from "../../../src/events.ts";
 import { verifyProjection } from "../../../src/log/projection-verify.ts";
 import { createPlane } from "../../../src/plane.ts";
 import { loadPreset } from "../../../src/policy/load.ts";
 import type { MemoryItem } from "../../../src/schema.ts";
-import { type Backend, forEachBackend } from "../../db/backends.ts";
+import { type Backend, forEachBackend, sqliteBackend } from "../../db/backends.ts";
 
 const DANA: Actor = {
   id: "person:dana",
@@ -207,4 +210,91 @@ forEachBackend((backend: Backend) => {
     expect(JSON.stringify(r)).not.toContain("salary");
     db.close();
   });
+});
+
+// Card GV49 (the re-review of card GV3, point 4): the check read the events,
+// then the projection, with no lock between, so another connection's append
+// in between failed it falsely; and its copy, the events' bodies, lay in a
+// temporary folder, left there by a process that died. On SQLite (whose
+// second connection gives up at once here, rather than wait on the lock as
+// Postgres would): an append tried while the check reads waits for it, the
+// check is OK, and no folder of it is ever made.
+test("sqlite: the check reads one moment of the log, holding its lock, and writes no copy to disk", async () => {
+  const [mine, other] = sqliteBackend.pair();
+  migrate(mine);
+  migrate(other);
+  let n = 0;
+  const plane = createPlane({
+    db: mine,
+    adapter: createFakeAdapter(),
+    policy: loadPreset("medium"),
+    newId: () => uuid(1000 + ++n),
+  });
+  for (let i = 1; i <= 3; i++) await plane.write(DANA, item(i), AT);
+  other.exec("PRAGMA busy_timeout = 0");
+  const late = createPlane({
+    db: other,
+    adapter: createFakeAdapter(),
+    policy: loadPreset("medium"),
+    newId: () => uuid(2000 + ++n),
+  });
+  const folders = () => readdirSync(tmpdir()).filter((f) => f.startsWith("engram-projection-"));
+  const before = new Set(folders());
+  let tried = false;
+  let refused: unknown;
+  let madeFolders: string[] = [];
+  // The other connection appends right after the check has read the events.
+  const hooked: Db = {
+    ...mine,
+    dialect: mine.dialect,
+    exec: (sql) => mine.exec(sql),
+    transaction: (fn) => mine.transaction(fn),
+    close: () => mine.close(),
+    prepare(sql) {
+      const s = mine.prepare(sql);
+      if (!sql.startsWith("SELECT seq, id, op, item_id")) return s;
+      return {
+        ...s,
+        run: (...p) => s.run(...p),
+        get: (...p) => s.get(...p),
+        all: (...p) => {
+          const rows = s.all(...p);
+          if (!tried) {
+            tried = true;
+            madeFolders = folders().filter((f) => !before.has(f));
+            try {
+              other.transaction(() =>
+                appendEvent(other, {
+                  id: uuid(3000),
+                  ts: AT,
+                  op: "write",
+                  item_id: uuid(99),
+                  actor: DANA.id,
+                  scope_from: null,
+                  scope_to: DANA.id,
+                  decision: "allow",
+                  reason: "an append by another connection",
+                  policy_id: "test/write",
+                  item: item(99),
+                  schema_version: 1,
+                }),
+              );
+            } catch (e) {
+              refused = e;
+            }
+          }
+          return rows;
+        },
+      };
+    },
+  };
+  const r = verifyProjection(hooked);
+  expect(tried).toBe(true);
+  expect(String(refused)).toMatch(/locked|busy/i);
+  expect(madeFolders).toEqual([]);
+  expect(r.verdict).toBe("OK");
+  // Once the check is done, the other connection writes again.
+  expect((await late.write(DANA, item(4), AT)).event.decision).toBe("allow");
+  mine.close();
+  other.close();
 });
