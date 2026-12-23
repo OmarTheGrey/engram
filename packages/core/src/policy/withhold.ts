@@ -107,6 +107,12 @@ export const WITHHOLD_NOT_PAUSED_ID = "engram/withhold/not-paused";
 export const WITHHOLD_LIMIT_ID = "engram/withhold/limit";
 /** An agent's row with no end, a later one than AGENT_WITHHOLD_DAYS, or a sensitive one. */
 export const WITHHOLD_AGENT_BOUND_ID = "engram/withhold/agent-bound";
+/**
+ * A version or a promotion that would take an item a withhold in force holds
+ * out of its person scope, refused for every actor until the person releases
+ * it (card GV50, item 2; ADR 0069's amendment of 2026-12-23).
+ */
+export const WITHHOLD_WIDEN_ID = "engram/withhold/widen";
 
 /** Every rule id the withhold acts decide under, for the dogfood report's list. */
 export const WITHHOLD_RULE_IDS: readonly string[] = [
@@ -120,6 +126,7 @@ export const WITHHOLD_RULE_IDS: readonly string[] = [
   WITHHOLD_RESUME_ID,
   WITHHOLD_SET_ID,
   WITHHOLD_UNKNOWN_ID,
+  WITHHOLD_WIDEN_ID,
 ];
 
 /** The furthest end an agent's row may have, in days after it is set (as card TW40's opt-outs). */
@@ -162,6 +169,34 @@ export function holding<R extends RebuiltWithholdRow>(
   at: string,
 ): R[] {
   return rows.filter((r) => inForce(r, at) && covers(r, item));
+}
+
+/**
+ * Why a version or a promotion of `held` into `toScope` is refused (card
+ * GV50, item 2), or null: a withhold covers only items of its person scope
+ * (covers), so a version in another scope, or a promotion into one, would
+ * take the item out of every row in force that holds it, which only a
+ * release may do. Refused for every actor: the owner is told to release the
+ * withhold first; anyone else is refused before this as for an unknown id
+ * (plane/withheld.ts unlessHeld). The reason names the rows by id only,
+ * never a facet or the item's content. Null when `toScope` is the item's own
+ * scope or no row in force at `at` covers it.
+ */
+export function widenRefusal(
+  rows: readonly RebuiltWithholdRow[],
+  held: MemoryItem,
+  toScope: string,
+  at: string,
+  act: "version" | "promotion",
+): { reason: string; policy_id: string } | null {
+  if (toScope === held.scope) return null;
+  const holds = holding(rows, held, at);
+  if (holds.length === 0) return null;
+  const ids = holds.map((r) => r.id).join(", ");
+  return {
+    reason: `item ${held.id} is held back in ${held.scope} by ${holds.length === 1 ? "withhold" : "withholds"} ${ids}: a ${act} into ${toScope} would take it out of ${holds.length === 1 ? "that withhold" : "those withholds"}, so release ${holds.length === 1 ? "it" : "them"} first (engram withhold release <id>, or the tool twin_withholds), then move the item`,
+    policy_id: WITHHOLD_WIDEN_ID,
+  };
 }
 
 /** The highest level among `rows`, or undefined for none: the item's level when several hold it. */

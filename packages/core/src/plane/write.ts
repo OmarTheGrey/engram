@@ -94,7 +94,7 @@ import {
 import { declaredLookup } from "./consent.ts";
 import { inWriteQueue } from "./queue.ts";
 import { budgetRefusal, enforceBudget } from "./retention.ts";
-import { unlessHeld } from "./withheld.ts";
+import { unlessHeld, widenedRefusal } from "./withheld.ts";
 
 export { checkCall, WRITE_CONFLICT_ID };
 /** The rule of a write refused because its id belongs to an item an offboarding erased (card E2.6). */
@@ -1055,6 +1055,9 @@ function decideWrite(
     const refused =
       planeRefusal(deps.db, actor, item, existing, adopting, marksOf, holdAct) ??
       shredRefusal(deps, item, adopting) ??
+      // Card GV50, item 2: a version of a withheld item in another scope
+      // would take it out of its withhold; only a release lets it go.
+      widenedRefusal(deps.db, existing, item.scope, at, "version") ??
       (adopting ? null : heldUntrustedRefusal(deps.db, existing, item)) ??
       budgetRefusal(deps, actor, item, decision.status ?? item.status, at);
     if (refused) return { kind: "refused", item, ...refused, provenanceNote };

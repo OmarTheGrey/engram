@@ -25,12 +25,16 @@
 // - After Dana withholds an item and pauses, then is offboarded, no row of a
 //   person-keyed side table names her, and the report counts what went.
 import { readFileSync } from "node:fs";
+import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
-import { allEvents } from "../../../src/events.ts";
+import { migrate } from "../../../src/db/migrate.ts";
+import { allEvents, appendEvent } from "../../../src/events.ts";
+import { itemById } from "../../../src/items.ts";
+import { listFindings, resolveFinding } from "../../../src/plane/findings.ts";
 import { offboard } from "../../../src/plane/offboard.ts";
 import { withholdRowsAt } from "../../../src/plane/withheld.ts";
 import { withholdRows } from "../../../src/plane/withhold-table.ts";
-import { InvalidCallError, type ReadResult } from "../../../src/plane.ts";
+import { createPlane, InvalidCallError, type ReadResult } from "../../../src/plane.ts";
 import {
   WITHHOLD_AGENT_BOUND_ID,
   WITHHOLD_LEVELS,
@@ -40,13 +44,16 @@ import {
   WITHHOLD_RESUME_ID,
   WITHHOLD_SET_ID,
   WITHHOLD_UNKNOWN_ID,
+  WITHHOLD_WIDEN_ID,
   type WithholdRow,
 } from "../../../src/policy/withhold.ts";
+import type { MemoryItem } from "../../../src/schema.ts";
 import { PERSON_TABLES } from "../../../src/side-tables.ts";
 import { planSupersession } from "../../../src/supersede.ts";
 import { readTwinProfile } from "../../../src/twin/profile.ts";
 import { visibleEvents } from "../../../src/visible.ts";
-import { id } from "./helpers.ts";
+import { forEachBackend } from "../../db/backends.ts";
+import { id, item } from "./helpers.ts";
 import {
   dana,
   danaAgent,
@@ -428,5 +435,160 @@ describe("card GV31: the withhold rows rebuilt from the log", () => {
     expect(report.decision, report.reason).toBe("allow");
     same();
     expect(withholdRowsAt(allEvents(db))).toEqual([]);
+  });
+});
+
+// Card GV50, item 2 (ADR 0069's amendment of 2026-12-23): a withhold covers
+// only items of its person scope, so a version of a withheld item in another
+// scope, or a promotion that widens it, would take it out of the withhold.
+// Refused for every actor, one deny event under engram/withhold/widen, until
+// the person releases it; a version in the same scope stands, and so does
+// the move after a release. On SQLite and embedded Postgres.
+describe("card GV50: a withheld item cannot leave its withhold without a release", () => {
+  forEachBackend((backend) => {
+    /** Dana's items on `backend`: a note and two facts of two facets, as seeded writes them. */
+    async function world() {
+      const db = backend.open();
+      migrate(db);
+      let n = 0;
+      const deps = {
+        db,
+        adapter: createFakeAdapter({ history: false }),
+        policy: TWIN,
+        newId: () => id(950_000 + ++n),
+      };
+      const plane = createPlane(deps);
+      const mine = (k: number, content: MemoryItem["content"]) =>
+        item(k, { scope: "person:dana", owner: "person:dana", content } as Parameters<
+          typeof item
+        >[1]);
+      for (const [k, content] of [
+        [1, "Dana travels to Lisbon in May for the summit."],
+        [2, { facet: "expertise", key: "databases", value: "Postgres tuning" }],
+        [3, { facet: "preferences", key: "meetings", value: "mornings only" }],
+      ] as const)
+        expect((await plane.write(dana, mine(k, content), T1)).event.decision).toBe("allow");
+      return { db, deps, plane };
+    }
+    /** Item `k` as the projection holds it, moved to `scope` as its next version. */
+    const moved = (w: Awaited<ReturnType<typeof world>>, k: number, scope: string) => {
+      const now = itemById(w.db, id(k)) as MemoryItem;
+      return { ...now, scope, version: now.version + 1 } as MemoryItem;
+    };
+
+    test("an item withhold: the owner's move into her team is one deny event; after a release it lands", async () => {
+      const w = await world();
+      const held = await w.plane.withhold(dana, { item_id: id(1) }, T2);
+      expect(held.decision, held.event.reason).toBe("allow");
+      const before = w.plane.events().length;
+      const refused = await w.plane.write(dana, moved(w, 1, "team:core"), T2);
+      expect(refused.event).toMatchObject({
+        decision: "deny",
+        op: "write",
+        item_id: id(1),
+        policy_id: WITHHOLD_WIDEN_ID,
+      });
+      expect(refused.event.reason).toContain(`withhold ${held.withhold?.id}`);
+      expect(refused.event.reason).toContain("release it first");
+      expect(refused.item).toBeNull();
+      expect(w.plane.events()).toHaveLength(before + 1);
+      expect(itemById(w.db, id(1))?.scope).toBe("person:dana");
+      // The check says the same and appends nothing.
+      const checked = await w.plane.checkWrite(dana, moved(w, 1, "team:core"), T2);
+      expect(checked).toMatchObject({ decision: "deny", policy_id: WITHHOLD_WIDEN_ID });
+      expect(w.plane.events()).toHaveLength(before + 1);
+      // A version in her own scope stands: the withhold still holds it.
+      const edited = {
+        ...(itemById(w.db, id(1)) as MemoryItem),
+        content: "Dana travels to Lisbon in June for the summit.",
+        version: 2,
+      } as MemoryItem;
+      expect((await w.plane.write(dana, edited, T2)).event.decision).toBe("allow");
+      expect((await w.plane.readById(sam, id(1), { at: T2 })).items).toEqual([]);
+      // Released, the move lands.
+      const released = await w.plane.release(dana, held.withhold?.id as string, T2);
+      expect(released.decision, released.event.reason).toBe("allow");
+      const landed = await w.plane.write(dana, moved(w, 1, "team:core"), T2);
+      expect(landed.event.decision, landed.event.reason).toBe("allow");
+      expect(itemById(w.db, id(1))?.scope).toBe("team:core");
+      w.db.close();
+    });
+
+    test("a facet withhold holds each of its items in place and no other facet's; a pause holds every item", async () => {
+      const w = await world();
+      await w.plane.withhold(dana, { facet: "expertise" }, T2);
+      expect((await w.plane.write(dana, moved(w, 2, "team:core"), T2)).event.policy_id).toBe(
+        WITHHOLD_WIDEN_ID,
+      );
+      const other = await w.plane.write(dana, moved(w, 3, "team:core"), T2);
+      expect(other.event.decision, other.event.reason).toBe("allow");
+      const paused = await w.plane.pause(dana, T2);
+      expect(paused.decision, paused.event.reason).toBe("allow");
+      expect((await w.plane.write(dana, moved(w, 1, "team:core"), T2)).event.policy_id).toBe(
+        WITHHOLD_WIDEN_ID,
+      );
+      // An agent acting for her is refused alike.
+      expect((await w.plane.write(danaAgent, moved(w, 1, "team:core"), T2)).event.decision).toBe(
+        "deny",
+      );
+      expect((await w.plane.resume(dana, T2)).decision).toBe("allow");
+      const after = await w.plane.write(dana, moved(w, 1, "team:core"), T2);
+      expect(after.event.decision, after.event.reason).toBe("allow");
+      w.db.close();
+    });
+
+    test("a promotion that widens a withheld item is refused; the same promotion of an item not held is not", async () => {
+      const w = await world();
+      const control = await w.plane.promote(dana, id(3), "team:core", T2);
+      expect(control.event.policy_id).not.toBe(WITHHOLD_WIDEN_ID);
+      await w.plane.withhold(dana, { item_id: id(1) }, T2);
+      const before = w.plane.events().length;
+      const refused = await w.plane.promote(dana, id(1), "team:core", T2);
+      expect(refused.decision).toBe("deny");
+      expect(refused.event).toMatchObject({ op: "promote", policy_id: WITHHOLD_WIDEN_ID });
+      expect(w.plane.events()).toHaveLength(before + 1);
+      w.db.close();
+    });
+
+    test("another member of her scope is refused as for an item it cannot reach, never told of the withhold", async () => {
+      const w = await world();
+      await w.plane.withhold(dana, { item_id: id(1) }, T2);
+      const theirs = await w.plane.write(hana, moved(w, 1, "person:hana"), T2);
+      expect(theirs.event.decision).toBe("deny");
+      expect(theirs.event.policy_id).not.toBe(WITHHOLD_WIDEN_ID);
+      expect(theirs.event.reason).not.toContain("withhold");
+      w.db.close();
+    });
+
+    test("a finding's edit-scope goes through the same check", async () => {
+      const w = await world();
+      // A lint's finding on item 1, as Plane.lint appends one.
+      appendEvent(w.db, {
+        id: id(960_001),
+        ts: T1,
+        op: "lint",
+        item_id: id(1),
+        actor: dana.id,
+        scope_from: "person:dana",
+        scope_to: "person:dana",
+        decision: "allow",
+        reason: "duplicate (warn): a message; evidence: e1",
+        policy_id: "engram/lint/duplicate",
+        schema_version: 1,
+      });
+      const on1 = listFindings(w.deps, dana, T2).find((f) => f.item_id === id(1));
+      expect(on1).toBeDefined();
+      await w.plane.withhold(dana, { item_id: id(1) }, T2);
+      const resolved = await resolveFinding(
+        w.deps,
+        dana,
+        on1?.id as string,
+        { kind: "edit-scope", scope: "team:core" },
+        T2,
+      );
+      expect(resolved.event).toMatchObject({ decision: "deny", policy_id: WITHHOLD_WIDEN_ID });
+      expect(itemById(w.db, id(1))?.scope).toBe("person:dana");
+      w.db.close();
+    });
   });
 });

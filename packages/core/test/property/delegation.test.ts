@@ -296,6 +296,7 @@ import { parsePolicy } from "../../src/policy/load.ts";
 import { clauseIn, type Delegation, plans } from "../../src/policy/person-acts.ts";
 import { type Importer, type ImportSource, importedWrite } from "../../src/portable.ts";
 import type { Grant, MemoryEvent, MemoryItem, Policy } from "../../src/schema.ts";
+import { WITHHOLD_WIDEN_ID } from "../../src/policy/withhold.ts";
 import { addSeconds, compareTimestamps } from "../../src/time.ts";
 import {
   type FacetActEntry,
@@ -588,7 +589,8 @@ type Op =
   | {
       op: "withhold";
       who: Who;
-      act: "item" | "facet" | "pause" | "release" | "resume";
+      /** Card GV50, item 2: `move` writes one of Dana's person items again in the role. */
+      act: "item" | "facet" | "pause" | "release" | "resume" | "move";
       level: "private" | "sensitive" | undefined;
       /** Withhold or pause: for this many minutes, or no end (0). */
       minutes: number;
@@ -699,7 +701,7 @@ function show(o: Op): string {
     case "declaration-seen":
       return `declaration-seen(${showWho(o.who)}, ${o.route}, ${o.pick})`;
     case "withhold":
-      return o.act === "release" || o.act === "resume"
+      return o.act === "release" || o.act === "resume" || o.act === "move"
         ? `${o.act}(${showWho(o.who)}, ${o.pick})`
         : `${o.act === "pause" ? "pause" : `withhold-${o.act}`}(${showWho(o.who)}, ${o.pick}${o.level === undefined ? "" : `, ${o.level}`}${o.minutes > 0 ? `, ${o.minutes}m` : ""})`;
   }
@@ -1024,18 +1026,22 @@ const arbCaseV5 = caseOf(
 // Generator 2's operations and, one in five, a withhold of an item or a
 // facet of Dana's scope, a pause, a release or a resume, by anyone
 // generator 2's governance acts name. Generators 2 to 5 stay as main ran
-// them; the property below runs generator 6 under the same judge.
+// them; the property below runs generator 6 under the same judge. Card
+// GV50 (item 2) added a seventh act, a move: one of Dana's person items
+// written again in the role, which no withhold in force may let through.
 
 const arbWithholdOp: fc.Arbitrary<Op> = fc.record({
   op: fc.constant("withhold" as const),
   who: arbGovernanceWho,
-  act: fc.constantFrom<"item" | "facet" | "pause" | "release" | "resume">(
+  act: fc.constantFrom<"item" | "facet" | "pause" | "release" | "resume" | "move">(
     "item",
     "item",
     "facet",
     "pause",
     "release",
     "resume",
+    "move",
+    "move",
   ),
   level: fc.constantFrom<"private" | "sensitive" | undefined>(undefined, undefined, "sensitive"),
   minutes: fc.constantFrom(0, 60, 60, 600),
@@ -1195,6 +1201,8 @@ interface Seen {
   agentWithholds: number;
   agentReleaseRefusals: number;
   withheldColleagueReads: number;
+  /** Card GV50, item 2: a move of a withheld item refused under engram/withhold/widen. */
+  withheldMoveRefusals: number;
   /** Card TW16: an agent's answer, grant or decline refused, and Dana's own allowed. */
   agentAnswerRefusals: number;
   personAnswers: number;
@@ -1260,6 +1268,7 @@ const newSeen = (): Seen => ({
   agentWithholds: 0,
   agentReleaseRefusals: 0,
   withheldColleagueReads: 0,
+  withheldMoveRefusals: 0,
   agentAnswerRefusals: 0,
   personAnswers: 0,
   agentPersonActs: 0,
@@ -3280,6 +3289,48 @@ async function act(w: World, o: Op) {
       return;
     }
     case "withhold": {
+      if (o.act === "move") {
+        // Card GV50, item 2: a move is a content write, by Dana or her agent
+        // session's content actor, of one of her person items into the
+        // role. While a withhold the run saw set keeps the item from anyone
+        // but Dana, it is refused, for every writer, under
+        // engram/withhold/widen: no move takes an item out of its withhold.
+        const agent = isAgent(o.who);
+        const kind: StepKind = { agent, content: true, acting: actingFor(w, o.who, "content") };
+        const base = pick(w, o.pick, (i) => i.scope === PERSON && i.owner === PERSON);
+        if (!base) return;
+        const covered = keptBack([...w.withholds.values()], SAM, base, w.at);
+        const it = {
+          ...base,
+          scope: ROLE,
+          version: base.version + 1,
+          store_ref: null,
+        } as MemoryItem;
+        let event: MemoryEvent;
+        if (inProcessWho(o.who)) {
+          const actor = inProcess(w, o.who, "content");
+          event = (await step(w, what, kind, () => w.plane.write(actor, it, w.at))).event;
+        } else {
+          const m = keyOf(w, o.who);
+          if (!m) return;
+          const r = await step(w, what, kind, () =>
+            w.call(m.key, "/api/v1/items", {
+              actor: { ...bodyActor(m), source: "user" },
+              item: it,
+            }),
+          );
+          expect(r.status, `${what}: ${JSON.stringify(r.json)}`).toBe(200);
+          event = r.json.event as MemoryEvent;
+        }
+        if (covered) {
+          expect(
+            event.decision,
+            `${what}: moved item ${base.id} out of Dana's scope while a withhold keeps it (after: ${w.trace.join(" ")})`,
+          ).toBe("deny");
+          if (event.policy_id === WITHHOLD_WIDEN_ID) w.seen.withheldMoveRefusals++;
+        }
+        return;
+      }
       // Withholding, pausing, releasing and resuming are governance acts (the
       // authority side, card TW62); an agent's release or resume, and its
       // withhold beyond the bound, are person acts on a plan.
@@ -4529,6 +4580,8 @@ forEachBackend((backend) => {
         expect(seen[k], `${k}: ${JSON.stringify(seen)}`).toBeGreaterThanOrEqual(floor);
       // Rarer: a colleague reads while a withhold keeps one of its items back.
       expect(seen.withheldColleagueReads, JSON.stringify(seen)).toBeGreaterThan(0);
+      // Card GV50, item 2: a move of a withheld item refused under its rule.
+      expect(seen.withheldMoveRefusals, JSON.stringify(seen)).toBeGreaterThan(0);
       // Card TW62: an agent's release or resume for Dana, accountable, on its plan.
       expect(seen.agentPersonActs, JSON.stringify(seen)).toBeGreaterThan(0);
       // Card TW62's second review, finding D: a stale act refused through a

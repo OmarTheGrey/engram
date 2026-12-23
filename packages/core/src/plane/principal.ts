@@ -128,7 +128,7 @@ const sameEpoch = (a: { epoch: number | undefined; ident: string | null }, b: Re
   a.epoch === b.epoch && a.ident === b.ident;
 
 /** Whether a key can be trusted: an epoch known and not ahead of the head. */
-const trusted = (k: ReachKey): k is { epoch: number; head: number } =>
+const trusted = (k: ReachKey): k is ReachKey & { epoch: number } =>
   k.epoch !== undefined && k.epoch <= k.head;
 
 /** The reach epoch of `db`'s log as stored, or -1 when it holds no row. */
