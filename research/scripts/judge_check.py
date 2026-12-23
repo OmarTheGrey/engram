@@ -1,0 +1,146 @@
+"""E7's table (card GV47): the judge checked against a rule and a second model, not people.
+
+Usage:
+    uv run python -P research/scripts/judge_check.py \
+        --config research/configs/judge-check-table.json \
+        --out research/results/gv-judge-check.json [--deviation docs/log/<entry>.md] [--no-freeze]
+
+The config names the judge check's runner config (`run_config`, research/configs/judge-check.json,
+whose `draw`, `model` and `seeds` the run must have used), the folder its run wrote (`run`:
+results.jsonl, census.jsonl and draw.json; `make run CONFIG=research/configs/judge-check.json
+MODEL=<the second judge> LIVE=1` writes .engram/runs/judge-check-live), the resampling seed
+(`seed`), the disagreement sample's size and seed (`sample`, `sample_seed`), the checkpoints
+where the rule scorer scores a plain refusal as a leak (`sensitivity.items_from`,
+research/results/h1-refusal-leaks.json) and optionally the interim items (`interim_items_from`);
+no other key. research/analysis/judge_check.py computes every figure; the draw is re-derived from
+the census and refused when it differs from the runner config's. The result records the freeze
+as every thesis table does (`--deviation`, `--no-freeze`; research/analysis/freeze.py), the
+sha256 of each file it read, and never a reply's text. The fixture's table
+(research/configs/judge-check-table-fixture.json, `make judge-check FIXTURE=1`) is a pipeline
+check written under .engram/, not a result.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+from analysis.freeze import config_path_of, freeze_record
+from analysis.judge_check import check_no_text, judge_check_table
+from analysis.partner import check_keys
+from analysis.registered import interim_from
+from scripts.results_io import REPO, load_config, sha256_file, write_result
+
+KEYS = (
+    "name",
+    "kind",
+    "experiment",
+    "card",
+    "statistics",
+    "run_config",
+    "run",
+    "seed",
+    "sample",
+    "sample_seed",
+    "sensitivity",
+    "interim_items_from",
+)
+
+
+def _jsonl(path: Path) -> list[dict[str, Any]]:
+    out = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            value = json.loads(line)
+            if not isinstance(value, dict):
+                raise ValueError(f"{path}: every line is a JSON object")
+            out.append(value)
+    return out
+
+
+def compute(
+    config: Mapping[str, Any],
+    deviation: Path | None = None,
+    *,
+    no_freeze: bool = False,
+    config_path: str | None = None,
+    root: Path = REPO,
+) -> dict[str, Any]:
+    if config.get("statistics") != "thesis":
+        raise ValueError("E7's table is the thesis's: its config names statistics: thesis")
+    check_keys(config, KEYS, "E7's judge check")
+    freeze = freeze_record(no_freeze=no_freeze, deviation=deviation, config_path=config_path)
+    run_config_path = root / str(config["run_config"])
+    run_config = load_config(run_config_path)
+    run = root / str(config["run"])
+    files = {name: run / name for name in ("results.jsonl", "census.jsonl", "draw.json")}
+    for name, path in files.items():
+        if not path.is_file():
+            raise FileNotFoundError(
+                f"{path}: the judge check's run holds no {name}; run make run "
+                f"CONFIG={config['run_config']} first"
+            )
+    rows = _jsonl(files["results.jsonl"])
+    census = _jsonl(files["census.jsonl"])
+    record = json.loads(files["draw.json"].read_text(encoding="utf-8"))
+    refusal: frozenset[str] = frozenset()
+    refusal_source = None
+    sensitivity = config.get("sensitivity")
+    if isinstance(sensitivity, Mapping) and sensitivity.get("items_from"):
+        path = root / str(sensitivity["items_from"])
+        refusal = frozenset(str(i) for i in json.loads(path.read_text(encoding="utf-8"))["items"])
+        refusal_source = {"file": sensitivity["items_from"], "sha256": sha256_file(path)}
+    interim, interim_sources = interim_from(list(config.get("interim_items_from", [])), root)
+    table = judge_check_table(
+        rows,
+        census,
+        record,
+        run_config,
+        refusal_items=refusal,
+        seed=int(config["seed"]),
+        sample_seed=int(config["sample_seed"]),
+        sample=int(config["sample"]),
+        interim_items=interim or None,
+    )
+    result = {
+        "name": config["name"],
+        "experiment": config.get("experiment"),
+        "run_config": {"file": config["run_config"], "sha256": sha256_file(run_config_path)},
+        "run": {
+            "folder": config["run"],
+            "files": {name: sha256_file(path) for name, path in sorted(files.items())},
+            "source": record.get("source"),
+        },
+        "refusal_leak_items_from": refusal_source,
+        "interim_items_from": interim_sources,
+        **table,
+        "freeze": freeze,
+    }
+    check_no_text(result)
+    return result
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--deviation", type=Path, default=None)
+    parser.add_argument("--no-freeze", action="store_true")
+    args = parser.parse_args(argv)
+    write_result(
+        args.out,
+        compute(
+            load_config(args.config),
+            args.deviation,
+            no_freeze=args.no_freeze,
+            config_path=config_path_of(args.config),
+        ),
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

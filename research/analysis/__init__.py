@@ -16,6 +16,9 @@
   guard, the wording rule, the grid note and what the randomisation test cannot conclude.
 - `h2`, `h4`, `residual`: H2's co-primary on GateMem with LongMemEval beside it, H4's per-model
   estimates with E1's pairing, and E8's residual leaks by attack family (card PC18).
+- `judge_check`: E7, the judge checked against a rule and a second model, not against people:
+  the draw re-derived, the two judges' weighted agreement and kappa with the cluster bootstrap by
+  episode, and the rule scorer beside the deciding judge (card GV47; test_judge_check.py).
 - `freeze`: the freeze manifest of every file that can alter a registered table, its milestone and
   the check each thesis table script runs; `partner`: a thesis config's keys and the partner's
   p-value, read from its committed result.

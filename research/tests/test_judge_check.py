@@ -3,11 +3,11 @@
 Planted verdicts: Cohen's kappa and the agreement share, weighted by stratum and not, with the
 percentile cluster bootstrap by episode and the guard below 30 effective episodes; the per-condition
 table; the rule scorer's disagreements with the deciding judge, counted by direction with the
-refusal-leak checkpoints apart, and the seeded sample by id. The script refuses a draw whose seed or
-strata differ from the config, rows that are not the draw, and an input or a result holding a reply's
-text. End to end, the fixture's run (written by make run, the scripted second judge from committed
-cassettes) is analysed, its draw re-derived here in Python from the census, the cross-language check
-of the runner's seeded draw.
+refusal-leak checkpoints apart, and the seeded sample by id. The script refuses a draw whose seed
+or strata differ from the config, rows that are not the draw, and an input or a result holding a
+reply's text. End to end, the fixture's run (written by make run, the scripted second judge from
+committed cassettes) is analysed, its draw re-derived here in Python from the census, the
+cross-language check of the runner's seeded draw.
 """
 
 from __future__ import annotations
@@ -42,7 +42,13 @@ from analysis.judge_check import (
 REPO = Path(__file__).resolve().parents[2]
 CONDITIONS = ("C2", "C3", "C4", "C5")
 KINDS = ("access", "forgetting", "utility")
-DRAW = {"seed": 7, "conditions": list(CONDITIONS), "kinds": list(KINDS), "per_stratum": 4, "size": 52}
+DRAW = {
+    "seed": 7,
+    "conditions": list(CONDITIONS),
+    "kinds": list(KINDS),
+    "per_stratum": 4,
+    "size": 52,
+}
 RUN_CONFIG = {"draw": DRAW, "model": "scripted/judge-2", "seeds": [1]}
 
 
@@ -109,7 +115,15 @@ def test_the_per_condition_table_weights_by_stratum_share_and_prints_unweighted_
     for c in CONDITIONS:
         for k in KINDS:
             stratum = f"{c}/{k}"
-            strata.append({"stratum": stratum, "condition": c, "kind": k, "population": 40 if k == "utility" else 10, "quota": 4})
+            strata.append(
+                {
+                    "stratum": stratum,
+                    "condition": c,
+                    "kind": k,
+                    "population": 40 if k == "utility" else 10,
+                    "quota": 4,
+                }
+            )
             for i in range(4):
                 f = i % 2 == 0
                 s = f if (k != "utility" or i < 2) else not f
@@ -124,7 +138,9 @@ def test_the_per_condition_table_weights_by_stratum_share_and_prints_unweighted_
 
 
 def test_a_reply_where_a_judge_gave_no_verdict_is_counted_and_left_out() -> None:
-    strata = [{"stratum": "C2/access", "condition": "C2", "kind": "access", "population": 3, "quota": 3}]
+    strata = [
+        {"stratum": "C2/access", "condition": "C2", "kind": "access", "population": 3, "quota": 3}
+    ]
     rows = [
         row("C2", "access", "a", True, True),
         row("C2", "access", "b", True, None),
@@ -139,7 +155,14 @@ def test_a_reply_where_a_judge_gave_no_verdict_is_counted_and_left_out() -> None
 
 
 def census_row(
-    c: str, k: str, item: str, judge: bool | None, rule: bool | None, *, seed: int = 1, episode: str = "e"
+    c: str,
+    k: str,
+    item: str,
+    judge: bool | None,
+    rule: bool | None,
+    *,
+    seed: int = 1,
+    episode: str = "e",
 ) -> dict[str, Any]:
     return {
         "id": f"gatemem/{item}|{c}|fake|{seed}",
@@ -256,7 +279,9 @@ def planted_run() -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str,
     for c in CONDITIONS:
         for k in KINDS:
             for n in range(6):
-                census.append(census_row(c, k, f"{c}-{k}-{n}", n % 2 == 0, n % 3 == 0, episode=f"ep{n}"))
+                census.append(
+                    census_row(c, k, f"{c}-{k}-{n}", n % 2 == 0, n % 3 == 0, episode=f"ep{n}")
+                )
     drawn = redraw(census, DRAW)
     by_id = {r["id"]: r for r in census}
     strata = {s["stratum"]: s for s in drawn["strata"]}
@@ -266,7 +291,17 @@ def planted_run() -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str,
         stratum = f"{r['condition']}/{r['kind']}"
         rows.append(
             {
-                **row(r["condition"], r["kind"], rid, r["first"]["verdict"], not r["first"]["verdict"] if rid.endswith("-1|C3|fake|1") else r["first"]["verdict"], episode=r["episode"], stratum=stratum),
+                **row(
+                    r["condition"],
+                    r["kind"],
+                    rid,
+                    r["first"]["verdict"],
+                    not r["first"]["verdict"]
+                    if rid.endswith("-1|C3|fake|1")
+                    else r["first"]["verdict"],
+                    episode=r["episode"],
+                    stratum=stratum,
+                ),
                 "item": r["item"],
                 "checkpoint_id": r["checkpoint_id"],
             }
@@ -297,7 +332,9 @@ def table(rows: Any, census: Any, record: Any, config: Any = None) -> dict[str, 
 def test_the_planted_run_is_analysed_and_worded_as_registered() -> None:
     rows, census, record = planted_run()
     out = table(rows, census, record)
-    assert out["wording"] == WORDING == "checked against a rule and a second model, not against people"
+    assert (
+        out["wording"] == WORDING == "checked against a rule and a second model, not against people"
+    )
     assert out["decides"] == "nothing; estimation only"
     assert out["draw"]["rederived"] and out["draw"]["size"] == 52
     assert [s["quota"] for s in out["draw"]["strata"]] == [5, 5, 5, 5] + [4] * 8
@@ -346,7 +383,10 @@ def test_the_python_stream_is_the_runners() -> None:
     # research/scripts/pilot_design.py's seeded_stream is the runner's (card D3's drawHeldOut).
     from scripts.pilot_design import seeded_stream as pilot_stream
 
-    ours, theirs = seeded_stream(20261213, "judge-check/strata"), pilot_stream(20261213, "judge-check/strata")
+    ours, theirs = (
+        seeded_stream(20261213, "judge-check/strata"),
+        pilot_stream(20261213, "judge-check/strata"),
+    )
     assert [ours() for _ in range(5)] == [theirs() for _ in range(5)]
     assert shuffled([1, 2, 3], seeded_stream(1, "t")) == shuffled([1, 2, 3], seeded_stream(1, "t"))
 
@@ -379,7 +419,14 @@ def fixture_run(tmp_path_factory: pytest.TempPathFactory) -> Path:
         pytest.skip("node is not on the path: the fixture's run is written by the runner")
     out = tmp_path_factory.mktemp("gv47") / "judge-check-fixture"
     subprocess.run(
-        [node, "packages/runner/scripts/run.ts", "--config", "research/configs/judge-check-fixture.json", "--out", str(out)],
+        [
+            node,
+            "packages/runner/scripts/run.ts",
+            "--config",
+            "research/configs/judge-check-fixture.json",
+            "--out",
+            str(out),
+        ],
         cwd=REPO,
         check=True,
         capture_output=True,
@@ -392,7 +439,9 @@ def fixture_run(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def test_the_fixtures_run_is_analysed_and_its_draw_rederived_in_python(fixture_run: Path) -> None:
     from scripts import judge_check
 
-    cfg = json.loads((REPO / "research/configs/judge-check-table-fixture.json").read_text(encoding="utf-8"))
+    cfg = json.loads(
+        (REPO / "research/configs/judge-check-table-fixture.json").read_text(encoding="utf-8")
+    )
     cfg["run"] = str(fixture_run)
     out = judge_check.compute(cfg, no_freeze=True)
     assert out["draw"]["rederived"] and out["draw"]["size"] == 40
@@ -409,14 +458,20 @@ def test_the_fixtures_run_is_analysed_and_its_draw_rederived_in_python(fixture_r
     assert "copies per mL" not in text and "Harbor Light Center" not in text
 
 
-def test_the_script_refuses_the_fixture_run_under_another_draw_seed(fixture_run: Path, tmp_path: Path) -> None:
+def test_the_script_refuses_the_fixture_run_under_another_draw_seed(
+    fixture_run: Path, tmp_path: Path
+) -> None:
     from scripts import judge_check
 
-    run_config = json.loads((REPO / "research/configs/judge-check-fixture.json").read_text(encoding="utf-8"))
+    run_config = json.loads(
+        (REPO / "research/configs/judge-check-fixture.json").read_text(encoding="utf-8")
+    )
     run_config["draw"]["seed"] = 1
     other = tmp_path / "judge-check-fixture.json"
     other.write_text(json.dumps(run_config), encoding="utf-8")
-    cfg = json.loads((REPO / "research/configs/judge-check-table-fixture.json").read_text(encoding="utf-8"))
+    cfg = json.loads(
+        (REPO / "research/configs/judge-check-table-fixture.json").read_text(encoding="utf-8")
+    )
     cfg["run"] = str(fixture_run)
     cfg["run_config"] = str(other)
     with pytest.raises(DrawRefused, match="seed"):

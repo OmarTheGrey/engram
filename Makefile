@@ -8,7 +8,7 @@ SHELL := bash
 PNPM ?= pnpm
 UV ?= uv
 
-.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens tui-video skill bench run interim interim-configs spend fetch-cassettes h1-table h1-thesis-table h2-table h4-table residual-leaks analysis-hash analysis-freeze h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli local-model local-model-speed local-model-demo fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget guard-surfaces redteam team-memory-bench team-memory-audit
+.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens tui-video skill bench run interim interim-configs spend fetch-cassettes h1-table h1-thesis-table h2-table h4-table residual-leaks judge-check analysis-hash analysis-freeze h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli local-model local-model-speed local-model-demo fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget guard-surfaces redteam team-memory-bench team-memory-audit
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 16
@@ -177,6 +177,10 @@ h1-figure: ## after make h1-table: H1's figure from research/results/h1-table.js
 l3-variance: ## after the L3 pilot's live run (make run CONFIG=research/configs/l3-pilot.json MODEL=<provider/model> LIVE=1) and its model named in research/configs/l3-variance.json: the model-based lints' spread across seeds 1 to 3 (outcomes, item precision and recall, unit agreement), replayed offline from that run's cassettes, into research/results/l3-variance.json; FIXTURE=1 runs it on the scripted fixture run (research/configs/l3-variance-fixture.json) into .engram/l3-variance-fixture.json, not a result
 	$(UV) run python research/scripts/l3_variance.py $(if $(filter 1,$(FIXTURE)),--config research/configs/l3-variance-fixture.json --out .engram/l3-variance-fixture.json,--config research/configs/l3-variance.json --out research/results/l3-variance.json)
 
+judge-check: ## card GV47, E7: after the judge check's live run (make run CONFIG=research/configs/judge-check.json MODEL=openrouter/openai/gpt-6.1-terra LIVE=1, once H1's pilot run on M1 is finished): the second judge's agreement with the deciding judge (share and Cohen's kappa, each stratum weighted by its share of the run's judged replies, percentile cluster bootstrap by episode, overall and per condition) and the rule scorer beside the deciding judge with their disagreements per condition (the refusal-leak checkpoints apart, a seeded sample of 20 by id, never a reply's text), the draw re-derived from the census and refused if it differs, into research/results/gv-judge-check.json (research/configs/judge-check-table.json); FIXTURE=1 replays the fixture's run (research/configs/judge-check-fixture.json, zero new calls) and analyses it into .engram/judge-check-fixture.json, not a result; DEVIATION= and NO_FREEZE=1 as for h1-thesis-table
+	$(if $(filter 1,$(FIXTURE)),ENGRAM_OFFLINE=1 node packages/runner/scripts/run.ts --config research/configs/judge-check-fixture.json --out .engram/runs/judge-check-fixture,@true)
+	$(UV) run python -P research/scripts/judge_check.py $(if $(filter 1,$(FIXTURE)),--config research/configs/judge-check-table-fixture.json --out .engram/judge-check-fixture.json,--config research/configs/judge-check-table.json --out research/results/gv-judge-check.json) $(DEVIATION_FLAG)
+
 h3-lint-delta: ## after H3's live model-lint run (make run CONFIG=research/configs/h3-lint-model.json MODEL=<provider/model> LIVE=1) and its model named in research/configs/h3-lint-delta.json: what card L3's model lints add to the deterministic floor per class, keyed and unkeyed apart, per seed and across seeds, replayed offline from that run's cassettes, into research/results/h3-lint-delta.json; FIXTURE=1 runs it on the scripted fixture run (research/configs/h3-lint-delta-fixture.json) into .engram/h3-lint-delta-fixture.json, not a result
 	$(UV) run python research/scripts/h3_lint_delta.py $(if $(filter 1,$(FIXTURE)),--config research/configs/h3-lint-delta-fixture.json --out .engram/h3-lint-delta-fixture.json,--config research/configs/h3-lint-delta.json --out research/results/h3-lint-delta.json)
 
@@ -256,6 +260,10 @@ RUNNER_FIXTURES += d3-validate-fixture
 RUNNER_FIXTURES += d4-drift-fixture
 # Card TW25: typed candidates with verified spans from invented staged records.
 RUNNER_FIXTURES += tw-extract-fixture
+# Card GV47: the judge check's source run (C2 to C5 on three checkpoints of each kind), then the
+# judge check on it, its scripted second judge's cassettes recorded after the source's.
+RUNNER_FIXTURES += judge-check-source-fixture
+RUNNER_FIXTURES += judge-check-fixture
 
 # MEM-INV-Bench at its pinned commit (card B4); the vendoring clones it here when missing.
 MEM_INV_UPSTREAM ?= .engram/upstream/mem-inv-bench

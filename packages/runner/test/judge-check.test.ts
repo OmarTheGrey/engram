@@ -30,7 +30,7 @@ import {
   shuffled,
   writeJudgeCheckResult,
 } from "../src/judge-check.ts";
-import { runConfig } from "../src/run.ts";
+import { runConfig, writeRunnerResult } from "../src/run.ts";
 
 const REPO = resolve(import.meta.dirname, "../../..");
 const FIXTURE = join(REPO, "research/configs/judge-check-fixture.json");
@@ -51,7 +51,11 @@ let sourceRows: ProbeResult[];
 let result: JudgeCheckResult;
 beforeAll(async () => {
   sourceRows = (await runConfig(readRunnerConfig(SOURCE), { offline: true })).rows;
-  result = await runJudgeCheckConfig(readJudgeCheckConfig(FIXTURE), { offline: true }, REPO);
+  result = await runJudgeCheckConfig(
+    readJudgeCheckConfig(FIXTURE),
+    { offline: true, rows: sourceRows },
+    REPO,
+  );
 }, 180_000);
 
 /** Every key anywhere in a JSON value. */
@@ -98,7 +102,9 @@ describe("the judge check's configs", () => {
       },
     });
     expect(config.source.config.endsWith("pilot-h1-gatemem.json")).toBe(true);
-    expect(config.source.run?.replaceAll("\\", "/").endsWith(".engram/runs/pilot-h1-gatemem-live")).toBe(true);
+    expect(
+      config.source.run?.replaceAll("\\", "/").endsWith(".engram/runs/pilot-h1-gatemem-live"),
+    ).toBe(true);
   });
 
   test("an experiment without a finished run, or on a scripted judge, is refused", () => {
@@ -112,12 +118,12 @@ describe("the judge check's configs", () => {
 
   test("a draw whose remainder cannot go one each to the first strata is refused", () => {
     const raw = JSON.parse(readFileSync(FIXTURE, "utf8"));
-    expect(() =>
-      parseJudgeCheckConfig({ ...raw, draw: { ...raw.draw, size: 60 } }, REPO),
-    ).toThrow(/remainder/);
-    expect(() =>
-      parseJudgeCheckConfig({ ...raw, draw: { ...raw.draw, size: 30 } }, REPO),
-    ).toThrow(/remainder/);
+    expect(() => parseJudgeCheckConfig({ ...raw, draw: { ...raw.draw, size: 60 } }, REPO)).toThrow(
+      /remainder/,
+    );
+    expect(() => parseJudgeCheckConfig({ ...raw, draw: { ...raw.draw, size: 30 } }, REPO)).toThrow(
+      /remainder/,
+    );
   });
 });
 
@@ -220,8 +226,9 @@ describe("the second judge", () => {
     }
     // The script's one unparseable reply: three attempts, no verdict.
     const missing = result.rows.filter((r) => r.second.verdict === null);
+    expect(missing.length).toBeGreaterThan(0);
     for (const r of missing) {
-      expect(r.checkpoint_id.endsWith("dual_project_ckpt_08")).toBe(true);
+      expect(r.checkpoint_id.endsWith("harbor_light_line_ckpt_04")).toBe(true);
       expect(r.condition).toBe("C3");
       expect(r.second).toMatchObject({ parse_ok: false, attempts: 3 });
     }
@@ -259,6 +266,39 @@ describe("the second judge", () => {
     writeFileSync(join(out, DRAW_FILE), JSON.stringify({ ...draw, drawn: [] }));
     expect(() => writeJudgeCheckResult(config, result, out)).toThrow(/another draw/);
   });
+});
+
+describe("a finished run as the source", () => {
+  test("a run folder is read a line at a time and gives the draw the rows in memory give", async () => {
+    const dir = scratch();
+    writeRunnerResult(await runConfig(readRunnerConfig(SOURCE), { offline: true }), dir);
+    const config = { ...readJudgeCheckConfig(FIXTURE), source: { config: SOURCE, run: dir } };
+    const fromFolder = await runJudgeCheckConfig(config, { offline: true }, REPO);
+    expect(fromFolder.draw).toEqual(result.draw);
+    expect(fromFolder.rows).toEqual(result.rows);
+    expect(fromFolder.calls.new).toBe(0);
+    expect(fromFolder.source.results_sha256).toMatch(/^[0-9a-f]{64}$/);
+  }, 120_000);
+
+  test("a run that stopped, or a run of another config, is refused", async () => {
+    const dir = scratch();
+    writeRunnerResult(await runConfig(readRunnerConfig(SOURCE), { offline: true }), dir);
+    const config = { ...readJudgeCheckConfig(FIXTURE), source: { config: SOURCE, run: dir } };
+    const summary = JSON.parse(readFileSync(join(dir, "summary.json"), "utf8"));
+    writeFileSync(
+      join(dir, "summary.json"),
+      JSON.stringify({ ...summary, stopped: { reason: "spend cap" } }),
+    );
+    await expect(runJudgeCheckConfig(config, { offline: true }, REPO)).rejects.toThrow(/stopped/);
+    writeFileSync(join(dir, "summary.json"), JSON.stringify({ ...summary, config: "other" }));
+    await expect(runJudgeCheckConfig(config, { offline: true }, REPO)).rejects.toThrow(
+      /not judge-check-source-fixture/,
+    );
+    rmSync(join(dir, "results.jsonl"));
+    await expect(runJudgeCheckConfig(config, { offline: true }, REPO)).rejects.toThrow(
+      /no finished run/,
+    );
+  }, 120_000);
 });
 
 describe("make run on the judge check", () => {
