@@ -680,6 +680,69 @@ def test_the_parameter_counts_are_the_saved_listings_words() -> None:
             f2_figure.checked_models({**cfg, "models": models})
 
 
+def test_each_parameter_count_is_tied_to_its_role() -> None:
+    """A count stated somewhere in the evidence is not enough: the total is at least the active
+    count, and the two are equal only for a model whose basis says it is dense. A dropped trailing
+    zero turns 30 into 3 and 120 into 12, each the model's active count; a swap puts each count in
+    the other's place."""
+    from scripts import f2_figure
+
+    cfg = load(CONFIGS / "f2-figure.json")
+    by_label = {m["label"]: i for i, m in enumerate(cfg["models"])}
+    for label, change, message in (
+        ("roster/nemotron-3-5-lightning", {"total_b": 3}, "equal counts"),
+        ("roster/nemotron-3-5-super-vl", {"total_b": 12}, "equal counts"),
+        ("roster/lfm-2-5-24b", {"total_b": 2.45}, "equal counts"),
+        ("prereg/M1", {"total_b": 3, "active_b": 35}, "more active than total"),
+        ("roster/nemotron-3-5-super-vl", {"total_b": 12, "active_b": 120}, "more active than total"),
+        ("roster/lfm-2-5-24b", {"total_b": 2.45, "active_b": 24}, "more active than total"),
+        ("roster/gemma-4-31b", {"active_basis": "stated"}, "equal counts"),
+        ("roster/gemma-4-31b", {"active_basis": "guessed"}, "active_basis"),
+    ):
+        models = [dict(m) for m in cfg["models"]]
+        models[by_label[label]].update(change)
+        with pytest.raises(ValueError, match=message):
+            f2_figure.checked_models({**cfg, "models": models})
+
+
+def _listing_config(tmp_path: Path, words: str, model: dict[str, object]) -> dict[str, object]:
+    listing = tmp_path / "models.json"
+    listing.write_text(
+        json.dumps({"data": [{"id": "x/model", "description": words}]}), encoding="utf-8"
+    )
+    return {
+        "listing": str(listing),
+        "models": [{"label": "x", "listing_id": "x/model", "evidence": words, **model}],
+    }
+
+
+def test_a_dense_model_has_one_count_and_a_grouped_count_is_never_read_in_part(
+    tmp_path: Path,
+) -> None:
+    from scripts import f2_figure
+
+    dense = {"total_b": 30, "active_b": 3, "active_basis": "dense, as stated"}
+    with pytest.raises(ValueError, match="dense"):
+        f2_figure.checked_models(_listing_config(tmp_path, "30B dense, 3B in the head", dense))
+    grouped = {"total_b": 200, "active_b": 12, "active_basis": "stated"}
+    with pytest.raises(ValueError, match="is not stated by the evidence"):
+        f2_figure.checked_models(_listing_config(tmp_path, "1,200B total and 12B active", grouped))
+    whole = {"total_b": 1200, "active_b": 12, "active_basis": "stated"}
+    assert f2_figure.checked_models(_listing_config(tmp_path, "1200B total and 12B active", whole))
+
+
+def test_without_interim_m1s_columns_drop_every_item_an_interim_run_touched() -> None:
+    """H1's GateMem interim items that fall within E1's items all lie inside E1's interim set, so
+    leaving out E1's interim items from M1's T3 column leaves out every item any interim run read."""
+    cfg = load(CONFIGS / "instruction-arm.json")
+    e1 = set(load(REPO / cfg["items_from"])["items"])
+    e1_interim = {i for name in cfg["interim_items_from"] for i in load(REPO / name)["items"]}
+    h1_interim = {i for name in cfg["h1_interim_items_from"] for i in load(REPO / name)["items"]}
+    assert (len(e1), len(e1_interim), len(h1_interim)) == (300, 100, 100)
+    assert len(h1_interim & e1) == 67
+    assert (h1_interim & e1) - e1_interim == set()
+
+
 def test_f2_is_byte_stable_and_marks_reasoning_and_unsupported_models(tmp_path: Path) -> None:
     from analysis.instruction_arm import build_instruction_arm
     from scripts import f2_figure
