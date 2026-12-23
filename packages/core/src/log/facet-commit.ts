@@ -28,7 +28,7 @@
 // erased item held, which is the erased content; the recount then says it
 // cannot judge.
 import { createHmac } from "node:crypto";
-import { type DigestKey, keepsDigestKey, projectionKey } from "../crypto/digest-key.ts";
+import { type DigestKey, projectionKey } from "../crypto/digest-key.ts";
 import { openEvent } from "../crypto/sealed.ts";
 import type { Db } from "../db/db.ts";
 import { CHANGES_ITEM } from "../events.ts";
@@ -80,7 +80,8 @@ export interface FacetCommitter {
  * the copies are numbered by seq when the clause is made.
  */
 export function facetCommitter(db: Db, person: string): FacetCommitter | undefined {
-  if (!keepsDigestKey(db)) return undefined;
+  // One statement on a log with no key (every log the plane opens is
+  // migrated, so the table is there; consent-counts.test.ts pins the count).
   const first = db.prepare("SELECT id FROM digest_keys ORDER BY pos LIMIT 1").get();
   const key = first === undefined ? undefined : projectionKey(db, String(first.id));
   if (key === undefined || !everWithheldFacet(db, person)) return undefined;
