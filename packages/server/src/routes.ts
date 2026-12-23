@@ -62,6 +62,7 @@ import {
   resolveConflict,
   resolveFinding,
   reviewMarks,
+  rolledUpRead,
   runCaseSuite,
   SCHEMA_VERSION,
   scopeDiff,
@@ -664,7 +665,14 @@ export const ROUTES: readonly Route[] = [
       const explanations = await workspace.plane.explain(body.actor, readId);
       const event = eventById(workspace.deps.db, readId);
       // The counts as the reader is shown them: no out-of-reach number (card RD2).
-      return { read_id: readId, explanations, counts: event ? readerCounts(event) : null };
+      // A rolled-up read (card GV18) names the rollup that holds its rows.
+      const rolled = event ? rolledUpRead(workspace.deps.db, event) : null;
+      return {
+        read_id: readId,
+        explanations,
+        counts: event ? readerCounts(event) : null,
+        ...(rolled === null ? {} : { rolled_up: rolled }),
+      };
     },
   }),
   route<z.infer<typeof C.ExplainAbsentRequest>>({

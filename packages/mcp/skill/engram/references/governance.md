@@ -91,11 +91,50 @@ args: {"projection": true}
 expect: ok
 ```
 
+## Keep a growing log small
+
+<!-- engram-call cli: [] -->
+
+At team scale reads outnumber writes, and every read leaves an event and its explanation rows (card GV18). Where the server lists `engram_log_rollup`, it moves the next range's read events and their explanations into one compressed file, sealed by a checkpoint signed with the operator's key, and leaves a stub of each in the log, so every decision, budget and retention sweep reads as before; a read whose reason names more than its counts (an ask of a twin, an export, a scope listing, a read by id or at another validity time, an agent's act) and a read through a grant stay live. `memory_explain` of a rolled-up read answers no explanations and names the rollup file that holds them. It works under any erasure mode, since a read event holds no content. `engram_log_seal` copies the chain since the last segment into a segment file, under `erasure.mode: shred` only, and is refused under redaction. Both write their file only under `cuts/` in the workspace's `.engram` folder (an `out` elsewhere, the project included, is refused): a rollup holds every actor's read events and explanation rows, so the hook keeps your shell and file tools out of that folder as it keeps them out of the log. Never open, copy or quote a cut's file; give the `path` the tool answered to `engram_log_verify`. `engram_log_verify` with `segment` checks such files against the log, OK only beside a checkpoint signed after the cut and kept outside the log (`engram_log_checkpoint` with `out`): say the verdict and the file it names, never repair a file or the log yourself.
+
+```engram-call
+tool: memory_read
+args: {"query": "review"}
+expect: ok
+```
+
+```engram-call
+tool: engram_signing_key_create
+args: {}
+expect: ok
+save: key=private_key_file, pub=public_key_file
+```
+
+```engram-call
+tool: engram_log_rollup
+args: {"key": "$key"}
+expect: ok
+save: file=path
+```
+
+```engram-call
+tool: engram_log_checkpoint
+args: {"key": "$key", "out": "checkpoint.json"}
+expect: ok
+save: held=out
+```
+
+```engram-call
+tool: engram_log_verify
+args: {"key": "$pub", "checkpoint": ["$held"], "segment": ["$file"]}
+expect: ok
+```
+
 ## What an answer may still tell
 
 <!-- engram-call cli: [] -->
 
-Every route answers you alike whatever you may not read, outside a declared list (card GV31): an event's seq, the log's position, tells how many events others appended between two of your answers; a budget refusal tells you a scope is full. `engram_doctor` with `disclosure` returns that list, route by route, each field with why it still differs and whether a server started with `engram serve --noninterference` removes it. Under that option (`engram serve --noninterference`, `engram mcp --noninterference`) events carry no seq and a page after a seq is refused: page `memory_events` with `after_id`, the `next_after_id` its last page answered. Under `engram mcp --noninterference` the tools that read the whole log (`engram_log_verify`, `engram_log_checkpoint`, `engram_audit_verify`, `engram_verify_receipt`, `engram_operator_key_rotate`, `engram_audit_export` with `viewer` whole_log) are refused, their next line naming the operator's command; `engram_doctor` returns the declared list alone, `engram_audit_ropa` no counts, `engram_key_list` your own keys.
+Every route answers you alike whatever you may not read, outside a declared list (card GV31): an event's seq, the log's position, tells how many events others appended between two of your answers; a budget refusal tells you a scope is full. `engram_doctor` with `disclosure` returns that list, route by route, each field with why it still differs and whether a server started with `engram serve --noninterference` removes it. Under that option (`engram serve --noninterference`, `engram mcp --noninterference`) events carry no seq and a page after a seq is refused: page `memory_events` with `after_id`, the `next_after_id` its last page answered. Under `engram mcp --noninterference` the tools that read the whole log (`engram_log_verify`, `engram_log_checkpoint`, `engram_log_rollup`, `engram_log_seal`, `engram_audit_verify`, `engram_verify_receipt`, `engram_operator_key_rotate`, `engram_audit_export` with `viewer` whole_log) are refused, their next line naming the operator's command; `engram_doctor` returns the declared list alone, `engram_audit_ropa` no counts, `engram_key_list` your own keys.
 
 ```engram-call
 tool: engram_doctor

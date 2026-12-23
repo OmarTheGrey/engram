@@ -16,6 +16,10 @@
 // Since card E1.9 Lee works through a served surface, so his events carry an
 // attestation row (card E8.12) that the chain holds; an attestation edited,
 // deleted, or added to an event chained without one is caught too.
+// Since card GV18 read-event rollups are among the operations (the chain
+// then at version 3, with stubs and rollup boundaries, through the
+// offboarding and every tamper), and a content seal, refused under this
+// log's redaction with its rule.
 //
 // Guards require the runs to reach an erasure that redacted an item event
 // and a lint event about an item the offboarding did not erase, and every
@@ -39,8 +43,11 @@ import {
   keepChain,
   leafHash,
   readHead,
+  stubMark,
 } from "../../src/log/chain.ts";
 import { REDACTED, redacted, redactedLintReason } from "../../src/log/redact.ts";
+import { CUT_RULES, type CutRefused, rollupReads } from "../../src/log/rollup.ts";
+import { sealSegment } from "../../src/log/segment.ts";
 import {
   type ChainReport,
   checkpointNote,
@@ -109,6 +116,10 @@ const arbOp = fc.oneof(
     weight: 2,
     arbitrary: fc.record({ op: fc.constant("lint" as const), scope: fc.constantFrom(...SCOPES) }),
   },
+  // Card GV18: the cuts among the operations. A rollup moves the reads so
+  // far into a file; a seal is refused under this log's redaction.
+  { weight: 1, arbitrary: fc.constant({ op: "rollup" as const, lee: false }) },
+  { weight: 1, arbitrary: fc.constant({ op: "seal" as const, lee: false }) },
 );
 type Op = typeof arbOp extends fc.Arbitrary<infer T> ? T : never;
 
@@ -127,28 +138,38 @@ interface Seen {
   erasedItemEvents: number;
   otherLintRedactions: number;
   detected: Record<string, number>;
+  /** Card GV18: read events rolled up, and seals refused under redaction. */
+  rolledUp: number;
+  sealsRefused: number;
 }
+
+/** The operator's key a cut signs its checkpoint with (card GV18). */
+const CUT_SIGNER = fixedSigner();
 
 /**
  * Each entry's stored hash is SHA-256(0x02 || the previous entry's hash ||
  * its leaf), the previous of the genesis being CHAIN_SEED, computed here
  * with node:crypto rather than chainLink (card X16, mutant
  * I9-link-ignores-previous: a link that left out its predecessor verifies,
- * since the verifier recomputes it with the same chainLink). Run on a log
- * of genesis and event entries only, before any offboarding.
+ * since the verifier recomputes it with the same chainLink). Run before any
+ * offboarding; a rolled-up read's stub (card GV18) gives its leaf.
  */
 function linksCoverTheirPredecessors(db: Db, events: readonly MemoryEvent[]) {
   const bySeq = new Map(events.map((e) => [e.seq, e]));
   let previous = CHAIN_SEED;
   for (const row of db.prepare("SELECT pos, kind, seq, data, hash FROM chain ORDER BY pos").all()) {
-    const record =
-      row.kind === "event"
-        ? eventRecord(bySeq.get(Number(row.seq)) as MemoryEvent, JSON.parse(String(row.data)))
-        : String(row.data);
+    const ev = row.kind === "event" ? (bySeq.get(Number(row.seq)) as MemoryEvent) : undefined;
+    const stub = ev === undefined ? null : stubMark(ev);
+    const leaf =
+      stub !== null
+        ? stub.leaf
+        : leafHash(
+            ev !== undefined ? eventRecord(ev, JSON.parse(String(row.data))) : String(row.data),
+          );
     const want = createHash("sha256")
       .update(Uint8Array.of(2))
       .update(Buffer.from(previous, "hex"))
-      .update(Buffer.from(leafHash(record), "hex"))
+      .update(Buffer.from(leaf, "hex"))
       .digest("hex");
     expect(
       String(row.hash),
@@ -215,6 +236,28 @@ async function run(db: Db, c: Case, seen: Seen) {
       }
     } else if (op.op === "read") {
       await plane.read(op.lee ? LEE : DANA, { at });
+    } else if (op.op === "rollup") {
+      const r = rollupReads(served, {
+        at,
+        signer: CUT_SIGNER,
+        verify: ed25519Check,
+        write: () => undefined,
+      });
+      if (r.n !== null) seen.rolledUp += r.events;
+    } else if (op.op === "seal") {
+      let refused: unknown;
+      try {
+        sealSegment(served, {
+          at,
+          signer: CUT_SIGNER,
+          policy: deps.policy,
+          write: () => undefined,
+        });
+      } catch (e) {
+        refused = e;
+      }
+      expect((refused as CutRefused).rule).toBe(CUT_RULES.redaction);
+      seen.sealsRefused++;
     } else {
       await plane.lint(op.scope === "person:lee" ? LEE : DANA, at, op.scope);
     }
@@ -483,7 +526,8 @@ function tamperings(db: Db, c: Case, held: { size: number }): Tamper[] {
       // checkpoints rewritten: the held checkpoint, or the commitments when
       // the cut took the manifest of an erasure it kept.
       "tail truncated, head rewritten",
-      ["held", "commitments"],
+      // links when the cut drops a rollup's boundary and leaves its stubs (card GV18)
+      ["held", "commitments", "links"],
       () => {
         const keep = Math.max(1, held.size - c.tail);
         const row = db.prepare("SELECT hash, seq FROM chain WHERE pos = ?").get(keep - 1);
@@ -810,7 +854,14 @@ const TAMPERS = [
 forEachBackend((backend) => {
   const name = "every injected tamper is detected, and an offboarding's erasure still verifies";
   test(name, async () => {
-    const seen: Seen = { runs: 0, erasedItemEvents: 0, otherLintRedactions: 0, detected: {} };
+    const seen: Seen = {
+      runs: 0,
+      erasedItemEvents: 0,
+      otherLintRedactions: 0,
+      detected: {},
+      rolledUp: 0,
+      sealsRefused: 0,
+    };
     await fc.assert(
       fc.asyncProperty(arbCase, async (c) => {
         const db = backend.open();
@@ -826,6 +877,8 @@ forEachBackend((backend) => {
     // items they did not erase, and every tamper was met and caught.
     expect(seen.erasedItemEvents).toBeGreaterThan(0);
     expect(seen.otherLintRedactions).toBeGreaterThan(0);
+    expect(seen.rolledUp, "runs rolled reads up (card GV18)").toBeGreaterThan(0);
+    expect(seen.sealsRefused, "seals refused under redaction (card GV18)").toBeGreaterThan(0);
     for (const t of TAMPERS) expect(seen.detected[t] ?? 0, t).toBeGreaterThan(0);
   }, 240_000);
 });

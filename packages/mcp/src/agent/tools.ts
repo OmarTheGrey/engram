@@ -1303,9 +1303,19 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
         body: { actor: ctx.content },
       });
       if (answer.data === undefined) return failed(this as AgentTool, answer);
-      const { explanations } = answer.data as { explanations: Explanation[] };
+      const { explanations, rolled_up } = answer.data as {
+        explanations: Explanation[];
+        // A server under --noninterference answers the sha256 alone (GV18's fourth review).
+        rolled_up?: { rollup?: number; file?: string; sha256: string };
+      };
       // The counts are audit data for a person (ExplainResponse); a model is not given them.
-      return { text: json(explanations), structured: { read_id: readId, explanations } };
+      if (rolled_up === undefined)
+        return { text: json(explanations), structured: { read_id: readId, explanations } };
+      // Card GV18: the read's rows left the log for a rollup file the operator keeps.
+      return {
+        text: `${json(explanations)}\nnext: this read was rolled up into ${rolled_up.rollup === undefined || rolled_up.file === undefined ? `a rollup file (sha256 ${rolled_up.sha256})` : `rollup ${rolled_up.rollup} (file ${rolled_up.file})`}; its explanations are in that file, which the operator keeps and engram log verify --segment checks`,
+        structured: { read_id: readId, explanations, rolled_up },
+      };
     },
   }),
   tool({

@@ -351,6 +351,14 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/keys/rotate-operator",
   "engram/lint/membership",
   "engram/lint/run",
+  // Card GV18: a cut of the log refused (log/rollup.ts CUT_RULES); a refusal
+  // appends no event, so a log never holds these, but core names them.
+  "engram/log/cut/broken",
+  "engram/log/cut/chain",
+  "engram/log/rollup/content",
+  "engram/log/rollup/range",
+  "engram/log/seal/redaction",
+  "engram/log/seal/unsealed",
   // Card TW62: a notice of an agent's act marked seen, or refused.
   // Card TW62's review: a key's own notice marked seen with that key.
   "engram/notice/own-key",

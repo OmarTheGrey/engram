@@ -536,8 +536,9 @@ export class ExplainScreen extends RichScreen {
       ` read ${String(this.form.get("pos:readId"))}: ${plural(v.rows.length, "explanation")}`,
       "",
     );
-    // Card GV31: the view words why the counts are not answered.
-    if (v.counts === null) out.push(` ${v.countsNote ?? ""}`);
+    // Card GV31: the view words why the counts are not answered; card GV18:
+    // or names the rollup that holds a rolled-up read's rows, wrapped to fit.
+    if (v.counts === null) out.push(...para(v.countsNote ?? "", width));
     else {
       const c = v.counts;
       out.push(` Returned ${c.returned} of ${c.candidates} candidates; ${c.filtered} filtered.`);

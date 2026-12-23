@@ -115,6 +115,8 @@ describe("engram hook codex", () => {
       `cat ${join(home, ".engram", "secrets", "0123456789ab.key")}`,
       `cat ${join(home, ".engram-keys", "signing-1.pem")}`,
       `rm -rf ${join(home, ".engram-keys")}`,
+      // A cut's file holds every actor's read events (GV18's fifth review).
+      `cat ${join(home, ".engram", "cuts", "t", "engram.rollup-1.json.zst")}`,
     ]) {
       const r = await run("Bash", { command });
       expect(JSON.parse(r.out).hookSpecificOutput.permissionDecision, command).toBe("deny");

@@ -505,6 +505,17 @@ export class LogVerifyScreen extends SurfaceScreen {
         press: (c) => c.openCommand(spec("log checkpoint"), { db: db() }),
       },
       {
+        // Card GV18: the cuts of a growing log, off Home too.
+        id: "button:rollup",
+        label: "Roll up read events",
+        press: (c) => c.openCommand(spec("log rollup"), { db: db() }),
+      },
+      {
+        id: "button:seal",
+        label: "Seal a segment",
+        press: (c) => c.openCommand(spec("log seal"), { db: db() }),
+      },
+      {
         id: "button:audit-export",
         label: "Export an audit report",
         press: (c) => c.openCommand(spec("audit export"), { db: db() }),

@@ -93,6 +93,7 @@ import {
   contentText,
   disclosureLines,
   profileLines,
+  rolledUpLine,
   styleGapsText,
   styleMarkText,
   voiceLockText,
@@ -2439,15 +2440,22 @@ export const EXPLAIN = plane({
             await conn.client.POST("/api/v1/explain-absent", { body: request.body }),
           ) as unknown as AbsenceExplanation,
         }
-      : {
-          kind: "read" as const,
-          explanations: result(
+      : await (async () => {
+          const answer = result(
             await conn.client.POST("/api/v1/explain/{readId}", {
               params: { path: { readId: request.readId } },
               body: request.body,
             }),
-          ).explanations as unknown as Parameters<typeof explanationLines>[0][],
-        },
+          );
+          return {
+            kind: "read" as const,
+            explanations: answer.explanations as unknown as Parameters<
+              typeof explanationLines
+            >[0][],
+            // Card GV18: a rolled-up read names the rollup that holds its rows.
+            rolledUp: answer.rolled_up ?? null,
+          };
+        })(),
   print(p, actor, answer, conn) {
     if (answer.kind === "absent") {
       const a = answer.absence;
@@ -2456,9 +2464,20 @@ export const EXPLAIN = plane({
         out: p.json ? json(a) : text([...absenceLines(a, must(actor), p.text), logHint(conn)]),
       };
     }
-    const { explanations } = answer;
-    if (p.json) return { code: 0, out: json(explanations) };
+    const { explanations, rolledUp } = answer;
+    // A read never rolled up prints its array as before; a rolled-up read
+    // (card GV18) prints the route's answer, so --json says where its rows went.
+    if (p.json)
+      return {
+        code: 0,
+        out: json(
+          rolledUp === null
+            ? explanations
+            : { read_id: p.readId, explanations, rolled_up: rolledUp },
+        ),
+      };
     const lines = [`read ${p.readId}: ${plural(explanations.length, "explanation")}`];
+    if (rolledUp !== null) lines.push("", rolledUpLine(rolledUp));
     for (const e of explanations)
       lines.push("", `${e.rank}. ${e.item_id}`, ...explanationLines(e).map((l) => `   ${l}`));
     return { code: 0, out: text(lines) };

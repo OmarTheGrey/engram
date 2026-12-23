@@ -133,6 +133,8 @@ forEachBackend((backend) => {
         INSERT INTO voice_locks (person, locked, agent, seen, set_at, set_seq) VALUES ('person:omar', 1, 0, 1, '2026-12-03T09:00:00Z', 1);
         INSERT INTO review_marks (id, person, target, set_by, set_at, set_seq) VALUES ('m0', 'person:omar', 'all', 'person:omar', '2026-12-03T09:00:00Z', 1);
         INSERT INTO item_grants (item_id, pos, holder) VALUES ('${ITEM}', 0, 'person:sam');
+        INSERT INTO rollups (n, from_seq, through_seq, events, explanations, pos, size, root, file, sha256, at) VALUES (1, 0, 1, 1, 0, 2, 3, 'r', 'f', 's', '2026-12-03T09:00:00Z');
+        INSERT INTO segments (n, from_pos, through_pos, events, size, root, file, sha256, at) VALUES (1, 0, 3, 1, 4, 'r', 'f', 's', '2026-12-03T09:00:00Z');
       `);
       expect(
         Object.entries(counts(used)).filter(([t, n]) => t !== "schema_migrations" && n === 0),

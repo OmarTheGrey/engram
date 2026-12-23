@@ -18,18 +18,31 @@ import {
   eventRecord,
   keepChain,
   leafHash,
+  manifestDigest,
   nodeHash,
   readHead,
+  stubMark,
+  stubOf,
 } from "../../../src/log/chain.ts";
+import {
+  type CutFile,
+  decompressCut,
+  type RollupFile,
+  verifyCutFiles,
+} from "../../../src/log/cut.ts";
+import { EMPTY_ROOT } from "../../../src/log/merkle.ts";
 import { redacted, redactedLintReason } from "../../../src/log/redact.ts";
+import { CUT_RULES, type CutRefused, rollupReads } from "../../../src/log/rollup.ts";
+import { sealSegment } from "../../../src/log/segment.ts";
 import {
   checkpointNote,
   parseNote,
   verifyChain,
+  walkChain,
   writeCheckpoint,
 } from "../../../src/log/verify.ts";
 import { createPlane, offboard } from "../../../src/plane.ts";
-import type { MemoryEvent, MemoryItem } from "../../../src/schema.ts";
+import type { MemoryEvent, MemoryItem, Policy } from "../../../src/schema.ts";
 import { forEachBackend } from "../../db/backends.ts";
 import { ed25519Check, fixedSigner, seededKeeper } from "../../helpers/chain.ts";
 import { AT, id, item, testPolicy } from "../plane/helpers.ts";
@@ -719,6 +732,186 @@ forEachBackend((backend) => {
       const m = manifest([0], []);
       forgeAppend(db2, "manifest", null, m, m);
       expect(verifyChain(db2).first_break?.check).toBe("links");
+    });
+  });
+
+  // Card GV18: the cuts, attacked as someone with database access and the
+  // code but no key: the live log's stubs and boundaries, and a cut file.
+  describe("cuts: rollup stubs, boundaries and files (card GV18)", () => {
+    const files: CutFile[] = [];
+    const write = (name: string, bytes: Uint8Array) => files.push({ name, bytes });
+    /** A log with two reads by Dana rolled up, and one read after. */
+    async function rolled() {
+      const db = open();
+      let n = 0;
+      const deps = {
+        db,
+        adapter: createFakeAdapter(),
+        policy: testPolicy({}),
+        newId: () => id(995_000 + ++n),
+      };
+      const plane = createPlane(deps);
+      await plane.write(DANA, item(1, { scope: "person:dana", owner: DANA.id, content: "x" }), AT);
+      await plane.read(DANA, { at: AT });
+      await plane.read(DANA, { at: AT, text: "x" });
+      const r = rollupReads(db, { at: AT, signer, verify: ed25519Check, write });
+      expect(r.n).toBe(1);
+      expect(r.events).toBe(2);
+      await plane.read(DANA, { at: AT });
+      const stubs = allEvents(db).filter((x) => stubMark(x) !== null);
+      expect(stubs).toHaveLength(2);
+      expect(verifyChain(db, pinned).first_break).toBeNull();
+      return { db, stubs, file: files.at(-1) as CutFile };
+    }
+
+    test("a log never cut keeps chain version 2; a cut moves it to 3 by one version entry", async () => {
+      const db = open();
+      const plane = createPlane({
+        db,
+        adapter: createFakeAdapter(),
+        policy: testPolicy({}),
+        newId: () => id(995_900),
+      });
+      await plane.read(DANA, { at: AT });
+      expect(verifyChain(db).version).toBe(2);
+      rollupReads(db, { at: AT, signer, write });
+      const kinds = db
+        .prepare("SELECT kind FROM chain ORDER BY pos")
+        .all()
+        .map((r) => r.kind);
+      expect(kinds).toEqual(["genesis", "event", "version", "rollup"]);
+      expect(verifyChain(db).version).toBe(3);
+    });
+
+    test("a stub forged on a log never cut fails at links: no boundary names it", async () => {
+      const db = open();
+      const plane = createPlane({
+        db,
+        adapter: createFakeAdapter(),
+        policy: testPolicy({}),
+        newId: () => id(995_950),
+      });
+      await plane.read(DANA, { at: AT });
+      const ev = body(db, 0);
+      const leaf = String(
+        leafHash(
+          eventRecord(
+            ev,
+            JSON.parse(String(db.prepare("SELECT data FROM chain WHERE seq = 0").get()?.data)),
+          ),
+        ),
+      );
+      setBody(db, 0, stubOf(ev, 1, leaf));
+      const r = verifyChain(db);
+      expect(r.first_break?.check).toBe("links");
+      expect(r.first_break?.detail).toContain("no boundary chains");
+    });
+
+    test("a rolled-up body put back fails at links: the boundary's stubs are short", async () => {
+      const { db, stubs, file } = await rolled();
+      const doc = JSON.parse(decompressCut(file.bytes).text) as RollupFile;
+      const original = doc.events[0] as RollupFile["events"][number];
+      db.prepare("UPDATE events SET body = ? WHERE seq = ?").run(
+        original.body,
+        (stubs[0] as MemoryEvent).seq,
+      );
+      expect(verifyChain(db).first_break?.check).toBe("links");
+    });
+
+    test("a stub edited fails at links, and a stub's leaf edited fails at links", async () => {
+      const { db, stubs } = await rolled();
+      const s = stubs[0] as MemoryEvent;
+      setBody(db, s.seq, { ...s, ts: "2026-10-25T13:00:00Z" });
+      expect(verifyChain(db).first_break?.check).toBe("links");
+      setBody(db, s.seq, {
+        ...s,
+        reason: s.reason.replace(/leaf [0-9a-f]/, "leaf f").replace(/leaf ff/, "leaf fe"),
+      });
+      expect(verifyChain(db).first_break?.check).toBe("links");
+    });
+
+    test("an explanation row put back for a rolled-up read fails at links", async () => {
+      const { db, stubs } = await rolled();
+      db.prepare("INSERT INTO explanations (read_id, rank, item_id, body) VALUES (?, 1, ?, ?)").run(
+        (stubs[1] as MemoryEvent).id,
+        id(1),
+        "{}",
+      );
+      expect(verifyChain(db).first_break?.detail).toContain("explanation rows");
+    });
+
+    test("a rollup boundary of no events appended with the code fails at links", async () => {
+      const { db } = await rolled();
+      const head = verifyChain(db).head as { size: number; root: string };
+      const forged = chainCanonical({
+        kind: "rollup",
+        n: 2,
+        from: 4,
+        through: 4,
+        events: 0,
+        leaves: EMPTY_ROOT,
+        stubs: EMPTY_ROOT,
+        explanations: EMPTY_ROOT,
+        prev: { size: head.size - 1, root: head.root },
+      });
+      forgeAppend(db, "rollup", null, forged, forged);
+      expect(verifyChain(db).first_break?.check).toBe("links");
+    });
+
+    test("a seal boundary appended on a version 2 chain fails at links", async () => {
+      const db = open();
+      await createPlane({
+        db,
+        adapter: createFakeAdapter(),
+        policy: testPolicy({}),
+        newId: () => id(995_970),
+      }).read(DANA, { at: AT });
+      const forged = chainCanonical({
+        kind: "seal",
+        n: 1,
+        from: 0,
+        events: 1,
+        seqs: { from: 0, through: 0 },
+        manifest: manifestDigest([]),
+        bodies: EMPTY_ROOT,
+        prev: null,
+      });
+      forgeAppend(db, "seal", null, forged, forged);
+      expect(verifyChain(db).first_break?.detail).toContain("version 2");
+    });
+
+    test("the rollup file verifies against the log, and a file of another log is named", async () => {
+      const { db, file } = await rolled();
+      expect(verifyCutFiles([file], { ...pinned, walk: walkChain(db) }).ok).toBe(true);
+      const elsewhere = open();
+      const r = verifyCutFiles([file], { ...pinned, walk: walkChain(elsewhere) });
+      expect(r.first_break).toMatchObject({ file: file.name, check: "log" });
+    });
+
+    test("under redaction a content seal is refused with its rule; under shred unsealed content is refused with its", async () => {
+      const db = open();
+      const deps = {
+        db,
+        adapter: createFakeAdapter(),
+        policy: testPolicy({}),
+        newId: () => id(995_980),
+      };
+      await createPlane(deps).write(DANA, item(1, { scope: "person:dana", owner: DANA.id }), AT);
+      const refusal = (policy: Policy) => {
+        try {
+          sealSegment(db, { at: AT, signer, policy, write });
+        } catch (e) {
+          return e as CutRefused;
+        }
+        return null;
+      };
+      expect(refusal(deps.policy)?.rule).toBe(CUT_RULES.redaction);
+      // Dana's note was written before shred, so its content is not sealed under her key.
+      const shredding = { ...deps.policy, erasure: { mode: "shred" } } as Policy;
+      const r = refusal(shredding);
+      expect(r?.rule).toBe(CUT_RULES.unsealed);
+      expect(r?.message).toContain("not sealed");
+      expect(db.prepare("SELECT count(*) AS n FROM chain WHERE kind = 'seal'").get()?.n).toBe(0);
     });
   });
 

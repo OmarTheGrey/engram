@@ -34,14 +34,17 @@ import {
   BYPASS_PATH_ID,
   BYPASS_RESULT_ID,
   createPlane,
+  keepChain,
   loadPreset,
   type MemoryEvent,
   type Plane,
+  rollupReads,
   type SimReport,
   type Workload,
 } from "@engram/core";
 import { Type } from "typebox";
 import { afterEach, describe, expect, test } from "vitest";
+import { fixedSigner, seededKeeper } from "../../core/test/helpers/chain.ts";
 import { createEngramExtension, NO_BYPASS_ID, SUMMARY_NOTICE, WITHHELD } from "../src/index.ts";
 import {
   AT,
@@ -548,6 +551,37 @@ describe("R7-13: explain and simulate stay within the session", () => {
     // As for an id no read holds (card RD2).
     expect(textOf(result as never)).toContain(`explain: ${leadRead.event.id} names no read event`);
     expect(sentToModel(run.scripted)).not.toContain(leadRead.items[0]?.id ?? "none");
+  });
+
+  test("memory_explain of a rolled-up read names the rollup that holds its rows (GV18's second review)", async () => {
+    const log = freshLog();
+    keepChain(log.db, seededKeeper(18));
+    const seeding = createPlane({ ...log, policy });
+    await seeding.write(
+      LEAD,
+      teamFact(log.newId(), "team:platform", "deploys happen on Tuesdays"),
+      AT,
+    );
+    const own = await seeding.read({ ...OMAR, source: "model" }, { text: "deploys", at: AT });
+    const cut = rollupReads(log.db, { at: AT, signer: fixedSigner(), write: () => undefined });
+    expect(cut.n).toBe(1);
+    const ext = createEngramExtension({ ...log, policy, actor: OMAR, now: () => AT });
+    const run = await session(
+      [ext],
+      [call("x", "memory_explain", { read_id: own.event.id }), { text: "ok" }],
+      ["memory_explain"],
+    );
+    await run.session.prompt("explain");
+    const [result] = toolResults(run.sessionManager, "x");
+    expect(result?.isError).toBe(false);
+    expect(textOf(result as never)).toContain(
+      `next: this read was rolled up into rollup 1 (file ${cut.file}); its explanations are in that file`,
+    );
+    expect(result?.details).toMatchObject({
+      read_id: own.event.id,
+      explanations: [],
+      rolled_up: { rollup: 1, file: cut.file, sha256: cut.sha256 },
+    });
   });
 
   test("memory_simulate replays only this session's calls", async () => {

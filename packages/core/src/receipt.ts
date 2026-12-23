@@ -549,6 +549,7 @@ export function receiptLimits(
   declared = false,
   labelled = false,
   committed = false,
+  rollups = 0,
 ): ReceiptLimit[] {
   const out: ReceiptLimit[] = [];
   const shredded = shred?.state === "shredded";
@@ -606,6 +607,14 @@ export function receiptLimits(
         out.push({
           target: "log",
           what: "the person declared consent opt-outs: their topics and carve-outs, in the rows the offboarding deleted from the side table consent_opt_outs, are not sealed under redaction, so they stay in the log database's free pages and write-ahead log until a reclaim (PRAGMA secure_delete = ON, VACUUM, PRAGMA wal_checkpoint(TRUNCATE); engram erase --reclaim) on SQLite, and in dead tuples until a vacuum on Postgres; under erasure.mode shred they are sealed under the person's data key",
+        });
+      // GV18's review, finding 2 (ADR 0051's list, ADR 0038's amendment of
+      // 2026-12-23): a rollup moved read events and their explanation rows
+      // out of the log, where the erasure did not reach them.
+      if (rollups > 0)
+        out.push({
+          target: "log",
+          what: `${rollups} rollup ${rollups === 1 ? "file" : "files"} written before the erasure (engram log rollup, card GV18) keep the read events and explanation rows they moved, which may name the person's items by id with their scores and validity windows (no content); the erasure removed those rows from the log but no erasure reaches a rollup file, so they stay there until the operator deletes the files under card GV26's retention of read events`,
         });
       if (t.backend === "sqlite" && mode === "redact")
         out.push({
@@ -714,6 +723,29 @@ function committedIn(ob: Offboarding): boolean {
   );
 }
 
+/**
+ * The rollups made before this offboarding began (GV18's review, finding 2):
+ * each boundary chained before the begin event's entry. Such a file holds the
+ * explanation rows and read events it moved, which no erasure reaches; one
+ * made after the erasure holds none of the erased rows, which the offboarding
+ * had removed, so it is not counted, and a receipt recomputes the same after it.
+ * Counted from the chain's own rollup boundaries (GV18's second review), not
+ * the unchained side table `rollups`: a row deleted from that table before an
+ * erasure drops nothing, and a boundary deleted from the chain breaks it,
+ * which the receipt and its verification refuse.
+ */
+function rollupsBefore(db: Db, ob: Offboarding): number {
+  const begin = db
+    .prepare("SELECT pos FROM chain WHERE kind = 'event' AND seq = ?")
+    .get(ob.begin.seq);
+  if (!begin) return 0;
+  return Number(
+    db
+      .prepare("SELECT count(*) AS n FROM chain WHERE kind = 'rollup' AND pos < ?")
+      .get(Number(begin.pos))?.n ?? 0,
+  );
+}
+
 function predicateOf(db: Db, input: PredicateInput): ReceiptPredicate {
   const { ob, policy } = input;
   const mode = shredding(policy) ? "shred" : "redact";
@@ -743,6 +775,7 @@ function predicateOf(db: Db, input: PredicateInput): ReceiptPredicate {
       declaredBefore(db, ob),
       labelledErased(db, ob),
       committedIn(ob),
+      rollupsBefore(db, ob),
     ),
     notes: [...NOTES],
   };
@@ -1541,7 +1574,7 @@ export async function verifyErasureReceipt(
   if (!checks.some((c) => c.status === "unchecked")) out.verdict = "valid";
   else out.verdict = "unchecked";
   notes.push(
-    "valid means every check ran and agreed, the log's own bytes included: under redaction a SQLite log's file holds no slack and its write-ahead log is empty, and a Postgres log is never valid; what the receipt states it cannot prove (backups, a store's own files, copies outside the plane) is listed and reached by no check",
+    "valid means every check ran and agreed, the log's own bytes included: under redaction a SQLite log's file holds no slack and its write-ahead log is empty, and a Postgres log is never valid; what the receipt states it cannot prove (backups, a store's own files, rollup files written before the erasure, copies outside the plane) is listed and reached by no check",
   );
   return out;
 }

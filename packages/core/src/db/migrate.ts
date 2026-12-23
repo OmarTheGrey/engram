@@ -821,6 +821,79 @@ export const MIGRATIONS: readonly Migration[] = [
     `,
     },
   },
+  {
+    // Card GV18 (ADR 0038's amendment of 2026-12-23): the cuts of the log.
+    // `rollups`, one row per read-event rollup (log/rollup.ts): its seq
+    // range, how many read events and explanation rows it moved, its
+    // boundary's chain position, its checkpoint's size and root, and its
+    // file's name and sha256; `segments`, one row per content segment
+    // (log/segment.ts): its chain positions, its events' first and last seq,
+    // its checkpoint and its file. Neither is read by a verification, which
+    // reads the boundaries the chain holds; they name the files a cut wrote.
+    // The log's own tables, no person's (side-tables.ts). A side table: no
+    // event body, item or explanation changes and schema_version stays
+    // (AGENTS.md rule 5, ADR 0038's pattern).
+    id: 18,
+    name: "the cuts of the log: rollups and segments (card GV18)",
+    up: {
+      sqlite: `
+      CREATE TABLE rollups (
+        n INTEGER PRIMARY KEY,
+        from_seq INTEGER NOT NULL,
+        through_seq INTEGER NOT NULL,
+        events INTEGER NOT NULL,
+        explanations INTEGER NOT NULL,
+        pos INTEGER NOT NULL,
+        size INTEGER NOT NULL,
+        root TEXT NOT NULL,
+        file TEXT NOT NULL,
+        sha256 TEXT NOT NULL,
+        at TEXT NOT NULL
+      );
+      CREATE TABLE segments (
+        n INTEGER PRIMARY KEY,
+        from_pos INTEGER NOT NULL,
+        through_pos INTEGER NOT NULL,
+        events INTEGER NOT NULL,
+        first_seq INTEGER,
+        last_seq INTEGER,
+        size INTEGER NOT NULL,
+        root TEXT NOT NULL,
+        file TEXT NOT NULL,
+        sha256 TEXT NOT NULL,
+        at TEXT NOT NULL
+      );
+    `,
+      postgres: `
+      CREATE TABLE rollups (
+        n INTEGER PRIMARY KEY,
+        from_seq BIGINT NOT NULL,
+        through_seq BIGINT NOT NULL,
+        events BIGINT NOT NULL,
+        explanations BIGINT NOT NULL,
+        pos BIGINT NOT NULL,
+        size BIGINT NOT NULL,
+        root TEXT NOT NULL,
+        file TEXT NOT NULL,
+        sha256 TEXT NOT NULL,
+        at TEXT NOT NULL
+      );
+      CREATE TABLE segments (
+        n INTEGER PRIMARY KEY,
+        from_pos BIGINT NOT NULL,
+        through_pos BIGINT NOT NULL,
+        events BIGINT NOT NULL,
+        first_seq BIGINT,
+        last_seq BIGINT,
+        size BIGINT NOT NULL,
+        root TEXT NOT NULL,
+        file TEXT NOT NULL,
+        sha256 TEXT NOT NULL,
+        at TEXT NOT NULL
+      );
+    `,
+    },
+  },
 ];
 
 /**

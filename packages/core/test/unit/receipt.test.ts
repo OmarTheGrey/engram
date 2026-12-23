@@ -42,6 +42,7 @@ import type { Db } from "../../src/db/db.ts";
 import { migrate } from "../../src/db/migrate.ts";
 import { openSqlite } from "../../src/db/sqlite.ts";
 import { chainCanonical, keepChain, readGenesis } from "../../src/log/chain.ts";
+import { rollupReads } from "../../src/log/rollup.ts";
 import { reclaimSqlite, sqliteSlack } from "../../src/log/sqlite-bytes.ts";
 import { writeCheckpoint } from "../../src/log/verify.ts";
 import { createPlane, offboard, type PlaneDeps } from "../../src/plane.ts";
@@ -1135,6 +1136,55 @@ describe("content-free and deterministic", () => {
     rotateDigestKey(f.db, { newKey: () => seededBytes("rotated")(32) });
     const v = await verifyErasureReceipt(f.db, reparse(f.text), f.options);
     expect(apartFromBytes(v)).toBe("valid");
+  });
+
+  test("rollup files written before the erasure are named as not reached, by the receipt and its verification; a rollup after it changes nothing (GV18's review)", async () => {
+    const rolled = (db: Db, when: string) =>
+      rollupReads(db, { at: when, signer, verify: ed25519Check, write: () => undefined });
+    const f = await receipted(sqliteBackend.open(), {
+      before: async (plane, deps) => {
+        // Alice's read returns her items; its explanation rows go to the file.
+        await plane.read(alice, { at: at(5), text: CANARY });
+        expect(rolled(deps.db, at(5)).explanations).toBeGreaterThan(0);
+      },
+    });
+    const limit = f.statement.predicate.cannot_prove.find((c) => c.what.includes("rollup"));
+    expect(limit).toEqual({
+      target: "log",
+      what: expect.stringContaining("1 rollup file written before the erasure"),
+    });
+    const v = await verifyErasureReceipt(f.db, reparse(f.text), f.options);
+    expect(apartFromBytes(v)).toBe("valid");
+    expect(v.cannot_prove).toContainEqual(limit);
+    // A rollup made after the erasure holds none of the erased rows: the
+    // receipt recomputes the same and still verifies.
+    const bob: Actor = { ...alice, id: BOB, memberships: [BOB, ROLE, "team:core"] };
+    await createPlane(f.deps).read(bob, { at: at(7) });
+    expect(rolled(f.db, at(7)).n).toBe(2);
+    expect(apartFromBytes(await verifyErasureReceipt(f.db, reparse(f.text), f.options))).toBe(
+      "valid",
+    );
+  });
+
+  test("the rollup count rests on the chain: rows deleted from the unchained rollups table drop nothing (GV18's second review)", async () => {
+    const f = await receipted(sqliteBackend.open(), {
+      before: async (plane, deps) => {
+        await plane.read(alice, { at: at(5), text: CANARY });
+        rollupReads(deps.db, { at: at(5), signer, verify: ed25519Check, write: () => undefined });
+        // Someone with write access to the database removes the side table's record.
+        deps.db.prepare("DELETE FROM rollups").run();
+      },
+    });
+    const limit = f.statement.predicate.cannot_prove.find((c) => c.what.includes("rollup"));
+    expect(limit?.what).toContain("1 rollup file written before the erasure");
+    const v = await verifyErasureReceipt(f.db, reparse(f.text), f.options);
+    expect(apartFromBytes(v)).toBe("valid");
+    expect(v.cannot_prove).toContainEqual(limit);
+  });
+
+  test("a log never rolled up names no rollup file among what the receipt cannot prove (GV18's review)", async () => {
+    const f = await receipted(sqliteBackend.open());
+    expect(f.statement.predicate.cannot_prove.some((c) => c.what.includes("rollup"))).toBe(false);
   });
 });
 

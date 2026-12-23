@@ -631,6 +631,21 @@ const PATHS: Readonly<
       await pressOn(h, "button:checkpoint");
     },
   },
+  // Card GV18.
+  "log rollup": {
+    from: "the log verify screen, Roll up read events",
+    drive: async (h) => {
+      await h.press("f");
+      await pressOn(h, "button:rollup");
+    },
+  },
+  "log seal": {
+    from: "the log verify screen, Seal a segment",
+    drive: async (h) => {
+      await h.press("f");
+      await pressOn(h, "button:seal");
+    },
+  },
   "audit export": {
     from: "the log verify screen, Export an audit report",
     drive: async (h) => {

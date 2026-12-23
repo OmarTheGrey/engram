@@ -530,6 +530,31 @@ describe("Events (8.16)", () => {
     expect(text).toMatch(/by event 0193[0-9a-f-]+/);
     await h.quit();
   });
+
+  // GV18's second review: a read a rollup moved out of the log names its
+  // rollup, file and sha256, never "predates the counted format".
+  it("a rolled-up read's explanation names its rollup, never a reason that is not its own", async () => {
+    const w = await withItem();
+    const rolled = { rollup: 2, file: "f-rollup-000002.json.zst", sha256: "cd".repeat(32) };
+    const transport =
+      (fetch: Fetch): Fetch =>
+      async (request) => {
+        const response = await fetch(request);
+        if (!new URL(request.url).pathname.startsWith("/api/v1/explain/")) return response;
+        if (response.status !== 200) return response;
+        const body = (await response.json()) as object;
+        return Response.json({ ...body, explanations: [], counts: null, rolled_up: rolled });
+      };
+    const h = await startHarness({ cwd: w.cwd, home: w.cwd, given: w.given, transport });
+    await h.press("r", CTRL_S, "y", "e");
+    expect(h.screen()).toBe("explain");
+    const text = await h.text();
+    expect(text).toContain("This read was rolled up into rollup 2 (file f-rollup-000002.json.zst");
+    expect(text).toContain("cd".repeat(32));
+    expect(text).not.toContain("predates");
+    expect(text).not.toContain("Returned ");
+    await h.quit();
+  });
 });
 
 describe("Policy (8.18)", () => {

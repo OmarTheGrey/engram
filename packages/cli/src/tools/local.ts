@@ -1,11 +1,12 @@
 // Card E8.20: the local operations as MCP tools, each running its own CLI
 // command through runCli (./context.ts), so the tool and the command are one
 // implementation: doctor, discover, the API keys, the operator key, log
-// verify and checkpoint, audit verify and ropa, verify-receipt, hook install;
+// verify and checkpoint, log rollup and seal (card GV18), audit verify and
+// ropa, verify-receipt, hook install;
 // and the one tool with no command, a signing key for receipts, reports and
 // checkpoints, which the CLI leaves to the operator's own tooling.
 import { generateKeyPairSync } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { plans } from "@engram/core";
 import { canonical as canonicalArgs } from "@engram/mcp";
@@ -18,6 +19,7 @@ import {
   OPERATOR_KEY_ENV,
   revokeKey,
 } from "@engram/server";
+import { CUTS_FOLDER, canonical, within } from "../secret-places.ts";
 import { publicKeyText } from "../signing.ts";
 import {
   answerOf,
@@ -155,7 +157,7 @@ export const DISCOVER: CliTool = {
   example: {},
   command: "discover",
   description:
-    "Find harness memory files (CLAUDE.md, AGENTS.md, rules, Claude and Codex memory) outside every store root, in the home and the project: paths, sizes and times only, never content. Use it to find memories that bypass the plane.",
+    "Find harness memory files (CLAUDE.md, AGENTS.md, rules, Claude and Codex memory) outside every store root, in the home and project: paths, sizes and times, never content.",
   inputSchema: schema({
     project: strs("more project folders to walk, besides this one"),
     root: strs("more store roots, besides this server's own"),
@@ -693,6 +695,9 @@ export const LOG_VERIFY: CliTool = {
     projection: bool(
       "check the unchained projection (items, grants, counts, the head, the text index) against the events instead of the chain",
     ),
+    segment: strs(
+      "rollup or segment files engram_log_rollup or engram_log_seal wrote, segments in order: each checked alone and against the log",
+    ),
   }),
   annotations: notes("Verify the log", { readOnly: true, idempotent: true }),
   authority: false,
@@ -719,6 +724,7 @@ export const LOG_VERIFY: CliTool = {
         ...flag("db", logArg(ctx, args)),
         ...flag("key", pathArg(ctx, args, "key", "key")),
         ...flags("checkpoint", pathsArg(ctx, args, "checkpoint", "artifact")),
+        ...flags("segment", pathsArg(ctx, args, "segment", "artifact")),
       ],
       ctx,
     );
@@ -732,7 +738,7 @@ export const LOG_CHECKPOINT: CliTool = {
   example: {},
   command: "log checkpoint",
   description:
-    "Record a checkpoint of the log's chain head, signed when key is given, and write it to out to keep outside the log, which lets engram_log_verify answer OK. Refused unless the whole log verifies first.",
+    "Checkpoint the chain head, signed with key, written to out to keep outside the log (so engram_log_verify can answer OK). Only if the log verifies.",
   inputSchema: schema({
     db: DB_ARG,
     key: str("the operator's Ed25519 private key (PEM); without it the checkpoint is unsigned"),
@@ -787,6 +793,144 @@ export const LOG_CHECKPOINT: CliTool = {
       claim?.release();
       throw e;
     }
+  },
+};
+
+/**
+ * The folder a cut's file goes to (card GV18): `out`, a new folder this tool
+ * makes inside `cuts/` of the workspace's .engram folder, else `cuts/<time>`
+ * there; never one that exists, so a tool never writes beside or over a file
+ * it did not make. A rollup holds every actor's read events and explanation
+ * rows, a segment the chain's bodies, so a folder anywhere else (the project
+ * included) is refused (GV18's fifth review): `cuts/` is a protected output
+ * folder (secret-places.ts), which the PreToolUse hook keeps an agent's shell
+ * and file tools out of, as it keeps them out of the log. The operator's own
+ * `engram log rollup --out` and `engram log seal --out` write anywhere.
+ */
+function cutFolderArg(ctx: ToolContext, args: Record<string, unknown>): string {
+  const cuts = join(workspaceFolder(ctx), CUTS_FOLDER);
+  const given = pathArg(ctx, args, "out", "out");
+  if (given !== undefined && !within(canonical(cuts), given))
+    throw new ToolRefusal(
+      `out ${String(args.out)} lies outside the cuts folder (${cuts}): a cut's file holds every actor's read events and explanation rows (a segment, the chain's bodies), so this tool writes it only there, where the PreToolUse hook keeps an agent's shell and file tools out; give a new folder inside it, or no out for cuts/<time> (the operator's own engram log rollup or seal --out, in a terminal, writes anywhere)`,
+    );
+  const folder = given ?? checkedPath(ctx, "out", freshCuts(ctx, cuts), "out");
+  mkdirSync(folder, { recursive: true });
+  return folder;
+}
+
+/**
+ * The default folder, `cuts/<time>`, or `cuts/<time>-<n>` when a cut of the
+ * same second made it already (GV18's review: two calls in one second).
+ */
+function freshCuts(ctx: ToolContext, cuts: string): string {
+  const base = join(cuts, stamp(ctx.io.now()));
+  let folder = base;
+  for (let n = 2; existsSync(folder); n++) folder = `${base}-${n}`;
+  return folder;
+}
+
+const CUT_OUT_ARG = str(
+  "a new folder inside cuts/ of the workspace's .engram folder, the only place this tool writes a cut, which the hook keeps your shell and file tools out of (default cuts/<time>)",
+);
+
+/** Runs `engram log rollup` or `engram log seal` with the tool's arguments (card GV18). */
+async function cutTool(
+  tool: CliTool,
+  command: "rollup" | "seal",
+  args: Record<string, unknown>,
+  ctx: ToolContext,
+) {
+  authorityOf(ctx, command === "rollup" ? "rolling up the log's read events" : "sealing a segment");
+  const db = logArg(ctx, args);
+  const key = checkedPath(ctx, "key", args.key as string, "key");
+  const held = pathsArg(ctx, args, "checkpoint", "artifact");
+  const folder = cutFolderArg(ctx, args);
+  const r = await runCli(
+    [
+      "log",
+      command,
+      "--json",
+      ...flag("db", db),
+      "--key",
+      key,
+      "--out",
+      folder,
+      ...(command === "rollup"
+        ? flag("through", args.through as string | undefined)
+        : policyFlag(ctx)),
+      ...flags("checkpoint", held),
+    ],
+    ctx,
+  );
+  const answer = answerOf(tool.name, r, { 0: command === "rollup" ? "rolled up" : "sealed" });
+  if (!answer.ok) return answer;
+  const file = answer.structured.file;
+  return {
+    ...answer,
+    structured: {
+      ...answer.structured,
+      folder,
+      ...(typeof file === "string" ? { path: join(folder, file) } : {}),
+    },
+  };
+}
+
+export const LOG_ROLLUP: CliTool = {
+  name: "engram_log_rollup",
+  toolset: "audit",
+  example: { key: "signing.pem" },
+  command: "log rollup",
+  description:
+    "Roll up read events: the next range's bodies and explanations to a compressed file signed with key; stubs keep counts.",
+  inputSchema: schema(
+    {
+      key: str("the operator's Ed25519 private key (PEM), e.g. engram_signing_key_create's"),
+      out: CUT_OUT_ARG,
+      through: str("roll up to this seq (default the head)"),
+      checkpoint: CHECKPOINT_ARG,
+      db: DB_ARG,
+    },
+    ["key"],
+  ),
+  annotations: notes("Roll up read events", {}),
+  authority: true,
+  disclosure: {
+    from: "whole",
+    under: "refused",
+    reason:
+      "a rollup cuts the whole log: its range, counts, checkpoint and file move with every actor's reads",
+  },
+  async run(args, ctx) {
+    return cutTool(this, "rollup", args, ctx);
+  },
+};
+
+export const LOG_SEAL: CliTool = {
+  name: "engram_log_seal",
+  toolset: "audit",
+  example: { key: "signing.pem" },
+  command: "log seal",
+  description:
+    "Shred only: copy the chain since the last segment to a compressed file signed with key; refused on unsealed content.",
+  inputSchema: schema(
+    {
+      key: str("the operator's Ed25519 private key (PEM)"),
+      out: CUT_OUT_ARG,
+      checkpoint: CHECKPOINT_ARG,
+      db: DB_ARG,
+    },
+    ["key"],
+  ),
+  annotations: notes("Seal a content segment", {}),
+  authority: true,
+  disclosure: {
+    from: "whole",
+    under: "refused",
+    reason: "a segment copies the whole chain since the last one, which every actor's act moves",
+  },
+  async run(args, ctx) {
+    return cutTool(this, "seal", args, ctx);
   },
 };
 
@@ -850,7 +994,7 @@ export const AUDIT_ROPA: CliTool = {
   example: {},
   command: "audit ropa",
   description:
-    "The record of processing per scope level (GDPR Article 30(1) as far as the policy states it): subjects, categories, recipients, time limits, erasure, measures; with counts, each level's items in the log. Never content.",
+    "GDPR Article 30(1)'s record per scope level, as far as the policy states it (subjects, categories, recipients, time limits, erasure, measures); counts adds items per level. Never content.",
   inputSchema: schema({
     counts: bool("also count each level's items in the log, by class and status"),
     db: DB_ARG,
@@ -934,7 +1078,7 @@ export const HOOK_INSTALL: CliTool = {
   example: { harness: "claude-code" },
   command: "hook install",
   description:
-    "Install Engram's PreToolUse hook into claude-code's or codex's settings for this project (user true: the user's): it blocks shell and file tools that touch a store, the log, the keys or the harness config. Idempotent; backs up first.",
+    "Install Engram's PreToolUse hook in claude-code's or codex's project settings (user: the user's): it blocks shell and file tools touching a store, the log, keys or harness config. Idempotent.",
   inputSchema: schema(
     {
       harness: {
@@ -984,7 +1128,7 @@ export const SIGNING_KEY_CREATE: CliTool = {
   command:
     "none: the CLI takes the operator's Ed25519 key from their own tooling (--key <private.pem>); an agent has none, so this tool makes one",
   description:
-    "Create an Ed25519 key pair for signing checkpoints, audit reports and erasure receipts: the private key to an owner-only file, the public key beside it. Answers both paths and the public key, never the private key.",
+    "Create an Ed25519 key pair for checkpoints, cuts, reports and receipts: private key to an owner-only file, public beside it; answers paths, never the private key.",
   inputSchema: schema({
     out: str(
       `the private key file, which must not exist (default ${KEY_FOLDER}/signing-<time>.pem in the home folder); the public key goes to the same name with .pub.pem`,
@@ -1015,7 +1159,12 @@ export const SIGNING_KEY_CREATE: CliTool = {
     return {
       ok: true,
       text: `${this.name}: private key in ${priv} (owner only), public key in ${pub}`,
-      structured: { private_key_file: priv, public_key_file: pub, public_key: spki },
+      structured: {
+        verdict: "created",
+        private_key_file: priv,
+        public_key_file: pub,
+        public_key: spki,
+      },
     };
   },
 };
@@ -1032,6 +1181,8 @@ export const LOCAL_TOOLS: readonly CliTool[] = [
   SIGNING_KEY_CREATE,
   LOG_VERIFY,
   LOG_CHECKPOINT,
+  LOG_ROLLUP,
+  LOG_SEAL,
   AUDIT_VERIFY,
   AUDIT_ROPA,
   VERIFY_RECEIPT,

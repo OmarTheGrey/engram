@@ -10,6 +10,7 @@ import {
   eventRecord,
   leafHash,
   readHead,
+  stubMark,
 } from "../../src/log/chain.ts";
 import type { CheckpointSigner, SignatureCheck } from "../../src/log/verify.ts";
 import type { MemoryEvent } from "../../src/schema.ts";
@@ -161,18 +162,24 @@ export function attestingHandle(db: Db): Db & { next: TestAttestation | undefine
   return handle;
 }
 
-/** Recomputes every chain hash from position `from` on, and the head's hash. */
+/**
+ * Recomputes every chain hash from position `from` on, and the head's hash,
+ * as a rewriter with the code would: a rolled-up read's stub (card GV18)
+ * gives the leaf it names.
+ */
 export function rehash(db: Db, from: number) {
   const rows = db.prepare("SELECT pos, kind, seq, data FROM chain ORDER BY pos").all();
   let prev = String(db.prepare("SELECT hash FROM chain WHERE pos = ?").get(from - 1)?.hash);
   for (const r of rows) {
     const pos = Number(r.pos);
     if (pos < from) continue;
-    const record =
-      r.kind === "event"
-        ? eventRecord(bodyAt(db, Number(r.seq)), JSON.parse(String(r.data)))
-        : String(r.data);
-    prev = chainLink(prev, leafHash(record));
+    const ev = r.kind === "event" ? bodyAt(db, Number(r.seq)) : undefined;
+    const stub = ev === undefined ? null : stubMark(ev);
+    const leaf =
+      stub !== null
+        ? stub.leaf
+        : leafHash(ev !== undefined ? eventRecord(ev, JSON.parse(String(r.data))) : String(r.data));
+    prev = chainLink(prev, leaf);
     db.prepare("UPDATE chain SET hash = ? WHERE pos = ?").run(prev, pos);
   }
   db.prepare("UPDATE chain_head SET hash = ? WHERE id = 0").run(prev);

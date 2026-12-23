@@ -22,11 +22,28 @@
 // latest checkpoint kept outside are as unprotected. `log checkpoint` signs
 // only after everything verifies under the signer's own key and the held
 // checkpoints given (E1.6-2).
-import { readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
 import {
+  closeSync,
+  existsSync,
+  fsyncSync,
+  linkSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
+import { join, resolve } from "node:path";
+import {
+  type ChainCutsReport,
   type ChainReport,
   type Checkpoint,
+  type CutFile,
+  CutRefused,
+  type CutResult,
   checkLiveOperatorKey,
   type Db,
   holdsWrappedKeys,
@@ -34,10 +51,15 @@ import {
   openSqlite,
   PROJECTION_EXIT,
   type ProjectionReport,
+  rollupReads,
+  sealingProvider,
+  sealSegment,
+  shredding,
   useSealing,
   VERDICT_EXIT,
   verifyChain,
   verifyProjection,
+  verifyWithCuts,
   writeCheckpoint,
 } from "@engram/core";
 import {
@@ -46,6 +68,7 @@ import {
   MEMORY_DB,
   OPERATOR_KEY_ENV,
   OperatorKeyFileError,
+  openWorkspace,
   operatorKeyPath,
 } from "@engram/server";
 import { parse } from "./commands.ts";
@@ -75,6 +98,16 @@ function heldCheckpoint(io: Io, path: string): Checkpoint {
   }
 }
 
+/** The operator's public key, pinned, from --key. */
+function pinnedKey(io: Io, key: string): string {
+  try {
+    return publicKeyText(readText(io, "--key", key));
+  } catch (e) {
+    if (e instanceof UsageError) throw e;
+    throw new UsageError(`--key ${key} is not an Ed25519 PEM key: ${(e as Error).message}`);
+  }
+}
+
 function report(r: ChainReport): string {
   const lines = [`engram log verify: ${r.verdict}`];
   for (const c of r.checks)
@@ -92,6 +125,11 @@ function report(r: ChainReport): string {
   lines.push(
     `chain version ${r.version ?? "(none)"}: ${c.attested} attestations chained, ${c.attestations_uncovered} not covered`,
   );
+  // Card GV18: the cuts, only on a log that was cut, so a log never cut prints as before.
+  if (c.rollups > 0 || c.seals > 0)
+    lines.push(
+      `cuts: ${c.rollups} rollups (${c.rolled_up} read events rolled up), ${c.seals} segments sealed`,
+    );
   if (r.head) lines.push(`head ${r.head.hash} root ${r.head.root} size ${r.head.size}`);
   for (const n of r.notes) lines.push(`note: ${n}`);
   return `${lines.join("\n")}\n`;
@@ -146,6 +184,16 @@ function verifyProjectionCommand(db: Db, io: Io, json: boolean): number {
 
 async function verifyCommand(args: string[], io: Io): Promise<number> {
   const { values } = parse(args, OPTIONS["log verify"], false);
+  if ((values.segment ?? []).length > 0) {
+    if (values.projection === true)
+      throw new UsageError("--projection checks the projection; it takes no --segment");
+    return verifyWithSegments(
+      values,
+      io,
+      values.key === undefined ? undefined : pinnedKey(io, values.key),
+      (values.checkpoint ?? []).map((p) => heldCheckpoint(io, p)),
+    );
+  }
   const target = dbTarget(values.db, io);
   const state = inspectLog(target);
   if (state.state === "absent") throw new Error(`no event log at ${target.label}`);
@@ -167,17 +215,7 @@ async function verifyCommand(args: string[], io: Io): Promise<number> {
       db.close();
     }
   }
-  let pin: string | undefined;
-  if (values.key !== undefined) {
-    try {
-      pin = publicKeyText(readText(io, "--key", values.key));
-    } catch (e) {
-      if (e instanceof UsageError) throw e;
-      throw new UsageError(
-        `--key ${values.key} is not an Ed25519 PEM key: ${(e as Error).message}`,
-      );
-    }
-  }
+  const pin = values.key === undefined ? undefined : pinnedKey(io, values.key);
   const held = (values.checkpoint ?? []).map((p) => heldCheckpoint(io, p));
   // Read only: no migration, no chain begun, nothing written.
   const db = openDb(target);
@@ -234,9 +272,300 @@ async function checkpointCommand(args: string[], io: Io): Promise<number> {
   }
 }
 
+/** A cut file's bytes, read for --segment; a usage error when it cannot be read. */
+function cutFile(io: Io, path: string): CutFile {
+  try {
+    return { name: path, bytes: readFileSync(resolve(io.cwd, path)) };
+  } catch {
+    throw new UsageError(`--segment ${path} is not a readable file`);
+  }
+}
+
+function cutsText(r: ChainCutsReport): string {
+  const lines = [report(r).trimEnd()];
+  for (const f of r.segments.files)
+    lines.push(
+      `segment file ${f.file}: ${f.ok ? "ok" : `FAILED at ${f.check}: ${f.detail}`}${f.kind === null ? "" : ` (${f.kind} ${f.n}, ${f.events} ${f.kind === "rollup" ? "read events" : "events"}, size ${f.size}, ${f.signed ? "signed under the pinned key" : "no signature that counts"}, ${f.codec})`}`,
+    );
+  return `${lines.join("\n")}\n`;
+}
+
+/**
+ * --segment (card GV18): cut files checked beside the chain, or alone when
+ * there is no log at the target.
+ */
+async function verifyWithSegments(
+  values: Record<string, unknown>,
+  io: Io,
+  pin: string | undefined,
+  held: Checkpoint[],
+): Promise<number> {
+  const files = ((values.segment as string[] | undefined) ?? []).map((p) => cutFile(io, p));
+  const options = { verify: signatureCheck, held, ...(pin === undefined ? {} : { pin }) };
+  const target = dbTarget(values.db as string | undefined, io);
+  const state = inspectLog(target);
+  let r: ChainCutsReport;
+  if (state.state === "absent") r = verifyWithCuts(undefined, files, options);
+  else {
+    const refusal = logRefusal(target, state);
+    if (refusal !== undefined) throw new Error(refusal);
+    const db = openDb(target);
+    try {
+      r = verifyWithCuts(db, files, options);
+    } finally {
+      db.close();
+    }
+  }
+  io.out(values.json ? `${JSON.stringify(r, null, 2)}\n` : cutsText(r));
+  return VERDICT_EXIT[r.verdict];
+}
+
+/** The operator's private key for a cut: required, since a cut's checkpoint is always signed. */
+function cutSigner(io: Io, key: string | undefined, command: string) {
+  if (key === undefined)
+    throw new UsageError(
+      `engram log ${command} needs --key <private.pem>: a cut is sealed by a signed checkpoint`,
+    );
+  try {
+    return checkpointSigner(readText(io, "--key", key));
+  } catch (e) {
+    if (e instanceof UsageError) throw e;
+    throw new UsageError(
+      `--key ${key} is not an Ed25519 private key in PEM: ${(e as Error).message}`,
+    );
+  }
+}
+
+/** The folder a cut's file goes to: an existing folder, the file a new one in it. */
+function cutFolder(io: Io, out: string | undefined, command: string): string {
+  if (out === undefined)
+    throw new UsageError(`engram log ${command} needs --out <folder>, where its file is written`);
+  const folder = resolve(io.cwd, out);
+  try {
+    if (!statSync(folder).isDirectory()) throw new Error("not a folder");
+  } catch {
+    throw new UsageError(`--out ${out} is not an existing folder`);
+  }
+  return folder;
+}
+
+/**
+ * A cut's file (GV18's review): written, synced, as a temporary file inside
+ * the cut's transaction and renamed to its name only after the commit, so a
+ * commit that fails leaves no file under the name the next cut (which takes
+ * the same number) writes. A name already taken in the folder is refused by
+ * name, and the cut rolled back. `remove` is node's rmSync but in a test,
+ * which makes the temporary name's removal fail (GV18's third review).
+ */
+export function cutWriter(
+  folder: string,
+  remove: (path: string) => void = (path) => rmSync(path, { force: true }),
+) {
+  let pending: { tmp: string; path: string } | undefined;
+  return {
+    write(name: string, bytes: Uint8Array) {
+      const path = join(folder, name);
+      if (existsSync(path))
+        throw new Error(
+          `${path} exists already: a cut of this number has a file in --out (a log restored from a backup, or another log's cut); nothing is cut, give another --out`,
+        );
+      const tmp = join(folder, `.${name}.${process.pid}.partial`);
+      const fd = openSync(tmp, "wx");
+      try {
+        writeSync(fd, bytes);
+        fsyncSync(fd);
+      } finally {
+        closeSync(fd);
+      }
+      pending = { tmp, path };
+    },
+    /**
+     * After the commit: the file under its name, never over a file another
+     * process put there meanwhile (GV18's second review: on Windows a rename
+     * replaces its target, so a check before it races). A hard link fails on
+     * an existing name in one step; a file system without hard links falls
+     * back to a rename after a check. Returns a line for the operator when
+     * the file is under its name but its temporary name could not be removed
+     * (GV18's third review: EBUSY under an antivirus scan on Windows), so the
+     * commit, already made, is never reported as a failure.
+     */
+    commit(): string | undefined {
+      if (pending === undefined) return undefined;
+      const { tmp, path } = pending;
+      pending = undefined;
+      const kept = (why: string) =>
+        new Error(
+          `the cut is committed but its file could not be put under its name: ${tmp} holds it; rename it to ${path} (${why})`,
+        );
+      try {
+        linkSync(tmp, path);
+      } catch (e) {
+        const code = (e as NodeJS.ErrnoException).code;
+        if (code === "EEXIST") throw kept(`${path} exists already`);
+        if (code !== "EPERM" && code !== "ENOTSUP" && code !== "ENOSYS" && code !== "EXDEV")
+          throw kept((e as Error).message);
+        if (existsSync(path)) throw kept(`${path} exists already`);
+        try {
+          renameSync(tmp, path);
+        } catch (r) {
+          throw kept((r as Error).message);
+        }
+        return undefined;
+      }
+      try {
+        remove(tmp);
+      } catch (e) {
+        return `the cut's file is under ${path}, but its temporary name ${tmp} could not be removed (${(e as Error).message}): delete ${tmp}, the same bytes`;
+      }
+      return undefined;
+    },
+    /** After a rollback: the temporary file removed. */
+    abort() {
+      if (pending !== undefined) remove(pending.tmp);
+      pending = undefined;
+    },
+  };
+}
+
+/**
+ * The cut files a crash left under their temporary names in `folder` (GV18's
+ * second review): a crash between a cut's commit and the rename to its name,
+ * or before a cut's rollback removed it. Each named with what to do; the
+ * file's own verification tells which, so nothing here guesses. GV18's third
+ * review: where the final name holds a file too (a crash between the link
+ * and the removal, on POSIX), the line says so rather than asking for a
+ * rename onto it; and a temporary name of a process still running other than
+ * `self` may be a cut in progress (two logs sharing one --out folder), said so.
+ */
+export function leftoverCuts(folder: string, self: number = process.pid): string[] {
+  return readdirSync(folder).flatMap((f) => {
+    const m = /^\.(.+)\.(\d+)\.partial$/.exec(f);
+    if (m === null) return [];
+    const tmp = join(folder, f);
+    const name = join(folder, m[1] as string);
+    const pid = Number(m[2]);
+    const check = `engram log verify --segment ${tmp} tells whether the log holds that cut`;
+    const what = existsSync(name)
+      ? `${name} holds a file too: ${check}, and the same check on ${name} whether that file is it; keep the cut under ${name} and delete the other`
+      : `${check}: if so, rename it to ${name}, else delete it`;
+    if (pid !== self && running(pid))
+      return [
+        `${tmp} may be a cut in progress by process ${pid} (another log writing to this --out folder); leave it while that process runs, and if it is still there after: ${what}`,
+      ];
+    return [`${tmp} is a cut's file left under its temporary name by a crash; ${what}`];
+  });
+}
+
+/** Whether a process of this id runs now (signal 0 checks without sending). */
+function running(pid: number): boolean {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+/** The reads a rollup kept live, by why, between `open` and `close`; empty when it kept none. */
+function keptText(k: CutResult["kept"], open: string, close: string): string {
+  const parts = [
+    k.asks > 0 ? `${k.asks} ${k.asks === 1 ? "ask" : "asks"} of a twin` : "",
+    k.granted > 0 ? `${k.granted} ${k.granted === 1 ? "read" : "reads"} through a grant` : "",
+    k.named > 0
+      ? `${k.named} ${k.named === 1 ? "read" : "reads"} whose reason names more than counts (an export, a scope listing, a validity time, a by-id target, an agent's act)`
+      : "",
+  ].filter((p) => p !== "");
+  return parts.length === 0 ? "" : `${open}${parts.join(", ")}${close}`;
+}
+
+/** The file's size before compression and the ratio, as the operator reads them (GV18's review). */
+function ratioText(r: CutResult): string {
+  const ratio = r.bytes === 0 ? 0 : r.raw_bytes / r.bytes;
+  return `from ${r.raw_bytes} bytes of JSON, ${ratio.toFixed(1)} to 1`;
+}
+
+function cutText(command: string, r: CutResult, label: string): string {
+  if (r.n === null)
+    return r.kind === "rollup"
+      ? `engram log rollup: nothing to roll up in seqs ${r.from} to ${r.through} of ${label}${keptText(r.kept, " (", " are kept live)")}; nothing written\n`
+      : `engram log seal: nothing follows the last segment of ${label}; nothing written\n`;
+  const what =
+    r.kind === "rollup"
+      ? `rollup ${r.n} of ${label}: ${r.events} read events and ${r.explanations} explanation rows of seqs ${r.from} to ${r.through} moved${keptText(r.kept, ", ", " kept live")}`
+      : `segment ${r.n} of ${label}: chain positions ${r.from} to ${r.through}, ${r.events} events`;
+  return `engram log ${command}: ${what}; file ${r.file} (${r.bytes} bytes, ${r.codec}, ${ratioText(r)}, sha256 ${r.sha256}), sealed by checkpoint ${r.checkpoint?.n} at size ${r.checkpoint?.size}, signed\n${r.checkpoint?.note ?? ""}`;
+}
+
+/** `engram log rollup` and `engram log seal` (card GV18). */
+async function cutCommand(command: "rollup" | "seal", args: string[], io: Io): Promise<number> {
+  const values = (
+    command === "rollup"
+      ? parse(args, OPTIONS["log rollup"], false)
+      : parse(args, OPTIONS["log seal"], false)
+  ).values as Record<string, unknown>;
+  const signer = cutSigner(io, values.key as string | undefined, command);
+  const folder = cutFolder(io, values.out as string | undefined, command);
+  const held = ((values.checkpoint as string[] | undefined) ?? []).map((p) =>
+    heldCheckpoint(io, p),
+  );
+  let through: number | undefined;
+  if (values.through !== undefined) {
+    through = Number(values.through);
+    if (!Number.isSafeInteger(through) || through < 0)
+      throw new UsageError(`--through ${String(values.through)} is not a seq`);
+  }
+  const ws = openWorkspace({
+    ...(values.db === undefined ? {} : { db: values.db as string }),
+    ...(values.policy === undefined ? {} : { policy: values.policy as string }),
+    cwd: io.cwd,
+    home: io.home,
+    env: io.env,
+    newId: io.newId,
+  });
+  const { db } = ws.open(true);
+  try {
+    // Under shred the seal seals provenance in its file with the scope's key.
+    const provider = ws.deps.keyProvider;
+    if (provider !== undefined && sealingProvider(db) === undefined)
+      useSealing(db, provider, shredding(ws.policy));
+    const writer = cutWriter(folder);
+    for (const line of leftoverCuts(folder)) io.err(`engram log ${command}: ${line}\n`);
+    const options = {
+      at: io.now(),
+      signer,
+      verify: signatureCheck,
+      held,
+      write: (name: string, bytes: Uint8Array) => writer.write(name, bytes),
+    };
+    let r: CutResult;
+    try {
+      r =
+        command === "rollup"
+          ? rollupReads(db, { ...options, ...(through === undefined ? {} : { through }) })
+          : sealSegment(db, { ...options, policy: ws.policy });
+    } catch (e) {
+      writer.abort();
+      if (e instanceof CutRefused) {
+        io.err(`engram log ${command}: refused (${e.rule}): ${e.message}\n`);
+        return 1;
+      }
+      throw e;
+    }
+    const note = writer.commit();
+    if (note !== undefined) io.err(`engram log ${command}: ${note}\n`);
+    io.out(values.json ? `${JSON.stringify(r, null, 2)}\n` : cutText(command, r, ws.target.label));
+    return 0;
+  } finally {
+    db.close();
+  }
+}
+
 export async function logCommand(args: string[], io: Io): Promise<number> {
   const [sub, ...rest] = args;
   if (sub === "verify") return verifyCommand(rest, io);
   if (sub === "checkpoint") return checkpointCommand(rest, io);
-  throw new UsageError(`engram log takes verify or checkpoint, not ${JSON.stringify(sub ?? "")}`);
+  if (sub === "rollup" || sub === "seal") return cutCommand(sub, rest, io);
+  throw new UsageError(
+    `engram log takes verify, checkpoint, rollup or seal, not ${JSON.stringify(sub ?? "")}`,
+  );
 }

@@ -4,10 +4,11 @@
 // lanes hold nothing the plane's read did not return), the timeline is what
 // core's visibleEvents gives the viewer, and the explain view's filtered count
 // is the read event's.
-import { readCounts } from "@engram/core";
+import { keepChain, readCounts, rollupReads } from "@engram/core";
 import { createApp, workspaceOf } from "@engram/server";
-import { COUNTS_NOT_ANSWERED } from "@engram/view";
+import { COUNTS_NOT_ANSWERED, rolledUpLine } from "@engram/view";
 import { describe, expect, it } from "vitest";
+import { fixedSigner, seededKeeper } from "../../core/test/helpers/chain.ts";
 import type { Actor } from "../src/api/index.ts";
 import { fetchExplain, fetchTimeline, fetchViewer, inspect } from "../src/data.ts";
 import { clientOf, inspectorWorkspace, PORT } from "./workspace.ts";
@@ -91,6 +92,30 @@ describe("the inspector's calls on the fixture workspace", () => {
     const counted = await fetchExplain(plain, viewer, read.event);
     if (counted.kind !== "own") throw new Error(counted.kind);
     expect(counted.countsNote).toBeNull();
+  });
+
+  // GV18's second review: a read a rollup moved out of the log is explained
+  // as rolled up, naming its rollup, never as a reason that predates the
+  // counted format.
+  it("a rolled-up read names the rollup that holds its rows, through the real route", async () => {
+    const { client, viewer, workspace } = await inspectorWorkspace();
+    keepChain(workspace.deps.db, seededKeeper(18));
+    // The lanes' read, as the inspector makes it, then rolled up.
+    const { read } = await inspect(client, viewer);
+    const cut = rollupReads(workspace.deps.db, {
+      at: read.event.ts,
+      signer: fixedSigner(),
+      write: () => undefined,
+    });
+    expect(cut.n, JSON.stringify(cut)).toBe(1);
+    const view = await fetchExplain(client, viewer, read.event);
+    if (view.kind !== "own") throw new Error(view.kind);
+    expect(view.rows).toEqual([]);
+    expect(view.counts).toBeNull();
+    const rolled = { rollup: 1, file: String(cut.file), sha256: String(cut.sha256) };
+    expect(view.rolledUp).toEqual(rolled);
+    expect(view.countsNote).toBe(rolledUpLine(rolled));
+    expect(view.countsNote).not.toContain("predates");
   });
 
   it("does not explain another actor's read: its event and the line only", async () => {

@@ -22,6 +22,7 @@ import { describe, expect, test } from "vitest";
 import type { Actor } from "../../src/actor.ts";
 import type { Db } from "../../src/db/db.ts";
 import { migrate } from "../../src/db/migrate.ts";
+import { dogfoodReport } from "../../src/dogfood.ts";
 import { allEvents } from "../../src/events.ts";
 import { keepChain, stubMark } from "../../src/log/chain.ts";
 import {
@@ -33,10 +34,16 @@ import {
   verifyWithCuts,
 } from "../../src/log/cut.ts";
 import { verifyProjection } from "../../src/log/projection-verify.ts";
-import { CUT_RULES, CutRefused, rollupReads } from "../../src/log/rollup.ts";
+import { CUT_RULES, CutRefused, rolledUpRead, rollupReads } from "../../src/log/rollup.ts";
 import { sealSegment } from "../../src/log/segment.ts";
 import { verifyChain, walkChain, writeCheckpoint } from "../../src/log/verify.ts";
+import { isExportEvent } from "../../src/plane/export.ts";
+import { sourceLineage } from "../../src/plane/knowledge.ts";
+import { readAskedOf, readByIdTarget, readValidAt } from "../../src/plane/read-reason.ts";
+import { SCOPE_LIST_PREFIX } from "../../src/plane/scopes.ts";
 import { createPlane, offboard, type PlaneDeps } from "../../src/plane.ts";
+import { clauseIn } from "../../src/policy/person-acts.ts";
+import { subjectAccessOf } from "../../src/portable.ts";
 import type { MemoryItem, Policy } from "../../src/schema.ts";
 import { forEachBackend } from "../db/backends.ts";
 import { fakeKeyProvider } from "../fakes/key-provider.ts";
@@ -72,6 +79,9 @@ const arbOp = fc.oneof(
       scope: fc.constantFrom(...SCOPES),
       content: fc.constantFrom(...POOL),
       grant: fc.boolean(),
+      // A validity window that closed before AT (the review's probe): a read
+      // judged at PAST returns it, one at AT does not.
+      window: fc.boolean(),
     }),
   },
   {
@@ -80,14 +90,23 @@ const arbOp = fc.oneof(
       op: fc.constant("read" as const),
       lee: fc.boolean(),
       text: fc.option(fc.constantFrom("alpha", "beta", "note"), { nil: undefined }),
+      past: fc.boolean(),
     }),
   },
-  { weight: 2, arbitrary: fc.record({ op: fc.constant("byId" as const), lee: fc.boolean(), k: fc.nat() }) },
+  {
+    weight: 2,
+    arbitrary: fc.record({ op: fc.constant("byId" as const), lee: fc.boolean(), k: fc.nat() }),
+  },
   { weight: 1, arbitrary: fc.record({ op: fc.constant("retain" as const), lee: fc.boolean() }) },
   { weight: 1, arbitrary: fc.record({ op: fc.constant("lint" as const), lee: fc.boolean() }) },
-  { weight: 2, arbitrary: fc.record({ op: fc.constant("rollup" as const), back: fc.nat({ max: 3 }) }) },
+  // An export and a scope listing are read events too (cards E9.8, E8.14).
+  { weight: 1, arbitrary: fc.record({ op: fc.constant("export" as const), lee: fc.boolean() }) },
+  { weight: 1, arbitrary: fc.record({ op: fc.constant("scopes" as const), lee: fc.boolean() }) },
+  {
+    weight: 2,
+    arbitrary: fc.record({ op: fc.constant("rollup" as const), back: fc.nat({ max: 3 }) }),
+  },
 );
-type Op = typeof arbOp extends fc.Arbitrary<infer T> ? T : never;
 
 const arbCase = fc.record({
   ops: fc.array(arbOp, { minLength: 6, maxLength: 24 }),
@@ -100,8 +119,27 @@ interface Seen {
   runs: number;
   rolled: number;
   keptGranted: number;
+  /** Reads kept live for what their reason names (a validity time, a by-id target, an export, a listing). */
+  keptNamed: number;
+  /** Reads judged at PAST that returned an item outside its window at AT. */
+  pastReturned: number;
   detected: Record<string, number>;
 }
+
+const PAST = "2026-03-01T00:00:00Z";
+const DECLARED = [DANA, LEE];
+
+/** What the log's readers derive from each event's reason, by seq (the review's probe). */
+const factsOf = (db: Db) =>
+  allEvents(db).map((e) => ({
+    seq: e.seq,
+    valid_at: readValidAt(e),
+    by_id: readByIdTarget(e),
+    asked_of: readAskedOf(e),
+    export: isExportEvent(e),
+    scope_list: e.op === "read" && e.reason.startsWith(SCOPE_LIST_PREFIX),
+    clause: clauseIn(e.reason) !== null,
+  }));
 
 function policyOf(mode: Case["mode"]): Policy {
   return {
@@ -164,16 +202,46 @@ async function runPair(dbA: Db, dbB: Db, c: Case, seen: Seen) {
         scope,
         owner: actor.id,
         content: op.content,
-        provenance: { kind: "user", ref: "doc/1", hash: `sha256:${"ab".repeat(32)}`, actor: actor.id },
-        grants: op.grant && scope.startsWith("person:") ? [{ to: peer, class: "semantic", mode: "read", expires: "2027-01-01T00:00:00Z" }] : [],
+        provenance: {
+          kind: "user",
+          ref: "doc/1",
+          hash: `sha256:${"ab".repeat(32)}`,
+          actor: actor.id,
+        },
+        ...(op.window
+          ? { valid_from: "2026-01-01T00:00:00Z", valid_to: "2026-06-01T00:00:00Z" }
+          : {}),
+        grants:
+          op.grant && scope.startsWith("person:")
+            ? [{ to: peer, class: "semantic", mode: "read", expires: "2027-01-01T00:00:00Z" }]
+            : [],
       } as Partial<MemoryItem>);
       const a = await A.plane.write(actor, it, AT);
       const b = await B.plane.write(actor, it, AT);
       same(a, b, "write");
       if (a.event.decision === "allow" && a.event.item) written.push(a.event.item);
     } else if (op.op === "read") {
-      const q = { at: AT, ...(op.text === undefined ? {} : { text: op.text }) };
-      same(await settled(A.plane.read(actor, q)), await settled(B.plane.read(actor, q)), "read");
+      const q = {
+        at: AT,
+        ...(op.text === undefined ? {} : { text: op.text }),
+        ...(op.past ? { valid_at: PAST } : {}),
+      };
+      const a = await settled(A.plane.read(actor, q));
+      same(a, await settled(B.plane.read(actor, q)), "read");
+      if (op.past && "items" in a && a.items.some((i) => i.valid_to !== null && i.valid_to < AT))
+        seen.pastReturned++;
+    } else if (op.op === "export") {
+      same(
+        await settled(A.plane.export(actor, AT)),
+        await settled(B.plane.export(actor, AT)),
+        "export",
+      );
+    } else if (op.op === "scopes") {
+      same(
+        await settled(A.plane.listScopes(actor, AT)),
+        await settled(B.plane.listScopes(actor, AT)),
+        "scope listing",
+      );
     } else if (op.op === "byId") {
       if (written.length === 0) continue;
       const target = (written[op.k % written.length] as MemoryItem).id;
@@ -214,6 +282,7 @@ async function runPair(dbA: Db, dbB: Db, c: Case, seen: Seen) {
         continue;
       }
       seen.keptGranted += r.kept.granted;
+      seen.keptNamed += r.kept.named;
       if (r.n !== null) seen.rolled += r.events;
     }
     // After every operation: the counters and the projection agree.
@@ -226,16 +295,44 @@ async function runPair(dbA: Db, dbB: Db, c: Case, seen: Seen) {
   }
   expect(verifyProjection(dbA).verdict, "the projection of the cut log verifies").toBe("OK");
 
+  // What the log's readers derive from read events' reasons is the same
+  // (GV18's review, finding 1): each event's facts, the dogfood report, the
+  // Knowledge lineage with its by-id marks, and the subject access report,
+  // whose own events elsewhere leave exports out.
+  same(factsOf(dbA), factsOf(dbB), "the facts each event's reason gives");
+  const policy = A.deps.policy;
+  const dog = (db: Db) => dogfoodReport(allEvents(db), policy, DECLARED);
+  same(dog(dbA).report, dog(dbB).report, "the dogfood report");
+  same(dog(dbA).violations, dog(dbB).violations, "the dogfood violations");
+  for (const reader of DECLARED) {
+    same(
+      sourceLineage({ db: dbA, policy }, reader, "doc/1", AT),
+      sourceLineage({ db: dbB, policy }, reader, "doc/1", AT),
+      `the Knowledge lineage as ${reader.id} is shown it`,
+    );
+    const rows = (await B.plane.export(reader, AT)).rows;
+    await A.plane.export(reader, AT);
+    same(
+      subjectAccessOf(dbA, policy, reader, rows, AT),
+      subjectAccessOf(dbB, policy, reader, rows, AT),
+      `the subject access report of ${reader.id}`,
+    );
+  }
+
   // Explanations of reads in a live range are the same; a rolled-up read's are in its file.
-  const inFiles = new Set(
+  const fileOf = new Map(
     files.flatMap((f) =>
-      (JSON.parse(decompressCut(f.bytes).text) as RollupFile).events.map((e) => e.seq),
+      (JSON.parse(decompressCut(f.bytes).text) as RollupFile).events.map((e) => [e.seq, f.name]),
     ),
   );
+  const inFiles = new Set(fileOf.keys());
+  // A rolled-up read names the file that holds it (GV18's review); no other read does.
+  for (const e of allEvents(dbA))
+    expect(rolledUpRead(dbA, e)?.file ?? null, `where read ${e.seq} went`).toBe(
+      fileOf.get(e.seq) ?? null,
+    );
   const stubs = allEvents(dbA).filter((e) => stubMark(e) !== null);
-  expect(stubs.map((e) => e.seq).sort((x, y) => x - y)).toEqual(
-    [...inFiles].sort((x, y) => x - y),
-  );
+  expect(stubs.map((e) => e.seq).sort((x, y) => x - y)).toEqual([...inFiles].sort((x, y) => x - y));
   for (const e of allEvents(dbB).filter((x) => x.op === "read")) {
     const reader = e.actor === LEE.id ? LEE : DANA;
     const b = await settled(B.plane.explain(reader, e.id));
@@ -355,7 +452,11 @@ function tampers(file: CutFile, db: Db, seen: Seen) {
         return x.body !== doc.explanations[0]?.body;
       }),
     ],
-    ["an explanation deleted", ["explanations"], edit((d) => d.explanations.splice(0, 1).length > 0)],
+    [
+      "an explanation deleted",
+      ["explanations"],
+      edit((d) => d.explanations.splice(0, 1).length > 0),
+    ],
     [
       "the boundary edited",
       ["boundary", "checkpoint"],
@@ -395,7 +496,14 @@ function tampers(file: CutFile, db: Db, seen: Seen) {
 forEachBackend((backend) => {
   describe("the read-event rollup", () => {
     test("reads, by-id reads, explains and retention are unchanged by rollups; the chain and every file verify; tampers are named", async () => {
-      const seen: Seen = { runs: 0, rolled: 0, keptGranted: 0, detected: {} };
+      const seen: Seen = {
+        runs: 0,
+        rolled: 0,
+        keptGranted: 0,
+        keptNamed: 0,
+        pastReturned: 0,
+        detected: {},
+      };
       const seed = seedFor(`rollup ${backend.name}`);
       await fc.assert(
         fc.asyncProperty(arbCase, async (c) => {
@@ -413,6 +521,14 @@ forEachBackend((backend) => {
       expect(seen.runs).toBeGreaterThan(0);
       expect(seen.rolled, "some runs rolled reads up").toBeGreaterThan(0);
       expect(seen.keptGranted, "some runs kept a granted read live").toBeGreaterThan(0);
+      expect(
+        seen.keptNamed,
+        "some runs kept a read live for what its reason names",
+      ).toBeGreaterThan(0);
+      expect(
+        seen.pastReturned,
+        "some reads judged at another time returned a closed item",
+      ).toBeGreaterThan(0);
       for (const name of [
         "an event edited",
         "an event deleted",

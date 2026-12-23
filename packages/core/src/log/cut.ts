@@ -1,0 +1,797 @@
+// The files a cut of the log writes, and their verification (card GV18, ADR
+// 0038's amendment of 2026-12-23). Two cuts write one: a rollup (log/
+// rollup.ts) moves the bodies of a seq range's read events and their
+// explanation rows out of the live tables into a rollup file; a seal (log/
+// segment.ts) copies the chain from the previous segment to the head into a
+// segment file. Each cut appends a boundary entry to the chain (log/chain.ts,
+// chain version 3) and a checkpoint of the tree that ends with it, signed with
+// the operator's key as `engram log checkpoint` signs (C2SP body, RFC 6962
+// root), which the file carries.
+//
+// The format. One JSON document, compressed: zstd from Node's own zlib where
+// it offers it (Node 24 does), else gzip with its header's operating system
+// byte set to 255 (unknown) and no time, so the bytes depend only on the
+// document; the reader tells the two apart by their magic numbers. The
+// document is written with its keys in a fixed order, so a cut's compressed
+// bytes are deterministic for its events, its time and its key (Ed25519
+// signatures are deterministic). A header (the format, the file version,
+// the log's id, the chain version, the cut's number and range, its
+// checkpoint's root and the previous cut's checkpoint), then what the cut
+// holds, then the checkpoint.
+//
+// Verification alone. A file carries the frontier of the tree before its
+// first entry (log/merkle.ts: the roots of the perfect subtrees, RFC 9162's
+// compact range) and the chain hash before it, so its own entries recompute
+// the root and head its checkpoint signs with no other part of the log: a
+// rollup's one entry is its boundary, whose record commits to the moved
+// bodies' leaves, their stubs and their explanation rows; a segment's are
+// every entry it holds, its boundary last, which commits to its bodies as
+// the file holds them and to its manifest of the segments before it. A
+// consistency proof (RFC 9162 section 2.1.4) from the previous cut's
+// checkpoint to its own shows the later tree extends the earlier. Several
+// segment files given together must follow one another: numbers one apart,
+// each beginning where the one before ended, each named in its successor's
+// manifest by the checkpoint it carries. Against a log, a file's boundary
+// must be the chain's entry at its position and its checkpoint the chain's
+// at that size.
+import {
+  gunzipSync,
+  gzipSync,
+  constants as Z,
+  zstdCompressSync,
+  zstdDecompressSync,
+} from "node:zlib";
+import { isSealed } from "../crypto/sealed.ts";
+import type { Db } from "../db/db.ts";
+import type { MemoryEvent } from "../schema.ts";
+import {
+  ATTESTATION_KEY,
+  type AttestationRecord,
+  attestationDigest,
+  CUT_VERSION,
+  type CutPoint,
+  chainCanonical,
+  chainLink,
+  eventRecord,
+  leafHash,
+  type ManifestEntry,
+  manifestDigest,
+  type RollupBoundary,
+  type SealBoundary,
+  stubMark,
+  stubOf,
+} from "./chain.ts";
+import {
+  extendFrontier,
+  type Frontier,
+  frontierRoot,
+  merkleRoot,
+  verifyConsistency,
+  wellFormedFrontier,
+} from "./merkle.ts";
+import {
+  type ChainReport,
+  type ChainWalk,
+  type Checkpoint,
+  parseNote,
+  type SignatureCheck,
+  type VerifyOptions,
+  verifyChain,
+  walkChain,
+} from "./verify.ts";
+
+export const ROLLUP_FORMAT = "engram.log.rollup";
+export const SEGMENT_FORMAT = "engram.log.segment";
+/** The cut file format's version. */
+export const CUT_FILE_VERSION = 1;
+
+/** How a cut file is compressed. */
+export type CutCodec = "zstd" | "gzip";
+
+/** The zstd level a cut is written at: a fixed level, so the bytes are deterministic. */
+export const ZSTD_LEVEL = 12;
+
+const ZSTD_MAGIC = Buffer.from([0x28, 0xb5, 0x2f, 0xfd]);
+const GZIP_MAGIC = Buffer.from([0x1f, 0x8b]);
+
+/** Whether this Node offers zstd (Node 24 does; earlier ones may not). */
+export const hasZstd = (): boolean => typeof zstdCompressSync === "function";
+
+/** `text` compressed: zstd at ZSTD_LEVEL with its content checksum, else gzip with a normalised header. */
+export function compressCut(text: string, codec: CutCodec = hasZstd() ? "zstd" : "gzip") {
+  const input = Buffer.from(text, "utf8");
+  if (codec === "zstd") {
+    const bytes = zstdCompressSync(input, {
+      params: {
+        [Z.ZSTD_c_compressionLevel]: ZSTD_LEVEL,
+        [Z.ZSTD_c_checksumFlag]: 1,
+      },
+    });
+    return { bytes, codec, raw: input.length };
+  }
+  const bytes = gzipSync(input, { level: 9 });
+  // RFC 1952: bytes 4 to 7 are the time (zlib writes 0) and byte 9 the
+  // operating system, which zlib sets from the platform it was built for.
+  bytes[9] = 0xff;
+  return { bytes, codec, raw: input.length };
+}
+
+/** A cut file that cannot be read: not compressed as a cut is, or not its JSON. */
+export class CutFileError extends Error {
+  override readonly name = "CutFileError";
+}
+
+/** The text of a cut file and its codec, by its magic number. */
+export function decompressCut(bytes: Uint8Array): { text: string; codec: CutCodec } {
+  const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  try {
+    if (b.subarray(0, 4).equals(ZSTD_MAGIC)) {
+      if (!hasZstd()) throw new CutFileError("the file is zstd, which this Node does not offer");
+      return { text: zstdDecompressSync(b).toString("utf8"), codec: "zstd" };
+    }
+    if (b.subarray(0, 2).equals(GZIP_MAGIC))
+      return { text: gunzipSync(b).toString("utf8"), codec: "gzip" };
+  } catch (e) {
+    if (e instanceof CutFileError) throw e;
+    throw new CutFileError(
+      `the file does not decompress (${(e as Error).message}): truncated or edited`,
+    );
+  }
+  throw new CutFileError("the file is neither zstd nor gzip: not a cut file");
+}
+
+/** A chain entry a segment holds; an event entry carries its body as the file holds it. */
+export interface SegmentEntry {
+  pos: number;
+  kind: string;
+  seq: number | null;
+  /** The entry's data as the chain table holds it (commitments, a record). */
+  data: string;
+  /** An event's body as the file holds it (as stored, parts sealed in the file where `sealed` says). */
+  body?: string;
+  /** The parts of the body the segment sealed under the scope's data key (card GV18, step 3). */
+  sealed?: string[];
+}
+
+/** What every cut file begins with. */
+interface CutHeaderFields {
+  version: number;
+  log: string;
+  chain_version: number;
+  n: number;
+  /** The checkpoint's root. */
+  root: string;
+  /** The previous cut's checkpoint, of either kind; null for the first. */
+  prev: CutPoint | null;
+  /** The frontier of the tree before the file's first entry. */
+  frontier: Frontier;
+  /** The chain hash before the file's first entry. */
+  prev_hash: string;
+  /** RFC 9162 consistency proof from `prev` to the checkpoint. */
+  consistency: string[];
+}
+
+export interface RollupFile extends CutHeaderFields {
+  format: typeof ROLLUP_FORMAT;
+  range: { from: number; through: number };
+  /** The boundary's chain position. */
+  pos: number;
+  /** The boundary's record, as chained. */
+  boundary: string;
+  events: { seq: number; pos: number; data: string; body: string }[];
+  explanations: { read_id: string; rank: number; item_id: string; body: string }[];
+  checkpoint: Checkpoint;
+}
+
+export interface SegmentFile extends CutHeaderFields {
+  format: typeof SEGMENT_FORMAT;
+  /** Its first chain position and its boundary's, the last. */
+  from: number;
+  through: number;
+  seqs: { from: number; through: number } | null;
+  entries: SegmentEntry[];
+  attestations: AttestationRecord[];
+  manifest: ManifestEntry[];
+  checkpoint: Checkpoint;
+}
+
+/** A file as given to the verifier. */
+export interface CutFile {
+  name: string;
+  bytes: Uint8Array;
+}
+
+/** The leaf of an explanation row a rollup moved. */
+export const explanationLeaf = (row: RollupFile["explanations"][number]): string =>
+  leafHash(
+    chainCanonical({ read_id: row.read_id, rank: row.rank, item_id: row.item_id, body: row.body }),
+  );
+
+/** One file's verdict. */
+export interface CutFileReport {
+  file: string;
+  kind: "rollup" | "seal" | null;
+  n: number | null;
+  ok: boolean;
+  /** The first check that failed, and why; null when none did. */
+  check: string | null;
+  detail: string | null;
+  /** Whether its checkpoint's signature verified under the pinned key. */
+  signed: boolean;
+  /** Its checkpoint's size and root, its log's id and codec, once read. */
+  size: number | null;
+  root: string | null;
+  log: string | null;
+  codec: CutCodec | null;
+  /** The read events or chain entries it holds. */
+  events: number | null;
+}
+
+export interface CutsReport {
+  ok: boolean;
+  files: CutFileReport[];
+  /** The first file that failed, with its check; null when every file held. */
+  first_break: { file: string; check: string; detail: string } | null;
+}
+
+const HEX = /^[0-9a-f]{64}$/;
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+const samePoint = (a: CutPoint | null, b: CutPoint | null) =>
+  a === null || b === null ? a === b : a.size === b.size && a.root === b.root;
+
+class Failed extends Error {
+  readonly check: string;
+  constructor(check: string, detail: string) {
+    super(detail);
+    this.check = check;
+  }
+}
+const need = (ok: unknown, check: string, detail: string) => {
+  if (!ok) throw new Failed(check, detail);
+};
+
+/** A checked file, with what the sequence and log checks read. */
+interface Read {
+  report: CutFileReport;
+  file?: RollupFile | SegmentFile;
+  /** The boundary's position and record text. */
+  pos?: number;
+  boundary?: string;
+  head?: string;
+}
+
+/** The checkpoint: the note recomputes from the file's own entries; its signature counts under the pin. */
+function checkCheckpoint(
+  f: RollupFile | SegmentFile,
+  pos: number,
+  leaves: readonly string[],
+  options: { verify?: SignatureCheck; pin?: string },
+): { signed: boolean; head: string } {
+  const cp = f.checkpoint;
+  need(
+    isRecord(cp) && typeof cp.note === "string",
+    "checkpoint",
+    "the file carries no checkpoint note",
+  );
+  const note = parseNote(cp.note);
+  need(note !== null, "checkpoint", "the file's checkpoint is not a note this log writes");
+  const n = note as NonNullable<typeof note>;
+  need(n.log === f.log, "checkpoint", `the checkpoint is of log ${n.log}, the file of ${f.log}`);
+  need(
+    n.size === pos + 1,
+    "checkpoint",
+    `the checkpoint covers ${n.size} entries, where the file ends at chain position ${pos}`,
+  );
+  need(n.root === f.root, "checkpoint", "the header's root is not the checkpoint's");
+  need(
+    wellFormedFrontier(f.frontier) && f.frontier.size === pos + 1 - leaves.length,
+    "checkpoint",
+    "the file's frontier is not the tree before its first entry",
+  );
+  need(
+    typeof f.prev_hash === "string" && HEX.test(f.prev_hash),
+    "checkpoint",
+    "the file carries no chain hash before its first entry",
+  );
+  const root = frontierRoot(extendFrontier(f.frontier, leaves));
+  let head = f.prev_hash;
+  for (const leaf of leaves) head = chainLink(head, leaf);
+  need(
+    root === n.root && head === n.head,
+    "checkpoint",
+    "the file's entries do not recompute the root and head its checkpoint signs: an entry was edited, deleted, reordered or added",
+  );
+  let signed = false;
+  if (cp.signature !== null || cp.key !== null) {
+    need(
+      typeof cp.signature === "string" && typeof cp.key === "string",
+      "signature",
+      "the checkpoint's signature or key is missing",
+    );
+    if (options.pin !== undefined)
+      need(
+        cp.key === options.pin,
+        "signature",
+        "the checkpoint is signed by a key other than the pinned one: re-signed",
+      );
+    if (options.verify !== undefined) {
+      need(
+        options.verify(Buffer.from(cp.note, "utf8"), cp.signature as string, cp.key as string),
+        "signature",
+        "the checkpoint's signature does not verify",
+      );
+      signed = options.pin !== undefined;
+    }
+  } else if (options.pin !== undefined) throw new Failed("signature", "the checkpoint is unsigned");
+  // The previous cut's checkpoint is a prefix of this one.
+  need(
+    f.prev === null
+      ? f.consistency.length === 0
+      : f.prev.size <= pos + 1 &&
+          HEX.test(f.prev.root) &&
+          verifyConsistency(f.prev.size, pos + 1, f.prev.root, n.root, f.consistency),
+    "consistency",
+    "the consistency proof does not show this checkpoint extends the previous cut's",
+  );
+  return { signed, head };
+}
+
+function header(f: Record<string, unknown>): void {
+  need(f.version === CUT_FILE_VERSION, "format", `file version ${String(f.version)} is unknown`);
+  need(
+    typeof f.log === "string" && /^[0-9a-f]+$/.test(f.log),
+    "format",
+    "the file names no log id",
+  );
+  need(f.chain_version === CUT_VERSION, "format", "the file is of no chain version that cuts");
+  need(Number.isSafeInteger(f.n) && (f.n as number) >= 1, "format", "the file has no cut number");
+  need(typeof f.root === "string" && HEX.test(f.root), "format", "the header names no root");
+  need(Array.isArray(f.consistency), "format", "the header carries no consistency proof");
+}
+
+function readRollup(f: RollupFile, options: CutVerifyOptions, report: CutFileReport): Read {
+  need(
+    Number.isSafeInteger(f.pos) && Array.isArray(f.events) && Array.isArray(f.explanations),
+    "format",
+    "the rollup file lacks its position, events or explanations",
+  );
+  const b = JSON.parse(f.boundary) as RollupBoundary;
+  need(
+    isRecord(b) && b.kind === "rollup" && chainCanonical(b) === f.boundary,
+    "boundary",
+    "the file's boundary is not a rollup's record in canonical form",
+  );
+  need(
+    b.n === f.n &&
+      b.from === f.range.from &&
+      b.through === f.range.through &&
+      samePoint(b.prev, f.prev),
+    "boundary",
+    "the header's number, range or previous cut differs from the boundary's",
+  );
+  const { signed, head } = checkCheckpoint(f, f.pos, [leafHash(f.boundary)], options);
+  const leaves: string[] = [];
+  const stubs: string[] = [];
+  const ids = new Set<string>();
+  let last = -1;
+  for (const e of f.events) {
+    const body = JSON.parse(e.body) as MemoryEvent;
+    need(
+      isRecord(body) && body.op === "read" && body.seq === e.seq,
+      "events",
+      `event ${e.seq} in the file is not the read event at its seq`,
+    );
+    need(
+      e.seq > last && e.seq >= b.from && e.seq <= b.through,
+      "events",
+      `event ${e.seq} is out of order or outside seqs ${b.from} to ${b.through}`,
+    );
+    last = e.seq;
+    const data = JSON.parse(e.data) as Record<string, string>;
+    const leaf = leafHash(eventRecord(body, data));
+    leaves.push(leaf);
+    stubs.push(leafHash(chainCanonical(stubOf(body, b.n, leaf))));
+    ids.add(String(body.id));
+  }
+  need(
+    f.events.length === b.events && merkleRoot(leaves) === b.leaves,
+    "events",
+    `the file's ${f.events.length} read events do not recompute the ${b.events} leaves its boundary commits to: an event was edited, deleted, reordered or added`,
+  );
+  need(
+    merkleRoot(stubs) === b.stubs,
+    "events",
+    "the stubs the file's events leave do not match its boundary",
+  );
+  for (const x of f.explanations)
+    need(
+      ids.has(x.read_id),
+      "explanations",
+      `an explanation row names read ${x.read_id}, which the file does not hold`,
+    );
+  need(
+    merkleRoot(f.explanations.map(explanationLeaf)) === b.explanations,
+    "explanations",
+    "the file's explanation rows do not match its boundary: edited, deleted, reordered or added",
+  );
+  report.signed = signed;
+  report.events = f.events.length;
+  return { report, file: f, pos: f.pos, boundary: f.boundary, head };
+}
+
+function readSegment(f: SegmentFile, options: CutVerifyOptions, report: CutFileReport): Read {
+  need(
+    Array.isArray(f.entries) &&
+      f.entries.length > 0 &&
+      Array.isArray(f.manifest) &&
+      Number.isSafeInteger(f.from) &&
+      Number.isSafeInteger(f.through),
+    "format",
+    "the segment file lacks its entries, manifest or positions",
+  );
+  const leaves: string[] = [];
+  const bodies: string[] = [];
+  const seqs: number[] = [];
+  need(Array.isArray(f.attestations), "format", "the segment file lacks its attestation rows");
+  const rows = new Map(f.attestations.map((a) => [Number(a.seq), a]));
+  need(
+    rows.size === f.attestations.length,
+    "attestations",
+    "the file holds two attestation rows of one event",
+  );
+  let at = f.from;
+  for (const e of f.entries) {
+    need(
+      e.pos === at,
+      "entries",
+      `the file's entry at position ${e.pos} is where position ${at} comes next: an entry was deleted, reordered or added`,
+    );
+    at++;
+    if (e.kind === "event") {
+      need(typeof e.body === "string", "entries", `event entry ${e.pos} carries no body`);
+      const body = JSON.parse(e.body as string) as MemoryEvent;
+      need(
+        isRecord(body) && body.seq === e.seq,
+        "entries",
+        `event entry ${e.pos}'s body is not event ${e.seq}`,
+      );
+      for (const part of e.sealed ?? []) {
+        const value = part
+          .split(".")
+          .reduce<unknown>((o, k) => (isRecord(o) ? o[k] : undefined), body.item);
+        need(
+          isSealed(value),
+          "entries",
+          `event ${e.seq}'s ${part} is marked sealed in the file and is not`,
+        );
+      }
+      const data = JSON.parse(e.data) as Record<string, string>;
+      const mark = stubMark(body);
+      leaves.push(mark === null ? leafHash(eventRecord(body, data)) : mark.leaf);
+      bodies.push(leafHash(e.body as string));
+      seqs.push(e.seq as number);
+      // Its attestation row, which the entry's data digests (chain version 2).
+      const row = rows.get(e.seq as number);
+      need(
+        (row === undefined) === (data[ATTESTATION_KEY] === undefined) &&
+          (row === undefined || attestationDigest(row) === data[ATTESTATION_KEY]),
+        "attestations",
+        `event ${e.seq}'s attestation row in the file is not the one its entry digests: edited, deleted or added`,
+      );
+      rows.delete(e.seq as number);
+    } else leaves.push(leafHash(e.data));
+  }
+  need(
+    rows.size === 0,
+    "attestations",
+    "the file holds an attestation row of no event it holds: added",
+  );
+  const last = f.entries.at(-1) as SegmentEntry;
+  need(
+    last.kind === "seal" && last.pos === f.through,
+    "boundary",
+    "the file does not end with its seal boundary",
+  );
+  const b = JSON.parse(last.data) as SealBoundary;
+  need(
+    isRecord(b) && b.kind === "seal" && chainCanonical(b) === last.data,
+    "boundary",
+    "the file's boundary is not a seal's record in canonical form",
+  );
+  const { signed, head } = checkCheckpoint(f, f.through, leaves, options);
+  const span = seqs.length === 0 ? null : { from: seqs[0], through: seqs.at(-1) };
+  need(
+    b.n === f.n &&
+      b.from === f.from &&
+      b.events === seqs.length &&
+      chainCanonical(b.seqs) === chainCanonical(span) &&
+      chainCanonical(f.seqs) === chainCanonical(span) &&
+      samePoint(b.prev, f.prev),
+    "boundary",
+    "the header's number, range, seqs or previous cut differs from the boundary's",
+  );
+  need(
+    merkleRoot(bodies) === b.bodies,
+    "entries",
+    "the file's event bodies do not match its boundary: a body was edited",
+  );
+  need(
+    b.manifest === manifestDigest(f.manifest),
+    "manifest",
+    "the file's manifest of the segments before it does not match its boundary: edited",
+  );
+  f.manifest.forEach((m, i) => {
+    need(
+      m.n === i + 1 && (i === 0 ? m.from === 0 : m.from === (f.manifest[i - 1]?.through ?? -2) + 1),
+      "manifest",
+      `the manifest's entry ${i + 1} does not follow the one before it`,
+    );
+  });
+  need(
+    f.n === f.manifest.length + 1 &&
+      f.from === (f.manifest.length === 0 ? 0 : (f.manifest.at(-1)?.through ?? -2) + 1),
+    "manifest",
+    "the segment does not follow the last segment its manifest names",
+  );
+  report.signed = signed;
+  report.events = seqs.length;
+  return { report, file: f, pos: f.through, boundary: last.data, head };
+}
+
+export interface CutVerifyOptions {
+  verify?: SignatureCheck;
+  pin?: string;
+}
+
+/** One file alone. */
+function readFile(file: CutFile, options: CutVerifyOptions): Read {
+  const report: CutFileReport = {
+    file: file.name,
+    kind: null,
+    n: null,
+    ok: false,
+    check: null,
+    detail: null,
+    signed: false,
+    size: null,
+    root: null,
+    log: null,
+    codec: null,
+    events: null,
+  };
+  try {
+    let text: string;
+    try {
+      const d = decompressCut(file.bytes);
+      text = d.text;
+      report.codec = d.codec;
+    } catch (e) {
+      throw new Failed("file", (e as Error).message);
+    }
+    let doc: unknown;
+    try {
+      doc = JSON.parse(text);
+    } catch {
+      throw new Failed("file", "the file's document is not JSON: truncated or edited");
+    }
+    need(isRecord(doc), "format", "the file's document is not a JSON object");
+    const d = doc as Record<string, unknown>;
+    header(d);
+    report.n = d.n as number;
+    report.log = d.log as string;
+    report.root = d.root as string;
+    let read: Read;
+    try {
+      if (d.format === ROLLUP_FORMAT) {
+        report.kind = "rollup";
+        read = readRollup(d as unknown as RollupFile, options, report);
+      } else if (d.format === SEGMENT_FORMAT) {
+        report.kind = "seal";
+        read = readSegment(d as unknown as SegmentFile, options, report);
+      } else throw new Failed("format", `${String(d.format)} is not a cut file's format`);
+    } catch (e) {
+      if (e instanceof Failed) throw e;
+      throw new Failed("format", `the file is not shaped as a cut file: ${(e as Error).message}`);
+    }
+    report.size = (read.pos as number) + 1;
+    report.ok = true;
+    return read;
+  } catch (e) {
+    if (!(e instanceof Failed)) throw e;
+    report.check = e.check;
+    report.detail = e.message;
+    return { report };
+  }
+}
+
+const fail = (r: Read, check: string, detail: string) => {
+  r.report.ok = false;
+  r.report.check = check;
+  r.report.detail = detail;
+};
+
+/**
+ * Verifies cut files: each alone, then the segments among them as a
+ * sequence (in the order given), then, given a walk of the log, each against
+ * the chain. Pure: it reads only what it is given.
+ */
+export function verifyCutFiles(
+  files: readonly CutFile[],
+  options: CutVerifyOptions & { walk?: ChainWalk } = {},
+): CutsReport {
+  const reads = files.map((f) => readFile(f, options));
+  // The segments given, in order, must follow one another (a segment
+  // dropped, swapped or replaced by an earlier one breaks it).
+  let before: Read | undefined;
+  for (const r of reads) {
+    if (!r.report.ok || r.report.kind !== "seal") continue;
+    const f = r.file as SegmentFile;
+    if (before !== undefined) {
+      const p = before.file as SegmentFile;
+      const named = f.manifest[p.n - 1];
+      if (f.log !== p.log)
+        fail(r, "sequence", `segment ${f.n} is of another log than the one before it`);
+      else if (f.n !== p.n + 1)
+        fail(
+          r,
+          "sequence",
+          f.n <= p.n
+            ? `segment ${f.n} follows segment ${p.n}: swapped, or replaced by an earlier one`
+            : `segment ${f.n} follows segment ${p.n}: segment ${p.n + 1} was dropped`,
+        );
+      else if (
+        named === undefined ||
+        named.size !== (p.through as number) + 1 ||
+        named.root !== p.root ||
+        named.from !== p.from
+      )
+        fail(
+          r,
+          "sequence",
+          `segment ${p.n}'s file is not the segment ${p.n} that segment ${f.n}'s manifest names: replaced`,
+        );
+    }
+    before = r;
+  }
+  const walk = options.walk;
+  if (walk !== undefined)
+    for (const r of reads) {
+      if (!r.report.ok) continue;
+      if (walk.failure !== null) {
+        fail(r, "log", "the log's chain does not verify, so no file is checked against it");
+        continue;
+      }
+      if (r.report.log !== walk.genesis?.log) {
+        fail(r, "log", `the file is of log ${r.report.log}, not this log (${walk.genesis?.log})`);
+        continue;
+      }
+      const cut = walk.cuts.find((c) => c.pos === r.pos);
+      if (
+        cut === undefined ||
+        cut.record.kind !== r.report.kind ||
+        cut.record.n !== r.report.n ||
+        chainCanonical(cut.record) !== r.boundary
+      ) {
+        fail(
+          r,
+          "log",
+          `the file's ${r.report.kind} ${r.report.n} is not the cut the log chains at position ${r.pos}: from another history, or replaced`,
+        );
+        continue;
+      }
+      if (cut.point.root !== r.report.root || walk.hashes[r.pos as number] !== r.head)
+        fail(r, "log", "the file's checkpoint is not the log's at its size: the log was rewritten");
+    }
+  const first = reads.find((r) => !r.report.ok);
+  return {
+    ok: first === undefined,
+    files: reads.map((r) => r.report),
+    first_break:
+      first === undefined
+        ? null
+        : {
+            file: first.report.file,
+            check: first.report.check ?? "file",
+            detail: first.report.detail ?? "",
+          },
+  };
+}
+
+/** A chain report with the cut files' check added (`engram log verify --segment`). */
+export interface ChainCutsReport extends ChainReport {
+  segments: CutsReport;
+}
+
+/**
+ * The log's chain verified as verifyChain verifies it, and cut files beside
+ * it: a check `segments` that fails, making the verdict FAILED, when a file
+ * fails, naming it. With no log (`db` undefined), the files alone: FAILED on
+ * a failure, OK when every file's checkpoint verified under the pinned key,
+ * UNSIGNED otherwise.
+ */
+export function verifyWithCuts(
+  db: Db | undefined,
+  files: readonly CutFile[],
+  options: VerifyOptions = {},
+): ChainCutsReport {
+  const opts = {
+    ...(options.verify === undefined ? {} : { verify: options.verify }),
+    ...(options.pin === undefined ? {} : { pin: options.pin }),
+  };
+  if (db === undefined) {
+    const segments = verifyCutFiles(files, opts);
+    const signed = segments.files.every((f) => f.signed);
+    return {
+      verdict: !segments.ok ? "FAILED" : signed && files.length > 0 ? "OK" : "UNSIGNED",
+      checks: [
+        segments.ok
+          ? { name: "segments", ok: true }
+          : {
+              name: "segments",
+              ok: false,
+              detail: `${segments.first_break?.file}: ${segments.first_break?.check}: ${segments.first_break?.detail}`,
+            },
+      ],
+      first_break: segments.first_break && {
+        check: "segments",
+        pos: null,
+        seq: null,
+        detail: `${segments.first_break.file}: ${segments.first_break.check}: ${segments.first_break.detail}`,
+      },
+      log: segments.files[0]?.log ?? null,
+      version: null,
+      counts: {
+        entries: 0,
+        events: 0,
+        unchained: 0,
+        erased: 0,
+        manifests: 0,
+        checkpoints: 0,
+        attested: 0,
+        attestations_uncovered: 0,
+        rolled_up: 0,
+        rollups: 0,
+        seals: 0,
+      },
+      head: null,
+      notes: [
+        "the files were checked alone, with no log: each recomputes the checkpoint it carries, and the segments given follow one another; give the log to check them against its chain",
+        ...(signed
+          ? []
+          : [
+              "no key was pinned, or a file's checkpoint is not signed under it, so the verdict is UNSIGNED",
+            ]),
+      ],
+      segments,
+    };
+  }
+  const report = verifyChain(db, options);
+  const walk = walkChain(db);
+  const segments = verifyCutFiles(files, { ...opts, walk });
+  if (segments.ok) report.checks.push({ name: "segments", ok: true });
+  else {
+    const b = segments.first_break as NonNullable<CutsReport["first_break"]>;
+    const detail = `${b.file}: ${b.check}: ${b.detail}`;
+    report.checks.push({ name: "segments", ok: false, detail });
+    report.verdict = "FAILED";
+    report.first_break ??= { check: "segments", pos: null, seq: null, detail };
+  }
+  return { ...report, segments };
+}
+
+/** The checkpoint a cut file carries. */
+export const fileCheckpoint = (c: {
+  note: string;
+  key: string | null;
+  signature: string | null;
+}) => ({
+  note: c.note,
+  key: c.key,
+  signature: c.signature,
+});
+
+/** `doc` as a cut file's bytes. */
+export function encodeCutFile(doc: RollupFile | SegmentFile, codec?: CutCodec) {
+  return compressCut(JSON.stringify(doc), codec);
+}

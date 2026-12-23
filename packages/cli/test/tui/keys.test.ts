@@ -211,6 +211,9 @@ describe("the frame's keys", () => {
         "key create",
         "key revoke",
         "log checkpoint",
+        // The cuts of a growing log, on the log verify screen (card GV18).
+        "log rollup",
+        "log seal",
         // The operator key's commands on the doctor screen (card OKP).
         "operator-key create",
         "operator-key rotate",

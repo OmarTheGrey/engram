@@ -180,8 +180,11 @@ async function run(db: Db, twin: Db, c: Case, seen: Seen) {
     for (const e of d.entries) {
       if (e.kind !== "event" || e.body === undefined) continue;
       const body = JSON.parse(e.body) as MemoryEvent;
-      const it = body.item as (Record<string, unknown> & { scope: string; provenance: Record<string, unknown> }) | undefined;
-      if (!it || !it.scope.startsWith("person:") || it.content === "[erased]") continue;
+      const it = body.item as
+        | (Record<string, unknown> & { scope: string; provenance: Record<string, unknown> })
+        | undefined;
+      if (it === undefined || !it.scope.startsWith("person:") || it.content === "[erased]")
+        continue;
       expect(isSealed(it.content), `event ${e.seq}'s content is sealed`).toBe(true);
       for (const part of ["ref", "hash"]) {
         expect(isSealed(it.provenance[part]), `event ${e.seq}'s provenance.${part}`).toBe(true);
@@ -214,7 +217,12 @@ async function run(db: Db, twin: Db, c: Case, seen: Seen) {
   tampers(segments, docs, walk, seen);
 
   // After Dana's offboarding shreds her key, no sealed copy of hers in a segment opens.
-  await offboard(deps, DANA, { person: DANA.id, roles: [{ scope: "role:lead", successor: LEE.id }] }, LATER);
+  await offboard(
+    deps,
+    DANA,
+    { person: DANA.id, roles: [{ scope: "role:lead", successor: LEE.id }] },
+    LATER,
+  );
   for (const r of sealedRefs.filter((x) => x.scope === DANA.id))
     expect(openField(db, r.scope, r.text, segmentAad(r.scope, r.event, r.part))).toBeNull();
   const after = verifyWithCuts(db, files, opts);
@@ -222,7 +230,12 @@ async function run(db: Db, twin: Db, c: Case, seen: Seen) {
   seen.runs++;
 }
 
-function tampers(segments: CutFile[], docs: SegmentFile[], walk: ReturnType<typeof walkChain>, seen: Seen) {
+function tampers(
+  segments: CutFile[],
+  docs: SegmentFile[],
+  walk: ReturnType<typeof walkChain>,
+  seen: Seen,
+) {
   const opts = { verify: ed25519Check, pin: signer.publicKey, walk };
   const last = segments.length - 1;
   const doc = docs[last] as SegmentFile;
@@ -292,6 +305,27 @@ function tampers(segments: CutFile[], docs: SegmentFile[], walk: ReturnType<type
       ),
     ],
     [
+      "an attestation row added",
+      ["attestations"],
+      replaced(
+        edited((d) => {
+          const e = d.entries[eventAt(d)];
+          if (!e || e.seq === null) return false;
+          const body = JSON.parse(e.body as string) as MemoryEvent;
+          d.attestations.push({
+            seq: e.seq,
+            event_id: body.id,
+            surface: "http",
+            method: "api_key",
+            actor: body.actor,
+            issuer: null,
+            subject: "forged",
+          });
+          return true;
+        }),
+      ),
+    ],
+    [
       "a manifest edited",
       ["manifest"],
       replaced(
@@ -325,12 +359,12 @@ function tampers(segments: CutFile[], docs: SegmentFile[], walk: ReturnType<type
     [
       "a segment dropped",
       ["sequence"],
-      segments.length >= 3 ? [segments[0], segments[2]] as CutFile[] : null,
+      segments.length >= 3 ? ([segments[0], segments[2]] as CutFile[]) : null,
     ],
     [
       "segments swapped",
       ["sequence"],
-      segments.length >= 2 ? [segments[1], segments[0]] as CutFile[] : null,
+      segments.length >= 2 ? ([segments[1], segments[0]] as CutFile[]) : null,
     ],
     [
       "replaced by an earlier one",
@@ -364,7 +398,11 @@ forEachBackend((backend) => {
             twin.close();
           }
         }),
-        { seed: seedFor(`segments ${backend.name}`), numRuns: backend.runs(RUNS), endOnFailure: true },
+        {
+          seed: seedFor(`segments ${backend.name}`),
+          numRuns: backend.runs(RUNS),
+          endOnFailure: true,
+        },
       );
       expect(seen.runs).toBeGreaterThan(0);
       expect(seen.multi, "runs with two segments or more").toBeGreaterThan(0);
@@ -375,6 +413,10 @@ forEachBackend((backend) => {
         "an event deleted",
         "entries reordered",
         "an event added",
+        "an attestation row added",
+        // GV18's review: these two could pass vacuously.
+        "a manifest edited",
+        "a segment dropped",
         "re-signed under another key",
         "truncated",
         "segments swapped",

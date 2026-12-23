@@ -210,6 +210,11 @@ log verify options (on this machine only; never --server):
                               events into a temporary copy and name the first difference; read
                               only; exit 0 OK, 1 DIFFERS; ENGRAM_OPERATOR_KEY lets it check
                               keyed digests of a log whose key is wrapped
+  --segment <file>            a rollup or segment file (log rollup, log seal; card GV18);
+                              repeatable, segments in order: each recomputes the checkpoint it
+                              carries, follows the segment before it and is the cut the log
+                              chains at its position; a failure is FAILED, naming the file;
+                              with no log at --db, the files are checked alone
 
 log checkpoint options:
   --db <path|url>             the event log (default as above); it must exist

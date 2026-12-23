@@ -539,6 +539,28 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
       under: "nulled",
       reason: `the counts the asker's own read recorded: ${READ_COUNTS}`,
     },
+    // Card GV18's fourth review: a rollup's number and file name count the
+    // rollups before it, and a rollup that moves no read writes nothing.
+    ...["rolled_up.rollup", "rolled_up.file"].map(
+      (field): DisclosedField => ({
+        field,
+        under: "removed",
+        reason:
+          "a rolled-up read (card GV18) names its rollup by number and the rollup file by a name that carries the number; a rollup that moves no read writes nothing, so the number counts the earlier rollups that held some read, other actors' included, and two logs that agree on all the asker may read name different numbers when another actor read in a window where the asker did not; the option answers neither, and the operator finds the file by the read's seq or by the digest kept beside them",
+        unexercised:
+          "the kit's pairs never roll a read up (a cut is the operator's act, outside the route table); packages/server/test/rollup-disclosure.test.ts is the pair that does, with another actor's read rolled up in an earlier rollup, on both backends, with and without the option",
+      }),
+    ),
+    // Card GV18's third review: a rolled-up read names its rollup file by sha256.
+    {
+      field: "rolled_up.sha256",
+      under: "kept",
+      constraint: { kind: "match", pattern: "[0-9a-f]{64}" },
+      reason:
+        "a rolled-up read (card GV18) names the rollup file that holds its rows by its sha256, and the file holds every read event of its seq range as the log kept it, other actors' reads and the asker's own out-of-reach count included, so two logs that agree on all the asker may read name files of different digests; the digest reveals nothing the asker can use, since the file also carries the operator's signed checkpoint and cannot be rebuilt without the operator's key and the other reads, and the operator needs it to find and check the file (engram log verify --segment), so it is kept, a 64-hex digest on each side",
+      unexercised:
+        "the kit's pairs never roll a read up (a cut is the operator's act, outside the route table); packages/server/test/rollup-disclosure.test.ts is the pair that does, on both backends, with and without the option",
+    },
   ],
   explainAbsent: [],
   promote: [seq],
@@ -805,7 +827,7 @@ export const NONINTERFERENCE_LIMITS: readonly string[] = [
   'a person act\'s plan names its row by id alone (no "set at seq" or "declared at seq" clause), so a plan worded before the option was turned on is stale and its act refused: ask for a fresh plan',
   "typed clients generated from the route schemas read the removed fields as present; the answer's own schema is each route's x-engram-noninterference",
   "engram mcp --tools c7, a registered condition whose memory tag writes the read's filtered count, refuses the option",
-  "engram mcp --noninterference refuses the tools that answer from the whole log (engram_log_verify, its projection check included, engram_log_checkpoint, engram_audit_verify, engram_verify_receipt, engram_operator_key_rotate, engram_audit_export with viewer whole_log, and memory_erase with a receipt), each with a next line: the operator runs their commands on the machine",
+  "engram mcp --noninterference refuses the tools that answer from the whole log (engram_log_verify, its projection check included, engram_log_checkpoint, engram_log_rollup and engram_log_seal, engram_audit_verify, engram_verify_receipt, engram_operator_key_rotate, engram_audit_export with viewer whole_log, and memory_erase with a receipt), each with a next line: the operator runs their commands on the machine",
   "an erasure's signed receipt is refused (400) over POST /erase, as by memory_erase: it is signed evidence about the whole log (its chain head, the offboarding's seqs and a root over what was redacted); the operator takes it on the machine (engram erase --receipt)",
   "a budget eviction in a scope the writer may read: which item utility retires counts every reader's reads, so a co-member's read moves it, and a budget counts an item withheld from the writer, so whether a write evicts, whether protect_trusted refuses it and whether a sweep retires something move with it; the decisions stand (registered), each reason worded without ids, counts or seqs, the victim's id answered null, and an item withheld from the asker named by no answer or event (in every mode)",
   "POST /guard/stats (card GV23, engram guard stats, memory_guard_stats) is refused (400) to every caller: its histograms count every asker's guards; the operator reads them from a server without the option or from the decision export",

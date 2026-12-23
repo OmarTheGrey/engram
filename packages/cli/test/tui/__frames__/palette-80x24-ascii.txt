@@ -8,14 +8,14 @@
 |   |   Doctor                      engram doctor                          |ts |
 |   |   Harness memory              engram discover                        |.  |
 |   |   Scan sessions and exports   engram ingest scan                     |   |
+|   |   Verify the log              engram log verify                      |   |
 |   |   Export an audit report      engram audit export                    |   |
 |   |   Check a write               engram check                           |   |
-|   |   Ask a twin                  engram twin ask <person> <question>    |   |
-|   |   Write a memory              engram write                           |t, |
-| 2 |   Your voice                  engram twin voice [act]                |   |
+|   |   Ask a twin                  engram twin ask <person> <question>    |t, |
+| 2 |   Write a memory              engram write                           |   |
+|   |   Your voice                  engram twin voice [act]                |   |
 |   |   Guard a question            engram guard <question>                |   |
 |   |   Resume your twin            engram resume                          |   |
-|   |   Grants on an item           engram grants <itemId>                 |   |
 |   |                                                                      |   |
 |   | enter open   tab fill   esc close                                    |   |
 +---+----------------------------------------------------------------------+---+
