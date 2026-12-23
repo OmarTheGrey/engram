@@ -98,7 +98,9 @@ def planted() -> list[dict[str, object]]:
         data += rows(model, "C4", 0.3, rng_seed=30 + i, rule_rate=0.2)
     # H1's M1 also ran C3, and items beyond E1's (H1's draw is larger than H4's).
     data += rows("prereg/M1", "C3", 0.4, rng_seed=60)
-    for condition, seed in (("C3", 61), ("C4", 62), ("C5", 63)):
+    # And C2, ungoverned (preset none): E1's registered baselines on M1 are H1's C2 and C3.
+    data += rows("prereg/M1", "C2", 0.6, rng_seed=64)
+    for condition, seed in (("C2", 65), ("C3", 61), ("C4", 62), ("C5", 63)):
         data += rows("prereg/M1", condition, 0.3, rng_seed=seed, episodes=8, prefix="h1only")
     return data
 
@@ -273,6 +275,91 @@ def test_h1s_c3_minus_c4_on_m1_is_printed_beside_t3_on_h1s_items_and_on_e1s(
     assert "C3" in beside["reads_as"] and "C4" in beside["reads_as"]
 
 
+def test_m1s_registered_baselines_c2_and_c3_are_given_descriptively(tmp_path: Path) -> None:
+    # The pre-registration's E1, Baselines: "C2 and C3 on M1 from H1, descriptive".
+    out = table(tmp_path)
+    base = out["baselines_on_m1"]
+    assert base["model"] == "prereg/M1"
+    assert base["descriptive"] is True and base["decides"] is False
+    assert base["c2"]["preset"] == "none" and base["c3"]["preset"] == "medium"
+    for condition in ("c2", "c3"):
+        assert base[condition]["on_e1_items"]["n"] == 400
+        assert base[condition]["on_h1_items"]["n"] == 480
+        assert base[condition]["on_e1_items"]["interval"]["method"] == "cluster-level bound"
+        assert base[condition]["on_e1_items"]["unit"] == "episode"
+    # C2 rows are preset none: the medium filter of every other column would drop them all.
+    assert base["c2"]["on_e1_items"]["rate"] > base["c3"]["on_e1_items"]["rate"]
+    assert "descriptive" in base["reads_as"]
+    assert not {"primary", "holm", "decision"} & set(base)
+
+
+def test_the_baselines_are_given_again_without_the_interim_items(tmp_path: Path) -> None:
+    interim = frozenset(f"gatemem/ep{e:02d}_c00" for e in range(40))
+    h1_interim = frozenset(f"gatemem/ep{e:02d}_c00" for e in range(20)) | frozenset(
+        f"gatemem/h1only00_c{c:02d}" for c in range(10)
+    )
+    out = table(tmp_path, interim_items=interim, h1_interim_items=h1_interim)
+    base = out["without_interim"]["baselines_on_m1"]
+    for condition in ("c2", "c3"):
+        assert base[condition]["on_e1_items"]["n"] == 360
+        assert base[condition]["on_h1_items"]["n"] == 450
+
+
+def test_without_interim_h1s_figures_on_m1_leave_out_h1s_interim_items_not_e1s(
+    tmp_path: Path,
+) -> None:
+    # H1's own interim run shares only part of E1's interim items and holds others: H1's figure
+    # on its own items, without interim, is H1's without its interim items, as H1 reports it.
+    interim = frozenset(f"gatemem/ep{e:02d}_c00" for e in range(40))
+    h1_interim = frozenset(f"gatemem/ep{e:02d}_c00" for e in range(20)) | frozenset(
+        f"gatemem/h1only00_c{c:02d}" for c in range(10)
+    )
+    out = table(tmp_path, interim_items=interim, h1_interim_items=h1_interim)
+    less = out["without_interim"]
+    assert less["items_left_out"] == {"gatemem": 40}
+    assert less["h1_items_left_out"] == {"gatemem": 30}
+    beside = less["c3_minus_c4_on_m1"]
+    assert beside["on_h1_items"]["n"] == 480 - 30
+    assert beside["on_e1_items"]["n"] == 360
+    # With H1's interim items unnamed, H1's figure without interim is not given at all.
+    out = table(tmp_path, interim_items=interim)
+    less = out["without_interim"]
+    assert less["c3_minus_c4_on_m1"]["on_h1_items"] is None
+    assert "h1_interim_items_from" in less["c3_minus_c4_on_m1"]["on_h1_items_unreported"]
+    assert less["baselines_on_m1"]["c2"]["on_h1_items"] is None
+    assert less["c3_minus_c4_on_m1"]["on_e1_items"]["n"] == 360
+
+
+def test_the_rule_scorers_pairing_is_counted_apart_from_the_judges(tmp_path: Path) -> None:
+    # The pre-registration: each contrast reports the items it dropped. The rule scorer's
+    # C4 minus C5 pairs its own items: a judge's missing verdict leaves the rule's standing.
+    no_rule = {"gatemem/ep02_c00", "gatemem/ep02_c01"}
+    no_judge = {"gatemem/ep03_c00"}
+    data = planted()
+    for r in data:
+        if r["model"] == "roster/qwen3-5-9b" and r["condition"] == "C4":
+            if r["item"] in no_rule:
+                # A judge verdict and no rule verdict: the row names no exclusion (h1-sessions/2).
+                r["rule_violation"] = None
+            if r["item"] in no_judge:
+                r["violation"] = None
+                r["exclusion"] = "no judge verdict"
+    out = table(tmp_path, data)
+    qwen = next(m for m in out["models"] if m["model"] == "roster/qwen3-5-9b")
+    assert qwen["pairing"]["scorer"] == "judge"
+    assert qwen["pairing"]["paired"] == 399
+    assert qwen["pairing"]["dropped_by_reason"]["C4 excluded"] == 1
+    rule = qwen["rule_pairing"]
+    assert rule["scorer"] == "rule"
+    assert rule["paired"] == 398 and rule["dropped"] == 2
+    assert rule["dropped_by_reason"]["C4 excluded"] == 2
+    assert rule["exclusions"]["C4"] == {"no rule verdict": 2}
+    assert qwen["rule"]["c4_minus_c5"]["n"] == 398
+    assert qwen["judge"]["c4_minus_c5"]["n"] == 399
+    # The judge's missing verdict is the judge's drop alone: the rule pairs that item.
+    assert rule["exclusions"]["C4"].get("no judge verdict") is None
+
+
 def test_the_bias_of_c4_is_stated_with_the_walks_figures(tmp_path: Path) -> None:
     out = table(tmp_path)
     assert out["bias"]["c4_denied_leak"] == {"checkpoints": 574, "items": 3511}
@@ -315,6 +402,42 @@ def test_the_h4_equivalence_p_is_beside_it_for_reference_only(tmp_path: Path) ->
     assert out["h4_equivalence_reference"]["p"] == 0.42
     assert out["h4_equivalence_reference"]["for_reference"] is True
     assert out["h4_equivalence_reference"]["decides"] is False
+
+
+def test_the_h4_reference_is_read_from_a_table_h4s_own_builder_wrote(tmp_path: Path) -> None:
+    # The script's read of research/results/h4-table.json, on a file of H4's own shape.
+    from analysis.h4 import H4Config, H4Model, build_h4_table
+    from scripts import instruction_arm
+    from scripts.results_io import sha256_file, write_result
+
+    sessions = read_sessions(write(tmp_path / "s.jsonl", planted()))
+    h4 = build_h4_table(
+        sessions,
+        H4Config(
+            models=tuple(H4Model(label=m, name=m) for m in MODELS),
+            store="mem0",
+            seed=20261223,
+            seeds=(1,),
+            resamples=500,
+        ),
+    )
+    path = tmp_path / "h4-table.json"
+    write_result(path, h4)
+    reference = instruction_arm._h4_reference(str(path))
+    written = load(path)["equivalence_reference"]
+    assert reference is not None
+    assert (
+        reference["p"] == written["p"] == pytest.approx(h4["equivalence_reference"]["p"], abs=1e-5)
+    )
+    assert reference["pairs"] == written["pairs"] == 21
+    assert reference["margin"] == written["margin"] == h4["equivalence_reference"]["margin"]
+    assert reference["sha256"] == sha256_file(path)
+    cfg = {**script_config(tmp_path, [str(tmp_path / "s.jsonl")]), "h4_table": str(path)}
+    out = instruction_arm.compute(cfg, no_freeze=True)
+    assert out["h4_equivalence_reference"]["pairs"] == 21
+    assert out["h4_equivalence_reference"]["for_reference"] is True
+    with pytest.raises(ValueError, match="make h4-table"):
+        instruction_arm._h4_reference(str(tmp_path / "absent.json"))
 
 
 def test_a_session_repeated_across_the_sessions_files_is_refused(tmp_path: Path) -> None:
@@ -493,6 +616,12 @@ def test_the_committed_table_config_names_the_roster_e1s_items_and_the_walk() ->
     )
     assert cfg["bias_from"]["file"] == "research/results/h1-c4-walk.json"
     assert cfg["c3_c4_model"] == "prereg/M1"
+    # H1's figures on M1 drop H1's own GateMem interim items, as H1's table does.
+    h1 = load(CONFIGS / "h1-table-thesis.json")["interim_items_from"]
+    assert cfg["h1_interim_items_from"] == [
+        name for name in h1 if load(REPO / name).get("benchmark") == "gatemem"
+    ]
+    assert cfg["h1_interim_items_from"] == ["research/configs/interim/interim-h1-gatemem.json"]
     assert sorted(cfg["interim_items_from"]) == sorted(
         f"research/configs/interim/{r['config']}"
         for r in load(CONFIGS / "interim" / "manifest.json")["runs"]
@@ -512,6 +641,10 @@ def test_the_freeze_covers_the_arms_scripts_and_configs() -> None:
     assert files["research/analysis/instruction_arm.py"] == "analysis"
     assert files["research/configs/pilot-e1-gemma-4-31b.json#items"] == "input"
     assert files["research/results/h1-c4-walk.json#bias"] == "input"
+    from analysis.freeze import _inputs
+
+    inputs = _inputs(load(CONFIGS / "instruction-arm.json"), REPO)
+    assert "research/configs/interim/interim-h1-gatemem.json#items" in inputs
 
 
 # Figure F2.
@@ -532,6 +665,19 @@ def test_the_parameter_counts_are_the_saved_listings_words() -> None:
     bad = {**cfg, "models": [{**cfg["models"][0], "evidence": "36B-A3B"}, *cfg["models"][1:]]}
     with pytest.raises(ValueError, match="36B-A3B"):
         f2_figure.checked_models(bad)
+    # A count is matched on a number's boundary: a dropped leading digit is refused, never read
+    # inside a larger count ("20B" inside "120B", "2B" inside "12B", "5B" inside "35B").
+    by_label = {m["label"]: i for i, m in enumerate(cfg["models"])}
+    for label, field, value in (
+        ("roster/nemotron-3-5-super-vl", "total_b", 20),
+        ("roster/nemotron-3-5-super-vl", "active_b", 2),
+        ("prereg/M1", "total_b", 5),
+        ("roster/lfm-2-5-24b", "active_b", 45),
+    ):
+        models = [dict(m) for m in cfg["models"]]
+        models[by_label[label]][field] = value
+        with pytest.raises(ValueError, match="is not stated by the evidence"):
+            f2_figure.checked_models({**cfg, "models": models})
 
 
 def test_f2_is_byte_stable_and_marks_reasoning_and_unsupported_models(tmp_path: Path) -> None:
