@@ -25,4 +25,4 @@ supersedes: none
 
 **Result.** Pilot-run code edited: packages/core/src/plane/read.ts, guard.ts, principal.ts, events.ts. Registered bytes: see the card's finding on registered bytes.
 
-**Consequence.** Twenty-two points are left, each named with its card.
+**Consequence.** Eighteen points are left, each named with its card; GV18's are a change entry of their own.

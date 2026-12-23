@@ -6,7 +6,7 @@
 // and the one tool with no command, a signing key for receipts, reports and
 // checkpoints, which the CLI leaves to the operator's own tooling.
 import { generateKeyPairSync } from "node:crypto";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, rmdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { plans } from "@engram/core";
 import { canonical as canonicalArgs } from "@engram/mcp";
@@ -807,16 +807,64 @@ export const LOG_CHECKPOINT: CliTool = {
  * and file tools out of, as it keeps them out of the log. The operator's own
  * `engram log rollup --out` and `engram log seal --out` write anywhere.
  */
-function cutFolderArg(ctx: ToolContext, args: Record<string, unknown>): string {
-  const cuts = join(workspaceFolder(ctx), CUTS_FOLDER);
+function cutFolderArg(
+  ctx: ToolContext,
+  args: Record<string, unknown>,
+): { folder: string; made: string | undefined } {
+  const parent = workspaceFolder(ctx);
+  const cuts = join(parent, CUTS_FOLDER);
+  // Card GV51 (GV18's sixth review, point 1): a link or junction at cuts/
+  // would carry the file wherever it points, outside what the hook guards,
+  // while every path below it still looks inside: refused, nothing made.
+  if (
+    linkAt(cuts) ||
+    (existsSync(cuts) && !samePath(canonical(cuts), join(canonical(parent), CUTS_FOLDER)))
+  )
+    throw new ToolRefusal(
+      `the cuts folder ${cuts} is a link or junction to ${canonical(cuts)}: a cut's file holds every actor's read events, so this tool writes it only in the cuts folder itself, never where a link carries it; remove the link (an empty folder of that name is made at the next cut)`,
+    );
   const given = pathArg(ctx, args, "out", "out");
   if (given !== undefined && !within(canonical(cuts), given))
     throw new ToolRefusal(
       `out ${String(args.out)} lies outside the cuts folder (${cuts}): a cut's file holds every actor's read events and explanation rows (a segment, the chain's bodies), so this tool writes it only there, where the PreToolUse hook keeps an agent's shell and file tools out; give a new folder inside it, or no out for cuts/<time> (the operator's own engram log rollup or seal --out, in a terminal, writes anywhere)`,
     );
   const folder = given ?? checkedPath(ctx, "out", freshCuts(ctx, cuts), "out");
-  mkdirSync(folder, { recursive: true });
-  return folder;
+  // The first folder this call made, so a refused cut takes back what it made.
+  const made = mkdirSync(folder, { recursive: true });
+  return { folder, made };
+}
+
+/** Whether `p` is itself a link or junction, a dangling one included. */
+function linkAt(p: string): boolean {
+  try {
+    return lstatSync(p).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+/** Whether two canonical paths are one, without case where the file system ignores it. */
+const samePath = (a: string, b: string): boolean =>
+  process.platform === "win32" || process.platform === "darwin"
+    ? a.toLowerCase() === b.toLowerCase()
+    : a === b;
+
+/**
+ * Takes back the folders a refused cut made (card GV51, GV18's sixth review,
+ * point 4): from `folder` up to `made`, the first one this call made, each
+ * only while empty, so nothing the cut did not make is touched.
+ */
+function unmake(folder: string, made: string | undefined): void {
+  if (made === undefined) return;
+  for (let at = folder; ; at = dirname(at)) {
+    try {
+      if (readdirSync(at).length > 0) return;
+      rmdirSync(at);
+    } catch {
+      return;
+    }
+    if (samePath(at, made) || dirname(at) === at) return;
+  }
 }
 
 /**
@@ -845,26 +893,35 @@ async function cutTool(
   const db = logArg(ctx, args);
   const key = checkedPath(ctx, "key", args.key as string, "key");
   const held = pathsArg(ctx, args, "checkpoint", "artifact");
-  const folder = cutFolderArg(ctx, args);
-  const r = await runCli(
-    [
-      "log",
-      command,
-      "--json",
-      ...flag("db", db),
-      "--key",
-      key,
-      "--out",
-      folder,
-      ...(command === "rollup"
-        ? flag("through", args.through as string | undefined)
-        : policyFlag(ctx)),
-      ...flags("checkpoint", held),
-    ],
-    ctx,
-  );
+  const { folder, made } = cutFolderArg(ctx, args);
+  let r: Awaited<ReturnType<typeof runCli>>;
+  try {
+    r = await runCli(
+      [
+        "log",
+        command,
+        "--json",
+        ...flag("db", db),
+        "--key",
+        key,
+        "--out",
+        folder,
+        ...(command === "rollup"
+          ? flag("through", args.through as string | undefined)
+          : policyFlag(ctx)),
+        ...flags("checkpoint", held),
+      ],
+      ctx,
+    );
+  } catch (e) {
+    unmake(folder, made);
+    throw e;
+  }
   const answer = answerOf(tool.name, r, { 0: command === "rollup" ? "rolled up" : "sealed" });
-  if (!answer.ok) return answer;
+  if (!answer.ok) {
+    unmake(folder, made);
+    return answer;
+  }
   const file = answer.structured.file;
   return {
     ...answer,

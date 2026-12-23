@@ -80,6 +80,7 @@ import {
   createPlane,
   type Db,
   type DigestKeyring,
+  ENGRAM_FILES,
   eventById,
   type KeyProvider,
   keepChain,
@@ -399,7 +400,7 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
         cwd,
         roots: protect,
         stores: storeCommands,
-        rootStore: "engram",
+        rootStore: ENGRAM_FILES,
         ancestorsBelow: guardedBelow(protectBelow, cwd),
       },
     ];

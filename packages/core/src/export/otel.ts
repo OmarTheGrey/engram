@@ -208,6 +208,8 @@ const BYPASS_TEMPLATES = compile([
   `${NAME} is a memory store command`,
   "use the Engram memory tools",
   `the path is inside the root of store ${NAME}`,
+  // Card GV51: a path among Engram's own files (plane/bypass.ts ENGRAM_FILES_CLAUSE).
+  String.raw`the path is one of Engram's own files \(its log, keys, outputs, cuts or a harness's settings\)`,
   "a memory tool result the Engram extension did not produce was withheld from the model",
 ]);
 

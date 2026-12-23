@@ -91,12 +91,27 @@ const BypassShape = z.object({
 
 const RULE = { command: BYPASS_ID, path: BYPASS_PATH_ID, result: BYPASS_RESULT_ID } as const;
 
+/**
+ * The name the hooks and the pi extension give Engram's own guarded files
+ * (the log and its companions, the keys, the tools' outputs and cuts, a
+ * harness's settings) in place of a store's: they are no store's root, and a
+ * path among them is said to be one of them (card GV51, card GV18's sixth
+ * review, point 5).
+ */
+export const ENGRAM_FILES = "engram";
+
+/** What a path among Engram's own files is, as a bypass reason says it. */
+export const ENGRAM_FILES_CLAUSE =
+  "the path is one of Engram's own files (its log, keys, outputs, cuts or a harness's settings)";
+
 function why(bypass: Bypass): string {
   switch (bypass.route ?? "command") {
     case "command":
       return `${bypass.store} is a memory store command; use the Engram memory tools`;
     case "path":
-      return `the path is inside the root of store ${bypass.store}; use the Engram memory tools`;
+      return bypass.store === ENGRAM_FILES
+        ? `${ENGRAM_FILES_CLAUSE}; use the Engram memory tools`
+        : `the path is inside the root of store ${bypass.store}; use the Engram memory tools`;
     case "result":
       return "a memory tool result the Engram extension did not produce was withheld from the model";
   }
