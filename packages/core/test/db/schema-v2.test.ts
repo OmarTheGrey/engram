@@ -29,7 +29,9 @@ import { keepChain } from "../../src/log/chain.ts";
 import { verifyProjection } from "../../src/log/projection-verify.ts";
 import { type StoredCheckpoint, verifyChain, writeCheckpoint } from "../../src/log/verify.ts";
 import { createPlane, offboard } from "../../src/plane.ts";
-import { MemoryEvent, MemoryItem } from "../../src/schema.ts";
+import { receiptLimits } from "../../src/receipt.ts";
+import { MemoryEvent, MemoryItem, type Policy } from "../../src/schema.ts";
+import { fakeKeyProvider } from "../fakes/key-provider.ts";
 import { ed25519Check, fixedSigner, seededKeeper } from "../helpers/chain.ts";
 import { AT, id, item, testPolicy } from "../unit/plane/helpers.ts";
 import { forEachBackend } from "./backends.ts";
@@ -405,6 +407,59 @@ forEachBackend((backend) => {
     const held = writeCheckpoint(db, LATER, signer);
     expect(signed(db, held).verdict).toBe("OK");
     expect(verifyProjection(db).verdict).toBe("OK");
+    db.close();
+  });
+
+  // GV9 review, round 2, blocking 1: under shred the seal covers an item's
+  // content only, so its label sits in clear in every body written before the
+  // erasure, and a backup, a free page or a write-ahead log frame taken then
+  // keeps it. The live log's redaction removes it; the report and the signed
+  // receipt's account must say the label is not sealed, as they say of refs
+  // and hashes (ADR 0051's amendment of card GV9).
+  test("under shred the label is not sealed, and the report and the receipt say so", async () => {
+    const db = backend.open();
+    migrate(db);
+    keepChain(db, seededKeeper(12));
+    let n = 0;
+    const deps = {
+      db,
+      adapter: createFakeAdapter(),
+      policy: { ...testPolicy(), erasure: { mode: "shred" } } as Policy,
+      newId: () => id(970_000 + ++n),
+      keyProvider: fakeKeyProvider(),
+    };
+    const plane = createPlane(deps);
+    const dana: Actor = {
+      id: "person:dana",
+      level: "person",
+      memberships: ["person:dana"],
+      source: "user",
+    };
+    const own = item(31, {
+      scope: "person:dana",
+      owner: "person:dana",
+      content: "a health note",
+      schema_version: 2,
+      sensitivity: "sensitive",
+      category: "health",
+    } as Partial<MemoryItem>);
+    expect((await plane.write(dana, own, AT)).event.decision).toBe("allow");
+    // Before the erasure: the content is sealed, the label is in clear.
+    const before = rows(db, "SELECT body FROM events").map((r) => String(r.body));
+    expect(before.some((b) => b.includes("a health note"))).toBe(false);
+    expect(before.some((b) => b.includes(id(31)) && b.includes('"health"'))).toBe(true);
+
+    const report = await offboard(deps, dana, { person: "person:dana", roles: [] }, LATER);
+    expect(report.decision).toBe("allow");
+    // The live log no longer holds it.
+    const after = rows(db, "SELECT body FROM events").map((r) => String(r.body));
+    expect(after.some((b) => b.includes(id(31)) && /"health"|"sensitive"/.test(b))).toBe(false);
+    // What copies taken before keep is said, the label named with the refs and hashes.
+    const unsealed = report.not_reached.find((s) => s.startsWith("under shred"));
+    expect(unsealed).toMatch(/provenance ref and hash, its label \(sensitivity and category/);
+    const limits = receiptLimits([{ kind: "log", name: "log", backend: db.dialect }], "shred", null);
+    const account = limits.find((l) => l.what.includes("are not sealed"));
+    expect(account?.what).toMatch(/^provenance refs and hashes, labels, /);
     db.close();
   });
 });
