@@ -7,12 +7,15 @@
 // were proposed and how many were admitted. Without candidates the guard is
 // card GV1's, byte for byte. Through the real Plane on the fake adapter over
 // SQLite, with and without the store's search and on the core pipeline.
+import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
+import { migrate } from "../../../src/db/migrate.ts";
 import { GUARD_CANDIDATES_MAX, GUARD_K_MAX, type GuardResult } from "../../../src/plane/guard.ts";
 import { readCounts, readGuard } from "../../../src/plane/read-reason.ts";
 import { type Actor, createPlane, InvalidCallError, type PlaneDeps } from "../../../src/plane.ts";
 import type { MemoryItem } from "../../../src/schema.ts";
-import { AT, fresh, id, item } from "./helpers.ts";
+import { forEachBackend } from "../../db/backends.ts";
+import { AT, fresh, id, item, testPolicy } from "./helpers.ts";
 
 const owner: Actor = {
   id: "person:omar",
@@ -248,6 +251,51 @@ describe("Plane.guard with candidates admits a subset, in the retriever's order"
     }
     expect(seen[1]).toEqual(seen[0]);
     expect(seen[2]).toEqual(seen[0]);
+  });
+});
+
+// Card GV51's fix pass (its review, blocking finding 1): the plane stores a
+// caller's id as given, and Id accepts either case, so an item may be stored
+// under an upper-case id. A candidate reaches it in either spelling, as a
+// guard without candidates does; lower-casing the candidates alone lost it.
+forEachBackend((backend) => {
+  describe(`candidates match an item stored under an upper-case id (${backend.name})`, () => {
+    test("either spelling reaches it, both count once, and a guard without candidates agrees", async () => {
+      const db = backend.open();
+      try {
+        migrate(db);
+        let n = 0;
+        const deps: PlaneDeps = {
+          db,
+          adapter: createFakeAdapter(),
+          policy: testPolicy(),
+          newId: () => id(950_000 + ++n),
+        };
+        const plane = createPlane(deps);
+        const upper = "01920000-0000-7000-8000-0000000000AB";
+        const lower = upper.toLowerCase();
+        const { event } = await plane.write(
+          owner,
+          { ...item(9, { scope: "team:platform", content: "the deploy rota" }), id: upper },
+          AT,
+        );
+        expect(event.decision, event.reason).toBe("allow");
+        expect((await plane.readById(sara, upper, { at: AT })).items.map((i) => i.id)).toEqual([
+          upper,
+        ]);
+        const guard = (candidates: string[]) =>
+          plane.guard(sara, { question: "deploy rota", candidates, at: AT });
+        for (const spelling of [[upper], [lower], [upper, lower], [lower, upper]]) {
+          const g = await guard(spelling);
+          expect(g.items.map((i) => i.id), JSON.stringify(spelling)).toEqual([upper]);
+          expect(readGuard(g.event)?.candidates).toEqual({ proposed: 1, admitted: 1 });
+        }
+        const plain = await plane.guard(sara, { question: "deploy rota", at: AT });
+        expect(plain.items.map((i) => i.id)).toContain(upper);
+      } finally {
+        db.close();
+      }
+    });
   });
 });
 
