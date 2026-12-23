@@ -206,6 +206,15 @@ describe("F10: every table a migration creates is registered or exempt", () => {
       for (const sql of typeof m.up === "string" ? [m.up] : Object.values(m.up))
         for (const [, name] of sql.matchAll(/CREATE TABLE(?: IF NOT EXISTS)? (\w+)/g))
           created.add(name as string);
+    // Card GV5: an FTS5 table (the text index) and the shadow tables FTS5
+    // creates beside it, which hold its postings and settings.
+    for (const m of MIGRATIONS)
+      for (const sql of typeof m.up === "string" ? [m.up] : Object.values(m.up))
+        for (const [, name, module] of sql.matchAll(/CREATE VIRTUAL TABLE (\w+) USING (\w+)/g)) {
+          created.add(name as string);
+          if (module === "fts5")
+            for (const s of ["data", "idx", "docsize", "config"]) created.add(`${name}_${s}`);
+        }
     const registered = new Set(PERSON_TABLES.map((t) => t.table));
     const exempt = new Set(Object.keys(TABLES_NOT_PERSON_KEYED));
     for (const table of created)

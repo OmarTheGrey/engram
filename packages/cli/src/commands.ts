@@ -225,6 +225,29 @@ export interface WorkspaceFlags {
   policy?: string | undefined;
   db?: string | undefined;
   server?: string | undefined;
+  /** Card GV5: engram guard --retrieval index, in process only. */
+  retrieval?: string | undefined;
+}
+
+/**
+ * Card GV5: the workspace option `--retrieval` names, checked: `index`, or
+ * nothing. With a server named it is refused, since the server's plane is
+ * built with its own (engram serve --retrieval index).
+ */
+export function retrievalOf(
+  value: string | undefined,
+  server: string | undefined,
+): "index" | undefined {
+  if (value === undefined) return undefined;
+  if (value !== "index")
+    throw new UsageError(
+      `--retrieval ${value}: the one retrieval is index (the plane's text index, card GV5); leave it out for the store's own search`,
+    );
+  if (server !== undefined)
+    throw new UsageError(
+      "--retrieval index builds the plane this process opens; over --server give it to engram serve",
+    );
+  return "index";
 }
 
 /** The in-process workspace's options from a command's flags. */
@@ -239,6 +262,7 @@ const workspaceOf =
     db: flags.db,
     requireStore,
     readOnlyStore,
+    ...(flags.retrieval === "index" ? { retrieval: "index" as const } : {}),
   });
 
 export interface SessionOptions {
@@ -630,6 +654,8 @@ export const GUARD = plane({
       throw new UsageError(
         "--timings prints the stage times core measures in process, on this machine; a server never answers them (they grow with the whole log), so --timings takes no --server",
       );
+    // Card GV5: the text index, in process only (refused with --server).
+    retrievalOf(values.retrieval, serverOf(io, values));
     return {
       io: clock.io,
       flags: values,

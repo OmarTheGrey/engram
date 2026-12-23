@@ -8,6 +8,7 @@ import { parseEvent, parseItem, plainContent, storedEvent } from "./crypto/seale
 import type { Db, Row } from "./db/db.ts";
 import { valueList } from "./db/values.ts";
 import { linkEvent } from "./log/chain.ts";
+import { clearTextIndex, indexVersion, unindex } from "./plane/text-index.ts";
 import { clauseIn } from "./policy/person-acts.ts";
 import { WITHHOLD_PAUSE_ID, WITHHOLD_SET_ID } from "./policy/withhold.ts";
 import { reasonContext, withTail } from "./reason-context.ts";
@@ -422,6 +423,8 @@ function projectItem(
   if (erases(event)) {
     if (!before) return none;
     db.prepare("DELETE FROM items WHERE id = ?").run(event.item_id);
+    // Card GV5: its words leave the text index in this transaction.
+    unindex(db, before);
     if (before.grants.length > 0)
       db.prepare("DELETE FROM item_grants WHERE item_id = ?").run(event.item_id);
     count(db, before.scope, before.class, before.status, -1);
@@ -469,6 +472,8 @@ function projectItem(
       retiredBy,
     );
     writeGrants(db, after, (before?.grants.length ?? 0) > 0);
+    // Card GV5: the text index's row, as stored (no word of sealed content).
+    indexVersion(db, before, after);
     unkeyed = (digest === null ? 1 : 0) - was;
   } else {
     // A retirement: the status, body and seq change; the content, its
@@ -716,6 +721,7 @@ export function rebuild(db: Db): void {
     const key = storedHead(db)?.key ?? null;
     db.exec("DELETE FROM items; DELETE FROM item_grants; DELETE FROM item_counts;");
     db.exec("DELETE FROM read_counts; DELETE FROM projection_head;");
+    clearTextIndex(db);
     if (key !== null) writeHead(db, { ...EMPTY_HEAD, key });
     replayInto(db, -1);
     fillReachEpoch(db);

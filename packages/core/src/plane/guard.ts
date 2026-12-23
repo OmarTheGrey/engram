@@ -28,7 +28,16 @@
 //
 // A purpose, an audience and a deadline are refused, naming the card that
 // builds each (GV10, GV34 and GV7), until those land: a caller never gets a
-// guard that silently ignores what it asked for. The guard runs no adoption
+// guard that silently ignores what it asked for.
+//
+// On a plane built with `retrieval: { pipeline: "index" }` (card GV5) the
+// fetch stage asks the plane's text index (text-index.ts) instead of the
+// store: a stated word match over the partitions of the asker's readable
+// scopes, never another's, active items first, then by matched words, cut at
+// the fetch limit (the reason says when it cut), each returned item's
+// relevance one `term:<word>` component per matched word (`term#<n>`, the
+// word's place in the question, for an item whose content may be sealed). The candidates then pass the read filter as any read's do;
+// Plane.read keeps its substring match. The guard runs no adoption
 // and no sweep: a surface that wants a store's own memories adopts them
 // apart (the server's opener, in the background; card GV1's route).
 //
@@ -79,7 +88,7 @@ export type GuardStage = ReadStage;
 
 /** What a guard is asked (Plane.guard). */
 export interface GuardQuery {
-  /** The question the model is about to be asked; matched as Plane.read matches its text. */
+  /** The question the model is about to be asked; matched as Plane.read matches its text, or by words on a plane with the text index (card GV5). */
   question: string;
   /** How many of the admitted, ranked items to return: 1 to 100, default 10. */
   k?: number;
@@ -187,6 +196,15 @@ export async function guard(
   const candidates = candidatesOf(query.candidates);
   for (const { field, card } of NOT_YET)
     if (query[field] !== undefined) throw new NotImplementedYet(`guard (${field})`, card);
+  const r = deps.retrieval;
+  if (
+    r?.pipeline === "index" &&
+    r.fetch !== undefined &&
+    (typeof r.fetch !== "number" || !Number.isInteger(r.fetch) || r.fetch < 1)
+  )
+    throw new InvalidCallError(
+      `Plane.guard: the text index's fetch limit must be a whole number of at least 1, not ${JSON.stringify(r.fetch)}`,
+    );
   const marks: Partial<Record<GuardStage, number>> = {};
   const read = await filteredRead(deps, actor, { text: question, at: query.at }, undefined, {
     cap: k,

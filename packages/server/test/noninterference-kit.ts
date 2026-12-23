@@ -319,7 +319,9 @@ export type HiddenOp =
  * `minted`, one whose key an agent made for A on a plan (card TW62: every
  * allowed act ends with the clause naming that plan). The files setup also
  * keeps an ingest source cache folder (card TW21), which an offboarding
- * empties.
+ * empties. `index` (card GV5), in process with the plane built on the text
+ * index (`retrieval: { pipeline: "index" }`, engram serve --retrieval index),
+ * so every guard finds its candidates by it.
  */
 export type Setup =
   | "plain"
@@ -330,7 +332,8 @@ export type Setup =
   | "waiver"
   | "delegated"
   | "delegate"
-  | "minted";
+  | "minted"
+  | "index";
 export const SETUPS: readonly Setup[] = [
   "plain",
   "keyed",
@@ -341,6 +344,7 @@ export const SETUPS: readonly Setup[] = [
   "delegated",
   "delegate",
   "minted",
+  "index",
 ];
 /** The operator's checkpoint signer in the keyed setup: a fixed test key, never a real one. */
 const OPERATOR = fixedSigner("gv31 operator");
@@ -623,6 +627,8 @@ async function servedLog(
     timer: () => performance.now(),
     ...(digest === undefined ? {} : { digest }),
     ...(provider === undefined ? {} : { keyProvider: provider }),
+    // Card GV5: the guard on the plane's text index.
+    ...(setup === "index" ? { retrieval: { pipeline: "index" as const } } : {}),
   };
   const plane = createPlane(deps);
   let clock = T_SHARED;

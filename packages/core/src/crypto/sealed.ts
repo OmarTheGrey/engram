@@ -188,6 +188,14 @@ export function sealingProvider(db: Db): KeyProvider | undefined {
 
 const isPerson = (scope: unknown): scope is string => PersonScope.safeParse(scope).success;
 
+/**
+ * Whether an item of `scope` may be stored sealed on `db` (card GV5's
+ * review): a person scope on a handle that holds a key provider, which seals
+ * under shred or opens what an earlier shred sealed. Decided without a
+ * statement, so it may say yes for a person item stored in the clear on such
+ * a handle; a caller keeping no word of sealed content treats both alike.
+ */
+export const sealableOn = (db: Db, scope: string): boolean => sealers.has(db) && isPerson(scope);
 const utf8 = (s: string) => new TextEncoder().encode(s);
 
 /**

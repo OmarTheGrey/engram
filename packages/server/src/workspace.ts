@@ -64,6 +64,8 @@ import {
   type Row,
   shredding,
   syncBeforeRead,
+  type TextIndexState,
+  textIndexState,
   useSealing,
 } from "@engram/core";
 import { attested, attestingDb, backgroundAttestation, outsideRequest } from "./attest.ts";
@@ -367,6 +369,15 @@ export function inspectDigestKey(target: DbTarget): DigestKeyReport | undefined 
  */
 export function inspectOperatorKeys(target: DbTarget): OperatorKeyReport | undefined {
   return readOnly(target, operatorKeyReport);
+}
+
+/**
+ * What doctor says of a log's text index (card GV5): whether its tables
+ * exist and whether every projected item has its row and no other row is
+ * held, by SELECT queries only; undefined when there is no Engram log.
+ */
+export function inspectTextIndex(target: DbTarget): TextIndexState | undefined {
+  return readOnly(target, textIndexState);
 }
 
 /** `ask` over the log at `target` by SELECT queries only (a SQLite file opened read-only); undefined when there is no Engram log. */
@@ -995,6 +1006,14 @@ export interface WorkspaceOptions extends StoreFlags {
   adoption?: AdoptionOptions;
   /** How the served answers are shaped (card GV31): engram serve --noninterference. */
   responses?: ResponseOptions;
+  /**
+   * Card GV5: `index` builds the plane with `retrieval: { pipeline: "index" }`,
+   * so a guard finds its candidates by the plane's text index
+   * (packages/core/src/plane/text-index.ts) and never asks the store; every
+   * other call is as without it. Given only by `--retrieval index` (engram
+   * serve, engram mcp, engram guard); absent from every registered run.
+   */
+  retrieval?: "index";
 }
 
 /** A workspace on this machine: its log is opened on first use, or by `open`. */
@@ -1184,6 +1203,8 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
     ...(options.responses?.noninterference === true
       ? { planSeqs: false, redactRetention: true }
       : {}),
+    // Card GV5: a guard's candidates by the plane's text index, when asked.
+    ...(options.retrieval === "index" ? { retrieval: { pipeline: "index" as const } } : {}),
   };
   const plane = createPlane(deps);
   adoption =

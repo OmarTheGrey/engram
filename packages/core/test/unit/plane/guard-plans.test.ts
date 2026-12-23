@@ -221,9 +221,30 @@ const GUARD_PATH: readonly string[] = [
   // epoch written by an append that can change reach.
   "SELECT (SELECT seq FROM reach_epoch WHERE k = 0) AS epoch, (SELECT coalesce(max(seq), -1) FROM events) AS head",
   "INSERT INTO reach_epoch (k, seq) VALUES (0, ?) ON CONFLICT (k) DO UPDATE SET seq = excluded.seq",
+  // Card GV5: the text index, kept by every write and asked by a guard on it.
+  "SELECT item_id FROM item_text_rows WHERE sealed = 1 AND scope IN (?)",
+  "sqlite: SELECT h.item_id, h.hits, CASE WHEN i.status = 'active' THEN 1 ELSE 0 END AS active, i.valid_from FROM (SELECT r.item_id, count(*) AS hits FROM json_each(?) AS q JOIN item_text ON item_text MATCH q.value JOIN item_text_rows r ON r.n = item_text.rowid GROUP BY r.item_id) h JOIN items i ON i.id = h.item_id ORDER BY active DESC, h.hits DESC, i.valid_from DESC, h.item_id LIMIT ?",
+  "sqlite: INSERT INTO item_text_rows (item_id, scope, sealed) VALUES (?) RETURNING n",
+  "sqlite: INSERT INTO item_text (rowid, terms) VALUES (?)",
+  "sqlite: DELETE FROM item_text WHERE rowid = ?",
+  "sqlite: UPDATE item_text_rows SET scope = ?, sealed = ? WHERE item_id = ? RETURNING n",
+  'postgres: SELECT h.item_id, h.hits, i.active, i.valid_from FROM ( SELECT p.item_id, count(*) AS hits FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS q(value) CROSS JOIN LATERAL (SELECT item_id FROM item_text WHERE posting = q.value COLLATE "C" OFFSET 0) p GROUP BY p.item_id) h CROSS JOIN LATERAL (SELECT CASE WHEN status = \u0027active\u0027 THEN 1 ELSE 0 END AS active, valid_from FROM items WHERE id = h.item_id OFFSET 0) i ORDER BY i.active DESC, h.hits DESC, i.valid_from COLLATE "C" DESC, h.item_id LIMIT ?',
+  "postgres: INSERT INTO item_text_rows (item_id, scope, sealed) VALUES (?) ON CONFLICT (item_id) DO UPDATE SET scope = excluded.scope, sealed = excluded.sealed",
+  "postgres: DELETE FROM item_text WHERE item_id = ?",
+  "postgres: INSERT INTO item_text (posting, item_id) SELECT t.value, CAST(? AS text) FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)",
 ];
 
-const TABLES = ["items", "events", "item_grants", "read_counts", "explanations", "reach_epoch"];
+const TABLES = [
+  "items",
+  "events",
+  "item_grants",
+  "read_counts",
+  "explanations",
+  "reach_epoch",
+  // Card GV5: the text index's rows and, on SQLite, its FTS5 postings.
+  "item_text_rows",
+  "item_text",
+];
 
 /** The full scans of a guarded table a plan holds, as lines of the plan. */
 function fullScans(dialect: Db["dialect"], plan: string[], sql: string): string[] {
@@ -234,6 +255,11 @@ function fullScans(dialect: Db["dialect"], plan: string[], sql: string): string[
       if (m[1] !== undefined) names.add(m[1]);
   if (dialect === "sqlite")
     return plan.filter((line) => {
+      // An FTS5 table (card GV5) is planned as a SCAN of a virtual table
+      // whose index string names its constraint: M a MATCH, = a rowid seek.
+      // One with no constraint (INDEX n: and nothing after) reads it whole.
+      const v = /^SCAN (\w+) VIRTUAL TABLE INDEX \d+:(\S*)/.exec(line.trim());
+      if (v !== null) return names.has(v[1] as string) && (v[2] as string) === "";
       const m = /^SCAN (\w+)/.exec(line.trim());
       if (m !== null) return names.has(m[1] as string) && !line.includes("items_unkeyed");
       // A seek from a lower bound the statement does not give walks the rest
@@ -310,6 +336,16 @@ forEachBackend((backend: Backend) => {
       at: AT,
     });
     await plane.guard(GRANTEE, { question: "release", candidates: [uuid(10), uuid(11)], at: AT });
+    // Card GV5: a guard on the text index, by a member and by a grantee.
+    const indexed = createPlane({
+      db: rec.db,
+      adapter,
+      policy: POLICY,
+      newId: () => uuid(6_000_000 + ++n),
+      retrieval: { pipeline: "index" },
+    });
+    await indexed.guard(READER, { question: "release 5", at: AT });
+    await indexed.guard(GRANTEE, { question: "note release", at: AT });
     const mine = item(9_000_001, READER.id, READER.id, { grants: [] });
     expect((await plane.write(READER, mine, AT)).event.decision).toBe("allow");
     await plane.write(

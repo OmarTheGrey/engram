@@ -51,6 +51,7 @@
 // may not read moves no score.
 import { type Actor, ExplainDeniedError, InvalidCallError, UnknownReadError } from "../actor.ts";
 import { strictContentHash } from "../content-hash.ts";
+import { sealableOn } from "../crypto/sealed.ts";
 import { appendEvent, headAfter, type ProjectionHead } from "../events.ts";
 import { reachOf, reachOne, reachSome, readableScopes, termShare } from "../items.ts";
 import type { PlaneDeps, ReadQuery, ReadResult, ReadWithin } from "../plane.ts";
@@ -74,6 +75,16 @@ import { itemOrigins } from "./origins.ts";
 import { confirmUnderLock, resolvePrincipal, StaleSnapshotError } from "./principal.ts";
 import { formatReadReason, shownReadReason } from "./read-reason.ts";
 import { matchesQuery, queryTerms, retrieve, scoreComponents } from "./retrieve.ts";
+import {
+  type Fetched,
+  fetchIndexed,
+  fetchOrder,
+  matchedTerms,
+  sealedIn,
+  TEXT_INDEX_FETCH_DEFAULT,
+  termComponents,
+  wordTerms,
+} from "./text-index.ts";
 import { withholdRows } from "./withhold-table.ts";
 import { checkCall } from "./write.ts";
 
@@ -227,6 +238,68 @@ function byIdCandidate(
   );
 }
 
+/** The fetch's limit M of a plane built with the text index (card GV5). */
+function fetchLimit(deps: PlaneDeps): number {
+  const r = deps.retrieval;
+  return r?.pipeline === "index" ? (r.fetch ?? TEXT_INDEX_FETCH_DEFAULT) : TEXT_INDEX_FETCH_DEFAULT;
+}
+
+/**
+ * A guard's candidates on a plane built with the text index (card GV5,
+ * text-index.ts), under the log's lock, in id order: the items of `pool`
+ * holding a word of the question, in the fetch's order (text-index.ts
+ * fetchOrder: active first, then most words held, then the latest
+ * valid_from, then id), the first `limit`; `cut` says whether a matching
+ * item of the pool was left out, which the guard's reason states. The index
+ * is asked about the reader's readable member `scopes` only, so no posting
+ * of an item in another scope is read; an item of the pool reached through a
+ * grant outside those scopes, and one whose stored content is sealed (so the
+ * index holds no word of it), is matched by the plane over its content and
+ * ordered with the rest. An item the index returns that the pool does not
+ * hold (one withheld from the reader, card TW11) is dropped after the fetch,
+ * and the fetch is asked again for as many more, so the candidates are the
+ * first `limit` of the pool's own matches whatever another actor withholds.
+ * The fetch asks for one more than `limit`, so a cut is known. No words (a
+ * question of stopwords alone) asks for every item, as a read without terms
+ * does.
+ */
+function indexCandidates(
+  db: PlaneDeps["db"],
+  pool: readonly MemoryItem[],
+  scopes: readonly string[],
+  words: readonly string[],
+  limit: number,
+  wholeOf: (items: readonly MemoryItem[]) => MemoryItem[],
+): { items: MemoryItem[]; cut: boolean } {
+  if (words.length === 0) return { items: [...pool], cut: false };
+  const held = new Map(pool.map((i) => [i.id, i]));
+  const readable = new Set(scopes);
+  const sealed = new Set(sealedIn(db, scopes));
+  const found = new Map<string, Fetched>();
+  for (const i of wholeOf(pool.filter((i) => !readable.has(i.scope) || sealed.has(i.id)))) {
+    const hits = matchedTerms(i.content, words).length;
+    if (hits > 0)
+      found.set(i.id, {
+        id: i.id,
+        hits,
+        active: i.status === "active",
+        valid_from: i.valid_from,
+      });
+  }
+  for (let m = limit + 1; ; ) {
+    const got = fetchIndexed(db, scopes, words, m);
+    const kept = got.filter((g) => held.has(g.id));
+    if (got.length < m || kept.length > limit) {
+      for (const g of kept.slice(0, limit + 1)) found.set(g.id, g);
+      break;
+    }
+    m += got.length - kept.length;
+  }
+  const ordered = [...found.values()].sort(fetchOrder);
+  const chosen = new Set(ordered.slice(0, limit).map((f) => f.id));
+  return { items: pool.filter((i) => chosen.has(i.id)), cut: ordered.length > limit };
+}
+
 /** The five stages of a read a guard times (card GV1, plan section 5), in order. */
 export const READ_STAGES = ["resolve", "fetch", "filter", "rank", "record"] as const;
 export type ReadStage = (typeof READ_STAGES)[number];
@@ -318,9 +391,17 @@ async function readOnce(
   // A by-id read, and a guard over candidates, neither searches the store
   // nor runs the core pipeline.
   const core = !byIds && deps.retrieval?.pipeline === "core";
+  // Card GV5: a guard (a read with a cap) on a plane built with the text
+  // index finds its candidates by it, under the lock below; a plain read,
+  // with or without the option, is the read it always was, and a guard over
+  // a retriever's candidates (card GV40) reads those ids alone.
+  const indexed = !byIds && hooks?.cap !== undefined && deps.retrieval?.pipeline === "index";
   const terms = queryTerms(query.text);
+  const words = indexed ? wordTerms(query.text ?? "") : [];
   const searched =
-    core || reach === undefined ? undefined : await matching(deps, reach, scopes, query.text);
+    core || indexed || reach === undefined
+      ? undefined
+      : await matching(deps, reach, scopes, query.text);
   // Everything from here runs in one synchronous transaction, which holds
   // the log's write lock (BEGIN IMMEDIATE on SQLite, the advisory lock on
   // Postgres). A read is not in the write queue, and its snapshot is older
@@ -418,6 +499,10 @@ async function readOnce(
                 ? evaluateRead(policy, actor, i, at, validAt).admitted
                 : byIdCandidate(policy, actor, i, at, validAt)),
           );
+    // Card GV5: a guard on the text index, its candidates by the index.
+    const fetched = indexed
+      ? indexCandidates(db, pool, scopes, words, fetchLimit(deps), wholeOf)
+      : undefined;
     const candidates = wholeOf(
       only !== undefined
         ? pool.filter((i) => i.id === only && byIdCandidate(policy, actor, i, at, validAt))
@@ -425,9 +510,11 @@ async function readOnce(
           ? pool.filter((i) => asked.has(i.id) && byIdCandidate(policy, actor, i, at, validAt))
           : core
             ? wholeOf(pool).filter((i) => matchesQuery(i, terms))
-            : match
-              ? pool.filter((i) => hitRank.has(i.id))
-              : pool,
+            : fetched !== undefined
+              ? fetched.items
+              : match
+                ? pool.filter((i) => hitRank.has(i.id))
+                : pool,
     );
     hooks?.mark?.("fetch");
 
@@ -459,6 +546,7 @@ async function readOnce(
     // A guard over candidates (card GV40): the retriever's order among the
     // admitted ids, each scored by its rank among them alone.
     const order = new Map(proposed?.map((id, r) => [id, r]));
+    const coreLimit = deps.retrieval?.pipeline === "core" ? deps.retrieval.limit : undefined;
     const admitted =
       proposed !== undefined
         ? [...passed]
@@ -478,7 +566,7 @@ async function readOnce(
               passed.map(({ item }) => item),
               query.text,
               at,
-              deps.retrieval?.limit,
+              coreLimit,
             ).map(({ item, components: parts, total }) => ({
               item,
               decision: decisionOf.get(item.id) as ReturnType<typeof evaluateRead>,
@@ -486,7 +574,21 @@ async function readOnce(
               total,
             }))
           : passed.map(({ item, decision }) => {
-              const parts = scoreComponents(item, at, match ? relevance.get(item.id) : undefined);
+              // Card GV5: a word match's relevance term by term (text-index.ts
+              // termComponents), each matched word one share of the question's;
+              // an item whose content may be stored sealed is explained by the
+              // places of the question's words it holds, never a word, since
+              // the explanation row outlives a shredded key (its review).
+              const parts = indexed
+                ? {
+                    ...termComponents(
+                      matchedTerms(item.content, words),
+                      words,
+                      sealableOn(db, item.scope),
+                    ),
+                    ...scoreComponents(item, at, undefined),
+                  }
+                : scoreComponents(item, at, match ? relevance.get(item.id) : undefined);
               const total = Object.values(parts).reduce((a, b) => a + b, 0);
               return { item, decision, parts, total };
             });
@@ -528,7 +630,7 @@ async function readOnce(
     const filtered =
       counts.excluded + counts["outside-validity"] + counts["not-active"] + counts.expired;
     // Under the core pipeline with a limit, the admitted items ranked below it.
-    const limited = core && deps.retrieval?.limit !== undefined;
+    const limited = core && coreLimit !== undefined;
     const reason = formatReadReason(
       {
         returned: shown.length,
@@ -552,6 +654,7 @@ async function readOnce(
             ...(proposed === undefined
               ? {}
               : { candidates: { proposed: proposed.length, admitted: admitted.length } }),
+            ...(fetched?.cut === true ? { fetch: { limit: fetchLimit(deps) } } : {}),
           },
     );
     const appended = appendEvent(db, {

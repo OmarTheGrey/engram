@@ -691,7 +691,7 @@ export const LOG_VERIFY: CliTool = {
     key: str("the operator's Ed25519 public key (PEM) to pin; without it at best UNSIGNED"),
     checkpoint: CHECKPOINT_ARG,
     projection: bool(
-      "check the unchained projection (items, grants, counts, the head) against the events instead of the chain",
+      "check the unchained projection (items, grants, counts, the head, the text index) against the events instead of the chain",
     ),
   }),
   annotations: notes("Verify the log", { readOnly: true, idempotent: true }),

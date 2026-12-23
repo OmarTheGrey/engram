@@ -268,7 +268,12 @@ function eventFields(event: MemoryEvent, text: string): EventField[] {
  * The indexed projection's side tables (card GV3, migration 14) and the
  * reach epoch (card GV4, migration 15): projections of the log beside the
  * items table, searched in its tier. Their rows hold ids, scopes, counts,
- * seqs and the keyed content digest, never content.
+ * seqs and the keyed content digest, never content. The text index's
+ * tables (card GV5, migration 16) are projections too: they hold a
+ * projected item's words as postings (FTS5's segments on SQLite, a posting
+ * table keyed by posting and item on Postgres), which an offboarding
+ * deletes with the item, so a word of erased content found there is
+ * residue.
  */
 const PROJECTION_TABLES = new Set([
   "items",
@@ -277,6 +282,12 @@ const PROJECTION_TABLES = new Set([
   "read_counts",
   "projection_head",
   "reach_epoch",
+  "item_text",
+  "item_text_rows",
+  "item_text_data",
+  "item_text_idx",
+  "item_text_docsize",
+  "item_text_config",
 ]);
 
 function scanLog(db: Db, ctx: Context, searched: ResidueScan["searched"]): ResidueHit[] {

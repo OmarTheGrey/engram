@@ -109,6 +109,19 @@ export {
   type RevalidateOptions,
   type RevalidationResult,
 } from "./plane/revalidate.ts";
+// Card GV5: the text index's stated tokeniser, what engram doctor reports of it,
+// and its fill, for a copy of a log made table by table (bench's fault set).
+export {
+  fillTextIndex,
+  MAX_TERM_LENGTH,
+  TERM_POSITION,
+  TEXT_INDEX_FETCH_DEFAULT,
+  TEXT_INDEX_STOPWORDS,
+  type TextIndexState,
+  termsNamed,
+  textIndexState,
+  wordTerms,
+} from "./plane/text-index.ts";
 export * from "./plane/twin.ts";
 export * from "./plane/twin-answer.ts";
 export * from "./plane.ts";

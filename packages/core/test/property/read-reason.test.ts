@@ -326,6 +326,62 @@ describe("the read reason", () => {
     ).toBeNull();
   });
 
+  const fetchCut =
+    "a guard's fetch cut clause (card GV5's review) round-trips: the limit, with and without the cap's cut";
+  test(fetchCut, () => {
+    fc.assert(
+      fc.property(
+        arbCounts,
+        fc.nat({ max: 5000 }),
+        fc.nat({ max: 200 }),
+        fc.boolean(),
+        (counts, limitExtra, cutExtra, cutting) => {
+          fc.pre(counts.candidates < Number.MAX_SAFE_INTEGER - 6000);
+          fc.pre(counts.returned < Number.MAX_SAFE_INTEGER - 500);
+          const plain = formatReadReason(counts);
+          const limit = Math.max(1, counts.candidates + limitExtra);
+          const mark = {
+            cut: cutting ? { k: counts.returned, of: counts.returned + 1 + cutExtra } : null,
+            fetch: { limit },
+          };
+          const reason = formatReadReason(counts, undefined, undefined, undefined, undefined, mark);
+          expect(reason).toBe(
+            `${plain}; guard; fetch cut at ${limit}${
+              mark.cut === null ? "" : `; cut to ${mark.cut.k} of ${mark.cut.of}`
+            }`,
+          );
+          expect(parseReadReason(reason)).toEqual(counts);
+          expect(readGuard({ op: "read", reason })).toEqual(mark);
+          expect(readGuard({ op: "read", reason: shownReadReason(reason) })).toEqual(mark);
+        },
+      ),
+      { numRuns: RUNS, seed: seedFor(fetchCut) },
+    );
+  });
+
+  test("a guard's fetch cut clause the plane did not write parses to nothing", () => {
+    const counts: ReadCounts = {
+      returned: 2,
+      candidates: 4,
+      filtered: 0,
+      outside_validity: 0,
+      not_active: 0,
+      expired: 0,
+      excluded: 0,
+    };
+    const plain = formatReadReason(counts);
+    expect(parseReadReason(`${plain}; guard; fetch cut at 4`)).toEqual(counts);
+    // More candidates than the limit, a limit of none, beside a retriever's
+    // ids, out of place, or outside a guard.
+    expect(parseReadReason(`${plain}; guard; fetch cut at 3`)).toBeNull();
+    expect(parseReadReason(`${plain}; guard; fetch cut at 0`)).toBeNull();
+    expect(
+      parseReadReason(`${plain}; guard; 5 ids proposed, 2 admitted; fetch cut at 4`),
+    ).toBeNull();
+    expect(parseReadReason(`${plain}; guard; cut to 1 of 2; fetch cut at 4`)).toBeNull();
+    expect(parseReadReason(`${plain}; fetch cut at 4`)).toBeNull();
+  });
+
   test("a plain read's reason, from the real read path, names no guard", async () => {
     const reader: Actor = { id: "person:sara", level: "team", memberships: ["team:platform"] };
     const { plane } = fresh();

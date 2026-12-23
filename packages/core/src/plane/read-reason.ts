@@ -34,7 +34,10 @@
 // an external retriever's candidates (card GV40) names, after `; guard`, how
 // many distinct ids were proposed and how many the read filter admitted
 // before the cap (`; <p> ids proposed, <a> admitted`); the proposed count is
-// the asker's own input, so the reader is shown it too. A plain read's
+// the asker's own input, so the reader is shown it too. A guard on the text
+// index (card GV5) whose fetch left out a matching item in the asker's reach
+// names the fetch's limit before any cap clause (`; fetch cut at <m>`): what
+// it was offered is the first m in the fetch's order, not every match. A plain read's
 // reason has none of these clauses, byte for byte as before the cards.
 import { z } from "zod";
 import { clauseIn, withoutClause } from "../policy/person-acts.ts";
@@ -111,7 +114,9 @@ export function formatReadReason(
           guard.candidates === undefined
             ? ""
             : `; ${guard.candidates.proposed} ${guard.candidates.proposed === 1 ? "id" : "ids"} proposed, ${guard.candidates.admitted} admitted`
-        }${guard.cut === null ? "" : `${CUT_CLAUSE}${guard.cut.k} of ${guard.cut.of}`}`)
+        }${guard.fetch === undefined ? "" : `${FETCH_CLAUSE}${guard.fetch.limit}`}${
+          guard.cut === null ? "" : `${CUT_CLAUSE}${guard.cut.k} of ${guard.cut.of}`
+        }`)
   );
 }
 
@@ -128,6 +133,12 @@ export interface GuardMark {
    * through, before the cap. Absent on a guard with the plane's own match.
    */
   candidates?: { proposed: number; admitted: number };
+  /**
+   * On a guard on the text index (card GV5) whose fetch left out a matching
+   * item in the asker's reach: the fetch's limit, the most candidates it
+   * offers. Absent when the fetch offered every match, and on any other guard.
+   */
+  fetch?: { limit: number };
 }
 
 /**
@@ -140,10 +151,11 @@ export function readGuard(event: Pick<MemoryEvent, "op" | "reason">): GuardMark 
   const m = REASON.exec(withoutClause(event.reason));
   if (m?.[15] === undefined) return null;
   return {
-    cut: m[19] === undefined ? null : { k: Number(m[19]), of: Number(m[20]) },
+    cut: m[20] === undefined ? null : { k: Number(m[20]), of: Number(m[21]) },
     ...(m[16] === undefined
       ? {}
       : { candidates: { proposed: Number(m[16]), admitted: Number(m[18]) } }),
+    ...(m[19] === undefined ? {} : { fetch: { limit: Number(m[19]) } }),
   };
 }
 
@@ -165,6 +177,7 @@ const NARROWED_CLAUSE = "; narrowed by ";
 const ASKED_CLAUSE = "; asked of ";
 const GUARD_CLAUSE = "; guard";
 const CUT_CLAUSE = "; cut to ";
+const FETCH_CLAUSE = "; fetch cut at ";
 /** The asked-of clause at a reason's end, as formatReadReason writes it. */
 const ASKED_AT_END = /; asked of \S+$/;
 
@@ -176,7 +189,7 @@ const OUT_OF_REACH_COUNT =
   /\d+ projected (?:item|items) outside the reader's reach were not candidates/;
 
 const REASON =
-  /^returned (\d+) of (\d+) candidates; (\d+) filtered \((\d+) outside the validity window, (\d+) not active, (\d+) past their ttl, (\d+) by a grant's class or expiry\); (?:(\d+) cut by the read limit; )?(?:(\d+) projected (item|items) outside the reader's reach were not candidates|items outside the reader's reach are not counted for the reader)(?:; validity windows judged at (\S+))?(?:; narrowed by ((?:scope|owner|class)(?:(?:, | and )(?:owner|class|admitted))*))?(?:; read by id (\S+))?(?:; asked of (\S+))?(; guard(?:; (\d+) (id|ids) proposed, (\d+) admitted)?(?:; cut to (\d+) of (\d+))?)?$/;
+  /^returned (\d+) of (\d+) candidates; (\d+) filtered \((\d+) outside the validity window, (\d+) not active, (\d+) past their ttl, (\d+) by a grant's class or expiry\); (?:(\d+) cut by the read limit; )?(?:(\d+) projected (item|items) outside the reader's reach were not candidates|items outside the reader's reach are not counted for the reader)(?:; validity windows judged at (\S+))?(?:; narrowed by ((?:scope|owner|class)(?:(?:, | and )(?:owner|class|admitted))*))?(?:; read by id (\S+))?(?:; asked of (\S+))?(; guard(?:; (\d+) (id|ids) proposed, (\d+) admitted)?(?:; fetch cut at ([1-9]\d*))?(?:; cut to (\d+) of (\d+))?)?$/;
 
 /**
  * A read event's reason as its reader is shown it (card RD2): formatReadReason's
@@ -252,14 +265,17 @@ export function parseReadReason(reason: string): ReadCounts | null {
   if (filtered !== outside_validity + not_active + expired + excluded) return null;
   if (out !== undefined && m[10] !== (out === 1 ? "item" : "items")) return null;
   // A guard's cut (card GV1) is to what it returned, from more than that.
-  if (m[19] !== undefined && (Number(m[19]) !== returned || Number(m[20]) <= returned)) return null;
+  if (m[20] !== undefined && (Number(m[20]) !== returned || Number(m[21]) <= returned)) return null;
+  // A fetch's cut (card GV5) is never a guard over a retriever's ids, and
+  // offers no more candidates than its limit.
+  if (m[19] !== undefined && (m[16] !== undefined || candidates > Number(m[19]))) return null;
   // A guard's candidates (card GV40): its noun agrees with its count, and it
   // admitted no more than were proposed and exactly what it returned or cut.
   if (m[16] !== undefined) {
     const proposed = Number(m[16]);
     const admitted = Number(m[18]);
     if (m[17] !== (proposed === 1 ? "id" : "ids") || admitted > proposed) return null;
-    if (admitted !== (m[20] === undefined ? returned : Number(m[20]))) return null;
+    if (admitted !== (m[21] === undefined ? returned : Number(m[21]))) return null;
   }
   return counts;
 }

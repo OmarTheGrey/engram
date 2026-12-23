@@ -42,6 +42,7 @@ import {
   type Actor,
   createPlane,
   type Db,
+  fillTextIndex,
   keepChain,
   type LintFinding,
   loadPreset,
@@ -199,13 +200,18 @@ function c5Plane(db: Db, policy: Policy, newId: () => string): Plane {
   });
 }
 
-/** Every user table of `from`, row for row, into a fresh migrated log. */
+/**
+ * Every user table of `from`, row for row, into a fresh migrated log. The
+ * text index (card GV5) is not copied row for row: FTS5's tables refuse it
+ * and a contentless table returns no text, so it is filled again from the
+ * copied items, as its migration fills it.
+ */
 function copyLog(from: Db): Db {
   const to = openSqlite(":memory:");
   migrate(to);
   const tables = from
     .prepare(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'schema_migrations' ORDER BY name",
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'item\\_text%' ESCAPE '\\' AND name <> 'schema_migrations' ORDER BY name",
     )
     .all()
     .map((r) => String(r.name));
@@ -220,6 +226,7 @@ function copyLog(from: Db): Db {
         ).run(...cols.map((c) => row[c] as never));
       }
     }
+    fillTextIndex(to);
   });
   return to;
 }

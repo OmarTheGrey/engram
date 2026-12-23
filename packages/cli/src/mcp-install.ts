@@ -49,7 +49,7 @@ import {
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { HookHarness } from "@engram/mcp";
-import { parse } from "./commands.ts";
+import { parse, retrievalOf } from "./commands.ts";
 import { serverOf } from "./connect.ts";
 import { codexHome } from "./harness-settings.ts";
 import { backupPath, hookPlan, InstallRefusal, prepareInto } from "./hook-install.ts";
@@ -1512,6 +1512,8 @@ const IN_PROCESS_ONLY: readonly string[] = [
   "import-valid-from",
   "otlp",
   "export-jsonl",
+  // Card GV5: a server is built with its own retrieval (engram serve --retrieval index).
+  "retrieval",
 ];
 
 /** The OS user name the default principal is made from: USER, USERNAME, then LOGNAME. */
@@ -1588,6 +1590,8 @@ export function requestOf(
         `${refused.map((f) => `--${f}`).join(", ")} name the workspace, which the server at ${server} has its own of: give them to engram serve${refused.includes("root") && hooked ? "; with --hook, --root guards that folder from the harness's file tools" : ""}`,
       );
   }
+  // Card GV5: a value engram mcp would refuse is refused here, before anything is written.
+  retrievalOf(v.retrieval as string | undefined, undefined);
   const argv = ["mcp", "--as", actor];
   const members = (v.member as string[] | undefined) ?? (defaulted ? [actor] : []);
   for (const m of members) argv.push("--member", m);

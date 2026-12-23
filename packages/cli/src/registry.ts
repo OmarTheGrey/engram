@@ -294,6 +294,19 @@ const STATS_READER = flag({
   card: "GV23",
 });
 
+/** Card GV5: a guard's candidates by the plane's text index; absent, as before. */
+const RETRIEVAL = (help: string) =>
+  flag({
+    type: "string",
+    label: "Guard retrieval",
+    help,
+    control: "choice" as const,
+    choices: ["index"],
+    defaultText: "the store's own search",
+    advanced: true,
+    card: "GV5",
+  });
+
 const SCOPE = (help: string) =>
   flag({ type: "string", label: "Scope", help, control: "scope" as const });
 
@@ -610,6 +623,9 @@ export const OPTIONS = {
       advanced: true,
       card: "GV1",
     }),
+    retrieval: RETRIEVAL(
+      "in process only: index finds the candidates by the plane's text index, a stated word match over the scopes you read, each item's matched words in its explanation; with --server give it to engram serve",
+    ),
     ...CLIENT_OPTIONS,
   },
   // Card GV23: a running server's guard statistics, the operator's. No actor, no workspace flag.
@@ -1564,6 +1580,9 @@ export const OPTIONS = {
       advanced: true,
       card: "GV31",
     }),
+    retrieval: RETRIEVAL(
+      "index: every guard (POST /guard) finds its candidates by the plane's text index, a stated word match over the asker's scopes, each item's matched words in its explanation; reads are unchanged",
+    ),
   },
   mcp: {
     ...STORE_OPTIONS,
@@ -1589,6 +1608,9 @@ export const OPTIONS = {
       advanced: true,
       card: "GV31",
     }),
+    retrieval: RETRIEVAL(
+      "index: memory_guard finds its candidates by the plane's text index, a stated word match over the actor's scopes, each item's matched words in its explanation; other tools are unchanged; with --server give it to engram serve",
+    ),
     ...MCP_OFFERS,
   },
   // Card E8.19: every flag of `engram mcp` but its transport and credentials, each carried
@@ -1615,6 +1637,10 @@ export const OPTIONS = {
       advanced: true,
       card: "GV31",
     }),
+    // Card GV5: carried into the harness's entry, as engram mcp takes it.
+    retrieval: RETRIEVAL(
+      "the entry launches engram mcp --retrieval index: memory_guard finds its candidates by the plane's text index",
+    ),
     ...MCP_INSTALL_OWN,
   },
   hook: {
@@ -4712,8 +4738,8 @@ export const REGISTRY: readonly CommandSpec[] = [
       "  after UNSIGNED: give the latest checkpoint kept outside to log checkpoint --checkpoint before",
       "  signing a new one (it refuses a log cut behind it); never sign one at the head alone",
       "  --projection                the projection decisions read (items, grants, counts, read counts,",
-      "                              the head) is not chained: rebuild it from the events into a",
-      "                              temporary copy and name the first difference (card GV3); read",
+      "                              the head, the text index) is not chained: rebuild it from the",
+      "                              events into a temporary copy and name the first difference; read",
       "                              only; exit 0 OK, 1 DIFFERS; ENGRAM_OPERATOR_KEY lets it check",
       "                              keyed digests of a log whose key is wrapped",
     ],

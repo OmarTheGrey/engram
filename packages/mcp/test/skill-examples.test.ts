@@ -29,7 +29,11 @@ const DANA_USER = { ...DANA_X, source: "user" as const };
 async function runLoop(loop: SkillLoop) {
   const answers: { tool: string; text: string; structured: Record<string, unknown> }[] = [];
   const policy = { ...loadPreset("medium"), ...loop.policy } as unknown as Policy;
-  const ws = await agentWorkspace(policy);
+  // Card GV5: a loop on the plane's text index.
+  const ws = await agentWorkspace(
+    policy,
+    loop.retrieval === undefined ? {} : { retrieval: loop.retrieval },
+  );
   // Card TW12: the facts the person stated themselves before the loop.
   for (const [i, fact] of loop.facts.entries()) {
     const stated = { ...userItem(200 + i, "person:dana", ""), content: fact } as MemoryItem;
@@ -128,5 +132,15 @@ describe("the skill's examples", () => {
     expect(saved.held).toBe("engram/promote/person-content");
     expect(answers.at(-1)?.text).toContain("(engram/promote/person-content)");
     expect(answers.at(-1)?.text).toContain("never reword");
+  });
+
+  // Card GV5: the text index's example names each item's matched words.
+  it("the text index example's guard names each item's matched words", async () => {
+    const loop = loops.find((l) => l.retrieval === "index");
+    if (loop === undefined) throw new Error("loops.md lost its text index example");
+    const { answers } = await runLoop(loop);
+    const items = answers[0]?.structured.items as { matched?: string[] }[];
+    expect(items.length).toBeGreaterThan(0);
+    for (const i of items) expect(i.matched?.length).toBeGreaterThan(0);
   });
 });

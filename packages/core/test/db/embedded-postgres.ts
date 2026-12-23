@@ -76,6 +76,11 @@ export async function startEmbeddedPostgres(): Promise<EmbeddedPostgresServer> {
     persistent: false,
     // Test files run in parallel, each with its own connections.
     postgresFlags: ["-c", "max_connections=200"],
+    // Card GV5: a UTF-8 database under the C locale on every platform. On
+    // Windows initdb took the system's code page (WIN1252), so a log could
+    // not hold a word outside it (Greek, CJK, a ligature) and Postgres
+    // refused the write; the C locale orders text bytewise, as SQLite does.
+    initdbFlags: ["--encoding=UTF8", "--locale=C"],
     onLog: () => {},
     onError: (e) => output.push(String(e)),
   });
