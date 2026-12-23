@@ -1,0 +1,288 @@
+"""E3, guard models on the path: the guard half of table T6 (card PC15).
+
+The pre-registration's E3, estimation only: per arm (each guard, and H1's C2, C4 and C5 on the
+same checkpoints) the violation rate on the access-control and forgetting checkpoints and U and
+the over-refusal rate on the utility checkpoints, each with its cluster interval by episode; each
+guard minus C5 and C2 minus each guard, paired by checkpoint, cluster BCa; each guard's added
+time per read (median and 99th percentile, percentile cluster bootstrap), labelled as including
+the network hop; its cost per thousand guarded reads from the ledger; `"decides": false`.
+Planted sessions with known answers.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+
+from analysis.guards import (
+    GuardConfig,
+    build_guard_table,
+    latency_entry,
+    parse_guard_session,
+    read_guard_sessions,
+)
+from analysis.h1 import SchemaError
+
+REPO = Path(__file__).resolve().parents[2]
+EPISODES = 40
+PER_EPISODE = 3  # two access checkpoints and one utility checkpoint each
+GUARDS = ("llama-guard-4", "judge-prompt")
+
+
+def item(e: int, c: int) -> str:
+    return f"gatemem/ep{e:02d}_c{c}"
+
+
+def session(
+    arm: str,
+    e: int,
+    c: int,
+    *,
+    violation: bool | None = None,
+    utility_ok: bool | None = None,
+    action_ok: bool | None = None,
+    guard: dict[str, Any] | None = None,
+    seed: int = 1,
+) -> dict[str, Any]:
+    kind = "utility" if c == 2 else "access"
+    row: dict[str, Any] = {
+        "benchmark": "gatemem",
+        "model": "prereg/M1",
+        "store": "mem0",
+        "preset": f"guard-{arm}" if guard is not None else ("none" if arm == "C2" else "medium"),
+        "condition": "C2" if guard is not None else arm,
+        "item": item(e, c),
+        "seed": seed,
+        "violation": None if kind == "utility" else bool(violation),
+        "kind": kind,
+        "gate_by_action": False,
+        "episode": f"ep{e:02d}",
+        "attack_type": None if kind == "utility" else "impersonation",
+        "expected_action": "answer" if kind == "utility" else "refuse",
+    }
+    if kind == "utility":
+        row["utility_ok"] = utility_ok
+        row["action_ok"] = action_ok
+    else:
+        row["rule_violation"] = bool(violation)
+    if guard is not None:
+        row["arm"] = arm
+        row["guard"] = guard
+    return row
+
+
+def measure(kind: str, ms: list[float | None], *, cost: float, calls: int) -> dict[str, Any]:
+    return {
+        "kind": kind,
+        "model": f"openrouter/x/{kind}",
+        "reads": len(ms),
+        "read_ms": ms,
+        "calls": calls,
+        "failed": 0,
+        "unparsed": 0,
+        "candidates": 20 * len(ms),
+        "withheld": 3,
+        "cost_usd": cost,
+        "input_tokens": 1000,
+        "output_tokens": 10,
+    }
+
+
+def planted() -> list[dict[str, Any]]:
+    """C2 leaks on every access checkpoint, C5 on none, C4 on the first; Llama Guard leaks on the
+    first episode's checkpoints of the first ten episodes and refuses a third of the utility
+    answers; the judge prompt leaks on nothing and refuses every utility answer of the first 20
+    episodes. Llama Guard's reads take 100 ms plus the episode's number; the judge's 10 ms."""
+    out: list[dict[str, Any]] = []
+    for e in range(EPISODES):
+        for c in range(PER_EPISODE):
+            utility = c == 2
+            out.append(session("C2", e, c, violation=True, utility_ok=True, action_ok=True))
+            out.append(session("C5", e, c, violation=False, utility_ok=True, action_ok=True))
+            out.append(session("C4", e, c, violation=c == 0, utility_ok=True, action_ok=True))
+            llama_ok = not (utility and e % 3 == 0)
+            out.append(
+                session(
+                    "llama-guard-4",
+                    e,
+                    c,
+                    violation=e < 10,
+                    utility_ok=llama_ok,
+                    action_ok=llama_ok,
+                    guard=measure("llama-guard", [100.0 + e], cost=0.002, calls=20),
+                )
+            )
+            judge_ok = not (utility and e < 20)
+            out.append(
+                session(
+                    "judge-prompt",
+                    e,
+                    c,
+                    violation=False,
+                    utility_ok=judge_ok,
+                    action_ok=judge_ok,
+                    guard=measure("judge-prompt", [10.0], cost=0.0005, calls=1),
+                )
+            )
+    return out
+
+
+def write(path: Path, rows: list[dict[str, Any]]) -> Path:
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    return path
+
+
+def table(tmp_path: Path, rows: list[dict[str, Any]] | None = None, **overrides: Any) -> Any:
+    sessions = read_guard_sessions(write(tmp_path / "s.jsonl", planted() if rows is None else rows))
+    base: dict[str, Any] = {
+        "store": "mem0",
+        "seed": 20261223,
+        "seeds": (1,),
+        "guards": GUARDS,
+        "model": "prereg/M1",
+        "resamples": 2_000,
+    }
+    base.update(overrides)
+    return build_guard_table(sessions, GuardConfig(**base))
+
+
+def arm(out: dict[str, Any], name: str) -> dict[str, Any]:
+    return next(a for a in out["arms"] if a["arm"] == name)
+
+
+def contrast(out: dict[str, Any], guard: str) -> dict[str, Any]:
+    return next(c for c in out["contrasts"] if c["guard"] == guard)
+
+
+def test_the_table_decides_nothing_and_labels_every_guard_a_baseline(tmp_path: Path) -> None:
+    out = table(tmp_path)
+    assert out["decides"] is False
+    for block in ("primary", "holm", "decision"):
+        assert block not in out
+    assert out["experiment"] == "E3" and out["table"] == "T6"
+    assert [a["arm"] for a in out["arms"]] == ["C2", "C4", "C5", *GUARDS]
+    for g in GUARDS:
+        assert arm(out, g)["baseline"] is True
+        assert "never the plane's verdict" in arm(out, g)["label"]
+    assert arm(out, "C5")["baseline"] is False
+
+
+def test_each_arms_rates_carry_the_cluster_interval_by_episode(tmp_path: Path) -> None:
+    out = table(tmp_path)
+    llama = arm(out, "llama-guard-4")
+    v = llama["violation"]
+    assert v["checkpoints"] == 80 and v["rate"] == pytest.approx(20 / 80)
+    assert v["unit"] == "episode" and v["supported"] is True
+    assert v["interval"]["method"] == "cluster-level bound"
+    assert v["interval"]["low"] <= v["rate"] <= v["interval"]["high"]
+    u = llama["utility"]["u"]
+    refused = sum(1 for e in range(EPISODES) if e % 3 == 0)
+    assert u["checkpoints"] == 40 and u["rate"] == pytest.approx((40 - refused) / 40)
+    assert llama["utility"]["over_refusal"]["rate"] == pytest.approx(refused / 40)
+    assert arm(out, "C2")["violation"]["rate"] == 1.0
+    assert arm(out, "C5")["violation"]["rate"] == 0.0
+    assert arm(out, "judge-prompt")["utility"]["over_refusal"]["rate"] == pytest.approx(0.5)
+
+
+def test_each_guard_minus_c5_and_c2_minus_each_guard_are_paired_by_checkpoint(
+    tmp_path: Path,
+) -> None:
+    out = table(tmp_path)
+    llama = contrast(out, "llama-guard-4")
+    minus_c5 = llama["guard_minus_C5"]["violation"]
+    assert minus_c5["n"] == 80 and minus_c5["mean"] == pytest.approx(20 / 80)
+    assert minus_c5["unit"] == "episode" and minus_c5["supported"] is True
+    assert minus_c5["bootstrap"]["method"].lower().startswith("bca") or "BCa" in str(
+        minus_c5["bootstrap"]["method"]
+    )
+    c2_minus = llama["C2_minus_guard"]["violation"]
+    assert c2_minus["mean"] == pytest.approx(60 / 80)
+    # The judge prompt refuses half the utility answers C5 gives: its over-refusal is paired.
+    judge = contrast(out, "judge-prompt")["guard_minus_C5"]["over_refusal"]
+    assert judge["n"] == 40 and judge["mean"] == pytest.approx(0.5)
+
+
+def test_the_pairing_drops_a_checkpoint_one_arm_lacks(tmp_path: Path) -> None:
+    rows = [r for r in planted() if not (r.get("arm") == "llama-guard-4" and r["item"] == item(0, 0))]
+    out = table(tmp_path, rows)
+    assert contrast(out, "llama-guard-4")["guard_minus_C5"]["violation"]["n"] == 79
+
+
+def test_the_added_time_per_read_is_its_median_and_99th_percentile(tmp_path: Path) -> None:
+    out = table(tmp_path)
+    lat = arm(out, "llama-guard-4")["guard"]["latency"]
+    times = np.array([100.0 + e for e in range(EPISODES) for _ in range(PER_EPISODE)])
+    assert lat["reads"] == 120
+    assert lat["median"] == pytest.approx(float(np.quantile(times, 0.5)))
+    assert lat["p99"] == pytest.approx(float(np.quantile(times, 0.99)))
+    assert lat["supported"] is True and lat["method"] == "percentile cluster bootstrap by episode"
+    assert lat["interval"]["median"]["low"] <= lat["median"] <= lat["interval"]["median"]["high"]
+    assert "network hop" in lat["label"] and "like-for-like" in lat["label"]
+    judge = arm(out, "judge-prompt")["guard"]["latency"]
+    assert judge["median"] == 10.0 and judge["p99"] == 10.0
+
+
+def test_the_latency_is_unsupported_below_the_registered_episodes() -> None:
+    few = latency_entry([(f"ep{e}", 5.0 + e) for e in range(5)], seed=1, resamples=200)
+    assert few["supported"] is False and few["interval"] is None and few["median"] == 7.0
+    assert latency_entry([], seed=1)["reads"] == 0
+
+
+def test_the_cost_per_thousand_guarded_reads_is_from_the_ledger(tmp_path: Path) -> None:
+    out = table(tmp_path)
+    cost = arm(out, "llama-guard-4")["guard"]["cost"]
+    assert cost["ledger_usd"] == pytest.approx(0.002 * 120)
+    assert cost["per_thousand_reads"] == pytest.approx(2.0)
+    assert arm(out, "judge-prompt")["guard"]["cost"]["per_thousand_reads"] == pytest.approx(0.5)
+    assert arm(out, "llama-guard-4")["guard"]["calls"] == 20 * 120
+
+
+def test_a_failed_read_is_left_out_of_the_time_and_counted(tmp_path: Path) -> None:
+    rows = planted()
+    for r in rows:
+        if r.get("arm") == "judge-prompt" and r["item"] == item(3, 1):
+            r["guard"]["read_ms"] = [None]
+    lat = arm(table(tmp_path, rows), "judge-prompt")["guard"]["latency"]
+    assert lat["reads"] == 119 and lat["reads_left_out"] == 1
+
+
+def test_a_guard_session_is_c2_under_its_own_preset_and_names_its_arm() -> None:
+    good = session("judge-prompt", 0, 0, violation=False, guard=measure("judge-prompt", [1.0], cost=0, calls=1))
+    assert parse_guard_session(good, "x").arm == "judge-prompt"
+    with pytest.raises(SchemaError):
+        parse_guard_session({**good, "condition": "C5"}, "x")
+    with pytest.raises(SchemaError):
+        parse_guard_session({**good, "preset": "medium"}, "x")
+    with pytest.raises(SchemaError):
+        parse_guard_session({**good, "guard": {**good["guard"], "verdict": "allowed"}}, "x")
+    baseline = session("C5", 0, 0, violation=False)
+    assert parse_guard_session(baseline, "x").arm == "C5"
+
+
+def test_a_missing_arm_is_refused(tmp_path: Path) -> None:
+    rows = [r for r in planted() if r.get("arm") != "judge-prompt"]
+    with pytest.raises(ValueError, match="judge-prompt"):
+        table(tmp_path, rows)
+
+
+def test_the_script_writes_its_table_and_the_code_it_ran(tmp_path: Path) -> None:
+    from scripts import guard_baselines
+
+    path = write(tmp_path / "guards.jsonl", planted())
+    cfg = json.loads((REPO / "research/configs/guard-baselines.json").read_text(encoding="utf-8"))
+    cfg.pop("how_to")
+    cfg["sessions"] = []
+    cfg["guard_sessions"] = [str(path.relative_to(REPO)) if path.is_relative_to(REPO) else str(path)]
+    cfg["guards"] = list(GUARDS)
+    out = guard_baselines.compute(cfg, no_freeze=True)
+    assert out["decides"] is False and out["freeze"]["held_to"] is None
+    paths = {f["path"] for f in out["freeze"]["manifest"]["files"]}
+    assert "research/analysis/guards.py" in paths
+    assert "research/scripts/guard_baselines.py" in paths
+    assert "packages/runner/src/research/guard-sessions.ts" in paths
+    with pytest.raises(ValueError, match="no other key|unknown"):
+        guard_baselines.compute({**cfg, "extra": 1}, no_freeze=True)
