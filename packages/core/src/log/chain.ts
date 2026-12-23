@@ -5,8 +5,10 @@
 // The skeleton is the whole event body in canonical form with exactly the
 // parts an erasure rewrites (log/redact.ts) swapped for salted commitments:
 // in an event carrying an item, its content and its provenance ref, hash and
-// session entry id; in a lint event, the evidence after its reason's
-// `<lint id> (<severity>): ` head (the whole reason when it has none).
+// session entry id, and since card GV9 its sensitivity and category, each
+// only when the item holds it (ADR 0038's amendment of 2026-12-23); in a lint
+// event, the evidence after its reason's `<lint id> (<severity>): ` head (the
+// whole reason when it has none).
 // Everything else, every other reason included, is hashed as it is. Each
 // event with committed parts gets one random salt, injected (core draws no
 // randomness), kept until an erasure deletes it; the commitments stay in the

@@ -130,6 +130,7 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | E12 | 0051, 0072 | which logs may be archived | refine, stated by 0072 | 0051 (destroying a person scope's data key makes its sealed content unreadable in every copy); 0072 decision 13: a sealed segment is never rewritten, so a log is archived only under `erasure.mode: shred`; card GV18 refuses to seal otherwise, planned |
 | E13 | 0010, 0072 | redaction reaches every stored event | agree | 0010 and AM7 (redaction is the one run-time rewrite of the log); 0072 decision 13: under redaction no segment is sealed or archived, so every event stays where the rewrite reaches it |
 | E14 | 0072, 0073 | what may be compressed under redaction | refine, stated by 0073 | 0072 decision 13 (a log archived only under shred); 0073 decision 11: read events carry no content and are rolled up and compressed under any erasure mode, content segments only under shred; card GV18 writes the amendment to 0038, planned |
+| E15 | 0002, 0051 | an item's label under shred | refine, stated by 0051 | 0002's amendment of card GV9 (a label is erased with its item); 0051's amendment of 2026-12-23: the label is not sealed, so copies taken before the erasure keep it, reached only by the live log's redaction, and the report and receipt name it (`packages/core/src/plane/offboard.ts`, `packages/core/src/receipt.ts`) |
 
 ### L. The log and its chain
 
@@ -148,6 +149,7 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | L11 | 0003, 0072 | every cache rebuilt from events alone | agree | 0003 (every projection has a rebuild and a test that rebuild equals incremental); 0072 decision 7 holds snapshots, indexes and counters to the same rule, keyed by the log's head |
 | L12 | 0024, 0073 | a read snapshot in the Db contract | refine, stated by 0073 | 0024 (one synchronous contract with transactions only); 0073 decision 9: a read-snapshot primitive on a second connection, so a decision is made outside the write lock; card GV6 writes the amendment to 0024, planned |
 | L13 | 0072, 0073 | what a cache is keyed by | refine, stated by 0073 | 0072 decision 7 (the log's head, or the last event that can change what it holds); 0073 decision 10: the reach epoch, never the head, which every read moves; row L11's "keyed by the log's head" is read so |
+| L14 | 0002, 0038 | the label as a committed part of the skeleton | refine, stated by 0038 | 0002's amendment of card GV9 (an item's `sensitivity` and `category`, erased with it); 0038 decision 2 and its amendment of 2026-12-23: both committed only when held (`LABEL_PARTS`, `packages/core/src/log/chain.ts`), so an unlabelled skeleton and the chain version are unchanged; verify admits an entry-named label part on an erased body only under a chained manifest |
 
 ### T. Retention
 
@@ -463,7 +465,7 @@ The decisive line of each ADR, read on main after #202. "holds" means the code d
 | 0035 | `research/scripts/h4_request_identity.py` | holds |
 | 0036 | the proxy (`packages/model/src/proxy.ts`) | holds, except the deposit (F5) |
 | 0037 | `docs/absorbed.md`, `NOTICE`, `scripts/check-absorbed.ts` | holds |
-| 0038 | `CHAIN_VERSION = 2`, prefix 0x02 (`packages/core/src/log/chain.ts`); verdicts (`packages/core/src/log/verify.ts`) | holds, except the export's head hash (F7) |
+| 0038 | `CHAIN_VERSION = 2`, prefix 0x02 (`packages/core/src/log/chain.ts`), the committed parts with card GV9's `LABEL_PARTS` (row L14); verdicts (`packages/core/src/log/verify.ts`) | holds, except the export's head hash (F7) |
 | 0039 | guards off by default (`packages/core/src/policy/secrets.ts`) | holds, except decisions 3 and 6 as worded (F9) |
 | 0040 | floor and shield (`packages/core/src/policy/trust.ts`) | holds |
 | 0041 | `exportCedar` (`packages/core/src/policy/cedar.ts`); the engine a development dependency only | holds |

@@ -457,7 +457,11 @@ forEachBackend((backend) => {
     // What copies taken before keep is said, the label named with the refs and hashes.
     const unsealed = report.not_reached.find((s) => s.startsWith("under shred"));
     expect(unsealed).toMatch(/provenance ref and hash, its label \(sensitivity and category/);
-    const limits = receiptLimits([{ kind: "log", name: "log", backend: db.dialect }], "shred", null);
+    const limits = receiptLimits(
+      [{ kind: "log", name: "log", backend: db.dialect }],
+      "shred",
+      null,
+    );
     const account = limits.find((l) => l.what.includes("are not sealed"));
     expect(account?.what).toMatch(/^provenance refs and hashes, labels, /);
     db.close();

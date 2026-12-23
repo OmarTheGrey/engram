@@ -923,7 +923,7 @@ async function run(
             "the log's write-ahead log could not be truncated after the shred, since another connection was reading: until a later checkpoint it keeps the frames of the wrapped key and of what was redacted",
           ]
         : []),
-      "under shred, an item's provenance ref and hash, the content hashes erase events keep, and content written before erasure.mode was shred are not sealed: earlier copies of them are reached only by the redaction of the live log, and each such hash, unsalted, confirms a guess of short or guessable content, which the shred does not change",
+      "under shred, an item's provenance ref and hash, its label (sensitivity and category, card GV9), the content hashes erase events keep, and content written before erasure.mode was shred are not sealed: earlier copies of them are reached only by the redaction of the live log, and each such hash, unsalted, confirms a guess of short or guessable content, which the shred does not change",
     );
   return {
     decision: "allow",

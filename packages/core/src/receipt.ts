@@ -534,7 +534,7 @@ export function receiptLimits(
       if (mode === "shred")
         out.push({
           target: "log",
-          what: "provenance refs and hashes, the content hashes erase events keep, and content written before erasure.mode was shred are not sealed: their copies in free pages, the write-ahead log or a backup are reached by nothing",
+          what: "provenance refs and hashes, labels, the content hashes erase events keep, and content written before erasure.mode was shred are not sealed: their copies in free pages, the write-ahead log or a backup are reached by nothing",
         });
       // Card TW40's review, F4: the person declared consent opt-outs, whose
       // words (a topic, carve-outs) lived only in a side table row the

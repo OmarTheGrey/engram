@@ -6,7 +6,8 @@
 // its label (a level and a category). A lint event
 // about it keeps its lint id and severity, and loses its evidence.
 //
-// The chain's skeleton swaps exactly these parts for salted commitments; the
+// The chain's skeleton swaps exactly these parts for salted commitments (ADR
+// 0038, decision 2, and its amendment of 2026-12-23 for the label); the
 // drift test (packages/core/test/unit/log/drift.test.ts) redacts generated
 // events with these functions, and through a real offboarding, and requires
 // the skeleton unchanged. A new redaction added here or in offboard.ts that
