@@ -206,13 +206,65 @@ describe("the Letta sealing wrapper", () => {
     // One line about the history, not advice the next line withdraws (ERASE-RES-5).
     expect(reached).not.toContain("which may still hold the erased items; erase them there");
     expect(reached).toContain(
-      `the store ${adapter.name}'s own history holds the erased items' versions sealed under that key, so they no longer open; the plane does not rewrite that history`,
+      `the store ${adapter.name}'s own history holds the erased items' versions with their content and label sealed under that key, so those no longer open, and their ids, times, provenance refs and hashes in clear, which only their erasure there reaches; the plane does not rewrite that history`,
     );
     // git still has the version, sealed, and it opens to nothing.
     expect(gitObjects(root)).not.toContain("31-7-22");
     const kept = (await adapter.history?.(ref)) ?? [];
     expect(kept).toHaveLength(1);
     expect(String(kept[0]?.content)).toMatch(/^engram:sealed:v1:/);
+  });
+
+  // GV9 review, round 3, blocking 1: the wrapper sealed the content only, so
+  // a labelled item's sensitivity and category sat in clear in the item
+  // file's frontmatter and in every git object, and outlived the shred,
+  // while the report said the history was sealed. The label is sealed with
+  // the content (with the schema version that would betray it), opened on
+  // every read, and gone with the key.
+  test("a labelled item's sensitivity and category are in the tree and git's objects only sealed, read back whole, and no longer open after the shred", async () => {
+    const { root, adapter, deps, plane } = await setup("shred");
+    const labelled = {
+      ...note(1, "Alice's clinic visit is on Tuesday."),
+      schema_version: 2,
+      sensitivity: "sensitive",
+      category: "cardiology",
+    } as MemoryItem;
+    const w = await plane.write(alice, labelled, at(1));
+    expect(w.event.decision).toBe("allow");
+    for (const text of [treeText(root), gitObjects(root)]) {
+      expect(text).not.toContain("clinic");
+      expect(text).not.toContain("cardiology");
+      expect(text).not.toMatch(/sensitivity/);
+      expect(text).not.toMatch(/schema_version: 2/);
+    }
+    const ref = w.item?.store_ref as NonNullable<MemoryItem["store_ref"]>;
+    const back = await adapter.read(ref);
+    expect([back?.content, back?.sensitivity, back?.category, back?.schema_version]).toEqual([
+      "Alice's clinic visit is on Tuesday.",
+      "sensitive",
+      "cardiology",
+      2,
+    ]);
+    expect((await adapter.list(ALICE)).map((i) => [i.sensitivity, i.category])).toEqual([
+      ["sensitive", "cardiology"],
+    ]);
+    expect((await adapter.history?.(ref))?.map((i) => i.category)).toEqual(["cardiology"]);
+    const read = await plane.read(alice, { text: "clinic", at: at(2) });
+    expect(read.items.map((i) => [i.id, i.sensitivity, i.category])).toEqual([
+      [id(1), "sensitive", "cardiology"],
+    ]);
+
+    const report = await offboard(deps, alice, { person: ALICE, roles: [] }, at(3));
+    expect(report.shredded).toEqual({ versions: [1] });
+    const objects = gitObjects(root);
+    expect(objects).not.toContain("cardiology");
+    expect(objects).not.toMatch(/sensitivity/);
+    const kept = (await adapter.history?.(ref)) ?? [];
+    expect(kept.map((i) => [i.sensitivity, i.category])).toEqual([[undefined, undefined]]);
+    expect(String(kept[0]?.content)).toMatch(/^engram:sealed:v1:/);
+    const unsealed = report.not_reached.find((s) => s.startsWith("under shred")) ?? "";
+    expect(unsealed).toContain("sealed with the content in a sealing store");
+    expect(unsealed).toContain("those in a store's own history only by their erasure there");
   });
 });
 

@@ -37,6 +37,8 @@ Their words, our words. Use the right-hand column in code, documents and the the
 | version, lineage | every update is a new version pointing at the one it supersedes |
 | status | candidate, active, retired |
 | store_ref | opaque handle into the adapter's store |
+| sensitivity, category | an item's stated label (schema version 2, card GV9): a level, `public`, `normal`, `private` or `sensitive`, and a category, a lowercase word such as `pay` or `health`; both optional, held in the item and its projection columns. The policy's `sensitivity` block declares the categories, the defaults per scope level and class, the clearances and the labellers, read by cards GV10 and GV11 and refused by the loader until they land; the default is applied at read, never stored |
+| version split | ADR 0002's amendment of card GV9: the persisted contracts are at schema version 2 and read 1 or 2, each record written at the lowest version that holds it (1 unless it holds a label); the policy document keeps its own version, held at 1 |
 | MemoryEvent | append-only record of every write, read decision, lint finding, promotion, retirement; carries reason and policy_id |
 | invariant 1 | no read returns an item its scope or grants exclude |
 | invariant 2 | no write lands in a scope that forbids its class or source |

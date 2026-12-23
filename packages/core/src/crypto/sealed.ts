@@ -14,7 +14,10 @@
 // about a person scope (the part after `<lint_id> (<severity>): `) with the
 // scope and the event's id. A store is sealed by its wrapper (the files
 // adapter's, packages/adapters/src/files/sealed.ts), through sealForStore
-// and openFromStore below. Explanation rows hold no content.
+// and openFromStore below, which seal a labelled item's label with its
+// content there (GV9 review, round 3); the log's bodies and projection keep
+// the label in clear, for the read filter's index (ADR 0051's amendment of
+// 2026-12-23). Explanation rows hold no content.
 //
 // Where it is opened. Every reader of a body in core parses it through
 // openEvent or openItem (events.ts, items.ts and the plane's own queries), so
@@ -50,7 +53,13 @@
 import { InvalidCallError } from "../actor.ts";
 import type { Db } from "../db/db.ts";
 import { lintHead, REDACTED } from "../log/redact.ts";
-import { type MemoryEvent, type MemoryItem, PersonScope, type Policy } from "../schema.ts";
+import {
+  type MemoryEvent,
+  type MemoryItem,
+  PersonScope,
+  type Policy,
+  UNLABELLED_VERSION,
+} from "../schema.ts";
 import {
   type DataKey,
   DataKeyError,
@@ -473,10 +482,35 @@ export function ensureScopeKey(db: Db, scope: string, at: string): void {
 }
 
 /**
+ * The associated data of a store record's sealed content and label (GV9
+ * review, round 3): a tag of its own, the scope, the item's id and its
+ * version, so a labelled record's envelope opens under nothing else and an
+ * unlabelled record's under nothing but contentAad.
+ */
+export function storeLabelAad(scope: string, itemId: string, version: number): Uint8Array {
+  return utf8(`engram.store-label.v1\u0000${scope}\u0000${itemId}\u0000${version}`);
+}
+
+/** What a labelled store record's envelope holds besides its content (GV9 review, round 3). */
+interface StoreLabel {
+  content: MemoryItem["content"];
+  schema_version: number;
+  sensitivity?: MemoryItem["sensitivity"];
+  category?: MemoryItem["category"];
+}
+
+/**
  * `item` as a sealing store keeps it: its content in a person scope sealed
- * under the scope's live data key, when `db` seals; otherwise `item`. Throws
- * DataKeyError when the scope has no live key (the plane makes it before the
- * store write: ensureScopeKey) and DataKeyShreddedError when it was shredded.
+ * under the scope's live data key, when `db` seals; otherwise `item`. A
+ * labelled item's sensitivity and category are sealed with its content, in
+ * one envelope under storeLabelAad, and its record names the lowest schema
+ * version that holds what is left in clear (1), so neither the label nor the
+ * version that would betray one is in the store's bytes (GV9 review, round
+ * 3: a store keeps no index on the label, so the projection's reason for
+ * leaving it unsealed in the log does not hold there). An unlabelled item's
+ * record is as before, byte for byte. Throws DataKeyError when the scope has
+ * no live key (the plane makes it before the store write: ensureScopeKey)
+ * and DataKeyShreddedError when it was shredded.
  */
 export function sealForStore(db: Db, item: MemoryItem): MemoryItem {
   const s = sealers.get(db);
@@ -486,7 +520,55 @@ export function sealForStore(db: Db, item: MemoryItem): MemoryItem {
     throw new DataKeyError(
       `${item.scope} has no data key yet; the plane makes it before a store write`,
     );
-  return { ...item, content: sealedContent(key, item) } as MemoryItem;
+  const { sensitivity, category, ...bare } = item;
+  if (sensitivity === undefined && category === undefined)
+    return { ...item, content: sealedContent(key, item) } as MemoryItem;
+  const label: StoreLabel = {
+    content: item.content,
+    schema_version: item.schema_version,
+    ...(sensitivity === undefined ? {} : { sensitivity }),
+    ...(category === undefined ? {} : { category }),
+  };
+  const text = sealText(
+    key,
+    JSON.stringify(label),
+    storeLabelAad(item.scope, item.id, item.version),
+  );
+  return withText({ ...bare, schema_version: UNLABELLED_VERSION } as MemoryItem, text);
+}
+
+/**
+ * A labelled store record opened (sealForStore): its content, label and
+ * schema version back from the envelope; undefined when it is not one, its
+ * key was shredded or it does not open. Never throws.
+ */
+function openStoreLabel(db: Db, item: MemoryItem): MemoryItem | undefined {
+  const text = sealedContentText(item.content);
+  const s = sealers.get(db);
+  if (text === null || !s || !isPerson(item.scope)) return undefined;
+  try {
+    const plain = openText(
+      db,
+      s.provider,
+      item.scope,
+      text,
+      storeLabelAad(item.scope, item.id, item.version),
+    );
+    if (plain === null) return undefined;
+    const label = JSON.parse(plain) as StoreLabel;
+    if (typeof label !== "object" || label === null || typeof label.schema_version !== "number")
+      return undefined;
+    const { sensitivity: _s, category: _c, ...bare } = item;
+    return {
+      ...bare,
+      content: label.content,
+      schema_version: label.schema_version,
+      ...(label.sensitivity === undefined ? {} : { sensitivity: label.sensitivity }),
+      ...(label.category === undefined ? {} : { category: label.category }),
+    } as MemoryItem;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -512,6 +594,12 @@ export function openFromStore(db: Db, item: MemoryItem): MemoryItem {
   if (!isPerson(item?.scope) || sealedContentText(item.content) === null) return item;
   const r = openContent(db, item);
   if ("item" in r) return r.item;
+  // Not an unlabelled record's envelope: a labelled one's, sealed with its
+  // label (sealForStore), opens under its own associated data.
+  if ("failed" in r) {
+    const labelled = openStoreLabel(db, item);
+    if (labelled) return labelled;
+  }
   let set = unopened.get(db);
   if (!set) {
     set = new Set();

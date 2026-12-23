@@ -175,6 +175,34 @@ describe("the Mem0 sealing wrapper", () => {
     expect(sealsStore(inner)).toBe(false);
   });
 
+  // GV9 review, round 3: the wrapper sealed the content only, so a labelled
+  // item's sensitivity and category sat in clear in Mem0's metadata and its
+  // SQLite file. They are sealed with the content and opened on read.
+  test("a labelled item's sensitivity and category are in Mem0 only sealed, and read back whole", async () => {
+    const { dbPath, inner, adapter, plane } = await setup();
+    const labelled = {
+      ...note(1, "Alice's clinic visit is on Tuesday."),
+      schema_version: 2,
+      sensitivity: "sensitive",
+      category: "cardiology",
+    } as MemoryItem;
+    const w = await plane.write(alice, labelled, at(1));
+    expect(w.event.decision).toBe("allow");
+    const raw = JSON.stringify(await inner.list(ALICE));
+    for (const text of [raw, fileText(dbPath)]) {
+      expect(text).not.toContain("clinic");
+      expect(text).not.toContain("cardiology");
+      expect(text).not.toMatch(/"sensitivity"/);
+    }
+    const ref = w.item?.store_ref as NonNullable<MemoryItem["store_ref"]>;
+    const back = await adapter.read(ref);
+    expect([back?.sensitivity, back?.category, back?.schema_version]).toEqual([
+      "sensitive",
+      "cardiology",
+      2,
+    ]);
+  });
+
   test("a person scope's content is in Mem0 only sealed, and reads, lists and searches as plaintext", async () => {
     const { dbPath, inner, adapter, plane } = await setup();
     const w = await plane.write(alice, note(1, "Alice parks on level three of the garage."), at(1));

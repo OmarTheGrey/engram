@@ -98,7 +98,7 @@ async function migratedUnopened(backend: Backend) {
   );
   source.close();
   // Migration 14 and every later one (card GV4 added 15, the reach epoch;
-  // card GV5 16, the text index).
+  // card GV5 16, the text index; card GV9 17, the label's columns).
   expect(migrate(old)).toEqual(MIGRATIONS.filter((m) => m.id >= 14).map((m) => m.id));
   return { old, provider, key: ring.current.id };
 }

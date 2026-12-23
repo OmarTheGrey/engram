@@ -56,7 +56,7 @@ import {
   plans,
   SEEN_ACTS,
 } from "../policy/person-acts.ts";
-import { Id, type MemoryEvent, SCHEMA_VERSION } from "../schema.ts";
+import { Id, type MemoryEvent, UNLABELLED_VERSION } from "../schema.ts";
 import { BATCH_DELEGATED_ID } from "./approvals.ts";
 import { type ConsentChange, declaredRowById, listConsent, seeConsent } from "./consent.ts";
 import { inWriteQueue } from "./queue.ts";
@@ -286,7 +286,7 @@ export async function seeNotice(
           actor: actor.id,
           scope_from: scope,
           scope_to: scope,
-          schema_version: SCHEMA_VERSION,
+          schema_version: UNLABELLED_VERSION,
           id: newId(),
           decision: "deny",
           reason,
@@ -334,7 +334,7 @@ export async function seeNotice(
           actor: actor.id,
           scope_from: actor.id,
           scope_to: actor.id,
-          schema_version: SCHEMA_VERSION,
+          schema_version: UNLABELLED_VERSION,
           id: newId(),
           decision: "allow",
           reason: `${actor.id} marked notice ${id} seen: ${notice.act} at ${notice.at}${notice.plan === null ? "" : `, on the plan ${JSON.stringify(notice.plan)}`}${tail}`,

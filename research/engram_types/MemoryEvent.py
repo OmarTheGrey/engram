@@ -30,4 +30,4 @@ class MemoryEvent(TypedDict, closed=True):
     item: NotRequired[MemoryItem | None]
     usage: NotRequired[Usage]
     item_ids: NotRequired[list[str]]
-    schema_version: Literal[1]
+    schema_version: Literal[1, 2]

@@ -48,7 +48,7 @@ import {
   type GrantContext,
   type GrantDecision,
 } from "../policy/grants.ts";
-import { Grant, Id, type MemoryItem, SCHEMA_VERSION } from "../schema.ts";
+import { Grant, Id, type MemoryItem, UNLABELLED_VERSION } from "../schema.ts";
 import {
   basisNow,
   ERASING_ID,
@@ -196,7 +196,7 @@ async function decideAndCommit(
     item_id: itemId,
     scope_from: scope,
     scope_to: scope,
-    schema_version: SCHEMA_VERSION as typeof SCHEMA_VERSION,
+    schema_version: UNLABELLED_VERSION as typeof UNLABELLED_VERSION,
   };
   const refuse = (reason: string, policy_id: string): GrantResult => ({
     decision: "deny",

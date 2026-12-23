@@ -97,7 +97,14 @@ import type { KeyProvider } from "./crypto/keys.ts";
 import { sealsStore, shredding } from "./crypto/sealed.ts";
 import type { Db } from "./db/db.ts";
 import { ERASURE_ID, LEFT_CONTENT_CLAUSE, NOT_FOUND_CLAUSE } from "./events.ts";
-import { type ChainHead, chainCanonical, leafHash, readGenesis, readHead } from "./log/chain.ts";
+import {
+  type ChainHead,
+  chainCanonical,
+  LABEL_PARTS,
+  leafHash,
+  readGenesis,
+  readHead,
+} from "./log/chain.ts";
 import { merkleRoot } from "./log/merkle.ts";
 import { REDACTED } from "./log/redact.ts";
 import { sqliteSlack } from "./log/sqlite-bytes.ts";
@@ -117,7 +124,7 @@ import {
 import { HANDOVER_ID, NOT_HANDED_OVER_ID } from "./plane/offboard.ts";
 import { CONSENT_DECLARE_ID } from "./policy/consent.ts";
 import { STORE_FAILURE_ID } from "./policy/evaluate.ts";
-import { type MemoryEvent, type Policy, SCHEMA_VERSION, Timestamp } from "./schema.ts";
+import { type MemoryEvent, type Policy, Timestamp, UNLABELLED_VERSION } from "./schema.ts";
 
 export const RECEIPT_FORMAT = "engram-erasure-receipt/1";
 export const RECEIPT_PREDICATE_TYPE = "urn:engram:erasure-receipt:v1";
@@ -394,8 +401,15 @@ const linkOf = (db: Db, seq: number): string | null => {
   return row ? String(row.hash) : null;
 };
 
-/** The offboarding's chained manifest and the Merkle root over what it names; throws when there is none. */
-function manifestOf(db: Db, ob: Offboarding): ReceiptPredicate["manifest"] {
+interface ChainedManifest {
+  redacted: number[];
+  erase: number[];
+  /** The manifest record's own chain hash. */
+  hash: string;
+}
+
+/** The offboarding's chained manifest (ADR 0038): the record naming its erase events; throws when there is none. */
+function chainedManifest(db: Db, ob: Offboarding): ChainedManifest {
   const from = posOf(db, ob.begin.seq);
   const to = posOf(db, ob.report.seq);
   if (from === undefined || to === undefined)
@@ -412,16 +426,48 @@ function manifestOf(db: Db, ob: Offboarding): ReceiptPredicate["manifest"] {
     .all(from, to)) {
     const m = JSON.parse(String(row.data)) as { redacted: number[]; erase: number[] };
     if (chainCanonical(m.erase) !== want) continue;
-    const leaf = (kind: string, seq: number) =>
-      leafHash(chainCanonical({ kind, link: linkOf(db, seq), seq }));
-    const leaves = [
-      ...m.redacted.map((s) => leaf("redacted", s)),
-      ...m.erase.map((s) => leaf("erase", s)),
-      leafHash(chainCanonical({ kind: "manifest", link: String(row.hash) })),
-    ];
-    return { redacted: m.redacted.length, erase: m.erase.length, merkle_root: merkleRoot(leaves) };
+    return { redacted: m.redacted, erase: m.erase, hash: String(row.hash) };
   }
   throw new Error("the offboarding has no chained manifest naming its erase events (ADR 0038)");
+}
+
+/** The offboarding's chained manifest and the Merkle root over what it names; throws when there is none. */
+function manifestOf(db: Db, ob: Offboarding): ReceiptPredicate["manifest"] {
+  const m = chainedManifest(db, ob);
+  const leaf = (kind: string, seq: number) =>
+    leafHash(chainCanonical({ kind, link: linkOf(db, seq), seq }));
+  const leaves = [
+    ...m.redacted.map((s) => leaf("redacted", s)),
+    ...m.erase.map((s) => leaf("erase", s)),
+    leafHash(chainCanonical({ kind: "manifest", link: m.hash })),
+  ];
+  return { redacted: m.redacted.length, erase: m.erase.length, merkle_root: merkleRoot(leaves) };
+}
+
+/**
+ * Whether this offboarding's redaction removed a label (card GV9): an event
+ * its chained manifest names as redacted whose chain entry commits to a label
+ * part. A label part is committed only where the item held it (log/chain.ts,
+ * LABEL_PARTS) and the entry keeps the commitment after the erasure drops the
+ * part, so the answer is read from the chain the receipt already binds, the
+ * same at issue and at verification. An entry whose commitments do not parse
+ * counts as none; the chain check reports it.
+ */
+function labelledErased(db: Db, ob: Offboarding): boolean {
+  const entry = db.prepare("SELECT data FROM chain WHERE kind = 'event' AND seq = ?");
+  for (const seq of chainedManifest(db, ob).redacted) {
+    const row = entry.get(seq);
+    if (row === undefined) continue;
+    let commits: unknown;
+    try {
+      commits = JSON.parse(String(row.data));
+    } catch {
+      continue;
+    }
+    if (typeof commits === "object" && commits !== null)
+      if (LABEL_PARTS.some((part) => part in commits)) return true;
+  }
+  return false;
 }
 
 interface KeyRow {
@@ -500,6 +546,7 @@ export function receiptLimits(
   mode: "redact" | "shred",
   shred: ReceiptPredicate["shred"],
   declared = false,
+  labelled = false,
 ): ReceiptLimit[] {
   const out: ReceiptLimit[] = [];
   const shredded = shred?.state === "shredded";
@@ -535,6 +582,19 @@ export function receiptLimits(
         out.push({
           target: "log",
           what: "provenance refs and hashes, the content hashes erase events keep, and content written before erasure.mode was shred are not sealed: their copies in free pages, the write-ahead log or a backup are reached by nothing",
+        });
+      // Card GV9: the offboarding erased a labelled item. The verifier
+      // rebuilds this list from the log and compares it with the receipt, so
+      // a line every receipt carries keeps its words (a receipt issued before
+      // the card still verifies) and the label has a line of its own, added
+      // only when the offboarding's redaction removed one (GV9 review, round 4).
+      if (labelled)
+        out.push({
+          target: "log",
+          what:
+            mode === "redact"
+              ? "the offboarding erased labelled items: their labels (sensitivity and category, card GV9), removed from the log's bodies with the content, stay with it in the database's unreclaimed bytes until the same reclaim, and in any copy or backup of the log taken before the erasure"
+              : "the offboarding erased labelled items: their labels (sensitivity and category, card GV9) are not sealed in the log, so their copies in free pages, the write-ahead log or a backup taken before the erasure are reached by nothing; a store Engram seals keeps them sealed with the content",
         });
       // Card TW40's review, F4: the person declared consent opt-outs, whose
       // words (a topic, carve-outs) lived only in a side table row the
@@ -648,7 +708,7 @@ function predicateOf(db: Db, input: PredicateInput): ReceiptPredicate {
     subject: input.subject,
     erasure_mode: mode,
     policy_sha256: policySha256(policy),
-    schema_version: SCHEMA_VERSION,
+    schema_version: UNLABELLED_VERSION,
     log: {
       id: input.log,
       head: { size: input.head.size, hash: input.head.hash, seq: input.head.seq },
@@ -660,7 +720,13 @@ function predicateOf(db: Db, input: PredicateInput): ReceiptPredicate {
     manifest: manifestOf(db, ob),
     shred,
     targets: input.targets,
-    cannot_prove: receiptLimits(input.targets, mode, shred, declaredBefore(db, ob)),
+    cannot_prove: receiptLimits(
+      input.targets,
+      mode,
+      shred,
+      declaredBefore(db, ob),
+      labelledErased(db, ob),
+    ),
     notes: [...NOTES],
   };
 }

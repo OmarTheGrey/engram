@@ -75,6 +75,7 @@ import {
   LENGTHS,
   LintFinding,
   MemoryEvent,
+  MemoryEventFields,
   MemoryItem,
   OptOut,
   PERSON_ACTS,
@@ -120,6 +121,7 @@ import {
   WITHHOLD_LEVELS,
   Widening,
   Workload,
+  withEventVersionRule,
 } from "@engram/core";
 import { z } from "zod";
 
@@ -2226,7 +2228,7 @@ export { PortabilityClass };
  */
 export const BundleRow = z.strictObject({
   item: MemoryItem,
-  events: z.array(MemoryEvent.omit({ item: true })),
+  events: z.array(MemoryEventFields.omit({ item: true })),
   portability: PortabilityClass.meta({
     description:
       "The row's portability class (card TW31, docs/bundle.md): provided (the person wrote or imported it), observed (the person's own run recorded it from a document or a tool), inferred (a model or a compaction wrote it), external (another principal's words) or adopted (found in a store folder, never written or accepted by the person). Computed at export from the log, never stored; an import reads it only to lower what it records.",
@@ -2731,10 +2733,15 @@ export const ErrorResponse = z.strictObject({
  * without the option the contract is as before; disclosure.ts lists every
  * field the option removes, redacts or answers null, route by route.
  */
-export const EventView = MemoryEvent.omit({ seq: true }).meta({
-  description:
-    "An event as a server under responses.noninterference (engram serve --noninterference) answers it: a MemoryEvent without its seq (the log's dense position). Without the option every route answers MemoryEvent as its schema says; the declared list (engram doctor --disclosure) names every field the option removes, redacts or answers null.",
-});
+// The rule that an event is at least its item's version (card GV9) is
+// applied last, as withEventVersionRule asks, so this served schema refuses
+// what MemoryEvent refuses (GV9 review).
+export const EventView = withEventVersionRule(
+  MemoryEventFields.omit({ seq: true }).meta({
+    description:
+      "An event as a server under responses.noninterference (engram serve --noninterference) answers it: a MemoryEvent without its seq (the log's dense position). Without the option every route answers MemoryEvent as its schema says; the declared list (engram doctor --disclosure) names every field the option removes, redacts or answers null.",
+  }),
+);
 
 /** Every schema with a component name: core's contracts first, then the server's own. */
 export const COMPONENTS = {

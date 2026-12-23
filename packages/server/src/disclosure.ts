@@ -196,7 +196,12 @@ const EVICTION: Constraint = {
       pattern: `{policy}/retention/${LEVELS}/${CLASSES}|engram/retention/protected`,
     },
     item: { kind: "declared" },
-    schema_version: { kind: "range", min: 1, max: 1, why: "the event schema's version" },
+    schema_version: {
+      kind: "range",
+      min: 1,
+      max: 2,
+      why: "the event schema's version, 2 when its item holds a label (card GV9)",
+    },
   },
 };
 /**
@@ -257,7 +262,11 @@ const OWN_ITEM: Constraint = {
         },
       },
     },
-    schema_version: { kind: "range", min: 1, max: 1, why: "the item schema's version" },
+    // Card GV9: the label the asker stated on its own item, and the version
+    // that holds it (2 for a labelled item, else 1).
+    sensitivity: { kind: "enum", values: ["public", "normal", "private", "sensitive"] },
+    category: { kind: "match", pattern: "[a-z][a-z0-9]*(?:-[a-z0-9]+)*" },
+    schema_version: { kind: "range", min: 1, max: 2, why: "the item schema's version" },
   },
 };
 /** An event of the asker's own act, every field pinned (its seq another entry's). */
@@ -276,7 +285,12 @@ const OWN_EVENT: Constraint = {
     reason: { kind: "match", pattern: OWN_REASON },
     policy_id: { kind: "match", pattern: POLICY_ID },
     item: { kind: "nullable", of: OWN_ITEM },
-    schema_version: { kind: "range", min: 1, max: 1, why: "the event schema's version" },
+    schema_version: {
+      kind: "range",
+      min: 1,
+      max: 2,
+      why: "the event schema's version, 2 when its item holds a label (card GV9)",
+    },
   },
 };
 /**

@@ -20,7 +20,7 @@ import {
   type BundleRow,
   type ClassCounts,
   type ImportRow,
-  MemoryEvent,
+  MemoryEventFields,
   MemoryItem,
   PORTABILITY_CLASSES,
   PortabilityClass,
@@ -46,7 +46,7 @@ export interface BundleHeader {
   consent?: BundleOptOut[];
 }
 
-const BundleEvent = MemoryEvent.omit({ item: true });
+const BundleEvent = MemoryEventFields.omit({ item: true });
 
 /** The largest bundle or pasted memory list an import reads: 64 MiB. */
 export const MAX_INPUT_BYTES = 64 * 1024 * 1024;

@@ -65,8 +65,8 @@ import {
   type MemoryEvent,
   type MemoryItem,
   Principal,
-  SCHEMA_VERSION,
   Scope,
+  UNLABELLED_VERSION,
 } from "../schema.ts";
 import { compareTimestamps } from "../time.ts";
 import { disclosedGrantsUsed, disclosedItem } from "../visible.ts";
@@ -669,7 +669,7 @@ async function readOnce(
       reason,
       policy_id: readRuleId(policy, actor),
       item_ids: shown.map((a) => a.item.id),
-      schema_version: SCHEMA_VERSION,
+      schema_version: UNLABELLED_VERSION,
     });
     const insert = db.prepare(
       "INSERT INTO explanations (read_id, rank, item_id, body) VALUES (?, ?, ?, ?)",

@@ -3,8 +3,11 @@
 // into the store sealed under the scope's data key, and comes out opened,
 // so the store's own bytes (its files, a database's pages, a git history)
 // and any copy of them hold ciphertext that stops opening once the
-// offboarding shreds the key. What the store keeps besides the content (an
-// item's ids, times, provenance ref and hash) is as before.
+// offboarding shreds the key. A labelled item's sensitivity and category are
+// sealed with its content in one envelope, and its record names schema
+// version 1 (sealForStore; GV9 review, round 3), since a store keeps no index
+// on the label. What the store keeps besides them (an item's ids, times,
+// provenance ref and hash) is as before.
 //
 // A wrapper does no cryptography of its own: core seals and opens
 // (crypto/sealed.ts, sealForStore and openFromStore) with the key provider

@@ -43,7 +43,7 @@ import { scoreComponents } from "../src/plane/retrieve.ts";
 import { judgeWrite, withContentFloor } from "../src/plane/write.ts";
 import { evaluateRead, type ReadCheck, reachable, readRuleId } from "../src/policy/evaluate.ts";
 import { retentionRule } from "../src/policy/retention.ts";
-import { type Explanation, MemoryItem, type Policy, SCHEMA_VERSION } from "../src/schema.ts";
+import { type Explanation, MemoryItem, type Policy, UNLABELLED_VERSION } from "../src/schema.ts";
 import { compareTimestamps } from "../src/time.ts";
 import { disclosedGrantsUsed } from "../src/visible.ts";
 
@@ -205,7 +205,7 @@ export async function seedReads(
           reason: record.reason,
           policy_id: record.policy_id,
           item_ids: record.item_ids,
-          schema_version: SCHEMA_VERSION,
+          schema_version: UNLABELLED_VERSION,
         });
         for (const e of record.explanations)
           insert.run(appended.id, e.rank, e.item_id, JSON.stringify(e));

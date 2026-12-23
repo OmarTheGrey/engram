@@ -5,8 +5,9 @@
 // embeds, and the item that rides in its metadata. So Mem0's own files (its
 // SQLite vector store, the `_entities.db` beside it, and their free pages
 // and journals) hold that content only as ciphertext, which stops opening
-// once the offboarding shreds the key. What the metadata keeps besides the
-// content (ids, scope, times, provenance ref and hash) is as before.
+// once the offboarding shreds the key. A labelled item's sensitivity and
+// category are sealed with its content (GV9 review, round 3). What the metadata
+// keeps besides them (ids, scope, times, provenance ref and hash) is as before.
 //
 // Search. Mem0 would embed and rank ciphertext, so its own search is not
 // used for a sealed store: the wrapper lists the scopes searched, opens each

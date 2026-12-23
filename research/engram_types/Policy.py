@@ -156,6 +156,56 @@ class Offboarding(TypedDict, closed=True):
     completers: NotRequired[list[Completer]]
 
 
+type Category = str
+
+
+Default = TypedDict(
+    "Default",
+    {
+        "scope": Literal["person", "role", "team", "org"],
+        "class": Literal["episodic", "semantic", "procedural"],
+        "level": NotRequired[Literal["public", "normal", "private", "sensitive"]],
+        "category": NotRequired[str],
+    },
+    closed=True,
+)
+
+
+class ClearanceItem(TypedDict, closed=True):
+    member: NotRequired[str]
+    reader: NotRequired[Literal["person", "role", "team", "org"]]
+    purpose: NotRequired[str]
+    reach: dict[str, Literal["public", "normal", "private", "sensitive"]]
+
+
+class Secrets(TypedDict, closed=True):
+    level: NotRequired[Literal["public", "normal", "private", "sensitive"]]
+    category: NotRequired[str]
+
+
+class Pii(TypedDict, closed=True):
+    level: NotRequired[Literal["public", "normal", "private", "sensitive"]]
+    category: NotRequired[str]
+
+
+class Identifiers(TypedDict, closed=True):
+    level: NotRequired[Literal["public", "normal", "private", "sensitive"]]
+    category: NotRequired[str]
+
+
+class Labellers(TypedDict, closed=True):
+    secrets: NotRequired[Secrets]
+    pii: NotRequired[Pii]
+    identifiers: NotRequired[Identifiers]
+
+
+class Sensitivity(TypedDict, closed=True):
+    categories: NotRequired[list[Category]]
+    defaults: NotRequired[list[Default]]
+    clearance: NotRequired[list[ClearanceItem]]
+    labellers: NotRequired[Labellers]
+
+
 class Policy(TypedDict, closed=True):
     id: str
     version: int
@@ -174,4 +224,5 @@ class Policy(TypedDict, closed=True):
     confirmation: NotRequired[Confirmation]
     purposes: NotRequired[Purposes]
     offboarding: NotRequired[Offboarding]
+    sensitivity: NotRequired[Sensitivity]
     schema_version: Literal[1]

@@ -12,7 +12,12 @@ import { clearTextIndex, indexVersion, unindex } from "./plane/text-index.ts";
 import { clauseIn } from "./policy/person-acts.ts";
 import { WITHHOLD_PAUSE_ID, WITHHOLD_SET_ID } from "./policy/withhold.ts";
 import { reasonContext, withTail } from "./reason-context.ts";
-import { type MemoryEvent, MemoryEvent as MemoryEventSchema, type MemoryItem } from "./schema.ts";
+import {
+  itemVersion,
+  type MemoryEvent,
+  MemoryEvent as MemoryEventSchema,
+  type MemoryItem,
+} from "./schema.ts";
 import { addSeconds, compareTimestamps } from "./time.ts";
 
 export type EventInput = Omit<MemoryEvent, "seq">;
@@ -447,14 +452,15 @@ function projectItem(
           : ((k) => (k === undefined ? null : contentDigest(k, plain)))(projectionKey(db, key));
     db.prepare(
       `INSERT INTO items (id, status, body, store_adapter, store_key, seq, scope, owner, class,
-         valid_from, valid_to, ttl_expires, content_digest, retired_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         valid_from, valid_to, ttl_expires, content_digest, retired_by, sensitivity, category)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET status = excluded.status, body = excluded.body,
          store_adapter = excluded.store_adapter, store_key = excluded.store_key, seq = excluded.seq,
          scope = excluded.scope, owner = excluded.owner, class = excluded.class,
          valid_from = excluded.valid_from, valid_to = excluded.valid_to,
          ttl_expires = excluded.ttl_expires, content_digest = excluded.content_digest,
-         retired_by = excluded.retired_by`,
+         retired_by = excluded.retired_by, sensitivity = excluded.sensitivity,
+         category = excluded.category`,
     ).run(
       after.id,
       after.status,
@@ -470,6 +476,9 @@ function projectItem(
       ownTtlExpiry(after),
       digest,
       retiredBy,
+      // Card GV9: the stated label, as the body holds it.
+      after.sensitivity ?? null,
+      after.category ?? null,
     );
     writeGrants(db, after, (before?.grants.length ?? 0) > 0);
     // Card GV5: the text index's row, as stored (no word of sealed content).
@@ -606,8 +615,23 @@ function tailed(input: EventInput): EventInput {
   return reason === input.reason ? input : { ...input, reason };
 }
 
+/**
+ * The input at the versions that hold it (card GV9, ADR 0002's amendment): a
+ * labelled item at version 2 at least, and the event at least its item's
+ * version. A record without a label keeps the version it was given, so every
+ * event written without a label stays byte for byte as before.
+ */
+function versioned(input: EventInput): EventInput {
+  const item = input.item;
+  if (!item) return input;
+  const itemAt = Math.max(item.schema_version, itemVersion(item)) as 1 | 2;
+  const at = Math.max(input.schema_version, itemAt) as 1 | 2;
+  if (itemAt === item.schema_version && at === input.schema_version) return input;
+  return { ...input, item: { ...item, schema_version: itemAt }, schema_version: at };
+}
+
 export function appendEvent(db: Db, given: EventInput): MemoryEvent {
-  const input = tailed(given);
+  const input = versioned(tailed(given));
   checkConsistency(input);
   return db.transaction(() => {
     const next = db.prepare("SELECT coalesce(max(seq) + 1, 0) AS seq FROM events").get();

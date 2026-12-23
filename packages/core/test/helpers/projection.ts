@@ -192,7 +192,7 @@ export function sideState(db: Db) {
     items: db
       .prepare(
         `SELECT id, status, scope, owner, class, valid_from, valid_to, ttl_expires, content_digest,
-           retired_by, seq FROM items ORDER BY id`,
+           retired_by, sensitivity, category, seq FROM items ORDER BY id`,
       )
       .all()
       .map((r) => ({
@@ -206,6 +206,8 @@ export function sideState(db: Db) {
         ttl_expires: text(r.ttl_expires),
         content_digest: text(r.content_digest),
         retired_by: text(r.retired_by),
+        sensitivity: text(r.sensitivity),
+        category: text(r.category),
         seq: r.seq === null || r.seq === undefined ? null : Number(r.seq),
       })),
     grants: db
@@ -305,6 +307,8 @@ export function expectedSideState(db: Db, digestKey: string | null) {
       ttl_expires: raw.ttl === null ? null : addSeconds(raw.valid_from, raw.ttl),
       content_digest: digest(opened.content),
       retired_by: e && (e.op === "retire" || e.op === "evict") ? e.policy_id : null,
+      sensitivity: raw.sensitivity ?? null,
+      category: raw.category ?? null,
       seq,
     };
   });

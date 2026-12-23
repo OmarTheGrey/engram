@@ -70,6 +70,9 @@ import {
   useProjectionReads,
 } from "../../helpers/projection.ts";
 
+/** The ids a log made before migration 14 takes: 14 and every later one. */
+const SINCE_14 = MIGRATIONS.filter((m) => m.id >= 14).map((m) => m.id);
+
 const TWIN = parsePolicy(
   readFileSync(new URL("../../../../pi-package/profiles/twin.yaml", import.meta.url), "utf8"),
   "twin.yaml",
@@ -999,8 +1002,8 @@ forEachBackend((backend: Backend) => {
       a.db.prepare("SELECT pos, id, key, kek, alg, wrapped FROM digest_keys ORDER BY pos").all(),
     );
     // Migration 14 and every later one (card GV4 added 15, the reach epoch;
-    // card GV5 16, the text index).
-    expect(migrate(old)).toEqual(MIGRATIONS.filter((m) => m.id >= 14).map((m) => m.id));
+    // card GV5 16, the text index; card GV9 17, the label's columns).
+    expect(migrate(old)).toEqual(SINCE_14);
     expect(sideState(old)).toEqual(sideState(a.db));
     expect(sideState(old)).toEqual(expectedSideState(old, a.key));
     // And it decides as before: the same calls on both append the same events.
@@ -1123,7 +1126,7 @@ forEachBackend((backend: Backend) => {
         };
       },
     };
-    expect(migrate(watched)).toEqual(MIGRATIONS.filter((m) => m.id >= 14).map((m) => m.id));
+    expect(migrate(watched)).toEqual(SINCE_14);
     expect(widest).toBeLessThanOrEqual(500);
     expect(sideState(db)).toEqual(expectedSideState(db, null));
     expect(sideState(db).reads).toEqual([

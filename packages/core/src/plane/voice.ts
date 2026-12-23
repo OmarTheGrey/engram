@@ -35,7 +35,7 @@ import { appendEvent } from "../events.ts";
 import { itemById } from "../items.ts";
 import { windowContains, windowOf } from "../lint/intervals.ts";
 import type { Plane, PlaneDeps } from "../plane.ts";
-import { type MemoryEvent, type MemoryItem, SCHEMA_VERSION } from "../schema.ts";
+import { type MemoryEvent, type MemoryItem, UNLABELLED_VERSION } from "../schema.ts";
 import type { Standing } from "../twin/profile.ts";
 import { standingOf } from "../twin/profile.ts";
 import {
@@ -282,7 +282,7 @@ const gateEvent = (actor: Actor, at: string) => ({
   actor: actor.id,
   scope_from: null,
   scope_to: null,
-  schema_version: SCHEMA_VERSION as typeof SCHEMA_VERSION,
+  schema_version: UNLABELLED_VERSION as typeof UNLABELLED_VERSION,
 });
 
 /** Why `actor` may not make a lock act, or null. */

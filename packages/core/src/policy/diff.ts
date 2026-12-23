@@ -225,6 +225,15 @@ export function keyedPolicy(p: Policy): Record<string, Json> {
         ? {}
         : { completers: sortedSet(p.offboarding.completers) }),
     };
+  // Card GV9's block, refused until cards GV10 and GV11: the categories as a
+  // set, the rest as written (their keyed rows are those cards' to choose).
+  if (p.sensitivity !== undefined)
+    tree.sensitivity = {
+      ...p.sensitivity,
+      ...(p.sensitivity.categories === undefined
+        ? {}
+        : { categories: sortedSet(p.sensitivity.categories) }),
+    };
   return JSON.parse(JSON.stringify(tree)) as Record<string, Json>;
 }
 
@@ -891,6 +900,10 @@ export const POLICY_WIDENING: Record<keyof Policy, WideningClass> = {
   offboarding: {
     widens: true,
     why: "completers finish another's offboarding; the redirect tells askers successors (TW28)",
+  },
+  sensitivity: {
+    widens: true,
+    why: "categories, defaults, clearances and labellers decide which labelled items a reader reaches (GV10, GV11)",
   },
 };
 
