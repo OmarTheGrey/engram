@@ -8,6 +8,7 @@ pillar: govern
 hypothesis: none
 evidence:
   - packages/core/test/unit/plane/guard-plans.test.ts
+  - packages/core/test/bench/guard-harness.test.ts
 supersedes: none
 ---
 
@@ -15,6 +16,8 @@ supersedes: none
 
 **Why.** Load: the file passed alone straight after, 2 tests in 29.6 seconds, with nothing of this card's on its statements (no statement was added to the guard path).
 
-**Result.** Counted as load, as the round's addendum says; the full core run's other 6,242 tests passed.
+On the rebased head the core run's guard-harness.test.ts timed out at 300 seconds on Postgres; alone it passed, 33 tests in 93 seconds.
+
+**Result.** Both counted as load, as the round's addendum says; every other core test passed in both runs.
 
 **Consequence.** None for the code.

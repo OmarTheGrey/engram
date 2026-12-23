@@ -89,7 +89,7 @@ describe("engram hook claude-code", () => {
       const r = await run(tool, input);
       expect(r.code).toBe(0);
       expect(JSON.parse(r.out).hookSpecificOutput.permissionDecisionReason).toContain(
-        "store engram",
+        "one of Engram's own files",
       );
     }
     expect(logEvents(log).filter((e) => e.op === "bypass_blocked")).toHaveLength(cases.length);
