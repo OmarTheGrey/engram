@@ -58,7 +58,7 @@ import type { Db } from "../db/db.ts";
 import { dogfoodReport, parseEventRows, printableRules } from "../dogfood.ts";
 import { applyEvent, erases } from "../events.ts";
 import { type ChainHead, chainCanonical, readGenesis, readHead } from "../log/chain.ts";
-import { readFacetCommitments } from "../log/facet-commit.ts";
+import { isCopy, readFacetCommitments } from "../log/facet-commit.ts";
 import { isRedactedContent } from "../log/redact.ts";
 import {
   type Checkpoint,
@@ -224,8 +224,8 @@ export interface AuditInput {
 
 /** What a rule 3 recount asks of the facet commitments, and what it found. */
 export interface FacetRecount {
-  /** Whether item `id`'s copy at `seq` held `facet`; undefined when no commitment can be read here. */
-  held: (id: string, seq: number, facet: string) => boolean | undefined;
+  /** Whether item `id`'s copy number `copy` (from 1) held `facet`; undefined when no commitment can be read here. */
+  held: (id: string, copy: number, facet: string) => boolean | undefined;
   /** Filled by the recount: the redacted items a commitment judged, and those none could. */
   judged: Set<string>;
   unknown: Set<string>;
@@ -286,20 +286,26 @@ function viewAtHead(
   rule3?: { facets?: FacetRecount },
 ): EventView {
   const items = new Map<string, MemoryItem>();
-  // The seq of the copy each item's state at the head was taken from: the
-  // facet commitments are per copy (log/facet-commit.ts).
+  // Each item's copies so far (log/facet-commit.ts isCopy, numbered from 1 in
+  // log order across erasures), and the number of the copy its state at the
+  // head was taken from: the facet commitments are per copy.
+  const copies = new Map<string, number>();
   const copy = new Map<string, number>();
   let latest: string | undefined;
   for (const e of history) {
     if (latest === undefined || compareTimestamps(e.ts, latest) > 0) latest = e.ts;
     if (!e.item_id) continue;
+    if (isCopy(e)) {
+      const n = (copies.get(e.item_id) ?? 0) + 1;
+      copies.set(e.item_id, n);
+      copy.set(e.item_id, n);
+    }
     if (erases(e)) {
       items.delete(e.item_id);
       continue;
     }
     const after = applyEvent(items.get(e.item_id), e);
     if (after) items.set(e.item_id, after);
-    if (after !== undefined && after === e.item) copy.set(e.item_id, e.seq);
   }
   // Counting rule 3 (card GV49): the withholds judged at the issuing time
   // clamped to the head's latest time, as a read judges access (accessTime).
@@ -317,11 +323,11 @@ function viewAtHead(
     const covered = (r: RebuiltWithholdRow, item: MemoryItem): boolean => {
       if (r.target !== "facet" || !isRedactedContent(item.content)) return covers(r, item);
       if (item.scope !== r.person || item.owner !== r.person) return false;
-      const seq = copy.get(item.id);
+      const n = copy.get(item.id);
       const said =
-        facets === undefined || seq === undefined
+        facets === undefined || n === undefined
           ? undefined
-          : facets.held(item.id, seq, r.facet as string);
+          : facets.held(item.id, n, r.facet as string);
       if (said === undefined) {
         facets?.unknown.add(item.id);
         return false;

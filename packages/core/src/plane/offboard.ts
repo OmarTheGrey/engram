@@ -618,7 +618,7 @@ async function run(
         const event = JSON.parse(String(row.body)) as MemoryEvent;
         if (!event.item) continue;
         const opened = openEvent(db, event).item as MemoryItem;
-        committer?.add(opened, Number(row.seq));
+        committer?.add({ ...event, item: opened }, Number(row.seq));
         hashes.add(strictContentHash(opened.content));
         leftContent.get(id)?.add(mergingContentHash(opened.content));
         const source = refItemId(opened.provenance.ref);

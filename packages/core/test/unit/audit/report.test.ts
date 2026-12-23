@@ -925,6 +925,15 @@ forEachBackend((backend) => {
           "2026-11-01T13:00:00Z",
         );
         expect(gone.decision, gone.reason).toBe("allow");
+        // The erase event names each copy by its number among the item's
+        // copies, never by its seq (a log position), and an HMAC, never a facet.
+        const erase = allEvents(r.db).find(
+          (e) => e.item_id === id(1) && e.op === "retire" && e.reason.includes("facets committed"),
+        );
+        expect(erase?.reason).toMatch(
+          /facets committed under digest key [0-9a-f]{8} \(1:[0-9a-f]{64}\)/,
+        );
+        expect(erase?.reason).not.toContain("expertise");
         const v = r.check();
         expect(v.checks.filter((c) => !c.ok)).toEqual([]);
         expect(v.verdict).toBe("OK");
