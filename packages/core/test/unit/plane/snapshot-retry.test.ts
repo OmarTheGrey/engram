@@ -5,12 +5,19 @@
 // under the log's lock. No test made a second connection commit there. Here
 // one does, once and then on every look, and the read still returns what
 // every write committed before its lock left the projection holding.
+//
+// After card GV4 a read resolves its reach through the principal snapshot
+// (plane/principal.ts resolvePrincipal), which takes the two looks itself,
+// on the reach key (REACH_KEY_SQL), and hands the rows to items.ts; with the
+// snapshot off (setPrincipalSnapshots) IndexedReach reads the reach as
+// before. Both paths are driven here, each on the statement it looks with.
 import { createFakeAdapter } from "@engram/adapters";
 import { expect, test } from "vitest";
 import type { Actor } from "../../../src/actor.ts";
 import type { Db, Statement } from "../../../src/db/db.ts";
 import { migrate } from "../../../src/db/migrate.ts";
 import { appendEvent } from "../../../src/events.ts";
+import { REACH_KEY_SQL, setPrincipalSnapshots } from "../../../src/plane/principal.ts";
 import { createPlane } from "../../../src/plane.ts";
 import { loadPreset } from "../../../src/policy/load.ts";
 import type { MemoryItem } from "../../../src/schema.ts";
@@ -70,10 +77,11 @@ function commitOn(other: Db, n: number): void {
 }
 
 /**
- * `db` with a hook on its reads of the log's last seq: after the first
- * `times` such reads made outside a transaction, `other` commits one write.
+ * `db` with a hook on its reads of `look` (the log's last seq, or the reach
+ * key): after the first `times` such reads made outside a transaction,
+ * `other` commits one write.
  */
-function committingBetween(db: Db, other: Db, times: number) {
+function committingBetween(db: Db, other: Db, times: number, look: string) {
   let seen = 0;
   let inTransaction = 0;
   const written: string[] = [];
@@ -91,7 +99,7 @@ function committingBetween(db: Db, other: Db, times: number) {
     },
     prepare(sql): Statement {
       const s = db.prepare(sql);
-      if (sql !== LAST_SEQ) return s;
+      if (sql !== look) return s;
       return {
         run: (...p) => s.run(...p),
         all: (...p) => s.all(...p),
@@ -111,44 +119,54 @@ function committingBetween(db: Db, other: Db, times: number) {
   return { db: wrapped, written, looks: () => seen };
 }
 
+// The principal snapshot's two tries share their middle look (the first
+// try's after is the second's before), so both tries take three looks in
+// all; IndexedReach takes two per try, four in all.
+const PATHS = [
+  { path: "the principal snapshot", look: REACH_KEY_SQL, snapshots: true, every: 3 },
+  { path: "IndexedReach, the snapshot off", look: LAST_SEQ, snapshots: false, every: 4 },
+] as const;
+
 forEachBackend((backend: Backend) => {
-  for (const [label, times] of [
-    ["once, between the first try's two looks: the reach is read again", 1],
-    ["on every look of both tries: the reach is read under the lock", 4],
-  ] as const) {
-    test(`a second connection commits ${label}`, async () => {
-      const [mine, other] = backend.pair();
-      migrate(mine);
-      migrate(other);
-      let n = 0;
-      const plain = createPlane({
-        db: mine,
-        adapter: createFakeAdapter({ search: false }),
-        policy: loadPreset("medium"),
-        newId: () => uuid(5_000_000 + ++n),
+  for (const { path, look, snapshots, every } of PATHS)
+    for (const [label, times] of [
+      ["once, between the first try's two looks: the reach is read again", 1],
+      ["on every look of both tries: the reach is read under the lock", every],
+    ] as const) {
+      test(`${path}: a second connection commits ${label}`, async () => {
+        const [mine, other] = backend.pair();
+        migrate(mine);
+        migrate(other);
+        let n = 0;
+        const plain = createPlane({
+          db: mine,
+          adapter: createFakeAdapter({ search: false }),
+          policy: loadPreset("medium"),
+          newId: () => uuid(5_000_000 + ++n),
+        });
+        for (let i = 0; i < 3; i++) await plain.write(READER, item(i), "2026-11-01T08:00:00Z");
+        const hooked = committingBetween(mine, other, times, look);
+        const plane = createPlane({
+          db: hooked.db,
+          adapter: createFakeAdapter({ search: false }),
+          policy: loadPreset("medium"),
+          newId: () => uuid(6_000_000 + ++n),
+        });
+        setPrincipalSnapshots(hooked.db, snapshots);
+        const r = await plane.read(READER, { text: "launch", at: AT });
+        expect(hooked.written).toHaveLength(times);
+        // Every write committed before the read's lock is read, its own three
+        // and the other connection's, each once.
+        const ids = r.items.map((i) => i.id).sort();
+        expect(ids).toEqual([uuid(0), uuid(1), uuid(2), ...hooked.written].sort());
+        expect(r.event.reason).toMatch(
+          new RegExp(`^returned ${3 + times} of ${3 + times} candidates`),
+        );
+        // The log agrees with a read made after the fact.
+        const again = await plain.read(READER, { text: "launch", at: AT });
+        expect(again.items.map((i) => i.id).sort()).toEqual(ids);
+        mine.close();
+        other.close();
       });
-      for (let i = 0; i < 3; i++) await plain.write(READER, item(i), "2026-11-01T08:00:00Z");
-      const hooked = committingBetween(mine, other, times);
-      const plane = createPlane({
-        db: hooked.db,
-        adapter: createFakeAdapter({ search: false }),
-        policy: loadPreset("medium"),
-        newId: () => uuid(6_000_000 + ++n),
-      });
-      const r = await plane.read(READER, { text: "launch", at: AT });
-      expect(hooked.written).toHaveLength(times);
-      // Every write committed before the read's lock is read, its own three
-      // and the other connection's, each once.
-      const ids = r.items.map((i) => i.id).sort();
-      expect(ids).toEqual([uuid(0), uuid(1), uuid(2), ...hooked.written].sort());
-      expect(r.event.reason).toMatch(
-        new RegExp(`^returned ${3 + times} of ${3 + times} candidates`),
-      );
-      // The log agrees with a read made after the fact.
-      const again = await plain.read(READER, { text: "launch", at: AT });
-      expect(again.items.map((i) => i.id).sort()).toEqual(ids);
-      mine.close();
-      other.close();
-    });
-  }
+    }
 });
