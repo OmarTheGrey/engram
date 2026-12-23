@@ -1,0 +1,17 @@
+{
+  "name": "gv-judge-check-fixture",
+  "kind": "pipeline",
+  "experiment": "E7",
+  "card": "GV47",
+  "statistics": "thesis",
+  "run_config": "research/configs/judge-check-fixture.json",
+  "run": ".engram/runs/judge-check-fixture",
+  "seed": 20261103,
+  "sample": 5,
+  "sample_seed": 20261213,
+  "sensitivity": { "items_from": "research/results/h1-refusal-leaks.json" },
+  "how_to": [
+    "The judge check's pipeline on its fixture (card GV47): research/configs/judge-check-fixture.json's run (make run CONFIG=research/configs/judge-check-fixture.json, the scripted second judge replayed from fixtures/cassettes/judge-check-fixture/ over the source fixture's replies) analysed as E7's table is; a check of the code on invented replies, never a result.",
+    "make judge-check FIXTURE=1: output .engram/judge-check-fixture.json."
+  ]
+}

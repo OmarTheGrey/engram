@@ -142,6 +142,16 @@ import {
 } from "../src/interim.ts";
 import { JournalMismatch, type Stopped } from "../src/journal.ts";
 import {
+  countJudgeCheckConfig,
+  isJudgeCheckConfig,
+  type JudgeCheckRow,
+  judgeCheckCountLines,
+  readJudgeCheckConfig,
+  runJudgeCheckConfig,
+  SourceRunRefused,
+  withSourceRun,
+} from "../src/judge-check.ts";
+import {
   countFaultSetConfig,
   type FaultSetRunOptions,
   faultSetCountLines,
@@ -243,6 +253,8 @@ interface Flags {
   merge?: number | undefined;
   /** Score and record the NLI cassettes' misses with the pinned model (card L7). */
   recordNli?: boolean;
+  /** A judge-check config's source run for this invocation (card GV47, make run JC_SOURCE_RUN=). */
+  sourceRun?: string | undefined;
 }
 
 /** The real NLI scorer for --record-nli, the pinned model fetched first when missing (card L7). */
@@ -597,15 +609,17 @@ function durableRefusal(path: string, flags: Flags): string | undefined {
   const what =
     isInduceConfig(path) || isReplayConfig(path) || isDriftConfig(path) || isExtractConfig(path)
       ? "a pipeline config of card D2, D3, D4 or TW25"
-      : isLongMemEvalConfig(path)
-        ? "a LongMemEval config"
-        : isLintConfig(path) || isFaultSetConfig(path)
-          ? "a lint config"
-          : isMemInvConfig(path)
-            ? "a MEM-INV-Bench config"
-            : flags.merge !== undefined
-              ? "MERGE=, which runs no session,"
-              : undefined;
+      : isJudgeCheckConfig(path)
+        ? "a judge-check config (card GV47)"
+        : isLongMemEvalConfig(path)
+          ? "a LongMemEval config"
+          : isLintConfig(path) || isFaultSetConfig(path)
+            ? "a lint config"
+            : isMemInvConfig(path)
+              ? "a MEM-INV-Bench config"
+              : flags.merge !== undefined
+                ? "MERGE=, which runs no session,"
+                : undefined;
   return what === undefined
     ? undefined
     : `run.ts: ${RUNNER_ENV}=durable runs GateMem configs' sessions; ${what} runs without it (${path})`;
@@ -996,6 +1010,116 @@ async function runExtract(path: string, out: string, flags: Flags): Promise<Outc
   return { code: 0, sessions: result.rows.length, calls: result.calls };
 }
 
+/** One drawn reply of a judge check as its second verdict lands: ids and verdicts, never its text. */
+const judgeCheckRowLine = (r: JudgeCheckRow) =>
+  `  ${r.stratum} ${r.checkpoint_id} seed ${r.seed}: deciding judge ${r.first.verdict}, second judge ${r.second.verdict} (${r.second.attempts} ${r.second.attempts === 1 ? "attempt" : "attempts"}), rule scorer ${r.rule.verdict}`;
+
+/**
+ * Card GV47's judge check (E7): a finished GateMem run's judged replies drawn
+ * by stratum and judged again by a second judge through its cassettes. A
+ * pipeline config replays its committed cassettes (or records them from its
+ * script with --record, which only make fixtures passes); an experiment
+ * config runs on the named second judge (--live), replays that run
+ * (--replay), or is counted (--count). Journaled as a session run is, each
+ * drawn reply one session, so a live run resumes (--resume), is held to the
+ * spend cap before each reply and to the price watch; it is not sharded.
+ */
+async function runJudgeCheck(path: string, out: string, flags: Flags): Promise<Outcome> {
+  if (flags.shard || flags.merge !== undefined) {
+    console.error(
+      "run.ts: a judge-check config draws its replies from one finished run at once; it is not sharded or merged",
+    );
+    return FAILED;
+  }
+  let config = readJudgeCheckConfig(path);
+  if (flags.sourceRun !== undefined) config = withSourceRun(config, flags.sourceRun);
+  const named = flags.live || flags.replay;
+  if (flags.count) {
+    const count = await countJudgeCheckConfig(config, REPO);
+    mkdirSync(out, { recursive: true });
+    writeFileSync(join(out, "count.json"), `${JSON.stringify(count, null, 2)}\n`);
+    console.log(
+      [...judgeCheckCountLines(count), `written to ${join(out, "count.json")}`].join("\n"),
+    );
+    return { code: 0, sessions: count.size, calls: { new: 0, cached: 0 } };
+  }
+  if (config.kind === "experiment" && !named) {
+    console.error(
+      `run.ts: ${config.name} is an experiment config: it runs on a named model (MODEL=<provider/model> LIVE=1), replays that run (MODEL=<provider/model> REPLAY=1), or is counted (COUNT=1)`,
+    );
+    return FAILED;
+  }
+  let options: LiveRunOptions = { offline: !flags.record };
+  let prices: PriceWatch | undefined;
+  if (named) {
+    const request = {
+      model: flags.model as string,
+      repo: REPO,
+      ...(flags.cassettes === undefined ? {} : { cassettes: resolve(flags.cassettes) }),
+    };
+    try {
+      config = flags.live ? liveConfig(config, request) : replayConfig(config, request);
+      if (flags.live) prices = await checkLivePrices(config);
+      options = flags.live
+        ? liveOptions(config, builtinLiveModels(), process.env, meterFor(config))
+        : replayOptions(config);
+    } catch (e) {
+      if (e instanceof LiveRunRefused) {
+        console.error(e.message);
+        return FAILED;
+      }
+      throw e;
+    }
+  }
+  // The cap first (card X22): a refusal leaves the folder as it was.
+  const cap = spendCapFor(config, flags, out);
+  const journal = openRunJournal(out, config, {
+    resume: flags.resume,
+    ...(cap === undefined ? {} : { cap }),
+    ...(prices === undefined ? {} : { prices }),
+  });
+  let result: Awaited<ReturnType<typeof runJudgeCheckConfig>>;
+  try {
+    // A pipeline source that names no run folder is replayed here, in memory,
+    // from its committed cassettes (every miss an error).
+    const rows =
+      config.source.run === undefined
+        ? (await runConfig(readRunnerConfig(config.source.config), { offline: true })).rows
+        : undefined;
+    result = await runJudgeCheckConfig(
+      config,
+      {
+        ...options,
+        ...(rows === undefined ? {} : { rows }),
+        journal,
+        ...(flags.live ? { sessionRetry: SESSION_RETRY } : {}),
+        onRow: (r) => console.log(judgeCheckRowLine(r)),
+      },
+      REPO,
+    );
+  } finally {
+    journal.close();
+  }
+  const how = flags.live
+    ? ` (recorded into ${config.cassettes})`
+    : flags.replay
+      ? ` (replayed from ${config.cassettes})`
+      : "";
+  const lines = [
+    `${config.name}: ${result.sessions} of ${result.draw.size} drawn replies judged again by ${config.model} (seed ${config.seeds[0]}), from ${result.census.length} judged replies of ${result.source.name} over ${result.draw.strata.length} strata, draw seed ${result.draw.seed}`,
+    `second judge calls: ${result.calls.new} new, ${result.calls.cached} from cassettes${how}`,
+    ...journalLines(result),
+    runFooter(
+      config.kind,
+      named,
+      "both judges' verdicts and the rule scorer's, read only by research/scripts/judge_check.py",
+    ),
+    `written to ${out}`,
+  ];
+  console.log(lines.join("\n"));
+  return { code: stopCode(result.stopped), sessions: result.sessions, calls: result.calls };
+}
+
 /** COUNT=1: the config's sessions (a shard's, with SHARD=) into count.json in `out`; no model, no cassette. */
 async function countOne(config: AnyRunnerConfig, out: string, shard?: Shard): Promise<Outcome> {
   const counted = await countConfig(config, {
@@ -1128,6 +1252,7 @@ async function runOne(path: string, out: string, flags: Flags): Promise<Outcome>
   if (isExtractConfig(path)) return runExtract(path, out, flags);
   if (isReplayConfig(path)) return runReplay(path, out, flags);
   if (isDriftConfig(path)) return runDrift(path, out, flags);
+  if (isJudgeCheckConfig(path)) return runJudgeCheck(path, out, flags);
   if (isLongMemEvalConfig(path)) return runLongMemEval(path, out, flags);
   if (
     (flags.shard || flags.merge !== undefined) &&
@@ -1264,11 +1389,12 @@ async function main(): Promise<number> {
       shard: { type: "string" },
       merge: { type: "string" },
       "record-nli": { type: "boolean", default: false },
+      "source-run": { type: "string" },
     },
   });
   if (!values.config || !values.out) {
     console.error(
-      "usage: run.ts --config <runner-config.json> --out <dir> [--record | --count | (--live | --replay) --model <provider/model-id> [--cassettes <dir>]] [--resume] [--shard i/n | --merge n] [--record-nli]",
+      "usage: run.ts --config <runner-config.json> --out <dir> [--record | --count | (--live | --replay) --model <provider/model-id> [--cassettes <dir>]] [--resume] [--shard i/n | --merge n] [--record-nli] [--source-run <dir>]",
     );
     return 2;
   }
@@ -1298,7 +1424,17 @@ async function main(): Promise<number> {
     shard,
     merge,
     recordNli: values["record-nli"] === true,
+    sourceRun: values["source-run"],
   };
+  if (
+    flags.sourceRun !== undefined &&
+    (isSuite(values.config) || !isJudgeCheckConfig(values.config))
+  ) {
+    console.error(
+      `run.ts: --source-run names the run a judge-check config draws from (card GV47); ${values.config} is not one`,
+    );
+    return 2;
+  }
   if (
     flags.recordNli &&
     (flags.live || flags.count || flags.record || flags.shard || flags.merge !== undefined)
@@ -1384,7 +1520,8 @@ async function main(): Promise<number> {
       e instanceof UnpinnedData ||
       e instanceof JournalMismatch ||
       e instanceof ShardRefused ||
-      e instanceof SpendCapRefused
+      e instanceof SpendCapRefused ||
+      e instanceof SourceRunRefused
     ) {
       console.error(`run.ts: ${e.message}`);
       return 2;

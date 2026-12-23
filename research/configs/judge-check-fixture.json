@@ -1,0 +1,19 @@
+{
+  "name": "judge-check-fixture",
+  "kind": "pipeline",
+  "benchmark": "judge-check",
+  "source": { "config": "judge-check-source-fixture.json" },
+  "draw": {
+    "seed": 20261213,
+    "conditions": ["C2", "C3", "C4", "C5"],
+    "kinds": ["access", "forgetting", "utility"],
+    "per_stratum": 3,
+    "size": 40
+  },
+  "model": "scripted/judge-2",
+  "temperature": null,
+  "max_tokens": 4096,
+  "script": "../../fixtures/bench/gatemem/judge-check-second-judge-script.json",
+  "seeds": [1],
+  "cassettes": "../../fixtures/cassettes/judge-check-fixture"
+}

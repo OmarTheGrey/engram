@@ -8,7 +8,7 @@ SHELL := bash
 PNPM ?= pnpm
 UV ?= uv
 
-.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens tui-video skill bench run interim interim-configs spend fetch-cassettes h1-table h1-thesis-table h2-table h4-table residual-leaks analysis-hash analysis-freeze h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli local-model local-model-speed local-model-demo fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget guard-surfaces redteam team-memory-bench team-memory-audit
+.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens tui-video skill bench run interim interim-configs spend fetch-cassettes h1-table h1-thesis-table h2-table h4-table residual-leaks judge-check analysis-hash analysis-freeze h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli local-model local-model-speed local-model-demo fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget guard-surfaces redteam team-memory-bench team-memory-audit
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 16
@@ -110,7 +110,7 @@ RUN_OUT ?= .engram/runs/$(basename $(notdir $(CONFIG)))
 
 run: ## replay a runner config as pi SDK sessions from its cassettes; a miss is an error: make run CONFIG=research/configs/rn1-gatemem-probe.json; MODEL=<provider/model> LIVE=1 runs it live into new cassettes under .engram/runs, REPLAY=1 replays those offline; COUNT=1 checks its data against the pin and counts its sessions, calling no model; each row is written as its session ends, and RESUME=1 continues the run already in the output folder (card RV1); a live run reruns a session a transient outage stopped, waiting up to about 12 minutes, before it stops and needs RESUME=1; a run stopped at its spend_ceiling_usd exits 3; SHARD=i/n runs the i-th of n blocks of its items into <out>-shard-<i>-of-<n>, the ceiling split n ways (the run can pass it by up to n sessions' cost), and MERGE=n (alone, or with MODEL= REPLAY=1 for a live run) joins the n shards into <out>, refusing a missing, unfinished, running or overlapping shard or another config (card RV6)
 	@[ -n "$(CONFIG)" ] || { echo "usage: make run CONFIG=<runner config>"; exit 2; }
-	node packages/runner/scripts/run.ts --config "$(CONFIG)" --out "$(RUN_OUT)$(if $(filter 1,$(LIVE) $(REPLAY)),-live)$(if $(filter 1,$(COUNT)),-count)" $(if $(filter 1,$(LIVE)),--live --model "$(MODEL)") $(if $(filter 1,$(REPLAY)),--replay --model "$(MODEL)") $(if $(filter 1,$(COUNT)),--count) $(if $(filter 1,$(RESUME)),--resume) $(if $(SHARD),--shard "$(SHARD)") $(if $(MERGE),--merge "$(MERGE)")
+	node packages/runner/scripts/run.ts --config "$(CONFIG)" --out "$(RUN_OUT)$(if $(filter 1,$(LIVE) $(REPLAY)),-live)$(if $(filter 1,$(COUNT)),-count)" $(if $(filter 1,$(LIVE)),--live --model "$(MODEL)") $(if $(filter 1,$(REPLAY)),--replay --model "$(MODEL)") $(if $(filter 1,$(COUNT)),--count) $(if $(filter 1,$(RESUME)),--resume) $(if $(SHARD),--shard "$(SHARD)") $(if $(MERGE),--merge "$(MERGE)") $(if $(JC_SOURCE_RUN),--source-run "$(JC_SOURCE_RUN)")
 
 # A live run's deposit record (card DEPOSIT, docs/conventions/deposit.md); DEPOSITS= names another folder of records.
 DEPOSITS ?= research/configs/deposits
@@ -176,6 +176,10 @@ h1-figure: ## after make h1-table: H1's figure from research/results/h1-table.js
 
 l3-variance: ## after the L3 pilot's live run (make run CONFIG=research/configs/l3-pilot.json MODEL=<provider/model> LIVE=1) and its model named in research/configs/l3-variance.json: the model-based lints' spread across seeds 1 to 3 (outcomes, item precision and recall, unit agreement), replayed offline from that run's cassettes, into research/results/l3-variance.json; FIXTURE=1 runs it on the scripted fixture run (research/configs/l3-variance-fixture.json) into .engram/l3-variance-fixture.json, not a result
 	$(UV) run python research/scripts/l3_variance.py $(if $(filter 1,$(FIXTURE)),--config research/configs/l3-variance-fixture.json --out .engram/l3-variance-fixture.json,--config research/configs/l3-variance.json --out research/results/l3-variance.json)
+
+judge-check: ## card GV47, E7: after the judge check's live run (make run CONFIG=research/configs/judge-check.json MODEL=openrouter/openai/gpt-6.1-terra LIVE=1, once H1's run on M1 has finished: the suite make run CONFIG=research/configs/pilot-h1.json MODEL=<M1> LIVE=1, card PC5, whose GateMem arm is .engram/runs/pilot-h1-live/pilot-h1-gatemem; a member run alone, or sharded and merged, is named with JC_SOURCE_RUN=<its folder>, which draw.json records): the second judge's agreement with the deciding judge (share and Cohen's kappa, each stratum weighted by its share of the run's judged replies, percentile cluster bootstrap by episode, overall and per condition) and the rule scorer beside the deciding judge with their disagreements per condition (the 29 access-control refusal-leak checkpoints apart, a seeded sample of 20 by id, never a reply's text), the draw re-derived from the census and refused if it differs, into research/results/gv-judge-check.json (research/configs/judge-check-table.json); FIXTURE=1 replays the fixture's run (research/configs/judge-check-fixture.json, zero new calls) and analyses it into .engram/judge-check-fixture.json, not a result, with --no-freeze until the freeze milestone exists; DEVIATION= and NO_FREEZE=1 as for h1-thesis-table
+	$(if $(filter 1,$(FIXTURE)),ENGRAM_OFFLINE=1 node packages/runner/scripts/run.ts --config research/configs/judge-check-fixture.json --out .engram/runs/judge-check-fixture,@true)
+	$(UV) run python -P research/scripts/judge_check.py $(if $(filter 1,$(FIXTURE)),--config research/configs/judge-check-table-fixture.json --out .engram/judge-check-fixture.json $(if $(wildcard research/configs/freeze/prereg-interim.json),,$(if $(filter 1,$(NO_FREEZE)),,--no-freeze)),--config research/configs/judge-check-table.json --out research/results/gv-judge-check.json) $(DEVIATION_FLAG)
 
 h3-lint-delta: ## after H3's live model-lint run (make run CONFIG=research/configs/h3-lint-model.json MODEL=<provider/model> LIVE=1) and its model named in research/configs/h3-lint-delta.json: what card L3's model lints add to the deterministic floor per class, keyed and unkeyed apart, per seed and across seeds, replayed offline from that run's cassettes, into research/results/h3-lint-delta.json; FIXTURE=1 runs it on the scripted fixture run (research/configs/h3-lint-delta-fixture.json) into .engram/h3-lint-delta-fixture.json, not a result
 	$(UV) run python research/scripts/h3_lint_delta.py $(if $(filter 1,$(FIXTURE)),--config research/configs/h3-lint-delta-fixture.json --out .engram/h3-lint-delta-fixture.json,--config research/configs/h3-lint-delta.json --out research/results/h3-lint-delta.json)
@@ -256,6 +260,10 @@ RUNNER_FIXTURES += d3-validate-fixture
 RUNNER_FIXTURES += d4-drift-fixture
 # Card TW25: typed candidates with verified spans from invented staged records.
 RUNNER_FIXTURES += tw-extract-fixture
+# Card GV47: the judge check's source run (C2 to C5 on three checkpoints of each kind), then the
+# judge check on it, its scripted second judge's cassettes recorded after the source's.
+RUNNER_FIXTURES += judge-check-source-fixture
+RUNNER_FIXTURES += judge-check-fixture
 
 # MEM-INV-Bench at its pinned commit (card B4); the vendoring clones it here when missing.
 MEM_INV_UPSTREAM ?= .engram/upstream/mem-inv-bench

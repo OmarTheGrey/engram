@@ -106,6 +106,9 @@ BENCHMARK_LICENCES = {
     "lint-faults": "this project's own fault fixtures (fixtures/faults), CC-BY-4.0 here",
     "merit": "MERIT: MIT",
     "tau2": "tau2-bench: MIT",
+    "judge-check": (
+        "GateMem: MIT (code); CC-BY-4.0 (dataset card); the replies judged are this project's runs"
+    ),
     "memoryagentbench": (
         "MemoryAgentBench: MIT (repackaging; source datasets keep their own licences)"
     ),
@@ -120,8 +123,14 @@ ARCHIVE_NAME = re.compile(r"^[A-Za-z0-9._-]+\.tar\.gz$")
 CASSETTE_NAME = re.compile(r"^[0-9a-f]{64}\.json$")
 
 # The item prefix a benchmark's cassettes carry in their context, where it is
-# not the benchmark's own name (packages/runner/src: lint-faults.ts, replay-validate.ts).
-ITEM_PREFIX = {"lint-faults": "faults", "replay-validate": "synthetic", "replay-drift": "synthetic"}
+# not the benchmark's own name (packages/runner/src: lint-faults.ts, replay-validate.ts, and
+# judge-check.ts, card GV47, whose second judge judges GateMem replies under their own items).
+ITEM_PREFIX = {
+    "lint-faults": "faults",
+    "replay-validate": "synthetic",
+    "replay-drift": "synthetic",
+    "judge-check": "gatemem",
+}
 
 # Provider key shapes, each refused wherever it appears in a cassette's strings.
 KEY_SHAPES = {

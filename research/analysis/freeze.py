@@ -27,7 +27,8 @@ This version:
   `pnpm-lock.yaml` and left out;
   `config`, each thesis table config as canonical JSON less `EXCLUDED_KEYS`;
   `input`, the part of each file a config names that the script reads (an items list, the
-  sensitivity items, the questions the ttl file lists), as `<path>#<part>`.
+  sensitivity items, the questions the ttl file lists, the judge check's draw and second judge in
+  its runner config), as `<path>#<part>`.
   Text is hashed with "\\r\\n" made "\\n", so a checkout's line endings never move it.
   research/tests/test_freeze.py builds the real import graph of every thesis script (Python's
   own `sys.modules`, the script run as the Makefile runs it) and of the converter (Node's own
@@ -81,6 +82,7 @@ THESIS_SCRIPTS = (
     "research/scripts/h2_table.py",
     "research/scripts/h4_table.py",
     "research/scripts/residual_leaks.py",
+    "research/scripts/judge_check.py",
 )
 THESIS_CONFIGS = (
     "research/configs/h1-table-thesis.json",
@@ -88,11 +90,26 @@ THESIS_CONFIGS = (
     "research/configs/h2-table.json",
     "research/configs/h4-table.json",
     "research/configs/residual-leaks.json",
+    "research/configs/judge-check-table.json",
+    "research/configs/judge-check-table-fixture.json",
 )
 CONVERTER = (
     "packages/runner/src/research/h1-sessions.ts",
     "packages/runner/scripts/h1-sessions.ts",
+    "packages/runner/src/judge-check.ts",
 )
+RUN_CONFIG_PART = (
+    "source",
+    "draw",
+    "model",
+    "temperature",
+    "max_tokens",
+    "seeds",
+    "openrouter_provider",
+)
+"""What a judge check's table holds its run to of the runner config `run_config` names (card GV47):
+the run checked, the draw, the second judge, its seed and its upstream pin (E7's openai/flex);
+its cassettes and caps move freely."""
 EXCLUDED_KEYS = ("how_to", "hold_to", "comment", "comments")
 """The only config keys left out of the hash: prose, and a hold no script reads."""
 
@@ -135,7 +152,7 @@ def require_safe_path(what: str) -> None:
         )
 
 
-THESIS_TARGETS = ("h1-thesis-table", "h2-table", "h4-table", "residual-leaks")
+THESIS_TARGETS = ("h1-thesis-table", "h2-table", "h4-table", "residual-leaks", "judge-check")
 """The Makefile targets that run the converter and the thesis scripts; their recipes are run-time
 inputs, recorded in each result beside the manifest (`runtime_inputs`)."""
 
@@ -482,6 +499,16 @@ def _inputs(config: Mapping[str, Any], root: Path) -> dict[str, str]:
             if path.is_file()
             else "missing"
         )
+    if config.get("run_config"):
+        # Card GV47: the part of the judge check's runner config the script holds its run to.
+        name = str(config["run_config"])
+        path = root / name
+        if path.is_file():
+            data = json.loads(path.read_text(encoding="utf-8"))
+            part = {k: data.get(k) for k in RUN_CONFIG_PART}
+            out[f"{name}#draw"] = _json_sha256(part)
+        else:
+            out[f"{name}#draw"] = "missing"
     return out
 
 

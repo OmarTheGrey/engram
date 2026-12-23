@@ -672,7 +672,13 @@ def test_every_parent_package_of_a_covered_python_module_is_covered(tmp_path: Pa
 
 def test_the_repositorys_manifest_covers_the_thesis_scripts_converter_and_configs() -> None:
     files = {f["path"]: f["class"] for f in build_manifest()["files"]}
-    for script in ("h1_table.py", "h2_table.py", "h4_table.py", "residual_leaks.py"):
+    for script in (
+        "h1_table.py",
+        "h2_table.py",
+        "h4_table.py",
+        "residual_leaks.py",
+        "judge_check.py",
+    ):
         assert files[f"research/scripts/{script}"] == "script"
     assert files["research/scripts/results_io.py"] == "helper"
     assert files["research/scripts/__init__.py"] == "helper"
@@ -682,10 +688,23 @@ def test_the_repositorys_manifest_covers_the_thesis_scripts_converter_and_config
     assert files["packages/runner/src/research/h1-rows.ts"] == "converter"
     assert files["packages/runner/src/journal.ts"] == "converter"
     assert files["packages/bench/src/index.ts"] == "converter"
-    for config in ("h1-table-thesis", "h2-table", "h4-table", "residual-leaks"):
+    # Card GV47: the judge check's runner half and the judge it calls.
+    assert files["packages/runner/src/judge-check.ts"] == "converter"
+    assert files["packages/runner/src/judge.ts"] == "converter"
+    assert files["research/analysis/judge_check.py"] == "analysis"
+    for config in (
+        "h1-table-thesis",
+        "h2-table",
+        "h4-table",
+        "residual-leaks",
+        "judge-check-table",
+        "judge-check-table-fixture",
+    ):
         assert files[f"research/configs/{config}.json"] == "config"
     assert files["research/configs/pilot-h4-gemma-4-31b.json#items"] == "input"
     assert files["research/results/h1-refusal-leaks.json#items"] == "input"
+    assert files["research/configs/judge-check.json#draw"] == "input"
+    assert files["research/configs/judge-check-fixture.json#draw"] == "input"
 
 
 def python_graph(script: str, tmp_path: Path) -> set[str]:
@@ -733,7 +752,9 @@ def within_repo(paths: Iterable[str]) -> set[str]:
     return out
 
 
-@pytest.mark.parametrize("script", ["h1_table", "h2_table", "h4_table", "residual_leaks"])
+@pytest.mark.parametrize(
+    "script", ["h1_table", "h2_table", "h4_table", "residual_leaks", "judge_check"]
+)
 def test_every_file_a_thesis_script_runs_is_in_the_manifest(script: str, tmp_path: Path) -> None:
     covered = {f["path"] for f in build_manifest()["files"]}
     ran = python_graph(script, tmp_path)
@@ -806,6 +827,7 @@ def test_every_file_the_converter_runs_is_in_the_manifest() -> None:
 CONVERTERS = (
     "packages/runner/src/research/h1-sessions.ts",
     "packages/runner/scripts/h1-sessions.ts",
+    "packages/runner/src/judge-check.ts",
 )
 
 

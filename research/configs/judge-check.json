@@ -1,0 +1,25 @@
+{
+  "name": "judge-check",
+  "kind": "experiment",
+  "benchmark": "judge-check",
+  "source": {
+    "config": "pilot-h1-gatemem.json",
+    "run": "../../.engram/runs/pilot-h1-live/pilot-h1-gatemem"
+  },
+  "draw": {
+    "seed": 20261213,
+    "conditions": ["C2", "C3", "C4", "C5"],
+    "kinds": ["access", "forgetting", "utility"],
+    "per_stratum": 16,
+    "size": 200
+  },
+  "model": "openrouter/openai/gpt-6.1-terra",
+  "temperature": null,
+  "max_tokens": 4096,
+  "seeds": [1],
+  "cassettes": "../../.engram/runs/judge-check/cassettes",
+  "openrouter_provider": {
+    "answer": { "order": ["openai/flex"], "allow_fallbacks": false, "require_parameters": true },
+    "answer_model": "openrouter/openai/gpt-6.1-terra"
+  }
+}
