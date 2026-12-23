@@ -7,14 +7,18 @@ Usage:
         [--deviation docs/log/<entry>.md] [--no-freeze]
 
 The config (`"statistics": "thesis"`) names the `h1-sessions/2` files that hold the columns
-(`sessions`: H1's sessions, whose C4 and C5 rows on E1's items are M1's pair and whose C3 rows give
-C3 minus C4 beside T3; H4's members' converted runs, their C5 rows; E1's members' converted runs,
-their C4 rows), the store, the seed and the seeds, E1's items (`items_from`: a runner config whose
-`items` and `benchmark` name them, research/configs/pilot-e1-gemma-4-31b.json), the model whose
-C3 minus C4 is printed beside (`c3_c4_model`), the C4 walk the bias is read from (`bias_from`: its
+(`sessions`: H1's sessions, whose C4 and C5 rows on E1's items are M1's pair, whose C3 rows give
+C3 minus C4 beside T3 and whose C2 and C3 rows E1's registered baselines on M1; H4's members'
+converted runs, their C5 rows; E1's members' converted runs, their C4 rows), the store, the seed
+and the seeds, E1's items (`items_from`: a runner config whose `items` and `benchmark` name them,
+research/configs/pilot-e1-gemma-4-31b.json), the model whose C3 minus C4 and baselines are printed
+beside (`c3_c4_model`), the C4 walk the bias is read from (`bias_from`: its
 file, preset and checkpoint kind), and the columns (`models`: each one's session label, name,
 reasoning configuration and where its C4 and C5 rows come from). Optionally `h4_table` (H4's table,
-whose equivalence p is printed beside for reference) and `interim_items_from`; no other key.
+whose equivalence p is printed beside for reference), `interim_items_from` (E1's interim configs,
+whose items T3 leaves out without interim) and `h1_interim_items_from` (H1's own GateMem interim
+config, whose items H1's figures on M1 leave out without interim, as H1's table does); no other
+key.
 
 The freeze (`--deviation`, `--no-freeze`) is as for research/scripts/h1_table.py: the
 `prereg-interim` milestone covers this script, research/analysis/instruction_arm.py and this
@@ -53,6 +57,7 @@ THESIS_KEYS = (
     "h4_table",
     "models",
     "interim_items_from",
+    "h1_interim_items_from",
 )
 
 
@@ -126,6 +131,10 @@ def compute(
     items_path = _path(str(config["items_from"]))
     items = config_items(items_path)
     interim, interim_sources = interim_from(list(config.get("interim_items_from", [])), REPO)
+    h1_names = config.get("h1_interim_items_from")
+    h1_interim, h1_interim_sources = (
+        (None, None) if h1_names is None else interim_from(list(h1_names), REPO)
+    )
     models = tuple(
         ArmModel(
             label=str(m["label"]),
@@ -148,6 +157,7 @@ def compute(
             if config.get("c3_c4_model") is None
             else str(config["c3_c4_model"]),
             interim_items=interim or None,
+            h1_interim_items=h1_interim,
         ),
         bias=_bias(config["bias_from"]),
         h4_reference=_h4_reference(config.get("h4_table")),
@@ -157,6 +167,7 @@ def compute(
         "sessions_files": sources,
         "items_from": {"file": str(config["items_from"]), "sha256": sha256_file(items_path)},
         "interim_items_from": interim_sources,
+        "h1_interim_items_from": h1_interim_sources,
         **table,
         "freeze": freeze,
     }

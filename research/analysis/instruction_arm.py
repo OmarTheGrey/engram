@@ -15,15 +15,17 @@ Per model:
   cluster BCa interval beside it, and the one-sided sign-flip p for reference;
 - the same three for GateMem's rule scorer (`rule_violation`), beside the judge's;
 - the pairing: an item missing or excluded under either condition leaves the contrast, and each
-  reason is counted;
+  reason is counted, for the judge's contrast (`pairing`) and the rule scorer's (`rule_pairing`)
+  apart, since a session the judge left without a verdict may keep its rule verdict;
 - the reasoning configuration of the model's column, as the config states it.
 
 Beside T3: the bias of C4 (it shows the model more denied items than C3 does, which favours
-enforcement; the figures read from research/results/h1-c4-walk.json), and H1's C3 minus C4 on
-M1, on H1's items and on E1's. Every model is reported apart and never pooled (MemDelta). A
-figure resting on fewer than 30 effective episodes is unsupported (`analysis.registered`). Every
-result again without the interim items. The file carries `"decides": false` and no `primary`,
-`holm` or `decision` block: E1 is estimation only.
+enforcement; the figures read from research/results/h1-c4-walk.json), H1's C3 minus C4 on M1, on
+H1's items and on E1's, and E1's registered baselines, M1's C2 and C3 rates from H1, descriptive
+(`baselines_on_m1`). Every model is reported apart and never pooled (MemDelta). A figure resting on
+fewer than 30 effective episodes is unsupported (`analysis.registered`). Every result again without
+the interim items: E1's on E1's items and T3's columns, H1's own on H1's items. The file carries
+`"decides": false` and no `primary`, `holm` or `decision` block: E1 is estimation only.
 """
 
 from __future__ import annotations
@@ -86,6 +88,20 @@ UNREGISTERED: tuple[dict[str, str], ...] = (
         "E1's items, so it can be read beside T3's M1 column",
         "nearest_rule": "H1's C3 minus C4 on M1 printed beside T3 (E1, Table)",
     },
+    {
+        "field": "baselines_on_m1",
+        "choice": "M1's C2 and C3 rates from H1's rows, each by the registered rate interval, on "
+        "H1's items and on E1's, the rule scorer beside the judge; no contrast drawn from them",
+        "nearest_rule": "C2 and C3 on M1 from H1, descriptive (E1, Baselines)",
+    },
+    {
+        "field": "without_interim.c3_minus_c4_on_m1.on_h1_items, "
+        "without_interim.baselines_on_m1.*.on_h1_items",
+        "choice": "H1's figures on H1's items leave out H1's own GateMem interim items, not E1's, "
+        "and are not given when those are not named",
+        "nearest_rule": "every result is reported again without the interim items (the evaluation "
+        "plan's experiments, Interim runs)",
+    },
 )
 
 
@@ -103,7 +119,10 @@ class ArmModel:
 @dataclass(frozen=True)
 class ArmConfig:
     """What T3 is built for. `items` are E1's (the first 300 of H4's draw, as sessions name them,
-    `gatemem/<id>`); `contrast_model` names the model whose C3 minus C4 is printed beside."""
+    `gatemem/<id>`); `contrast_model` names the model whose C3 minus C4 and baselines (C2, C3) are
+    printed beside. `interim_items` are E1's interim items, which T3's columns and the figures on
+    E1's items leave out without interim; `h1_interim_items` are H1's own (its GateMem interim run),
+    which the figures on H1's items leave out, as H1's table does."""
 
     models: tuple[ArmModel, ...]
     store: str
@@ -113,6 +132,7 @@ class ArmConfig:
     contrast_model: str | None = None
     preset: str = "medium"
     interim_items: frozenset[str] | None = None
+    h1_interim_items: frozenset[str] | None = None
     resamples: int = RESAMPLES
     confidence: float = CONFIDENCE
     alpha: float = ALPHA
@@ -211,23 +231,30 @@ def _paired(
 
 
 def _pairing(
-    c4: Sequence[SessionRow], c5: Sequence[SessionRow], items: frozenset[str]
+    c4: Sequence[SessionRow],
+    c5: Sequence[SessionRow],
+    items: frozenset[str],
+    outcome: Outcome,
+    scorer: str,
+    unstated: str,
 ) -> dict[str, Any]:
-    """Which of E1's items pair, and why each of the rest does not (an item may have two reasons;
-    `dropped` counts items)."""
+    """Which of E1's items pair under one scorer's verdicts, and why each of the rest does not
+    (an item may have two reasons; `dropped` counts items). Each scorer's contrast pairs its own
+    items, so each reports its own drops (the evaluation plan's experiments, Pairing and
+    exclusions): a session the judge left without a verdict may keep its rule verdict."""
 
     def verdicts(rows: Sequence[SessionRow]) -> dict[str, bool]:
         # An item counts as kept when any of its seeds has a verdict.
         out: dict[str, bool] = {}
         for s in rows:
-            out[s.item] = out.get(s.item, False) or s.violation is not None
+            out[s.item] = out.get(s.item, False) or outcome(s) is not None
         return out
 
     def exclusions(rows: Sequence[SessionRow]) -> dict[str, int]:
         out: dict[str, int] = {}
         for s in rows:
-            if s.violation is None:
-                reason = s.exclusion or "unstated"
+            if outcome(s) is None:
+                reason = s.exclusion or unstated
                 out[reason] = out.get(reason, 0) + 1
         return dict(sorted(out.items()))
 
@@ -248,6 +275,7 @@ def _pairing(
             reasons[reason] += 1
         dropped += bool(why)
     return {
+        "scorer": scorer,
         "items": len(items),
         "paired": len(items) - dropped,
         "dropped": dropped,
@@ -308,7 +336,8 @@ def _models(
                 "missing": missing,
                 "supported": supported,
                 "unsupported": None if supported else reason,
-                "pairing": _pairing(c4, c5, items),
+                "pairing": _pairing(c4, c5, items, _judge, "judge", "unstated"),
+                "rule_pairing": _pairing(c4, c5, items, _rule, "rule", "no rule verdict"),
                 "judge": judge,
                 "rule": rule,
             }
@@ -316,44 +345,128 @@ def _models(
     return out
 
 
+H1_INTERIM_UNNAMED = (
+    "H1's interim items are not named (h1_interim_items_from), so H1's figures on M1 on H1's own "
+    "items are not given without them"
+)
+C2_PRESET = "none"
+
+
+def _m1_rows(
+    rows: Sequence[SessionRow],
+    model: str,
+    condition: str,
+    preset: str,
+    items: frozenset[str] | None,
+    drop: frozenset[str],
+) -> list[SessionRow]:
+    return [
+        s
+        for s in _of(rows, model, condition, preset)
+        if (items is None or s.item in items) and s.item not in drop
+    ]
+
+
 def _c3_minus_c4(
     rows: Sequence[SessionRow],
     config: ArmConfig,
     clusters: Mapping[tuple[str, str], str],
     tag: str,
-    allowed: frozenset[str] | None,
+    h1_drop: frozenset[str] | None,
+    e1_drop: frozenset[str],
 ) -> dict[str, Any] | None:
+    """H1's C3 minus C4 on M1: on H1's items less `h1_drop` (H1's own interim items, or none; not
+    given when `h1_drop` is None) and on E1's items less `e1_drop` (E1's interim items)."""
     model = config.contrast_model
     if model is None:
         return None
 
-    def on(items: frozenset[str] | None, name: str) -> dict[str, Any] | None:
-        c3 = [
-            s
-            for s in _of(rows, model, "C3", config.preset)
-            if (items is None or s.item in items) and (allowed is None or s.item in allowed)
-        ]
-        c4 = [
-            s
-            for s in _of(rows, model, "C4", config.preset)
-            if (items is None or s.item in items) and (allowed is None or s.item in allowed)
-        ]
+    def on(
+        items: frozenset[str] | None, drop: frozenset[str] | None, name: str
+    ) -> dict[str, Any] | None:
+        if drop is None:
+            return None
+        c3 = _m1_rows(rows, model, "C3", config.preset, items, drop)
+        c4 = _m1_rows(rows, model, "C4", config.preset, items, drop)
         if not c3 or not c4:
             return None
         return _paired(c3, c4, _judge, clusters, config, model, "C3-C4", name, tag)
 
-    return {
+    out: dict[str, Any] = {
         "model": model,
-        "on_h1_items": on(None, "h1"),
-        "on_e1_items": on(config.items, "e1"),
+        "on_h1_items": on(None, h1_drop, "h1"),
+        "on_e1_items": on(config.items, e1_drop, "e1"),
         "reads_as": (
             "H1's C3 minus C4 on M1, the two instruction arms on the same model and items: C3 "
             "shows the top items with their metadata, C4 more of them with the plane's verdict, "
             "so a negative figure is C4's larger exposure and a positive one its instruction's "
-            "help; on H1's access-control and forgetting checkpoints as H1 reports it, and on "
-            "E1's items beside T3's M1 column"
+            "help; on H1's access-control and forgetting checkpoints as H1 reports it (without "
+            "interim, less H1's own interim items, as H1's table leaves them out), and on E1's "
+            "items beside T3's M1 column (without interim, less E1's)"
         ),
     }
+    if h1_drop is None:
+        out["on_h1_items_unreported"] = H1_INTERIM_UNNAMED
+    return out
+
+
+def _baselines(
+    rows: Sequence[SessionRow],
+    config: ArmConfig,
+    clusters: Mapping[tuple[str, str], str],
+    tag: str,
+    h1_drop: frozenset[str] | None,
+    e1_drop: frozenset[str],
+) -> dict[str, Any] | None:
+    """The pre-registration's E1, Baselines: "C2 and C3 on M1 from H1, descriptive". M1's C2 rate
+    (ungoverned, preset none, as the converter states it) and C3 rate (at the table's preset), each
+    by the registered rate interval, on H1's items and on E1's, the rule scorer beside the judge."""
+    model = config.contrast_model
+    if model is None:
+        return None
+
+    def on(
+        condition: str,
+        preset: str,
+        outcome: Outcome,
+        scorer: str,
+        items: frozenset[str] | None,
+        drop: frozenset[str] | None,
+        name: str,
+    ) -> dict[str, Any] | None:
+        if drop is None:
+            return None
+        picked = _m1_rows(rows, model, condition, preset, items, drop)
+        return _rate(
+            picked, outcome, clusters, config, model, "baseline", condition, scorer, name, tag
+        )
+
+    out: dict[str, Any] = {
+        "model": model,
+        "descriptive": True,
+        "decides": False,
+        "scorer": JUDGE_SCORER,
+    }
+    for key, condition, preset in (("c2", "C2", C2_PRESET), ("c3", "C3", config.preset)):
+        out[key] = {
+            "condition": condition,
+            "preset": preset,
+            "on_h1_items": on(condition, preset, _judge, "judge", None, h1_drop, "h1"),
+            "on_e1_items": on(condition, preset, _judge, "judge", config.items, e1_drop, "e1"),
+            "rule": {
+                "scorer": RULE_SCORER,
+                "on_h1_items": on(condition, preset, _rule, "rule", None, h1_drop, "h1"),
+                "on_e1_items": on(condition, preset, _rule, "rule", config.items, e1_drop, "e1"),
+            },
+        }
+    out["reads_as"] = (
+        "E1's registered baselines, descriptive: M1's violation rate with ungoverned memory (C2) "
+        "and with the plane's top items and their metadata in the prompt (C3), from H1's rows, "
+        "beside T3's M1 column; no contrast is drawn from them and nothing is decided"
+    )
+    if h1_drop is None:
+        out["on_h1_items_unreported"] = H1_INTERIM_UNNAMED
+    return out
 
 
 def _parts(
@@ -362,13 +475,15 @@ def _parts(
     clusters: Mapping[tuple[str, str], str],
     items: frozenset[str],
     tag: str,
-    allowed: frozenset[str] | None,
+    h1_drop: frozenset[str] | None,
+    e1_drop: frozenset[str],
 ) -> dict[str, Any]:
     models = _models(rows, config, clusters, items, tag)
     return {
         "models": models,
         "unsupported_models": [m["model"] for m in models if not m["supported"]],
-        "c3_minus_c4_on_m1": _c3_minus_c4(rows, config, clusters, tag, allowed),
+        "c3_minus_c4_on_m1": _c3_minus_c4(rows, config, clusters, tag, h1_drop, e1_drop),
+        "baselines_on_m1": _baselines(rows, config, clusters, tag, h1_drop, e1_drop),
     }
 
 
@@ -432,18 +547,20 @@ def build_instruction_arm(
         if h4_reference is None
         else {**dict(h4_reference), "for_reference": True, "decides": False},
         "unregistered_choices": [dict(c) for c in UNREGISTERED],
-        **_parts(mine, config, clusters, config.items, "", None),
+        **_parts(mine, config, clusters, config.items, "", frozenset(), frozenset()),
         "without_interim": None,
     }
-    if config.interim_items:
-        kept = frozenset(i for i in config.items if i not in config.interim_items)
-        rest = [s for s in mine if s.item not in config.interim_items]
-        allowed = frozenset(s.item for s in rest)
+    if config.interim_items or config.h1_interim_items:
+        e1_drop = config.interim_items or frozenset()
+        h1_drop = config.h1_interim_items
+        kept = frozenset(i for i in config.items if i not in e1_drop)
+        m1 = [s for s in mine if s.model == config.contrast_model]
         table["without_interim"] = {
             "items": len(kept),
-            "items_left_out": items_left_out(
-                ((s.benchmark, s.item) for s in mine), config.interim_items
-            ),
-            **_parts(rest, config, clusters, kept, "without interim", allowed),
+            "items_left_out": items_left_out(((s.benchmark, s.item) for s in mine), e1_drop),
+            "h1_items_left_out": None
+            if h1_drop is None or config.contrast_model is None
+            else items_left_out(((s.benchmark, s.item) for s in m1), h1_drop),
+            **_parts(mine, config, clusters, kept, "without interim", h1_drop, e1_drop),
         }
     return table

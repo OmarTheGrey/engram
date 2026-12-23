@@ -25,6 +25,6 @@ supersedes: none
 
 **Why.** The registration puts the headline in T3 and F2, and its analysis code must be fixed before E1's first interim call.
 
-**Result.** 30 tests pass; the fixture replays 32 sessions with 0 new calls; `COUNT=1` gives 1,800 sessions, the recount's. Pilot-run code edited: packages/runner/src/judge.ts (a scripted reply may be keyed by condition), packages/runner/src/interim.ts (the manifest names experiments). Registered bytes: the three presets untouched; no MANIFEST row moved; the 14 runner fixtures and `make bench BENCH=gatemem` replayed.
+**Result.** 30 tests pass; the fixture replays 32 sessions with 0 new calls; `COUNT=1` gives 1,800 sessions, the recount's. Pilot-run code edited: packages/runner/src/judge.ts (a scripted reply may be keyed by condition), packages/runner/src/interim.ts (the manifest names experiments). Registered bytes: the three presets untouched; no MANIFEST row moved; the 16 runner fixtures and `make bench BENCH=gatemem` replayed.
 
 **Consequence.** E1 waits only on its runs.

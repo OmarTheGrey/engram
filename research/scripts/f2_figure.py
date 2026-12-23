@@ -10,8 +10,9 @@ saved it on 2026-12-13), and the models (`models`: each one's session label, the
 total and active parameters in billions, the listing's own words that state them (`evidence`) and
 how its active count is known (`active_basis`)). Every count is checked against the listing before
 anything is drawn: the evidence must be the listing's words for that model (its description or its
-Hugging Face id) and must hold each count as `<n>B`; a count the listing does not state is refused,
-so no size is typed by hand unchecked (AGENTS.md rule 9).
+Hugging Face id) and must hold each count as `<n>B`, matched whole (not preceded by a digit or a
+decimal point, so a dropped leading digit is never read inside a larger count); a count the
+listing does not state is refused, so no size is typed by hand unchecked (AGENTS.md rule 9).
 
 Two panels share the difference axis: on the left against total parameters, on the right against
 active parameters, each on a log scale. Each model is one mark: its paired mean difference with its
@@ -35,6 +36,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -128,6 +130,13 @@ def _count(x: float) -> str:
     return f"{x:g}B"
 
 
+def _states(evidence: str, value: float) -> bool:
+    """Whether the evidence states the count as a whole number: `<n>B` not preceded by a digit or a
+    decimal point, so a dropped leading digit is refused ("20B" is not read inside "120B", nor
+    "45B" inside "2.45B")."""
+    return re.search(rf"(?<![\d.]){re.escape(_count(value))}", evidence) is not None
+
+
 def checked_models(config: Mapping[str, Any]) -> list[dict[str, Any]]:
     """The config's models, each count checked against the saved listing's own words."""
     path = REPO / str(config["listing"])
@@ -148,7 +157,7 @@ def checked_models(config: Mapping[str, Any]) -> list[dict[str, Any]]:
             )
         total, active = float(m["total_b"]), float(m["active_b"])
         for name, value in (("total", total), ("active", active)):
-            if _count(value) not in evidence:
+            if not _states(evidence, value):
                 raise ValueError(
                     f"{m['label']}: its {name} count {_count(value)} is not stated by the "
                     f"evidence {evidence!r}"

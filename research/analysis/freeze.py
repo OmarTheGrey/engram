@@ -486,8 +486,10 @@ def _inputs(config: Mapping[str, Any], root: Path) -> dict[str, str]:
             {"benchmark": data.get("benchmark"), "items": data.get("items")}
         )
 
-    for name in config.get("interim_items_from", []) or []:
-        items(str(name))
+    for key in ("interim_items_from", "h1_interim_items_from"):
+        # Card PC14: E1's table also names H1's own interim config (h1_interim_items_from).
+        for name in config.get(key, []) or []:
+            items(str(name))
     for key in ("items_from", "e1_items_from"):
         if config.get(key):
             items(str(config[key]))
