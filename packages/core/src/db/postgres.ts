@@ -155,11 +155,10 @@ export function rewritePlaceholders(sql: string): string {
 }
 
 /**
- * Whether a failed statement is the server's statement timeout: SQLSTATE
- * 57014 (query_canceled) after at least `timeoutMs`, the statement_timeout
- * this connection set. Decided by the code and the elapsed time, never by the
- * message, which follows the server's lc_messages (review finding P2-14); a
- * 57014 sooner is another cancel (pg_cancel_backend).
+ * Whether a failed statement is the server's statement timeout: SQLSTATE 57014 (query_canceled)
+ * after at least `timeoutMs`, the statement_timeout this connection set. Decided by the code and
+ * the elapsed time, never by the message, which follows the server's lc_messages (review finding
+ * P2-14); a 57014 sooner is another cancel (pg_cancel_backend).
  */
 export function isServerTimeout(
   code: string | undefined,

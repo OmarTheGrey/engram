@@ -16,7 +16,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** `make test` failed six tests. Two were this card's: the CLI tools test that erased over a server under the waiver now meets item 4's 403 (rewritten to expect the refusal), and the determinism rule pins `postgres.ts`'s `Date.now` lines, which item 8 moved by one (212 and 230). Four were load, each passing when its file ran alone: guard-plans on Postgres (ANALYZE cancelled after 30 seconds), the guard harness on Postgres, the secret rules' admission timing, and the durable runner's import walk, which met another suite's transient `.lint-probe` file.
+**What.** `make test` failed six tests. Two were this card's: the CLI tools test that erased over a server under the waiver now meets item 4's 403 (rewritten to expect the refusal), and the determinism rule pins `postgres.ts`'s `Date.now` lines, which item 8's import moved by one; the test's title is named by the crosswalk, a MANIFEST row, so a doc comment above them was rewrapped to keep them at 211 and 229. Four were load, each passing when its file ran alone: guard-plans on Postgres (ANALYZE cancelled after 30 seconds), the guard harness on Postgres, the secret rules' admission timing, and the durable runner's import walk, which met another suite's transient `.lint-probe` file.
 
 **Why.** Another four agents share the machine.
 
