@@ -40,6 +40,7 @@ import type { Db, Statement } from "../../src/db/db.ts";
 import { migrate } from "../../src/db/migrate.ts";
 import { allEvents, appendEvent, currentItems, REACH_CHANGING, rebuild } from "../../src/events.ts";
 import { reachRows } from "../../src/items.ts";
+import { keepChain } from "../../src/log/chain.ts";
 import { adoptStoreItems } from "../../src/plane/adopt.ts";
 import {
   PRINCIPAL_SNAPSHOTS_MAX,
@@ -63,6 +64,7 @@ import { EventOp, type MemoryEvent, type MemoryItem, type Policy } from "../../s
 import { addSeconds } from "../../src/time.ts";
 import { type Backend, forEachBackend } from "../db/backends.ts";
 import { seedFor } from "../generators.ts";
+import { seededKeeper } from "../helpers/chain.ts";
 
 const RUNS = Number(process.env.ENGRAM_PRINCIPAL_RUNS ?? 100);
 
@@ -552,6 +554,12 @@ const SAM: Actor = { id: SAMS, level: "person", memberships: [SAMS], source: "us
 const SAM_GRANT = { to: SAMS, class: "semantic" as const, mode: "read" as const, expires: UNTIL };
 const ids = (r: { items: readonly MemoryItem[] }) => r.items.map((i) => i.id);
 
+/** Cuts `db`'s log back to before `seq`: its events from `seq` on and the explanation rows of their reads (card GV50, item 3). */
+function cutBack(db: Db, seq: number): void {
+  db.exec(`DELETE FROM explanations WHERE read_id IN (SELECT id FROM events WHERE seq >= ${seq})`);
+  db.exec(`DELETE FROM events WHERE seq >= ${seq}`);
+}
+
 /** A Db whose key read (REACH_KEY_SQL) runs `after` once, the next time it is read after `arm`. */
 function intercepting(db: Db) {
   let pending: (() => void) | undefined;
@@ -787,5 +795,130 @@ describe("the principal snapshot (card GV4)", () => {
       one.close();
       two.close();
     });
+
+    // Card GV50, item 3 (GV4's final review, point 1): a snapshot's epoch is
+    // its seq and its event's identity (the chain hash, or the event id on an
+    // unchained log), so a log cut back and grown again to the same epoch seq
+    // under other events is another epoch: no hit, and the reach read afresh.
+    for (const chained of [false, true])
+      test(`a log cut back and regrown to the same epoch seq under other events is never served (${chained ? "chained" : "unchained"})`, async () => {
+        const [one, two] = backend.pair();
+        const a = system(one, true, false);
+        const b = system(two, true, false, "019b0000");
+        if (chained) {
+          keepChain(one, seededKeeper(50));
+          keepChain(two, seededKeeper(50));
+        }
+        await a.plane.write(DANA, item(20, ROLE, PERSON), START);
+        const cut = reachEpoch(one) + 1;
+        // Dana grants Sam her item: the epoch is this write's seq.
+        await a.plane.write(DANA, item(21, PERSON, PERSON, [SAM_GRANT]), START);
+        const epoch = reachEpoch(one);
+        expect(epoch).toBe(cut);
+        expect(ids(await a.plane.read(SAM, { at: START }))).toEqual([itemId(121)]);
+        expect(ids(await a.plane.read(SAM, { at: START }))).toEqual([itemId(121)]);
+        const before = principalStats(one);
+        expect(before.hits).toBeGreaterThan(0);
+        // The other handle cuts the log back to before the grant and grows it
+        // again to the same epoch seq under another write, granting no one.
+        cutBack(two, cut);
+        if (chained) {
+          two.exec(`DELETE FROM chain WHERE seq >= ${cut}`);
+          two.exec(`DELETE FROM chain_salts WHERE seq >= ${cut}`);
+        }
+        rebuild(two);
+        await b.plane.write(DANA, item(22, PERSON, PERSON), START);
+        expect(reachEpoch(two)).toBe(epoch);
+        // Reads on the other handle raise the head past the one the snapshot was built at.
+        await b.plane.read(DANA, { at: START });
+        await b.plane.read(DANA, { at: START });
+        const read = await a.plane.read(SAM, { at: START });
+        expect(ids(read)).toEqual([]);
+        const after = principalStats(one);
+        expect(after.hits).toBe(before.hits);
+        expect(after.builds).toBe(before.builds + 1);
+        // The reach equals the uncached reach, read on a handle without snapshots.
+        setPrincipalSnapshots(two, false);
+        expect(ids(await b.plane.read(SAM, { at: START }))).toEqual(ids(read));
+        one.close();
+        two.close();
+      });
+
+    test("the same cut between the key's read and the lock: refused under the lock, read afresh", async () => {
+      const [one, two] = backend.pair();
+      const tap = intercepting(one);
+      const a = system(tap.db, true, false);
+      system(two, true, false, "019d0000");
+      await a.plane.write(DANA, item(23, ROLE, PERSON), START);
+      const cut = reachEpoch(one) + 1;
+      await a.plane.write(DANA, item(24, PERSON, PERSON, [SAM_GRANT]), START);
+      expect(ids(await a.plane.read(SAM, { at: START }))).toEqual([itemId(124)]);
+      const refused = principalStats(a.db).refused;
+      const hits = principalStats(a.db).hits;
+      const events = allEvents(one).length;
+      // The cut and the regrowth land after the key is read (so the snapshot
+      // is served) and before the lock: under the lock another event stands
+      // at the epoch's seq, and the head is where it was.
+      tap.arm(() => {
+        cutBack(two, cut);
+        rebuild(two);
+        const held = currentItems(two).find((i) => i.id === itemId(123)) as MemoryItem;
+        const update = (n: number, decision: "allow" | "deny") => ({
+          id: `01990000-0000-7000-8000-9000000000${n}`,
+          ts: START,
+          op: "update" as const,
+          item_id: held.id,
+          actor: DANA.id,
+          scope_from: held.scope,
+          scope_to: held.scope,
+          decision,
+          reason: "another event at the epoch's seq",
+          policy_id: "engram/grant/change",
+          item: { ...held, version: held.version + 1 },
+          schema_version: 1 as const,
+        });
+        appendEvent(two, update(50, "allow"));
+        // A denied event moves no epoch; it brings the head back to where it was.
+        appendEvent(two, update(51, "deny"));
+      });
+      const again = await a.plane.read(SAM, { at: START });
+      expect(principalStats(a.db).hits).toBe(hits + 1);
+      expect(principalStats(a.db).refused).toBe(refused + 1);
+      expect(ids(again)).toEqual([]);
+      expect(allEvents(one).length).toBe(events + 1);
+      one.close();
+      two.close();
+    });
+
+    // Card GV50, item 3 (GV4's final review, point 3): settle's untrusted-key
+    // branch. An epoch row missing from a log that holds events, or ahead of
+    // its head, is not trusted: every snapshot the handle holds is dropped and
+    // nothing is kept until the key can be trusted again.
+    for (const how of ["missing", "ahead"] as const)
+      test(`an untrusted reach key (its row ${how}) drops every snapshot and keeps none`, async () => {
+        const s = system(backend.open(), true, false);
+        await s.plane.write(DANA, item(25, PERSON, PERSON), START);
+        await s.plane.read(DANA, { at: START });
+        await s.plane.read(LEE, { at: START });
+        expect(principalStats(s.db).cached).toBe(2);
+        const kept = reachEpoch(s.db);
+        s.db.exec(
+          how === "missing"
+            ? "DELETE FROM reach_epoch"
+            : "UPDATE reach_epoch SET seq = 1000000 WHERE k = 0",
+        );
+        const builds = principalStats(s.db).builds;
+        const read = await s.plane.read(DANA, { at: START });
+        expect(ids(read)).toEqual([itemId(125)]);
+        expect(principalStats(s.db)).toMatchObject({ cached: 0, rows: 0, builds: builds + 1 });
+        await s.plane.read(LEE, { at: START });
+        expect(principalStats(s.db)).toMatchObject({ cached: 0, builds: builds + 2 });
+        // rebuild() recomputes the row from the events: trusted again, kept again.
+        rebuild(s.db);
+        expect(reachEpoch(s.db)).toBe(kept);
+        await s.plane.read(DANA, { at: START });
+        expect(principalStats(s.db).cached).toBe(1);
+        s.db.close();
+      });
   });
 });

@@ -228,7 +228,9 @@ const GUARD_PATH: readonly string[] = [
   "SELECT id, status, retired_by, content_digest, NULL AS body FROM items WHERE scope = ? AND content_digest IN (?) UNION ALL SELECT id, status, retired_by, content_digest, body FROM items WHERE scope = ? AND content_digest IS NULL ORDER BY id",
   // Card GV4: the reach key (plane/principal.ts REACH_KEY_SQL), and the reach
   // epoch written by an append that can change reach.
-  "SELECT (SELECT seq FROM reach_epoch WHERE k = 0) AS epoch, (SELECT coalesce(max(seq), -1) FROM events) AS head",
+  // Card GV50, item 3: with the epoch event's identity, its chain hash by the
+  // chain's unique seq, else its id by the events' primary key.
+  "SELECT (SELECT seq FROM reach_epoch WHERE k = 0) AS epoch, (SELECT coalesce(max(seq), -1) FROM events) AS head, (SELECT coalesce((SELECT c.hash FROM chain c WHERE c.seq = r.seq AND c.kind = \u0027event\u0027), (SELECT e.id FROM events e WHERE e.seq = r.seq)) FROM reach_epoch r WHERE r.k = 0) AS ident",
   "INSERT INTO reach_epoch (k, seq) VALUES (0, ?) ON CONFLICT (k) DO UPDATE SET seq = excluded.seq",
   // Card GV5: the text index, kept by every write and asked by a guard on it.
   "SELECT item_id FROM item_text_rows WHERE sealed = 1 AND scope IN (?)",
