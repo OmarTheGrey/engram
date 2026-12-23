@@ -145,6 +145,10 @@ interface HandleCache {
   hits: number;
   builds: number;
   refused: number;
+  /** Snapshots kept at most (PRINCIPAL_SNAPSHOTS_MAX unless setPrincipalBounds says otherwise). */
+  maxSnapshots: number;
+  /** Rows kept at most, in all (PRINCIPAL_ROWS_MAX unless setPrincipalBounds says otherwise). */
+  maxRows: number;
 }
 
 const CACHES = new WeakMap<Db, HandleCache>();
@@ -160,6 +164,8 @@ function cacheOf(db: Db): HandleCache {
       hits: 0,
       builds: 0,
       refused: 0,
+      maxSnapshots: PRINCIPAL_SNAPSHOTS_MAX,
+      maxRows: PRINCIPAL_ROWS_MAX,
     };
     CACHES.set(db, c);
   }
@@ -185,14 +191,34 @@ function drop(c: HandleCache, key: string): void {
 
 function keep(c: HandleCache, s: PrincipalSnapshot): void {
   drop(c, s.key);
-  if (s.items.length > PRINCIPAL_ROWS_MAX) return;
+  if (s.items.length > c.maxRows) return;
   c.map.set(s.key, s);
   c.rows += s.items.length;
   // The least recently used first in the map's order.
   for (const oldest of c.map.keys()) {
-    if (c.map.size <= PRINCIPAL_SNAPSHOTS_MAX && c.rows <= PRINCIPAL_ROWS_MAX) break;
+    if (c.map.size <= c.maxSnapshots && c.rows <= c.maxRows) break;
     drop(c, oldest);
   }
+}
+
+/**
+ * Sets one handle's bounds (each a positive integer; the defaults are
+ * PRINCIPAL_SNAPSHOTS_MAX and PRINCIPAL_ROWS_MAX), dropping what no longer
+ * fits, least recently used first: an operator's tuning, and how a test
+ * shows the row bound without a hundred thousand rows.
+ */
+export function setPrincipalBounds(db: Db, bounds: { snapshots?: number; rows?: number }): void {
+  for (const v of [bounds.snapshots, bounds.rows])
+    if (v !== undefined && !(Number.isInteger(v) && v > 0))
+      throw new RangeError(`setPrincipalBounds: a bound is a positive integer, not ${v}`);
+  const c = cacheOf(db);
+  c.maxSnapshots = bounds.snapshots ?? c.maxSnapshots;
+  c.maxRows = bounds.rows ?? c.maxRows;
+  for (const s of [...c.map.values()]) {
+    if (c.map.size <= c.maxSnapshots && c.rows <= c.maxRows) break;
+    drop(c, s.key);
+  }
+  for (const s of [...c.map.values()]) if (s.items.length > c.maxRows) drop(c, s.key);
 }
 
 /**

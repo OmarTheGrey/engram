@@ -8,21 +8,27 @@
 //    here until it is classed.
 // 2. A property: over random writes, rewrites, grant changes (added,
 //    removed, an expiry passing with no event), promotions and moves,
-//    retention sweeps (evictions), offboardings, withholds, releases,
-//    pauses, resumes and reads, guards and by-id reads by actors of random
-//    levels and memberships, a log whose reads use the snapshot and a log
-//    whose reads never do return, explain and record byte for byte the same:
-//    every call's answer, every event, every explanation row and the
-//    projection. The epoch is after each step the last reach-changing
-//    event's seq, rebuild() recomputes it, and a read is served from the
-//    snapshot exactly when that actor's snapshot was built at the epoch the
-//    log stands at: after any reach-changing event the next read rebuilds.
+//    approvals, refusals and expiries of review requests, retention sweeps
+//    (evictions), offboardings, consent declarations and withdrawals,
+//    adoptions of store records, withholds, releases, pauses, resumes and
+//    reads, guards and by-id reads by actors of random levels and
+//    memberships, a log whose reads use the snapshot and a log whose reads
+//    never do return, explain and record byte for byte the same: every
+//    call's answer, every event, every explanation row and the projection.
+//    The epoch is after each step the last reach-changing event's seq,
+//    rebuild() recomputes it, and a read is served from the snapshot exactly
+//    when that actor's snapshot was built at the epoch the log stands at:
+//    after any reach-changing event the next read rebuilds. After each step
+//    the handle holds exactly the snapshots built at the epoch it stands at.
 // 3. Two handles of one log never serve each other's stale snapshot.
 // 4. Under the read's lock the key is checked again: an event committed
 //    between the key's read and the lock is read by the lock's second look,
 //    and an epoch behind the snapshot's (a log rewound) is never served: the
 //    read runs again without the snapshot, one event appended.
-// 5. The map is bounded: least recently used out past its stated size.
+// 5. The map is bounded: least recently used out past its stated size, in
+//    snapshots and in rows; a reach larger than the row bound is never kept.
+// 6. An offboarding leaves no snapshot holding what it erased: on its own
+//    handle at once, on another at that handle's next resolve.
 //
 // ENGRAM_PRINCIPAL_RUNS sets the property's run count on SQLite (Postgres
 // runs backend.runs of it). A failure prints fast-check's seed and path.
@@ -33,12 +39,15 @@ import { describe, expect, test } from "vitest";
 import type { Db, Statement } from "../../src/db/db.ts";
 import { migrate } from "../../src/db/migrate.ts";
 import { allEvents, appendEvent, currentItems, REACH_CHANGING, rebuild } from "../../src/events.ts";
+import { reachRows } from "../../src/items.ts";
+import { adoptStoreItems } from "../../src/plane/adopt.ts";
 import {
   PRINCIPAL_SNAPSHOTS_MAX,
   principalKey,
   principalStats,
   REACH_KEY_SQL,
   reachEpoch,
+  setPrincipalBounds,
   setPrincipalSnapshots,
 } from "../../src/plane/principal.ts";
 import {
@@ -58,12 +67,18 @@ import { seedFor } from "../generators.ts";
 const RUNS = Number(process.env.ENGRAM_PRINCIPAL_RUNS ?? 100);
 
 const TWIN = new URL("../../../pi-package/profiles/twin.yaml", import.meta.url);
-/** The twin profile with budgets small enough for a sweep to evict in a run. */
+/**
+ * The twin profile with budgets small enough for a sweep to evict in a run,
+ * and (review of card GV4) the role scope reviewed under an approval route to
+ * HR whose requests expire in a day, so a run approves, refuses and expires
+ * requests (card E2.19).
+ */
 const POLICY: Policy = (() => {
   const p = parsePolicy(readFileSync(TWIN, "utf8"), "twin.yaml");
   return {
     ...p,
     id: "profile.twin.gv4",
+    write: p.write.map((r) => (r.scope === "role" ? { ...r, requires_review: true } : r)),
     retention: p.retention.map((r) =>
       r.scope === "person" && r.class === "semantic"
         ? { ...r, budget: 2, eviction: "recency" as const }
@@ -71,6 +86,9 @@ const POLICY: Policy = (() => {
           ? { ...r, budget: 2 }
           : r,
     ),
+    approval: {
+      routes: [{ scope: "role:release", approvers: ["person:hr"], expires_after: 86_400 }],
+    },
   };
 })();
 
@@ -127,8 +145,13 @@ type Op =
     }
   | { t: "grant"; who: "dana" | "lee"; pick: number; add: boolean }
   | { t: "promote"; by: "hr" | "dana" | "lee"; pick: number; widen: boolean }
+  | { t: "refuse"; pick: number }
+  | { t: "expire" }
   | { t: "retain"; scope: number; who: keyof typeof WRITERS }
   | { t: "offboard" }
+  | { t: "declare"; topic: number }
+  | { t: "withdraw" }
+  | { t: "adopt"; n: number; grant: boolean }
   | { t: "withhold"; pick: number }
   | { t: "release" }
   | { t: "pause" }
@@ -185,7 +208,15 @@ const arbOp: fc.Arbitrary<Op> = fc.oneof(
       who: fc.constantFrom<keyof typeof WRITERS>("dana", "agent", "lee"),
     }),
   },
+  { weight: 1, arbitrary: fc.record({ t: fc.constant("refuse" as const), pick: fc.nat(8) }) },
+  { weight: 1, arbitrary: fc.constant({ t: "expire" as const }) },
   { weight: 1, arbitrary: fc.constant({ t: "offboard" as const }) },
+  { weight: 1, arbitrary: fc.record({ t: fc.constant("declare" as const), topic: fc.nat(1) }) },
+  { weight: 1, arbitrary: fc.constant({ t: "withdraw" as const }) },
+  {
+    weight: 1,
+    arbitrary: fc.record({ t: fc.constant("adopt" as const), n: fc.nat(3), grant: fc.boolean() }),
+  },
   { weight: 2, arbitrary: fc.record({ t: fc.constant("withhold" as const), pick: fc.nat(8) }) },
   { weight: 1, arbitrary: fc.constant({ t: "release" as const }) },
   { weight: 1, arbitrary: fc.constant({ t: "pause" as const }) },
@@ -262,6 +293,9 @@ interface Seen {
   offboards: number;
   withholds: number;
   granted: number;
+  declared: number;
+  adopted: number;
+  refused: number;
 }
 
 /**
@@ -319,9 +353,15 @@ function plan(op: Op, c: Case, at: string, pick: Db): (s: Sys) => Promise<string
       return (s) => answer(() => s.plane.changeGrants(actor, held.id, change, at));
     }
     case "promote": {
+      // An active item of a person scope widened (or promoted in place), or
+      // a candidate (a write into the reviewed role scope) approved.
       const actor = op.by === "hr" ? HR : WRITERS[op.by];
       const held = nth(
-        live.filter((i) => i.scope.startsWith("person:") && actor.memberships.includes(i.scope)),
+        currentItems(pick).filter(
+          (i) =>
+            actor.memberships.includes(i.scope) &&
+            (i.status === "candidate" || (i.status === "active" && i.scope.startsWith("person:"))),
+        ),
         op.pick,
       );
       if (held === undefined) return none("no item");
@@ -329,10 +369,41 @@ function plan(op: Op, c: Case, at: string, pick: Db): (s: Sys) => Promise<string
       return (s) =>
         answer(() => s.plane.promote(actor, held.id, to, at, { review: op.by === "hr" }));
     }
+    case "refuse": {
+      const held = nth(
+        currentItems(pick).filter((i) => i.status === "candidate"),
+        op.pick,
+      );
+      if (held === undefined) return none("no candidate");
+      return (s) => answer(() => s.plane.refuse(HR, held.id, "not for the role", at));
+    }
+    case "expire":
+      return (s) => answer(() => s.plane.expireRequests(HR, ROLE, at));
     case "retain":
       return (s) => answer(() => s.plane.retain(WRITERS[op.who], SCOPES[op.scope] as string, at));
     case "offboard":
       return (s) => answer(() => offboard(s.deps, HR, LEAVE, at));
+    case "declare": {
+      const topic = op.topic === 0 ? "note" : "salary";
+      return (s) => answer(() => s.plane.declareConsent(DANA, { scope: PERSON, topic }, at));
+    }
+    case "withdraw":
+      return async (s) => {
+        const listed = await s.plane.consent(DANA, PERSON, at);
+        const row = listed.declared.find((r) => r.active);
+        if (row === undefined) return "no opt-out";
+        return answer(() => s.plane.withdrawConsent(DANA, row.id, at));
+      };
+    case "adopt": {
+      // A record written into the store outside the plane, adopted as its
+      // owner (the read surfaces' before-read step, card RV5).
+      const record = item(200 + op.n, PERSON, PERSON, op.grant ? [SAM_GRANT] : []);
+      record.content = `adopted note ${op.n} at ${at}`;
+      return async (s) => {
+        await s.deps.adapter.write(structuredClone(record));
+        return answer(() => adoptStoreItems(s.deps, DANA, PERSON, at));
+      };
+    }
     case "withhold": {
       const held = nth(
         live.filter((i) => i.owner === PERSON),
@@ -420,6 +491,17 @@ async function run(backend: Backend, c: Case, seen: Seen): Promise<void> {
       }
       if (op.t === "offboard" && a.includes('"allow"')) seen.offboards++;
       if (op.t === "withhold" && a.includes('"allow"')) seen.withholds++;
+      if (op.t === "declare" && a.includes('"allow"')) seen.declared++;
+      if (op.t === "adopt" && /"allowed":[1-9]/.test(a)) seen.adopted++;
+      if (op.t === "refuse" && a.includes('"allow"')) seen.refused++;
+      // No snapshot outlives the epoch it was built at (review of card GV4):
+      // the handle holds exactly the snapshots built at the epoch it stands
+      // at, so nothing a reach-changing event took away (an erased item's
+      // content above all) stays in memory.
+      const standing = reachEpoch(cached.db);
+      expect(principalStats(cached.db).cached, `${where}: snapshots held`).toBe(
+        [...built.values()].filter((e) => e === standing).length,
+      );
       // The epoch is the last reach-changing event's seq, on both logs.
       expect(reachEpoch(cached.db), `${where}: the epoch`).toBe(
         epochFromEvents(allEvents(cached.db)),
@@ -465,6 +547,7 @@ const item = (n: number, scope: string, owner: string, grants: MemoryItem["grant
   }) as MemoryItem;
 
 const SAM: Actor = { id: SAMS, level: "person", memberships: [SAMS], source: "user" };
+const SAM_GRANT = { to: SAMS, class: "semantic" as const, mode: "read" as const, expires: UNTIL };
 const ids = (r: { items: readonly MemoryItem[] }) => r.items.map((i) => i.id);
 
 /** A Db whose key read (REACH_KEY_SQL) runs `after` once, the next time it is read after `arm`. */
@@ -515,6 +598,9 @@ describe("the principal snapshot (card GV4)", () => {
         offboards: 0,
         withholds: 0,
         granted: 0,
+        declared: 0,
+        adopted: 0,
+        refused: 0,
       };
       await fc.assert(
         fc.asyncProperty(arbCase, (c) => run(backend, c, seen)),
@@ -528,6 +614,9 @@ describe("the principal snapshot (card GV4)", () => {
       expect(seen.offboards, said).toBeGreaterThan(0);
       expect(seen.withholds, said).toBeGreaterThan(0);
       expect(seen.granted, said).toBeGreaterThan(0);
+      expect(seen.declared, said).toBeGreaterThan(0);
+      expect(seen.adopted, said).toBeGreaterThan(0);
+      expect(seen.refused, said).toBeGreaterThan(0);
     }, 600_000);
 
     test("two handles of one log never serve each other's stale snapshot", async () => {
@@ -626,5 +715,75 @@ describe("the principal snapshot (card GV4)", () => {
       expect(principalStats(s.db).hits).toBe(full.hits + 1);
       s.db.close();
     }, 120_000);
+
+    test("the row bound: a reach larger than it is never kept, and rows past it evict the least recently used", async () => {
+      const s = system(backend.open(), true, false);
+      setPrincipalBounds(s.db, { rows: 3 });
+      for (const n of [5, 6, 7, 8]) await s.plane.write(DANA, item(n, PERSON, PERSON), START);
+      await s.plane.write(LEE, item(9, LEES, LEES), START);
+      await s.plane.write(LEE, item(10, LEES, LEES), START);
+      // Dana reaches four items, more than the bound: resolved every time, never kept.
+      await s.plane.read(DANA, { at: START });
+      await s.plane.read(DANA, { at: START });
+      expect(principalStats(s.db)).toMatchObject({ hits: 0, builds: 2, cached: 0, rows: 0 });
+      // Lee's two rows are kept; HR's two more would make four, so Lee's go.
+      const hr: Actor = { ...HR, memberships: ["person:hr", LEES] };
+      await s.plane.read(LEE, { at: START });
+      expect(principalStats(s.db)).toMatchObject({ cached: 1, rows: 2 });
+      await s.plane.read(hr, { at: START });
+      expect(principalStats(s.db)).toMatchObject({ cached: 1, rows: 2 });
+      await s.plane.read(hr, { at: START });
+      expect(principalStats(s.db).hits).toBe(1);
+      await s.plane.read(LEE, { at: START });
+      expect(principalStats(s.db)).toMatchObject({ hits: 1, builds: 5, cached: 1, rows: 2 });
+      s.db.close();
+    });
+
+    // Review of card GV4: a snapshot holds a granted item whole, its content
+    // included, so a snapshot kept past the event that erased the item would
+    // keep the erased plaintext in a long-running process's memory.
+    const SECRET = "SECRET-PLAINTEXT dana salary";
+    const secretItem = () => {
+      const it = item(11, PERSON, PERSON, [SAM_GRANT]);
+      it.content = SECRET;
+      return it;
+    };
+
+    test("an offboarding drops every snapshot of its handle: no erased item stays held", async () => {
+      const s = system(backend.open(), true, false);
+      await s.plane.write(DANA, secretItem(), START);
+      expect(JSON.stringify(await s.plane.read(SAM, { at: START }))).toContain(SECRET);
+      expect(principalStats(s.db)).toMatchObject({ cached: 1, rows: 1 });
+      const report = await offboard(s.deps, HR, LEAVE, START);
+      expect(report.decision).toBe("allow");
+      expect(report.erased.items).toContain(itemId(111));
+      expect(principalStats(s.db)).toMatchObject({ cached: 0, rows: 0 });
+      // Lee reads five times: only Lee's snapshot is held.
+      for (let n = 0; n < 5; n++) await s.plane.read(LEE, { at: START });
+      expect(principalStats(s.db)).toMatchObject({
+        cached: 1,
+        rows: reachRows(s.db, POLICY, LEE).length,
+      });
+      expect(JSON.stringify(await s.plane.read(SAM, { at: START }))).not.toContain(SECRET);
+      s.db.close();
+    });
+
+    test("an offboarding on another handle: the next resolve on this one drops every snapshot of an older epoch", async () => {
+      const [one, two] = backend.pair();
+      const a = system(one, true, false);
+      const b = system(two, true, false, "019a0000");
+      await a.plane.write(DANA, secretItem(), START);
+      await a.plane.read(SAM, { at: START });
+      expect(principalStats(one)).toMatchObject({ cached: 1, rows: 1 });
+      expect((await offboard(b.deps, HR, LEAVE, START)).decision).toBe("allow");
+      // Lee's read on the first handle sees the epoch moved: Sam's snapshot goes.
+      await a.plane.read(LEE, { at: START });
+      expect(principalStats(one)).toMatchObject({
+        cached: 1,
+        rows: reachRows(one, POLICY, LEE).length,
+      });
+      one.close();
+      two.close();
+    });
   });
 });
