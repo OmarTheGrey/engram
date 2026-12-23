@@ -7,12 +7,25 @@
 // reads, after its first pass, only the rows the events since name. The rows
 // here are sealed under a data key no handle holds (a shredded person's, or
 // another operator's): they never open.
+import { createFakeAdapter } from "@engram/adapters";
 import { expect, test } from "vitest";
+import type { Actor } from "../../../src/actor.ts";
 import { refillDigests } from "../../../src/crypto/digest-key.ts";
 import type { Db, Statement } from "../../../src/db/db.ts";
 import { migrate } from "../../../src/db/migrate.ts";
 import { openSqlite } from "../../../src/db/sqlite.ts";
+import { offboard } from "../../../src/plane/offboard.ts";
+import { createPlane } from "../../../src/plane.ts";
 import type { MemoryItem } from "../../../src/schema.ts";
+import { id, item, testPolicy } from "./helpers.ts";
+
+const DANA: Actor = {
+  id: "person:dana",
+  level: "person",
+  source: "user",
+  memberships: ["person:dana"],
+};
+const SAM: Actor = { id: "person:sam", level: "person", source: "user", memberships: ["person:sam"] };
 
 const uuid = (n: number) => `01990000-0000-7000-8000-${String(n).padStart(12, "0")}`;
 const SCOPE = "person:dana";
@@ -108,6 +121,54 @@ test("a handle reads a null row it cannot open once, not again with each later o
   expect(c.rows()).toBe(0);
   expect(nulls(c.db)).toBe(N + 5);
   c.db.close();
+});
+
+// The later pass rests on this (the review of card GV49's fix pass): every
+// change to an item's row is an event naming that item, so no event changes
+// two rows. Pinned over the plane's acts that touch rows: a write, a new
+// version, a grant change, a withhold, a ttl sweep and an offboarding. Each
+// row's seq is the event that last changed it; that event names the row.
+test("every projected row was last changed by an event naming that row alone", async () => {
+  const db = openSqlite(":memory:");
+  migrate(db);
+  let n = 0;
+  const plane = createPlane({
+    db,
+    adapter: createFakeAdapter(),
+    policy: testPolicy(),
+    newId: () => uuid(5000 + ++n),
+  });
+  const mine = (k: number, over: Partial<MemoryItem> = {}) =>
+    item(k, { scope: DANA.id, owner: DANA.id, ...over });
+  for (const k of [1, 2, 3]) await plane.write(DANA, mine(k), "2026-11-01T09:00:00Z");
+  await plane.write(DANA, mine(1, { content: "fact one, again", version: 2 }), "2026-11-01T09:10:00Z");
+  await plane.changeGrants(
+    DANA,
+    id(2),
+    {
+      add: [{ to: "person:sam", class: "semantic", mode: "read", expires: "2027-01-01T00:00:00Z" }],
+      remove: [],
+    },
+    "2026-11-01T09:20:00Z",
+  );
+  await plane.withhold(DANA, { item_id: id(3) }, "2026-11-01T09:30:00Z");
+  await plane.write(DANA, mine(4, { ttl: 60 }), "2026-11-01T09:40:00Z");
+  await plane.retain(DANA, DANA.id, "2026-11-01T11:00:00Z");
+  await plane.write(SAM, item(5, { scope: SAM.id, owner: SAM.id }), "2026-11-01T10:00:00Z");
+  await offboard(
+    { db, adapter: createFakeAdapter(), policy: testPolicy(), newId: () => uuid(6000 + ++n) },
+    SAM,
+    { person: SAM.id, roles: [] },
+    "2026-11-01T12:00:00Z",
+  );
+  const stray = db
+    .prepare(
+      "SELECT i.id, i.seq, e.item_id FROM items i LEFT JOIN events e ON e.seq = i.seq WHERE e.item_id IS NULL OR e.item_id <> i.id",
+    )
+    .all();
+  expect(stray).toEqual([]);
+  expect(Number(db.prepare("SELECT count(*) AS n FROM items").get()?.n)).toBe(4);
+  db.close();
 });
 
 test("a later pass fills a new null row this handle opens, and a row the first pass found open", () => {

@@ -13,7 +13,8 @@
 //   not in), some granted to others;
 // - an item granted to A and then withheld by its owner, and an owner who
 //   pauses after granting A an item (card TW11: a withheld item is answered
-//   as one never shared);
+//   as one never shared), and a twin fact granted to A that its owner's facet
+//   withhold keeps back (card GV49's fix pass: a signed statement named it);
 // - an item in a scope A belongs to whose level A's level may not read
 //   (the read matrix denies it: a team-level A and a role scope under strict);
 // - grant changes naming others, reads, denied writes, a promotion, a
@@ -280,6 +281,7 @@ export type HiddenOp =
       grantTo: "none" | "cat" | "dan";
     }
   | { kind: "withheld" }
+  | { kind: "facet-withheld" }
   | { kind: "paused" }
   | { kind: "matrix" }
   | { kind: "regrant" }
@@ -453,6 +455,7 @@ export function hiddenItems(c: Case): string[] {
 const HIDDEN_ITEMS: Record<HiddenOp["kind"], number> = {
   write: 1,
   withheld: 1,
+  "facet-withheld": 1,
   paused: 1,
   matrix: 1,
   regrant: 1,
@@ -937,6 +940,21 @@ async function runHidden(s: Served, op: HiddenOp, at: string, nextItem: () => st
       );
       const change = await p.withhold(BOB, { item_id: id }, at);
       must("the withhold", change.event.decision);
+      return;
+    }
+    case "facet-withheld": {
+      // Card GV49's fix pass: a twin fact of bob's granted to ann, then every
+      // fact of its facet withheld; a second withhold of the facet is refused.
+      const id = nextItem();
+      await w(
+        BOB,
+        item(id, BOB, "person:bob", "", {
+          content: { facet: "expertise", key: "deploys", value: "bob knows the deploy tool" },
+          grants: [grant(ANN.id, LIVE)],
+        } as Partial<MemoryItem>),
+      );
+      const change = await p.withhold(BOB, { facet: "expertise" }, at);
+      must("the facet withhold", change.event.decision, ["allow", "deny"]);
       return;
     }
     case "paused": {

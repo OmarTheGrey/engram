@@ -26,13 +26,13 @@ import {
   auditStatement,
   auditStatementOf,
   declaredSha256,
-  facetHeldDigest,
   STATEMENT_TYPE,
   signAuditStatement,
   statementBytes,
   verifyAuditReport,
 } from "../../../src/audit/report.ts";
 import type { Db } from "../../../src/db/db.ts";
+import { keepDigestKey } from "../../../src/crypto/digest-key.ts";
 import { migrate } from "../../../src/db/migrate.ts";
 import { dogfoodReport, parseEventRows, printableRules } from "../../../src/dogfood.ts";
 import { allEvents } from "../../../src/events.ts";
@@ -814,19 +814,26 @@ const W_ISSUED = "2026-11-01T12:30:00Z";
 forEachBackend((backend) => {
   describe("a viewer's report and withholds changed after it (card GV31's seventh fix pass)", () => {
     /** dana's two items, the first withheld when `held` (by its facet when `facet`), a signed checkpoint, and helper's report. */
-    const issued = async (held: boolean, shred = false, facet = false) => {
+    const issued = async (held: boolean, shred = false, facet = false, keyed = false) => {
       const db = backend.open();
       migrate(db);
       keepChain(db, seededKeeper(731));
       let n = 0;
       const base = testPolicy();
       const policy = shred ? { ...base, erasure: { mode: "shred" as const } } : base;
+      const keyProvider = shred ? fakeKeyProvider({ seed: "gv31-7" }) : undefined;
+      // The log's digest key, as the shared opener keeps it (server/workspace.ts).
+      if (keyed)
+        keepDigestKey(db, {
+          newKey: () => new Uint8Array(32).fill(49),
+          ...(keyProvider === undefined ? {} : { provider: keyProvider }),
+        });
       const deps = {
         db,
         adapter: createFakeAdapter(),
         policy,
         newId: () => id(731_000 + ++n),
-        ...(shred ? { keyProvider: fakeKeyProvider({ seed: "gv31-7" }) } : {}),
+        ...(keyProvider === undefined ? {} : { keyProvider }),
       };
       const plane = createPlane(deps);
       const mine = (k: number, over: Partial<MemoryItem> = {}) =>
@@ -903,16 +910,14 @@ forEachBackend((backend) => {
       });
 
     // A facet withhold matches an item by its content, which the erasure
-    // takes. Card GV49: a report counted by rule 3 names each item a facet
-    // kept from the viewer by a commitment (facet_held), so once its person is
-    // offboarded the recount reads which items it held from the signed report.
+    // takes. Card GV49's fix pass: the offboarding records, in each erase
+    // event it chains and before it redacts, a commitment per erased version
+    // of which facet it held, keyed under the log's digest key, so a rule 3
+    // recount reads it from the log; the report itself names nothing of it.
     for (const shred of [false, true])
-      test(`a facet withhold of a person offboarded after the export leaves a rule 3 report verifying${shred ? ", under shred" : ""}`, async () => {
-        const r = await issued(true, shred, true);
-        const held = r.statement.predicate.facet_held;
-        expect(held).toEqual([facetHeldDigest(r.statement.predicate.log.id, id(1))]);
-        // A commitment, never the id.
-        expect(JSON.stringify(r.statement)).not.toContain(id(1));
+      test(`a facet withhold of a person offboarded after the export leaves a rule 3 report verifying by the log's commitments${shred ? ", under shred" : ""}`, async () => {
+        const r = await issued(true, shred, true, true);
+        expect(Object.keys(r.statement.predicate)).not.toContain("facet_held");
         const gone = await offboard(
           r.deps,
           danaUser,
@@ -923,21 +928,81 @@ forEachBackend((backend) => {
         const v = r.check();
         expect(v.checks.filter((c) => !c.ok)).toEqual([]);
         expect(v.verdict).toBe("OK");
+        // The items judged on the offboarding's commitments are counted in a note.
+        expect(v.notes.join("\n")).toMatch(
+          /1 item an offboarding after the report's head erased was judged by the facet commitment/,
+        );
       });
 
-    test("a rule 3 report whose commitment was not the signed one fails at its signature", async () => {
-      const r = await issued(true, false, true);
-      const forged = structuredClone(r.statement);
-      forged.predicate.facet_held = [facetHeldDigest(r.statement.predicate.log.id, id(2))];
-      const text = envelopeText(signAuditStatement(r.statement, signer));
-      const envelope = reparse(text) as { payload: string };
-      envelope.payload = Buffer.from(JSON.stringify(forged)).toString("base64");
-      const v = verifyAuditReport(r.db, envelope, {
-        policy: r.policy,
-        ...pinned,
-        viewer: helper,
-      });
+    // Without a digest key the offboarding records no commitment (a keyless
+    // hash would let any reader of the erase event test the erased item's
+    // facet), so the recount cannot judge the item and says so.
+    test("a rule 3 report over a facet withhold, its person offboarded on a log with no digest key, fails at counts naming why", async () => {
+      const r = await issued(true, false, true, false);
+      const gone = await offboard(
+        r.deps,
+        danaUser,
+        { person: "person:dana", roles: [] },
+        "2026-11-01T13:00:00Z",
+      );
+      expect(gone.decision, gone.reason).toBe("allow");
+      const v = r.check();
       expect(v.verdict).toBe("FAILED");
+      expect(v.checks.at(-1)).toMatchObject({ name: "counts", ok: false });
+      expect(v.checks.at(-1)?.detail).toMatch(/cannot be recounted/);
+      expect(v.checks.at(-1)?.detail).not.toMatch(/the log was edited|person:dana/);
+    });
+
+    // The review of card GV49's blocking finding: the viewer is a holder of
+    // its own report, so nothing in it may tell a facet-withheld item from
+    // one never shared with the viewer.
+    test("a viewer's statement is the same whether a facet withhold keeps an item from it or the item was never shared", async () => {
+      const world = async (withheld: boolean) => {
+        const db = backend.open();
+        migrate(db);
+        keepChain(db, seededKeeper(733));
+        keepDigestKey(db, { newKey: () => new Uint8Array(32).fill(50) });
+        let n = 0;
+        const policy = testPolicy();
+        const plane = createPlane({
+          db,
+          adapter: createFakeAdapter(),
+          policy,
+          newId: () => id(733_000 + ++n),
+        });
+        const fact = { content: { facet: "expertise", key: "databases", value: "Postgres" } };
+        const zed: Actor = {
+          id: "person:zed",
+          level: "person",
+          source: "user",
+          memberships: ["person:zed"],
+        };
+        if (withheld) {
+          const w = await plane.write(
+            danaUser,
+            item(1, { scope: "person:dana", owner: "person:dana", ...fact }),
+            "2026-11-01T09:00:00Z",
+          );
+          expect(w.event.decision).toBe("allow");
+          const c = await plane.withhold(danaUser, { facet: "expertise" }, "2026-11-01T11:00:00Z");
+          expect(c.decision, c.event.reason).toBe("allow");
+        } else {
+          const w = await plane.write(
+            zed,
+            item(1, { scope: "person:zed", owner: "person:zed", ...fact }),
+            "2026-11-01T09:00:00Z",
+          );
+          expect(w.event.decision).toBe("allow");
+          const c = await plane.withhold(zed, { facet: "expertise" }, "2026-11-01T11:00:00Z");
+          expect(c.decision, c.event.reason).toBe("allow");
+        }
+        const s = auditStatement(db, { from: FROM, to: TO, at: W_ISSUED, policy, viewer: helper });
+        db.close();
+        // The log's own identity and head differ between two logs by design.
+        const { log: _log, ...rest } = s.predicate;
+        return rest;
+      };
+      expect(await world(true)).toEqual(await world(false));
     });
 
     // A report counted by rule 2, which names no commitment, still fails at

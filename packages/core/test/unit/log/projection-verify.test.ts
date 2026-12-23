@@ -4,20 +4,22 @@
 // one differs. A tampered withhold flag (which makes reads skip every
 // withhold), a tampered grant row, an item column, a read count, a missing
 // row and a forged digest are each found; an untouched log is OK.
-import { readdirSync } from "node:fs";
+import { mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
 import { expect, test } from "vitest";
 import type { Actor } from "../../../src/actor.ts";
 import { keepDigestKey } from "../../../src/crypto/digest-key.ts";
 import type { Db } from "../../../src/db/db.ts";
 import { migrate } from "../../../src/db/migrate.ts";
+import { openSqlite } from "../../../src/db/sqlite.ts";
 import { appendEvent } from "../../../src/events.ts";
 import { verifyProjection } from "../../../src/log/projection-verify.ts";
 import { createPlane } from "../../../src/plane.ts";
 import { loadPreset } from "../../../src/policy/load.ts";
 import type { MemoryItem } from "../../../src/schema.ts";
-import { type Backend, forEachBackend, sqliteBackend } from "../../db/backends.ts";
+import { type Backend, forEachBackend } from "../../db/backends.ts";
 
 const DANA: Actor = {
   id: "person:dana",
@@ -213,16 +215,64 @@ forEachBackend((backend: Backend) => {
 });
 
 // Card GV49 (the re-review of card GV3, point 4): the check read the events,
-// then the projection, with no lock between, so another connection's append
-// in between failed it falsely; and its copy, the events' bodies, lay in a
-// temporary folder, left there by a process that died. On SQLite (whose
-// second connection gives up at once here, rather than wait on the lock as
-// Postgres would): an append tried while the check reads waits for it, the
-// check is OK, and no folder of it is ever made.
-test("sqlite: the check reads one moment of the log, holding its lock, and writes no copy to disk", async () => {
-  const [mine, other] = sqliteBackend.pair();
-  migrate(mine);
-  migrate(other);
+// then the projection, with no snapshot between, so another connection's
+// append in between failed it falsely; and its copy, the events' bodies, lay
+// in a temporary folder, left there by a process that died. Its fix pass (the
+// review's second point): the check reads one snapshot of the log and holds
+// no write lock, so a writer on the same log, the guard path's included, is
+// never made to wait for it (on Postgres the log's advisory lock made every
+// write wait for the whole rebuild). An append made while the check reads
+// lands at once, the check is OK over the moment it read, and no folder of it
+// is ever made: on each backend, and on SQLite through a read-only handle, as
+// the CLI opens the log.
+
+/** `db` with `then` run once, right after the check has read its first page of events. */
+function afterEventsRead(db: Db, then: () => void): Db {
+  let done = false;
+  return {
+    dialect: db.dialect,
+    exec: (sql) => db.exec(sql),
+    transaction: (fn) => db.transaction(fn),
+    close: () => db.close(),
+    prepare(sql) {
+      const s = db.prepare(sql);
+      if (!sql.startsWith("SELECT seq, id, op, item_id")) return s;
+      return {
+        run: (...p) => s.run(...p),
+        get: (...p) => s.get(...p),
+        all: (...p) => {
+          const rows = s.all(...p);
+          if (!done) {
+            done = true;
+            then();
+          }
+          return rows;
+        },
+      };
+    },
+  };
+}
+
+/** The other connection's append, as a second process would make it. */
+const appendOn = (other: Db) =>
+  other.transaction(() =>
+    appendEvent(other, {
+      id: uuid(3000),
+      ts: AT,
+      op: "write",
+      item_id: uuid(99),
+      actor: DANA.id,
+      scope_from: null,
+      scope_to: DANA.id,
+      decision: "allow",
+      reason: "an append by another connection",
+      policy_id: "test/write",
+      item: item(99),
+      schema_version: 1,
+    }),
+  );
+
+async function checkWhileAppending(mine: Db, reader: Db, other: Db) {
   let n = 0;
   const plane = createPlane({
     db: mine,
@@ -231,70 +281,59 @@ test("sqlite: the check reads one moment of the log, holding its lock, and write
     newId: () => uuid(1000 + ++n),
   });
   for (let i = 1; i <= 3; i++) await plane.write(DANA, item(i), AT);
-  other.exec("PRAGMA busy_timeout = 0");
-  const late = createPlane({
-    db: other,
-    adapter: createFakeAdapter(),
-    policy: loadPreset("medium"),
-    newId: () => uuid(2000 + ++n),
-  });
   const folders = () => readdirSync(tmpdir()).filter((f) => f.startsWith("engram-projection-"));
   const before = new Set(folders());
-  let tried = false;
-  let refused: unknown;
+  let appended: unknown;
+  let failed: unknown;
   let madeFolders: string[] = [];
-  // The other connection appends right after the check has read the events.
-  const hooked: Db = {
-    ...mine,
-    dialect: mine.dialect,
-    exec: (sql) => mine.exec(sql),
-    transaction: (fn) => mine.transaction(fn),
-    close: () => mine.close(),
-    prepare(sql) {
-      const s = mine.prepare(sql);
-      if (!sql.startsWith("SELECT seq, id, op, item_id")) return s;
-      return {
-        ...s,
-        run: (...p) => s.run(...p),
-        get: (...p) => s.get(...p),
-        all: (...p) => {
-          const rows = s.all(...p);
-          if (!tried) {
-            tried = true;
-            madeFolders = folders().filter((f) => !before.has(f));
-            try {
-              other.transaction(() =>
-                appendEvent(other, {
-                  id: uuid(3000),
-                  ts: AT,
-                  op: "write",
-                  item_id: uuid(99),
-                  actor: DANA.id,
-                  scope_from: null,
-                  scope_to: DANA.id,
-                  decision: "allow",
-                  reason: "an append by another connection",
-                  policy_id: "test/write",
-                  item: item(99),
-                  schema_version: 1,
-                }),
-              );
-            } catch (e) {
-              refused = e;
-            }
-          }
-          return rows;
-        },
-      };
-    },
-  };
-  const r = verifyProjection(hooked);
-  expect(tried).toBe(true);
-  expect(String(refused)).toMatch(/locked|busy/i);
-  expect(madeFolders).toEqual([]);
-  expect(r.verdict).toBe("OK");
-  // Once the check is done, the other connection writes again.
-  expect((await late.write(DANA, item(4), AT)).event.decision).toBe("allow");
-  mine.close();
-  other.close();
+  const r = verifyProjection(
+    afterEventsRead(reader, () => {
+      madeFolders = folders().filter((f) => !before.has(f));
+      try {
+        appended = appendOn(other);
+      } catch (e) {
+        failed = e;
+      }
+    }),
+  );
+  return { r, appended, failed, madeFolders };
+}
+
+forEachBackend((backend: Backend) =>
+  test(`${backend.name}: the check reads one snapshot, holds no write lock, and writes no copy to disk`, async () => {
+    const [mine, other] = backend.pair();
+    migrate(mine);
+    migrate(other);
+    // A writer that waited on a lock would fail at once rather than hang the test.
+    other.exec(backend.name === "postgres" ? "SET lock_timeout = '2s'" : "PRAGMA busy_timeout = 0");
+    const { r, appended, failed, madeFolders } = await checkWhileAppending(mine, mine, other);
+    expect(failed).toBeUndefined();
+    expect(appended).toBeDefined();
+    expect(madeFolders).toEqual([]);
+    expect(r.verdict).toBe("OK");
+    // The next check reads the append too, and is OK.
+    expect(verifyProjection(mine).verdict).toBe("OK");
+    mine.close();
+    other.close();
+  }),
+);
+
+test("sqlite: through a read-only handle, as the CLI opens the log, an append lands while the check reads", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "engram-gv49-")), "plane.sqlite");
+  const mine = openSqlite(path);
+  migrate(mine);
+  const other = openSqlite(path);
+  other.exec("PRAGMA busy_timeout = 0");
+  const reader = openSqlite(path, { readOnly: true });
+  try {
+    const { r, appended, failed } = await checkWhileAppending(mine, reader, other);
+    expect(failed).toBeUndefined();
+    expect(appended).toBeDefined();
+    expect(r.verdict).toBe("OK");
+    expect(verifyProjection(reader).verdict).toBe("OK");
+  } finally {
+    reader.close();
+    other.close();
+    mine.close();
+  }
 });
