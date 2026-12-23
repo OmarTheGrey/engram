@@ -252,7 +252,7 @@ function namedSince(db: Db, seq: number): string[] {
   return [...ids, uuid(999_999)].sort();
 }
 
-/** Every reader reads A and B alike: with text, unnarrowed, narrowed to Dana's items, and by each of `ids`. */
+/** Every reader reads A and B alike: with text, unnarrowed, narrowed to Dana's items, by each of `ids`, and guarded over them all (card GV40). */
 async function readAll(a: World, b: World, at: string, ids: readonly string[]): Promise<void> {
   for (const reader of READERS) {
     const queries: [string, (w: World) => Promise<unknown>][] = [
@@ -269,6 +269,17 @@ async function readAll(a: World, b: World, at: string, ids: readonly string[]): 
               held: true,
               ...(reader.id === DANA.id ? {} : { logOwner: true }),
             },
+          }),
+      ],
+      // Card GV40: a guard over every id at once, as an external retriever names them.
+      [
+        `candidates`,
+        (w) =>
+          w.plane.guard(reader, {
+            question: "fact",
+            candidates: [...ids].reverse().slice(0, 200),
+            k: 100,
+            at,
           }),
       ],
       ...ids.map(

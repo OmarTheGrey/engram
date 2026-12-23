@@ -277,6 +277,10 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
     { body: { actor, question: "canary", k: 1 } },
     { body: { actor, question: "canary", k: 100 } },
     ...CANARIES.map((c) => ({ body: { actor, question: c.nonce } })),
+    // Card GV40: an external retriever naming every canary id and the
+    // never-held one; no `asks`, so an echo of a hidden id counts as a leak.
+    { body: { actor, question: "canary", candidates: [...ids, MISSING_ID] } },
+    { body: { actor, question: "canary", candidates: [MISSING_ID, ...ids].reverse(), k: 1 } },
   ],
   listScopes: ({ actor }) => [{ body: { actor } }],
   explain: ({ actor, danaReadId }) =>
@@ -1063,6 +1067,8 @@ Canary procedure ${canary.nonce}. Use when probing.
     /** Each route that names an id, with the request under a given id as `actor`. */
     const pairs: [string, (actor: Ctx["actor"], id: string) => Request_][] = [
       ["readById", (actor, id) => ({ params: { itemId: id }, body: { actor } })],
+      // Card GV40: a guard over a retriever's ids naming the hidden one.
+      ["guard", (actor, id) => ({ body: { actor, question: "canary", candidates: [id] } })],
       ["whoCanReadItem", (actor, id) => ({ body: { actor, item_id: id } })],
       ["explainAbsent", (actor, id) => ({ body: { actor, item_id: id, text: "canary" } })],
       ["promote", (actor, id) => ({ body: { actor, item_id: id, to: "team:x" } })],

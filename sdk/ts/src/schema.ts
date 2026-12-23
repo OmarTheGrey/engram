@@ -77,7 +77,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The guard (card GV1): what the actor may be told for a question before the model is asked, at the server's clock: the first k (default 10) of the admitted, ranked items /read returns for the same text, each explained, the id of the read event recorded, each stage's time and whether the call ran in full. Runs no sweep and no adoption (the server adopts its store in the background and states the age of its last pass, in whole seconds); its answer carries no event, so no seq, sync report or chain head. */
+        /** The guard (card GV1): what the actor may be told for a question before the model is asked, at the server's clock: the first k (default 10) of the admitted, ranked items /read returns for the same text, each explained, the id of the read event recorded, each stage's time and whether the call ran in full. Runs no sweep and no adoption (the server adopts its store in the background and states the age of its last pass, in whole seconds); its answer carries no event, so no seq, sync report or chain head. With candidates (card GV40), the item ids an external retriever proposes: the subset the read filter admits, in the retriever's order, each explained, capped at k. */
         post: operations["guard"];
         delete?: never;
         options?: never;
@@ -1830,6 +1830,8 @@ export interface components {
             audience?: string[];
             /** @description The time the whole call may take. Refused (501, card GV7) until card GV7 lands. */
             deadline_ms?: number;
+            /** @description Bring your own retriever (card GV40): up to 200 item ids an external retriever proposes, in its order. The guard then matches the question against nothing and returns the subset the read filter admits for the actor, in that order, each explained with its rank among the admitted ids as its relevance, capped at k; an id the plane does not hold and one the actor may not read are dropped alike, without a sign. A repeated id counts once. Refused (400) for more ids or one that is not an item id. Timing parity and noninterference do not hold for the system the retriever is part of, since it has seen items the actor may not read: run it inside the organisation's trust boundary. */
+            candidates?: string[];
         };
         /** @description The store's adoption, which the guard never runs itself (card GV1): the server adopts the store's own memories in the background every interval_ms; age_ms is the time since its last pass ended, rounded down to whole seconds (so a multiple of 1000), null before the first; the same for every asker of the server at one moment. A record written into the store reaches a guard at most one interval and one pass later; POST /read adopts at once. The guard's adoption is null when the server runs no background adoption: engram serve and engram mcp run one whenever they hold a store, so there it means no store. */
         GuardAdoption: {

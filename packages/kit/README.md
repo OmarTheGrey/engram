@@ -14,7 +14,7 @@ What every adapter for an agent framework repeats, in one place, so each adapter
 
 | module | what it holds |
 |---|---|
-| `src/index.ts` | `createKit(options)`: `remember` (one write through the gate, an `EngramRejected` carrying the deny event when the plane does not store it), `recall` (a governed read rendered in the shared memory tag of `@engram/tag`, with its event), `get` (`POST /read/{itemId}`) and `scopes` (`POST /scopes`), each first awaiting the kit's one credential check (`GET /viewer`, card KITSRC); `scopeOf` and `namespaceOf` (`["person", "omar"]` to `person:omar`, `["org"]` to `org`, deeper namespaces refused); `EngramRejected`, `EngramCallError`, `EngramCredentialRefused` |
+| `src/index.ts` | `createKit(options)`: `remember` (one write through the gate, an `EngramRejected` carrying the deny event when the plane does not store it), `recall` (a governed read rendered in the shared memory tag of `@engram/tag`, with its event; with options, the guard over the plane's match or a retriever's ids, card GV40), `get` (`POST /read/{itemId}`) and `scopes` (`POST /scopes`), each first awaiting the kit's one credential check (`GET /viewer`, card KITSRC); `scopeOf` and `namespaceOf` (`["person", "omar"]` to `person:omar`, `["org"]` to `org`, deeper namespaces refused); `EngramRejected`, `EngramCallError`, `EngramCredentialRefused` |
 | `test/conformance/suite.ts` | `@engram/kit/conformance`: `kitConformance(subject)`, the cases every adapter on the kit must pass (no path to a store but the plane, a denied write as `EngramRejected`, the actor unchanged by model output, no write or read with a credential that is not model-sourced), and `staticViolations(root)` |
 
 ## Use
@@ -31,6 +31,13 @@ const kit = createKit({
 });
 await kit.remember({ scope: scopeOf(["person", "dana"]), content: "prefers short summaries", ref: "my-framework:call/1" });
 const { text } = await kit.recall("summaries"); // the memory tag a model may be shown
+```
+
+Given options, `recall` goes through the guard (`POST /guard`, card GV1) and returns a `GuardedRecall` with the guard's `decision_id` in place of an event: `{ k }` caps the plane's own match, and `{ candidates }` (card GV40, bring your own retriever) takes up to 200 item ids a team's own retriever found, in its order, and returns only those the actor may read, in that order, an id it may not read dropped as one never held. Run that retriever inside the organisation's own trust boundary: it has seen what the actor may not read, so neither timing parity nor noninterference holds for it.
+
+```ts
+const ids = await myVectorIndex.search("how do we deploy?"); // your own index, not the plane's
+const { text: context, decision_id } = await kit.recall("how do we deploy?", { candidates: ids, k: 5 });
 ```
 
 On a server with credentials (ADR [0042](../../docs/decisions/0042-verified-actors.md)), give the client a `fetch` that adds `Authorization: Bearer <key or token>`: the server then binds the kit's actor to the credential's, refuses a different one (403), and attests each event. The server uses the credential's source, not the kit's, so the kit checks its credential before its first call (card KITSRC, ADRs [0047](../../docs/decisions/0047-by-id-read-and-scope-list.md) and [0042](../../docs/decisions/0042-verified-actors.md), amendments of 2026-12-01): it asks `GET /api/v1/viewer` once, as `engram mcp --server` does, and when the server answers for a credential whose source is not `model`, or whose actor is not the kit's, every call rejects with `EngramCredentialRefused` (its `refusal`, the credential's `source` and `holder`, the kit's `actor`; no event, since no call was made) and nothing reaches the plane. A server whose answer does not say whether it answers for a credential predates card E8.8 and is refused the same way (fail closed). `createKit` makes no request; the first call awaits the check, a pass or a refusal is kept for the kit's life, and a request that failed (the server unreachable, or a 401 when the server accepts no credential the client sends) is the client's error or an `EngramCallError`, and the next call asks again. The check binds the credential the client sent at that first call: a token the client's `fetch` swaps in later is not checked again, and the server stamps its source, so give a kit a client that always sends the same model-sourced key. Create the kit's key with `engram key create --source model`. On a server without credentials (in process, or under `--insecure-loopback`) the check passes and the kit sends source `model` itself.

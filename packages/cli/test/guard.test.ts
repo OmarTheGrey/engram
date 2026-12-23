@@ -182,6 +182,64 @@ describe("engram guard", () => {
     ).toEqual(["read"]);
   });
 
+  it("card GV40: --candidate passes a retriever's ids in its order; the guard returns those the actor may read, in that order", async () => {
+    const { db } = await adopted();
+    const all = await cli(guardArgs(db, "the", "--k", "100", "--json"));
+    expect(all.code, all.err).toBe(0);
+    const ids = (JSON.parse(all.out) as { items: { id: string }[] }).items.map((i) => i.id);
+    expect(ids.length).toBeGreaterThan(2);
+    const [first, second] = ids as [string, string];
+    const unknown = testId(987_654);
+    const before = logEvents(db).length;
+    const g = await cli(
+      guardArgs(
+        db,
+        "what",
+        "should",
+        "I",
+        "know",
+        "--candidate",
+        second,
+        "--candidate",
+        unknown,
+        "--candidate",
+        first,
+        "--json",
+      ),
+    );
+    expect(g.code, g.err).toBe(0);
+    const answer = JSON.parse(g.out) as { items: { id: string }[]; explanations: Explained[] };
+    expect(answer.items.map((i) => i.id)).toEqual([second, first]);
+    expect(answer.explanations.map((e) => e.score.components)).toEqual([
+      { relevance: 1 },
+      { relevance: 0.5 },
+    ]);
+    // Another actor, who reads none of dana's person scope, is told nothing of them.
+    const eve = await cli([
+      "guard",
+      "anything",
+      "--candidate",
+      first,
+      "--owner",
+      "eve",
+      "--db",
+      db,
+      "--json",
+    ]);
+    expect(eve.code, eve.err).toBe(0);
+    expect((JSON.parse(eve.out) as { items: unknown[] }).items).toEqual([]);
+    const appended = logEvents(db).slice(before);
+    expect(readGuard(appended[0] as (typeof appended)[number])).toEqual({
+      cut: null,
+      candidates: { proposed: 3, admitted: 2 },
+    });
+    // More than 200 is a usage error, exit 2, before any call.
+    const many = Array.from({ length: 201 }, (_, n) => ["--candidate", testId(500_000 + n)]).flat();
+    const refused = await cli(guardArgs(db, "x", ...many));
+    expect(refused.code).toBe(2);
+    expect(refused.err).toContain("at most 200");
+  });
+
   it("prints the context, its adoption and the explain command that finds it; no timing", async () => {
     const { db } = await adopted();
     const g = await cli(guardArgs(db, "release", "freeze"));

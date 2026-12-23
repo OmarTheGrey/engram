@@ -394,6 +394,44 @@ describe("the agent profile's tools, each through an MCP client", () => {
     expect(nextOf(wide.text)).toHaveLength(1);
   });
 
+  it("memory_guard with candidates (card GV40) returns only the proposed ids the session may read, in the retriever's order, and refuses more than 200", async () => {
+    const ws = await agentWorkspace();
+    const unknown = id(9_999);
+    const proposed = [TEAM_ITEM, id(101), unknown, id(100)];
+    // dana reads her person scope and team:x: three of the four, in the given order.
+    const mine = await (await agentClient(ws)).call("memory_guard", {
+      question: "what do I know",
+      candidates: proposed,
+    });
+    expect(mine.isError).toBe(false);
+    expect((mine.structured.items as { item_id: string }[]).map((i) => i.item_id)).toEqual([
+      TEAM_ITEM,
+      id(101),
+      id(100),
+    ]);
+    expect(readIdOf(mine.text)).toBe(mine.structured.decision_id);
+    // sam reads team:x alone: dana's person scope answers as the unknown id does.
+    const sams = await (await agentClient(ws, SAM)).call("memory_guard", {
+      question: "what do I know",
+      candidates: proposed,
+    });
+    expect((sams.structured.items as { item_id: string }[]).map((i) => i.item_id)).toEqual([
+      TEAM_ITEM,
+    ]);
+    for (const f of FIXTURE) expect(sams.text).not.toContain(f);
+    const event = ws.workspace.plane.events().find((e) => e.id === sams.structured.decision_id);
+    expect(event?.reason).toMatch(/; guard; 4 ids proposed, 1 admitted$/);
+    // More than the limit: refused with its next: line, nothing recorded.
+    const before = ws.workspace.plane.events().length;
+    const many = Array.from({ length: 201 }, (_, n) => id(20_000 + n));
+    const refused = await (await agentClient(ws)).call("memory_guard", {
+      question: "x",
+      candidates: many,
+    });
+    expect(refused.isError).toBe(true);
+    expect(ws.workspace.plane.events().length).toBe(before);
+  });
+
   it("memory_guard_stats (card GV23) answers this server's guard times per stage, the first apart, and with slo the rows against the proposed level, no id", async () => {
     const ws = await agentWorkspace();
     const { call } = await agentClient(ws);

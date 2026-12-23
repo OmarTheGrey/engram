@@ -1207,9 +1207,32 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
       body: { actor: ctx.asker, at: "2027-04-01T00:00:00.000Z" },
     },
   ],
-  guard: ({ asker }) => [
+  guard: ({ asker, hidden }) => [
     { body: { actor: asker, question: "deploy" } },
     { body: { actor: asker, question: "deploy", k: 1 } },
+    // Card GV40: an external retriever's ids, readable, hidden and never held,
+    // untagged: the plane's answer to one list must not move with the hidden ones.
+    {
+      body: {
+        actor: asker,
+        question: "deploy",
+        candidates: [
+          hidden[0] ?? MISSING_ID,
+          SHARED.annNote,
+          MISSING_ID,
+          SHARED.bobTeam,
+          ...hidden.slice(1, 2),
+        ],
+      },
+    },
+    {
+      body: {
+        actor: asker,
+        question: "deploy",
+        candidates: [SHARED.bobTeam, ...hidden.slice(0, 2), SHARED.fact, SHARED.annNote],
+        k: 1,
+      },
+    },
     {
       body: {
         actor: asker,

@@ -8,11 +8,7 @@
 // card GV1's, byte for byte. Through the real Plane on the fake adapter over
 // SQLite, with and without the store's search and on the core pipeline.
 import { describe, expect, test } from "vitest";
-import {
-  GUARD_CANDIDATES_MAX,
-  GUARD_K_MAX,
-  type GuardResult,
-} from "../../../src/plane/guard.ts";
+import { GUARD_CANDIDATES_MAX, GUARD_K_MAX, type GuardResult } from "../../../src/plane/guard.ts";
 import { readCounts, readGuard } from "../../../src/plane/read-reason.ts";
 import { type Actor, createPlane, InvalidCallError, type PlaneDeps } from "../../../src/plane.ts";
 import type { MemoryItem } from "../../../src/schema.ts";
@@ -37,6 +33,8 @@ const HIDDEN_PERSON = id(4);
 const STALE = id(5);
 /** In omar's person scope, granted to sara for another class: reached, never admitted. */
 const WRONG_CLASS = id(6);
+/** In omar's person scope, granted to sara: admitted until omar withholds it. */
+const GRANTED = id(7);
 /** An id the log never held. */
 const UNKNOWN = id(99);
 
@@ -56,6 +54,11 @@ function seedItems(): MemoryItem[] {
       scope: "person:omar",
       content: "omar's procedure for the deploy",
       grants: [{ to: sara.id, class: "episodic", mode: "read", expires: "2027-06-01T00:00:00Z" }],
+    }),
+    item(7, {
+      scope: "person:omar",
+      content: "omar's deploy checklist, shared with sara",
+      grants: [{ to: sara.id, class: "semantic", mode: "read", expires: "2027-06-01T00:00:00Z" }],
     }),
   ];
 }
@@ -153,15 +156,16 @@ describe("Plane.guard with candidates admits a subset, in the retriever's order"
 
   test("an item a withhold keeps from the asker answers as an unknown id", async () => {
     const env = await seeded();
+    expect((await ask(env, [GRANTED, IN_B])).items.map((i) => i.id)).toEqual([GRANTED, IN_B]);
     const set = await env.plane.withhold(
       owner,
-      { item_id: IN_A, until: "2027-01-01T00:00:00Z" },
+      { item_id: GRANTED, until: "2027-01-01T00:00:00Z" },
       AT,
     );
     expect(set.event.decision, set.event.reason).toBe("allow");
-    expect(view(await ask(env, [IN_A, IN_B]))).toEqual(view(await ask(env, [UNKNOWN, IN_B])));
+    expect(view(await ask(env, [GRANTED, IN_B]))).toEqual(view(await ask(env, [UNKNOWN, IN_B])));
     // Its owner still reads it.
-    expect((await ask(env, [IN_A], undefined, owner)).items.map((i) => i.id)).toEqual([IN_A]);
+    expect((await ask(env, [GRANTED], undefined, owner)).items.map((i) => i.id)).toEqual([GRANTED]);
   });
 
   test("k caps the admitted ids after ranking, and the read event records the count proposed and the count admitted", async () => {

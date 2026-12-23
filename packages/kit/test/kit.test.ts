@@ -133,6 +133,50 @@ describe("createKit", () => {
     expect(recall.event).toMatchObject({ op: "read", actor: dana.id });
   });
 
+  test("card GV40: recall with candidates goes through the guard, admits the subset dana may read in the retriever's order, tagged with its decision id", async () => {
+    const { kit, ws, client } = setup();
+    const a = await kit.remember({
+      scope: "person:dana",
+      content: "deploys on fridays",
+      ref: "t:a",
+    });
+    const b = await kit.remember({ scope: "person:dana", content: "the wiki has it", ref: "t:b" });
+    // Eve's own note: a retriever over the whole index proposes it too.
+    const eve = { id: "person:eve", level: "person" as const, memberships: ["person:eve"] };
+    const eveKit = createKit({
+      client,
+      actor: eve,
+      now: () => NOW,
+      newId: () => "01980000-0000-7000-8000-000000000900",
+    });
+    const hers = await eveKit.remember({ scope: "person:eve", content: "eve's note", ref: "t:e" });
+    const unknown = "01980000-0000-7000-8000-000000000999";
+    const before = ws.plane.events().length;
+    const r = await kit.recall("when do we deploy?", {
+      candidates: [b.id, hers.id, unknown, a.id],
+    });
+    expect(r.details.items.map((i) => i.item_id)).toEqual([b.id, a.id]);
+    expect(r.text).toContain(`<engram:memory read_id="${r.decision_id}"`);
+    expect(r.text).not.toContain("eve's note");
+    // One read event, the guard's, recording the counts.
+    const appended = ws.plane.events().slice(before);
+    expect(appended.map((e) => [e.op, e.id])).toEqual([["read", r.decision_id]]);
+    expect(appended[0]?.reason).toMatch(/; guard; 4 ids proposed, 2 admitted$/);
+    // Capped at k; and with k alone, the guard's own match.
+    const one = await kit.recall("deploys", { candidates: [b.id, a.id], k: 1 });
+    expect(one.details.items.map((i) => i.item_id)).toEqual([b.id]);
+    const matched = await kit.recall("deploys", { k: 5 });
+    expect(matched.details.items.map((i) => i.item_id)).toEqual([a.id]);
+    // A list over the limit is refused by the plane, as EngramCallError (400).
+    const many = Array.from(
+      { length: 201 },
+      (_, n) => `01980000-0000-7000-8000-${String(2000 + n).padStart(12, "0")}`,
+    );
+    const refused = await kit.recall("x", { candidates: many }).catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(EngramCallError);
+    expect((refused as EngramCallError).status).toBe(400);
+  });
+
   test("get reads one item by its id, and null for one the actor may not read", async () => {
     const { kit, client } = setup();
     const mine = await kit.remember({ scope: "person:dana", content: "mine", ref: "test:4" });

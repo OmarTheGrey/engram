@@ -180,7 +180,8 @@ export function shape(sql: string): string {
 }
 
 /**
- * Every statement a read (with text, without, by id, a guard's) and a write
+ * Every statement a read (with text, without, by id, a guard's, a guard's over
+ * an external retriever's ids) and a write
  * (allowed, denied) prepares on this log, by shape. Add a statement here when
  * a change puts it on the path; this test then plans it.
  */
@@ -297,6 +298,14 @@ forEachBackend((backend: Backend) => {
     await plane.readById(READER, uuid(301), { at: AT });
     await plane.readById(GRANTEE, uuid(10), { at: AT });
     await plane.guard(READER, { question: "release 5", at: AT });
+    // Card GV40: a guard over an external retriever's ids, in reach, granted,
+    // out of reach and never held.
+    await plane.guard(READER, {
+      question: "release 5",
+      candidates: [uuid(301), uuid(10), uuid(5), uuid(1_100), uuid(8_888_888)],
+      at: AT,
+    });
+    await plane.guard(GRANTEE, { question: "release", candidates: [uuid(10), uuid(11)], at: AT });
     const mine = item(9_000_001, READER.id, READER.id, { grants: [] });
     expect((await plane.write(READER, mine, AT)).event.decision).toBe("allow");
     await plane.write(

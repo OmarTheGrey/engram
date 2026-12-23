@@ -263,6 +263,69 @@ describe("the read reason", () => {
     expect(parseReadReason(`${plain}; guard; guard`)).toBeNull();
   });
 
+  const proposed =
+    "a guard's candidates clause (card GV40) round-trips: proposed and admitted, with and without a cut";
+  test(proposed, () => {
+    fc.assert(
+      fc.property(
+        arbCounts,
+        fc.nat({ max: 200 }),
+        fc.nat({ max: 200 }),
+        fc.boolean(),
+        (counts, cutExtra, proposedExtra, cutting) => {
+          fc.pre(counts.returned < Number.MAX_SAFE_INTEGER - 500);
+          const plain = formatReadReason(counts);
+          const admitted = cutting ? counts.returned + 1 + cutExtra : counts.returned;
+          const mark = {
+            cut: cutting ? { k: counts.returned, of: admitted } : null,
+            candidates: { proposed: admitted + proposedExtra, admitted },
+          };
+          const reason = formatReadReason(counts, undefined, undefined, undefined, undefined, mark);
+          const noun = mark.candidates.proposed === 1 ? "id" : "ids";
+          expect(reason).toBe(
+            `${plain}; guard; ${mark.candidates.proposed} ${noun} proposed, ${admitted} admitted${
+              mark.cut === null ? "" : `; cut to ${mark.cut.k} of ${mark.cut.of}`
+            }`,
+          );
+          expect(parseReadReason(reason)).toEqual(counts);
+          expect(readGuard({ op: "read", reason })).toEqual(mark);
+          expect(readGuard({ op: "read", reason: shownReadReason(reason) })).toEqual(mark);
+        },
+      ),
+      { numRuns: RUNS, seed: seedFor(proposed) },
+    );
+  });
+
+  test("a guard's candidates clause the plane did not write parses to nothing", () => {
+    const counts: ReadCounts = {
+      returned: 2,
+      candidates: 4,
+      filtered: 0,
+      outside_validity: 0,
+      not_active: 0,
+      expired: 0,
+      excluded: 0,
+    };
+    const plain = formatReadReason(counts);
+    expect(parseReadReason(`${plain}; guard; 5 ids proposed, 2 admitted`)).toEqual(counts);
+    expect(parseReadReason(`${plain}; guard; 5 ids proposed, 3 admitted; cut to 2 of 3`)).toEqual(
+      counts,
+    );
+    // More admitted than proposed, an admitted count that is not the returned
+    // or cut one, a noun that disagrees with its count, the clause out of place.
+    expect(parseReadReason(`${plain}; guard; 1 id proposed, 2 admitted`)).toBeNull();
+    expect(parseReadReason(`${plain}; guard; 5 ids proposed, 3 admitted`)).toBeNull();
+    expect(
+      parseReadReason(`${plain}; guard; 5 ids proposed, 4 admitted; cut to 2 of 3`),
+    ).toBeNull();
+    expect(parseReadReason(`${plain}; guard; 2 ids proposed, 2 admitted`)).toEqual(counts);
+    expect(parseReadReason(`${plain}; guard; 2 id proposed, 2 admitted`)).toBeNull();
+    expect(parseReadReason(`${plain}; 5 ids proposed, 2 admitted`)).toBeNull();
+    expect(
+      parseReadReason(`${plain}; guard; cut to 2 of 3; 5 ids proposed, 3 admitted`),
+    ).toBeNull();
+  });
+
   test("a plain read's reason, from the real read path, names no guard", async () => {
     const reader: Actor = { id: "person:sara", level: "team", memberships: ["team:platform"] };
     const { plane } = fresh();
