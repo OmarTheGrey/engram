@@ -18,4 +18,4 @@ supersedes: none
 
 **Result.** The three cases, and 45 against "2.45B", were added as refusals and failed first. Counts now match only where no digit or decimal point comes before them. The committed counts still pass; no figure moved.
 
-**Consequence.** The claim in the F2 sizes decision now holds.
+**Consequence.** A dropped leading digit is refused. A dropped trailing digit or a swap was still accepted; a later failure entry closes that.

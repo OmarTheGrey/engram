@@ -10,9 +10,15 @@ saved it on 2026-12-13), and the models (`models`: each one's session label, the
 total and active parameters in billions, the listing's own words that state them (`evidence`) and
 how its active count is known (`active_basis`)). Every count is checked against the listing before
 anything is drawn: the evidence must be the listing's words for that model (its description or its
-Hugging Face id) and must hold each count as `<n>B`, matched whole (not preceded by a digit or a
-decimal point, so a dropped leading digit is never read inside a larger count); a count the
-listing does not state is refused, so no size is typed by hand unchecked (AGENTS.md rule 9).
+Hugging Face id) and must hold each count as `<n>B`, matched whole (not preceded by a digit, a
+decimal point or a comma, so a dropped leading digit is never read inside a larger count). Each
+count is then tied to its role: the total is at least the active count, and the two are equal only
+when `active_basis` says the model is dense ("dense, as stated" or "taken as dense: ..."); a model
+whose basis is "stated" must have more total than active parameters, and a dense one equal counts.
+The evidence may state no other count, so with two different counts the larger is the total and
+the smaller the active, and nothing else can be read. So a total typed as the active count (30 for
+3 with its trailing zero dropped) or two counts swapped is refused, and each count drawn is one the
+listing states in its role (AGENTS.md rule 9).
 
 Two panels share the difference axis: on the left against total parameters, on the right against
 active parameters, each on a log scale. Each model is one mark: its paired mean difference with its
@@ -131,10 +137,48 @@ def _count(x: float) -> str:
 
 
 def _states(evidence: str, value: float) -> bool:
-    """Whether the evidence states the count as a whole number: `<n>B` not preceded by a digit or a
-    decimal point, so a dropped leading digit is refused ("20B" is not read inside "120B", nor
-    "45B" inside "2.45B")."""
-    return re.search(rf"(?<![\d.]){re.escape(_count(value))}", evidence) is not None
+    """Whether the evidence states the count as a whole number: `<n>B` not preceded by a digit,
+    a decimal point or a comma, so a dropped leading digit is refused ("20B" is not read inside
+    "120B", nor "45B" inside "2.45B", nor "200B" inside "1,200B")."""
+    return re.search(rf"(?<![\d.,]){re.escape(_count(value))}", evidence) is not None
+
+
+def _stated(evidence: str) -> set[float]:
+    """Every count the evidence states as `<n>B`, read whole as `_states` reads one."""
+    return {float(n) for n in re.findall(r"(?<![\d.,])(\d+(?:\.\d+)?)B", evidence)}
+
+
+DENSE = ("dense, as stated", "taken as dense: ")
+
+
+def _roles(label: str, total: float, active: float, basis: str, evidence: str) -> None:
+    """Tie each count to its role: the total at least the active count, equal only for a dense
+    model, and no count stated but these two."""
+    dense = basis == DENSE[0] or basis.startswith(DENSE[1])
+    if not dense and basis != "stated":
+        raise ValueError(
+            f"{label}: active_basis {basis!r} is none of 'stated', {DENSE[0]!r} or "
+            f"'{DENSE[1]}<why>'"
+        )
+    if active > total:
+        raise ValueError(
+            f"{label}: more active than total parameters ({_count(active)} of {_count(total)})"
+        )
+    if dense and active != total:
+        raise ValueError(
+            f"{label}: a dense model has one count, not {_count(total)} and {_count(active)}"
+        )
+    if not dense and active == total:
+        raise ValueError(
+            f"{label}: equal counts ({_count(total)}) for a model whose active_basis is 'stated'; "
+            "only a dense model's counts are equal"
+        )
+    other = _stated(evidence) - {total, active}
+    if other:
+        raise ValueError(
+            f"{label}: the evidence {evidence!r} also states "
+            f"{', '.join(_count(x) for x in sorted(other))}, so its roles are not fixed"
+        )
 
 
 def checked_models(config: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -162,6 +206,7 @@ def checked_models(config: Mapping[str, Any]) -> list[dict[str, Any]]:
                     f"{m['label']}: its {name} count {_count(value)} is not stated by the "
                     f"evidence {evidence!r}"
                 )
+        _roles(str(m["label"]), total, active, str(m["active_basis"]), evidence)
         out.append(
             {
                 "label": str(m["label"]),

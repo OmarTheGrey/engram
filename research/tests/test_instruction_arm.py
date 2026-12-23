@@ -694,7 +694,7 @@ def test_each_parameter_count_is_tied_to_its_role() -> None:
         ("roster/nemotron-3-5-super-vl", {"total_b": 12}, "equal counts"),
         ("roster/lfm-2-5-24b", {"total_b": 2.45}, "equal counts"),
         ("prereg/M1", {"total_b": 3, "active_b": 35}, "more active than total"),
-        ("roster/nemotron-3-5-super-vl", {"total_b": 12, "active_b": 120}, "more active than total"),
+        ("roster/nemotron-3-5-super-vl", {"total_b": 12, "active_b": 120}, "more active"),
         ("roster/lfm-2-5-24b", {"total_b": 2.45, "active_b": 24}, "more active than total"),
         ("roster/gemma-4-31b", {"active_basis": "stated"}, "equal counts"),
         ("roster/gemma-4-31b", {"active_basis": "guessed"}, "active_basis"),
@@ -729,11 +729,16 @@ def test_a_dense_model_has_one_count_and_a_grouped_count_is_never_read_in_part(
         f2_figure.checked_models(_listing_config(tmp_path, "1,200B total and 12B active", grouped))
     whole = {"total_b": 1200, "active_b": 12, "active_basis": "stated"}
     assert f2_figure.checked_models(_listing_config(tmp_path, "1200B total and 12B active", whole))
+    # With a third count in the words, which count holds which role is no longer fixed.
+    third = {"total_b": 30, "active_b": 3, "active_basis": "stated"}
+    with pytest.raises(ValueError, match="also states 8B"):
+        f2_figure.checked_models(_listing_config(tmp_path, "30B total, 8B shared, 3B on", third))
 
 
 def test_without_interim_m1s_columns_drop_every_item_an_interim_run_touched() -> None:
     """H1's GateMem interim items that fall within E1's items all lie inside E1's interim set, so
-    leaving out E1's interim items from M1's T3 column leaves out every item any interim run read."""
+    leaving out E1's interim items from M1's T3 column leaves out every item an interim run read.
+    """
     cfg = load(CONFIGS / "instruction-arm.json")
     e1 = set(load(REPO / cfg["items_from"])["items"])
     e1_interim = {i for name in cfg["interim_items_from"] for i in load(REPO / name)["items"]}
