@@ -656,6 +656,36 @@ def test_card_gv29s_numbers_are_read_from_their_configs() -> None:
         assert stated in surfaces_text, f"the surfaces proposal does not state {stated}"
 
 
+def test_card_gv29s_preamble_names_its_exception_to_the_seeds_rule() -> None:
+    """The section's Seeds rule runs a model-free arm once on one seed; P9, P10 and P11 do not.
+
+    The section's rules hold for an entry "unless its entry says otherwise", so the exception is
+    stated where the rules are said to hold, with the runs each config fixes (review of card GV29).
+    """
+    preamble = gv29_section().split("\n#### ", 1)[0]
+    assert "The section's rules above hold for each." not in preamble, "the Seeds rule is broken"
+    protocol = config("perf-budget.json")["guard"]["protocol"]
+    durable = config("durability.json")
+    for stated in (
+        "except the Seeds rule's single run",
+        f"P9 {WORDS[protocol['runs']]} a judged cell and {WORDS[protocol['sweep']['runs']]}"
+        " a sweep rate",
+        f"P11 at least {WORDS[durable['floors']['runs']]}",
+        "P11 a bootstrap seed of its own",
+        "P10's properties fast-check seeds derived from each test's name",
+    ):
+        assert stated in preamble, f"card GV29's preamble does not state {stated}"
+
+
+def test_card_gv29s_verdicts_say_what_decides_nothing() -> None:
+    """P9 names its not judged outcome; P11's unpaired interval comparison is descriptive."""
+    proposals = {h: f for h, f in (v for v in gv29_proposals().values())}
+    latency = next(f for h, f in proposals.items() if "(cards GV2 and X15" in h)
+    assert "not judged" in latency["Against the claim"]
+    durable = next(f for h, f in proposals.items() if "(card GV6" in h)
+    assert "descriptive and decides nothing" in durable["Against the claim"]
+
+
 def test_card_gv29s_paths_exist_or_are_a_named_future_result() -> None:
     """Every path a proposal names exists, or is a results file its card or config names."""
     named = "".join(
