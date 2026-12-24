@@ -29,7 +29,14 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createFilesAdapter } from "@engram/adapters";
-import { type Actor, type Adapter, type Grant, loadPreset, type MemoryItem, migrate } from "@engram/core";
+import {
+  type Actor,
+  type Adapter,
+  type Grant,
+  loadPreset,
+  type MemoryItem,
+  migrate,
+} from "@engram/core";
 import fc from "fast-check";
 import { afterAll, describe, expect, test } from "vitest";
 import { countingDb } from "../../core/bench/count.ts";
@@ -181,7 +188,11 @@ async function served(backend: Backend) {
   const raw = backend.open();
   migrate(raw);
   const counter = countingDb(raw);
-  const files = createFilesAdapter({ root, owner: "dana", importValidFrom: "2026-10-01T00:00:00.000Z" });
+  const files = createFilesAdapter({
+    root,
+    owner: "dana",
+    importValidFrom: "2026-10-01T00:00:00.000Z",
+  });
   const { adapter, calls } = instrumented(files);
   const ids = { next: (): string => "" };
   const workspace = workspaceOf(

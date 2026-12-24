@@ -53,10 +53,10 @@ import { type Actor, ExplainDeniedError, InvalidCallError, UnknownReadError } fr
 import { strictContentHash } from "../content-hash.ts";
 import { sealableOn } from "../crypto/sealed.ts";
 import { appendEvent, headAfter, type ProjectionHead } from "../events.ts";
-import { reachOf, reachOne, reachSome, readableScopes, termShare } from "../items.ts";
+import { grantHolders, reachOf, reachOne, reachSome, readableScopes, termShare } from "../items.ts";
 import type { PlaneDeps, ReadQuery, ReadResult, ReadWithin } from "../plane.ts";
 import { evaluateRead, type ReadCheck, readableScope, readRuleId } from "../policy/evaluate.ts";
-import { inForce, type Withheld, withheldFrom } from "../policy/withhold.ts";
+import { inForce, withheldFrom } from "../policy/withhold.ts";
 import { type Match, projectionOverride, type Reach } from "../projection-seam.ts";
 import {
   type Explanation,
@@ -85,7 +85,7 @@ import {
   termComponents,
   wordTerms,
 } from "./text-index.ts";
-import { withholdRows } from "./withhold-table.ts";
+import { withholdRowsReached } from "./withhold-table.ts";
 import { checkCall } from "./write.ts";
 
 /** `items` with their content at the snapshot, those it held none for left out, in order. */
@@ -570,8 +570,12 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
   // An item a withhold in force keeps from this reader (card TW11) is out
   // of its reach, as an item never granted to it: not a candidate, not
   // counted as filtered, its id answered as unknown. With no withhold in
-  // force `withheld` is undefined and `live` is what it always was.
-  const rows = withholdMarked(db) ? withholdRows(db) : [];
+  // force `withheld` is undefined and `live` is what it always was. Only
+  // the rows of the persons whose scope the reader's reach touches are
+  // read (card GV8), never a withhold of an item out of its reach.
+  const rows = withholdMarked(db)
+    ? withholdRowsReached(db, scopes, grantHolders(policy, actor), within?.owner)
+    : [];
   const withheld = rows.length === 0 ? undefined : withheldFrom(rows, at);
   // A narrowed read naming an owner (the twin's profile and its ask, cards
   // TW6 and TW13) is that person's twin answering: while the person's pause
@@ -746,13 +750,22 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
   // grant to its owner and only its own to anyone else, the grants used
   // numbered by the grants shown, and only the lineage ids it may ask for
   // by id (ADR 0047) at this read's times. The log keeps the items whole.
-  // Any item, reached or not (a lineage may name one), is read whole by its
-  // id, as the projection holds it now (now.current).
+  // An id a lineage names is shown only for an item in the reader's reach
+  // that no withhold keeps from it (visible.ts idShownTo), which is an item
+  // of `live`; so a read that resolved its reach reads whole, by its id as
+  // the projection holds it now (now.current), only an item of `live`, and
+  // an id naming an item out of its reach costs it nothing, held or not
+  // (card GV8). A read by id, and a guard over candidates, whose `live`
+  // holds only the items asked for, asks for an id a lineage names by one
+  // seek bounded by its reach (items.ts itemInReach), which returns no row
+  // for an item out of it, held or not.
+  const liveIds = reach === undefined ? undefined : new Set(live.map((i) => i.id));
   const view = {
     policy,
     at,
     validAt,
-    current: (itemId: string) => now.current(itemId),
+    current: (itemId: string) =>
+      liveIds === undefined || liveIds.has(itemId) ? now.current(itemId) : undefined,
     ...(withheld === undefined ? {} : { withheld }),
   };
   const explanations: Explanation[] = shown.map(({ item, decision, parts, total }, i) => ({
@@ -935,15 +948,6 @@ function indexedHead(db: PlaneDeps["db"]): HeadMark {
  */
 export function withholdMarked(db: PlaneDeps["db"]): boolean {
   return heads.get(db)?.withheld === true;
-}
-
-/**
- * The read filter's withhold check at `at` (card TW11, policy/withhold.ts):
- * undefined unless the log ever held a withhold (withholdMarked) and a row
- * is in force now. Call it after accessTime under the log's lock.
- */
-export function withheldAt(db: PlaneDeps["db"], at: string): Withheld | undefined {
-  return withholdMarked(db) ? withheldFrom(withholdRows(db), at) : undefined;
 }
 
 /**

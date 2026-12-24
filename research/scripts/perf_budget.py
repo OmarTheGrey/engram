@@ -51,6 +51,20 @@ and sha256:
 exists (or `--guard-samples` names one), so card X15's result is unchanged
 byte for byte until the guard table is measured. See the comment before
 GUARD_ENTRY for how the table is computed.
+
+Card GV8 adds the parity cells, from their own samples file, the config's
+`guard.parity.samples`, written by the same harness with `--parity`:
+    uv run python research/scripts/perf_budget.py \\
+        --config research/configs/perf-budget.json --measure-parity [--guard-args '...']
+At the parity block's fixed reach, the same guards run one at a time with
+each count of hidden items added; per backend, each count's median route
+time and median work are set against the smallest count's, within the
+block's band both ways, and the statements and rows of each guard must be
+equal at every count (the property test/property/timing-parity.test.ts
+proves that exactly; here it is checked again on the measured calls). `--out`
+adds the cells as the result's `parity` block only when that file exists
+(or `--parity-samples` names one), so the result is unchanged byte for byte
+until they are measured.
 """
 
 from __future__ import annotations
@@ -169,13 +183,126 @@ def budget_rows(
 
 
 def build(
-    config: Mapping[str, Any], samples_path: Path, guard_path: Path | None = None
+    config: Mapping[str, Any],
+    samples_path: Path,
+    guard_path: Path | None = None,
+    parity_path: Path | None = None,
 ) -> dict[str, Any]:
-    """The result: card X15's cells, and card GV2's guard table when guard samples are given."""
+    """The result: card X15's cells, and card GV2's guard table and GV8's parity cells if given."""
     result = build_x15(config, samples_path)
     if guard_path is not None:
         result["guard"] = build_guard(config, guard_path)
+    if parity_path is not None:
+        result["parity"] = build_parity(config, parity_path)
     return result
+
+
+# Card GV8: the parity cells. Each `guard-parity` record is one backend, size
+# and hidden count, its guards one at a time in the same asked order at every
+# count; `route_ms` is each guard's time on the route, `guards.service_ms` its
+# plane work, `guards.statements` and `guards.rows` its counting handle's.
+PARITY_VERDICTS = ("parity", "no parity", "not judged")
+
+
+def read_parity_samples(path: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """The header and the cells of a parity samples file, in order."""
+    lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+    headers = [r for r in lines if r.get("record") == "guard-parity-header"]
+    if len(headers) != 1:
+        raise ValueError(f"{path}: expected one guard-parity-header, found {len(headers)}")
+    cells = [r for r in lines if r.get("record") == "guard-parity"]
+    return headers[0], cells
+
+
+def _completed(values: Sequence[Any], outcomes: Sequence[Any]) -> list[float]:
+    return [
+        float(v)
+        for v, o in zip(values, outcomes, strict=True)
+        if o == "completed" and isinstance(v, int | float)
+    ]
+
+
+def parity_row(cell: Mapping[str, Any]) -> dict[str, Any]:
+    """One cell's figures: its calls, medians, and whether it ran clean and quiet."""
+    g = cell["guards"]
+    outcomes = g["outcome"]
+    route = _completed(cell["route_ms"], outcomes)
+    work = _completed(g["service_ms"], outcomes)
+    return {
+        "hidden": int(cell["hidden"]),
+        "calls": int(cell["calls"]),
+        "completed": len(route),
+        "errors": len(cell.get("errors") or []),
+        "quiet": bool(cell["quiet"]["ok"]),
+        "route_p50_ms": round(percentile(route, 50), 3) if route else None,
+        "work_p50_ms": round(percentile(work, 50), 3) if work else None,
+        "statements": list(g["statements"]),
+        "rows": list(g["rows"]),
+    }
+
+
+def parity_backend(rows: list[dict[str, Any]], band: float, calls: int) -> dict[str, Any]:
+    """One backend's verdict: equal work at every count, each median in the band of the first's."""
+    rows = sorted(rows, key=lambda r: r["hidden"])
+    base = rows[0]
+    clean = all(r["completed"] == calls and r["errors"] == 0 and r["quiet"] for r in rows)
+    work_equal = all(
+        r["statements"] == base["statements"] and r["rows"] == base["rows"] for r in rows
+    )
+    out_rows = []
+    within = True
+    for r in rows:
+        ratios = {}
+        for stat in ("route_p50_ms", "work_p50_ms"):
+            a, b = r[stat], base[stat]
+            ratio = None if a is None or not b else a / b
+            ratios[stat.replace("_p50_ms", "_ratio")] = None if ratio is None else round(ratio, 4)
+            if ratio is None or not (1.0 / band <= ratio <= band):
+                within = False
+        out_rows.append(
+            {k: v for k, v in r.items() if k not in ("statements", "rows")}
+            | ratios
+            | {"work_equal": r["statements"] == base["statements"] and r["rows"] == base["rows"]}
+        )
+    verdict = "not judged" if not clean else "parity" if work_equal and within else "no parity"
+    return {"cells": out_rows, "work_equal": work_equal, "verdict": verdict}
+
+
+def build_parity(config: Mapping[str, Any], path: Path) -> dict[str, Any]:
+    """Card GV8's parity block from its samples (see the module docstring)."""
+    p = config["guard"]["parity"]
+    header, cells = read_parity_samples(path)
+    if header["workload_sha256"] != config["guard"]["workload"]["sha256"]:
+        raise ValueError("parity samples of another workload file than the config's")
+    if header["parity"] != p:
+        raise ValueError("parity samples measured under another parity block than the config's")
+    band = float(p["band"])
+    smoke = bool(header.get("overrides"))
+    by_backend: dict[str, list[dict[str, Any]]] = {}
+    for cell in cells:
+        if int(cell["size"]) != int(p["size"]) and not smoke:
+            raise ValueError(f"a parity cell at size {cell['size']}, not the block's {p['size']}")
+        by_backend.setdefault(str(cell["backend"]), []).append(parity_row(cell))
+    backends = {}
+    for name, rows in sorted(by_backend.items()):
+        hidden = sorted(r["hidden"] for r in rows)
+        if not smoke and hidden != sorted(int(h) for h in p["hidden"]):
+            raise ValueError(
+                f"{name}: parity cells at {hidden} hidden, not the block's {p['hidden']}"
+            )
+        backends[name] = parity_backend(
+            rows, band, int(p["calls"]) if not smoke else rows[0]["calls"]
+        )
+    return {
+        "card": p["card"],
+        "status": "smoke (narrowed by overrides), not a result" if smoke else "measured",
+        "size": sorted({int(c["size"]) for c in cells}) if smoke else p["size"],
+        "hidden": sorted({int(c["hidden"]) for c in cells}) if smoke else p["hidden"],
+        "band": band,
+        "machine": header["machine"],
+        "node": header["node"],
+        "backends": backends,
+    }
 
 
 def build_x15(config: Mapping[str, Any], samples_path: Path) -> dict[str, Any]:
@@ -1176,6 +1303,11 @@ def measure_guard(config_path: Path, out: Path, extra: Sequence[str] = ()) -> No
     run_node([GUARD_ENTRY, "--config", str(config_path), "--out", str(out), *extra])
 
 
+def measure_parity(config_path: Path, out: Path, extra: Sequence[str] = ()) -> None:
+    """Card GV8: the harness's parity cells into `out`; `extra` narrows them (in the header)."""
+    run_node([GUARD_ENTRY, "--config", str(config_path), "--parity", "--out", str(out), *extra])
+
+
 def guard_rerun_check(config: Mapping[str, Any], committed: Path, fresh: Path) -> list[str]:
     """A fresh guard table against the committed one: each cell measured in both, in its bands."""
     old = build_guard(config, committed)
@@ -1234,6 +1366,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="store_true",
         help="run card GV2's guard harness into the guard samples file (or --guard-samples)",
     )
+    mode.add_argument(
+        "--measure-parity",
+        action="store_true",
+        help="run card GV8's parity cells into the parity samples file (or --parity-samples)",
+    )
     mode.add_argument("--rerun", action="store_true", help="the rerun check against the samples")
     mode.add_argument(
         "--rerun-guard", action="store_true", help="the guard table's rerun check (CHECK=guard)"
@@ -1245,6 +1382,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="the guard samples to write (--measure-guard) or read (--out); default the config's",
     )
     parser.add_argument(
+        "--parity-samples",
+        type=Path,
+        help="the parity samples to write (--measure-parity) or read (--out); default the config's",
+    )
+    parser.add_argument(
         "--guard-args",
         default="",
         help="with --measure-guard: the harness's overrides, such as '--sizes 1000 --runs 1'",
@@ -1254,6 +1396,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="store_true",
         help="with --out: write the guard table alone (a smoke run's, never the committed result)",
     )
+    parser.add_argument(
+        "--parity-only",
+        action="store_true",
+        help="with --out: write the parity block alone (a smoke run's, never the committed result)",
+    )
     args = parser.parse_args(argv)
     config = load_config(args.config)
     samples = REPO / str(config["samples"])
@@ -1262,6 +1409,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     if args.measure:
         measure(args.config, samples)
+        return 0
+    parity_samples = args.parity_samples or (
+        REPO / str(config["guard"]["parity"]["samples"])
+        if "parity" in config.get("guard", {})
+        else None
+    )
+    if args.measure_parity:
+        if parity_samples is None:
+            raise ValueError("the config has no guard.parity block")
+        measure_parity(args.config, parity_samples, shlex.split(args.guard_args))
         return 0
     if args.measure_guard:
         if guard_samples is None:
@@ -1302,7 +1459,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             json.dumps(ordered, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
         )
         return 0
-    write_result(args.out, build(config, samples, present))
+    parity = parity_samples if parity_samples is not None and parity_samples.exists() else None
+    if args.parity_only:
+        if parity is None:
+            raise ValueError(f"no parity samples at {parity_samples}")
+        block = build_parity(config, parity)
+        ordered = {"status": block.pop("status"), **block}
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(
+            json.dumps(ordered, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+        return 0
+    write_result(args.out, build(config, samples, present, parity))
     return 0
 
 

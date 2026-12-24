@@ -27,7 +27,7 @@ import type { StoreRef } from "./adapter.ts";
 import { strictContentHash } from "./content-hash.ts";
 import { openItem, parseItem } from "./crypto/sealed.ts";
 import type { Db, Row } from "./db/db.ts";
-import { itemsByIdsSql } from "./db/values.ts";
+import { itemsByIdsSql, valueList } from "./db/values.ts";
 import { CHANGES_ITEM, erases } from "./events.ts";
 import { isRedactedContent } from "./log/redact.ts";
 import { reachable, readableScope } from "./policy/evaluate.ts";
@@ -87,24 +87,41 @@ function granted(db: Db, n: number): string {
  * An item two matching grants name comes twice, next to each other in id
  * order. Null when the reader reaches nothing.
  */
-function reachSql(db: Db, policy: Policy, actor: Actor): { sql: string; params: string[] } | null {
-  const scopes = readableScopes(policy, actor);
-  const holders = grantHolders(policy, actor);
+function reachSql(
+  db: Db,
+  policy: Policy,
+  actor: Actor,
+  within?: readonly string[],
+): { sql: string; params: string[] } | null {
+  const readable = readableScopes(policy, actor);
+  // Narrowed to the scopes `within` names (card GV8): the member scopes among
+  // them by the scope index, and the items a grant names in the rest.
+  const scopes = within === undefined ? readable : readable.filter((s) => within.includes(s));
+  const elsewhere =
+    within === undefined
+      ? undefined
+      : [...new Set(within)].filter((s) => !readable.includes(s)).sort();
+  const holders =
+    elsewhere !== undefined && elsewhere.length === 0 ? [] : grantHolders(policy, actor);
   const parts: string[] = [];
   if (scopes.length > 0)
     parts.push(
       `SELECT id, scope, owner, class, status, NULL AS body FROM items WHERE scope IN (${marks(scopes.length)})`,
     );
+  const grantFilter =
+    elsewhere !== undefined
+      ? { sql: ` WHERE i.scope IN (${marks(elsewhere.length)})`, params: elsewhere }
+      : scopes.length > 0
+        ? { sql: ` WHERE i.scope NOT IN (${marks(scopes.length)})`, params: scopes }
+        : { sql: "", params: [] };
   if (holders.length > 0)
     parts.push(
-      `SELECT i.id, i.scope, i.owner, i.class, i.status, i.body FROM ${granted(db, holders.length)}${
-        scopes.length > 0 ? ` WHERE i.scope NOT IN (${marks(scopes.length)})` : ""
-      }`,
+      `SELECT i.id, i.scope, i.owner, i.class, i.status, i.body FROM ${granted(db, holders.length)}${grantFilter.sql}`,
     );
   if (parts.length === 0) return null;
   return {
     sql: `${parts.join(" UNION ALL ")} ORDER BY id`,
-    params: [...scopes, ...holders, ...(holders.length > 0 ? scopes : [])],
+    params: [...scopes, ...holders, ...(holders.length > 0 ? grantFilter.params : [])],
   };
 }
 
@@ -123,8 +140,13 @@ function columnsOnly(r: Row): MemoryItem {
  * The reach's rows, each item once, in id order: columns only, or whole for a
  * grant's. What a principal snapshot holds (card GV4, plane/principal.ts).
  */
-export function reachRows(db: Db, policy: Policy, actor: Actor): MemoryItem[] {
-  const q = reachSql(db, policy, actor);
+export function reachRows(
+  db: Db,
+  policy: Policy,
+  actor: Actor,
+  within?: readonly string[],
+): MemoryItem[] {
+  const q = reachSql(db, policy, actor, within);
   if (q === null) return [];
   const out: MemoryItem[] = [];
   let last: string | undefined;
@@ -146,6 +168,34 @@ export function itemsById(db: Db, ids: readonly string[]): Map<string, MemoryIte
     .all(JSON.stringify([...new Set(ids)])))
     out.set(String(r.id), parseItem(db, r.body));
   return out;
+}
+
+/**
+ * The projected item under `id`, whole, only if `actor` reaches it (a scope it
+ * may read as a member, or a grant naming one of its holders), else undefined
+ * whether held or not (card GV8): one seek of the key, its reach judged in
+ * the statement by the grant index, so an id out of the reader's reach
+ * returns no row, held or never held. What a read by id, and a guard over
+ * candidates, shows of an id a returned item's lineage names (plane/read.ts;
+ * visible.ts idShownTo shows only an item in reach).
+ */
+export function itemInReach(
+  db: Db,
+  policy: Policy,
+  actor: Actor,
+  id: string,
+): MemoryItem | undefined {
+  const list = valueList(db);
+  const row = db
+    .prepare(
+      `SELECT body FROM items WHERE id = ? AND (scope IN ${list} OR EXISTS (SELECT 1 FROM item_grants g WHERE g.item_id = items.id AND g.holder IN ${list}))`,
+    )
+    .get(
+      id,
+      JSON.stringify(readableScopes(policy, actor)),
+      JSON.stringify(grantHolders(policy, actor)),
+    );
+  return parse(db, row);
 }
 
 /**
@@ -545,21 +595,36 @@ export function reachOne(
   const kept = (i: MemoryItem) => withheld === undefined || !withheld(actor, i);
   const live =
     target !== undefined && reachable(policy, actor, target) && kept(target) ? [target] : [];
-  let reached: number;
-  if (withheld === undefined) reached = reachableCount(db, policy, actor);
-  else {
-    // By columns, each item a facet row could cover read whole (card GV49).
-    const rows = reachRows(db, policy, actor);
-    const whole = itemsById(db, wantedWhole(rows, actor, withheld));
-    reached = rows.map((i) => whole.get(i.id) ?? i).filter(kept).length;
-  }
+  const reached =
+    withheld === undefined
+      ? reachableCount(db, policy, actor)
+      : reachedUnwithheld(db, policy, actor, withheld);
   return {
     live,
     outOfReach: projectedTotal(db) - reached,
     whole: (ids) => new Map(live.filter((i) => ids.includes(i.id)).map((i) => [i.id, i])),
-    current: (itemId) => (itemId === target?.id ? target : itemById(db, itemId)),
+    current: (itemId) =>
+      itemId === live[0]?.id ? live[0] : itemInReach(db, policy, actor, itemId),
     restate: () => undefined,
   };
+}
+
+/**
+ * How many items `actor` reaches that `withheld` keeps none of (card GV8;
+ * card GV52, rows 12 and 32): the reach's count from the projection's counts
+ * (reachableCount), less the items withheld, which lie only in the scopes of
+ * the persons with a row in force (Withheld.persons) and are found among the
+ * reach's items there alone, by their columns, each a facet row could cover
+ * read whole (card GV49). So a withhold costs the items of its persons'
+ * scopes the reader reaches, never the whole reach, and never an item out of
+ * it. A predicate that names no persons is judged over the whole reach.
+ */
+function reachedUnwithheld(db: Db, policy: Policy, actor: Actor, withheld: Withheld): number {
+  const persons = withheld.persons;
+  const rows = reachRows(db, policy, actor, persons === undefined ? undefined : [...persons]);
+  const whole = itemsById(db, wantedWhole(rows, actor, withheld));
+  const held = rows.filter((i) => withheld(actor, whole.get(i.id) ?? i)).length;
+  return (persons === undefined ? rows.length : reachableCount(db, policy, actor)) - held;
 }
 
 /** An id no item holds (not a UUIDv7): what reachSome asks the oracle's one-item read about for none. */
@@ -605,12 +670,13 @@ export function reachSome(
   const reached =
     withheld === undefined
       ? reachableCount(db, policy, actor)
-      : reachableItems(db, policy, actor).filter(kept).length;
+      : reachedUnwithheld(db, policy, actor, withheld);
   return {
     live,
     outOfReach: projectedTotal(db) - reached,
     whole: (want) => new Map(live.filter((i) => want.includes(i.id)).map((i) => [i.id, i])),
-    current: (itemId) => found.get(itemId) ?? itemById(db, itemId),
+    current: (itemId) =>
+      live.find((i) => i.id === itemId) ?? itemInReach(db, policy, actor, itemId),
     restate: () => undefined,
   };
 }

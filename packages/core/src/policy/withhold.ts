@@ -222,6 +222,13 @@ export type Withheld = ((reader: Actor, item: MemoryItem) => boolean) & {
    * Absent: the caller passes every item whole.
    */
   needsContent?: (reader: Pick<Actor, "id">, item: Pick<MemoryItem, "scope" | "owner">) => boolean;
+  /**
+   * The persons with a row in force (card GV8): an item can be kept from a
+   * reader only when it lies in one of their scopes and they own it, so a
+   * caller counting what a withhold takes from a reach reads those scopes'
+   * items alone (items.ts reachOne, reachSome). Absent: any item may be.
+   */
+  persons?: ReadonlySet<string>;
 };
 
 /**
@@ -245,6 +252,7 @@ export function withheldFrom(
   // the row's person scope that the person owns.
   withheld.needsContent = (reader, item) =>
     !ownRead(reader, item) && item.scope === item.owner && facets.has(item.owner);
+  withheld.persons = new Set(byPerson.keys());
   return withheld;
 }
 

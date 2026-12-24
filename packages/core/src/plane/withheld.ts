@@ -16,10 +16,11 @@ import {
   type Withheld,
   type WithholdRow,
   widenRefusal,
+  withheldFrom,
 } from "../policy/withhold.ts";
 import type { MemoryEvent, MemoryItem } from "../schema.ts";
 import { OFFBOARD_REPORT_ID } from "./commit.ts";
-import { accessTime, logHead, withheldAt, withholdMarked } from "./read.ts";
+import { accessTime, logHead, withholdMarked } from "./read.ts";
 import { withholdRows } from "./withhold-table.ts";
 
 /**
@@ -29,17 +30,25 @@ import { withholdRows } from "./withhold-table.ts";
  * item's owner, so a call that never shows another's item (an owner's
  * acceptance, say) runs no statement it did not run before; then it reads
  * the log's head, so it is current on any handle, and the rows only once the
- * log ever held an allowed set or pause.
+ * log ever held an allowed set or pause. A row covers only an item its
+ * person owns (policy/withhold.ts covers), so the rows read are the item
+ * owner's, by one seek of the person index per owner asked about, each kept
+ * for the lookup's life (card GV8; card GV52, row 32): never the whole
+ * table, and never the rows of a person whose items the caller does not show.
  */
 export function withholdLookup(db: Db, at: string): Withheld {
-  let loaded: Withheld | undefined | null = null;
+  let marked: boolean | undefined;
+  const byOwner = new Map<string, Withheld | undefined>();
   return (reader, item) => {
     if (ownRead(reader, item)) return false;
-    if (loaded === null) {
+    if (marked === undefined) {
       logHead(db);
-      loaded = withheldAt(db, at);
+      marked = withholdMarked(db);
     }
-    return loaded?.(reader, item) ?? false;
+    if (!marked) return false;
+    if (!byOwner.has(item.owner))
+      byOwner.set(item.owner, withheldFrom(withholdRows(db, item.owner), at));
+    return byOwner.get(item.owner)?.(reader, item) ?? false;
   };
 }
 

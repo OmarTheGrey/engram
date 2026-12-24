@@ -1123,3 +1123,157 @@ def test_the_guard_result_is_byte_stable(tmp_path: Path) -> None:
     runs = [*cell_runs(1000, 20, 5.0), probe(1000, GOOD_PROBE)]
     first = dumps_result(guard_result(tmp_path, runs))
     assert dumps_result(guard_result(tmp_path, runs)) == first
+
+
+# Card GV8: the parity cells (perf_budget.build_parity), from synthetic samples.
+
+PARITY = {
+    "card": "GV8",
+    "what": "synthetic",
+    "samples": "parity-samples.jsonl",
+    "size": 1000,
+    "hidden": [1000, 100000],
+    "calls": 4,
+    "warmup_calls": 1,
+    "band": 1.5,
+    "why": "synthetic",
+}
+
+
+def parity_config(tmp_path: Path) -> dict[str, Any]:
+    cfg = guard_config(tmp_path)
+    cfg["guard"]["parity"] = copy.deepcopy(PARITY)
+    return cfg
+
+
+def parity_cell(
+    hidden: int,
+    route: list[float],
+    *,
+    backend: str = "sqlite",
+    statements: list[int] | None = None,
+    rows: list[int] | None = None,
+    quiet: bool = True,
+    errors: int = 0,
+) -> dict[str, Any]:
+    n = len(route)
+    return {
+        "record": "guard-parity",
+        "backend": backend,
+        "size": 1000,
+        "hidden": hidden,
+        "calls": n,
+        "quiet": {"ok": quiet},
+        "route_ms": route,
+        "guards": {
+            "outcome": ["completed"] * n,
+            "service_ms": [r - 1.0 for r in route],
+            "statements": statements or [15] * n,
+            "rows": rows or [11] * n,
+        },
+        "errors": [{"error": "x"}] * errors,
+    }
+
+
+def parity_samples(tmp_path: Path, cfg: Mapping[str, Any], cells: list[dict[str, Any]]) -> Path:
+    header = {
+        "record": "guard-parity-header",
+        "card": "GV8",
+        "workload_sha256": cfg["guard"]["workload"]["sha256"],
+        "parity": cfg["guard"]["parity"],
+        "overrides": {},
+        "node": "v24",
+        "machine": MACHINE,
+        "backends": {"sqlite": {}},
+    }
+    return write(tmp_path / "parity.jsonl", [header, *cells])
+
+
+def test_without_parity_samples_the_result_is_unchanged_byte_for_byte(tmp_path: Path) -> None:
+    samples = write(tmp_path / "s.jsonl", records())
+    plain = dumps_result(perf_budget.build(config(), samples))
+    with_block = dumps_result(perf_budget.build(parity_config(tmp_path), samples))
+    assert with_block == plain
+    assert "parity" not in json.loads(plain)
+
+
+def test_equal_work_and_medians_within_the_band_is_parity(tmp_path: Path) -> None:
+    cfg = parity_config(tmp_path)
+    path = parity_samples(
+        tmp_path,
+        cfg,
+        [parity_cell(1000, [5.0, 6.0, 7.0, 8.0]), parity_cell(100000, [6.0, 7.0, 8.0, 9.0])],
+    )
+    block = perf_budget.build_parity(cfg, path)
+    sqlite = block["backends"]["sqlite"]
+    assert block["status"] == "measured"
+    assert sqlite["verdict"] == "parity"
+    assert sqlite["work_equal"] is True
+    assert [c["route_p50_ms"] for c in sqlite["cells"]] == [6.5, 7.5]
+    assert sqlite["cells"][1]["route_ratio"] == round(7.5 / 6.5, 4)
+
+
+def test_a_guard_whose_statements_or_rows_differ_is_no_parity(tmp_path: Path) -> None:
+    cfg = parity_config(tmp_path)
+    for differ in ({"statements": [15, 15, 16, 15]}, {"rows": [11, 11, 11, 4011]}):
+        path = parity_samples(
+            tmp_path,
+            cfg,
+            [parity_cell(1000, [5.0] * 4), parity_cell(100000, [5.0] * 4, **differ)],
+        )
+        sqlite = perf_budget.build_parity(cfg, path)["backends"]["sqlite"]
+        assert sqlite["work_equal"] is False
+        assert sqlite["verdict"] == "no parity"
+
+
+def test_a_median_outside_the_band_either_way_is_no_parity(tmp_path: Path) -> None:
+    cfg = parity_config(tmp_path)
+    for slower in ([8.0] * 4, [3.0] * 4):
+        path = parity_samples(
+            tmp_path, cfg, [parity_cell(1000, [5.0] * 4), parity_cell(100000, slower)]
+        )
+        assert perf_budget.build_parity(cfg, path)["backends"]["sqlite"]["verdict"] == "no parity"
+
+
+def test_a_loaded_or_errored_cell_is_not_judged(tmp_path: Path) -> None:
+    cfg = parity_config(tmp_path)
+    for spoilt in ({"quiet": False}, {"errors": 1}):
+        path = parity_samples(
+            tmp_path, cfg, [parity_cell(1000, [5.0] * 4), parity_cell(100000, [5.0] * 4, **spoilt)]
+        )
+        assert perf_budget.build_parity(cfg, path)["backends"]["sqlite"]["verdict"] == "not judged"
+
+
+def test_parity_samples_of_another_block_or_workload_or_missing_a_count_are_refused(
+    tmp_path: Path,
+) -> None:
+    cfg = parity_config(tmp_path)
+    path = parity_samples(
+        tmp_path, cfg, [parity_cell(1000, [5.0] * 4), parity_cell(100000, [5.0] * 4)]
+    )
+    other = copy.deepcopy(cfg)
+    other["guard"]["parity"]["band"] = 2.0
+    with pytest.raises(ValueError, match="another parity block"):
+        perf_budget.build_parity(other, path)
+    moved = copy.deepcopy(cfg)
+    moved["guard"]["workload"]["sha256"] = "0" * 64
+    with pytest.raises(ValueError, match="another workload"):
+        perf_budget.build_parity(moved, path)
+    short = parity_samples(tmp_path, cfg, [parity_cell(1000, [5.0] * 4)])
+    with pytest.raises(ValueError, match="not the block's"):
+        perf_budget.build_parity(cfg, short)
+
+
+def test_the_committed_parity_block_is_hidden_1000_and_100000_at_a_fixed_reach() -> None:
+    cfg = load_config(REPO / "research/configs/perf-budget.json")
+    p = cfg["guard"]["parity"]
+    assert p["hidden"] == [1000, 100000]
+    assert (
+        p["size"]
+        in json.loads((REPO / cfg["guard"]["workload"]["path"]).read_text("utf-8"))["items"]
+    )
+    assert p["band"] > 1.0
+    # Until the cells are measured the result carries no parity block.
+    if not (REPO / p["samples"]).exists():
+        result = json.loads((REPO / "research/results/h2-perf-budget.json").read_text("utf-8"))
+        assert "parity" not in result

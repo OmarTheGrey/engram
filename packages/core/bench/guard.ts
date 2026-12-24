@@ -4,6 +4,8 @@
 //     [--sizes 1000,10000] [--histories 0,10000] [--backends sqlite] [--runs 10] [--samples 1200]
 //     [--rates 20,40] [--probe-calls 200] [--warmup-calls 50] [--allow-loaded]
 //     [--pg-url postgres://...] [--append] [--durability full|normal]
+//   node packages/core/bench/guard.ts --config research/configs/perf-budget.json --parity --out <parity.jsonl>
+//     [--sizes 1000] [--hidden 1000,100000] [--backends sqlite] [--probe-calls 200] [--allow-loaded]
 //
 // It reads the config's guard block and the workload file it names (checking
 // the file's sha256), and for each backend and size:
@@ -43,6 +45,11 @@
 // file as it is made (to a .partial file renamed at the end), and
 // research/scripts/perf_budget.py computes the table from it (AGENTS.md rule
 // 9). Timings are not byte-stable, so the samples are the measurement.
+//
+// With --parity (card GV8) it measures the parity cells instead: at the
+// parity block's fixed reach, the same guards one at a time with each count
+// of hidden items added (teams no asker is a member of), into their own
+// samples file, which perf_budget.py judges against the block's band.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -115,6 +122,7 @@ import {
   generator,
   guardAskers,
   guardContent,
+  guardHidden,
   guardHistory,
   guardPopulation,
   guardWorkloadOf,
@@ -154,9 +162,28 @@ export interface GuardBlock {
     /** How long a request may go unanswered before it is abandoned. */
     request_timeout_ms: number;
   };
+  /** Card GV8: the parity cells; absent from a config that measures none. */
+  parity?: ParityBlock;
 }
 
-/** What a measurement may narrow, each recorded in the header; the script judges by the config. */
+/**
+ * Card GV8: the parity cells (the guard block's `parity`). At a fixed reach
+ * (the workload's population at `size` items and its askers), the guard's
+ * route is probed one call at a time with each count of hidden items in
+ * `hidden` added, items in teams no asker is a member of (workload.ts
+ * guardHidden); research/scripts/perf_budget.py judges each backend's medians
+ * against the first count's within `band`.
+ */
+export interface ParityBlock {
+  card: string;
+  samples: string;
+  size: number;
+  hidden: number[];
+  calls: number;
+  warmup_calls: number;
+  band: number;
+}
+
 export interface Overrides {
   sizes?: number[];
   histories?: number[];
@@ -174,6 +201,8 @@ export interface Overrides {
    * (research/scripts/durability.py) reads which mode a samples file holds.
    */
   durability?: Durability;
+  /** Card GV8: the hidden counts a parity run measures, for a smoke run. */
+  hidden?: number[];
 }
 
 export const REPO = resolve(import.meta.dirname, "../../..");
@@ -651,6 +680,8 @@ interface Template {
   open(): Promise<{ raw: Db; drop(): Promise<void> }>;
   /** Appends the history's next guards to the template itself. */
   extend(reads: readonly Asked[]): Promise<{ events: number; distinct: number; ms: number }>;
+  /** Card GV8: writes count hidden items from item rom on (guardHidden) into the template itself. */
+  hide(from: number, count: number): Promise<{ events: number; ms: number }>;
   verify(): { verdict: string; intact: boolean; events: number; ms: number };
   records: MemoryItem[];
   drop(): Promise<void>;
@@ -723,6 +754,22 @@ async function templateOver(
           { at: workload.at, newId, batch },
         );
         return { events: r.events, distinct: r.distinct, ms: performance.now() - t1 };
+      } finally {
+        db.close();
+      }
+    },
+    async hide(from: number, count: number) {
+      const db = openRaw();
+      const t1 = performance.now();
+      try {
+        keepLogChain(db);
+        keepLogDigestKey(db);
+        const r = await seedItems(
+          { db, adapter: createFakeAdapter({ search: false }), policy },
+          guardHidden(workload, from, count),
+          { at: workload.at, newId, batch },
+        );
+        return { events: r.events, ms: performance.now() - t1 };
       } finally {
         db.close();
       }
@@ -1491,7 +1538,128 @@ export async function* runGuardBench(options: BenchOptions): AsyncGenerator<Guar
   }
 }
 
-/** The sweep so far at one backend, size and history, from the cells a file holds, in their order. */
+/**
+ * Card GV8: the parity cells (ParityBlock). Per backend, one template at the
+ * parity size, its hidden items added in place in ascending counts, and at
+ * each count a fresh copy probed: warm-up guards, then `calls` guards one at
+ * a time, the same asked sequence at every count, each with its route time,
+ * its plane work and its statements and rows from the counting handle. The
+ * counts must be equal at every hidden count (the property,
+ * test/property/timing-parity.test.ts, proves it exactly); the times are
+ * what the band judges. A multi-hour run at the registered sizes: the lead's
+ * word of 2026-12-21 puts it in the backlog.
+ */
+export async function* runParityBench(options: BenchOptions): AsyncGenerator<GuardRecord> {
+  const say = options.say ?? (() => {});
+  const { block, workload } = loadGuard(options.configPath);
+  const parity = block.parity;
+  if (parity === undefined) throw new Error(`${options.configPath} has no guard.parity block`);
+  const o = options.overrides ?? {};
+  const backends = o.backends ?? block.protocol.backends;
+  const sizes = o.sizes ?? [parity.size];
+  const hidden = [...(o.hidden ?? parity.hidden)].sort((a, b) => a - b);
+  const calls = o.probeCalls ?? parity.calls;
+  const warm = o.warmupCalls ?? parity.warmup_calls;
+  const allowLoaded = o.allowLoaded === true;
+  watchGc();
+  const hosts: BackendHost[] = [];
+  try {
+    for (const b of backends)
+      hosts.push(b === "sqlite" ? await sqliteHost() : await postgresHost(options.pgUrl));
+    yield {
+      record: "guard-parity-header",
+      card: parity.card,
+      workload_sha256: block.workload.sha256,
+      parity,
+      overrides: Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)),
+      node: process.version,
+      machine: machine(),
+      backends: Object.fromEntries(hosts.map((h) => [h.name, h.info])),
+    };
+    for (const host of hosts)
+      for (const size of sizes) {
+        say(`${host.name} ${size}: seeding the parity template`);
+        const template = await host.template(workload, size, block.protocol.seed_batch, say);
+        try {
+          let seeded = 0;
+          let hiddenEvents = 0;
+          for (const h of hidden) {
+            if (h > seeded) {
+              const added = await template.hide(seeded, h - seeded);
+              hiddenEvents += added.events;
+              seeded = h;
+            }
+            const lastId = Number(template.seed.events) + hiddenEvents;
+            yield* parityCell(host.name, size, h, template, lastId, workload, block, {
+              calls,
+              warm,
+              allowLoaded,
+              say,
+            });
+          }
+        } finally {
+          await template.drop();
+        }
+      }
+  } finally {
+    for (const h of hosts) await h.close();
+  }
+}
+
+/** One parity cell: a fresh copy of the template at one hidden count, probed one guard at a time. */
+async function* parityCell(
+  backend: Backend,
+  size: number,
+  hidden: number,
+  template: Template,
+  lastId: number,
+  workload: GuardWorkload,
+  block: GuardBlock,
+  run: { calls: number; warm: number; allowLoaded: boolean; say: (s: string) => void },
+): AsyncGenerator<GuardRecord> {
+  const s = await session(template, workload, lastId, block.protocol.request_timeout_ms);
+  try {
+    const quiet = await waitQuiet(s.client, workload.quiet, run.allowLoaded, run.say);
+    const askers = guardAskers(workload);
+    const choose = askerChooser(workload);
+    // One asked sequence at every hidden count, so each cell's guards are the same calls.
+    const next = generator([workload.seed, 13, size]);
+    await s.client.sequential(
+      s.transport,
+      askedBy(workload, choose, next, run.warm).map((a) => guardRequest(workload, askers, a)),
+      block.protocol.warmup.seconds * 1000,
+    );
+    const from = abs();
+    const guards = await s.client.sequential(
+      s.transport,
+      askedBy(workload, choose, next, run.calls).map((a) => guardRequest(workload, askers, a)),
+      block.protocol.probe.seconds * 1000,
+    );
+    const to = abs();
+    const load = loadFigures(await s.client.loadStop(), from, to);
+    const cols = joined(s.served, guards, from);
+    yield {
+      record: "guard-parity",
+      backend,
+      size,
+      hidden,
+      calls: guards.length,
+      quiet: { ok: quiet.ok && quietBy(workload.quiet, load), before: quiet, during: load },
+      route_ms: guards.map((x) =>
+        x.arrived === null || x.sent === null ? null : r3(x.arrived - x.sent),
+      ),
+      guards: cols,
+      errors: firstErrors(guards, s.served),
+    };
+    const served = cols.service_ms.filter((x): x is number => typeof x === "number");
+    run.say(
+      `${backend} ${size} with ${hidden} hidden: ${guards.length} guards, median work ${served.length > 0 ? percentile(served, 50).toFixed(2) : "none"} ms`,
+    );
+  } finally {
+    await s.done();
+  }
+}
+
 function triedSoFar(
   backend: Backend,
   size: number,
@@ -1979,6 +2147,8 @@ async function main() {
       append: { type: "boolean" },
       calibrate: { type: "boolean" },
       durability: { type: "string" },
+      parity: { type: "boolean" },
+      hidden: { type: "string" },
     },
   });
   if (!values.config || !values.out) {
@@ -2019,8 +2189,30 @@ async function main() {
     ...(values["warmup-calls"] === undefined ? {} : { warmupCalls: int(values["warmup-calls"]) }),
     ...(values["allow-loaded"] ? { allowLoaded: true } : {}),
     ...(values.durability === undefined ? {} : { durability: checkDurability(values.durability) }),
+    ...(values.hidden === undefined ? {} : { hidden: list(values.hidden) }),
   };
   const started = Date.now();
+  if (values.parity) {
+    // Card GV8: the parity cells alone, to their own samples file.
+    mkdirSync(dirname(resolve(values.out)), { recursive: true });
+    const partial = `${values.out}.partial`;
+    writeFileSync(partial, "", "utf8");
+    let records = 0;
+    for await (const record of runParityBench({
+      configPath: values.config,
+      overrides,
+      ...(values["pg-url"] === undefined ? {} : { pgUrl: values["pg-url"] }),
+      say: (line) => console.error(`gv8: ${line}`),
+    })) {
+      syncedAppend(partial, `${JSON.stringify(record)}\n`);
+      records++;
+    }
+    renameSync(partial, values.out);
+    console.error(
+      `gv8: wrote ${records} records to ${values.out} in ${Math.round((Date.now() - started) / 1000)} s`,
+    );
+    return;
+  }
   const n = await writeSamples({
     configPath: values.config,
     out: values.out,

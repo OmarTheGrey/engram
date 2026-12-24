@@ -21,6 +21,7 @@ import { appendEvent } from "../../../src/events.ts";
 import { batchStats } from "../../../src/plane/batch.ts";
 import { syncBeforeRead } from "../../../src/plane/before-read.ts";
 import { twinEvidence } from "../../../src/plane/twin.ts";
+import { insertWithhold } from "../../../src/plane/withhold-table.ts";
 import { createPlane } from "../../../src/plane.ts";
 import { parsePolicy } from "../../../src/policy/load.ts";
 import type { MemoryItem } from "../../../src/schema.ts";
@@ -129,6 +130,21 @@ function seeded(db: Db): void {
       for (let i = 0; i < PER_TEAM; i++) write(item(n++, `team:t${t}`, `person:p${i % PERSONS}`));
     for (let p = 0; p < PERSONS; p++)
       for (let i = 0; i < PER_PERSON; i++) write(item(n++, `person:p${p}`, `person:p${p}`));
+    // Card GV8: withholds of 1,000 persons who hold no item, three each, so
+    // the withholds table is large enough for a scan of it to show in a plan.
+    for (let p = 0; p < 1_000; p++)
+      for (let k = 0; k < 3; k++)
+        insertWithhold(db, {
+          id: uuid(2_000_000 + p * 3 + k),
+          person: `person:w${p}`,
+          target: "item",
+          item_id: uuid(3_000_000 + p * 3 + k),
+          level: "private",
+          set_by: `person:w${p}`,
+          set_at: "2026-11-01T09:00:00Z",
+          set_seq: 0,
+          agent: false,
+        });
     for (let r = 0; r < READS; r++)
       append({
         id: uuid(1_000_000 + seq++),
@@ -257,7 +273,6 @@ const GUARD_PATH: readonly string[] = [
   "postgres: SELECT count(*)::int AS n FROM pg_tables WHERE schemaname = current_schema() AND tablename = ?",
   "SELECT id, person, target, item_id, facet, level, until, set_by, set_at, set_seq, agent FROM withholds WHERE person = ? ORDER BY set_seq",
   "INSERT INTO withholds (id, person, target, item_id, facet, level, until, set_by, set_at, set_seq, agent) VALUES (?)",
-  "SELECT id, person, target, item_id, facet, level, until, set_by, set_at, set_seq, agent FROM withholds ORDER BY set_seq",
   "SELECT 1 AS k FROM digest_keys LIMIT 1",
   "SELECT body FROM items WHERE scope = ? ORDER BY id",
   "SELECT seq, body FROM events WHERE scope_from = ? AND op = \u0027retire\u0027 AND seq \u003e ? ORDER BY seq",
@@ -267,6 +282,17 @@ const GUARD_PATH: readonly string[] = [
   "postgres: SELECT i.id, i.body, i.seq, r.n FROM items i LEFT JOIN LATERAL (SELECT n FROM read_counts WHERE item_id = i.id OFFSET 0) r ON true WHERE i.scope = ? AND i.class = ? ORDER BY i.id",
   "UPDATE items SET status = ?, body = ?, seq = ?, retired_by = ? WHERE id = ?",
   "DELETE FROM item_counts WHERE scope = ? AND class = ? AND status = ? AND n \u003c= 0",
+  // Card GV8: the withhold rows of the persons a reader's reach touches (card
+  // GV52, rows 12 and 32), never the whole table; the reach narrowed to the
+  // withheld persons' scopes when a read by id or a guard over candidates
+  // counts what they take; and an id a lineage names, sought within reach.
+  "sqlite: SELECT w.id, w.person, w.target, w.item_id, w.facet, w.level, w.until, w.set_by, w.set_at, w.set_seq, w.agent FROM json_each(?) AS t CROSS JOIN withholds AS w ON w.person = t.value UNION SELECT w.id, w.person, w.target, w.item_id, w.facet, w.level, w.until, w.set_by, w.set_at, w.set_seq, w.agent FROM (SELECT DISTINCT i.scope FROM item_grants g JOIN items i ON i.id = g.item_id WHERE g.holder IN (SELECT value FROM json_each(?))) AS s CROSS JOIN withholds AS w ON w.person = s.scope WHERE w.target <> 'item' OR EXISTS (SELECT 1 FROM item_grants x WHERE x.item_id = w.item_id AND x.holder IN (SELECT value FROM json_each(?))) UNION SELECT id, person, target, item_id, facet, level, until, set_by, set_at, set_seq, agent FROM withholds WHERE person = ? AND target = 'pause' ORDER BY set_seq",
+  "sqlite: SELECT i.id, i.scope, i.owner, i.class, i.status, i.body FROM item_grants g JOIN items i ON i.id = g.item_id AND g.holder IN (?) WHERE i.scope IN (?) ORDER BY id",
+  "SELECT id, scope, owner, class, status, NULL AS body FROM items WHERE scope IN (?) ORDER BY id",
+  "sqlite: SELECT body FROM items WHERE id = ? AND (scope IN (SELECT value FROM json_each(?)) OR EXISTS (SELECT 1 FROM item_grants g WHERE g.item_id = items.id AND g.holder IN (SELECT value FROM json_each(?))))",
+  "postgres: SELECT w.id, w.person, w.target, w.item_id, w.facet, w.level, w.until, w.set_by, w.set_at, w.set_seq, w.agent FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value) CROSS JOIN LATERAL (SELECT id, person, target, item_id, facet, level, until, set_by, set_at, set_seq, agent FROM withholds WHERE person = t.value COLLATE \"C\" OFFSET 0) w UNION SELECT w.id, w.person, w.target, w.item_id, w.facet, w.level, w.until, w.set_by, w.set_at, w.set_seq, w.agent FROM (SELECT DISTINCT i.scope FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS h(holder) CROSS JOIN LATERAL (SELECT item_id FROM item_grants WHERE holder = h.holder OFFSET 0) g CROSS JOIN LATERAL (SELECT scope FROM items WHERE id = g.item_id OFFSET 0) i) s CROSS JOIN LATERAL (SELECT id, person, target, item_id, facet, level, until, set_by, set_at, set_seq, agent FROM withholds WHERE person = s.scope COLLATE \"C\" OFFSET 0) w WHERE w.target <> 'item' OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS x(holder) CROSS JOIN LATERAL (SELECT 1 FROM item_grants WHERE holder = x.holder AND item_id = w.item_id OFFSET 0) y) UNION SELECT id, person, target, item_id, facet, level, until, set_by, set_at, set_seq, agent FROM withholds WHERE person = ? AND target = 'pause' ORDER BY set_seq",
+  "postgres: SELECT i.id, i.scope, i.owner, i.class, i.status, i.body FROM (VALUES (?)) AS h(holder) CROSS JOIN LATERAL (SELECT item_id FROM item_grants WHERE holder = h.holder OFFSET 0) g CROSS JOIN LATERAL (SELECT * FROM items WHERE id = g.item_id OFFSET 0) i WHERE i.scope IN (?) ORDER BY id",
+  "postgres: SELECT body FROM items WHERE id = ? AND (scope IN (SELECT value FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)) OR EXISTS (SELECT 1 FROM item_grants g WHERE g.item_id = items.id AND g.holder IN (SELECT value FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value))))",
 ];
 
 const TABLES = [
@@ -279,6 +305,8 @@ const TABLES = [
   // Card GV5: the text index's rows and, on SQLite, its FTS5 postings.
   "item_text_rows",
   "item_text",
+  // Card GV8: the withholds, sought by person, never read whole.
+  "withholds",
 ];
 
 /** The full scans of a guarded table a plan holds, as lines of the plan. */
@@ -446,6 +474,20 @@ forEachBackend((backend: Backend) => {
     await plane.readById(g0, uuid(TEAMS * PER_TEAM), { at: AT });
     await plane.read(g0, { text: "release", at: AT, within: { owner: owner.id } });
     await twinEvidence(plane, g0, owner.id, "release notes", AT);
+    // Card GV8: under the withholds, a read by id by their owner (her own
+    // scope's items by the scope index) and a guard over candidates by the
+    // grantee (the items granted it in the withheld person's scope), each
+    // counting what the withholds take from its reach; and a read by id of an
+    // item whose lineage names another, which it seeks within its reach.
+    await plane.readById(owner, uuid(TEAMS * PER_TEAM), { at: AT });
+    await plane.guard(g0, {
+      question: "release",
+      candidates: [uuid(TEAMS * PER_TEAM), uuid(10)],
+      at: AT,
+    });
+    const heir = item(9_000_005, READER.id, READER.id, { grants: [], lineage: [uuid(301)] });
+    expect((await plane.write(READER, heir, AT)).event.decision).toBe("allow");
+    await plane.readById(READER, heir.id, { at: AT });
     // The store's own memories of person:p3, not yet in the log, adopted after
     // the owner's sweep.
     for (let i = 0; i < 3; i++)

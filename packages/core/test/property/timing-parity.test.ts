@@ -345,7 +345,8 @@ async function hidden(log: Log, c: Case): Promise<number> {
     // The first hidden item is the lineage's id when the case holds it.
     const id = j === 0 && c.lineageHeld ? LINEAGE_ID : hiddenId(j + 1);
     // A team the asker is in is not hidden: such a seed goes to team:z.
-    const scope: HiddenScope = h.scope === "team:y" && c.teams.includes("team:y") ? "team:z" : h.scope;
+    const scope: HiddenScope =
+      h.scope === "team:y" && c.teams.includes("team:y") ? "team:z" : h.scope;
     const owner = ownerOfHidden(scope);
     const grants =
       h.grant === "other-live"
@@ -458,7 +459,8 @@ async function run(backend: Backend, c: Case, seen: Seen): Promise<void> {
     expect(r.m, `${l.name}: the work done`).toEqual(l.m);
   }
   seen.runs++;
-  if (((left[0]?.shown as { items: unknown[] }).items.length ?? 0) > 0) seen.returned++;
+  const first = left[0]?.shown as { items: unknown[] } | undefined;
+  if ((first?.items.length ?? 0) > 0) seen.returned++;
   if (c.mark === "live") seen.withheldInReach++;
   if (withholds > 0) seen.hiddenWithholds++;
   if (c.lineageHeld) seen.lineageHeld++;
