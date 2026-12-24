@@ -252,7 +252,8 @@ export interface AbsenceOptions {
  * (card GV7; card GV52's row 34), from the guard's own decision, run under
  * the lock and recorded nowhere (plane/read.ts decideUnrecorded): returned;
  * a candidate the read filter refuses, at its filter stage; admitted but
- * below the cap, cap-cut; not a candidate but held by the question's words
+ * below the cap, cap-cut; admitted but below the core pipeline's read limit,
+ * rank-cut (card GV7's review); not a candidate but held by the question's words
  * on a plane built with the text index, at its filter stage when the filter
  * would refuse it (the fetch offers live items first) and fetch-cut when it
  * would not; else match.
@@ -286,9 +287,14 @@ async function guardOutcome(
         stage: FILTER_STAGE[seen.decision.check as keyof typeof FILTER_STAGE],
         policy_id: seen.decision.policy_id,
       };
-    return view.shown.includes(item.id)
-      ? { stage: "returned", policy_id: seen.decision.policy_id }
-      : { stage: "cap-cut", policy_id: GUARD_CAP_ID };
+    // Admitted: returned, ranked below the cap, or (under the core pipeline
+    // with a limit) ranked below its read limit before the cap is reached
+    // (the review's nit: rank-cut, never the cap's rule).
+    if (view.shown.includes(item.id))
+      return { stage: "returned", policy_id: seen.decision.policy_id };
+    return view.ranked.includes(item.id)
+      ? { stage: "cap-cut", policy_id: GUARD_CAP_ID }
+      : { stage: "rank-cut", policy_id: ABSENT_RANK_CUT_ID };
   }
   if (view.indexed && matchedTerms(item.content, view.words).length > 0) {
     const decision = evaluateRead(deps.policy, actor, item, at, validAt);

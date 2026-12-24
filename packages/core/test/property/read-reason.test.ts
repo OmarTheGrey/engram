@@ -442,6 +442,23 @@ describe("the read reason", () => {
       parseReadReason(`${plain}; guard; cut at deadline after 2 of 4 fetched; fetch cut at 4`),
     ).toBeNull();
     expect(parseReadReason(`${plain}; cut at deadline after 2 of 4 fetched`)).toBeNull();
+    // A retriever's ids under a deadline (the review's first finding): the
+    // admitted count is the filter's, what it returned or cut is what was
+    // ranked, never more than it admitted.
+    const ids = `${plain}; guard; 4 ids proposed`;
+    expect(parseReadReason(`${ids}, 4 admitted; cut at deadline after 1 of 4 fetched`)).toEqual(
+      counts,
+    );
+    expect(
+      parseReadReason(`${ids}, 4 admitted; cut at deadline after 2 of 4 fetched; cut to 1 of 2`),
+    ).toEqual(counts);
+    expect(parseReadReason(`${ids}, 4 admitted; cut at deadline after 2 of 4 fetched`)).toBeNull();
+    expect(
+      parseReadReason(`${ids}, 1 admitted; cut at deadline after 2 of 4 fetched; cut to 1 of 2`),
+    ).toBeNull();
+    // Without a deadline the admitted count is still what it returned or cut.
+    expect(parseReadReason(`${ids}, 4 admitted`)).toBeNull();
+    expect(parseReadReason(`${ids}, 1 admitted`)).toEqual(counts);
   });
 
   test("a plain read's reason, from the real read path, names no guard", async () => {

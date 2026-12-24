@@ -29,9 +29,18 @@ import { createFakeAdapter } from "@engram/adapters";
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import type { Actor } from "../../src/actor.ts";
+import {
+  type Db,
+  DbLockWaitError,
+  forwardSnapshot,
+  type Row,
+  type TransactionOptions,
+} from "../../src/db/db.ts";
 import { migrate } from "../../src/db/migrate.ts";
+import { POSTGRES_BEGIN } from "../../src/db/postgres.ts";
 import type { GuardResult } from "../../src/plane/guard.ts";
 import { GUARD_DEADLINE_ID } from "../../src/plane/guard.ts";
+import { setPrincipalSnapshots } from "../../src/plane/principal.ts";
 import { readCounts, readGuard } from "../../src/plane/read-reason.ts";
 import { createPlane, type PlaneDeps } from "../../src/plane.ts";
 import type { Grant, MemoryItem, Policy } from "../../src/schema.ts";
@@ -167,6 +176,9 @@ const EXAMPLES: Case[] = [
   { ...EXAMPLE, jump: 6 },
   // A deadline of 0: the lock.
   { ...EXAMPLE, deadline: 0 },
+  // A retriever's five ids, the rank stopped after the first: the reason's
+  // admitted count is still the filter's (the review's first finding).
+  { ...EXAMPLE, seeds: [...LIVE, ...LIVE.slice(0, 2)], path: "candidates", jump: 6 },
   // In time and in full.
   EXAMPLE,
 ];
@@ -209,11 +221,74 @@ function fakeTimer(jump: number, step: number): () => number {
   };
 }
 
+/**
+ * A Db that moves the log's head on every look taken outside a transaction
+ * while `churn` is on (the reach key, REACH_KEY_SQL, and IndexedReach's look
+ * at the last seq: each statement over `max(seq)`), as writes landing between
+ * the looks would, and counts each outermost transaction's wait bound.
+ * `refuseNext` throws DbLockWaitError from the next outermost transaction,
+ * as a lock not taken in time does.
+ */
+function churning(inner: Db): {
+  db: Db;
+  churn: boolean;
+  refuseNext: boolean;
+  outermost: (number | undefined)[];
+} {
+  let depth = 0;
+  let bump = 0;
+  const state = {
+    churn: false,
+    refuseNext: false,
+    outermost: [] as (number | undefined)[],
+    db: undefined as unknown as Db,
+  };
+  const moved = (sql: string, row: Row | undefined): Row | undefined => {
+    if (!state.churn || depth > 0 || row === undefined || !sql.includes("max(seq)")) return row;
+    bump++;
+    const out: Row = { ...row };
+    for (const k of ["head", "seq"]) if (k in out) out[k] = Number(out[k]) + bump;
+    return out;
+  };
+  state.db = {
+    dialect: inner.dialect,
+    exec: (sql) => inner.exec(sql),
+    prepare: (sql) => {
+      const s = inner.prepare(sql);
+      return {
+        run: (...p) => s.run(...p),
+        get: (...p) => moved(sql, s.get(...p)),
+        all: (...p) => s.all(...p),
+      };
+    },
+    transaction: <T>(fn: () => T, options?: TransactionOptions): T => {
+      if (depth === 0) {
+        state.outermost.push(options?.waitMs);
+        if (state.refuseNext) {
+          state.refuseNext = false;
+          throw new DbLockWaitError("the churn test's lock, not taken in time");
+        }
+      }
+      depth++;
+      try {
+        return inner.transaction(fn, options);
+      } finally {
+        depth--;
+      }
+    },
+    ...forwardSnapshot(inner),
+    close: () => inner.close(),
+  };
+  return state;
+}
+
 interface Seen {
   lock: number;
   fetch: number;
   rank: number;
   uncut: number;
+  /** Rank cuts of a guard over a retriever's ids. */
+  candidatesRank: number;
 }
 
 const retrievalOf = (c: Case, fetch?: number): Pick<PlaneDeps, "retrieval"> =>
@@ -299,6 +374,14 @@ async function run(backend: Backend, c: Case, seen: Seen): Promise<void> {
       for (const k of categories) expect(counts[k], k).toBeLessThanOrEqual(wCounts[k]);
     }
 
+    // A retriever's ids: the admitted count is the read filter's, whatever the
+    // deadline ranked (the review's first finding), and W's.
+    if (c.path === "candidates") {
+      expect(mark.candidates?.admitted).toBe(counts.candidates - counts.filtered);
+      expect(mark.candidates?.admitted).toBe(w.explanations.length);
+      if (d.cut?.stage === "rank") seen.candidatesRank++;
+    }
+
     // 3. The clause: counts only, the fetched count the candidates'.
     for (const s of c.seeds.keys()) expect(logged.reason).not.toContain(ID(s + 1));
     if (d.cut === null) {
@@ -335,7 +418,7 @@ describe("the thirteenth invariant: admission does not depend on the deadline (c
   forEachBackend((backend) => {
     const name = "a deadline changes what is fetched, ranked and returned, never what is admitted";
     test(name, async () => {
-      const seen: Seen = { lock: 0, fetch: 0, rank: 0, uncut: 0 };
+      const seen: Seen = { lock: 0, fetch: 0, rank: 0, uncut: 0, candidatesRank: 0 };
       await fc.assert(
         fc.asyncProperty(arbCase, (c) => run(backend, c, seen)),
         // At least 30 on Postgres, and the stated examples first, so every
@@ -350,7 +433,115 @@ describe("the thirteenth invariant: admission does not depend on the deadline (c
       expect(seen.fetch, JSON.stringify(seen)).toBeGreaterThan(0);
       expect(seen.rank, JSON.stringify(seen)).toBeGreaterThan(0);
       expect(seen.uncut, JSON.stringify(seen)).toBeGreaterThan(0);
+      expect(seen.candidatesRank, JSON.stringify(seen)).toBeGreaterThan(0);
     }, 600_000);
+
+    // The review's second finding: under write churn the head moves between
+    // the looks at reach taken before the lock, and the reach is then read
+    // under the log's lock (principal.ts resolvePrincipal, items.ts
+    // IndexedReach). That fallback is an outermost transaction before the
+    // read's own, and a guard's deadline bounds its wait too: counted, every
+    // outermost transaction of a deadline guard carries a bound, and one not
+    // taken in it is the lock's cut, nothing recorded.
+    for (const snapshots of [true, false]) {
+      const label = snapshots ? "a principal snapshot" : "card GV3's reach";
+      test(`under churn the reach read under the lock is bounded by the deadline (${label})`, async () => {
+        const inner = backend.open();
+        try {
+          migrate(inner);
+          const w = churning(inner);
+          if (!snapshots) setPrincipalSnapshots(w.db, false);
+          let n = 0;
+          const base = {
+            db: w.db,
+            adapter: createFakeAdapter(),
+            policy: POLICY,
+            newId: () => ID(700_000 + ++n),
+          };
+          const writer = createPlane(base);
+          const dana: Actor = {
+            id: "person:dana",
+            level: "person",
+            memberships: ["person:dana"],
+            source: "user",
+          };
+          for (const i of [1, 2, 3])
+            await writer.write(dana, itemOf(i, { ...LIVE[0], scope: "person:dana" } as Seed), AT);
+          const plane = createPlane({ ...base, timer: () => 0 });
+          w.churn = true;
+          w.outermost.length = 0;
+          const r = await plane.guard(dana, { question: "freeze", at: AT, deadline_ms: 20 });
+          w.churn = false;
+          expect(r.complete).toBe(true);
+          expect(r.items.length).toBe(3);
+          // The fallback ran (not vacuous), and every outermost wait was bounded.
+          expect(w.outermost.length, JSON.stringify(w.outermost)).toBeGreaterThanOrEqual(2);
+          for (const ms of w.outermost) expect(ms, JSON.stringify(w.outermost)).toBeDefined();
+          for (const ms of w.outermost) expect(ms).toBeLessThanOrEqual(20);
+
+          // The fallback's lock not taken in the time left: the lock's cut,
+          // the fallback the only transaction begun, with its bound.
+          const before = plane.events().length;
+          w.churn = true;
+          w.refuseNext = true;
+          w.outermost.length = 0;
+          const cut = await plane.guard(dana, { question: "freeze", at: AT, deadline_ms: 20 });
+          w.churn = false;
+          expect(w.refuseNext).toBe(false);
+          expect(w.outermost).toEqual([20]);
+          expect(cut).toMatchObject({ items: [], decision_id: null, complete: false });
+          expect(cut.cut).toEqual({
+            rule: GUARD_DEADLINE_ID,
+            stage: "lock",
+            fetched: 0,
+            ranked: 0,
+          });
+          expect(plane.events().length).toBe(before);
+        } finally {
+          inner.close();
+        }
+      });
+    }
+
+    // The review's sixth point: the property simulates the lock's wait with
+    // the timer alone. Here another connection really holds the log's lock
+    // (BEGIN IMMEDIATE on SQLite, the advisory lock on Postgres) while a guard
+    // with a deadline of 20 ms waits for it: the lock's cut, nothing recorded;
+    // released, the same guard answers in full.
+    test("a lock another connection holds cuts the guard at the lock, and nothing is recorded", async () => {
+      const [holder, db] = backend.pair();
+      migrate(db);
+      let n = 0;
+      const plane = createPlane({
+        db,
+        adapter: createFakeAdapter(),
+        policy: POLICY,
+        newId: () => ID(600_000 + ++n),
+        timer: () => 0,
+      });
+      const dana: Actor = {
+        id: "person:dana",
+        level: "person",
+        memberships: ["person:dana"],
+        source: "user",
+      };
+      await plane.write(dana, itemOf(1, { ...LIVE[0], scope: "person:dana" } as Seed), AT);
+      const before = plane.events().length;
+      holder.exec(holder.dialect === "sqlite" ? "BEGIN IMMEDIATE" : POSTGRES_BEGIN);
+      let held: GuardResult;
+      try {
+        held = await plane.guard(dana, { question: "freeze", at: AT, deadline_ms: 20 });
+      } finally {
+        holder.exec("ROLLBACK");
+      }
+      expect(held).toMatchObject({ items: [], decision_id: null, complete: false });
+      expect(held.cut).toEqual({ rule: GUARD_DEADLINE_ID, stage: "lock", fetched: 0, ranked: 0 });
+      expect(plane.events().length).toBe(before);
+      const free = await plane.guard(dana, { question: "freeze", at: AT, deadline_ms: 20 });
+      expect(free).toMatchObject({ complete: true, cut: null });
+      expect(free.items).toHaveLength(1);
+      expect(plane.events().length).toBe(before + 1);
+    });
 
     test("a deadline of 0 returns an empty context and records nothing", async () => {
       const db = backend.open();

@@ -9,6 +9,7 @@
 import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
 import { migrate } from "../../../src/db/migrate.ts";
+import { ABSENT_RANK_CUT_ID } from "../../../src/plane/explain-absent.ts";
 import { GUARD_CAP_ID, GUARD_FETCH_LIMIT_ID } from "../../../src/plane/guard.ts";
 import { type Actor, createPlane } from "../../../src/plane.ts";
 import type { MemoryItem } from "../../../src/schema.ts";
@@ -93,6 +94,51 @@ forEachBackend((backend: Backend) => {
       // Nothing recorded, and the answers name no instant of an item.
       expect(plane.events().length).toBe(before);
       for (const n of [3, 4, 5, 6]) expect((await why(n)).reason).not.toMatch(/2026-/);
+      db.close();
+    });
+
+    test("under the core pipeline with a limit, an admitted item below the limit is rank-cut, not the cap's", async () => {
+      // Card GV7's review (a nit): the core pipeline's read limit cuts before
+      // the guard's cap is reached, so its rule is the read's rank cut.
+      const db = backend.open();
+      migrate(db);
+      let n = 0;
+      const plane = createPlane({
+        db,
+        adapter: createFakeAdapter(),
+        policy: testPolicy(),
+        newId: () => id(900_000 + ++n),
+        retrieval: { pipeline: "core", limit: 1 },
+      });
+      for (const [i, content] of ["budget plan review", "budget plan", "budget"].entries())
+        expect(
+          (
+            await plane.write(
+              WRITER,
+              item(i + 1, { scope: "team:a", owner: WRITER.id, content }),
+              AT,
+            )
+          ).event.decision,
+        ).toBe("allow");
+      const question = "budget plan review";
+      const g = await plane.guard(READER, { question, k: 5, at: AT });
+      expect(g.items).toHaveLength(1);
+      const kept = g.items[0]?.id;
+      for (const n of [1, 2, 3]) {
+        const why = await plane.explainAbsent(
+          READER,
+          id(n),
+          { text: question, at: AT },
+          { guard: { k: 5 } },
+        );
+        if (id(n) === kept) expect(why).toMatchObject({ absent: false });
+        else
+          expect(why).toMatchObject({
+            absent: true,
+            stage: "rank-cut",
+            policy_id: ABSENT_RANK_CUT_ID,
+          });
+      }
       db.close();
     });
 

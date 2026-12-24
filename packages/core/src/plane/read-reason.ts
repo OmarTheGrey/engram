@@ -291,11 +291,16 @@ export function parseReadReason(reason: string): ReadCounts | null {
   if (m[19] !== undefined && (m[16] !== undefined || candidates > Number(m[19]))) return null;
   // A guard's candidates (card GV40): its noun agrees with its count, and it
   // admitted no more than were proposed and exactly what it returned or cut.
+  // Under a deadline's cut (card GV7) the admitted count is still the read
+  // filter's, and what it returned or cut is what the deadline left ranked,
+  // no more than it admitted.
   if (m[16] !== undefined) {
     const proposed = Number(m[16]);
     const admitted = Number(m[18]);
     if (m[17] !== (proposed === 1 ? "id" : "ids") || admitted > proposed) return null;
-    if (admitted !== (m[23] === undefined ? returned : Number(m[23]))) return null;
+    const ranked = m[23] === undefined ? returned : Number(m[23]);
+    if (m[20] === undefined ? admitted !== ranked : Number(m[20]) !== ranked || ranked > admitted)
+      return null;
   }
   // A deadline's cut (card GV7) fetched exactly the candidates and ranked no
   // more than it fetched.

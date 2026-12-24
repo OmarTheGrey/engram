@@ -96,6 +96,22 @@ export class DbLockWaitError extends Error {
 }
 
 /**
+ * Card GV7's review (its second finding): an outermost transaction whose
+ * wait for the log's lock is bounded by `left`, the milliseconds a caller's
+ * deadline has left, read only now (so a caller that never falls back to the
+ * lock reads no time). None left throws DbLockWaitError before anything
+ * runs; `left` absent is a plain transaction, waiting on the backend's own
+ * limit. For the looks taken before a read's own lock that fall back to the
+ * lock (plane/principal.ts, items.ts IndexedReach).
+ */
+export function boundedTransaction<T>(db: Db, fn: () => T, left?: () => number): T {
+  if (left === undefined) return db.transaction(fn);
+  const ms = left();
+  if (!(ms > 0)) throw new DbLockWaitError("no time left before the log's lock");
+  return db.transaction(fn, { waitMs: ms });
+}
+
+/**
  * The bound a transaction's options set, in whole milliseconds (never more
  * than asked), at most `limit`; undefined for none. A bound that is not a
  * finite time of at least 0 is refused before anything runs.

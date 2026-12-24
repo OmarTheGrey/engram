@@ -44,7 +44,11 @@
 // no timer refuses one), bounds the whole call but the filter. Before the
 // lock: the time left bounds the wait for the log's lock (Db.transaction's
 // waitMs: a busy timeout on SQLite, a lock_timeout on Postgres, never longer
-// than the backend's own wait); none left, or the lock not taken in it,
+// than the backend's own wait), and so does it bound the read of the
+// asker's reach under the lock that the principal snapshot and card GV3's
+// reach fall back to when their looks before it disagree under write churn
+// (the review's second finding: every outermost transaction of the call
+// waits at most the time left); none left, or the lock not taken in it,
 // returns an empty context with the rule GUARD_DEADLINE_ID, no event and no
 // decision id, counted by the server's statistics and recorded nowhere else
 // (ADR 0073 decision 9: no record held only in memory). Under the lock: on
@@ -155,7 +159,7 @@ export interface GuardQuery {
   /**
    * The time the whole call may take, in milliseconds from its start on the
    * plane's injected timer (card GV7): 0 to GUARD_DEADLINE_MAX_MS. It bounds
-   * the wait for the log's lock, the fetch's limit on the text index and the
+   * every wait for the log's lock, the fetch's limit on the text index and the
    * rank; never the filter. Refused on a plane with no timer.
    */
   deadline_ms?: number;

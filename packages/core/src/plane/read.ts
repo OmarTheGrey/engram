@@ -472,6 +472,8 @@ export interface ReadHooks {
 /** What a decision decided, for an explanation of it (card GV7; ReadHooks.observe). */
 export interface DecisionView {
   candidates: readonly { item: MemoryItem; decision: ReturnType<typeof evaluateRead> }[];
+  /** The admitted items ranked, in rank order, before the cap: under the core pipeline with a limit, those within it. */
+  ranked: readonly string[];
   shown: readonly string[];
   indexed: boolean;
   words: readonly string[];
@@ -664,11 +666,23 @@ export async function prepareRead(
   // (plane/principal.ts) while no event that can change reach has appended
   // since it was built, and is read and kept otherwise; under the lock its
   // key is checked again.
-  const resolved = byIds
-    ? undefined
-    : snapshots
-      ? resolvePrincipal(db, policy, actor)
-      : { reach: reachOf(db, policy, actor), scopes: readableScopes(policy, actor) };
+  // Card GV7's review (its second finding): when the looks at reach taken
+  // before the lock disagree (writes landing between them) the reach is read
+  // under the log's lock, and a guard's deadline bounds that wait too; none
+  // left, or the lock not taken in it, decides and records nothing, as for
+  // the read's own lock below.
+  const left = hooks?.left;
+  let resolved: PreparedRead["resolved"];
+  try {
+    resolved = byIds
+      ? undefined
+      : snapshots
+        ? resolvePrincipal(db, policy, actor, left)
+        : { reach: reachOf(db, policy, actor, left), scopes: readableScopes(policy, actor) };
+  } catch (e) {
+    if (left !== undefined && e instanceof DbLockWaitError) throw new DeadlineMissError();
+    throw e;
+  }
   const reach = resolved?.reach;
   // The readable scopes the actor belongs to: the store is never asked about
   // any other scope, not even one a grant reaches into (finding N1).
@@ -1035,6 +1049,7 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
       item,
       decision: evaluateRead(policy, actor, item, at, validAt),
     })),
+    ranked: admitted.map((a) => a.item.id),
     shown: shown.map((a) => a.item.id),
     indexed,
     words,
@@ -1119,9 +1134,11 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
       ? undefined
       : {
           cut: shown.length < admitted.length ? { k: shown.length, of: admitted.length } : null,
+          // The read filter's count, never what the deadline left ranked (the
+          // review's first finding): admission does not depend on the deadline.
           ...(proposed === undefined
             ? {}
-            : { candidates: { proposed: proposed.length, admitted: admitted.length } }),
+            : { candidates: { proposed: proposed.length, admitted: passed.length } }),
           // A limit of 0 (no time left at the fetch) names no fetch's limit.
           ...(fetched?.cut === true && limit > 0 ? { fetch: { limit } } : {}),
           ...(deadlineCut ? { deadline: { ranked: walked, fetched: candidates.length } } : {}),

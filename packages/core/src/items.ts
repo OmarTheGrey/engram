@@ -26,7 +26,7 @@ import type { Actor } from "./actor.ts";
 import type { StoreRef } from "./adapter.ts";
 import { strictContentHash } from "./content-hash.ts";
 import { openItem, parseItem } from "./crypto/sealed.ts";
-import { type Db, type Row, SnapshotUseError } from "./db/db.ts";
+import { boundedTransaction, type Db, type Row, SnapshotUseError } from "./db/db.ts";
 import { itemsByIdsSql, valueList } from "./db/values.ts";
 import { CHANGES_ITEM, erases } from "./events.ts";
 import { isRedactedContent } from "./log/redact.ts";
@@ -500,16 +500,20 @@ const SNAPSHOT_TRIES = 2;
  * read snapshot (Db.snapshot) where it has one, so a reach read again after
  * the log moved under its optimistic reads waits for no writer; under the
  * log's lock otherwise, and inside a transaction, where a snapshot is refused
- * (SnapshotUseError) and the transaction already reads one state.
+ * (SnapshotUseError) and the transaction already reads one state. `left`,
+ * a guard's time left (card GV7's review, its second finding), bounds the
+ * wait for the lock in that fallback alone (db.ts boundedTransaction), read
+ * only then; its running out throws DbLockWaitError. A read snapshot waits
+ * for no writer, so it reads no time.
  */
-export function consistently<T>(db: Db, fn: () => T): T {
+export function consistently<T>(db: Db, fn: () => T, left?: () => number): T {
   if (db.snapshot !== undefined)
     try {
       return db.snapshot(fn);
     } catch (e) {
       if (!(e instanceof SnapshotUseError)) throw e;
     }
-  return db.transaction(fn);
+  return boundedTransaction(db, fn, left);
 }
 
 /**
@@ -546,6 +550,7 @@ class IndexedReach implements Reach {
     policy: Policy,
     actor: Actor,
     given?: { seq: number; items: readonly MemoryItem[] },
+    left?: () => number,
   ) {
     this.#db = db;
     this.#policy = policy;
@@ -556,10 +561,13 @@ class IndexedReach implements Reach {
       const items = reachRows(db, policy, actor);
       if (lastSeqOf(db) === seq) read = { seq, items };
     }
-    read ??= consistently(db, () => ({
-      seq: lastSeqOf(db),
-      items: reachRows(db, policy, actor),
-    }));
+    // Card GV7's review: a guard's deadline bounds the wait for the lock
+    // when this falls back to it (`left`); a read snapshot waits for none.
+    read ??= consistently(
+      db,
+      () => ({ seq: lastSeqOf(db), items: reachRows(db, policy, actor) }),
+      left,
+    );
     this.#seq = read.seq;
     this.items = read.items;
   }
@@ -797,10 +805,15 @@ export function wholeReach(items: readonly MemoryItem[]): Reach {
   };
 }
 
-/** The reader's reach, read before the store's search (card GV3). */
-export function reachOf(db: Db, policy: Policy, actor: Actor): Reach {
+/**
+ * The reader's reach, read before the store's search (card GV3). `left`,
+ * a guard's time left (card GV7's review), bounds the wait for the log's
+ * lock when the looks before it fall back to reading under it; its running
+ * out throws DbLockWaitError.
+ */
+export function reachOf(db: Db, policy: Policy, actor: Actor, left?: () => number): Reach {
   const o = projectionOverride(db)?.reach;
-  return o ? o(db, policy, actor) : new IndexedReach(db, policy, actor);
+  return o ? o(db, policy, actor) : new IndexedReach(db, policy, actor, undefined, left);
 }
 
 /**
