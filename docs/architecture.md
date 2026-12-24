@@ -52,6 +52,8 @@ MemoryEvent  (append only, source of truth; item state is a projection)
   item_id, actor, scope_from, scope_to, decision (allow | deny | ask), reason, policy_id
   usage? (tokens, cost) for any model call made on the plane's behalf
   item_ids? on a read: the items it returned, in rank order (schema version 1)
+  policy_sha256?  the sha256 of the policy that decided it, bare hex (schema version 3, card GV32); written only by card GV32b's governance option, so an event without it stays at 1 or 2
+  schema_version  1; 2 when its item holds a label; 3 when it names its policy's sha256 (ADR 0002's amendment of card GV32)
 
 Policy  (typed objects, one pure evaluator; ADR 0006)
   write:      allowed source kinds per scope, confidence floor, classes forbidden per scope, requires_review per scope

@@ -28,8 +28,15 @@ import { z } from "zod";
  * and only a labelled item, and the event carrying it, at 2. The policy
  * document keeps a version of its own, `POLICY_SCHEMA_VERSION`, held at 1,
  * since C3 and C4 hash its text into their prompts.
+ *
+ * 3 (2026-12-24, card GV32): an event may name the sha256 of the policy that
+ * decided it (`policy_sha256`). Migration 19 creates the side table
+ * `governance_heads` and rewrites no stored body. The version split holds:
+ * the persisted contracts read versions 1 to 3, and only an event naming a
+ * policy's sha256 is written at 3; every other record keeps the version it
+ * was written at before the card, byte for byte.
  */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 /**
  * The version a persisted record, or a report about the log, is written at
  * when it holds no label (card GV9): every record written without a label
@@ -37,10 +44,24 @@ export const SCHEMA_VERSION = 2;
  * moves with the bump.
  */
 export const UNLABELLED_VERSION = 1;
+/** The version that holds a labelled item, and the event carrying it (card GV9). */
+export const LABELLED_VERSION = 2;
+/** The version that holds an event naming its policy's sha256 (card GV32). */
+export const POLICY_HASH_VERSION = 3;
 /** The policy document's own version (card GV9), held at 1: never persisted, hashed by C3 and C4. */
 export const POLICY_SCHEMA_VERSION = 1;
-/** A persisted contract's version: 1, or 2 for a record that may hold a label (card GV9). */
-const schemaVersion = z.union([z.literal(UNLABELLED_VERSION), z.literal(SCHEMA_VERSION)]);
+/**
+ * A persisted contract's version: 1; 2 for a record that may hold a label
+ * (card GV9); 3 for an event that may name its policy's sha256 (card GV32).
+ * A reader at version 3 reads every one of them.
+ */
+const schemaVersion = z.union([
+  z.literal(UNLABELLED_VERSION),
+  z.literal(LABELLED_VERSION),
+  z.literal(POLICY_HASH_VERSION),
+]);
+/** A persisted contract's version, as a number type. */
+export type SchemaVersion = z.infer<typeof schemaVersion>;
 
 /** UUIDv7, so ids sort by creation time (ADR 0003). */
 export const Id = z.uuid({ version: "v7" });
@@ -168,7 +189,7 @@ const labelled = (item: { sensitivity?: unknown; category?: unknown }): boolean 
  * label, else 1. A record is written at the lowest version that holds it.
  */
 export function itemVersion(item: { sensitivity?: unknown; category?: unknown }): 1 | 2 {
-  return labelled(item) ? SCHEMA_VERSION : UNLABELLED_VERSION;
+  return labelled(item) ? LABELLED_VERSION : UNLABELLED_VERSION;
 }
 
 /** Procedural items carry a skill body and a tool allowlist; other classes carry text or a payload. */
@@ -232,21 +253,50 @@ export const EventOp = z.enum([
  */
 const CROSS_FIELD_RULES = new Map<unknown, Record<string, unknown>>();
 
-/** An event is at least its item's version (card GV9), as JSON Schema. */
-const EVENT_VERSION_RULE: Record<string, unknown> = {
-  if: {
-    properties: {
-      item: {
-        type: "object",
-        properties: { schema_version: { const: SCHEMA_VERSION } },
-        required: ["schema_version"],
-      },
-    },
-    required: ["item"],
-  },
+/** `{if: when, then: { schema_version at least at }}`, with an optional else. */
+const atLeastWhen = (
+  when: Record<string, unknown>,
+  at: number,
+  otherwise?: Record<string, unknown>,
+): Record<string, unknown> => ({
+  if: when,
   // biome-ignore lint/suspicious/noThenProperty: JSON Schema's if/then keyword, not a thenable
-  then: { properties: { schema_version: { const: SCHEMA_VERSION } } },
-};
+  then: { properties: { schema_version: { minimum: at } } },
+  ...(otherwise === undefined ? {} : { else: otherwise }),
+});
+/** An event whose item is at version `at`. */
+const itemAt = (at: number): Record<string, unknown> => ({
+  properties: {
+    item: {
+      type: "object",
+      properties: { schema_version: { const: at } },
+      required: ["schema_version"],
+    },
+  },
+  required: ["item"],
+});
+/**
+ * An event is at least its item's version (card GV9), and an event naming its
+ * policy's sha256 is version 3 (card GV32), as JSON Schema. Written as one
+ * chain of if/then/else, not allOf, anyOf or oneOf, which the OpenAPI
+ * client's generated types would widen.
+ */
+const EVENT_VERSION_RULE: Record<string, unknown> = atLeastWhen(
+  { required: ["policy_sha256"] },
+  POLICY_HASH_VERSION,
+  atLeastWhen(
+    itemAt(POLICY_HASH_VERSION),
+    POLICY_HASH_VERSION,
+    atLeastWhen(itemAt(LABELLED_VERSION), LABELLED_VERSION),
+  ),
+);
+
+/**
+ * The sha256 of the policy that decided an event (card GV32): the policy's
+ * canonical JSON (keys sorted) hashed, in bare lowercase hex, as receipts and
+ * audit reports write it (audit/ropa.ts policySha256).
+ */
+export const PolicySha256 = z.string().regex(/^[0-9a-f]{64}$/);
 /**
  * The event's fields without the rule across them (card GV9), for a contract
  * that omits some of them (zod refuses `omit` on a refined object).
@@ -274,32 +324,64 @@ export const MemoryEventFields = z.strictObject({
    * Only the reader sees a read event; it names nothing the read did not return.
    */
   item_ids: z.array(Id).optional(),
+  /**
+   * The sha256 of the policy that decided this event (card GV32, ADR 0073
+   * decision 17), as PolicySha256 writes it. Absent on every event written
+   * before the card, and on every event a handle without card GV32b's
+   * governance option appends, so a research run's events are byte for byte
+   * as before. A hashed part of the chain: an edit is detected. Version 3.
+   */
+  policy_sha256: PolicySha256.optional(),
   schema_version: schemaVersion,
 });
 
 /**
+ * The lowest schema version that holds `event` (cards GV9 and GV32): 3 when
+ * it names its policy's sha256, else its item's version, else 1. A record is
+ * written at the lowest version that holds it.
+ */
+export function eventVersion(event: {
+  item?: { sensitivity?: unknown; category?: unknown } | null;
+  policy_sha256?: unknown;
+}): SchemaVersion {
+  if (event.policy_sha256 !== undefined) return POLICY_HASH_VERSION;
+  return event.item ? itemVersion(event.item) : UNLABELLED_VERSION;
+}
+
+/**
  * Append-only; the source of truth. Item state is a projection of these (ADR
- * 0003). An event is at least the version of the item it carries (card GV9).
+ * 0003). An event is at least the version of the item it carries (card GV9),
+ * and an event naming its policy's sha256 is version 3 (card GV32).
  */
 export const MemoryEvent = withEventVersionRule(MemoryEventFields);
 
 /**
  * `fields` (MemoryEventFields, or a contract made from it by `omit`) with the
- * rule that an event is at least its item's version (card GV9), in zod and
- * in its JSON Schema (crossFieldRules), so a served contract that omits a
- * field keeps the rule (GV9 review: the noninterference EventView). Apply it
- * last: the rule is keyed on the schema it returns.
+ * rules that an event is at least its item's version (card GV9) and that an
+ * event naming its policy's sha256 is version 3 (card GV32), in zod and in
+ * its JSON Schema (crossFieldRules), so a served contract that omits a field
+ * keeps the rules (GV9 review: the noninterference EventView). Apply it
+ * last: the rules are keyed on the schema it returns.
  */
 export function withEventVersionRule<
-  T extends z.ZodType<{ item?: { schema_version: number } | null; schema_version: number }>,
+  T extends z.ZodType<{
+    item?: { schema_version: number } | null;
+    policy_sha256?: string;
+    schema_version: number;
+  }>,
 >(fields: T) {
   const refined = fields.superRefine((event, ctx) => {
     if (event.item && event.schema_version < event.item.schema_version)
       ctx.addIssue({
         code: "custom",
         path: ["schema_version"],
-        message:
-          "a schema version 1 event holds no version 2 item: an event is at least its item's version",
+        message: `a schema version ${event.schema_version} event holds no version ${event.item.schema_version} item: an event is at least its item's version`,
+      });
+    if (event.policy_sha256 !== undefined && event.schema_version < POLICY_HASH_VERSION)
+      ctx.addIssue({
+        code: "custom",
+        path: ["schema_version"],
+        message: `a schema version ${event.schema_version} event names no policy's sha256: an event that names its policy's sha256 is version 3`,
       });
   });
   CROSS_FIELD_RULES.set(refined, EVENT_VERSION_RULE);
@@ -743,7 +825,7 @@ for (const [schema, rule] of [
     {
       if: { anyOf: [{ required: ["sensitivity"] }, { required: ["category"] }] },
       // biome-ignore lint/suspicious/noThenProperty: JSON Schema's if/then keyword, not a thenable
-      then: { properties: { schema_version: { const: SCHEMA_VERSION } } },
+      then: { properties: { schema_version: { minimum: LABELLED_VERSION } } },
     },
   ],
   // Written as if/then, not anyOf or oneOf, which the OpenAPI client's

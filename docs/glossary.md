@@ -38,8 +38,10 @@ Their words, our words. Use the right-hand column in code, documents and the the
 | status | candidate, active, retired |
 | store_ref | opaque handle into the adapter's store |
 | sensitivity, category | an item's stated label (schema version 2, card GV9): a level, `public`, `normal`, `private` or `sensitive`, and a category, a lowercase word such as `pay` or `health`; both optional, held in the item and its projection columns. The policy's `sensitivity` block declares the categories, the defaults per scope level and class, the clearances and the labellers, read by cards GV10 and GV11 and refused by the loader until they land; the default is applied at read, never stored |
-| version split | ADR 0002's amendment of card GV9: the persisted contracts are at schema version 2 and read 1 or 2, each record written at the lowest version that holds it (1 unless it holds a label); the policy document keeps its own version, held at 1 |
+| version split | ADR 0002's amendments of cards GV9 and GV32: the persisted contracts are at schema version 3 and read 1 to 3, each record written at the lowest version that holds it (1 unless its item holds a label, 2, or it names its policy's sha256, 3); the policy document keeps its own version, held at 1 |
 | MemoryEvent | append-only record of every write, read decision, lint finding, promotion, retirement; carries reason and policy_id |
+| policy_sha256 | an event's optional sha256 of the policy that decided it (schema version 3, card GV32): the policy's canonical JSON hashed, bare hex, as receipts and audit reports write it; hashed by the chain and kept by an offboarding; written only under card GV32b's governance option |
+| governance heads | the side table `governance_heads` (migration 19, card GV32): the policy and each actor's memberships, level and source as last recorded, from which card GV32b decides whether a reread is a change |
 | invariant 1 | no read returns an item its scope or grants exclude |
 | invariant 2 | no write lands in a scope that forbids its class or source |
 | governance tax | the utility and cost difference between the governed and ungoverned conditions |

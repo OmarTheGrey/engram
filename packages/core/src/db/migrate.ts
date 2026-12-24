@@ -894,6 +894,48 @@ export const MIGRATIONS: readonly Migration[] = [
     `,
     },
   },
+  {
+    // Card GV32, pull request 1 (schema version 3, ADR 0002's amendment of
+    // card GV32): the governance heads. One row per thing governed: the
+    // policy (kind `policy`, subject the empty string) and each actor's
+    // memberships, level and source as the served surfaces configured them
+    // (kind `membership`, subject the actor's id): the digest and canonical
+    // state last recorded, and the seq of the governance event that recorded
+    // it. Card GV32b's `recordPolicy` and `recordMembership` read a head by
+    // its key, one index seek, and replace it in the transaction that
+    // appends their event, so a change is recorded once and an unchanged
+    // reread appends nothing. A projection of those events: the state each
+    // names is in the event's own body. The log's own table (side-tables.ts).
+    // Nothing writes it before card GV32b. No event body, item or
+    // explanation changes: the stored bodies stay at the versions they were
+    // written at, and only a new event naming its policy's sha256 is version
+    // 3 (AGENTS.md rule 5).
+    id: 19,
+    name: "the governance heads: the policy and memberships last recorded (card GV32)",
+    up: {
+      sqlite: `
+      CREATE TABLE governance_heads (
+        kind TEXT NOT NULL CHECK (kind IN ('policy', 'membership')),
+        subject TEXT NOT NULL,
+        digest TEXT NOT NULL,
+        state TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        PRIMARY KEY (kind, subject)
+      );
+    `,
+      // Keys compare bytewise (COLLATE "C"), as every key column of the log does.
+      postgres: `
+      CREATE TABLE governance_heads (
+        kind TEXT COLLATE "C" NOT NULL CHECK (kind IN ('policy', 'membership')),
+        subject TEXT COLLATE "C" NOT NULL,
+        digest TEXT NOT NULL,
+        state TEXT NOT NULL,
+        seq BIGINT NOT NULL,
+        PRIMARY KEY (kind, subject)
+      );
+    `,
+    },
+  },
 ];
 
 /**

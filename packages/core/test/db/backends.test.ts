@@ -135,6 +135,7 @@ forEachBackend((backend) => {
         INSERT INTO item_grants (item_id, pos, holder) VALUES ('${ITEM}', 0, 'person:sam');
         INSERT INTO rollups (n, from_seq, through_seq, events, explanations, pos, size, root, file, sha256, at) VALUES (1, 0, 1, 1, 0, 2, 3, 'r', 'f', 's', '2026-12-03T09:00:00Z');
         INSERT INTO segments (n, from_pos, through_pos, events, size, root, file, sha256, at) VALUES (1, 0, 3, 1, 4, 'r', 'f', 's', '2026-12-03T09:00:00Z');
+        INSERT INTO governance_heads (kind, subject, digest, state, seq) VALUES ('policy', '', 'd', '{}', 1);
       `);
       expect(
         Object.entries(counts(used)).filter(([t, n]) => t !== "schema_migrations" && n === 0),
