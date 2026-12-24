@@ -314,7 +314,7 @@ export function decodeSnapshot(body: string): ProjectionSnapshot {
   return decodeBytes(Buffer.from(body, "base64"));
 }
 
-/** Whether `db` holds migration 19's table. */
+/** Whether `db` holds migration 20's table. */
 export function snapshotTable(db: Db): boolean {
   const sql =
     db.dialect === "postgres"
@@ -418,7 +418,7 @@ export function storeSnapshot(
  * each holds the erased items as the projection held them. Returns how many.
  */
 export function dropSnapshots(db: Db): number {
-  // One statement: the plane's handles are migrated (migration 19), so no catalogue read.
+  // One statement: the plane's handles are migrated (migration 20), so no catalogue read.
   return Number(db.prepare("DELETE FROM projection_snapshots").run().changes ?? 0);
 }
 

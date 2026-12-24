@@ -313,13 +313,13 @@ export function fillReachEpoch(db: Db): void {
          (SELECT coalesce(max(seq), -1) FROM events WHERE decision = 'allow' AND op IN (${ops})) AS seq`,
     )
     .get();
-  // The row's generation (card GV19, migration 19) is kept: rebuild() moves it.
+  // The row's generation (card GV19, migration 20) is kept: rebuild() moves it.
   if (row?.head !== null && row?.head !== undefined) writeReachEpoch(db, Number(row.seq ?? -1));
   else db.exec("DELETE FROM reach_epoch");
 }
 
 /**
- * Whether the log holds migration 19's generation column; cached per handle
+ * Whether the log holds migration 20's generation column; cached per handle
  * once seen (a log is migrated before a plane uses it, but a fill of an
  * earlier migration runs before the column exists).
  */

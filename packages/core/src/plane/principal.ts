@@ -130,7 +130,7 @@ function readKey(db: Db): ReachKey {
   const epoch = row?.epoch;
   const ident = row?.ident;
   const raw = ident === null || ident === undefined ? null : String(ident);
-  // The rebuild generation (card GV19, migration 19) joins the identity: a
+  // The rebuild generation (card GV19, migration 20) joins the identity: a
   // rebuild on any handle or process moves it, though it appends no event.
   // Generation 0, a log never rebuilt, leaves the identity as card GV50 made
   // it, so the log's first event (which writes the row) moves nothing.

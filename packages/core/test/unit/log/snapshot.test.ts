@@ -7,7 +7,7 @@
 // the canary while a snapshot holds it, so the check can fail); at most
 // SNAPSHOTS_KEPT are kept; a rebuild moves the reach epoch's generation
 // (card GV52, row 9); and the final sigma is folded (card GV52, row 40),
-// migration 19 re-indexing what an earlier tokeniser left. From the review
+// migration 20 re-indexing what an earlier tokeniser left. From the review
 // of card GV19: a cut over a projection edited by hand, or above the size a
 // snapshot holds, saves none and says why; an open that sees the head behind
 // outside the lock but not under it rebuilds nothing; and a snapshot with no
@@ -290,7 +290,7 @@ forEachBackend((backend) => {
       expect(Number(db.prepare("SELECT gen FROM reach_epoch WHERE k = 0").get()?.gen)).toBe(5);
       db.close();
     });
-    test("the final sigma is folded, and migration 19 re-indexes an item an earlier tokeniser indexed", async () => {
+    test("the final sigma is folded, and migration 20 re-indexes an item an earlier tokeniser indexed", async () => {
       expect(wordTerms("ΟΔΟΣ")).toEqual(["οδοσ"]);
       expect(wordTerms("οδος")).toEqual(["οδοσ"]);
       expect(wordTerms("οδοσ")).toEqual(["οδοσ"]);
@@ -300,9 +300,9 @@ forEachBackend((backend) => {
       const db = backend.open();
       migrate(
         db,
-        MIGRATIONS.filter((m) => m.id < 19),
+        MIGRATIONS.filter((m) => m.id < 20),
       );
-      // Appended as the log stood at migration 18, without a plane over it.
+      // Appended as the log stood at migration 19, without a plane over it.
       const it = dana(40, { scope: "role:lead", content: "ΟΔΟΣ" });
       appendEvent(db, {
         id: id(950_001),
@@ -327,7 +327,7 @@ forEachBackend((backend) => {
         db.prepare("INSERT INTO item_text (rowid, terms) VALUES (?, ?)").run(n, old);
       }
       expect(fetchIndexed(db, ["role:lead"], wordTerms("οδος"), 10)).toEqual([]);
-      expect(migrate(db)).toEqual([19]);
+      expect(migrate(db)).toEqual([20]);
       expect(fetchIndexed(db, ["role:lead"], wordTerms("οδος"), 10).map((f) => f.id)).toEqual([
         item(40).id,
       ]);

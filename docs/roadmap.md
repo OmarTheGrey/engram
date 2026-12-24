@@ -757,7 +757,7 @@ The phases, in order (the plan's section 12): 0, baseline (GV1, GV2); 1, fast (G
 | GV16 | Ask a team: evidence or one refusal, cited and labelled, as the asker | not started | GV1, GV10, GV34 |
 | GV17 | The sentence gate: a measured prototype in the gateway, off by default, not a control | not started | GV11, GV36 |
 | GV18 | Log segments: sealed by signed checkpoints, compressed, archived, under shred only | not started | GV3 |
-| GV19 | Snapshots: the projection saved at each seal; open replays the tail | not started | GV18 |
+| GV19 | Snapshots: the projection saved at each seal; open replays the tail | done, merges into post-dogfood in this PR | GV18 |
 | GV20 | The object store as an archive target (the fifth adapter cut) | backlog, optional | GV18 |
 | GV21 | Postgres as deployed: three round trips a guard, a pooler, reconnection, one writer fenced by a lease, on the embedded server | not started | GV2, GV3, GV6 |
 | GV22 | Load and soak: seeded askers at a stated rate; a one-million-event log; admission control; overload never admits more | not started | GV2, GV6, GV7, GV18 |

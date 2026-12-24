@@ -459,7 +459,7 @@ const holdsSigma = (content: unknown): boolean =>
   /[Σς]/u.test(contentText(content).normalize("NFKD"));
 
 /**
- * Migration 19's fill (card GV19, card GV52's row 40): the items whose words
+ * Migration 20's fill (card GV19, card GV52's row 40): the items whose words
  * the final sigma's fold changes, re-indexed under the tokeniser as it now
  * stands, a batch at a time. Only an item in the clear whose content holds a
  * sigma can index another word, so every other row is left as it is; its row

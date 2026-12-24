@@ -12,7 +12,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** The tokeniser folds the final sigma into the medial one after lower-casing; migration 19's fill re-indexes, under the new tokeniser, every item in the clear whose content holds a sigma, keeping each row's number.
+**What.** The tokeniser folds the final sigma into the medial one after lower-casing; migration 20's fill re-indexes, under the new tokeniser, every item in the clear whose content holds a sigma, keeping each row's number.
 
 **Why.** Card GV52's row 40: JavaScript lower-cases a capital sigma by context, so "ΟΔΟΣ1" and "οδοσ1" were two words. Unicode case folding maps the final form to the medial one. Re-indexing only items holding a sigma leaves every other posting byte for byte.
 
