@@ -112,8 +112,12 @@ function reachedRowsSql(db: Db): string {
  * its facet rows and its pause are read (a person's own state, at most
  * WITHHOLD_LIMIT rows), and of its item rows only those naming an item a
  * holder is granted, so a withhold of an item out of the reader's reach is
- * never read. `pauseOf`, the person a narrowed read is about (card TW11's
- * review, F2), adds that person's pause alone. Index seeks only: the
+ * never read. So the facet rows and the pause of a person reached only
+ * through grants are read whatever they cover, and rows read move with
+ * their number: a channel stated in guard.ts, not closed (card GV8's
+ * review). `pauseOf`, the person a narrowed read is about (card TW11's
+ * review, F2), adds that person's pause alone, read whether or not the
+ * reader reaches anything of theirs. Index seeks only: the
  * withholds by person, the grant index by holder, the items by key
  * (guard-plans.test.ts). None without the table.
  */

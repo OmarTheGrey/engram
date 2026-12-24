@@ -572,7 +572,13 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
   // counted as filtered, its id answered as unknown. With no withhold in
   // force `withheld` is undefined and `live` is what it always was. Only
   // the rows of the persons whose scope the reader's reach touches are
-  // read (card GV8), never a withhold of an item out of its reach.
+  // read (card GV8), never a withhold of an item out of its reach. Stated
+  // and not claimed (card GV8's review): of a person reached only through
+  // grants every facet row and the pause are read whatever they cover, so
+  // rows read move with their number (at most WITHHOLD_LIMIT), and a
+  // narrowed read reads its person's pause whether or not the reader
+  // reaches anything of theirs (TW13's refusal is alike in words and
+  // events, not in time).
   const rows = withholdMarked(db)
     ? withholdRowsReached(db, scopes, grantHolders(policy, actor), within?.owner)
     : [];

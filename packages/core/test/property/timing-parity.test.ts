@@ -40,7 +40,17 @@
 // asker's own reach, whatever is hidden), and whether the log ever held a
 // withhold or pause (card TW11's mark, after which a read seeks the withhold
 // rows of the persons in its reach; the hidden part adds withholds only to a
-// log already marked). Items above the asker's clearance join in card GV10.
+// log already marked); and, once marked, a person's own withhold state: of a
+// person the asker reaches only through grants, every facet withhold and the
+// pause are read whatever they cover, so rows read move with their number (at
+// most WITHHOLD_LIMIT; the stated arm below bounds it to exactly that), and
+// whether that person holds any row in force adds, on a read by id or a guard
+// over candidates, a count over that person's items in the asker's reach. So
+// the hidden part's withholds are item withholds of items out of reach and a
+// pause by a person out of reach (card GV8's review). The twin's narrowed
+// read (within.owner) reads its person's pause row whether or not the asker
+// reaches anything of theirs. Items above the asker's clearance join in card
+// GV10.
 //
 // Guards against vacuity: runs with each retrieval path, runs whose guard
 // returned something, runs with a withhold in force in reach, runs with a
@@ -467,8 +477,73 @@ async function run(backend: Backend, c: Case, seen: Seen): Promise<void> {
   seen.paths[c.retrieval]++;
 }
 
+/** Twin facets no item of the pair names: its notes are plain text, never a record with a facet. */
+const FACETS = ["employment", "tone", "boundaries", "identity", "preferences"] as const;
+
+/**
+ * The stated channel's bound (card GV8's review): of a person the asker
+ * reaches only through grants, every facet withhold is read on every read
+ * once the log is marked, whatever it covers, since a granted item's facet
+ * lies in its content. Both logs hold one facet withhold by that person,
+ * covering nothing granted; log B holds `facets.length - 1` more. What the
+ * asker is shown, the statements, prepares, transactions, bodies parsed and
+ * hashes are equal, and rows read differ by exactly that number on every
+ * call. (Whether the person holds any row in force at all is the other half
+ * of the channel, stated and not bounded here: it adds, on a read by id and
+ * a guard over candidates, a count over that person's items in the asker's
+ * reach, items.ts reachedUnwithheld.)
+ */
+async function channel(backend: Backend, c: Case, facets: readonly string[]): Promise<number> {
+  const marked: Case = c.mark === "none" ? { ...c, mark: "released" } : c;
+  const a = openLog(backend, marked);
+  const b = openLog(backend, marked);
+  await shared(a, marked);
+  await shared(b, marked);
+  for (const [log, held] of [
+    [a, facets.slice(0, 1)],
+    [b, facets],
+  ] as const) {
+    log.ids.next = source(hiddenId, 1000);
+    for (const facet of held)
+      expect((await log.plane.withhold(person(DANA), { facet }, T_HIDDEN)).decision).toBe("allow");
+  }
+  const sam = person(SAM, marked.teams);
+  const visible = sharedId(marked.shared.length + 1);
+  const left = await asked(a, marked, sam, visible);
+  const right = await asked(b, marked, sam, visible);
+  for (const [i, l] of left.entries()) {
+    const r = right[i];
+    if (r === undefined) throw new Error("the logs ran different calls");
+    expect(r.shown, `${l.name}: what the asker is shown`).toEqual(l.shown);
+    const extra = facets.length - 1;
+    expect(r.m, `${l.name}: the work done, but the person's facet rows`).toEqual({
+      ...l.m,
+      counts: { ...l.m.counts, rows: l.m.counts.rows + extra },
+    });
+  }
+  return facets.length - 1;
+}
+
 forEachBackend((backend: Backend) => {
   describe("timing parity (card GV8)", () => {
+    test("stated: a person reached only through grants has its facet withholds read, their number and no more", async () => {
+      let more = 0;
+      await fc.assert(
+        fc.asyncProperty(
+          arbCase,
+          fc.uniqueArray(fc.constantFrom(...FACETS), { minLength: 1, maxLength: FACETS.length }),
+          async (c, facets) => {
+            if ((await channel(backend, c, facets)) > 0) more++;
+          },
+        ),
+        {
+          numRuns: Math.max(3, Math.floor(backend.runs(RUNS) / 4)),
+          seed: seedFor(`gv8-timing-parity-channel-${backend.name}`),
+        },
+      );
+      expect(more, "runs where log B holds more facet rows than log A").toBeGreaterThan(0);
+    }, 600_000);
+
     test("a guard's statements, rows, bodies parsed and hashes do not depend on items out of its asker's reach", async () => {
       const seen: Seen = {
         runs: 0,
