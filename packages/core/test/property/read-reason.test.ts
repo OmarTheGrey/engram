@@ -382,6 +382,68 @@ describe("the read reason", () => {
     expect(parseReadReason(`${plain}; fetch cut at 4`)).toBeNull();
   });
 
+  const deadlineCut =
+    "a guard's deadline clause (card GV7) round-trips: ranked of fetched, with and without the fetch's and the cap's cuts";
+  test(deadlineCut, () => {
+    fc.assert(
+      fc.property(
+        arbCounts,
+        fc.nat({ max: 200 }),
+        fc.nat({ max: 200 }),
+        fc.boolean(),
+        fc.boolean(),
+        (counts, rankedBelow, cutExtra, fetching, cutting) => {
+          fc.pre(counts.candidates < Number.MAX_SAFE_INTEGER - 6000);
+          fc.pre(counts.returned < Number.MAX_SAFE_INTEGER - 500);
+          const plain = formatReadReason(counts);
+          const ranked = Math.max(0, counts.candidates - rankedBelow);
+          const mark = {
+            cut: cutting ? { k: counts.returned, of: counts.returned + 1 + cutExtra } : null,
+            ...(fetching ? { fetch: { limit: Math.max(1, counts.candidates) } } : {}),
+            deadline: { ranked, fetched: counts.candidates },
+          };
+          const reason = formatReadReason(counts, undefined, undefined, undefined, undefined, mark);
+          expect(reason).toBe(
+            `${plain}; guard${fetching ? `; fetch cut at ${Math.max(1, counts.candidates)}` : ""}; cut at deadline after ${ranked} of ${counts.candidates} fetched${
+              mark.cut === null ? "" : `; cut to ${mark.cut.k} of ${mark.cut.of}`
+            }`,
+          );
+          // Counts only: no clause of it names anything but a number.
+          expect(reason.slice(plain.length)).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
+          expect(parseReadReason(reason)).toEqual(counts);
+          expect(readGuard({ op: "read", reason })).toEqual(mark);
+          expect(readGuard({ op: "read", reason: shownReadReason(reason) })).toEqual(mark);
+        },
+      ),
+      { numRuns: RUNS, seed: seedFor(deadlineCut) },
+    );
+  });
+
+  test("a guard's deadline clause the plane did not write parses to nothing", () => {
+    const counts: ReadCounts = {
+      returned: 1,
+      candidates: 4,
+      filtered: 0,
+      outside_validity: 0,
+      not_active: 0,
+      expired: 0,
+      excluded: 0,
+    };
+    const plain = formatReadReason(counts);
+    expect(parseReadReason(`${plain}; guard; cut at deadline after 2 of 4 fetched`)).toEqual(
+      counts,
+    );
+    // Fetched other than the candidates, more ranked than fetched, out of
+    // place, outside a guard, or beside a retriever's ids (which the rank
+    // walks in its own order: still a guard, so it parses).
+    expect(parseReadReason(`${plain}; guard; cut at deadline after 2 of 5 fetched`)).toBeNull();
+    expect(parseReadReason(`${plain}; guard; cut at deadline after 5 of 4 fetched`)).toBeNull();
+    expect(
+      parseReadReason(`${plain}; guard; cut at deadline after 2 of 4 fetched; fetch cut at 4`),
+    ).toBeNull();
+    expect(parseReadReason(`${plain}; cut at deadline after 2 of 4 fetched`)).toBeNull();
+  });
+
   test("a plain read's reason, from the real read path, names no guard", async () => {
     const reader: Actor = { id: "person:sara", level: "team", memberships: ["team:platform"] };
     const { plane } = fresh();
@@ -402,7 +464,7 @@ describe("the read reason", () => {
     );
     expect(readGuard(read.event)).toBeNull();
     const guard = await plane.guard(reader, { question: "fact", k: 2, at: AT });
-    expect(guard.event.reason).toBe(
+    expect(guard.event?.reason).toBe(
       `${read.event.reason.replace("returned 3", "returned 2")}; guard; cut to 2 of 3`,
     );
   });

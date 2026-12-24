@@ -783,6 +783,60 @@ forEachBackend((backend: Backend) => {
       expect(readGuard(g.event)).toEqual({ cut: null });
     });
 
+    // Card GV52's points for card GV7 (row 37): valid_from is ordered as an
+    // instant on both backends, so '.500Z' is later than 'Z' of the same
+    // second, though it sorts before it as text.
+    test("card GV7: the fetch orders valid_from as an instant, within one second too", async () => {
+      const env = envOn(backend.open(), { index: true, fetch: 1 });
+      for (const [n, from] of [
+        [1, "2026-10-10T00:00:00Z"],
+        [2, "2026-10-10T00:00:00.500Z"],
+        [3, "2026-10-10T00:00:00.05Z"],
+      ] as const) {
+        const { event } = await env.plane.write(
+          WRITER,
+          item(n, { scope: "team:a", owner: WRITER.id, content: "budget plan", valid_from: from }),
+          AT,
+        );
+        expect(event.decision, event.reason).toBe("allow");
+      }
+      const g = await env.plane.guard(READER, { question: "budget plan", k: 10, at: AT });
+      expect(g.items.map((i) => i.id)).toEqual([id(2)]);
+      expect(g.complete).toBe(false);
+      expect(g.cut).toEqual({ rule: "engram/guard/fetch-limit", stage: "fetch", fetched: 1, ranked: 1 });
+    });
+
+    // Card GV52's points for card GV7 (row 34, gv5-finding-fetch-cut): an
+    // item the read filter will refuse at the guard's times (past its own
+    // ttl, past its rule's ttl, outside its validity window, or reached
+    // through a grant whose class fails) takes no place of the cut.
+    test("card GV7: an item past its ttl, outside its validity or under a failing grant takes no place of the fetch's cut", async () => {
+      const policy = testPolicy({
+        retention: [
+          { scope: "team", class: "procedural", ttl: 86_400, budget: null, eviction: "recency" },
+        ],
+      });
+      const env = envOn(backend.open(), { index: true, fetch: 1, policy });
+      const writes: MemoryItem[] = [
+        // Every word, each refused by the filter at AT for its own reason.
+        item(1, { scope: "team:a", owner: WRITER.id, content: "budget plan review", valid_to: "2026-10-20T00:00:00Z" }),
+        item(2, { scope: "team:a", owner: WRITER.id, content: "budget plan review", ttl: 86_400 }),
+        item(3, { scope: "team:a", owner: WRITER.id, content: "budget plan review", class: "procedural" }),
+        item(4, { scope: "team:b", owner: WRITER.id, content: "budget plan review", grants: [{ to: READER.id, class: "procedural", mode: "read", expires: "2027-01-01T00:00:00Z" }] }),
+        // One word, live.
+        item(5, { scope: "team:a", owner: WRITER.id, content: "budget" }),
+      ];
+      for (const w of writes) {
+        const { event } = await env.plane.write(WRITER, w, AT);
+        expect(event.decision, `${w.id}: ${event.reason}`).toBe("allow");
+      }
+      const g = await env.plane.guard(READER, { question: "budget plan review", k: 10, at: AT });
+      expect(g.items.map((i) => i.id)).toEqual([id(5)]);
+      expect(g.complete).toBe(true);
+      expect(g.cut).toBeNull();
+      expect(g.event?.reason).toMatch(/; guard$/);
+    });
+
     // Card GV52 (card GV5's final review, point 5): a guard over a retriever's
     // candidates on a plane built with the text index reads those ids alone.
     test("a guard over candidates on an indexed plane never asks the index", async () => {
