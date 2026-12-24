@@ -832,8 +832,9 @@ def test_five_episodes_can_reject_at_alpha_alone_and_six_at_alpha_over_three(
 ) -> None:
     """2 to the minus 5 is 0.03125: under alpha, over alpha over two; 2 to the minus 6, under both.
 
-    The registered text says five episodes suffice at alpha over two; the arithmetic needs six
-    (logged as a finding by card PC18).
+    The text registered on 2026-12-13 said five episodes suffice at alpha over two; the arithmetic
+    needs six (logged as a finding by card PC18), and card PC20 corrected the registered text to
+    six on 2026-12-24 (research/tests/test_prereg.py holds the text to this arithmetic).
     """
     five = thesis_table(
         episode_rows(episodes=40, per_episode=10, leaks={"C4": set(range(5)), "C5": set()}),

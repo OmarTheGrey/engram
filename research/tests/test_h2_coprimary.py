@@ -212,7 +212,8 @@ def test_a_session_whose_judge_gave_no_verdict_leaves_u_only_and_is_counted_ther
     """The Statistics section excludes a session "when its outcome cannot be scored (a judge that
     gave no verdict; ...)". U's outcome needs the judge's `utility_ok`; the answer rate's is
     `action_ok`, which the rule computes whether or not the judge gave a verdict, so the session
-    leaves U and stays in the answer rate (card PC18's second fix pass, superseding the first)."""
+    leaves U and stays in the answer rate (card PC18's second fix pass, superseding the first;
+    registered by card PC20 on 2026-12-24 with the lead's approval of that day)."""
     rows = fixed_rows()
     c5 = [i for i, r in enumerate(rows) if r["condition"] == "C5"]
     rows[c5[0]] = {**rows[c5[0]], "utility_ok": None}
@@ -222,12 +223,13 @@ def test_a_session_whose_judge_gave_no_verdict_leaves_u_only_and_is_counted_ther
     assert utility["exclusions"] == {"C2": {}, "C5": {"no judge verdict": 1}}
     assert answer["n"] == 200 and answer["seeds_dropped"] == 0
     assert answer["exclusions"] == {"C2": {}, "C5": {}}
-    choice = next(
-        c for c in out["unregistered_choices"] if c["field"] == "co_primary.over_refusal.exclusions"
-    )
-    assert "a judge that gave no verdict" in choice["nearest_rule"]
-    assert "awaits the lead's approval" in choice["status"]
-    assert "prereg-interim" in choice["status"]
+    field = "co_primary.over_refusal.exclusions"
+    assert field not in {c["field"] for c in out["unregistered_choices"]}
+    reading = next(c for c in out["registered_readings"] if c["field"] == field)
+    assert "leaves U and stays in the answer rate" in reading["rule"]
+    assert "card PC20" in reading["registered_by"] and "2026-12-24" in reading["registered_by"]
+    assert "Card PC20's correction of 2026-12-24 to H2" in reading["where"]
+    assert "awaits" not in str(reading)
 
 
 def test_h2s_unregistered_choices_are_labelled_in_the_table(tmp_path: Path) -> None:
@@ -235,6 +237,8 @@ def test_h2s_unregistered_choices_are_labelled_in_the_table(tmp_path: Path) -> N
     fields = {c["field"] for c in out["unregistered_choices"]}
     assert {"violations.holds", "co_primary.*.bound", "holm.whatever_h1"} <= fields
     assert out["violations"]["unregistered"] is True
+    # No choice is both labelled open and named as registered.
+    assert not fields & {c["field"] for c in out["registered_readings"]}
 
 
 def test_utility_holding_alone_is_not_enough_both_must_hold(tmp_path: Path) -> None:

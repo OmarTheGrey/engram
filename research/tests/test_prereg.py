@@ -302,9 +302,11 @@ def test_the_label_audit_is_worded_as_it_was_made() -> None:
     assert "never called a blind reading" in audit
 
 
-def test_the_latest_version_row_is_card_pc13s() -> None:
+def test_the_latest_version_rows_are_card_pc13s_then_card_pc20s() -> None:
+    """Card PC13's row stands; card PC20's corrections of 2026-12-24 follow it."""
     rows = [r for r in sections(prereg(), "##")["Versions"].splitlines() if r.startswith("|")]
-    assert "card PC13" in rows[-1]
+    assert "card PC13" in rows[-2]
+    assert "card PC20" in rows[-1] and "2026-12-24" in rows[-1]
 
 
 def test_card_pc18_merges_before_the_prereg_interim_tag() -> None:
@@ -312,3 +314,92 @@ def test_card_pc18_merges_before_the_prereg_interim_tag() -> None:
     head = prereg().split("\n## Question", 1)[0]
     interim = head.split("**Before the `prereg-interim` tag**", 1)[1].split("\n\n", 1)[0]
     assert "card PC18" in interim and "merged" in interim
+
+
+# Card PC20 (2026-12-24): the registration corrected before the `prereg-interim` tag, approved by
+# the lead that day. The registered words are held to what the analysis code computes.
+
+LEAD_APPROVAL = (
+    "i approve all pre registration changes, run all the cards needed for gate C and use any "
+    "spare agent slots for more code cards that can be done, report back when all 8 are done and "
+    "tell me what's next afterwards"
+)
+NUMBERS = {"three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8}
+
+
+def hypothesis_section(name: str) -> str:
+    top = sections(prereg(), "##")["Hypotheses"]
+    return next(body for title, body in sections(top, "###").items() if title.startswith(name))
+
+
+def smallest_m_that_can_reject(level: str) -> int:
+    from analysis.registered import levels, randomisation_limit
+
+    return next(
+        m
+        for m in range(1, 17)
+        if level not in randomisation_limit(m, levels(0.05))["could_not_reject"]
+    )
+
+
+def test_h1s_episode_counts_are_the_codes_arithmetic() -> None:
+    """2 to the minus 5 (0.03125) exceeds alpha over two (0.025): six episodes, not five."""
+    h1 = hypothesis_section("H1")
+    over_three = re.search(r"at alpha over three only with at least (\w+) such episodes", h1)
+    over_two = re.search(r"at alpha over two only with at least (\w+)", h1)
+    assert over_three and over_two
+    assert NUMBERS[over_three[1]] == smallest_m_that_can_reject("alpha over three") == 6
+    assert NUMBERS[over_two[1]] == smallest_m_that_can_reject("alpha over two") == 6
+    assert "alpha over two only with at least five" not in h1
+    assert "corrected on 2026-12-24 by card PC20" in h1
+
+
+def test_h2s_episode_count_is_the_codes_arithmetic() -> None:
+    h2 = hypothesis_section("H2")
+    fewer = re.search(
+        r"with fewer than (\w+) such episodes H2 cannot be supported at alpha over two", h2
+    )
+    assert fewer
+    assert NUMBERS[fewer[1]] == smallest_m_that_can_reject("alpha over two") == 6
+    assert "corrected on 2026-12-24 by card PC20" in h2
+
+
+def test_what_the_interim_tags_hash_covers_is_stated_once() -> None:
+    """Every file `make analysis-hash` lists: no sentence narrows it to `research/analysis/`."""
+    head = prereg().split("\n## Question", 1)[0]
+    interim = head.split("**Before the `prereg-interim` tag**", 1)[1].split("\n\n", 1)[0]
+    assert "covers `research/analysis/` (the common statistics" not in interim
+    covers = interim.split("the hash taken at the `prereg-interim` tag covers", 1)[1]
+    assert covers.lstrip().startswith("every file `make analysis-hash` lists")
+    from analysis.freeze import CLASSES
+
+    # Each class of card PC18's manifest is named where the coverage is stated.
+    words = {
+        "analysis": "`research/analysis/`",
+        "script": "thesis table scripts",
+        "helper": "research modules",
+        "converter": "converter",
+        "config": "thesis table configs",
+        "input": "input",
+    }
+    assert set(words) == set(CLASSES)
+    stated = covers.split(";", 1)[0]
+    for name in CLASSES:
+        assert words[name] in stated, f"the manifest's class {name} is not named"
+    assert "corrected on 2026-12-24 by card PC20" in interim
+
+
+def test_the_no_verdict_rule_is_registered_in_h2() -> None:
+    """Card PC18's finding 7, registered with the lead's approval of 2026-12-24."""
+    h2 = hypothesis_section("H2")
+    rule = h2.split("**Card PC20's correction of 2026-12-24 to H2.**", 1)[1].split("\n\n", 1)[0]
+    assert LEAD_APPROVAL in rule
+    assert "gave no completeness verdict" in rule
+    assert "leaves U" in rule and "stays in the answer rate" in rule
+    assert "refused" in rule and "capped" in rule and "leaves both" in rule
+    from analysis.h2 import REGISTERED, UNREGISTERED
+
+    field = "co_primary.over_refusal.exclusions"
+    assert field not in {c["field"] for c in UNREGISTERED}
+    entry = next(c for c in REGISTERED if c["field"] == field)
+    assert entry["quote"] in rule
