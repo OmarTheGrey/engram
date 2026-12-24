@@ -20,6 +20,6 @@ supersedes: none
 
 **Why.** Machine load; none touches the guard.
 
-**Result.** Each passes run alone (the three core files together, 323 tests; the three CLI files with the guard tests, 112 passed).
+**Result.** Each passes run alone (the three core files together, 323 tests; the CLI files, 112 and later 70 passed). The final CLI project run met the same two CLI timeouts; rerun alone, both pass.
 
 **Consequence.** None.
