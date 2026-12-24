@@ -17,7 +17,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** Card GV51, expanded from its stub and built. Under the lock the reach is asked by id (binary search, changes laid over) and its list built only when a read needs it; `indexCandidates` takes a membership test and the granted or sealed subset; the ranking adds the fetch's hit counts (`totalFromHits`) and builds components for the shown items only. At resolve a moved epoch makes snapshots shells, carried forward from the events since. Scope slices are shared between askers.
+**What.** Card GV51, expanded from its stub and built. Under the lock the reach is asked by id (binary search, changes laid over) and its list built only when a read needs it; `indexCandidates` takes a membership test and the granted or sealed subset; the ranking adds the fetch's hit counts (`totalFromHits`) and builds components for the shown items only. At resolve, with the per-handle carry on (off by default), a moved epoch makes snapshots shells, carried forward from the events since. Scope slices are shared between askers.
 
 **Why.** GV50's items 6 and 7 and proposals 2 and 3.
 

@@ -79,24 +79,28 @@
 // the epoch by the scopes and grant holders an event touches is the recorded
 // way to close it without that cost (docs/log, card GV8's decision).
 //
-// Card GV51: carried, not dropped. Where the paragraphs above say a snapshot
-// is dropped when the epoch moves past it, it becomes a shell: its member
-// scopes' columns, its head and its key, and nothing read whole, so a
-// granted item's content still never outlives the epoch it was read at. The
-// asker's next resolve brings the shell forward from the events after its
+// Card GV51: carried, not dropped, on a handle with the carry on
+// (setPrincipalCarry; off by default, since a carry reads every event since
+// its shell's head, so its work tells how much the log changed, which card
+// GV8's timing parity above forbids). Where the paragraphs above say a
+// snapshot is dropped when the epoch moves past it, it then becomes a shell:
+// its member scopes' columns, its head and its key, and nothing read whole,
+// so a granted item's content still never outlives the epoch it was read at.
+// The asker's next resolve brings the shell forward from the events after its
 // head (carry), reading again by key each item they name and the granted
 // rows by the grant index, instead of reading the reach whole; the bounds and
 // the cases where a carry is refused are carry's. A rebuild, rows found
 // written outside appendEvent (events.ts ReachMoveCause), an untrusted key,
-// a refusal under the lock and an offboarding still drop everything. The
-// handle also keeps each readable scope's columns at the epoch it read them
-// (slices), so a second asker of that scope builds from them; slices hold no
-// content and are dropped when the epoch moves. Shells count against both
-// bounds, slices against the row bound apart. The carry has the build's
-// limit: a projection edited by hand and repaired elsewhere is met at the
-// snapshot's next read whole, which its carries' budget brings.
-//
-// From card GV10, the asker's clearance per purpose and category joins the
+// a refusal under the lock and an offboarding still drop everything. Shells
+// count against both bounds. The carry has the build's limit: a projection
+// edited by hand and repaired elsewhere is met at the snapshot's next read
+// whole, which its carries' budget brings. Whatever the switch, the handle
+// keeps each readable scope's columns at the epoch it read them (slices), so
+// a second asker of that scope builds from them: what they save depends on
+// other askers of the asker's own scopes, never on what is hidden, and they
+// hold no content, count against the row bound apart and are dropped when
+// the epoch moves.
+//// From card GV10, the asker's clearance per purpose and category joins the
 // snapshot, under the same key; the grants it needs are on the granted
 // items' rows, which the snapshot holds whole.
 import type { Actor } from "../actor.ts";
@@ -268,6 +272,8 @@ interface Slice {
 /** What one handle keeps: its snapshots and shells in least recently used order, its slices, and what it counted. */
 interface HandleCache {
   on: boolean;
+  /** Card GV51: whether a passed snapshot is kept as a shell and carried (setPrincipalCarry); off by default. */
+  carry: boolean;
   /** The trusted epoch the handle's last resolve read (settle); undefined before one, or after an untrusted key. */
   epoch: number | undefined;
   /** That epoch's event identity (ReachKey.ident). */
@@ -298,6 +304,7 @@ function cacheOf(db: Db): HandleCache {
   if (c === undefined) {
     c = {
       on: true,
+      carry: false,
       epoch: undefined,
       ident: null,
       map: new Map(),
@@ -315,12 +322,13 @@ function cacheOf(db: Db): HandleCache {
     };
     CACHES.set(db, c);
     // An event that can change reach appended on this handle: no snapshot it
-    // holds can be served again, each becomes a shell (card GV51); a rebuild
-    // on it, or rows found written outside appendEvent, which no event names:
-    // nothing is kept (events.ts onReachMove).
+    // holds can be served again; each is dropped, or with the carry on
+    // becomes a shell (card GV51); a rebuild on it, or rows found written
+    // outside appendEvent, which no event names: nothing is kept (events.ts
+    // onReachMove).
     const held = c;
     onReachMove(db, (cause) => {
-      if (cause === "event") staleAll(held);
+      if (cause === "event" && held.carry) staleAll(held);
       else clear(held);
     });
   }
@@ -346,7 +354,11 @@ function settle(c: HandleCache, now: ReachKey): void {
   if (sameEpoch(c, now)) return;
   c.epoch = now.epoch;
   c.ident = now.ident;
-  for (const h of [...c.map.values()]) if (!h.shell && !sameEpoch(h.s, now)) stale(c, h.s);
+  for (const h of [...c.map.values()])
+    if (!h.shell && !sameEpoch(h.s, now)) {
+      if (c.carry) stale(c, h.s);
+      else drop(c, h.s.key);
+    }
   for (const [scope, slice] of [...c.slices]) if (!sameEpoch(slice, now)) dropSlice(c, scope);
 }
 
@@ -461,6 +473,23 @@ export function setPrincipalSnapshots(db: Db, on: boolean): void {
   const c = cacheOf(db);
   c.on = on;
   if (!on) clear(c);
+}
+
+/**
+ * Turns the carry on or off for one handle (card GV51; off by default). On,
+ * a snapshot whose epoch passes is kept as a shell and the asker's next
+ * resolve brings it forward from the events since (carry), instead of
+ * reading its reach whole. Off by default because a carry reads every event
+ * since the shell's head, those of items outside the asker's reach included,
+ * so its work tells how much the log changed, which card GV8's timing parity
+ * forbids (a miss there costs the asker's own reach, whatever is hidden): an
+ * operator who trades that channel, bounded by the carry's budget, for a
+ * resolve that grows with the change turns it on. Off, every shell is dropped.
+ */
+export function setPrincipalCarry(db: Db, on: boolean): void {
+  const c = cacheOf(db);
+  c.carry = on;
+  if (!on) for (const [key, h] of [...c.map]) if (h.shell) drop(c, key);
 }
 
 /**
@@ -702,7 +731,7 @@ export function resolvePrincipal(db: Db, policy: Policy, actor: Actor): Resolved
       served: { snapshot: held.s, head: now.head },
     };
   }
-  if (held?.shell === true && trusted(now)) {
+  if (held?.shell === true && c.carry && trusted(now)) {
     const carried = carry(db, policy, actor, held.s, now);
     if (carried !== undefined) {
       c.carried++;

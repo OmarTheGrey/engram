@@ -18,11 +18,12 @@
 //    The epoch is after each step the last reach-changing event's seq,
 //    rebuild() recomputes it, and a read is served from the snapshot exactly
 //    when that actor's snapshot was built at the epoch the log stands at:
-//    after any reach-changing event the next read rebuilds, or (card GV51)
-//    brings the snapshot forward from its shell by the events since, and
-//    answers byte for byte as the log without snapshots. After each step
-//    the handle holds exactly the snapshots built at the epoch it stands at,
-//    and shells (columns, nothing whole) of no more readers than it saw.
+//    after any reach-changing event the next read rebuilds, or (card GV51,
+//    on a case whose cached log has the carry on) brings the snapshot
+//    forward from its shell by the events since, and answers byte for byte
+//    as the log without snapshots. After each step the handle holds exactly
+//    the snapshots built at the epoch it stands at, and shells (columns,
+//    nothing whole) of no more readers than it saw, none with the carry off.
 // 3. Two handles of one log never serve each other's stale snapshot.
 // 4. Under the read's lock the key is checked again: an event committed
 //    between the key's read and the lock is read by the lock's second look,
@@ -59,6 +60,7 @@ import {
   REACH_KEY_SQL,
   reachEpoch,
   setPrincipalBounds,
+  setPrincipalCarry,
   setPrincipalSnapshots,
 } from "../../src/plane/principal.ts";
 import {
@@ -247,6 +249,8 @@ interface Case {
   readers: Reader[];
   ops: Op[];
   search: boolean;
+  /** Card GV51: whether the cached log carries its passed snapshots forward. */
+  carry: boolean;
 }
 const arbCase: fc.Arbitrary<Case> = fc.record({
   // The first reader is Sam, who reaches only what grants name.
@@ -255,6 +259,7 @@ const arbCase: fc.Arbitrary<Case> = fc.record({
     .map((rs) => [{ id: SAMS, level: "person" as const, memberships: [SAMS] }, ...rs]),
   ops: fc.array(arbOp, { minLength: 12, maxLength: 40 }),
   search: fc.boolean(),
+  carry: fc.boolean(),
 });
 
 interface Sys {
@@ -263,9 +268,16 @@ interface Sys {
   plane: Plane;
 }
 
-function system(db: Db, snapshots: boolean, search: boolean, prefix = "01990000"): Sys {
+function system(
+  db: Db,
+  snapshots: boolean,
+  search: boolean,
+  prefix = "01990000",
+  carry = false,
+): Sys {
   migrate(db);
   setPrincipalSnapshots(db, snapshots);
+  setPrincipalCarry(db, carry);
   let n = 0;
   const deps: PlaneDeps = {
     db,
@@ -460,7 +472,7 @@ function plan(op: Op, c: Case, at: string, pick: Db): (s: Sys) => Promise<string
 const rows = (db: Db, sql: string) => JSON.stringify(db.prepare(sql).all());
 
 async function run(backend: Backend, c: Case, seen: Seen): Promise<void> {
-  const cached = system(backend.open(), true, c.search);
+  const cached = system(backend.open(), true, c.search, undefined, c.carry);
   const plain = system(backend.open(), false, c.search);
   try {
     let at = START;
@@ -500,8 +512,10 @@ async function run(backend: Backend, c: Case, seen: Seen): Promise<void> {
           },
           `${where}: snapshot ${hit ? "hit" : "miss"} expected`,
         ).toEqual(hit ? { hits: 1, renewed: 0 } : { hits: 0, renewed: 1 });
-        // Only a reader whose snapshot an epoch passed has a shell to carry.
+        // Only a reader whose snapshot an epoch passed has a shell to carry,
+        // and only on a handle with the carry on: off, a miss rebuilds.
         if (carried > 0) expect(built.has(key), `${where}: carried from no shell`).toBe(true);
+        if (!c.carry) expect(carried, `${where}: carried with the carry off`).toBe(0);
         if (hit) seen.hits++;
         if (hit && expiredSince) seen.hitAfterExpiry++;
         if (!hit && built.has(key)) seen.rebuiltAfterChange++;
@@ -537,6 +551,7 @@ async function run(backend: Backend, c: Case, seen: Seen): Promise<void> {
       expect(held.cached + held.shells, `${where}: snapshots and shells held`).toBeLessThanOrEqual(
         built.size,
       );
+      if (!c.carry) expect(held.shells, `${where}: shells with the carry off`).toBe(0);
       // The epoch is the last reach-changing event's seq, on both logs.
       expect(reachEpoch(cached.db), `${where}: the epoch`).toBe(
         epochFromEvents(allEvents(cached.db)),

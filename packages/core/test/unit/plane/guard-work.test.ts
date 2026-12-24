@@ -9,11 +9,14 @@
 //    touches; the lookup it offers answers as the list it stands for.
 // 2. A guard on the text index builds no list of the reach under the lock; a
 //    plain read builds one.
-// 3. At resolve (GV50 proposal 2): after a write the asker's snapshot is
-//    brought forward from its shell, reading rows proportional to the change,
-//    and equals the reach read whole; a shell holds no content; a rebuild, a
-//    log cut back below the shell's head and a carry past its budget each
-//    read the reach whole instead.
+// 3. At resolve (GV50 proposal 2), with the carry on (setPrincipalCarry):
+//    after a write the asker's snapshot is brought forward from its shell,
+//    reading rows proportional to the change, and equals the reach read
+//    whole; a shell holds no content; a rebuild, a log cut back below the
+//    shell's head and a carry past its budget each read the reach whole
+//    instead. With the carry off, the default, a write drops the snapshot,
+//    and the miss costs the same whatever was written out of reach (card
+//    GV8's timing parity), which a carry's would not.
 // 4. Scope slices (GV50 proposal 3): a second asker of a shared scope builds
 //    its snapshot without reading that scope's rows again.
 // 5. Over seeded sequences of writes, moves, grant changes, guards on the
@@ -36,6 +39,7 @@ import {
   CARRY_EVENTS_MIN,
   principalStats,
   resolvePrincipal,
+  setPrincipalCarry,
   setPrincipalSnapshots,
 } from "../../../src/plane/principal.ts";
 import { type Actor, createPlane, type Plane, type PlaneDeps } from "../../../src/plane.ts";
@@ -114,10 +118,14 @@ interface Env {
   plane: Plane;
 }
 
-function envOn(db: Db, options: { oracle?: boolean; snapshots?: boolean } = {}): Env {
+function envOn(
+  db: Db,
+  options: { oracle?: boolean; snapshots?: boolean; carry?: boolean } = {},
+): Env {
   migrate(db);
   if (options.oracle === true) useProjectionReads(db, UNINDEXED);
   if (options.snapshots === false) setPrincipalSnapshots(db, false);
+  if (options.carry === true) setPrincipalCarry(db, true);
   let n = 0;
   const deps: PlaneDeps = {
     db,
@@ -226,7 +234,7 @@ forEachBackend((backend: Backend) => {
 
     test("after a write the snapshot is brought forward, reading rows that grow with the change, and equals the reach read whole", async () => {
       const counted = counting(backend.open());
-      const env = envOn(counted.db);
+      const env = envOn(counted.db, { carry: true });
       await seed(env, 300);
       // The first guard reads the reach whole. The question matches nothing,
       // so the fetch and its candidates count no row: what is counted is the
@@ -260,6 +268,39 @@ forEachBackend((backend: Backend) => {
       );
     });
 
+    test("with the carry off, the default, a write drops the snapshot and the next guard reads the reach whole, whatever was written out of reach", async () => {
+      // Card GV8's timing parity: with the carry off, the miss after a write
+      // out of the asker's reach costs the same whether one or five were
+      // written; on, the carry reads each event, so it would not.
+      const rowsAfter = async (hidden: number, carry: boolean) => {
+        const counted = counting(backend.open());
+        const env = envOn(counted.db, { carry });
+        await seed(env, 50, 2, 2);
+        await env.plane.guard(READER, { question: "zebra", k: 5, at: AT });
+        for (let i = 0; i < hidden; i++)
+          await env.plane.write(
+            WRITER,
+            item(9000 + i, { scope: "team:b", owner: WRITER.id, content: `hidden ${i}` }),
+            AT,
+          );
+        expect(principalStats(env.db).shells).toBe(carry ? 1 : 0);
+        counted.rows.clear();
+        counted.on.v = true;
+        await env.plane.guard(READER, { question: "zebra", k: 5, at: AT });
+        counted.on.v = false;
+        const stats = principalStats(env.db);
+        expect(stats.carried, "carried").toBe(carry ? 1 : 0);
+        env.db.close();
+        return { rows: total(counted.rows), statements: counted.rows.size };
+      };
+      const one = await rowsAfter(1, false);
+      const five = await rowsAfter(5, false);
+      expect(five).toEqual(one);
+      const carriedOne = await rowsAfter(1, true);
+      const carriedFive = await rowsAfter(5, true);
+      expect(carriedFive.rows).toBeGreaterThan(carriedOne.rows);
+    });
+
     test("a second asker of a shared scope builds its snapshot without reading that scope again", async () => {
       const counted = counting(backend.open());
       const env = envOn(counted.db);
@@ -284,7 +325,7 @@ forEachBackend((backend: Backend) => {
 
     test("a rebuild and a log cut back below a shell's head read the reach whole", async () => {
       const [one, two] = backend.pair();
-      const a = envOn(one);
+      const a = envOn(one, { carry: true });
       migrate(two);
       await seed(a, 30);
       await a.plane.guard(READER, { question: "rota", k: 5, at: AT });
@@ -329,7 +370,7 @@ forEachBackend((backend: Backend) => {
     test.runIf(backend.name === "sqlite")(
       "a carry past its budget reads the reach whole",
       async () => {
-        const env = envOn(backend.open());
+        const env = envOn(backend.open(), { carry: true });
         await seed(env, 10);
         await env.plane.guard(READER, { question: "rota", k: 5, at: AT });
         await env.plane.write(WRITER, item(7100, { scope: "team:a", owner: WRITER.id }), AT);
@@ -348,7 +389,7 @@ forEachBackend((backend: Backend) => {
     test("guards and reads answer, explain and record byte for byte alike with snapshots, without, and on the unindexed reads", async () => {
       for (const s of [3, 11, 29]) {
         const logs = [
-          envOn(backend.open()),
+          envOn(backend.open(), { carry: true }),
           envOn(backend.open(), { snapshots: false }),
           envOn(backend.open(), { oracle: true }),
         ];
