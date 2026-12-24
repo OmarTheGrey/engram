@@ -66,6 +66,19 @@
 // can change what a later read is served. Nothing here is shared between
 // processes (card GV19's projection snapshot is another matter).
 //
+// Timing (card GV8, stated rather than closed). The epoch is one number for
+// the whole log, so whether a resolve is served from its snapshot, and so the
+// statements it runs, moves with any reach-changing event, a write in a scope
+// the asker cannot reach included: one bit per read, that something changed
+// since the asker's last resolve on this handle, never what, where or how
+// much. A miss rebuilds the asker's own reach, so its cost depends on what
+// the asker reaches and not on what is hidden (the timing-parity property
+// shows a miss after a hidden write costing the same whatever the hidden
+// count). An operator who wants the bit closed turns the snapshot off
+// (setPrincipalSnapshots), paying a rebuild on every resolve; a partition of
+// the epoch by the scopes and grant holders an event touches is the recorded
+// way to close it without that cost (docs/log, card GV8's decision).
+//
 // From card GV10, the asker's clearance per purpose and category joins the
 // snapshot, under the same key; the grants it needs are on the granted
 // items' rows, which the snapshot holds whole.

@@ -138,8 +138,26 @@ export type GuardTimings = Record<GuardStage, number>;
  * it, for a surface that records it (pi's session); the served response
  * carries `decision_id` and no event, so no counter of what others appended
  * (ADR 0073, decision 3). `timings` stay here, for the operator's in-process
- * caller and the decision export's spans: no served answer carries them,
- * since a resolve and a fetch scan the whole log (finding 1).
+ * caller and the decision export's spans: no served answer carries them
+ * (finding 1). Since card GV8 the plane's statements, rows, bodies parsed and
+ * hashes on a guard without candidates do not depend on items outside the
+ * asker's reach (test/property/timing-parity.test.ts, and at the route), but
+ * what is outside that claim keeps them the operator's: a store's own search,
+ * the database's own work, two bits of the log as a whole, whether a
+ * reach-changing event appended since the asker's last resolve on the handle
+ * (card GV4's epoch) and whether the log ever held a withhold (card TW11's
+ * mark), and, once the log is marked, a person's own withhold state: of a
+ * person the asker reaches only through grants, every facet withhold and the
+ * pause are read on every read whatever they cover (a granted item's facet
+ * lies in its content), so rows read move with their number (at most
+ * WITHHOLD_LIMIT), and whether that person holds any row in force adds, on a
+ * read by id or a guard over candidates, a count over that person's items in
+ * the asker's reach (card GV8's review; the property's stated arm bounds the
+ * number). Hidden writes landing between resolve and the lock are read whole
+ * under the lock (the events after the resolved head), so the claim is
+ * parity in the number of hidden items, not in hidden activity during that
+ * window. Returning any of these would be a disclosure change under card
+ * GV31's classes, not this card's.
  */
 export interface GuardResult {
   items: ReadResult["items"];

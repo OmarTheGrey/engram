@@ -432,6 +432,56 @@ export const GUARD_WRITE_RANGE = 0x20;
 export const GUARD_EVENT_RANGE = 0x30;
 export const GUARD_SEED_EVENT_RANGE = 0x31;
 
+/** Card GV8: the id range of the hidden items a parity cell adds. */
+export const GUARD_HIDDEN_RANGE = 0x11;
+/** Card GV8: the hidden items' scopes, none of which any asker is a member of. */
+export const GUARD_HIDDEN_SCOPES = 100;
+export const hiddenScope = (s: number) => `team:hidden-${String(s).padStart(3, "0")}`;
+
+/**
+ * Card GV8: `count` hidden items from item `from` on, in write order, for a
+ * parity cell (research/configs/perf-budget.json, `guard.parity`): item n in
+ * scope n modulo GUARD_HIDDEN_SCOPES, a team no asker is a member of
+ * (guardAskers draws memberships among the organisation's scopes alone) and
+ * that no grant opens, written by its own writer, holding a topic word as
+ * the population's items do, so a scan would meet it and an indexed path
+ * never does.
+ */
+export function guardHidden(
+  w: GuardWorkload,
+  from: number,
+  count: number,
+): { actor: Actor; item: MemoryItem; topic: number }[] {
+  const next = generator([w.seed, 11, from]);
+  return Array.from({ length: count }, (_, k) => {
+    const n = from + k;
+    const s = n % GUARD_HIDDEN_SCOPES;
+    const topic = n % w.questions.topics.length;
+    const actor: Actor = {
+      id: `person:hidden-${String(s).padStart(3, "0")}`,
+      level: "person",
+      memberships: [hiddenScope(s)],
+      source: "user",
+    };
+    const it = item(
+      itemId(GUARD_HIDDEN_RANGE, n),
+      hiddenScope(s),
+      actor.id,
+      guardContent(next, topicWord(w, topic), n),
+    );
+    return {
+      actor,
+      topic,
+      item: {
+        ...it,
+        confidence: w.organisation.confidence,
+        valid_from: w.valid_from,
+        provenance: { ...it.provenance, ref: "bench/gv8", actor: actor.id },
+      } as MemoryItem,
+    };
+  });
+}
+
 /**
  * The population of `size` items, in write order: item n is item j = n mod
  * (size / team_scopes) of scope n div (size / team_scopes), topic j modulo
