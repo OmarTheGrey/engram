@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, inject } from "vitest";
 import { sealingProvider } from "../../src/crypto/sealed.ts";
-import type { Db } from "../../src/db/db.ts";
+import { type Db, forwardSnapshot } from "../../src/db/db.ts";
 import { openPostgres, type PostgresOptions } from "../../src/db/postgres.ts";
 import { openSqlite } from "../../src/db/sqlite.ts";
 import { keepsChain } from "../../src/log/chain.ts";
@@ -42,6 +42,8 @@ function tracked(db: Db): Db {
     exec: (sql) => db.exec(sql),
     prepare: (sql) => db.prepare(sql),
     transaction: (fn) => db.transaction(fn),
+    // Card GV6: the backend's read snapshot, through the tracking handle.
+    ...forwardSnapshot(db),
     close() {
       if (handedOut.delete(db)) db.close();
     },
@@ -139,6 +141,13 @@ function pooled(url: string): Db {
       };
     },
     transaction: (fn) => live().transaction(fn),
+    // Card GV6: the pooled connection's snapshot reads the schema this
+    // handle's session SET names (postgres.ts copies the search path).
+    snapshot: (fn) => {
+      const conn = live();
+      if (conn.snapshot === undefined) throw new Error("the pooled connection has no snapshot");
+      return conn.snapshot(fn);
+    },
     close() {
       if (closed) return;
       closed = true;
