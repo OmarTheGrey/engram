@@ -26,7 +26,7 @@ import type { Actor } from "./actor.ts";
 import type { StoreRef } from "./adapter.ts";
 import { strictContentHash } from "./content-hash.ts";
 import { openItem, parseItem } from "./crypto/sealed.ts";
-import type { Db, Row } from "./db/db.ts";
+import { type Db, type Row, SnapshotUseError } from "./db/db.ts";
 import { itemsByIdsSql, valueList } from "./db/values.ts";
 import { CHANGES_ITEM, erases } from "./events.ts";
 import { isRedactedContent } from "./log/redact.ts";
@@ -495,6 +495,24 @@ export function termShare(
 const SNAPSHOT_TRIES = 2;
 
 /**
+ * Runs `fn`, which only reads, against one consistent state of the log (card
+ * GV51, closing card GV6's finding on the lock's fallbacks): on the handle's
+ * read snapshot (Db.snapshot) where it has one, so a reach read again after
+ * the log moved under its optimistic reads waits for no writer; under the
+ * log's lock otherwise, and inside a transaction, where a snapshot is refused
+ * (SnapshotUseError) and the transaction already reads one state.
+ */
+export function consistently<T>(db: Db, fn: () => T): T {
+  if (db.snapshot !== undefined)
+    try {
+      return db.snapshot(fn);
+    } catch (e) {
+      if (!(e instanceof SnapshotUseError)) throw e;
+    }
+  return db.transaction(fn);
+}
+
+/**
  * The reader's reach as the projection's indexes give it (card GV3). The
  * snapshot is the reach as the log stood at its last event `seq`: the log's
  * last event is read before and after the reach, and, if an event committed
@@ -538,7 +556,7 @@ class IndexedReach implements Reach {
       const items = reachRows(db, policy, actor);
       if (lastSeqOf(db) === seq) read = { seq, items };
     }
-    read ??= db.transaction(() => ({
+    read ??= consistently(db, () => ({
       seq: lastSeqOf(db),
       items: reachRows(db, policy, actor),
     }));

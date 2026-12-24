@@ -106,6 +106,7 @@ import {
   byCode,
   columnRows,
   columnsOf,
+  consistently,
   grantedRows,
   itemsById,
   mergeById,
@@ -721,7 +722,9 @@ export function resolvePrincipal(db: Db, policy: Policy, actor: Actor): Resolved
     if (after.head === before.head && sameEpoch(before, after)) read = { key: after, ...parts };
     else before = after;
   }
-  read ??= db.transaction(() => {
+  // Card GV51: on the handle's read snapshot where it has one, so no writer
+  // is waited for (card GV6's finding on the lock's fallbacks).
+  read ??= consistently(db, () => {
     const k = readKey(db);
     return { key: k, ...readParts(db, policy, actor, scopes, c, k) };
   });

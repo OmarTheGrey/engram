@@ -11,6 +11,8 @@
 // on the reach key (REACH_KEY_SQL), and hands the rows to items.ts; with the
 // snapshot off (setPrincipalSnapshots) IndexedReach reads the reach as
 // before. Both paths are driven here, each on the statement it looks with.
+// Card GV51: on a handle with a read snapshot (Db.snapshot), the read after
+// both tries is made on it instead of under the lock.
 import { createFakeAdapter } from "@engram/adapters";
 import { expect, test } from "vitest";
 import type { Actor } from "../../../src/actor.ts";
@@ -81,10 +83,12 @@ function commitOn(other: Db, n: number): void {
  * key): after the first `times` such reads made outside a transaction,
  * `other` commits one write.
  */
-function committingBetween(db: Db, other: Db, times: number, look: string) {
+function committingBetween(db: Db, other: Db, times: number, look: string, snapshot = false) {
   let seen = 0;
   let inTransaction = 0;
+  let snapshots = 0;
   const written: string[] = [];
+  const inner = db as Required<Pick<Db, "snapshot">> & Db;
   const wrapped: Db = {
     dialect: db.dialect,
     exec: (sql) => db.exec(sql),
@@ -97,6 +101,21 @@ function committingBetween(db: Db, other: Db, times: number, look: string) {
         inTransaction--;
       }
     },
+    // Card GV51: with the backend's read snapshot forwarded, counted; no
+    // commit is made from inside one (it would not be seen there anyway).
+    ...(snapshot
+      ? {
+          snapshot: <T>(fn: () => T): T => {
+            snapshots++;
+            inTransaction++;
+            try {
+              return inner.snapshot(fn);
+            } finally {
+              inTransaction--;
+            }
+          },
+        }
+      : {}),
     prepare(sql): Statement {
       const s = db.prepare(sql);
       if (sql !== look) return s;
@@ -116,7 +135,7 @@ function committingBetween(db: Db, other: Db, times: number, look: string) {
       };
     },
   };
-  return { db: wrapped, written, looks: () => seen };
+  return { db: wrapped, written, looks: () => seen, snapshots: () => snapshots };
 }
 
 // The principal snapshot's two tries share their middle look (the first
@@ -169,4 +188,39 @@ forEachBackend((backend: Backend) => {
         other.close();
       });
     }
+
+  // Card GV51 (card GV6's finding on the lock's fallbacks): where the handle
+  // has a read snapshot, the read after both tries is made on it, waiting for
+  // no writer, and the read is the same.
+  for (const { path, look, snapshots, every } of PATHS)
+    test(`${path}: after both tries the reach is read on the handle's read snapshot`, async () => {
+      const [mine, other] = backend.pair();
+      migrate(mine);
+      migrate(other);
+      let n = 0;
+      const plain = createPlane({
+        db: mine,
+        adapter: createFakeAdapter({ search: false }),
+        policy: loadPreset("medium"),
+        newId: () => uuid(7_000_000 + ++n),
+      });
+      for (let i = 0; i < 3; i++) await plain.write(READER, item(i), "2026-11-01T08:00:00Z");
+      const hooked = committingBetween(mine, other, every, look, true);
+      const plane = createPlane({
+        db: hooked.db,
+        adapter: createFakeAdapter({ search: false }),
+        policy: loadPreset("medium"),
+        newId: () => uuid(8_000_000 + ++n),
+      });
+      setPrincipalSnapshots(hooked.db, snapshots);
+      const r = await plane.read(READER, { text: "launch", at: AT });
+      expect(hooked.written).toHaveLength(every);
+      expect(hooked.snapshots()).toBe(1);
+      const ids = r.items.map((i) => i.id).sort();
+      expect(ids).toEqual([uuid(0), uuid(1), uuid(2), ...hooked.written].sort());
+      const again = await plain.read(READER, { text: "launch", at: AT });
+      expect(again.items.map((i) => i.id).sort()).toEqual(ids);
+      mine.close();
+      other.close();
+    });
 });
