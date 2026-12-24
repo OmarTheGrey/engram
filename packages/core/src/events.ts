@@ -13,10 +13,13 @@ import { clauseIn } from "./policy/person-acts.ts";
 import { WITHHOLD_PAUSE_ID, WITHHOLD_SET_ID } from "./policy/withhold.ts";
 import { reasonContext, withTail } from "./reason-context.ts";
 import {
+  eventVersion,
   itemVersion,
   type MemoryEvent,
   MemoryEvent as MemoryEventSchema,
   type MemoryItem,
+  type SchemaVersion,
+  UNLABELLED_VERSION,
 } from "./schema.ts";
 import { addSeconds, compareTimestamps } from "./time.ts";
 
@@ -622,18 +625,26 @@ function tailed(input: EventInput): EventInput {
 }
 
 /**
- * The input at the versions that hold it (card GV9, ADR 0002's amendment): a
- * labelled item at version 2 at least, and the event at least its item's
- * version. A record without a label keeps the version it was given, so every
- * event written without a label stays byte for byte as before.
+ * The input at the versions that hold it (cards GV9 and GV32, ADR 0002's
+ * amendments): a labelled item at version 2 at least, the event at least its
+ * item's version, and an event naming its policy's sha256 at version 3. A
+ * record holding neither keeps the version it was given, so every event
+ * written without them stays byte for byte as before.
  */
 function versioned(input: EventInput): EventInput {
   const item = input.item;
-  if (!item) return input;
-  const itemAt = Math.max(item.schema_version, itemVersion(item)) as 1 | 2;
-  const at = Math.max(input.schema_version, itemAt) as 1 | 2;
-  if (itemAt === item.schema_version && at === input.schema_version) return input;
-  return { ...input, item: { ...item, schema_version: itemAt }, schema_version: at };
+  const itemAt = item ? (Math.max(item.schema_version, itemVersion(item)) as SchemaVersion) : null;
+  const at = Math.max(
+    input.schema_version,
+    itemAt ?? UNLABELLED_VERSION,
+    eventVersion(input),
+  ) as SchemaVersion;
+  if ((item ? itemAt === item.schema_version : true) && at === input.schema_version) return input;
+  return {
+    ...input,
+    ...(item && itemAt !== null ? { item: { ...item, schema_version: itemAt } } : {}),
+    schema_version: at,
+  };
 }
 
 export function appendEvent(db: Db, given: EventInput): MemoryEvent {

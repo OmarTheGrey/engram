@@ -130,6 +130,10 @@
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
       }
     },
+    "policy_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
     "schema_version": {
       "anyOf": [
         {
@@ -139,6 +143,10 @@
         {
           "type": "number",
           "const": 2
+        },
+        {
+          "type": "number",
+          "const": 3
         }
       ]
     }
@@ -159,27 +167,68 @@
   ],
   "additionalProperties": false,
   "if": {
-    "properties": {
-      "item": {
-        "type": "object",
-        "properties": {
-          "schema_version": {
-            "const": 2
-          }
-        },
-        "required": [
-          "schema_version"
-        ]
-      }
-    },
     "required": [
-      "item"
+      "policy_sha256"
     ]
   },
   "then": {
     "properties": {
       "schema_version": {
-        "const": 2
+        "minimum": 3
+      }
+    }
+  },
+  "else": {
+    "if": {
+      "properties": {
+        "item": {
+          "type": "object",
+          "properties": {
+            "schema_version": {
+              "const": 3
+            }
+          },
+          "required": [
+            "schema_version"
+          ]
+        }
+      },
+      "required": [
+        "item"
+      ]
+    },
+    "then": {
+      "properties": {
+        "schema_version": {
+          "minimum": 3
+        }
+      }
+    },
+    "else": {
+      "if": {
+        "properties": {
+          "item": {
+            "type": "object",
+            "properties": {
+              "schema_version": {
+                "const": 2
+              }
+            },
+            "required": [
+              "schema_version"
+            ]
+          }
+        },
+        "required": [
+          "item"
+        ]
+      },
+      "then": {
+        "properties": {
+          "schema_version": {
+            "minimum": 2
+          }
+        }
       }
     }
   }

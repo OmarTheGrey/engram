@@ -126,4 +126,6 @@ export const TABLES_NOT_PERSON_KEYED: Readonly<Record<string, string>> = {
     "the read-event rollups (card GV18): seq ranges, counts, chain positions, checkpoint roots and file names, no person's content",
   segments:
     "the content segments (card GV18): chain positions, seq ranges, counts, checkpoint roots and file names, no person's content",
+  governance_heads:
+    "the policy and each actor's memberships, level and source as last recorded (card GV32): a projection of the governance events, whose actor ids and scopes stay in the log with them (as event_attestations keeps its identifiers), so an offboarding keeps it; sweeping a person's row would record their configured memberships again as a change at the next reread",
 };
