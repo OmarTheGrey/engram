@@ -421,7 +421,6 @@ function readOnly<T>(
   }
 }
 
-/** Whether an open database holds an event log: the migrations table exists. */
 /**
  * Card GV6: the durability a surface opening `target` with `durability`
  * (absent: full) would commit under, read back from such a connection
@@ -452,6 +451,7 @@ export function inspectDurability(
   }
 }
 
+/** Whether an open database holds an event log: the migrations table exists. */
 export function hasLog(db: Db): boolean {
   const sql =
     db.dialect === "postgres"

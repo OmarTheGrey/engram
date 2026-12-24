@@ -253,6 +253,8 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
       // Card GV31's second fix pass: the CLI's tools that answer from the
       // whole log are refused, or stripped, under the option (CliTool.disclosure).
       ...(values.noninterference === true ? { noninterference: true } : {}),
+      // Card GV6's review: the session's own durability, which engram_doctor states.
+      ...(durability === undefined ? {} : { durability }),
     },
     allowPaths: values["allow-path"] ?? [],
   });

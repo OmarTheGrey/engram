@@ -319,6 +319,63 @@ forEachBackend((backend: Backend) => {
     await Promise.all(GUARDS.map(([actor, q]) => a.batched.guard(actor, q)));
     expect(allEvents(w.db)).toHaveLength(events + GUARDS.length);
   });
+
+  test("one guard's record failing in the commit fails that guard alone: the rest are decided again by the single path", async () => {
+    // Review of card GV6: lena's read event cannot be appended (its insert
+    // throws inside the transaction, as its own event's check would).
+    const inner = backend.open();
+    const refused = new Error("lena's read event refused");
+    const db: Db = {
+      dialect: inner.dialect,
+      exec: (sql) => inner.exec(sql),
+      prepare: (sql) => {
+        const st = inner.prepare(sql);
+        if (!sql.startsWith("INSERT INTO events")) return st;
+        return {
+          get: (...p) => st.get(...p),
+          all: (...p) => st.all(...p),
+          run: (...p) => {
+            if (p[2] === "read" && p[4] === lena.id) throw refused;
+            return st.run(...p);
+          },
+        };
+      },
+      transaction: (fn) => inner.transaction(fn),
+      ...(inner.snapshot === undefined
+        ? {}
+        : { snapshot: (fn) => (inner as Required<Pick<Db, "snapshot">>).snapshot(fn) }),
+      close: () => inner.close(),
+    };
+    const a = await log(db);
+    const b = await log(backend.open());
+    const events = allEvents(db).length;
+    const settled = await Promise.allSettled(GUARDS.map(([actor, q]) => a.batched.guard(actor, q)));
+    expect(settled.map((s) => s.status)).toEqual([
+      "fulfilled",
+      "fulfilled",
+      "rejected",
+      "fulfilled",
+    ]);
+    expect((settled[2] as PromiseRejectedResult).reason).toBe(refused);
+    expect(batchStats(a.batchedDeps)).toMatchObject({ committed: 0, redecided: 4, failed: 1 });
+    // The others: the single path's answers, run serially in the batch's order, lena's skipped.
+    const serial: (GuardResult | undefined)[] = [];
+    for (const i of SERIAL) {
+      if (i === 2) continue;
+      const [actor, q] = GUARDS[i] as [Actor, GuardQuery];
+      serial[i] = await b.plane.guard(actor, q);
+    }
+    // The rolled-back records spent ids from the plane's counter, so the ids
+    // the plane makes (900,000 on) are compared by place, not by value.
+    const sansIds = (v: unknown) =>
+      JSON.parse(JSON.stringify(v).replace(/00000090\d{4}/g, "minted")) as unknown;
+    for (const i of [0, 1, 3])
+      expect(sansIds((settled[i] as PromiseFulfilledResult<GuardResult>).value)).toEqual(
+        sansIds(serial[i]),
+      );
+    expect(allEvents(db)).toHaveLength(events + 3);
+    expect(sansIds(allEvents(db))).toEqual(sansIds(allEvents(b.deps.db)));
+  });
 });
 
 describe("the batch's window and size (on a fake clock)", () => {

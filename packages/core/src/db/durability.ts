@@ -18,8 +18,11 @@
 //   run uses it.
 //
 // The mode is read back from the connection (durabilityReport), never taken
-// on trust from the flag, so `engram doctor` states what the
-// log commits under.
+// on trust from the flag, so `engram doctor` states what a surface opened
+// with the same --durability commits under, as the backend reports it. A
+// SQLite connection's synchronous is its own setting: doctor cannot read the
+// mode of another running process (engram serve), only state what that mode
+// gives; engram_doctor passes its session's own.
 import type { Db, Dialect } from "./db.ts";
 
 /** The two modes (`--durability full|normal`). */

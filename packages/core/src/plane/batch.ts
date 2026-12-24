@@ -34,8 +34,10 @@
 //    snapshot saw: the same items, explanations, reason and event.
 //
 // No record is held only in memory: a batch that cannot commit (the
-// transaction throws, the handle dies) answers every guard in it with the
-// error, releases no context and queues nothing for a later append; a served
+// commit throws, the handle dies) answers every guard in it with the
+// error, releases no context and queues nothing for a later append (one
+// guard's record throwing instead rolls the transaction back and sends the
+// batch to the single path, so that guard's failure is its own); a served
 // guard's failure is counted by card GV23's statistics (released nothing,
 // unavailable). A stale decision is never released, in part or in whole.
 //
@@ -226,6 +228,12 @@ function timeAt(head: string | undefined, requested: string): string {
   return head !== undefined && compareTimestamps(head, requested) > 0 ? head : requested;
 }
 
+/** A guard's record threw inside the batch's transaction: rolled back, the batch decided again. */
+class RecordFailed extends Error {
+  constructor() {
+    super("a guard's record failed in the batch's commit");
+  }
+}
 async function runBatch(deps: PlaneDeps, members: Member[], stats: BatchStats): Promise<void> {
   stats.batches++;
   stats.guards += members.length;
@@ -292,11 +300,26 @@ async function runBatch(deps: PlaneDeps, members: Member[], stats: BatchStats): 
         if (db.prepare(NOT_A_READ_SINCE_SQL).get(head) !== undefined) return null;
         const max = logHead(db);
         if (order.some(({ d }) => timeAt(max, d.requested) !== d.at)) return null;
-        return order.map(({ m, d }) => ({ m, r: m.scope.runInAsyncScope(() => d.record()) }));
+        return order.map(({ m, d }) => {
+          try {
+            return { m, r: m.scope.runInAsyncScope(() => d.record()) };
+          } catch {
+            throw new RecordFailed();
+          }
+        });
       });
     } catch (e) {
-      for (const { m } of order) fail(m, e);
-      return;
+      // Review of card GV6: one guard's record throwing (its own event's
+      // parse or consistency check) rolls the transaction back whole, and
+      // the batch is decided again by the single path, where each guard's
+      // failure is its own; any other failure of the transaction (the commit
+      // itself, the handle) answers every guard with it, since whether the
+      // commit landed may not be known and nothing is appended twice.
+      if (!(e instanceof RecordFailed)) {
+        for (const { m } of order) fail(m, e);
+        return;
+      }
+      results = null;
     }
     if (results !== null) {
       // 4. Committed: only now is any guard answered.

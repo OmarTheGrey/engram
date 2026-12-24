@@ -7,6 +7,7 @@
 // and both over --server; engram mcp install carries them into the entry.
 // Temporary homes only.
 import { readFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkDurabilityMode } from "../src/doctor.ts";
@@ -21,6 +22,65 @@ async function adopted() {
   return { dir, db };
 }
 
+/** A free loopback port. */
+const freePort = () =>
+  new Promise<number>((done, fail) => {
+    const probe = createServer();
+    probe.once("error", fail);
+    probe.listen(0, "127.0.0.1", () => {
+      const address = probe.address();
+      probe.close(() => done(typeof address === "object" && address ? address.port : 0));
+    });
+  });
+
+/** One JSON-RPC message of a streamable HTTP reply, JSON or a server-sent event, under the waiver. */
+async function rpc(url: string, body: object, id?: string) {
+  const r = await fetch(url, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      ...(id ? { "mcp-session-id": id } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+  const text = await r.text();
+  const data = text.includes("data:")
+    ? (text.split("\n").find((l) => l.startsWith("data:")) ?? "").slice(5)
+    : text;
+  return {
+    session: r.headers.get("mcp-session-id") ?? undefined,
+    message: JSON.parse(data || "{}") as {
+      result?: { isError?: boolean; structuredContent?: unknown };
+      error?: unknown;
+    },
+  };
+}
+
+/** A session of the MCP server at `url`, retried until it listens. */
+async function session(url: string): Promise<string> {
+  let init: Awaited<ReturnType<typeof rpc>> | undefined;
+  for (let i = 0; i < 200 && init === undefined; i++)
+    init = await rpc(url, {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion: "2025-06-18",
+        capabilities: {},
+        clientInfo: { name: "t", version: "0" },
+      },
+    }).catch(async () => {
+      await new Promise((wait) => setTimeout(wait, 50));
+      return undefined;
+    });
+  const id = init?.session;
+  if (id === undefined) throw new Error(`no MCP session: ${JSON.stringify(init?.message)}`);
+  await rpc(url, { jsonrpc: "2.0", method: "notifications/initialized" }, id).catch(
+    () => undefined,
+  );
+  return id;
+}
 describe("engram guard --guard-batch and --durability (card GV6)", () => {
   it("answers as without them, its read event committed, on a log opened under the mode named", async () => {
     const { db } = await adopted();
@@ -123,6 +183,47 @@ describe("engram mcp and engram mcp install with --guard-batch and --durability 
       expect(served.err).toMatch(/over --server give it to engram serve/);
     }
   });
+
+  it("engram_doctor states the session's own mode under engram mcp --durability normal (review of card GV6)", async () => {
+    const { db } = await adopted();
+    const port = await freePort();
+    const stop = new AbortController();
+    const running = cli(
+      [
+        ...["mcp", "--http", String(port), "--insecure-loopback", "--as", "person:dana"],
+        ...["--member", "person:dana", "--db", db, "--durability", "normal"],
+        ...["--toolsets", "machine"],
+      ],
+      { stop: stop.signal },
+    );
+    try {
+      const url = `http://127.0.0.1:${port}/mcp`;
+      const id = await session(url);
+      const d = await rpc(
+        url,
+        {
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tools/call",
+          params: { name: "engram_doctor", arguments: {} },
+        },
+        id,
+      );
+      expect(d.message.result?.isError, JSON.stringify(d.message)).not.toBe(true);
+      const checks = (
+        (d.message.result?.structuredContent ?? { checks: [] }) as {
+          checks: { name: string; status: string; detail: string }[];
+        }
+      ).checks;
+      const durability = checks.find((c) => c.name === "durability");
+      expect(durability?.status).toBe("warn");
+      expect(durability?.detail ?? "").toMatch(/^normal \(synchronous=NORMAL/);
+    } finally {
+      stop.abort();
+      const r = await running;
+      expect(r.code, r.err).toBe(0);
+    }
+  }, 120_000);
 
   it("engram mcp install carries both into the entry", async () => {
     const dir = await tempDir();

@@ -36,6 +36,7 @@ import {
   SECRETS_FOLDER,
   secretFolder,
   type ToolAnnotations,
+  type ToolAnswer,
   type ToolContext,
   type ToolPlan,
   ToolRefusal,
@@ -135,22 +136,43 @@ export const DOCTOR: CliTool = {
           noninterference_limits: NONINTERFERENCE_LIMITS,
         },
       };
-    const db = ctx.launch.server === undefined ? ctx.launch.db : undefined;
+    const served = ctx.launch.server !== undefined;
+    const db = served ? undefined : ctx.launch.db;
     const r = await runCli(
       [
         "doctor",
         "--json",
         ...flag("db", db),
         ...policyFlag(ctx),
-        ...(ctx.launch.server === undefined ? flag("root", ctx.launch.root) : []),
+        ...(served ? [] : flag("root", ctx.launch.root)),
+        // Card GV6's review: the mode this session's log commits under, as
+        // engram mcp --durability opened it, not the backend's default.
+        ...(served ? [] : flag("durability", ctx.launch.durability)),
         ...(args.disclosure === true ? ["--disclosure"] : []),
       ],
       ctx,
     );
-    return answerOf(this.name, r, { 0: "every check passed", 1: "a check failed" });
+    const answer = answerOf(this.name, r, { 0: "every check passed", 1: "a check failed" });
+    return served ? serversDurability(answer, ctx.launch.server ?? "") : answer;
   },
 };
 
+/**
+ * Card GV6's review: over --server the log is the server's, opened under the
+ * server's own --durability, which no check on this machine can read (a
+ * SQLite connection's synchronous is its own), so the durability check says
+ * the mode is the server's to state rather than the default of a log here.
+ */
+function serversDurability(answer: ToolAnswer, server: string): ToolAnswer {
+  const s = answer.structured as { checks?: { name: string; status: string; detail: string }[] };
+  if (!Array.isArray(s?.checks)) return answer;
+  for (const c of s.checks)
+    if (c.name === "durability") {
+      c.status = "skip";
+      c.detail = `the log is the server's (${server}): its durability mode is the server's to state, the --durability engram serve was started with`;
+    }
+  return answer;
+}
 export const DISCOVER: CliTool = {
   name: "engram_discover",
   toolset: "machine",
