@@ -1215,12 +1215,11 @@ def test_equal_work_and_medians_within_the_band_is_parity(tmp_path: Path) -> Non
 
 def test_a_guard_whose_statements_or_rows_differ_is_no_parity(tmp_path: Path) -> None:
     cfg = parity_config(tmp_path)
-    for differ in ({"statements": [15, 15, 16, 15]}, {"rows": [11, 11, 11, 4011]}):
-        path = parity_samples(
-            tmp_path,
-            cfg,
-            [parity_cell(1000, [5.0] * 4), parity_cell(100000, [5.0] * 4, **differ)],
-        )
+    for differ in (
+        parity_cell(100000, [5.0] * 4, statements=[15, 15, 16, 15]),
+        parity_cell(100000, [5.0] * 4, rows=[11, 11, 11, 4011]),
+    ):
+        path = parity_samples(tmp_path, cfg, [parity_cell(1000, [5.0] * 4), differ])
         sqlite = perf_budget.build_parity(cfg, path)["backends"]["sqlite"]
         assert sqlite["work_equal"] is False
         assert sqlite["verdict"] == "no parity"
@@ -1237,10 +1236,11 @@ def test_a_median_outside_the_band_either_way_is_no_parity(tmp_path: Path) -> No
 
 def test_a_loaded_or_errored_cell_is_not_judged(tmp_path: Path) -> None:
     cfg = parity_config(tmp_path)
-    for spoilt in ({"quiet": False}, {"errors": 1}):
-        path = parity_samples(
-            tmp_path, cfg, [parity_cell(1000, [5.0] * 4), parity_cell(100000, [5.0] * 4, **spoilt)]
-        )
+    for spoilt in (
+        parity_cell(100000, [5.0] * 4, quiet=False),
+        parity_cell(100000, [5.0] * 4, errors=1),
+    ):
+        path = parity_samples(tmp_path, cfg, [parity_cell(1000, [5.0] * 4), spoilt])
         assert perf_budget.build_parity(cfg, path)["backends"]["sqlite"]["verdict"] == "not judged"
 
 
