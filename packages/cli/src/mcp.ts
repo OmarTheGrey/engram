@@ -32,7 +32,7 @@ import type { Actor } from "@engram/core";
 import { type Authority, createMcpServer, serveHttp, serveStdio, toolsetsOf } from "@engram/mcp";
 import { createEngramClient, type EngramClient } from "@engram/sdk";
 import { adoptionFailureReporter, type LocalWorkspace } from "@engram/server";
-import { parse, retrievalOf } from "./commands.ts";
+import { durabilityFlagOf, guardBatchOf, parse, retrievalOf } from "./commands.ts";
 import { connect, serverOf, withToken } from "./connect.ts";
 import { mcpExtraTools } from "./mcp-tools.ts";
 import { AUTH_OPTIONS, OPTIONS } from "./registry.ts";
@@ -155,6 +155,13 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
     );
   // Card GV5: memory_guard on the plane's text index; over --server the server's own.
   const retrieval = retrievalOf(values.retrieval, serverOf(io, values));
+  // Card GV6: the log's durability mode and memory_guard's batch; over --server the server's own.
+  const durability = durabilityFlagOf(values.durability, serverOf(io, values));
+  const guardBatch = guardBatchOf(values["guard-batch"], serverOf(io, values));
+  if (guardBatch !== undefined && values.tools === "c7")
+    throw new UsageError(
+      "--guard-batch builds the agent profile's guard; condition C7's tools (--tools c7) are a registered condition and read as they always have",
+    );
   if (retrieval !== undefined && values.tools === "c7")
     throw new UsageError(
       "--retrieval index builds the agent profile's guard; condition C7's tools (--tools c7) are a registered condition and read as they always have",
@@ -246,6 +253,8 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
       // Card GV31's second fix pass: the CLI's tools that answer from the
       // whole log are refused, or stripped, under the option (CliTool.disclosure).
       ...(values.noninterference === true ? { noninterference: true } : {}),
+      // Card GV6's review: the session's own durability, which engram_doctor states.
+      ...(durability === undefined ? {} : { durability }),
     },
     allowPaths: values["allow-path"] ?? [],
   });
@@ -293,6 +302,9 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
       ...(values.noninterference === true ? { responses: { noninterference: true } } : {}),
       // Card GV5: memory_guard's candidates by the plane's text index.
       ...(retrieval === undefined ? {} : { retrieval }),
+      // Card GV6: the durability mode and memory_guard's batch, when asked.
+      ...(durability === undefined ? {} : { durability }),
+      ...(guardBatch === undefined ? {} : { guardBatch }),
     }),
     (ws) => {
       opened = ws;

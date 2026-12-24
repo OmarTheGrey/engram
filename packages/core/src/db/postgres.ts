@@ -20,11 +20,27 @@
 // on one SQLite file; nested calls are savepoints. `?` placeholders are
 // rewritten to `$n`.
 //
+// Card GV6 (ADR 0024's amendment of 2026-12-24): the read snapshot runs on a
+// second connection of the worker, opened on first use with the same startup
+// settings and closed with the Db, in a `REPEATABLE READ READ ONLY`
+// transaction under the handle's search path: it takes no advisory lock, a
+// writer commits while it is open, and the server refuses a write in it. A
+// handle that never takes a snapshot holds one connection, as before. The
+// durability mode `normal` sends `synchronous_commit=off` at startup.
+//
 // The worker is loaded by its .ts path through Node's type stripping, which
 // works in this workspace; a build of core that ships under node_modules needs
 // a compiled postgres-worker.js instead (ADR 0024 amendments).
 import { MessageChannel, receiveMessageOnPort, Worker } from "node:worker_threads";
-import { type Db, DbTimeoutError, type Param, type Row, type Statement } from "./db.ts";
+import {
+  type Db,
+  DbTimeoutError,
+  type Param,
+  type Row,
+  SnapshotUseError,
+  type Statement,
+} from "./db.ts";
+import type { Durability } from "./durability.ts";
 import { registerStatementCache, StatementCache } from "./statement-cache.ts";
 import { nestedTransactions } from "./transaction.ts";
 
@@ -51,6 +67,12 @@ export interface PostgresOptions {
   connectTimeoutMs?: number;
   /** The schema the log lives in, set as the session's search_path when it connects. */
   schema?: string;
+  /**
+   * Card GV6: the durability mode; `normal` sends `synchronous_commit=off` at
+   * startup (durability.ts), `full`, the default, sends nothing (the server's
+   * own `on`).
+   */
+  durability?: Durability;
 }
 
 /** @internal What the worker needs besides the url. */
@@ -63,9 +85,25 @@ export interface WorkerSettings {
 /** @internal The messages between openPostgres and its worker. */
 export type Request =
   | { op: "connect" }
-  | { op: "exec"; sql: string }
-  | { op: "query"; sql: string; params: Param[] }
+  | { op: "exec"; sql: string; conn?: Conn }
+  | { op: "query"; sql: string; params: Param[]; conn?: Conn }
   | { op: "close" };
+
+/**
+ * @internal Which of the worker's connections a statement runs on: the
+ * writing one (absent), or the snapshot's (card GV6), opened on first use.
+ */
+export type Conn = "snapshot";
+
+/**
+ * Card GV6: the snapshot's begin on its own connection: a read-only
+ * REPEATABLE READ transaction, the handle's search path for the transaction,
+ * and a first statement, which fixes the view (Postgres takes a repeatable
+ * read transaction's snapshot at its first statement, not at BEGIN).
+ */
+export function snapshotBegin(searchPath: string): string {
+  return `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL search_path TO ${searchPath}; SELECT 1`;
+}
 
 /** @internal `fatal`: the connection is gone and the Db must close. */
 export type Response =
@@ -187,6 +225,7 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
       statement_timeout: String(timeoutMs),
       idle_in_transaction_session_timeout: String(timeoutMs),
       ...(options.schema ? { search_path: options.schema } : {}),
+      ...(options.durability === "normal" ? { synchronous_commit: "off" } : {}),
     },
   };
   const flag = new SharedArrayBuffer(4);
@@ -232,9 +271,14 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
     throw Object.assign(new Error(res.message), { code: res.code });
   };
 
+  // Card GV6: while a snapshot is open every statement runs on the worker's
+  // second connection, inside its read-only transaction.
+  let snapping = false;
+  const on = (): { conn?: Conn } => (snapping ? { conn: "snapshot" } : {});
   const exec = (sql: string) => {
-    call({ op: "exec", sql });
+    call({ op: "exec", sql, ...on() });
   };
+  const transactions = nestedTransactions(exec, POSTGRES_BEGIN);
 
   try {
     call({ op: "connect" }, connectTimeoutMs);
@@ -253,14 +297,57 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
     exec,
     prepare(sql): Statement {
       const text = rewrites.get(sql, () => rewritePlaceholders(sql));
-      const query = (params: Param[]) => call({ op: "query", sql: text, params });
+      const query = (params: Param[]) => call({ op: "query", sql: text, params, ...on() });
       return {
         run: (...p: Param[]) => ({ changes: query(p).changes }),
         get: (...p: Param[]) => query(p).rows[0],
         all: (...p: Param[]) => query(p).rows,
       };
     },
-    transaction: nestedTransactions(exec, POSTGRES_BEGIN),
+    transaction: (fn) => {
+      if (snapping)
+        throw new SnapshotUseError("Db.transaction inside Db.snapshot: a snapshot is read only");
+      return transactions(fn);
+    },
+    snapshot<T>(fn: () => T): T {
+      if (snapping) return fn();
+      if (transactions.active())
+        throw new SnapshotUseError(
+          "Db.snapshot inside Db.transaction: the transaction holds the lock already and reads its own writes",
+        );
+      // The handle's search path now (a schema option, or a session SET),
+      // so the snapshot reads the log this handle reads.
+      const path = String(
+        call({ op: "query", sql: "SELECT current_setting('search_path') AS p", params: [] }).rows[0]
+          ?.p ?? "public",
+      );
+      try {
+        call({ op: "exec", sql: snapshotBegin(path), conn: "snapshot" });
+      } catch (e) {
+        // A begin of several statements may fail after BEGIN opened the
+        // transaction; close it, or the next snapshot would fail too.
+        try {
+          if (!closed) call({ op: "exec", sql: "ROLLBACK", conn: "snapshot" });
+        } catch {
+          // the Db has closed, or nothing was open
+        }
+        throw e;
+      }
+      try {
+        snapping = true;
+        const out = fn();
+        if (out instanceof Promise) {
+          void out.catch(() => {});
+          throw new Error("Db.snapshot takes a synchronous body; await outside the snapshot");
+        }
+        return out;
+      } finally {
+        snapping = false;
+        // A read-only transaction commits nothing; ending it releases the view.
+        // A connection lost meanwhile has closed the Db, and this throws.
+        call({ op: "exec", sql: "COMMIT", conn: "snapshot" });
+      }
+    },
     close() {
       if (closed) return;
       rewrites.clear();

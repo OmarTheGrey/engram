@@ -323,7 +323,9 @@ export type HiddenOp =
  * keeps an ingest source cache folder (card TW21), which an offboarding
  * empties. `index` (card GV5), in process with the plane built on the text
  * index (`retrieval: { pipeline: "index" }`, engram serve --retrieval index),
- * so every guard finds its candidates by it.
+ * so every guard finds its candidates by it. `batch` (card GV6), in process
+ * with guards decided on one read snapshot and committed in a batch
+ * (`commit: { batch }`, engram serve --guard-batch).
  */
 export type Setup =
   | "plain"
@@ -335,7 +337,8 @@ export type Setup =
   | "delegated"
   | "delegate"
   | "minted"
-  | "index";
+  | "index"
+  | "batch";
 export const SETUPS: readonly Setup[] = [
   "plain",
   "keyed",
@@ -347,6 +350,7 @@ export const SETUPS: readonly Setup[] = [
   "delegate",
   "minted",
   "index",
+  "batch",
 ];
 /** The operator's checkpoint signer in the keyed setup: a fixed test key, never a real one. */
 const OPERATOR = fixedSigner("gv31 operator");
@@ -632,6 +636,8 @@ async function servedLog(
     ...(provider === undefined ? {} : { keyProvider: provider }),
     // Card GV5: the guard on the plane's text index.
     ...(setup === "index" ? { retrieval: { pipeline: "index" as const } } : {}),
+    // Card GV6: guards decided on one read snapshot and committed in a batch.
+    ...(setup === "batch" ? { commit: { batch: { max_wait_ms: 0 } } } : {}),
   };
   const plane = createPlane(deps);
   let clock = T_SHARED;

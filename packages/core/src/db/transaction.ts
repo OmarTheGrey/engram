@@ -9,10 +9,10 @@
 // Db (postgres-worker.ts), so no later statement can commit the outer work.
 // Before card E1.1 the rollback's error replaced the body's on SQLite.
 
-export function nestedTransactions(
-  exec: (sql: string) => void,
-  begin: string,
-): <T>(fn: () => T) => T {
+/** A handle's transaction function, and whether one is open now (card GV6: a snapshot is refused inside one). */
+export type Transactions = (<T>(fn: () => T) => T) & { active(): boolean };
+
+export function nestedTransactions(exec: (sql: string) => void, begin: string): Transactions {
   let depth = 0;
   const attempt = (sql: string) => {
     try {
@@ -21,7 +21,7 @@ export function nestedTransactions(
       // see the note above
     }
   };
-  return <T>(fn: () => T): T => {
+  const run = <T>(fn: () => T): T => {
     const outer = depth === 0;
     const name = `sp${depth}`;
     try {
@@ -49,4 +49,5 @@ export function nestedTransactions(
       depth--;
     }
   };
+  return Object.assign(run, { active: () => depth > 0 });
 }

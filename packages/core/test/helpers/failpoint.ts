@@ -28,12 +28,16 @@
 //   A commit point is synchronous, as EverOS's `failpoint` is: only `crash`
 //   and `raise` apply there. Its hit lists the events the transaction
 //   appended, so a test can name the window by what the commit records.
+// - `snapshot:after` (card GV6), once a read snapshot's body has run and its
+//   view has ended, before the caller sees its result: for a batch of guards
+//   (plane/batch.ts), the window after their decision and before their
+//   commit. Synchronous, as a commit point is.
 import type { Adapter, StoreRef } from "../../src/adapter.ts";
 import type { Db, Statement } from "../../src/db/db.ts";
 import type { MemoryEvent, MemoryItem } from "../../src/schema.ts";
 
 export type StorePoint = `store.${"write" | "delete" | "list" | "read"}:${"before" | "after"}`;
-export type CommitPoint = `commit:${"before" | "after"}`;
+export type CommitPoint = `commit:${"before" | "after"}` | "snapshot:after";
 export type Point = StorePoint | CommitPoint;
 
 /**
@@ -168,7 +172,10 @@ export function failpoints(): Failpoints {
   };
 
   const arm = (point: Point, mode: Mode, when: (hit: Hit) => boolean = () => true): Armed => {
-    if (point.startsWith("commit:") && (mode === "pause" || mode === "skip"))
+    if (
+      (point.startsWith("commit:") || point === "snapshot:after") &&
+      (mode === "pause" || mode === "skip")
+    )
       throw new Error(`a commit point is synchronous: only crash and raise apply, not ${mode}`);
     if (mode === "skip" && (point.startsWith("store.write") || point.endsWith(":after")))
       throw new Error(`skip applies to the :before points of delete, read and list, not ${point}`);
@@ -245,6 +252,18 @@ export function failpoints(): Failpoints {
           depth--;
         }
       },
+      // Card GV6: the backend's read snapshot, through this handle's points.
+      ...(inner.snapshot === undefined
+        ? {}
+        : {
+            snapshot<T>(fn: () => T): T {
+              alive();
+              const out = (inner as Required<Pick<Db, "snapshot">>).snapshot(fn);
+              const { hit, a } = reach("snapshot:after", {});
+              fireSync(a, hit);
+              return out;
+            },
+          }),
       close: () => inner.close(),
     };
   };

@@ -34,12 +34,16 @@ import {
 import {
   type Actor,
   type Adapter,
+  type CommitBatch,
   checkLiveOperatorKey,
   createPlane,
   type Db,
   type DigestKeyReport,
   type DigestKeyring,
+  type Durability,
+  type DurabilityReport,
   digestKeyReport,
+  durabilityReport,
   holdsWrappedKeys,
   ingestRoot,
   type KeyProvider,
@@ -318,10 +322,12 @@ export function dbTarget(
  * one), and any error it raises names the target by its redacted label with
  * every secret of the URL scrubbed from the message.
  */
-export function openDb(target: DbTarget): Db {
-  if (target.backend === "sqlite") return openSqlite(target.path);
+export function openDb(target: DbTarget, durability?: Durability): Db {
+  // Card GV6: the durability mode, when named; full (nothing set) otherwise.
+  const mode = durability === undefined ? {} : { durability };
+  if (target.backend === "sqlite") return openSqlite(target.path, mode);
   try {
-    return openPostgres(target.url);
+    return openPostgres(target.url, mode);
   } catch (e) {
     throw new Error(`${target.label}: ${redactSecrets((e as Error).message, target.url)}`);
   }
@@ -410,6 +416,36 @@ function readOnly<T>(
   const db = openDb(target);
   try {
     return ask(db);
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Card GV6: the durability a surface opening `target` with `durability`
+ * (absent: full) would commit under, read back from such a connection
+ * (db/durability.ts durabilityReport), creating nothing: a SQLite file is
+ * opened read only (its `synchronous` is the connection's own setting, so
+ * set on that connection as a surface sets it); undefined when the file does
+ * not exist yet. Postgres is asked on a connection opened with the mode.
+ */
+export function inspectDurability(
+  target: DbTarget,
+  durability?: Durability,
+): DurabilityReport | undefined {
+  if (target.backend === "sqlite" && target.path !== MEMORY_DB) {
+    if (!existsSync(target.path)) return undefined;
+    const db = openSqlite(target.path, { readOnly: true });
+    try {
+      if (durability === "normal") db.exec("PRAGMA synchronous = NORMAL");
+      return durabilityReport(db);
+    } finally {
+      db.close();
+    }
+  }
+  const db = openDb(target, durability);
+  try {
+    return durabilityReport(db);
   } finally {
     db.close();
   }
@@ -560,7 +596,7 @@ export interface Log {
  * Engram, so a write never turns another tool's database into a log;
  * `mustExist` also refuses a target with no log, on either backend.
  */
-export function openLog(target: DbTarget, mustExist = false): Log {
+export function openLog(target: DbTarget, mustExist = false, durability?: Durability): Log {
   const check = (state: LogState) => {
     if (mustExist && state.state === "absent") throw new Error(`no event log at ${target.label}`);
     const refusal = logRefusal(target, state);
@@ -570,7 +606,7 @@ export function openLog(target: DbTarget, mustExist = false): Log {
     check(inspectLog(target));
     mkdirSync(dirname(target.path), { recursive: true });
   }
-  const db = openDb(target);
+  const db = openDb(target, durability);
   try {
     if (target.backend === "postgres") {
       let state: LogState;
@@ -1014,6 +1050,19 @@ export interface WorkspaceOptions extends StoreFlags {
    * serve, engram mcp, engram guard); absent from every registered run.
    */
   retrieval?: "index";
+  /**
+   * Card GV6: the durability mode the log commits under (db/durability.ts):
+   * `normal` is SQLite's synchronous NORMAL, Postgres's synchronous_commit
+   * off; absent, full, as before. Given only by `--durability` (engram serve,
+   * engram mcp, engram guard); absent from every registered run.
+   */
+  durability?: Durability;
+  /**
+   * Card GV6: guards decided on one read snapshot and committed in a batch
+   * (PlaneDeps.commit.batch, plane/batch.ts). Given only by `--guard-batch`
+   * (engram serve, engram mcp, engram guard); absent from every registered run.
+   */
+  guardBatch?: CommitBatch;
 }
 
 /** A workspace on this machine: its log is opened on first use, or by `open`. */
@@ -1125,7 +1174,7 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
   // card E8.12), so the write queue, keyed by handle, stays one queue.
   const open = (mustExist = false) => {
     if (log === undefined) {
-      const raw = openLog(target, mustExist);
+      const raw = openLog(target, mustExist, options.durability);
       const db = attestingDb(raw.db);
       try {
         // The handle the plane uses keeps the chain (E1.6-1).
@@ -1205,6 +1254,8 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
       : {}),
     // Card GV5: a guard's candidates by the plane's text index, when asked.
     ...(options.retrieval === "index" ? { retrieval: { pipeline: "index" as const } } : {}),
+    // Card GV6: guards batched on a read snapshot, when asked.
+    ...(options.guardBatch === undefined ? {} : { commit: { batch: options.guardBatch } }),
   };
   const plane = createPlane(deps);
   adoption =

@@ -85,6 +85,8 @@ interface Launch {
   server?: string;
   /** The log's path, given the home (default <home>/.engram/engram.db). */
   db?: (home: string) => string;
+  /** Card GV6: `engram mcp --durability`, carried on the launch as mcp.ts carries it. */
+  durability?: "full" | "normal";
 }
 
 /**
@@ -149,6 +151,7 @@ async function launched(o: Launch = {}) {
     root,
     owner: "dana",
     ...(o.policy === undefined ? {} : { policy: o.policy }),
+    ...(o.durability === undefined ? {} : { durability: o.durability }),
   };
   const conn = connect(
     io,
@@ -768,6 +771,25 @@ describe("the machine tools", () => {
     expect(doctor.ok, doctor.text).toBe(true);
     expect(Array.isArray(doctor.structured.checks)).toBe(true);
     expect(doctor.structured).not.toHaveProperty("disclosure");
+    // Card GV6: the durability mode the log commits under, stated.
+    const durability = (doctor.structured.checks as { name: string; detail: string }[]).find(
+      (c) => c.name === "durability",
+    );
+    expect(durability?.detail ?? "").toMatch(/^(full|in memory)|^no log yet/);
+    // Card GV6's review: the session's own mode, not the backend's default, over stdio or --http;
+    // over --server the server's mode is the server's to state.
+    const normal = await (await launched({ durability: "normal" })).call("engram_doctor");
+    const normalCheck = (
+      normal.structured.checks as { name: string; status: string; detail: string }[]
+    ).find((c) => c.name === "durability");
+    expect(normalCheck?.status).toBe("warn");
+    expect(normalCheck?.detail ?? "").toMatch(/^normal \(synchronous=NORMAL/);
+    const served = await (await launched({ server: "http://127.0.0.1:9" })).call("engram_doctor");
+    const servedCheck = (
+      served.structured.checks as { name: string; status: string; detail: string }[]
+    ).find((c) => c.name === "durability");
+    expect(servedCheck?.status).toBe("skip");
+    expect(servedCheck?.detail ?? "").toMatch(/the server's to state/);
     // Card GV31: with disclosure, the declared list, as engram doctor --disclosure gives it.
     const declared = await call("engram_doctor", { disclosure: true });
     expect(declared.ok, declared.text).toBe(true);

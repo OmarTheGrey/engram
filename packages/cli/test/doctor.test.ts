@@ -21,6 +21,7 @@ import { DISCLOSURES, ROUTES } from "@engram/server";
 import { describe, expect, it } from "vitest";
 import {
   BENCH_FIXTURES,
+  checkDurabilityMode,
   checkLettaAdapter,
   checkLocalModels,
   checkMcpMemoryAdapter,
@@ -204,6 +205,8 @@ describe("engram doctor on this checkout", () => {
       "digest key",
       // Card GV5.
       "text index",
+      // Card GV6.
+      "durability",
       "operator key",
       "policy",
       "store",
@@ -751,5 +754,33 @@ describe("engram doctor: the local model (card TW48), reported, never a failure"
   it("this checkout's registry reads, and doctor does not fail for a model that is not there", async () => {
     const [status] = await checkLocalModels(REPO, { ENGRAM_LOCAL_MODELS: await tempDir() });
     expect(status).toBe("skip");
+  });
+});
+
+// Card GV6: the durability mode, read back from the connection, creating nothing.
+describe("engram doctor: the durability mode (card GV6)", () => {
+  it("states full by default, normal as a warning with what it does not survive, and skips a log not yet made", async () => {
+    const path = join(await tempDir(), "e.db");
+    const target = { backend: "sqlite" as const, path, label: path, source: "flag" as const };
+    expect(checkDurabilityMode(target, undefined)).toEqual([
+      "skip",
+      "no log yet; the first open by a surface creates it",
+    ]);
+    expect(existsSync(path)).toBe(false);
+    const db = openSqlite(path);
+    migrate(db);
+    db.close();
+    const [status, detail] = checkDurabilityMode(target, undefined);
+    expect(status).toBe("ok");
+    expect(detail).toMatch(/^full \(synchronous=FULL, journal_mode=WAL\): .*power loss/);
+    const [warned, said] = checkDurabilityMode(target, "normal");
+    expect(warned).toBe("warn");
+    expect(said).toMatch(/^normal \(synchronous=NORMAL, journal_mode=WAL\): .*not a power loss/);
+  });
+
+  it("refuses a mode it does not know, as usage", async () => {
+    const out = await doctor({}, "--durability", "extra");
+    expect(out.code).toBe(2);
+    expect(out.err).toMatch(/--durability "extra": the modes are full .* and normal/);
   });
 });

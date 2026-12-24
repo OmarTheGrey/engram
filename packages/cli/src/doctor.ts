@@ -56,6 +56,7 @@ import {
   type Adapter,
   adoptStoreItems,
   createPlane,
+  type Durability,
   loadPreset,
   type MemoryItem,
   migrate,
@@ -69,6 +70,7 @@ import {
   disclosureLines,
   hasCredentialFlags,
   inspectDigestKey,
+  inspectDurability,
   inspectOperatorKeys,
   inspectTextIndex,
   loadOperatorKey,
@@ -77,7 +79,7 @@ import {
   openCredentials,
   operatorKeyPath,
 } from "@engram/server";
-import { parse } from "./commands.ts";
+import { durabilityFlagOf, parse } from "./commands.ts";
 import {
   type DiscoverInput,
   discoverHarnessMemory,
@@ -169,6 +171,32 @@ export function checkDigestKey(target: DbTarget): CheckResult {
   return [
     "ok",
     `keyed: key ${report.id}${report.wrapped ? ", wrapped under the key provider" : ", held in the log unwrapped"}${report.keys > 1 ? ` (${report.keys} keys)` : ""}; ${plural(report.keyedNotes, "keyed note")}; ${plain}`,
+  ];
+}
+
+/**
+ * Card GV6: the durability mode the log commits under (db/durability.ts),
+ * read back from a connection opened as a surface given `--durability`
+ * opens it, creating nothing: the backend's own setting and what a committed
+ * decision survives (an application crash; a power loss). Normal is a
+ * warning, never a failure: a surface asked for it.
+ */
+export function checkDurabilityMode(target: DbTarget, mode: Durability | undefined): CheckResult {
+  const report = inspectDurability(target, mode);
+  if (report === undefined) return ["skip", "no log yet; the first open by a surface creates it"];
+  if (report.mode === "memory")
+    return ["ok", `in memory (${report.setting}): nothing survives the process`];
+  if (report.mode === "other" || report.survives === null)
+    return [
+      "warn",
+      `${report.setting}: neither full nor normal; what a commit survives is not stated`,
+    ];
+  const survives = report.survives.power_loss
+    ? "a committed decision survives an application crash and a power loss"
+    : "a committed decision survives an application crash, not a power loss or an operating system crash (on Postgres, nor the server's crash): the last commits can be lost";
+  return [
+    report.mode === "full" ? "ok" : "warn",
+    `${report.mode} (${report.setting}): ${survives}`,
   ];
 }
 
@@ -947,6 +975,8 @@ export async function doctorCommand(args: string[], io: Io): Promise<number> {
   const at = io.now();
   // Outside the checks: a bad --db or ENGRAM_DB_URL is usage (exit 2), not a failed check.
   const target = dbTarget(values.db, io);
+  // Card GV6: a mode doctor does not know is usage too.
+  const durability = durabilityFlagOf(values.durability, undefined);
   const root = values.root === undefined ? undefined : resolve(io.cwd, values.root);
   const checks: Check[] = [];
   const check = async (name: string, fn: () => CheckResult | Promise<CheckResult>) => {
@@ -961,6 +991,7 @@ export async function doctorCommand(args: string[], io: Io): Promise<number> {
   await check("log", () => checkLog(target));
   await check("digest key", () => checkDigestKey(target));
   await check("text index", () => checkTextIndex(target));
+  await check("durability", () => checkDurabilityMode(target, durability));
   await check("operator key", () => {
     let shreds = false;
     try {

@@ -3,7 +3,7 @@
 //   node packages/core/bench/guard.ts --config research/configs/perf-budget.json --out <samples.jsonl>
 //     [--sizes 1000,10000] [--histories 0,10000] [--backends sqlite] [--runs 10] [--samples 1200]
 //     [--rates 20,40] [--probe-calls 200] [--warmup-calls 50] [--allow-loaded]
-//     [--pg-url postgres://...] [--append]
+//     [--pg-url postgres://...] [--append] [--durability full|normal]
 //
 // It reads the config's guard block and the workload file it names (checking
 // the file's sha256), and for each backend and size:
@@ -80,6 +80,7 @@ import {
 import type { Actor } from "../src/actor.ts";
 import type { Adapter } from "../src/adapter.ts";
 import type { Db, Statement } from "../src/db/db.ts";
+import { checkDurability, type Durability } from "../src/db/durability.ts";
 import { migrate } from "../src/db/migrate.ts";
 import { openPostgres } from "../src/db/postgres.ts";
 import { openSqlite } from "../src/db/sqlite.ts";
@@ -166,6 +167,13 @@ export interface Overrides {
   probeCalls?: number;
   warmupCalls?: number;
   allowLoaded?: boolean;
+  /**
+   * Card GV6: the durability mode each run's log is opened under
+   * (db/durability.ts); absent, full, each backend's default. Recorded in the
+   * header's overrides and the backend's info, so card GV6's script
+   * (research/scripts/durability.py) reads which mode a samples file holds.
+   */
+  durability?: Durability;
 }
 
 export const REPO = resolve(import.meta.dirname, "../../..");
@@ -737,14 +745,17 @@ async function templateOver(
   };
 }
 
-async function sqliteHost(): Promise<BackendHost> {
+async function sqliteHost(durability?: Durability): Promise<BackendHost> {
+  const mode = durability === undefined ? {} : { durability };
   const dir = await mkdtemp(join(tmpdir(), "engram-gv2-"));
-  const probe = openSqlite(join(dir, "probe.db"));
+  const probe = openSqlite(join(dir, "probe.db"), mode);
   const info = {
     sqlite_version: String(probe.prepare("SELECT sqlite_version() AS v").get()?.v),
     journal_mode: String(probe.prepare("PRAGMA journal_mode").get()?.journal_mode),
     synchronous: Number(probe.prepare("PRAGMA synchronous").get()?.synchronous),
     synchronous_names: "0 off, 1 normal, 2 full, 3 extra",
+    // Card GV6: the mode every run's log is opened under.
+    durability: durability ?? "full",
   };
   probe.close();
   let runs = 0;
@@ -760,7 +771,7 @@ async function sqliteHost(): Promise<BackendHost> {
           const copy = join(dir, `run-${++runs}.db`);
           copyFileSync(path, copy);
           return {
-            raw: openSqlite(copy),
+            raw: openSqlite(copy, mode),
             drop: async () => {
               for (const f of [copy, `${copy}-wal`, `${copy}-shm`]) rmSync(f, { force: true });
             },
@@ -781,7 +792,11 @@ const withDatabase = (url: string, name: string) => {
   return u.href;
 };
 
-async function postgresHost(given: string | undefined): Promise<BackendHost> {
+async function postgresHost(
+  given: string | undefined,
+  durability?: Durability,
+): Promise<BackendHost> {
+  const mode = durability === undefined ? {} : { durability };
   const server = given === undefined ? await startEmbeddedPostgres() : undefined;
   const url = given ?? (server?.url as string);
   // CREATE DATABASE ... TEMPLATE and DROP DATABASE wait for a checkpoint,
@@ -797,6 +812,8 @@ async function postgresHost(given: string | undefined): Promise<BackendHost> {
     wal_sync_method: show("wal_sync_method"),
     full_page_writes: show("full_page_writes"),
     embedded: given === undefined,
+    // Card GV6: the mode every run's log is opened under (the server's own setting above is the admin handle's).
+    durability: durability ?? "full",
   };
   const tag = `gv2_${process.pid}`;
   let runs = 0;
@@ -820,7 +837,7 @@ async function postgresHost(given: string | undefined): Promise<BackendHost> {
           const copy = `${tag}_run_${++runs}`;
           admin.exec(`CREATE DATABASE ${copy} TEMPLATE ${name}`);
           return {
-            raw: openPostgres(withDatabase(url, copy)),
+            raw: openPostgres(withDatabase(url, copy), mode),
             drop: async () => admin.exec(`DROP DATABASE IF EXISTS ${copy} WITH (FORCE)`),
           };
         },
@@ -1389,7 +1406,11 @@ export async function* runGuardBench(options: BenchOptions): AsyncGenerator<Guar
   const hosts: BackendHost[] = [];
   try {
     for (const b of backends)
-      hosts.push(b === "sqlite" ? await sqliteHost() : await postgresHost(options.pgUrl));
+      hosts.push(
+        b === "sqlite"
+          ? await sqliteHost(o.durability)
+          : await postgresHost(options.pgUrl, o.durability),
+      );
     const overrides = Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
     const identity = identityNow(block, Object.fromEntries(hosts.map((h) => [h.name, h.info])));
     yield {
@@ -1957,6 +1978,7 @@ async function main() {
       "pg-url": { type: "string" },
       append: { type: "boolean" },
       calibrate: { type: "boolean" },
+      durability: { type: "string" },
     },
   });
   if (!values.config || !values.out) {
@@ -1996,6 +2018,7 @@ async function main() {
     ...(values["probe-calls"] === undefined ? {} : { probeCalls: int(values["probe-calls"]) }),
     ...(values["warmup-calls"] === undefined ? {} : { warmupCalls: int(values["warmup-calls"]) }),
     ...(values["allow-loaded"] ? { allowLoaded: true } : {}),
+    ...(values.durability === undefined ? {} : { durability: checkDurability(values.durability) }),
   };
   const started = Date.now();
   const n = await writeSamples({

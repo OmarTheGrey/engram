@@ -40,7 +40,7 @@ import {
 } from "node:fs";
 import { userInfo } from "node:os";
 import { dirname, join, resolve, win32 } from "node:path";
-import type { Actor } from "@engram/core";
+import type { Actor, Durability } from "@engram/core";
 import type { EngramClient } from "@engram/sdk";
 import { codexHome } from "../harness-settings.ts";
 import { type Io, run } from "../run.ts";
@@ -75,6 +75,12 @@ export interface LaunchFlags {
    * moves (CliTool.disclosure).
    */
   noninterference?: boolean;
+  /**
+   * `engram mcp --durability` (card GV6): the mode the session's own log
+   * commits under, which engram_doctor states; absent over --server, where
+   * the server's mode is the server's to state.
+   */
+  durability?: Durability;
 }
 
 /**

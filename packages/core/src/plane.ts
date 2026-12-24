@@ -79,7 +79,19 @@ import type { BundleOptions } from "./portable.ts";
 
 export { accessTime } from "./plane/read.ts";
 
+import { type CommitBatch, checkBatch } from "./plane/batch.ts";
 import { type GuardQuery, type GuardResult, guard } from "./plane/guard.ts";
+
+export {
+  BATCH_SIZE_DEFAULT,
+  BATCH_SIZE_MAX,
+  BATCH_WAIT_DEFAULT_MS,
+  BATCH_WAIT_MAX_MS,
+  type BatchStats,
+  batchStats,
+  type CommitBatch,
+  checkBatch,
+} from "./plane/batch.ts";
 
 export {
   GUARD_CANDIDATES_MAX,
@@ -1222,9 +1234,25 @@ export interface PlaneDeps {
    * evicted) are the same either way; only the words are.
    */
   redactRetention?: boolean;
+  /**
+   * How guards commit (card GV6, plane/batch.ts). Unset: each guard decides
+   * under the log's lock and commits alone, as before. `{ batch }`: guards
+   * that arrive together, up to `max_size` and for at most `max_wait_ms`
+   * after the first, are decided on one read snapshot (Db.snapshot) outside
+   * the lock and committed in one transaction, every guard's read event
+   * committed before any guard is answered; a non-read event or a moved
+   * access time since the snapshot sends the batch back to be decided under
+   * the lock. Plane.read and every other call are as unset. Set only by
+   * `engram serve`, `engram mcp` and `engram guard` with `--guard-batch`;
+   * absent from every preset and registered config. createPlane refuses a
+   * malformed one.
+   */
+  commit?: { batch?: CommitBatch };
 }
 
 export function createPlane(deps: PlaneDeps): Plane {
+  // Card GV6: a malformed batch option is refused before anything runs.
+  if (deps.commit?.batch !== undefined) checkBatch(deps.commit.batch);
   // Card E9.13: under erasure.mode shred the handle seals a person scope's
   // content on write (crypto/sealed.ts); without a provider, shred refuses.
   prepareSealing(deps);

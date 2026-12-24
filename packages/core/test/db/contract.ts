@@ -5,7 +5,7 @@
 // PRECISION); what a caller observes is the same, except the differences the
 // "documented differences" block pins per dialect (ADR 0024 amendments).
 import { afterEach, describe, expect, test } from "vitest";
-import type { Db, Param } from "../../src/db/db.ts";
+import { type Db, type Param, SnapshotUseError } from "../../src/db/db.ts";
 import { MIGRATIONS, migrate } from "../../src/db/migrate.ts";
 import { STATEMENT_CACHE_SIZE, statementCacheStats } from "../../src/db/statement-cache.ts";
 import { type Backend, backendDb } from "./backends.ts";
@@ -407,6 +407,70 @@ export function dbContract(backend: Backend): void {
       const kept = stats(db).hits;
       expect(db.prepare(text(1)).get()).toEqual({ n: 1 });
       expect(stats(db).hits).toBe(kept + 1);
+    });
+  });
+
+  // Card GV6 (ADR 0024's amendment of 2026-12-24): the read snapshot on one
+  // handle. What two connections see of each other is snapshot.test.ts's.
+  describe("the read snapshot", () => {
+    const snap = <T>(db: Db, fn: () => T): T => {
+      if (db.snapshot === undefined) throw new Error(`${backend.name} has no snapshot`);
+      return db.snapshot(fn);
+    };
+
+    test("reads what the handle committed, and returns what its body returns", () => {
+      const db = fresh();
+      db.exec("CREATE TABLE t (a INTEGER); INSERT INTO t VALUES (1)");
+      expect(snap(db, () => db.prepare("SELECT a FROM t").all())).toEqual([{ a: 1 }]);
+    });
+
+    test("a statement prepared before the snapshot reads the snapshot inside it", () => {
+      const db = fresh();
+      db.exec("CREATE TABLE t (a INTEGER); INSERT INTO t VALUES (1)");
+      const count = db.prepare("SELECT count(*) AS n FROM t");
+      expect(Number(count.get()?.n)).toBe(1);
+      expect(Number(snap(db, () => count.get())?.n)).toBe(1);
+    });
+
+    test("refuses a write inside it, and the handle writes again after it", () => {
+      const db = fresh();
+      db.exec("CREATE TABLE t (a INTEGER)");
+      expect(() => snap(db, () => db.prepare("INSERT INTO t VALUES (1)").run())).toThrow();
+      expect(() => snap(db, () => db.exec("INSERT INTO t VALUES (2)"))).toThrow();
+      expect(db.prepare("SELECT count(*) AS n FROM t").get()?.n).toBe(0);
+      db.prepare("INSERT INTO t VALUES (3)").run();
+      expect(db.prepare("SELECT a FROM t").all()).toEqual([{ a: 3 }]);
+    });
+
+    test("refuses a transaction inside it, and a snapshot inside a transaction", () => {
+      const db = fresh();
+      db.exec("CREATE TABLE t (a INTEGER)");
+      expect(() => snap(db, () => db.transaction(() => 1))).toThrow(SnapshotUseError);
+      expect(() => db.transaction(() => snap(db, () => 1))).toThrow(SnapshotUseError);
+      // Both left the handle as it was.
+      db.transaction(() => db.prepare("INSERT INTO t VALUES (1)").run());
+      expect(snap(db, () => db.prepare("SELECT a FROM t").all())).toEqual([{ a: 1 }]);
+    });
+
+    test("a nested snapshot runs in the same view; a body that throws ends the view", () => {
+      const db = fresh();
+      db.exec("CREATE TABLE t (a INTEGER); INSERT INTO t VALUES (1)");
+      expect(snap(db, () => snap(db, () => db.prepare("SELECT a FROM t").all()))).toEqual([
+        { a: 1 },
+      ]);
+      expect(() =>
+        snap(db, () => {
+          throw new Error("boom");
+        }),
+      ).toThrow("boom");
+      db.prepare("INSERT INTO t VALUES (2)").run();
+      expect(snap(db, () => db.prepare("SELECT count(*) AS n FROM t").get()?.n)).toBe(2);
+    });
+
+    test("takes a synchronous body", () => {
+      const db = fresh();
+      expect(() => snap(db, () => Promise.resolve(1))).toThrow(/synchronous/);
+      expect(snap(db, () => 2)).toBe(2);
     });
   });
 }

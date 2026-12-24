@@ -16,7 +16,7 @@
 // holds every served event to having its row, so a change to core's INSERT
 // that this wrapper stops seeing fails it.
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { Db, Param, Row, Statement } from "@engram/core";
+import { type Db, forwardSnapshot, type Param, type Row, type Statement } from "@engram/core";
 
 /**
  * The served surface a request came through; `mcp_stdio` is the MCP server a
@@ -152,6 +152,10 @@ export function attestingDb(db: Db): Db {
       };
     },
     transaction: (fn) => db.transaction(fn),
+    // Card GV6: the backend's read snapshot, through the attesting handle; a
+    // batch records each guard's event in that guard's own context, so each
+    // is attested as its own request (plane/batch.ts).
+    ...forwardSnapshot(db),
     close: () => db.close(),
   };
   wrappers.set(db, wrapper);
