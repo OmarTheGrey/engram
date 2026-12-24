@@ -35,8 +35,9 @@ negative parts). Its one-sided p-value is a cluster-level sign-flip randomisatio
 the per-cluster sums of differences (`randomisation_p`), exact by enumeration when at most
 `EXACT_UP_TO` clusters have a non-zero sum, seeded Monte Carlo otherwise; with m clusters
 holding a non-zero sum its smallest one-sided p is 2 to the power minus m, so with fewer
-than six it cannot reject at alpha over three. Against a bound it assumes each cluster's
-sum is symmetric about the bound under the null. It replaces the bootstrap p-value.
+than six it cannot reject at alpha over three or at alpha over two (five suffice at alpha).
+Against a bound it assumes each cluster's sum is symmetric about the bound under the null.
+It replaces the bootstrap p-value.
 
 Two crossed units (`two_way_cluster_rate`, `two_way_cluster_paired`): the crossed
 (pigeonhole) bootstrap (Owen 2007; Cameron, Gelbach and Miller 2011), each one-way

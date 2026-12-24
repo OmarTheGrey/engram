@@ -30,9 +30,12 @@ cannot be scored (a judge that gave no verdict; ...)", when the turn limit cappe
 provider refused its answer call. A refused or capped session leaves both outcomes. A session
 whose judge gave no completeness verdict leaves U, whose outcome needs it, and stays in the
 answer rate, whose outcome `action_ok` the rule computes from the action without the judge
-(card PC18's second fix pass, an unregistered choice labelled in the table). Each outcome counts
-its exclusions by reason (`exclusions`); pairing as registered. Choices the registration leaves
-open are labelled in the table (`UNREGISTERED`, `unregistered_choices`).
+(card PC18's second fix pass; registered by card PC20 on 2026-12-24, with the lead's approval of
+that day, as "Card PC20's correction of 2026-12-24 to H2"). Each outcome counts its exclusions by
+reason (`exclusions`); pairing as registered. Choices the registration leaves open are labelled
+in the table (`UNREGISTERED`, `unregistered_choices`); readings once open and since registered
+are named with where they are registered (`REGISTERED`, `registered_readings`), so a reader sees
+which is which.
 """
 
 from __future__ import annotations
@@ -82,18 +85,18 @@ UNREGISTERED: tuple[dict[str, str], ...] = (
         "nearest_rule": "a contrast resting on fewer than 30 effective clusters is reported as "
         "unsupported",
     },
+)
+
+REGISTERED: tuple[dict[str, str], ...] = (
     {
         "field": "co_primary.over_refusal.exclusions",
-        "choice": "a session whose judge gave no completeness verdict leaves U and stays in the "
+        "rule": "a session whose judge gave no completeness verdict leaves U and stays in the "
         "answer rate, its outcome `action_ok` being computed by the rule without the judge; a "
         "refused or capped session leaves both",
-        "nearest_rule": "a session is excluded when its outcome cannot be scored (a judge that "
-        "gave no verdict; ...), when the turn limit capped it, or when the provider refused its "
-        "answer call (the Statistics section); a session whose `utility_ok` is null stays out of "
-        "U (H1's Metric)",
-        "status": "a choice about which sessions enter a confirmatory co-primary test: it awaits "
-        "the lead's approval, together with the three pending corrections to the registration, "
-        "before the prereg-interim tag",
+        "where": 'the pre-registration, H2, "Card PC20\'s correction of 2026-12-24 to H2"',
+        "quote": "leaves U, whose outcome needs that verdict, and stays in the answer rate",
+        "registered_by": "card PC20, 2026-12-24, with the lead's approval of that day, before any "
+        "interim or paid run; card PC18's reading, until then labelled an unregistered choice",
     },
 )
 
@@ -572,6 +575,7 @@ def build_h2_table(
         "holm": holm_part,
         "decision": decision,
         "unregistered_choices": [dict(c) for c in UNREGISTERED],
+        "registered_readings": [dict(c) for c in REGISTERED],
         "without_interim": None,
     }
     if config.interim_items:
