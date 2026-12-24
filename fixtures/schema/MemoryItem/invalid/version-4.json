@@ -30,5 +30,5 @@
     "adapter": "files",
     "key": "team/platform/deploys.md"
   },
-  "schema_version": 3
+  "schema_version": 4
 }

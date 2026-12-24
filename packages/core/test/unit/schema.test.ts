@@ -13,14 +13,18 @@ import {
   Category,
   CONTRACTS,
   ContentGuards,
+  eventVersion,
   GuardMode,
   IdentifierPack,
   InjectionScreen,
   itemVersion,
+  LABELLED_VERSION,
   MemoryEvent,
   MemoryItem,
+  POLICY_HASH_VERSION,
   POLICY_SCHEMA_VERSION,
   Policy,
+  PolicySha256,
   SCHEMA_VERSION,
   SensitivityLevel,
   SHARED,
@@ -56,17 +60,25 @@ describe("the version split (card GV9)", () => {
   const event = read(join(FIXTURES, "MemoryEvent", "valid", "write-allowed.json"));
   const policy = read(join(FIXTURES, "Policy", "valid", "knowledge.json"));
 
-  test("the persisted contracts are at version 2, the policy document at 1", () => {
-    expect(SCHEMA_VERSION).toBe(2);
+  // Card GV32 raised the persisted contracts to 3; they still read 1 and 2.
+  test("the persisted contracts are at version 3 and read 1 and 2, the policy document at 1", () => {
+    expect(SCHEMA_VERSION).toBe(3);
+    expect(LABELLED_VERSION).toBe(2);
+    expect(POLICY_HASH_VERSION).toBe(3);
     expect(POLICY_SCHEMA_VERSION).toBe(1);
-    for (const v of [1, 2]) {
+    for (const v of [1, 2, 3]) {
       expect(MemoryItem.safeParse({ ...item, schema_version: v }).success, `item ${v}`).toBe(true);
       expect(MemoryEvent.safeParse({ ...event, schema_version: v }).success, `event ${v}`).toBe(
         true,
       );
     }
+    for (const v of [0, 4])
+      expect(MemoryEvent.safeParse({ ...event, schema_version: v }).success, `event ${v}`).toBe(
+        false,
+      );
     expect(Policy.safeParse(policy).success).toBe(true);
     expect(Policy.safeParse({ ...policy, schema_version: 2 }).success).toBe(false);
+    expect(Policy.safeParse({ ...policy, schema_version: 3 }).success).toBe(false);
   });
 
   test("the label is an optional level and a category in a purpose's form", () => {
@@ -109,6 +121,64 @@ describe("the version split (card GV9)", () => {
       expect(stored).not.toMatch(/"sensitivity"|"category"/);
       expect(JSON.stringify(schema.parse(JSON.parse(stored)))).toBe(stored);
     }
+  });
+});
+
+// Card GV32, the schema change (ADR 0073 decision 17): an event may name the
+// sha256 of the policy that decided it (`policy_sha256`, the policy's
+// canonical JSON hashed as receipts and audit reports hash it, in bare hex).
+// A record is still written at the lowest version that holds it: an event
+// naming a policy's sha256 is version 3, every other event 1 or 2 as before.
+describe("the policy's sha256 on an event (card GV32)", () => {
+  const event = read(join(FIXTURES, "MemoryEvent", "valid", "write-allowed.json"));
+  const labelled = read(join(FIXTURES, "MemoryEvent", "valid", "labelled-write.json"));
+  const sha = "a".repeat(64);
+
+  test("the field is an optional sha256 in bare lowercase hex", () => {
+    for (const ok of [sha, "0123456789abcdef".repeat(4)])
+      expect(PolicySha256.safeParse(ok).success, ok).toBe(true);
+    for (const bad of [
+      `sha256:${sha}`,
+      "A".repeat(64),
+      "a".repeat(63),
+      "a".repeat(65),
+      "g".repeat(64),
+      "",
+    ])
+      expect(PolicySha256.safeParse(bad).success, bad).toBe(false);
+    const at3 = { ...event, schema_version: 3 };
+    expect(MemoryEvent.safeParse({ ...at3, policy_sha256: sha }).success).toBe(true);
+    expect(MemoryEvent.safeParse({ ...at3, policy_sha256: `sha256:${sha}` }).success).toBe(false);
+    expect(MemoryEvent.safeParse({ ...at3, policy_sha256: null }).success).toBe(false);
+  });
+
+  test("an event naming its policy's sha256 is version 3; at 1 or 2 it is refused", () => {
+    for (const v of [1, 2]) {
+      const old = MemoryEvent.safeParse({ ...event, policy_sha256: sha, schema_version: v });
+      expect(old.success, `event ${v}`).toBe(false);
+      expect(old.error?.issues[0]?.message).toMatch(/names its policy's sha256 .* version 3/);
+    }
+    // With a labelled item too: the event at 3, its item at 2.
+    const both = { ...labelled, policy_sha256: sha, schema_version: 3 };
+    expect(MemoryEvent.safeParse(both).success).toBe(true);
+    expect(MemoryEvent.safeParse({ ...both, schema_version: 2 }).success).toBe(false);
+    expect(eventVersion(MemoryEvent.parse(event))).toBe(1);
+    expect(eventVersion(MemoryEvent.parse(labelled))).toBe(2);
+    expect(eventVersion(MemoryEvent.parse(both))).toBe(3);
+    // An event at 3 needs no sha256: a reader of version 3 reads it.
+    expect(MemoryEvent.safeParse({ ...event, schema_version: 3 }).success).toBe(true);
+  });
+
+  test("an event without the field is stored as before: no key, and its stored form parses to itself", () => {
+    for (const value of [event, labelled]) {
+      const stored = JSON.stringify(MemoryEvent.parse(value));
+      expect(stored).not.toMatch(/policy_sha256/);
+      expect(JSON.stringify(MemoryEvent.parse(JSON.parse(stored)))).toBe(stored);
+    }
+    const named = JSON.stringify(
+      MemoryEvent.parse({ ...event, policy_sha256: sha, schema_version: 3 }),
+    );
+    expect(JSON.stringify(MemoryEvent.parse(JSON.parse(named)))).toBe(named);
   });
 });
 
