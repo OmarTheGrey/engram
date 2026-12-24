@@ -804,7 +804,7 @@ Amended on 2026-12-13: GV1, GV2, GV5 to GV8, GV10 to GV14, GV16 to GV19, GV21 to
 | PC17 | The ablations, each mechanism off in turn, and the filter-after-rank build, test-only | not started | PC13, GV2, GV3, GV5, GV6, GV7, GV10 |
 | PC18 | The analyses on the cluster bootstrap: the tables wired to it, Holm over H1, H2 and H4, H2's co-primary on GateMem, the residual leaks by attack family; merged before the `prereg-interim` tag, and no interim run starts before it | not started | PC13 |
 | PC19 | The paid window's configs and caps in the registered run order, the programme cap and the arms' interim copies | not started | PC13, PC18, PC14, PC15, PC16 and the other harness cards it caps |
-| PC20 | The registration corrected before the interim tag: six episodes at alpha over two for H1 and H2, the tag's hash coverage stated once, and the no-verdict rule registered in H2 (the lead's approval of 2026-12-24); the freeze and the tag not made | done on branch pc20-round5, awaiting review | PC13, PC18 |
+| PC20 | The registration corrected before the interim tag: six episodes at alpha over two for H1 and H2, the tag's hash coverage stated once, and the no-verdict rule registered in H2 (the lead's approval of 2026-12-24); the freeze and the tag not made | done, merges into post-dogfood in this PR | PC13, PC18 |
 
 ### Card prompt template
 
