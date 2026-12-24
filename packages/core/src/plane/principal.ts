@@ -91,10 +91,12 @@
 // rows by the grant index, instead of reading the reach whole; the bounds and
 // the cases where a carry is refused are carry's. A rebuild, rows found
 // written outside appendEvent (events.ts ReachMoveCause), an untrusted key,
-// a refusal under the lock and an offboarding still drop everything. Shells
-// count against both bounds. The carry has the build's limit: a projection
-// edited by hand and repaired elsewhere is met at the snapshot's next read
-// whole, which its carries' budget brings. Whatever the switch, the handle
+// a refusal under the lock and an offboarding still drop everything, and so
+// does a rebuild on another handle or process, met at the next resolve by its
+// generation (settle). Shells count against both bounds. The carry has the
+// build's limit for a projection edited by hand and not yet repaired: rows
+// written outside appendEvent on another handle are met at the snapshot's
+// next read whole, which its carries' budget brings. Whatever the switch, the handle
 // keeps each readable scope's columns at the epoch it read them (slices), so
 // a second asker of that scope builds from them: what they save depends on
 // other askers of the asker's own scopes, never on what is hidden, and they
@@ -168,6 +170,8 @@ interface ReachKey {
   ident: string | null;
   /** The id of the event at the head (card GV51), null for an empty log: what a later carry checks. */
   headId: string | null;
+  /** The rebuild generation (card GV19, migration 20); 0 for a log never rebuilt. */
+  gen: number;
 }
 
 function readKey(db: Db): ReachKey {
@@ -186,6 +190,7 @@ function readKey(db: Db): ReachKey {
     epoch: epoch === null || epoch === undefined ? (head < 0 ? -1 : undefined) : Number(epoch),
     head,
     ident: gen > 0 ? `${raw ?? ""}@${gen}` : raw,
+    gen,
     headId: headId === null || headId === undefined ? null : String(headId),
   };
 }
@@ -278,6 +283,8 @@ interface HandleCache {
   epoch: number | undefined;
   /** That epoch's event identity (ReachKey.ident). */
   ident: string | null;
+  /** The rebuild generation the handle's last trusted resolve read (ReachKey.gen); undefined before one. */
+  gen: number | undefined;
   map: Map<string, Held>;
   /** Rows the snapshots hold, in all. */
   rows: number;
@@ -307,6 +314,7 @@ function cacheOf(db: Db): HandleCache {
       carry: false,
       epoch: undefined,
       ident: null,
+      gen: undefined,
       map: new Map(),
       rows: 0,
       shellRows: 0,
@@ -342,15 +350,22 @@ function cacheOf(db: Db): HandleCache {
  * trusted (review of card GV4): such a snapshot can never be served, and may
  * hold what an event since took away, which another handle or process
  * appended unseen by this handle's listener. A shell holds no content (card
- * GV51). Slices of another epoch are dropped.
+ * GV51). Slices of another epoch are dropped. A rebuild on another handle or
+ * process (its generation moved, card GV19) drops everything, shells too: it
+ * appends no event, so a shell read before the repair would be carried over
+ * it unchanged when the epoch's event is the shell's head (the merge of card
+ * GV51 onto card GV19).
  */
 function settle(c: HandleCache, now: ReachKey): void {
   if (!trusted(now)) {
     clear(c);
     c.epoch = undefined;
     c.ident = null;
+    c.gen = undefined;
     return;
   }
+  if (c.gen !== undefined && c.gen !== now.gen) clear(c);
+  c.gen = now.gen;
   if (sameEpoch(c, now)) return;
   c.epoch = now.epoch;
   c.ident = now.ident;

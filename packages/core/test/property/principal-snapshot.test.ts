@@ -723,6 +723,24 @@ describe("the principal snapshot (card GV4)", () => {
       two.close();
     });
 
+    test("with the carry on, a rebuild on another handle is not carried over: the shell read before the repair is dropped (cards GV19 and GV51)", async () => {
+      const [one, two] = backend.pair();
+      const a = system(one, true, false, "01990000", true);
+      await a.plane.write(DANA, item(5, PERSON, PERSON), START);
+      // A projection edited by hand on the other handle, before this handle's
+      // first build: the build reads the edited rows.
+      two.exec(`DELETE FROM items WHERE id = '${itemId(105)}'`);
+      expect(ids(await a.plane.read(DANA, { at: START }))).toEqual([]);
+      // The repair: no event appends, the epoch's seq and event stay (the
+      // epoch's event is the shell's head), its generation moves.
+      rebuild(two);
+      const carried = principalStats(one).carried;
+      expect(ids(await a.plane.read(DANA, { at: START }))).toEqual([itemId(105)]);
+      expect(principalStats(one).carried, "nothing is carried across a rebuild").toBe(carried);
+      one.close();
+      two.close();
+    });
+
     test("under the lock: an event after the key is read again, and an epoch behind the snapshot is never served", async () => {
       const [one, two] = backend.pair();
       const tap = intercepting(one);
