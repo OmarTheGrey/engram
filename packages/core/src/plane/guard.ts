@@ -138,8 +138,16 @@ export type GuardTimings = Record<GuardStage, number>;
  * it, for a surface that records it (pi's session); the served response
  * carries `decision_id` and no event, so no counter of what others appended
  * (ADR 0073, decision 3). `timings` stay here, for the operator's in-process
- * caller and the decision export's spans: no served answer carries them,
- * since a resolve and a fetch scan the whole log (finding 1).
+ * caller and the decision export's spans: no served answer carries them
+ * (finding 1). Since card GV8 the plane's statements, rows, bodies parsed and
+ * hashes on a guard without candidates do not depend on items outside the
+ * asker's reach (test/property/timing-parity.test.ts, and at the route), but
+ * what is outside that claim keeps them the operator's: a store's own search,
+ * the database's own work, and two bits of the log as a whole, whether a
+ * reach-changing event appended since the asker's last resolve on the handle
+ * (card GV4's epoch) and whether the log ever held a withhold (card TW11's
+ * mark); returning them would be a disclosure change under card GV31's
+ * classes, not this card's.
  */
 export interface GuardResult {
   items: ReadResult["items"];

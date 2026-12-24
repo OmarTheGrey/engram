@@ -945,6 +945,9 @@ function indexedHead(db: PlaneDeps["db"]): HeadMark {
  * such an event, so false means the table holds no row, and the read filter
  * reads none: a log that never held one runs exactly the statements it ran
  * before the card. Read after logHead under the log's lock, it is current.
+ * So a read's statements carry one bit of the log as a whole, whether anyone
+ * ever withheld anything, never which item or whose (card GV8, stated); from
+ * then on a read seeks the rows of the persons its reach touches alone.
  */
 export function withholdMarked(db: PlaneDeps["db"]): boolean {
   return heads.get(db)?.withheld === true;
