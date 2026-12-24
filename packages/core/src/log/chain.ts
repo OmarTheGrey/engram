@@ -709,8 +709,10 @@ export interface RollupBoundary {
   prev: CutPoint | null;
   /**
    * The digest of the projection snapshot saved with the cut (card GV19,
-   * log/snapshot.ts snapshotDigest), so the chain vouches for the snapshot;
-   * absent from a boundary card GV18 wrote before snapshots existed.
+   * log/snapshot.ts snapshotDigest), so the chain commits to the snapshot's
+   * bytes, which the cut saved only after comparing them with the events
+   * (log/rollup.ts projectionAtCut); absent from a boundary card GV18 wrote
+   * before snapshots existed, and from a cut that saved none.
    */
   projection?: string;
 }

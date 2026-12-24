@@ -98,6 +98,37 @@ describe("engram log rebuild and the snapshot at open (card GV19)", () => {
     expect((await cli(["log", "verify", "--db", db, "--projection"])).code).toBe(0);
   });
 
+  it("the rebuild is the command's alone, its chain walk covering it; a cut over an edited projection saves none and says why", async () => {
+    const dir = await tempDir();
+    const out = await tempDir();
+    const db = join(dir, "engram.db");
+    const root = await fixtureCopy();
+    expect((await cli(readArgs(db, root))).code).toBe(0);
+    const priv = privateKey(dir, "operator");
+    expect((await cli(["log", "rollup", "--db", db, "--key", priv, "--out", out])).code).toBe(0);
+    expect((await cli(readArgs(db, root))).code).toBe(0);
+    // The projection lost: the open no longer rebuilds it for this command.
+    onFile(db, "DELETE FROM projection_head");
+    const gen = count(db, "SELECT gen AS n FROM reach_epoch WHERE k = 0");
+    const r = await cli(["log", "rebuild", "--db", db, "--json"]);
+    expect(r.code, r.err).toBe(0);
+    expect(JSON.parse(r.out)).toMatchObject({
+      from: "snapshot",
+      walked: true,
+      generation: gen + 1,
+    });
+
+    // A status edited by hand, then a read and a cut: no snapshot of it.
+    onFile(db, "UPDATE items SET status = 'retired' WHERE id = (SELECT min(id) FROM items)");
+    expect((await cli(readArgs(db, root))).code).toBe(0);
+    const cut = await cli(["log", "rollup", "--db", db, "--key", priv, "--out", out]);
+    expect(cut.code, cut.err).toBe(0);
+    expect(cut.out).toMatch(
+      /; no projection snapshot saved: the projection differs from the events \(items [^,]+, status\)/,
+    );
+    expect(count(db, "SELECT max(n) AS n FROM projection_snapshots")).toBe(1);
+  });
+
   it("a log never cut keeps no snapshot and rebuilds from every event", async () => {
     const dir = await tempDir();
     const db = join(dir, "engram.db");

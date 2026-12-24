@@ -21,4 +21,4 @@ supersedes: none
 
 **Result.** Snapshot plus tail equals a full replay byte for byte on both backends under redaction and shred, replaying exactly the tail; six tampers refused and named, each falling back. Red checks recorded. Pilot-run code edited: `packages/core/src/events.ts`, `plane/principal.ts`, `plane/text-index.ts`, `plane/offboard.ts`, `residue.ts`, `log/rollup.ts`, `log/segment.ts`, a migration. Registered bytes: see the gates entry.
 
-**Consequence.** Opening a cut log is proportional to its tail.
+**Consequence.** Rebuilding a cut log's projection replays only its tail; an open that finds it current replays nothing.

@@ -63,9 +63,13 @@ import {
   type RollupFile,
 } from "./cut.ts";
 import { consistencyProof, frontierOf, merkleRoot } from "./merkle.ts";
+import { compareProjection } from "./projection-verify.ts";
 import {
   captureProjection,
+  type ProjectionSnapshot,
+  SNAPSHOT_MAX_CHARS,
   type SnapshotWritten,
+  snapshotChars,
   snapshotDigest,
   storeSnapshot,
 } from "./snapshot.ts";
@@ -113,6 +117,8 @@ export interface CutOptions {
   write(name: string, bytes: Uint8Array): void;
   /** The codec; zstd where Node offers it, else gzip. */
   codec?: CutCodec;
+  /** The largest snapshot saved, in characters of JSON; SNAPSHOT_MAX_CHARS unless a test names less. */
+  maxSnapshotChars?: number;
 }
 
 /** What a cut did. */
@@ -136,8 +142,42 @@ export interface CutResult {
   from: number;
   through: number;
   checkpoint: StoredCheckpoint | null;
-  /** The projection snapshot saved with the cut (card GV19); null when nothing was cut. */
+  /** The projection snapshot saved with the cut (card GV19); null when nothing was cut or none was saved. */
   snapshot: SnapshotWritten | null;
+  /** Why a cut saved no snapshot (projectionAtCut); null when it saved one or nothing was cut. */
+  snapshot_skipped: string | null;
+}
+
+/**
+ * The projection a cut saves (card GV19), in the cut's transaction, or why it
+ * saves none (the review of card GV19). The chain does not cover the
+ * projection's tables, so they are first compared with a replay of every
+ * event (compareProjection, log/projection-verify.ts): a projection edited by
+ * hand is never saved, so no rebuild or open can restore the edit from a
+ * snapshot. A payload above SNAPSHOT_MAX_CHARS is not saved either: it is
+ * written as one JSON string. Work of the order of the log, as the cut's own
+ * walk of the chain.
+ */
+export function projectionAtCut(
+  db: Db,
+  maxChars: number = SNAPSHOT_MAX_CHARS,
+): { payload: ProjectionSnapshot; skipped: null } | { payload: null; skipped: string } {
+  const check = compareProjection(db);
+  if (check.verdict !== "OK") {
+    const f = check.first;
+    return {
+      payload: null,
+      skipped: `the projection differs from the events (${f === null ? "unknown" : `${f.row}, ${f.column}`}), so it is not saved; engram log verify --projection names it and engram log rebuild --full repairs it`,
+    };
+  }
+  const payload = captureProjection(db);
+  const chars = snapshotChars(payload);
+  if (chars > maxChars)
+    return {
+      payload: null,
+      skipped: `the projection's snapshot would be ${chars} characters of JSON, above the ${maxChars} a snapshot holds, so it is not saved; an open or a rebuild of this log replays every event`,
+    };
+  return { payload, skipped: null };
 }
 
 /** The previous cut's checkpoint and where the next rollup begins. */
@@ -236,6 +276,7 @@ export function rollupReads(db: Db, options: CutOptions & { through?: number }):
       through,
       checkpoint: null,
       snapshot: null,
+      snapshot_skipped: null,
     };
     // No event since the last rollup: nothing to do, and nothing refused.
     if (options.through === undefined && last < from) return nothing;
@@ -320,7 +361,7 @@ export function rollupReads(db: Db, options: CutOptions & { through?: number }):
       update.run(JSON.stringify(stub), m.seq);
       drop.run(String(m.body.id));
     }
-    const projection = captureProjection(db);
+    const saving = projectionAtCut(db, options.maxSnapshotChars);
     const boundary: RollupBoundary = {
       kind: "rollup",
       n,
@@ -332,20 +373,24 @@ export function rollupReads(db: Db, options: CutOptions & { through?: number }):
       explanations: merkleRoot(explanations.map(explanationLeaf)),
       prev: state.prev,
       // Card GV19: the projection as it stands, which the stubs left as it
-      // was, saved with the cut; the boundary commits to its digest.
-      projection: snapshotDigest(projection),
+      // was, saved with the cut when it equals the events; the boundary
+      // commits to its digest.
+      ...(saving.payload === null ? {} : { projection: snapshotDigest(saving.payload) }),
     };
     appendCutEntry(db, boundary);
     const sealed = sealCut(db, log, options, state.prev?.size ?? null);
-    const snapshot = storeSnapshot(db, projection, {
-      kind: "rollup",
-      n,
-      pos: sealed.pos,
-      size: sealed.pos + 1,
-      root: sealed.checkpoint.root,
-      head: sealed.checkpoint.head,
-      at: options.at,
-    });
+    const snapshot =
+      saving.payload === null
+        ? null
+        : storeSnapshot(db, saving.payload, {
+            kind: "rollup",
+            n,
+            pos: sealed.pos,
+            size: sealed.pos + 1,
+            root: sealed.checkpoint.root,
+            head: sealed.checkpoint.head,
+            at: options.at,
+          });
     const doc: RollupFile = {
       format: ROLLUP_FORMAT,
       version: CUT_FILE_VERSION,
@@ -395,6 +440,7 @@ export function rollupReads(db: Db, options: CutOptions & { through?: number }):
       explanations: explanations.length,
       checkpoint: sealed.checkpoint,
       snapshot,
+      snapshot_skipped: saving.skipped,
     };
   });
 }

@@ -134,7 +134,7 @@ expect: ok
 
 <!-- engram-call cli: [] -->
 
-Each rollup and seal also saves those tables as a snapshot whose digest the cut's boundary carries, so the chain vouches for it (card GV19). Where the server lists `engram_log_rebuild`, it rebuilds them in place from the latest snapshot the chain vouches for and the events after it, or from every event with `full`; a snapshot refused is named with the check that refused it, and the rebuild falls back. Use it when `engram_log_verify` with `projection` answers DIFFERS and the user asks for the repair; say what it loaded and replayed, then verify again.
+Each rollup and seal also saves those tables as a snapshot, but only after checking them against every event: a cut over tables that differ saves none and says so, and its boundary names none (card GV19). A saved snapshot's digest is in the cut's boundary, so the chain commits to its bytes being the ones the cut checked. Where the server lists `engram_log_rebuild`, it rebuilds the tables in place from the latest such snapshot and the events after it, or from every event with `full`; a snapshot refused is named with the check that refused it, and the rebuild falls back. Either way an edit made to the tables by hand is not put back. Use it when `engram_log_verify` with `projection` answers DIFFERS and the user asks for the repair; say what it loaded and replayed, then verify again.
 
 ```engram-call
 tool: memory_read

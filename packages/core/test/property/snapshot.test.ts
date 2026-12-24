@@ -19,11 +19,17 @@
 // - a projection lost from the tables is restored at open from the snapshot
 //   and its tail; a log with no snapshot is left as it is, as today;
 // - an offboarding that erases drops every snapshot (each holds the erased
-//   items as the projection held them), and the next cut writes a new one.
+//   items as the projection held them), and the next cut writes a new one;
+// - a projection edited by hand before a cut (a grant planted in an item's
+//   body and in item_grants, a status, a scope: the review of card GV19) is
+//   never saved: the cut writes no snapshot and says why, and rebuild() and
+//   the open both equal a full replay, so the planted grant or scope gives
+//   its holder nothing.
 //
 // Guards require runs that loaded a snapshot with a tail, fell back to the
-// previous one and to a full replay, detected every tamper, restored at open
-// and offboarded, so the property cannot pass vacuously. ENGRAM_SNAPSHOT_RUNS
+// previous one and to a full replay, detected every tamper, restored at open,
+// offboarded and cut over every kind of planted edit, so the property cannot
+// pass vacuously. ENGRAM_SNAPSHOT_RUNS
 // sets the run count on SQLite (Postgres runs backend.runs of it). A failure
 // prints the seed and the case.
 import { createFakeAdapter } from "@engram/adapters";
@@ -114,6 +120,7 @@ const arbCase = fc.record({
   ops: fc.array(arbOp, { minLength: 8, maxLength: 26 }),
   salt: fc.nat(),
   mode: fc.constantFrom("redact" as const, "shred" as const),
+  plant: fc.constantFrom("grant" as const, "status" as const, "scope" as const),
 });
 type Case = typeof arbCase extends fc.Arbitrary<infer T> ? T : never;
 
@@ -127,6 +134,8 @@ interface Seen {
   offboards: number;
   sealed: number;
   detected: Record<string, number>;
+  /** Cuts made over a projection edited by hand, by the kind of edit. */
+  planted: Record<string, number>;
 }
 
 function policyOf(mode: Case["mode"]): Policy {
@@ -292,6 +301,100 @@ const TAMPERS: Tamper[] = [
   },
 ];
 
+/**
+ * Someone with database access edits the projection by hand (the review of
+ * card GV19's probe): a grant to Lee planted in Dana's item, in its body and
+ * in item_grants; its status; or its scope moved to a team Lee is in. A read
+ * and a cut follow. The cut must save no snapshot of the edited tables, and
+ * rebuild() and the open must each equal a full replay, which gives Lee
+ * nothing and Dana her item back.
+ */
+async function plantThenCut(S: ReturnType<typeof side>, c: Case, seen: Seen) {
+  const { db, plane } = S;
+  const policy = S.deps.policy;
+  const w = await plane.write(
+    DANA,
+    item(700, {
+      scope: "person:dana",
+      owner: DANA.id,
+      content: "gamma plan",
+      provenance: {
+        kind: "user",
+        ref: "doc/1",
+        hash: `sha256:${"ab".repeat(32)}`,
+        actor: DANA.id,
+      },
+      grants: [],
+    } as Partial<MemoryItem>),
+    AT,
+  );
+  expect(w.event.decision, "Dana writes her own item").toBe("allow");
+  const target = w.event.item?.id as string;
+  const body = JSON.parse(
+    String(db.prepare("SELECT body FROM items WHERE id = ?").get(target)?.body),
+  ) as MemoryItem;
+  db.transaction(() => {
+    if (c.plant === "grant") {
+      const g = { to: LEE.id, class: "semantic", mode: "read", expires: "2027-01-01T00:00:00Z" };
+      db.prepare("UPDATE items SET body = ? WHERE id = ?").run(
+        JSON.stringify({ ...body, grants: [...(body.grants ?? []), g] }),
+        target,
+      );
+      db.prepare(
+        "INSERT INTO item_grants (item_id, pos, holder, class, expires) VALUES (?, ?, ?, ?, ?)",
+      ).run(target, (body.grants ?? []).length, g.to, g.class, g.expires);
+    } else if (c.plant === "status") {
+      db.prepare("UPDATE items SET body = ?, status = 'retired' WHERE id = ?").run(
+        JSON.stringify({ ...body, status: "retired" }),
+        target,
+      );
+    } else {
+      db.prepare("UPDATE items SET body = ?, scope = 'team:core' WHERE id = ?").run(
+        JSON.stringify({ ...body, scope: "team:core" }),
+        target,
+      );
+    }
+  });
+  expect(verifyProjection(db).verdict, `${c.plant}: the edit is seen`).toBe("DIFFERS");
+  // A read of Dana's own (no grant used), so the rollup has a read to move.
+  await plane.read(DANA, { at: AT, text: "zzzz" });
+  const kinds = c.mode === "shred" ? (["rollup", "seal"] as const) : (["rollup"] as const);
+  for (const kind of kinds) {
+    const r = cut(db, kind, policy);
+    if (r.n === null) continue;
+    expect(
+      r.snapshot,
+      `${c.plant}: a ${kind} saves no snapshot of an edited projection`,
+    ).toBeNull();
+    expect(r.snapshot_skipped ?? "", `${c.plant}: the ${kind} says why`).toContain("differs");
+    seen.planted[c.plant] = (seen.planted[c.plant] ?? 0) + 1;
+  }
+  // What the holder of the planted edit may read, after each repair.
+  const reads = async (how: string) => {
+    const lee = (await plane.readById(LEE, target, { at: AT })).items;
+    expect(lee, `${c.plant}, ${how}: Lee reads nothing of Dana's item`).toEqual([]);
+    const dana = (await plane.readById(DANA, target, { at: AT })).items;
+    expect(dana.length, `${c.plant}, ${how}: Dana reads her item`).toBe(1);
+  };
+  const agrees = (how: string) => {
+    const got = stateOf(db);
+    rebuild(db, { snapshots: false });
+    expect(got, `${c.plant}, ${how}: equals a full replay`).toBe(stateOf(db));
+    expect(verifyProjection(db).verdict, `${c.plant}, ${how}: verifies`).toBe("OK");
+  };
+  // The default rebuild (engram log rebuild, engram_log_rebuild).
+  const r = rebuild(db);
+  await reads("after rebuild()");
+  agrees("after rebuild()");
+  expect(r.refused, JSON.stringify(r.refused)).toEqual([]);
+  // The open, with the projection lost (projection_head deleted too).
+  db.prepare("DELETE FROM projection_head").run();
+  const opened = openProjection(db);
+  if (opened === null) rebuild(db);
+  await reads("after the open");
+  agrees("after the open");
+}
+
 async function run(db: Db, c: Case, seen: Seen) {
   const S = side(db, c);
   const policy = S.deps.policy;
@@ -415,6 +518,9 @@ async function run(db: Db, c: Case, seen: Seen) {
   expect(stateOf(db), "after the open").toBe(kept);
   expect(openProjection(db), "a projection that agrees is left as it is").toBeNull();
 
+  // A projection edited by hand before a cut is never saved (GV19's review).
+  await plantThenCut(S, c, seen);
+
   // An offboarding that erases drops every snapshot; the next cut writes one.
   const leave = { person: DANA.id, roles: [{ scope: "role:lead", successor: LEE.id }] };
   const off = await offboard(S.deps, DANA, leave, LATER);
@@ -446,6 +552,7 @@ forEachBackend((backend) => {
         offboards: 0,
         sealed: 0,
         detected: {},
+        planted: {},
       };
       const seed = seedFor(`snapshot ${backend.name}`);
       await fc.assert(
@@ -471,6 +578,8 @@ forEachBackend((backend) => {
       expect(seen.sealed, said).toBeGreaterThan(0);
       for (const t of TAMPERS)
         expect(seen.detected[t.name] ?? 0, `${t.name}: ${said}`).toBeGreaterThan(0);
+      for (const p of ["grant", "status", "scope"])
+        expect(seen.planted[p] ?? 0, `a cut over a planted ${p}: ${said}`).toBeGreaterThan(0);
     }, 600_000);
   });
 });

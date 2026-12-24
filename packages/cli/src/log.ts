@@ -497,12 +497,16 @@ function cutText(command: string, r: CutResult, label: string): string {
     r.kind === "rollup"
       ? `rollup ${r.n} of ${label}: ${r.events} read events and ${r.explanations} explanation rows of seqs ${r.from} to ${r.through} moved${keptText(r.kept, ", ", " kept live")}`
       : `segment ${r.n} of ${label}: chain positions ${r.from} to ${r.through}, ${r.events} events`;
-  // Card GV19: the projection saved with the cut, which an open or a rebuild loads.
+  // Card GV19: the projection saved with the cut, which an open or a rebuild
+  // loads, or why none was (its review: a projection that differs from the
+  // events is never saved).
   const s = r.snapshot;
   const snapshot =
     s === null
-      ? ""
-      : `; projection snapshot ${s.n} saved (${s.items} items through seq ${s.seq}, ${s.bytes} bytes ${s.codec}), its digest in the boundary`;
+      ? r.snapshot_skipped === null
+        ? ""
+        : `; no projection snapshot saved: ${r.snapshot_skipped}`
+      : `; projection snapshot ${s.n} saved (${s.items} items through seq ${s.seq}, ${s.bytes} bytes ${s.codec}), checked against the events, its digest in the boundary`;
   return `engram log ${command}: ${what}; file ${r.file} (${r.bytes} bytes, ${r.codec}, ${ratioText(r)}, sha256 ${r.sha256}), sealed by checkpoint ${r.checkpoint?.n} at size ${r.checkpoint?.size}, signed${snapshot}\n${r.checkpoint?.note ?? ""}`;
 }
 
@@ -609,6 +613,9 @@ async function rebuildCommand(args: string[], io: Io): Promise<number> {
     home: io.home,
     env: io.env,
     newId: io.newId,
+    // Opened as it is: this command's rebuild is the only one it makes, so
+    // the chain walk it promises covers every snapshot it loads.
+    projectionAtOpen: false,
   });
   const { db } = ws.open(true);
   try {

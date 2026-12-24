@@ -1064,6 +1064,13 @@ export interface WorkspaceOptions extends StoreFlags {
    * (engram serve, engram mcp, engram guard); absent from every registered run.
    */
   guardBatch?: CommitBatch;
+  /**
+   * Card GV19: false leaves the projection as it is at open, where the
+   * opener otherwise rebuilds a cut log's lost or behind projection from its
+   * snapshot (openProjection). `engram log rebuild` gives it, so its own
+   * rebuild, with the chain walked whole, is the only one it makes.
+   */
+  projectionAtOpen?: false;
 }
 
 /** A workspace on this machine: its log is opened on first use, or by `open`. */
@@ -1214,7 +1221,7 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
         // the log is rebuilt from the latest snapshot the chain vouches for and
         // the events after it, with this handle's keys attached; any other log
         // is left as it was (one read of the snapshot table).
-        openProjection(db);
+        if (options.projectionAtOpen !== false) openProjection(db);
       } catch (e) {
         raw.db.close();
         throw e;

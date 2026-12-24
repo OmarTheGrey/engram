@@ -74,11 +74,12 @@ import {
   type CutResult,
   cutFileName,
   cutState,
+  projectionAtCut,
   sealCut,
   sha256Hex,
   verifiedFirst,
 } from "./rollup.ts";
-import { captureProjection, snapshotDigest, storeSnapshot } from "./snapshot.ts";
+import { snapshotDigest, storeSnapshot } from "./snapshot.ts";
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 
@@ -233,6 +234,7 @@ export function sealSegment(
       through: size - 1,
       checkpoint: null,
       snapshot: null,
+      snapshot_skipped: null,
     };
     if (from >= size) return nothing;
     let persons: string[] | undefined;
@@ -263,7 +265,7 @@ export function sealSegment(
       );
     }
     const seqs = [...files.keys()].sort((a, b) => a - b);
-    const projection = captureProjection(db);
+    const saving = projectionAtCut(db, options.maxSnapshotChars);
     const n = state.seals.length + 1;
     const manifest: ManifestEntry[] = state.seals.map((c) => ({
       n: c.record.n,
@@ -281,20 +283,24 @@ export function sealSegment(
       manifest: manifestDigest(manifest),
       bodies: merkleRoot(seqs.map((s) => leafHash((files.get(s) as { text: string }).text))),
       prev: state.prev,
-      // Card GV19: the projection saved with the seal; the boundary commits to its digest.
-      projection: snapshotDigest(projection),
+      // Card GV19: the projection saved with the seal when it equals the
+      // events; the boundary commits to its digest.
+      ...(saving.payload === null ? {} : { projection: snapshotDigest(saving.payload) }),
     };
     appendCutEntry(db, boundary);
     const sealed = sealCut(db, log, options, state.prev?.size ?? null);
-    const snapshot = storeSnapshot(db, projection, {
-      kind: "seal",
-      n,
-      pos: sealed.pos,
-      size: sealed.pos + 1,
-      root: sealed.checkpoint.root,
-      head: sealed.checkpoint.head,
-      at: options.at,
-    });
+    const snapshot =
+      saving.payload === null
+        ? null
+        : storeSnapshot(db, saving.payload, {
+            kind: "seal",
+            n,
+            pos: sealed.pos,
+            size: sealed.pos + 1,
+            root: sealed.checkpoint.root,
+            head: sealed.checkpoint.head,
+            at: options.at,
+          });
     const attestations = readAttestations(db);
     const entries: SegmentEntry[] = db
       .prepare("SELECT pos, kind, seq, data FROM chain WHERE pos >= ? ORDER BY pos")
@@ -364,6 +370,7 @@ export function sealSegment(
       through: sealed.pos,
       checkpoint: sealed.checkpoint,
       snapshot,
+      snapshot_skipped: saving.skipped,
     };
   });
 }

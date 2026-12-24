@@ -827,36 +827,42 @@ export interface RebuildOptions {
  * so every handle's principal snapshots meet it. Read a batch at a time.
  */
 export function rebuild(db: Db, options: RebuildOptions = {}): RebuildReport {
-  const report = db.transaction((): RebuildReport => {
-    const stored = storedHead(db);
-    const key = stored === undefined ? firstDigestKey(db) : stored.key;
-    const choice =
-      options.snapshots === false
-        ? { chosen: null, refused: [] }
-        : chooseSnapshot(db, key, options.chain);
-    db.exec("DELETE FROM items; DELETE FROM item_grants; DELETE FROM item_counts;");
-    db.exec("DELETE FROM read_counts; DELETE FROM projection_head;");
-    clearTextIndex(db);
-    let replayed: number;
-    if (choice.chosen !== null) {
-      restoreProjection(db, choice.chosen.payload);
-      replayed = replayInto(db, choice.chosen.payload.seq);
-    } else {
-      if (key !== null) writeHead(db, { ...EMPTY_HEAD, key });
-      replayed = replayInto(db, -1);
-      fillReachEpoch(db);
-    }
-    const s = choice.chosen?.row;
-    return {
-      from: s === undefined ? "events" : "snapshot",
-      snapshot: s === undefined ? null : { n: s.n, cut: s.cut, cut_n: s.cut_n, seq: s.seq },
-      refused: choice.refused,
-      replayed,
-      generation: moveGeneration(db),
-    };
-  });
+  const report = db.transaction(() => rebuildLocked(db, options));
   reachMoved(db);
   return report;
+}
+
+/** rebuild()'s work, in the caller's transaction (which holds the log's lock). */
+function rebuildLocked(db: Db, options: RebuildOptions): RebuildReport {
+  const stored = storedHead(db);
+  const key = stored === undefined ? firstDigestKey(db) : stored.key;
+  const choice =
+    options.snapshots === false
+      ? { chosen: null, refused: [] }
+      : chooseSnapshot(db, key, options.chain);
+  db.exec("DELETE FROM items; DELETE FROM item_grants; DELETE FROM item_counts;");
+  db.exec("DELETE FROM read_counts; DELETE FROM projection_head;");
+  clearTextIndex(db);
+  let replayed: number;
+  if (choice.chosen !== null) {
+    restoreProjection(db, choice.chosen.payload);
+    replayed = replayInto(db, choice.chosen.payload.seq);
+    // A cut with no epoch row (restoreProjection kept the row, and its
+    // generation): the seq as the events give it.
+    if (choice.chosen.payload.epoch === null) fillReachEpoch(db);
+  } else {
+    if (key !== null) writeHead(db, { ...EMPTY_HEAD, key });
+    replayed = replayInto(db, -1);
+    fillReachEpoch(db);
+  }
+  const s = choice.chosen?.row;
+  return {
+    from: s === undefined ? "events" : "snapshot",
+    snapshot: s === undefined ? null : { n: s.n, cut: s.cut, cut_n: s.cut_n, seq: s.seq },
+    refused: choice.refused,
+    replayed,
+    generation: moveGeneration(db),
+  };
 }
 
 /** The log's first digest key, or null (migration 8's table; card GV3's fill keys under it). */
@@ -878,16 +884,26 @@ function firstDigestKey(db: Db): string | null {
 export function openProjection(db: Db): RebuildReport | null {
   if (!snapshotTable(db)) return null;
   if (db.prepare("SELECT n FROM projection_snapshots LIMIT 1").get() === undefined) return null;
+  if (headAgrees(db)) return null;
+  // Read again under the log's lock (the review of card GV19): read outside
+  // it, the head and the last event may straddle another process's append,
+  // which looks behind; a rebuild then would move the generation for
+  // nothing, so every handle's principal snapshots would be dropped.
+  const report = db.transaction(() => (headAgrees(db) ? null : rebuildLocked(db, {})));
+  if (report !== null) reachMoved(db);
+  return report;
+}
+
+/** Whether the projection's head row names the log's last event (or there is none of either). */
+function headAgrees(db: Db): boolean {
   const head = storedHead(db);
   const last = lastSeq(db);
-  const agrees =
-    head === undefined
-      ? last < 0
-      : head.seq === last &&
+  return head === undefined
+    ? last < 0
+    : head.seq === last &&
         (last < 0 ||
           String(db.prepare("SELECT id FROM events WHERE seq = ?").get(last)?.id ?? "") ===
             head.id);
-  return agrees ? null : rebuild(db);
 }
 
 /** Projects every event after `after`, as stored, a batch at a time; returns how many. */

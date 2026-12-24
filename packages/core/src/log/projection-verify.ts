@@ -238,7 +238,7 @@ function comparePostings(db: Db, copy: Db): { rows: number; first: ProjectionDif
  * crypto/sealed.ts useSealing).
  */
 export function verifyProjection(db: Db): ProjectionReport {
-  return atOneSnapshot(db, () => verifyAtOneMoment(db));
+  return atOneSnapshot(db, () => compareProjection(db));
 }
 
 /**
@@ -287,7 +287,14 @@ function atOneSnapshot<T>(db: Db, fn: () => T): T {
   return result;
 }
 
-function verifyAtOneMoment(db: Db): ProjectionReport {
+/**
+ * The comparison itself, in the caller's transaction or snapshot: what
+ * verifyProjection runs in its read-only snapshot, and what a cut runs in
+ * its own transaction under the log's lock (log/rollup.ts projectionAtCut,
+ * the review of card GV19), so the projection it saves is one this check
+ * found equal to the events.
+ */
+export function compareProjection(db: Db): ProjectionReport {
   const notes: string[] = [];
   const has = (name: string) =>
     Number(

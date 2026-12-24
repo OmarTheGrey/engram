@@ -8,11 +8,21 @@
 // latest snapshot the chain vouches for and replay only the events after it,
 // so the work grows with the tail, not with the log's whole history.
 //
-// How the chain vouches for it. The snapshot is captured in the cut's
-// transaction, under the log's lock, before the cut's boundary entry is
-// chained, and the boundary carries its digest (`projection`), so the chain
-// commits to the snapshot as it commits to every entry. A snapshot is loaded
-// only when every check holds (SnapshotCheck), each read by an index:
+// What a snapshot is, and what the chain commits to. The chain does not
+// cover the projection (log/projection-verify.ts), so a snapshot copied from
+// the live tables would carry whatever someone with database access had
+// written there, and a rebuild would put it back (the review of card GV19).
+// So a cut first compares the projection with a replay of every event
+// (compareProjection, in the cut's transaction, under the log's lock: work of
+// the order of the log, as the cut's own walk of the chain), and saves a
+// snapshot only when they are equal; otherwise, or above SNAPSHOT_MAX_CHARS,
+// it saves none, its boundary names no projection, and its report says why
+// (log/rollup.ts projectionAtCut). The boundary then carries the snapshot's
+// digest (`projection`), so the chain commits to these bytes being the ones
+// the cut saved, and the cut's check is what says they agreed with the
+// events then. A content digest the cut's handle cannot open is not checked
+// (verifyProjection's own limit), and is carried as stored. A snapshot is
+// loaded only when every check holds (SnapshotCheck), each read by an index:
 //   - file: its bytes match their sha256, decompress, and are a snapshot this
 //     Engram reads, taken on a log of this backend;
 //   - digest: its payload hashes to the digest its row records;
@@ -32,10 +42,10 @@
 //     the chain's head row, and no event is left unchained: the events the
 //     load replays are the ones the chain holds.
 // A snapshot that fails one is refused with that check and why, and the next
-// older one is tried, then a full replay: never a projection the chain does
-// not vouch for. Every check but the tail's reads a bounded number of rows;
-// the tail's reads the entries and events after the boundary, which the load
-// replays anyway.
+// older one is tried, then a full replay: never bytes other than those a cut
+// saved after finding them equal to the events. Every check but the tail's
+// reads a bounded number of rows; the tail's reads the entries and events
+// after the boundary, which the load replays anyway.
 //
 // What it holds, and erasure. A snapshot holds what the projection holds, as
 // stored: under shred a person scope's content sealed under its data key,
@@ -244,6 +254,28 @@ export function captureProjection(db: Db): ProjectionSnapshot {
     epoch: e === undefined ? null : Number(e.seq),
     text: textRows(db).map((r) => [r.n, r.item_id, r.scope, r.sealed]),
   };
+}
+
+/**
+ * The largest snapshot a cut saves, in characters of its JSON: a quarter of
+ * V8's longest string (2^29 - 24 characters on 64-bit). The payload is
+ * written and read as one JSON string, and its digest is taken over its
+ * canonical form, another; above this a cut saves no snapshot and says why
+ * (the review of card GV19), so a cut never fails on a large log, and the
+ * log opens and rebuilds by a full replay, as before card GV19.
+ */
+export const SNAPSHOT_MAX_CHARS = 2 ** 27;
+
+/**
+ * The length of the payload's JSON, summed a row at a time so no string of
+ * the whole is built (each row's own JSON, its separators and the frame):
+ * at most a few characters over JSON.stringify(payload).length.
+ */
+export function snapshotChars(payload: ProjectionSnapshot): number {
+  let n = 256;
+  const rows = [payload.items, payload.grants, payload.counts, payload.reads, payload.text];
+  for (const table of rows) for (const r of table) n += JSON.stringify(r).length + 1;
+  return n;
 }
 
 /** The snapshot's bytes: its JSON compressed (zstd where Node offers it, else gzip), as base64, and their sha256. */
@@ -653,8 +685,10 @@ export function restoreProjection(db: Db, payload: ProjectionSnapshot): void {
     db.prepare(
       "INSERT INTO projection_head (k, seq, event_id, max_ts, withheld, items, digest_key, unkeyed) VALUES (0, ?, ?, ?, ?, ?, ?, ?)",
     ).run(...head);
-  if (payload.epoch === null) db.exec("DELETE FROM reach_epoch");
-  else
+  // No epoch row at the cut: the row is left as it is, so its generation is
+  // kept and never repeats an earlier value (a stale handle's key matching
+  // again), and rebuild() recomputes its seq after the tail (fillReachEpoch).
+  if (payload.epoch !== null)
     db.prepare(
       "INSERT INTO reach_epoch (k, seq) VALUES (0, ?) ON CONFLICT (k) DO UPDATE SET seq = excluded.seq",
     ).run(payload.epoch);
