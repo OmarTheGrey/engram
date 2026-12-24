@@ -342,7 +342,7 @@ describe("the core determinism rule", () => {
     ]);
   });
 
-  test("the transport's Date.now calls are found at lines 40, 47, 60 and 250, 268, so each file is read to its end", () => {
+  test("the transport's Date.now calls are found at their pinned lines, three in the worker and two in the client, so each file is read to its end", () => {
     const lines = (file: string) =>
       findings(readFileSync(join(root, "packages", "core", file), "utf8")).map((f) => f.line);
     expect(lines("src/db/postgres-worker.ts")).toEqual([40, 47, 60]);
