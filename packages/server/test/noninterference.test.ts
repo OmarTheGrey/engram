@@ -361,6 +361,8 @@ const SETTINGS: Record<string, readonly (Setup | "option")[] | string> = {
   redactRetention: ["option"],
   // Card GV5: engram serve --retrieval index builds the plane on the text index.
   retrieval: ["index"],
+  // Card GV6: engram serve --guard-batch builds the plane with the batch option.
+  commit: ["batch"],
   lintModel:
     "the model-based lints' model (card L3), injected by the runner; no served workspace sets it, and the plane never calls a model on a served route",
   lintNli: "the NLI tier's scorer (card L7), injected by the runner; no served workspace sets it",

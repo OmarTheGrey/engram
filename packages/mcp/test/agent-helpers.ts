@@ -68,7 +68,13 @@ export function userItem(n: number, scope: string, content: string): MemoryItem 
  */
 export async function agentWorkspace(
   policy: Policy = loadPreset("medium"),
-  options: { noninterference?: boolean; retrieval?: "index"; keyProvider?: KeyProvider } = {},
+  options: {
+    noninterference?: boolean;
+    retrieval?: "index";
+    keyProvider?: KeyProvider;
+    /** Card GV6: as engram serve --guard-batch builds its plane. */
+    guardBatch?: { max_wait_ms?: number; max_size?: number };
+  } = {},
 ) {
   const raw = openSqlite(":memory:");
   migrate(raw);
@@ -85,6 +91,8 @@ export async function agentWorkspace(
       ...(options.retrieval === "index" ? { retrieval: { pipeline: "index" as const } } : {}),
       // Card GV52: a person scope's content sealed, as under erasure.mode shred.
       ...(options.keyProvider === undefined ? {} : { keyProvider: options.keyProvider }),
+      // Card GV6: guards decided on one read snapshot and committed in a batch.
+      ...(options.guardBatch === undefined ? {} : { commit: { batch: options.guardBatch } }),
     },
     options.noninterference === true ? { responses: { noninterference: true } } : {},
   );

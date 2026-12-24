@@ -307,6 +307,31 @@ const RETRIEVAL = (help: string) =>
     card: "GV5",
   });
 
+/** Card GV6: the durability mode the log commits under; absent, full, as before. */
+const DURABILITY = (help: string) =>
+  flag({
+    type: "string",
+    label: "Durability",
+    help,
+    control: "choice" as const,
+    choices: ["full", "normal"],
+    defaultText: "full",
+    advanced: true,
+    card: "GV6",
+  });
+
+/** Card GV6: guards decided on one read snapshot and committed in a batch; absent, each alone. */
+const GUARD_BATCH = (help: string) =>
+  flag({
+    type: "string",
+    label: "Guard batch",
+    help,
+    control: "text" as const,
+    defaultText: "each guard committed alone",
+    advanced: true,
+    card: "GV6",
+  });
+
 const SCOPE = (help: string) =>
   flag({ type: "string", label: "Scope", help, control: "scope" as const });
 
@@ -625,6 +650,12 @@ export const OPTIONS = {
     }),
     retrieval: RETRIEVAL(
       "in process only: index finds the candidates by the plane's text index, a stated word match over the scopes you read, each item's matched words in its explanation (term:<word>, or for an item whose content may be sealed term#<n>, the word's place in the question, printed with the word beside it); with --server give it to engram serve",
+    ),
+    durability: DURABILITY(
+      "in process only: how the log commits; full survives a power loss, normal (SQLite synchronous NORMAL, Postgres synchronous_commit off) an application crash only; with --server give it to engram serve",
+    ),
+    "guard-batch": GUARD_BATCH(
+      "in process only: on, <max_wait_ms> or <max_wait_ms>,<max_size>: guards decided on one read snapshot and committed together, each answered once its read event has committed; with --server give it to engram serve",
     ),
     ...CLIENT_OPTIONS,
   },
@@ -1583,6 +1614,12 @@ export const OPTIONS = {
     retrieval: RETRIEVAL(
       "index: every guard (POST /guard) finds its candidates by the plane's text index, a stated word match over the asker's scopes, each item's matched words in its explanation (term:<word>, or term#<n>, the word's place in the question, for an item whose content may be sealed); reads are unchanged",
     ),
+    durability: DURABILITY(
+      "how the log commits: full (the default) survives a power loss; normal (SQLite synchronous NORMAL, Postgres synchronous_commit off) survives an application crash, not a power loss; engram doctor states the mode",
+    ),
+    "guard-batch": GUARD_BATCH(
+      "on, <max_wait_ms> or <max_wait_ms>,<max_size> (defaults 2 and 32): guards that arrive together are decided on one read snapshot outside the log's lock and committed in one transaction, each answered only once its read event has committed; reads are unchanged",
+    ),
   },
   mcp: {
     ...STORE_OPTIONS,
@@ -1610,6 +1647,12 @@ export const OPTIONS = {
     }),
     retrieval: RETRIEVAL(
       "index: memory_guard finds its candidates by the plane's text index, a stated word match over the actor's scopes, each item's matched words in its explanation; other tools are unchanged; with --server give it to engram serve",
+    ),
+    durability: DURABILITY(
+      "how the log this process opens commits: full survives a power loss, normal an application crash only; with --server give it to engram serve",
+    ),
+    "guard-batch": GUARD_BATCH(
+      "on, <max_wait_ms> or <max_wait_ms>,<max_size>: memory_guard calls that arrive together are decided on one read snapshot and committed together; other tools are unchanged; with --server give it to engram serve",
     ),
     ...MCP_OFFERS,
   },
@@ -1640,6 +1683,11 @@ export const OPTIONS = {
     // Card GV5: carried into the harness's entry, as engram mcp takes it.
     retrieval: RETRIEVAL(
       "the entry launches engram mcp --retrieval index: memory_guard finds its candidates by the plane's text index",
+    ),
+    // Card GV6: carried into the harness's entry, as engram mcp takes them.
+    durability: DURABILITY("the entry launches engram mcp --durability with this mode"),
+    "guard-batch": GUARD_BATCH(
+      "the entry launches engram mcp --guard-batch with this value: memory_guard calls decided on one read snapshot and committed together",
     ),
     ...MCP_INSTALL_OWN,
   },
@@ -2068,6 +2116,9 @@ export const OPTIONS = {
       advanced: true,
       card: "GV31",
     }),
+    durability: DURABILITY(
+      "the durability mode to state as a surface given --durability would open the log: full (the default) or normal; read back from the connection",
+    ),
     ...AUTH_OPTIONS,
   },
   discover: {

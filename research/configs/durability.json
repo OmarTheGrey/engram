@@ -1,0 +1,55 @@
+{
+  "name": "gv-durability",
+  "card": "GV6",
+  "workload": {
+    "path": "research/configs/guard-workload.json",
+    "sha256": "19bd7aee7e3401e3386259ff3fd81e44dce9f36514e8d48b3f35cc61557d9e29"
+  },
+  "cell": {
+    "items": 100000,
+    "history": 100000,
+    "rate": 20,
+    "why": "The cell card GV2's service level is judged at (research/configs/guard-workload.json): every mode is compared there, where one writer's commit is the queue."
+  },
+  "samples": {
+    "sqlite-full": "research/results/gv-durability-samples-sqlite-full.jsonl",
+    "sqlite-normal": "research/results/gv-durability-samples-sqlite-normal.jsonl",
+    "postgres-full": "research/results/gv-durability-samples-postgres-full.jsonl",
+    "postgres-normal": "research/results/gv-durability-samples-postgres-normal.jsonl"
+  },
+  "measure": "node packages/core/bench/guard.ts --config research/configs/perf-budget.json --backends <backend> --sizes 100000 --histories 100000 --rates 20 --durability <mode> --out <samples file>, on a quiet machine under card GV2's protocol",
+  "floors": {
+    "samples": 10000,
+    "runs": 5
+  },
+  "bootstrap": {
+    "resamples": 2000,
+    "seed": 6,
+    "level": 0.95
+  },
+  "settings": {
+    "sqlite": {
+      "full": "synchronous=FULL, journal_mode=WAL (node:sqlite's build default; sqlite.ts sets nothing)",
+      "normal": "synchronous=NORMAL, journal_mode=WAL (engram serve --durability normal)"
+    },
+    "postgres": {
+      "full": "synchronous_commit=on (the server's default; nothing sent)",
+      "normal": "synchronous_commit=off, sent at startup (engram serve --durability normal)"
+    }
+  },
+  "survives": {
+    "sqlite": {
+      "full": { "application_crash": true, "power_loss": true },
+      "normal": { "application_crash": true, "power_loss": false }
+    },
+    "postgres": {
+      "full": { "application_crash": true, "power_loss": true },
+      "normal": { "application_crash": true, "power_loss": false }
+    }
+  },
+  "notes": [
+    "What a committed decision survives is stated from each backend's documented guarantee, not measured: SQLite in WAL mode with synchronous FULL syncs the write-ahead log at every commit; with NORMAL it syncs only at checkpoints, so a commit survives the process's death (the WAL file holds it) but a power loss or operating system crash can roll back the last commits, never corrupting the file. Postgres with synchronous_commit on returns once the commit's WAL record is flushed; off returns before, so a server crash or power loss can lose the commits of up to three times wal_writer_delay, with no inconsistency; the Engram process's own death loses nothing the server acknowledged.",
+    "No record is held only in memory in either mode: a guard is answered only after its read event's transaction has committed (card GV6, plane/batch.ts and plane/read.ts).",
+    "A mode not yet measured is reported as not measured; the latency cells are a wall-clock measurement on a quiet machine under card GV2's protocol, which no agent session takes (the lead's word of 2026-12-21)."
+  ]
+}

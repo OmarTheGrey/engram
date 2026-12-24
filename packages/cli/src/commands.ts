@@ -28,9 +28,13 @@ import {
   type BundleRow,
   type CaseReport,
   CaseSuiteError,
+  type CommitBatch,
   type Confirmed,
+  checkBatch,
+  checkDurability,
   checkProfileFact,
   correctsOf,
+  type Durability,
   FACETS,
   type FacetGrantDone,
   type FacetGrantPlan,
@@ -230,6 +234,68 @@ export interface WorkspaceFlags {
   server?: string | undefined;
   /** Card GV5: engram guard --retrieval index, in process only. */
   retrieval?: string | undefined;
+  /** Card GV6: engram guard --durability full|normal, in process only. */
+  durability?: string | undefined;
+  /** Card GV6: engram guard --guard-batch on|<ms>[,<size>], in process only. */
+  "guard-batch"?: string | undefined;
+}
+
+/**
+ * Card GV6: the durability mode `--durability` names (db/durability.ts),
+ * checked: full or normal, or nothing (full). With a server named it is
+ * refused, since the server opens its own log (engram serve --durability).
+ */
+export function durabilityFlagOf(
+  value: string | undefined,
+  server: string | undefined,
+): Durability | undefined {
+  let mode: Durability | undefined;
+  try {
+    mode = checkDurability(value);
+  } catch (e) {
+    throw new UsageError((e as Error).message);
+  }
+  if (mode !== undefined && server !== undefined)
+    throw new UsageError(
+      "--durability sets how the log this process opens commits; over --server give it to engram serve",
+    );
+  return mode;
+}
+
+/**
+ * Card GV6: the batch option `--guard-batch` names (plane/batch.ts): `on`
+ * (the defaults), `<max_wait_ms>` or `<max_wait_ms>,<max_size>`, checked by
+ * core; nothing, each guard committed alone. With a server named it is
+ * refused, since the server's plane is built with its own.
+ */
+export function guardBatchOf(
+  value: string | undefined,
+  server: string | undefined,
+): CommitBatch | undefined {
+  if (value === undefined) return undefined;
+  const parts = value === "on" ? [] : value.split(",").map((p) => p.trim());
+  const number = (p: string | undefined) => (p === undefined || p === "" ? Number.NaN : Number(p));
+  const batch: CommitBatch =
+    parts.length === 0
+      ? {}
+      : parts.length <= 2
+        ? {
+            max_wait_ms: number(parts[0]),
+            ...(parts.length === 2 ? { max_size: number(parts[1]) } : {}),
+          }
+        : { max_wait_ms: Number.NaN };
+  try {
+    checkBatch(batch);
+  } catch (e) {
+    throw new UsageError(
+      `--guard-batch ${value}: give on, <max_wait_ms> or <max_wait_ms>,<max_size> (${(e as Error).message})`,
+    );
+  }
+  if (server !== undefined)
+    throw new UsageError(
+      "--guard-batch builds the plane this process opens; over --server give it to engram serve",
+    );
+  return batch;
 }
 
 /**
@@ -266,6 +332,13 @@ const workspaceOf =
     requireStore,
     readOnlyStore,
     ...(flags.retrieval === "index" ? { retrieval: "index" as const } : {}),
+    // Card GV6: the log's durability mode and the guards' batch, when named.
+    ...(flags.durability === undefined
+      ? {}
+      : { durability: durabilityFlagOf(flags.durability, undefined) }),
+    ...(flags["guard-batch"] === undefined
+      ? {}
+      : { guardBatch: guardBatchOf(flags["guard-batch"], undefined) }),
   });
 
 export interface SessionOptions {
@@ -662,6 +735,9 @@ export const GUARD = plane({
       );
     // Card GV5: the text index, in process only (refused with --server).
     retrievalOf(values.retrieval, serverOf(io, values));
+    // Card GV6: the durability mode and the batch, in process only too.
+    durabilityFlagOf(values.durability, serverOf(io, values));
+    guardBatchOf(values["guard-batch"], serverOf(io, values));
     return {
       io: clock.io,
       flags: values,

@@ -26,6 +26,13 @@
 // stage's mark is then the second attempt's, and the resolve stage's time,
 // counted from the guard's start, includes the refused attempt.
 //
+// On a plane built with `commit: { batch }` (card GV6, plane/batch.ts) the
+// guards that arrive together are decided on one read snapshot outside the
+// lock and committed in one transaction; each guard's answer is the one this
+// path gives it run serially, and none is answered before its read event has
+// committed. The stage marks are then the batch's: resolve and fetch, filter
+// and rank as each guard's decision passed them, record at the commit.
+//
 // A purpose, an audience and a deadline are refused, naming the card that
 // builds each (GV10, GV34 and GV7), until those land: a caller never gets a
 // guard that silently ignores what it asked for.
@@ -71,6 +78,7 @@ import { type Actor, InvalidCallError } from "../actor.ts";
 import type { PlaneDeps, ReadResult } from "../plane.ts";
 import { NotImplementedYet } from "../plane.ts";
 import { Id } from "../schema.ts";
+import { batchedRead } from "./batch.ts";
 import { filteredRead, READ_STAGES, type ReadStage } from "./read.ts";
 import { checkCall } from "./write.ts";
 
@@ -222,7 +230,7 @@ export async function guard(
       `Plane.guard: the text index's fetch limit must be a whole number of at least 1, not ${JSON.stringify(r.fetch)}`,
     );
   const marks: Partial<Record<GuardStage, number>> = {};
-  const read = await filteredRead(deps, actor, { text: question, at: query.at }, undefined, {
+  const hooks = {
     cap: k,
     ...(candidates === undefined ? {} : { candidates }),
     ...(timer === undefined
@@ -232,7 +240,15 @@ export async function guard(
             marks[stage] = timer();
           },
         }),
-  });
+  };
+  const readQuery = { text: question, at: query.at };
+  // Card GV6: under the batch option the guard is decided with the others
+  // that arrive with it, on one read snapshot, and answered only once the
+  // batch's read events have committed (plane/batch.ts).
+  const read =
+    deps.commit?.batch !== undefined
+      ? await batchedRead(deps, actor, readQuery, hooks)
+      : await filteredRead(deps, actor, readQuery, undefined, hooks);
   return {
     items: read.items,
     explanations: read.explanations,

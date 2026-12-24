@@ -768,6 +768,11 @@ describe("the machine tools", () => {
     expect(doctor.ok, doctor.text).toBe(true);
     expect(Array.isArray(doctor.structured.checks)).toBe(true);
     expect(doctor.structured).not.toHaveProperty("disclosure");
+    // Card GV6: the durability mode the log commits under, stated.
+    const durability = (doctor.structured.checks as { name: string; detail: string }[]).find(
+      (c) => c.name === "durability",
+    );
+    expect(durability?.detail ?? "").toMatch(/^(full|in memory)|^no log yet/);
     // Card GV31: with disclosure, the declared list, as engram doctor --disclosure gives it.
     const declared = await call("engram_doctor", { disclosure: true });
     expect(declared.ok, declared.text).toBe(true);

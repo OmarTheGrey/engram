@@ -10,6 +10,7 @@ export * from "./crypto/keys.ts";
 export * from "./crypto/rotate.ts";
 export * from "./crypto/sealed.ts";
 export * from "./db/db.ts";
+export * from "./db/durability.ts";
 export { MIGRATIONS, type Migration, migrate, migrationText } from "./db/migrate.ts";
 export {
   isServerTimeout,
@@ -19,7 +20,7 @@ export {
   type PostgresOptions,
   rewritePlaceholders,
 } from "./db/postgres.ts";
-export { openSqlite } from "./db/sqlite.ts";
+export { openSqlite, type SqliteOptions } from "./db/sqlite.ts";
 export {
   STATEMENT_CACHE_SIZE,
   type StatementCacheStats,

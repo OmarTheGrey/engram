@@ -5,7 +5,9 @@
 // Lee, who holds the role with her and has a person scope of his own), read
 // (by Dana, her agent, Lee, HR and Sam, a grantee), grant change (by an
 // item's owner or a co-holder, RV7's rule), promote, retain, offboard
-// (Dana's), adopt, handle reopen and clock advance. Every command that names
+// (Dana's), adopt, handle reopen and clock advance, and since card GV6 a
+// batch of two to four guards on the batch option (plane/batch.ts), which
+// may crash after its decision or inside its commit. Every command that names
 // an item draws it from the live projection when the command runs, so the
 // sequence acts on items that exist. Writes, grant changes and offboardings
 // may stop at a crash window (test/helpers/failpoint.ts): the handle dies
@@ -193,6 +195,9 @@ interface Seen {
    * the dogfood report's replay above judges each by `contentKindProblem`.
    */
   floored: number;
+  /** Batches of guards (card GV6) that crashed after their decision or in their commit, and those that committed. */
+  batchCrashes: number;
+  batchesCommitted: number;
 }
 const newSeen = (): Seen => ({
   commands: {},
@@ -214,6 +219,8 @@ const newSeen = (): Seen => ({
   adoptionPasses: 0,
   coholderRetractions: 0,
   floored: 0,
+  batchCrashes: 0,
+  batchesCommitted: 0,
 });
 
 /** The pinned gaps the main property relaxes; `strict` judges them too. */
@@ -707,6 +714,85 @@ class Read extends Step {
   }
 }
 
+/** Where a batch of guards may stop (card GV6): after its decision, or inside its commit. */
+type BatchCrash = "none" | "decided" | "commit";
+
+/**
+ * Card GV6: guards by several readers at once on a plane built with the batch
+ * option (plane/batch.ts), decided on one read snapshot and committed in one
+ * transaction; it may crash after the decision (the `snapshot:after` point)
+ * or inside the commit (`commit:before`, with read events appended). Every
+ * answer is judged as a read's is, every answered guard's read event is in
+ * the log, and a crash leaves no read event of the batch and answers none.
+ */
+class BatchGuards extends Step {
+  readonly name = "batch";
+  readonly readers: readonly Who[];
+  readonly text: boolean;
+  readonly crash: BatchCrash;
+  constructor(readers: readonly Who[], text: boolean, crash: BatchCrash) {
+    super();
+    this.readers = readers;
+    this.text = text;
+    this.crash = crash;
+  }
+  async act(m: Model, r: Real) {
+    const start = logHead(r.base);
+    const plane = createPlane({
+      ...r.handle.deps,
+      commit: { batch: { max_wait_ms: 0, max_size: this.readers.length } },
+    });
+    if (this.crash === "decided") r.handle.fp.arm("snapshot:after", "crash");
+    if (this.crash === "commit")
+      r.handle.fp.arm("commit:before", "crash", (hit) => hit.appended.some((e) => e.op === "read"));
+    const settled = await Promise.allSettled(
+      this.readers.map((who) =>
+        plane.guard(ACTORS[who], { question: this.text ? "note" : "note release", at: m.at }),
+      ),
+    );
+    r.handle.fp.clear();
+    const crashed = settled.filter(
+      (s) => s.status === "rejected" && s.reason instanceof Crashed,
+    ).length;
+    const appended = allEvents(r.base).filter((e) => e.seq > start && e.op === "read");
+    if (crashed > 0) {
+      // The batch is answered all or nothing: every guard with the crash, and
+      // no read event of it in the log.
+      expect(crashed, `${this}: a crash answered only some guards`).toBe(this.readers.length);
+      expect(appended, `${this}: a crashed batch left read events`).toEqual([]);
+      m.alive = false;
+      m.crashed = true;
+      m.seen.crashes++;
+      m.seen.batchCrashes++;
+      return;
+    }
+    m.seen.batchesCommitted++;
+    expect(appended.length, `${this}: one read event per guard`).toBe(this.readers.length);
+    const erased = erasedIds(allEvents(r.base));
+    settled.forEach((s, i) => {
+      if (s.status === "rejected") throw s.reason;
+      const reader = ACTORS[this.readers[i] as Who];
+      expect(
+        appended.some((e) => e.id === s.value.decision_id),
+        `${this}: answered before its event committed`,
+      ).toBe(true);
+      for (const it of s.value.items) {
+        expect(
+          readable(r.policy, reader, it, m.at) &&
+            it.status === "active" &&
+            withinValidity(it, m.at),
+          `${this}: returned ${it.id} (${it.scope}, ${it.status}) to ${reader.id}, who may not read it at ${m.at}`,
+        ).toBe(true);
+        expect(erased.has(it.id), `${this}: returned erased ${it.id}`).toBe(false);
+      }
+      if (this.readers[i] === "sam" && s.value.items.length > 0) m.seen.grantedReads++;
+    });
+  }
+  toString() {
+    return `batch(${this.readers.join(", ")}${this.text ? ", text" : ""}${this.crash === "none" ? "" : `, crash ${this.crash}`})`;
+  }
+}
+
 class ChangeGrant extends Step {
   readonly name = "grant";
   readonly who: "dana" | "lee";
@@ -949,6 +1035,20 @@ const arbCommand: fc.Arbitrary<Step> = fc.oneof(
     weight: 6,
   },
   {
+    // Card GV6: two to four guards at once on the batch option.
+    arbitrary: fc
+      .tuple(
+        fc.array(weighted<Who>(["sam", 3], ["dana", 3], ["lee", 2], ["agent", 1], ["hr", 1]), {
+          minLength: 2,
+          maxLength: 4,
+        }),
+        fc.boolean(),
+        weighted<BatchCrash>(["none", 10], ["decided", 1], ["commit", 1]),
+      )
+      .map(([readers, t, c]) => new BatchGuards(readers, t, c)),
+    weight: 2,
+  },
+  {
     arbitrary: fc
       .tuple(
         weighted<"dana" | "lee">(["dana", 3], ["lee", 2]),
@@ -1155,6 +1255,7 @@ describe("the Plane as a state machine", () => {
       const kinds = [
         "write",
         "read",
+        "batch",
         "grant",
         "promote",
         "retain",
@@ -1167,6 +1268,8 @@ describe("the Plane as a state machine", () => {
       expect(
         kinds.every((k) => (seen.commands[k] ?? 0) > 0) &&
           seen.crashes > 0 &&
+          seen.batchCrashes > 0 &&
+          seen.batchesCommitted >= floor &&
           seen.reopens > 0 &&
           seen.erased > 0 &&
           seen.offboardReruns > 0 &&
@@ -1178,7 +1281,7 @@ describe("the Plane as a state machine", () => {
           seen.evicted >= floor &&
           seen.grantedReads >= floor &&
           seen.grantChanges >= floor,
-        `the model needs every command, crashes and reopens, erasures, offboardings run again, adoptions, denials, refusals in a frozen scope and of a co-holder, and at least ${floor} each of allowed promotions, evictions, granted reads and allowed grant changes; it saw ${JSON.stringify(seen)}`,
+        `the model needs every command, crashes and reopens, crashed and committed batches of guards, erasures, offboardings run again, adoptions, denials, refusals in a frozen scope and of a co-holder, and at least ${floor} each of allowed promotions, evictions, granted reads and allowed grant changes; it saw ${JSON.stringify(seen)}`,
       ).toBe(true);
       // Finding E14-F3's counter (card E2.15's acceptance): no log held one.
       expect(seen.heldUntrustedGrants, "grants on an item that held untrusted content").toBe(0);

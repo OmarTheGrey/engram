@@ -49,7 +49,7 @@ import {
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { HookHarness } from "@engram/mcp";
-import { parse, retrievalOf } from "./commands.ts";
+import { durabilityFlagOf, guardBatchOf, parse, retrievalOf } from "./commands.ts";
 import { serverOf } from "./connect.ts";
 import { codexHome } from "./harness-settings.ts";
 import { backupPath, hookPlan, InstallRefusal, prepareInto } from "./hook-install.ts";
@@ -1514,6 +1514,9 @@ const IN_PROCESS_ONLY: readonly string[] = [
   "export-jsonl",
   // Card GV5: a server is built with its own retrieval (engram serve --retrieval index).
   "retrieval",
+  // Card GV6: and opens its own log with its own durability and batch.
+  "durability",
+  "guard-batch",
 ];
 
 /** The OS user name the default principal is made from: USER, USERNAME, then LOGNAME. */
@@ -1592,6 +1595,8 @@ export function requestOf(
   }
   // Card GV5: a value engram mcp would refuse is refused here, before anything is written.
   retrievalOf(v.retrieval as string | undefined, undefined);
+  durabilityFlagOf(v.durability as string | undefined, undefined);
+  guardBatchOf(v["guard-batch"] as string | undefined, undefined);
   const argv = ["mcp", "--as", actor];
   const members = (v.member as string[] | undefined) ?? (defaulted ? [actor] : []);
   for (const m of members) argv.push("--member", m);

@@ -9,8 +9,14 @@
 // the advisory lock or the session's settings (review finding P2-1). A failure
 // to start, an uncaught error or an exit is reported to the request in flight
 // at once rather than left to the main thread's timeout (P2-2).
+//
+// Card GV6: a request marked `conn: "snapshot"` runs on a second connection,
+// made with the same settings on the first such request (a handle that never
+// takes a snapshot holds one connection) and ended with the first at close;
+// it holds the read snapshot's REPEATABLE READ READ ONLY transaction
+// (postgres.ts), and losing it is fatal as losing the first is.
 import { type MessagePort, workerData } from "node:worker_threads";
-import type postgres from "postgres";
+import type Postgres from "postgres";
 import type { Request, Response, WorkerSettings } from "./postgres.ts";
 
 const { url, flag, port, settings } = workerData as {
@@ -21,7 +27,7 @@ const { url, flag, port, settings } = workerData as {
 };
 const signal = new Int32Array(flag);
 
-type Sql = postgres.Sql<{ bigint: bigint; numeric: number | bigint | string }>;
+type Sql = Postgres.Sql<{ bigint: bigint; numeric: number | bigint | string }>;
 
 let sql: Sql | undefined;
 let fatal: string | undefined;
@@ -74,17 +80,30 @@ function numeric(x: string): bigint | number | string {
   return String(n) === trimmed || Number.isNaN(n) ? n : x;
 }
 
+// Card GV6: the snapshot's connection, made on its first request with the
+// same settings; it is pinned as the first is, and losing it closes the Db.
+let snapshotSql: Sql | undefined;
+let snapshotUsed = false;
+let client: ((onclose: () => void) => Sql) | undefined;
+
 try {
   const { default: postgres } = await import("postgres");
-  sql = postgres(url, {
+  client = (onclose) => postgres(url, options(postgres, onclose));
+  sql = client(() => {
+    if (connected && !closing) die(lostCause());
+  });
+} catch (e) {
+  fatal = `could not start the Postgres driver: ${message(e)}`;
+}
+
+function options(postgres: typeof Postgres, onclose: () => void) {
+  return {
     max: 1,
     idle_timeout: 0,
     max_lifetime: null,
     connect_timeout: Math.max(1, Math.ceil(settings.connectTimeoutMs / 1000)),
     onnotice: () => {},
-    onclose: () => {
-      if (connected && !closing) die(lostCause());
-    },
+    onclose,
     types: {
       bigint: postgres.BigInt,
       // numeric (sum, avg): a bigint for an integer (a number when safe, see
@@ -98,9 +117,7 @@ try {
       },
     },
     connection: settings.connection,
-  });
-} catch (e) {
-  fatal = `could not start the Postgres driver: ${message(e)}`;
+  };
 }
 
 // Rows cross to the main thread by structured clone. An int8 or an integral
@@ -135,9 +152,22 @@ async function answer(db: Sql, req: Request): Promise<Response> {
     }
     case "close":
       closing = true;
-      await db.end({ timeout: 5 });
+      await Promise.all([db.end({ timeout: 5 }), snapshotSql?.end({ timeout: 5 })]);
       return { ok: true, rows: [], changes: 0 };
   }
+}
+
+/** The connection a request runs on: the snapshot's (card GV6), made on its first use, or the writing one. */
+function connectionFor(req: Request, main: Sql): Sql {
+  if (!("conn" in req) || req.conn !== "snapshot") return main;
+  if (snapshotSql === undefined) {
+    if (client === undefined) throw new Error("no driver");
+    snapshotSql = client(() => {
+      if (snapshotUsed && !closing) die(lostCause());
+    });
+  }
+  snapshotUsed = true;
+  return snapshotSql;
 }
 
 port.on("message", (req: Request) => {
@@ -151,7 +181,19 @@ port.on("message", (req: Request) => {
     });
     return;
   }
-  answer(sql, req).then(
+  const snapshot = "conn" in req && req.conn === "snapshot";
+  const run = snapshot
+    ? (async () => {
+        const db = connectionFor(req, sql as Sql);
+        if (req.op === "exec") await db.unsafe(req.sql).simple();
+        if (req.op === "query") {
+          const result = await db.unsafe(req.sql, req.params as never[]);
+          return { ok: true, rows: rows(result), changes: result.count ?? 0 } as Response;
+        }
+        return { ok: true, rows: [], changes: 0 } as Response;
+      })()
+    : answer(sql, req);
+  run.then(
     (res) => {
       if (inFlight) reply(res);
     },

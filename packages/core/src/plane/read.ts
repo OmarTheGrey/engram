@@ -358,7 +358,64 @@ async function readOnce(
   hooks: ReadHooks | undefined,
   snapshots: boolean,
 ): Promise<ReadResult> {
-  const { db, policy, newId } = deps;
+  const prepared = await prepareRead(deps, actor, query, only, hooks, snapshots);
+  // Everything from here runs in one synchronous transaction, which holds
+  // the log's write lock (see decideRead): the decision, then its record.
+  const result = deps.db.transaction(() => decideRead(deps, prepared).record());
+  // The record stage ends when the transaction has committed (plan rule 5).
+  hooks?.mark?.("record");
+  return result;
+}
+
+/**
+ * A read made ready to decide (card GV6): its checked call, the reader's
+ * reach from its principal snapshot, and the store's hits, all read before
+ * the log's lock. decideRead takes it from there.
+ */
+export interface PreparedRead {
+  readonly actor: Actor;
+  readonly query: ReadQuery;
+  readonly only: string | undefined;
+  readonly hooks: ReadHooks | undefined;
+  readonly requested: string;
+  readonly validAt: string;
+  readonly within: ReadWithin | undefined;
+  readonly proposed: readonly string[] | undefined;
+  readonly spellings: readonly string[];
+  readonly resolved: ReturnType<typeof resolvePrincipal> | undefined;
+  readonly reach: Reach | undefined;
+  readonly scopes: readonly string[];
+  readonly core: boolean;
+  readonly indexed: boolean;
+  readonly terms: ReturnType<typeof queryTerms>;
+  readonly words: ReturnType<typeof wordTerms>;
+  readonly searched: Awaited<ReturnType<typeof matching>> | undefined;
+}
+
+/**
+ * A read decided and not yet recorded (card GV6): `at` is the access time it
+ * was decided at, and `record` appends its read event and explanation rows
+ * and returns what the reader is shown. Call `record` in a transaction, on a
+ * log no event but reads has reached since the decision, and none of whose
+ * reads moved `at` (plane/batch.ts checks both); readOnce calls it in the
+ * transaction that decided.
+ */
+export interface DecidedRead {
+  readonly at: string;
+  readonly requested: string;
+  record(): ReadResult;
+}
+
+/** The part of a read before the lock (card GV6: shared by the single read and the batch). */
+export async function prepareRead(
+  deps: PlaneDeps,
+  actor: Actor,
+  query: ReadQuery,
+  only: string | undefined,
+  hooks: ReadHooks | undefined,
+  snapshots: boolean,
+): Promise<PreparedRead> {
+  const { db, policy } = deps;
   checkCall(actor, query?.at, only === undefined ? "read" : "readById");
   const requested = query.at;
   // The time validity windows are judged at (card RV5, findings RV-SRF-2
@@ -421,6 +478,52 @@ async function readOnce(
     core || indexed || reach === undefined
       ? undefined
       : await matching(deps, reach, scopes, query.text);
+  return {
+    actor,
+    query,
+    only,
+    hooks,
+    requested,
+    validAt,
+    within,
+    proposed,
+    spellings,
+    resolved,
+    reach,
+    scopes,
+    core,
+    indexed,
+    terms,
+    words,
+    searched,
+  };
+}
+
+/**
+ * The read's decision, in a transaction or a read snapshot (card GV6): no
+ * statement it runs writes; `record` writes.
+ */
+export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead {
+  const { db, policy, newId } = deps;
+  const {
+    actor,
+    query,
+    only,
+    hooks,
+    requested,
+    validAt,
+    within,
+    proposed,
+    spellings,
+    resolved,
+    reach,
+    scopes,
+    core,
+    indexed,
+    terms,
+    words,
+    searched,
+  } = prepared;
   // Everything from here runs in one synchronous transaction, which holds
   // the log's write lock (BEGIN IMMEDIATE on SQLite, the advisory lock on
   // Postgres). A read is not in the write queue, and its snapshot is older
@@ -453,7 +556,13 @@ async function readOnce(
   // a scope the reader may read is read whole only when the read needs it
   // whole: a store hit, a candidate, an item a narrowing or a held list asks
   // about (review of card GV3, its speed work).
-  const result = db.transaction(() => {
+  //
+  // Card GV6: a batch of guards (plane/batch.ts) runs this decision inside a
+  // read snapshot instead (Db.snapshot), outside the lock, and records it
+  // under the lock only when no event but reads has appended since the
+  // snapshot and none moved its access time; the guarantee above then holds
+  // of the batch's record as it holds of a single read's.
+  {
     // A reach served from a principal snapshot stands only while its key
     // does (card GV4): checked first, before anything is decided or appended.
     if (resolved !== undefined) confirmUnderLock(db, resolved);
@@ -691,57 +800,57 @@ async function readOnce(
             ...(fetched?.cut === true ? { fetch: { limit: fetchLimit(deps) } } : {}),
           },
     );
-    const appended = appendEvent(db, {
-      id: newId(),
-      ts: at,
-      op: "read",
-      item_id: null,
-      actor: actor.id,
-      scope_from: null,
-      scope_to: null,
-      decision: "allow",
-      reason,
-      policy_id: readRuleId(policy, actor),
-      item_ids: shown.map((a) => a.item.id),
-      schema_version: UNLABELLED_VERSION,
-    });
-    const insert = db.prepare(
-      "INSERT INTO explanations (read_id, rank, item_id, body) VALUES (?, ?, ?, ?)",
-    );
-    for (const e of explanations) insert.run(appended.id, e.rank, e.item_id, JSON.stringify(e));
-    // The reader is shown its read event without the out-of-reach count
-    // (card RD2, read-reason.ts); the log keeps it.
-    const result: ReadResult = {
-      items: shown.map((a) => disclosedItem(actor, a.item, view)),
-      explanations,
-      filtered,
-      event: { ...appended, reason: shownReadReason(appended.reason) },
+    const record = (): ReadResult => {
+      const appended = appendEvent(db, {
+        id: newId(),
+        ts: at,
+        op: "read",
+        item_id: null,
+        actor: actor.id,
+        scope_from: null,
+        scope_to: null,
+        decision: "allow",
+        reason,
+        policy_id: readRuleId(policy, actor),
+        item_ids: shown.map((a) => a.item.id),
+        schema_version: UNLABELLED_VERSION,
+      });
+      const insert = db.prepare(
+        "INSERT INTO explanations (read_id, rank, item_id, body) VALUES (?, ?, ?, ?)",
+      );
+      for (const e of explanations) insert.run(appended.id, e.rank, e.item_id, JSON.stringify(e));
+      // The reader is shown its read event without the out-of-reach count
+      // (card RD2, read-reason.ts); the log keeps it.
+      const result: ReadResult = {
+        items: shown.map((a) => disclosedItem(actor, a.item, view)),
+        explanations,
+        filtered,
+        event: { ...appended, reason: shownReadReason(appended.reason) },
+      };
+      // Asked for on a narrowed read only (card TW6): the returned items'
+      // origins from the log, and the reader's own held candidates apart; with
+      // both asked for, the held candidates' origins too (card TW9's review: a
+      // model's held answer is a guess, never the person's own).
+      const held =
+        within?.held === true
+          ? candidates.filter(
+              (i) =>
+                i.status === "candidate" &&
+                i.owner === actor.id &&
+                readableScope(policy, actor, i.scope) &&
+                // Card TW16: a question asked of the reader waits in their
+                // approval queue, answered or declined, never accepted; the
+                // log's mark says so (asked only of an item carrying its ref).
+                !isAsk(db, i),
+            )
+          : [];
+      if (within?.origins === true)
+        result.origins = itemOrigins(db, [...shown.map((a) => a.item), ...held]);
+      if (within?.held === true) result.held = held.map((i) => disclosedItem(actor, i, view));
+      return result;
     };
-    // Asked for on a narrowed read only (card TW6): the returned items'
-    // origins from the log, and the reader's own held candidates apart; with
-    // both asked for, the held candidates' origins too (card TW9's review: a
-    // model's held answer is a guess, never the person's own).
-    const held =
-      within?.held === true
-        ? candidates.filter(
-            (i) =>
-              i.status === "candidate" &&
-              i.owner === actor.id &&
-              readableScope(policy, actor, i.scope) &&
-              // Card TW16: a question asked of the reader waits in their
-              // approval queue, answered or declined, never accepted; the
-              // log's mark says so (asked only of an item carrying its ref).
-              !isAsk(db, i),
-          )
-        : [];
-    if (within?.origins === true)
-      result.origins = itemOrigins(db, [...shown.map((a) => a.item), ...held]);
-    if (within?.held === true) result.held = held.map((i) => disclosedItem(actor, i, view));
-    return result;
-  });
-  // The record stage ends when the transaction has committed (plan rule 5).
-  hooks?.mark?.("record");
-  return result;
+    return { at, requested, record };
+  }
 }
 
 /**

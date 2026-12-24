@@ -15,9 +15,10 @@ import { readFileSync } from "node:fs";
 import { createFakeAdapter } from "@engram/adapters";
 import { expect, test } from "vitest";
 import type { Actor } from "../../../src/actor.ts";
-import type { Db, Param, Statement } from "../../../src/db/db.ts";
+import { type Db, forwardSnapshot, type Param, type Statement } from "../../../src/db/db.ts";
 import { migrate } from "../../../src/db/migrate.ts";
 import { appendEvent } from "../../../src/events.ts";
+import { batchStats } from "../../../src/plane/batch.ts";
 import { syncBeforeRead } from "../../../src/plane/before-read.ts";
 import { twinEvidence } from "../../../src/plane/twin.ts";
 import { createPlane } from "../../../src/plane.ts";
@@ -156,6 +157,8 @@ function recording(db: Db) {
     dialect: db.dialect,
     exec: (sql) => db.exec(sql),
     transaction: (fn) => db.transaction(fn),
+    // Card GV6: a batch's decision runs in the backend's read snapshot.
+    ...forwardSnapshot(db),
     close: () => db.close(),
     prepare(sql): Statement {
       const s = db.prepare(sql);
@@ -232,6 +235,9 @@ const GUARD_PATH: readonly string[] = [
   // chain's unique seq, else its id by the events' primary key.
   "SELECT (SELECT seq FROM reach_epoch WHERE k = 0) AS epoch, (SELECT coalesce(max(seq), -1) FROM events) AS head, (SELECT coalesce((SELECT c.hash FROM chain c WHERE c.seq = r.seq AND c.kind = \u0027event\u0027), (SELECT e.id FROM events e WHERE e.seq = r.seq)) FROM reach_epoch r WHERE r.k = 0) AS ident",
   "INSERT INTO reach_epoch (k, seq) VALUES (0, ?) ON CONFLICT (k) DO UPDATE SET seq = excluded.seq",
+  // Card GV6: a batch's commit checks that no event but reads appended since
+  // its snapshot's head (plane/batch.ts NOT_A_READ_SINCE_SQL).
+  "SELECT seq FROM events WHERE seq \u003e ? AND op \u003c\u003e \u0027read\u0027 ORDER BY seq LIMIT 1",
   // Card GV5: the text index, kept by every write and asked by a guard on it.
   "SELECT item_id FROM item_text_rows WHERE sealed = 1 AND scope IN (?)",
   "sqlite: SELECT h.item_id, h.hits, CASE WHEN i.status = 'active' THEN 1 ELSE 0 END AS active, i.valid_from FROM (SELECT r.item_id, count(*) AS hits FROM json_each(?) AS q JOIN item_text ON item_text MATCH q.value JOIN item_text_rows r ON r.n = item_text.rowid GROUP BY r.item_id) h JOIN items i ON i.id = h.item_id ORDER BY active DESC, h.hits DESC, i.valid_from DESC, h.item_id LIMIT ?",
@@ -376,6 +382,22 @@ forEachBackend((backend: Backend) => {
     });
     await indexed.guard(READER, { question: "release 5", at: AT });
     await indexed.guard(GRANTEE, { question: "note release", at: AT });
+    // Card GV6: guards decided on one read snapshot and committed in a batch,
+    // by a member, a grantee and over a retriever's ids.
+    const batchDeps = {
+      db: rec.db,
+      adapter,
+      policy: POLICY,
+      newId: () => uuid(6_500_000 + ++n),
+      commit: { batch: { max_wait_ms: 0, max_size: 3 } },
+    };
+    const batched = createPlane(batchDeps);
+    await Promise.all([
+      batched.guard(READER, { question: "release 5", at: AT }),
+      batched.guard(GRANTEE, { question: "release", at: AT }),
+      batched.guard(READER, { question: "release", candidates: [uuid(301), uuid(10)], at: AT }),
+    ]);
+    expect(batchStats(batchDeps)).toMatchObject({ committed: 3, redecided: 0 });
     const mine = item(9_000_001, READER.id, READER.id, { grants: [] });
     expect((await plane.write(READER, mine, AT)).event.decision).toBe("allow");
     await plane.write(
