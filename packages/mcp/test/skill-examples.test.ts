@@ -30,10 +30,11 @@ async function runLoop(loop: SkillLoop) {
   const answers: { tool: string; text: string; structured: Record<string, unknown> }[] = [];
   const policy = { ...loadPreset("medium"), ...loop.policy } as unknown as Policy;
   // Card GV5: a loop on the plane's text index.
-  const ws = await agentWorkspace(
-    policy,
-    loop.retrieval === undefined ? {} : { retrieval: loop.retrieval },
-  );
+  // Card GV7: a timer, as engram mcp's opener injects one, so a deadline is answered.
+  const ws = await agentWorkspace(policy, {
+    timer: () => 0,
+    ...(loop.retrieval === undefined ? {} : { retrieval: loop.retrieval }),
+  });
   // Card TW12: the facts the person stated themselves before the loop.
   for (const [i, fact] of loop.facts.entries()) {
     const stated = { ...userItem(200 + i, "person:dana", ""), content: fact } as MemoryItem;

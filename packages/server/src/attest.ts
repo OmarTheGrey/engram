@@ -151,7 +151,8 @@ export function attestingDb(db: Db): Db {
         all: (...params: Param[]): Row[] => statement.all(...params),
       };
     },
-    transaction: (fn) => db.transaction(fn),
+    // Card GV7: a bounded wait for the lock passes through.
+    transaction: (fn, options) => db.transaction(fn, options),
     // Card GV6: the backend's read snapshot, through the attesting handle; a
     // batch records each guard's event in that guard's own context, so each
     // is attested as its own request (plane/batch.ts).

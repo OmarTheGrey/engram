@@ -176,7 +176,7 @@ describe("the histograms", () => {
     expect(s.warm.stages.served.count).toBe(2);
     expect(s.warm.stages.served.p50_ms?.above_ms).toBeGreaterThanOrEqual(5);
     expect(s.warm.by_surface.in_process?.resolve.count).toBe(2);
-    expect(s.released_nothing).toEqual({ deadline: null, overload: null, unavailable: 0 });
+    expect(s.released_nothing).toEqual({ deadline: 0, overload: null, unavailable: 0 });
     expect(r.text).not.toMatch(/sum_ms|max_ms/);
   });
 
@@ -193,9 +193,18 @@ describe("the histograms", () => {
     expect(notes).toMatch(/bucket/);
     // What a reader can still infer is said, and the counts not measured yet.
     expect(notes).toMatch(/trust a stats reader as you would a reader of the export/);
-    expect(notes).toMatch(/not yet measured \(cards GV7 and GV22\)/);
+    expect(notes).toMatch(/not yet measured \(card GV22\)/);
+    expect(notes).toMatch(/deadline-miss rate \(card GV7\)/);
     expect(notes).toMatch(/before the response leaves/);
-    expect(s.released_nothing).toEqual({ deadline: null, overload: null, unavailable: 0 });
+    expect(s.released_nothing).toEqual({ deadline: 0, overload: null, unavailable: 0 });
+    expect(s.deadlines).toEqual({
+      guards: 0,
+      cut: 0,
+      late: 0,
+      timed: 0,
+      tolerance_ms: 5,
+      miss_rate: null,
+    });
     for (const stage of [...GUARD_STAGES, "guard", "served"] as const) {
       expect(s.warm.stages[stage].count).toBe(0);
       expect(s.warm.stages[stage].p50_ms).toBeNull();
@@ -204,15 +213,17 @@ describe("the histograms", () => {
 
   it("counts a guard that released nothing because the log could not be reached, and not a refused call", async () => {
     const { send, db, errors } = statsApp();
-    // Card GV7's deadline is not built: refused (501), which released nothing but is no outage.
-    expect((await send("/guard", { actor: dana, question: "x", deadline_ms: 5 })).status).toBe(501);
+    // A deadline above a minute is refused (400, card GV7): it released nothing but is no outage.
+    expect((await send("/guard", { actor: dana, question: "x", deadline_ms: 60_001 })).status).toBe(
+      400,
+    );
     expect((await send("/guard", { actor: dana, question: "" })).status).toBe(400);
     db.close();
     const r = await send("/guard", { actor: dana, question: "release" });
     expect(r.status).toBe(500);
     expect(errors.length).toBe(1);
     const s = GuardStatsResponse.parse((await send("/guard/stats", {})).body);
-    expect(s.released_nothing).toEqual({ deadline: null, overload: null, unavailable: 1 });
+    expect(s.released_nothing).toEqual({ deadline: 0, overload: null, unavailable: 1 });
     expect(s.guards).toBe(0);
   });
 

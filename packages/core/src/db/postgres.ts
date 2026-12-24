@@ -28,17 +28,24 @@
 // handle that never takes a snapshot holds one connection, as before. The
 // durability mode `normal` sends `synchronous_commit=off` at startup.
 //
+// Card GV7: a transaction's bounded wait for the lock (TransactionOptions) is
+// a SET LOCAL lock_timeout around the advisory lock alone
+// (postgresBoundedBegin), under the statement timeout.
+//
 // The worker is loaded by its .ts path through Node's type stripping, which
 // works in this workspace; a build of core that ships under node_modules needs
 // a compiled postgres-worker.js instead (ADR 0024 amendments).
 import { MessageChannel, receiveMessageOnPort, Worker } from "node:worker_threads";
 import {
   type Db,
+  DbLockWaitError,
   DbTimeoutError,
+  lockWaitOf,
   type Param,
   type Row,
   SnapshotUseError,
   type Statement,
+  type TransactionOptions,
 } from "./db.ts";
 import type { Durability } from "./durability.ts";
 import { registerStatementCache, StatementCache } from "./statement-cache.ts";
@@ -59,6 +66,18 @@ export const POSTGRES_CONNECT_TIMEOUT_MS = 60_000;
  */
 export const POSTGRES_BEGIN =
   "BEGIN ISOLATION LEVEL READ COMMITTED; SELECT pg_advisory_xact_lock(hashtext('engram.log'), hashtext(coalesce(current_schema(), '')))";
+
+/**
+ * Card GV7: the outer transaction's begin with its wait for the log's lock
+ * bounded to `waitMs` (at least 1 ms, since a lock_timeout of 0 means none):
+ * the bound is set for the transaction just before the advisory lock and set
+ * back to the session's own right after it, so no later statement of the
+ * transaction is bounded. A lock not taken in time fails with SQLSTATE 55P03
+ * (lock_not_available), and the rollback also undoes the SET LOCAL.
+ */
+export function postgresBoundedBegin(waitMs: number): string {
+  return `BEGIN ISOLATION LEVEL READ COMMITTED; SET LOCAL lock_timeout = '${Math.max(1, waitMs)}ms'; SELECT pg_advisory_xact_lock(hashtext('engram.log'), hashtext(coalesce(current_schema(), ''))); SET LOCAL lock_timeout TO DEFAULT`;
+}
 
 export interface PostgresOptions {
   /** Milliseconds the server lets a statement run; default POSTGRES_TIMEOUT_MS. */
@@ -278,7 +297,25 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
   const exec = (sql: string) => {
     call({ op: "exec", sql, ...on() });
   };
-  const transactions = nestedTransactions(exec, POSTGRES_BEGIN);
+  // Card GV7: a bounded wait, under the statement timeout so the server's
+  // own cancel never answers for it.
+  const begin = (options: TransactionOptions | undefined) => {
+    const wait = lockWaitOf(options, Math.max(1, timeoutMs - 1));
+    if (wait === undefined) {
+      exec(POSTGRES_BEGIN);
+      return;
+    }
+    try {
+      exec(postgresBoundedBegin(wait));
+    } catch (e) {
+      if ((e as { code?: unknown } | null)?.code === "55P03")
+        throw new DbLockWaitError(
+          `postgres: the log's lock was not taken within ${Math.max(1, wait)} ms`,
+        );
+      throw e;
+    }
+  };
+  const transactions = nestedTransactions(exec, begin);
 
   try {
     call({ op: "connect" }, connectTimeoutMs);
@@ -304,10 +341,10 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
         all: (...p: Param[]) => query(p).rows,
       };
     },
-    transaction: (fn) => {
+    transaction: (fn, options) => {
       if (snapping)
         throw new SnapshotUseError("Db.transaction inside Db.snapshot: a snapshot is read only");
-      return transactions(fn);
+      return transactions(fn, options);
     },
     snapshot<T>(fn: () => T): T {
       if (snapping) return fn();

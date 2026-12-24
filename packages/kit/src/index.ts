@@ -354,6 +354,14 @@ export function createKit(options: KitOptions): EngramKit {
       });
       if (guarded.data === undefined) throw callError(guarded);
       const g = guarded.data;
+      // Card GV7: only a guard with a deadline, which the kit does not send
+      // (card GV35 adds it), can answer with no decision; never a silent empty recall.
+      if (g.decision_id === null)
+        throw new EngramCallError(
+          guarded.response.status,
+          "the guard decided nothing: its deadline passed before the log's lock was taken",
+          g.policy_id,
+        );
       const details = recallDetails(
         g.decision_id,
         g.policy_id,

@@ -491,7 +491,11 @@ forEachBackend((backend: Backend) => {
         const asked = new Set<string>();
         for (const s of rec.seen)
           if (/MATCH|posting = q\.value/.test(s.sql))
-            for (const q of JSON.parse(String(s.params[0])) as string[])
+            // The postings are the statement's one JSON list (card GV7 put the
+            // liveness times before it on SQLite).
+            for (const q of JSON.parse(
+              String(s.params.find((p) => String(p).startsWith("[")) ?? "[]"),
+            ) as string[])
               asked.add(q.replace(/^"|"$/g, ""));
         for (const p of asked) expect(p.startsWith(partitionOf("team:c")), p).toBe(false);
         const counts = [...asked].sort().map((p) => {
@@ -508,7 +512,10 @@ forEachBackend((backend: Backend) => {
           postings: counts,
         });
         // The hidden items are indexed: the postings exist, in a partition never asked.
-        const all = fetchIndexed(raw, ["team:c"], ["release", "freeze"], 10_000);
+        const all = fetchIndexed(raw, ["team:c"], ["release", "freeze"], 10_000, {
+          at: AT,
+          validAt: AT,
+        });
         expect(all.length > 0).toBe(hidden > 0);
       }
       expect(runs[1]?.postings).toEqual(runs[0]?.postings);
@@ -803,26 +810,48 @@ forEachBackend((backend: Backend) => {
       const g = await env.plane.guard(READER, { question: "budget plan", k: 10, at: AT });
       expect(g.items.map((i) => i.id)).toEqual([id(2)]);
       expect(g.complete).toBe(false);
-      expect(g.cut).toEqual({ rule: "engram/guard/fetch-limit", stage: "fetch", fetched: 1, ranked: 1 });
+      expect(g.cut).toEqual({
+        rule: "engram/guard/fetch-limit",
+        stage: "fetch",
+        fetched: 1,
+        ranked: 1,
+      });
     });
 
     // Card GV52's points for card GV7 (row 34, gv5-finding-fetch-cut): an
     // item the read filter will refuse at the guard's times (past its own
-    // ttl, past its rule's ttl, outside its validity window, or reached
+    // ttl, past its rule's ttl (30 days from its valid_from), outside its validity window, or reached
     // through a grant whose class fails) takes no place of the cut.
     test("card GV7: an item past its ttl, outside its validity or under a failing grant takes no place of the fetch's cut", async () => {
       const policy = testPolicy({
         retention: [
-          { scope: "team", class: "procedural", ttl: 86_400, budget: null, eviction: "recency" },
+          { scope: "team", class: "semantic", ttl: 86_400 * 30, budget: null, eviction: "recency" },
         ],
       });
       const env = envOn(backend.open(), { index: true, fetch: 1, policy });
       const writes: MemoryItem[] = [
         // Every word, each refused by the filter at AT for its own reason.
-        item(1, { scope: "team:a", owner: WRITER.id, content: "budget plan review", valid_to: "2026-10-20T00:00:00Z" }),
+        item(1, {
+          scope: "team:a",
+          owner: WRITER.id,
+          content: "budget plan review",
+          valid_to: "2026-10-20T00:00:00Z",
+        }),
         item(2, { scope: "team:a", owner: WRITER.id, content: "budget plan review", ttl: 86_400 }),
-        item(3, { scope: "team:a", owner: WRITER.id, content: "budget plan review", class: "procedural" }),
-        item(4, { scope: "team:b", owner: WRITER.id, content: "budget plan review", grants: [{ to: READER.id, class: "procedural", mode: "read", expires: "2027-01-01T00:00:00Z" }] }),
+        item(3, {
+          scope: "team:a",
+          owner: WRITER.id,
+          content: "budget plan review",
+          valid_from: "2026-09-01T00:00:00Z",
+        }),
+        item(4, {
+          scope: "team:b",
+          owner: WRITER.id,
+          content: "budget plan review",
+          grants: [
+            { to: READER.id, class: "procedural", mode: "read", expires: "2027-01-01T00:00:00Z" },
+          ],
+        }),
         // One word, live.
         item(5, { scope: "team:a", owner: WRITER.id, content: "budget" }),
       ];

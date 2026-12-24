@@ -472,7 +472,7 @@ function callCountingDb(inner: Db): Db {
         },
       };
     },
-    transaction: (fn) => inner.transaction(fn),
+    transaction: (fn, options) => inner.transaction(fn, options),
     close: () => inner.close(),
   };
 }
@@ -578,7 +578,7 @@ async function serve(
         return (actor: Actor, q: Parameters<Plane["guard"]>[1]) =>
           timed(
             () => target.guard(actor, q),
-            (r) => r.decision_id,
+            (r) => r.decision_id ?? "",
           );
       if (prop === "write")
         return (actor: Actor, it: MemoryItem, at: string) =>

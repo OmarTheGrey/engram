@@ -209,6 +209,7 @@ describe("POST /guard", () => {
       [
         "adoption",
         "complete",
+        "cut",
         "decision_id",
         "explanations",
         "filtered",
@@ -361,15 +362,23 @@ describe("POST /guard", () => {
     expect(guard.body.filtered).toBe(read.body.filtered);
   });
 
-  it("refuses a k outside 1 to 100 (400) and a deadline until card GV7 (501)", async () => {
+  it("refuses a k outside 1 to 100 (400); card GV7: a deadline on a plane with no timer (400), and answers one on a plane with one", async () => {
     const { post } = await storeWorkspace({ loop: false });
     for (const k of [0, 101, 1.5])
       expect((await post("/guard", { actor: sam, question: "freeze", k })).status, String(k)).toBe(
         400,
       );
     const deadline = await post("/guard", { actor: sam, question: "freeze", deadline_ms: 20 });
-    expect(deadline.status).toBe(501);
-    expect(deadline.body).toMatchObject({ error: { code: "not_implemented", card: "GV7" } });
+    expect(deadline.status).toBe(400);
+    expect(JSON.stringify(deadline.body)).toMatch(/injected timer/);
+    const timed = await storeWorkspace({ loop: false, timer: () => 0 });
+    const answered = await timed.post("/guard", {
+      actor: sam,
+      question: "freeze",
+      deadline_ms: 20,
+    });
+    expect(answered.status).toBe(200);
+    expect(answered.body).toMatchObject({ complete: true, cut: null });
     const purpose = await post("/guard", { actor: sam, question: "freeze", purpose: "audit" });
     expect(purpose.body).toMatchObject({ error: { card: "GV10" } });
     const audience = await post("/guard", { actor: sam, question: "freeze", audience: [dana.id] });
@@ -435,6 +444,7 @@ describe("POST /guard", () => {
       [
         "adoption",
         "complete",
+        "cut",
         "decision_id",
         "explanations",
         "filtered",

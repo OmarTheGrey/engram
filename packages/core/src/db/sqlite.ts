@@ -20,13 +20,32 @@
 // connection, `query_only` for the call. The durability mode (durability.ts):
 // `normal` sets `synchronous = NORMAL` on the writing connection; `full`, the
 // default, sets nothing, since node:sqlite's build already commits FULL.
+//
+// Card GV7: a transaction's bounded wait for the lock (TransactionOptions)
+// is the busy timeout for its BEGIN IMMEDIATE alone, set back to
+// BUSY_TIMEOUT_MS right after, so a later call waits as long as before.
 import { DatabaseSync, type StatementSync } from "node:sqlite";
-import { type Db, type Param, type Row, SnapshotUseError, type Statement } from "./db.ts";
+import {
+  type Db,
+  DbLockWaitError,
+  lockWaitOf,
+  type Param,
+  type Row,
+  SnapshotUseError,
+  type Statement,
+  type TransactionOptions,
+} from "./db.ts";
 import type { Durability } from "./durability.ts";
 import { registerStatementCache, StatementCache } from "./statement-cache.ts";
 import { nestedTransactions } from "./transaction.ts";
 
 export const BUSY_TIMEOUT_MS = 5000;
+
+/** Whether node:sqlite's error is SQLITE_BUSY (5, its extended codes included): the lock was held. */
+function isBusy(e: unknown): boolean {
+  const code = (e as { errcode?: unknown } | null)?.errcode;
+  return typeof code === "number" && (code & 0xff) === 5;
+}
 
 export interface SqliteOptions {
   readOnly?: boolean;
@@ -62,7 +81,28 @@ export function openSqlite(path: string, options: SqliteOptions = {}): Db {
     const r = snapping ? reader : undefined;
     return r === undefined ? own : r.statements.get(sql, () => r.conn.prepare(sql));
   };
-  const transaction = nestedTransactions((sql) => db.exec(sql), "BEGIN IMMEDIATE");
+  // Card GV7: a bounded wait for the lock is a busy timeout of that bound,
+  // set on this connection just before BEGIN IMMEDIATE (the one statement
+  // that waits for the write lock) and set back to BUSY_TIMEOUT_MS right
+  // after it, taken or not, so no later call waits less than before.
+  const begin = (options: TransactionOptions | undefined) => {
+    const wait = lockWaitOf(options, BUSY_TIMEOUT_MS);
+    if (wait === undefined) {
+      db.exec("BEGIN IMMEDIATE");
+      return;
+    }
+    db.exec(`PRAGMA busy_timeout = ${wait}`);
+    try {
+      db.exec("BEGIN IMMEDIATE");
+    } catch (e) {
+      if (isBusy(e))
+        throw new DbLockWaitError(`sqlite: the log's lock was not taken within ${wait} ms`);
+      throw e;
+    } finally {
+      db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
+    }
+  };
+  const transaction = nestedTransactions((sql) => db.exec(sql), begin);
 
   const cache = new StatementCache<Statement>();
   const handle: Db = {
@@ -78,10 +118,10 @@ export function openSqlite(path: string, options: SqliteOptions = {}): Db {
         };
       });
     },
-    transaction: (fn) => {
+    transaction: (fn, options) => {
       if (snapping)
         throw new SnapshotUseError("Db.transaction inside Db.snapshot: a snapshot is read only");
-      return transaction(fn);
+      return transaction(fn, options);
     },
     snapshot<T>(fn: () => T): T {
       if (snapping) return fn();

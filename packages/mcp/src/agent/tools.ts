@@ -34,6 +34,7 @@ import {
   type FactWritten,
   GRANT_CANDIDATE_ID,
   GUARD_CANDIDATES_MAX,
+  GUARD_DEADLINE_MAX_MS,
   GUARD_K_DEFAULT,
   GUARD_K_MAX,
   type HeldAnswer,
@@ -356,9 +357,12 @@ interface GuardAnswer {
   items: MemoryItem[];
   explanations: Explanation[];
   filtered: number;
-  decision_id: string;
+  /** Null when the deadline passed before the log's lock was taken (card GV7). */
+  decision_id: string | null;
   policy_id: string;
   complete: boolean;
+  /** Where and why the guard did not run every stage in full (card GV7). */
+  cut: { rule: string; stage: string; fetched: number; ranked: number } | null;
   adoption: { interval_ms: number; age_ms: number | null } | null;
   policy: string;
 }
@@ -396,6 +400,15 @@ interface GuardStatsAnswer {
     { guards: number; stages: Record<string, { p50_ms: StatsBound | null }> } | null
   >;
   released_nothing: { deadline: number | null; overload: number | null; unavailable: number };
+  /** Card GV7: the deadline-miss rate. */
+  deadlines?: {
+    guards: number;
+    cut: number;
+    late: number;
+    timed: number;
+    tolerance_ms: number;
+    miss_rate: number | null;
+  };
   slo?: {
     what: string;
     source: string;
@@ -445,6 +458,11 @@ function guardStatsText(s: GuardStatsAnswer): string {
         : `${first.guards}, served ${boundWords(first.stages.served?.p50_ms ?? null)}`
     }; after a policy reload none (read once, at start); after the reach epoch moves none (card GV4)`,
     `released nothing: unavailable ${s.released_nothing.unavailable}; deadline ${countWords(s.released_nothing.deadline, "GV7")}; overload ${countWords(s.released_nothing.overload, "GV22")}`,
+    ...(s.deadlines === undefined
+      ? []
+      : [
+          `deadlines: ${s.deadlines.guards} guards with one, ${s.deadlines.cut} cut short, ${s.deadlines.late} of ${s.deadlines.timed} timed answered later than the deadline plus ${s.deadlines.tolerance_ms} ms (miss rate ${s.deadlines.miss_rate === null ? "-" : s.deadlines.miss_rate.toFixed(3)})`,
+        ]),
     "times are buckets only, never exact; a reader of these is trusted as a reader of the decision export is",
   ];
   if (s.slo !== undefined) {
@@ -465,8 +483,23 @@ function guardStatsText(s: GuardStatsAnswer): string {
 }
 
 /** The guard's context as the memory tag carries it, its decision id as the read id. */
-const guardDetails = (g: GuardAnswer) =>
+const guardDetails = (g: GuardAnswer & { decision_id: string }) =>
   recallDetails(g.decision_id, g.policy_id, g.filtered, g.items, g.explanations);
+
+/**
+ * Card GV7: a guard its deadline cut, in words the model reads; null for one
+ * that ran in full. A deadline missed at the lock decided nothing: no memory
+ * tag, since there is no decision to name.
+ */
+function cutWords(g: GuardAnswer, deadlineMs: number | undefined): string | null {
+  const c = g.cut;
+  if (c === null) return null;
+  if (c.stage === "lock")
+    return `engram: nothing decided: the deadline${deadlineMs === undefined ? "" : ` of ${deadlineMs} ms`} passed before the log's lock was taken (${c.rule}), and nothing was recorded; answer without memory, or ask again with a longer deadline`;
+  return c.stage === "fetch"
+    ? `engram: cut short at the fetch (${c.rule}): ${c.fetched} candidates fetched, so admitted items past them were not offered; every fetched candidate was checked`
+    : `engram: cut short at the rank (${c.rule}): ${c.ranked} admitted items ranked of ${c.fetched} candidates fetched; every fetched candidate was checked`;
+}
 
 /**
  * Card GV5: the words of the asker's question a text index match names, as
@@ -516,6 +549,8 @@ function guardMeta(g: GuardAnswer, question: string) {
       ...matchedOf(e.score.components, question),
     })),
     complete: g.complete,
+    // Card GV7: where it was cut, with the candidates fetched and ranked.
+    cut: g.cut,
     adoption: g.adoption,
     policy: g.policy,
   };
@@ -1362,6 +1397,20 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       item_id: Type.String(),
       query: Type.Optional(Type.String()),
       at: Type.Optional(Time()),
+      // Card GV7: explain memory_guard's answer instead of the plain read's.
+      guard: Type.Optional(
+        Type.Boolean({
+          description:
+            "Explain the guard's answer to the same query instead: its whole-word match on a text index, the fetch's cut (fetch-cut) and the cap's (cap-cut).",
+        }),
+      ),
+      k: Type.Optional(
+        Type.Integer({
+          minimum: 1,
+          maximum: GUARD_K_MAX,
+          description: `With guard: the cap the guard was given, default ${GUARD_K_DEFAULT}.`,
+        }),
+      ),
     }),
     annotations: RO,
     toolset: "core",
@@ -1374,6 +1423,9 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
           item_id: String(args.item_id),
           ...(args.query === undefined ? {} : { text: String(args.query) }),
           ...(args.at === undefined ? {} : { at: args.at }),
+          ...(args.guard === true
+            ? { guard: args.k === undefined ? {} : { k: Number(args.k) } }
+            : {}),
         },
       });
       if (answer.data === undefined) return failed(this as AgentTool, answer);
@@ -1409,6 +1461,14 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
           description: `Item ids your own retriever found, in its order, at most ${GUARD_CANDIDATES_MAX}; each brings one item at most, stored under its exact spelling, else in lower case, else in upper case; a repeated id counts once, in any case. You get back only those you may read, in that order; an id you may not read and one never held are dropped alike. The question then matches nothing itself.`,
         }),
       ),
+      // Card GV7: the deadline, in the input schema so the description keeps within its budget.
+      deadline_ms: Type.Optional(
+        Type.Number({
+          minimum: 0,
+          maximum: GUARD_DEADLINE_MAX_MS,
+          description: `The most milliseconds the whole call may take, 0 to ${GUARD_DEADLINE_MAX_MS}. It bounds the wait for the log's lock, the fetch and the rank, never the check of what you may read: a cut call returns fewer items, never one you may not read. Not taken in time, the lock gives an empty answer and nothing is recorded; the structured content's complete and cut say where it was cut, with how many candidates were fetched and ranked.`,
+        }),
+      ),
     }),
     annotations: RO,
     toolset: "govern",
@@ -1423,6 +1483,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
           ...(args.candidates === undefined
             ? {}
             : { candidates: (args.candidates as unknown[]).map(String) }),
+          ...(args.deadline_ms === undefined ? {} : { deadline_ms: Number(args.deadline_ms) }),
         },
       });
       if (answer.data === undefined) return failed(this as AgentTool, answer);
@@ -1431,8 +1492,17 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       const words = adoptionWords(g.adoption);
       const question = String(args.question);
       const matched = matchedWords(g, question);
+      const cut = cutWords(
+        g,
+        args.deadline_ms === undefined ? undefined : Number(args.deadline_ms),
+      );
+      // Card GV7: a deadline missed at the lock decided nothing, so no tag names a decision.
+      const tag =
+        g.decision_id === null
+          ? null
+          : tagShown(guardDetails({ ...g, decision_id: g.decision_id }));
       return {
-        text: `${tagShown(guardDetails(g))}${matched === null ? "" : `\n${matched}`}${words === null ? "" : `\n${words}`}`,
+        text: [tag, matched, cut, words].filter((l): l is string => l !== null).join("\n"),
         structured: guardMeta(g, question),
       };
     },
@@ -1479,6 +1549,8 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
           ),
           first_after_start: s.cold.first_after_start?.guards ?? 0,
           released_nothing: s.released_nothing,
+          // Card GV7: the deadline-miss rate.
+          ...(s.deadlines === undefined ? {} : { deadlines: s.deadlines }),
           ...(s.slo === undefined ? {} : { slo: s.slo }),
         },
       };

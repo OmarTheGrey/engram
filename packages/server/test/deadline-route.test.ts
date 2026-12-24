@@ -32,7 +32,10 @@ import { workspaceOf } from "../src/workspace.ts";
 import { id, itemFor, NOW, PORT } from "./helpers.ts";
 
 const dirs: string[] = [];
+const handles: Db[] = [];
 afterAll(() => {
+  // Windows keeps an open SQLite file: close every handle before the folder goes.
+  for (const h of handles) h.close();
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
 
@@ -55,6 +58,7 @@ function served(options: { index?: boolean } = {}) {
   const raw = openSqlite(path);
   migrate(raw);
   const holder = openSqlite(path);
+  handles.push(raw, holder);
   let t = 0;
   let lockCost = 0;
   const waits: (number | undefined)[] = [];
@@ -180,8 +184,9 @@ describe("POST /guard with deadline_ms (card GV7)", () => {
     const s = await seeded({ index: true });
     expect(DEADLINE_TOLERANCE_MS).toBe(5);
     // 1. In time and in full.
-    expect((await s.post("/guard", { actor: dana, question: "release", deadline_ms: 20 })).body)
-      .toMatchObject({ complete: true });
+    expect(
+      (await s.post("/guard", { actor: dana, question: "release", deadline_ms: 20 })).body,
+    ).toMatchObject({ complete: true });
     // 2. The lock held: released nothing, answered at once on the timer.
     s.holder.exec("BEGIN IMMEDIATE");
     try {

@@ -55,10 +55,13 @@
 // holds (`term#<n>`), never the words (termComponents; review of card GV5).
 //
 // The fetch is ranked with a limit (TEXT_INDEX_FETCH_DEFAULT, or the plane's
-// `retrieval.fetch`), the stage where card GV7's recall knob acts, in
-// fetchOrder: active items first (a retired one, which the read filter
-// removes, takes no place of the cut), then the most question words held,
-// then the latest valid_from, then id. A guard whose fetch left out an
+// `retrieval.fetch`, lowered under a guard's deadline: card GV7's recall
+// knob, plane/read.ts deadlineFetchLimit), in fetchOrder: live items first
+// (active, within their own and their rule's ttl, within their validity
+// window at the guard's times: an item the read filter will refuse takes no
+// place of the cut; card GV7, card GV52's points), then the most question
+// words held, then the latest valid_from compared as an instant (instantKey,
+// the same on both backends), then id. A guard whose fetch left out an
 // active matching item in the asker's reach says so in its reason (`; fetch
 // cut at <m>`, read-reason.ts, before any cap's `; cut to <k> of <n>`); only
 // retired items left out is no cut (card GV52). The rank is the number of
@@ -69,6 +72,7 @@
 import { sealedContentText } from "../crypto/sealed.ts";
 import type { Db } from "../db/db.ts";
 import type { MemoryItem } from "../schema.ts";
+import { compareTimestamps } from "../time.ts";
 
 /**
  * The stopword list of the guard's word match, one for both backends: English
@@ -156,7 +160,7 @@ const STOP = new Set(TEXT_INDEX_STOPWORDS);
 /** Words longer than this many UTF-16 code units are neither indexed nor asked for. */
 export const MAX_TERM_LENGTH = 128;
 
-/** The fetch's limit M when the plane names none (card GV7's deadline sets it later). */
+/** The fetch's limit M when the plane names none; a guard's deadline lowers it (card GV7). */
 export const TEXT_INDEX_FETCH_DEFAULT = 1000;
 
 const MARKS = /\p{M}+/gu;
@@ -369,81 +373,133 @@ export function mergeTextIndex(db: Db): void {
 
 const marks = (n: number) => Array.from({ length: n }, () => "?").join(", ");
 
-/** One item a fetch offers: its id, how many distinct question words it holds, whether it is active, and its valid_from. */
+/**
+ * One item a fetch offers: its id, how many distinct question words it
+ * holds, whether it is live at the guard's times (active, within its ttl
+ * and within its validity window: what the read filter asks of an item in a
+ * scope the asker may read; card GV7) and its valid_from.
+ */
 export interface Fetched {
   id: string;
   hits: number;
-  active: boolean;
+  live: boolean;
   valid_from: string;
 }
 
 /**
- * The fetch's order (review of card GV5): active items first, so a retired
- * or superseded item, which the read filter removes, takes no place of the
- * cut; then the most question words held; then the latest valid_from, the
- * time the ranking's recency is judged by (retrieve.ts scoreComponents);
- * then the id. Times and ids compare as their code units, as both backends'
- * ORDER BY compares them ("C" on Postgres).
+ * The fetch's order (review of card GV5; card GV7): live items first, so an
+ * item the read filter will refuse (retired, past its ttl, outside its
+ * validity window) takes no place of the cut; then the most question words
+ * held; then the latest valid_from, the time the ranking's recency is judged
+ * by (retrieve.ts scoreComponents), compared as an instant; then the id, by
+ * its code units, as both backends' ORDER BY compares it ("C" on Postgres).
  */
 export function fetchOrder(a: Fetched, b: Fetched): number {
   const byCode = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0);
   return (
-    Number(b.active) - Number(a.active) ||
+    Number(b.live) - Number(a.live) ||
     b.hits - a.hits ||
-    byCode(b.valid_from, a.valid_from) ||
+    compareTimestamps(b.valid_from, a.valid_from) ||
     byCode(a.id, b.id)
   );
 }
 
 /**
+ * A timestamp's sort key (card GV7; card GV52's row 37): its first nineteen
+ * characters (to the second), then its fraction's digits with trailing zeros
+ * dropped. Every stored time is UTC with a Z (schema.ts, time.ts), so two
+ * keys compare as text exactly as their instants compare: '.500Z' is later
+ * than 'Z' of the same second, which the text itself sorts before it.
+ */
+export function instantKey(ts: string): string {
+  return ts.slice(0, 19) + ts.slice(19).replace(/Z$/, "").replace(/0+$/, "").replace(/^\./, "");
+}
+
+/** instantKey in SQL, the same on both backends, over a column or a parameter. */
+const keySql = (x: string) =>
+  `substr(${x}, 1, 19) || ltrim(rtrim(rtrim(substr(${x}, 20), 'Z'), '0'), '.')`;
+
+/** The times a fetch judges liveness at: the read's access time and its validity time. */
+export interface FetchTimes {
+  at: string;
+  validAt: string;
+}
+
+/** One row of the fetch: an offer, with what a caller needs to judge a rule's ttl (card GV7). */
+export interface FetchedRow extends Fetched {
+  scope: string;
+  class: string;
+}
+
+/**
  * The fetch: the items of `scopes`' partitions holding at least one of
- * `terms`, each with how many distinct terms it holds, in fetchOrder, at
- * most `limit`. Only the postings of those partitions are read, and each
- * item's status and valid_from by its key.
+ * `terms`, each with how many distinct terms it holds and whether it is live
+ * at `times` by its own columns (status, its own ttl's expiry, its validity
+ * window), in fetchOrder, at most `limit`. A rule's ttl (the policy's
+ * retention, which depends on the scope's level and the class) is not a
+ * column: the caller judges it from the row's scope, class and valid_from
+ * (plane/read.ts indexCandidates). Only the postings of those partitions are
+ * read, and each item's columns by its key.
  */
 export function fetchIndexed(
   db: Db,
   scopes: readonly string[],
   terms: readonly string[],
   limit: number,
-): Fetched[] {
+  times: FetchTimes,
+): FetchedRow[] {
   if (scopes.length === 0 || terms.length === 0) return [];
   const postings = scopes.flatMap((s) => terms.map((t) => postingOf(s, t)));
+  const at = instantKey(times.at);
+  const validAt = instantKey(times.validAt);
   const out = (rows: Record<string, unknown>[]) =>
     rows.map((r) => ({
       id: String(r.item_id),
       hits: Number(r.hits),
-      active: Number(r.active) === 1 || r.active === true,
+      live: Number(r.live) === 1 || r.live === true,
       valid_from: String(r.valid_from),
+      scope: String(r.scope),
+      class: String(r.class),
     }));
-  if (db.dialect === "postgres")
+  if (db.dialect === "postgres") {
+    const c = (x: string) => `${keySql(x)} COLLATE "C"`;
     // Each posting a lateral seek of the posting table's key, and each item's
     // columns a seek of the items' key, kept apart by OFFSET 0, so both are
     // planned as seeks whatever the statistics say.
     return out(
       db
         .prepare(
-          `SELECT h.item_id, h.hits, i.active, i.valid_from FROM (
+          `SELECT h.item_id, h.hits, i.live, i.valid_from, i.scope, i.class FROM (
              SELECT p.item_id, count(*) AS hits FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS q(value)
              CROSS JOIN LATERAL (SELECT item_id FROM item_text WHERE posting = q.value COLLATE "C" OFFSET 0) p
              GROUP BY p.item_id) h
-           CROSS JOIN LATERAL (SELECT CASE WHEN status = 'active' THEN 1 ELSE 0 END AS active, valid_from
+           CROSS JOIN LATERAL (SELECT CASE WHEN status = 'active'
+               AND (ttl_expires IS NULL OR ${c("ttl_expires")} > CAST(? AS text) COLLATE "C")
+               AND ${c("valid_from")} <= CAST(? AS text) COLLATE "C"
+               AND (valid_to IS NULL OR ${c("valid_to")} > CAST(? AS text) COLLATE "C")
+               THEN 1 ELSE 0 END AS live, valid_from, ${keySql("valid_from")} AS from_key, scope, class
              FROM items WHERE id = h.item_id OFFSET 0) i
-           ORDER BY i.active DESC, h.hits DESC, i.valid_from COLLATE "C" DESC, h.item_id LIMIT ?`,
+           ORDER BY i.live DESC, h.hits DESC, i.from_key COLLATE "C" DESC, h.item_id LIMIT ?`,
         )
-        .all(JSON.stringify(postings), limit),
+        .all(JSON.stringify(postings), at, validAt, validAt, limit),
     );
+  }
   return out(
     db
       .prepare(
-        `SELECT h.item_id, h.hits, CASE WHEN i.status = 'active' THEN 1 ELSE 0 END AS active, i.valid_from
+        `SELECT h.item_id, h.hits, i.valid_from, i.scope, i.class,
+           CASE WHEN i.status = 'active'
+             AND (i.ttl_expires IS NULL OR ${keySql("i.ttl_expires")} > ?)
+             AND ${keySql("i.valid_from")} <= ?
+             AND (i.valid_to IS NULL OR ${keySql("i.valid_to")} > ?)
+             THEN 1 ELSE 0 END AS live
          FROM (SELECT r.item_id, count(*) AS hits FROM json_each(?) AS q
            JOIN item_text ON item_text MATCH q.value JOIN item_text_rows r ON r.n = item_text.rowid
            GROUP BY r.item_id) h
          JOIN items i ON i.id = h.item_id
-         ORDER BY active DESC, h.hits DESC, i.valid_from DESC, h.item_id LIMIT ?`,
+         ORDER BY live DESC, h.hits DESC, ${keySql("i.valid_from")} DESC, h.item_id LIMIT ?`,
       )
-      .all(JSON.stringify(postings.map(ftsString)), limit),
+      .all(at, validAt, validAt, JSON.stringify(postings.map(ftsString)), limit),
   );
 }
 

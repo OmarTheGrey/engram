@@ -134,7 +134,15 @@ function expected(
   const offered: Fetched[] = reached.flatMap((i) => {
     const hits = matchedTerms(i.content, words).length;
     return hits > 0 || words.length === 0
-      ? [{ id: i.id, hits, active: i.status === "active", valid_from: i.valid_from }]
+      ? [
+          {
+            id: i.id,
+            hits,
+            // Card GV7: live is what the read filter admits at the guard's times.
+            live: evaluateRead(policy, READER, i, at, at).admitted,
+            valid_from: i.valid_from,
+          },
+        ]
       : [];
   });
   const chosen =

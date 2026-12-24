@@ -123,7 +123,13 @@ guard options:
                               boundary, since it has seen what the actor may not read
   --timings                 in process only: each stage's time on this machine; no served
                               answer carries them, since they grow with the whole log
-  --purpose <words>  --deadline-ms <n>  refused (exit 2) until cards GV10 and GV7 land
+  --deadline-ms <0..60000>    the time the whole call may take, from its start (card GV7):
+                              it bounds the wait for the log's lock, the fetch's size with
+                              --retrieval index, and the rank, never the filter; a lock not
+                              taken in time prints that nothing was decided or recorded, and
+                              a call cut short says where, with how many it ranked of those
+                              it fetched
+  --purpose <words>           refused (exit 2) until card GV10 lands
 
 guard stats options (card GV23):
   --server <url>              the running server whose statistics to print (engram serve
@@ -275,6 +281,11 @@ explain --absent options:
                               the store flags read takes, the store's own search does the match.
                               No sweep, no event; exit 1 when refused. engram mcp --why-not
                               lists the same answer as the memory_why_not tool
+  --guard [--k <1..100>]      explain engram guard's answer to the query instead (card GV7):
+                              its own match (by whole words with --retrieval index, so a word
+                              inside a longer word is no match), the fetch's cut (fetch-cut)
+                              and the cap's (cap-cut), from the guard's own decision, recorded
+                              nowhere; the guard explained has no deadline
 
 consent options (card TW40; ADR 0052 and its amendment):
   list [--scope <scope>]      the opt-outs of your person scope (or another you may read as a

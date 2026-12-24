@@ -62,7 +62,9 @@ const POLICY: Policy = {
   },
   // A team's semantic items expire 40 days after their valid_from: a rule's
   // ttl, which the fetch's order judges too (card GV52's point for GV7).
-  retention: [{ scope: "team", class: "semantic", ttl: 86_400 * 40, budget: null, eviction: "recency" }],
+  retention: [
+    { scope: "team", class: "semantic", ttl: 86_400 * 40, budget: null, eviction: "recency" },
+  ],
   promotion: {
     episodic_to_semantic: { confirmations: 3, or_review: true },
     procedural: { replay_k: 4, replay_n: 5 },
@@ -116,23 +118,58 @@ const arbSeed: fc.Arbitrary<Seed> = fc.record({
     "2026-11-20T00:00:00.05Z",
     "2027-01-01T00:00:00Z",
   ),
-  validTo: fc.constantFrom(null, null, "2026-12-01T00:00:00Z"),
-  ttl: fc.constantFrom(null, null, 86_400 * 10),
+  validTo: fc.constantFrom(null, null, null, "2026-12-01T00:00:00Z"),
+  ttl: fc.constantFrom(null, null, null, 86_400 * 10),
   grant: fc.constantFrom<Seed["grant"]>("live", "live", "ended", "other-class", "none"),
   confidence: fc.constantFrom(0.4, 0.7, 0.95),
 });
 
 const arbCase: fc.Arbitrary<Case> = fc.record({
-  seeds: fc.array(arbSeed, { minLength: 1, maxLength: 16 }),
+  seeds: fc.array(arbSeed, { minLength: 1, maxLength: 20 }),
   teams: fc.subarray(["team:x", "team:y"] as (typeof SCOPES)[number][]),
   question: fc.uniqueArray(fc.constantFrom(...WORDS), { minLength: 1, maxLength: 2 }),
   k: fc.integer({ min: 1, max: 12 }),
   path: fc.constantFrom<Path>("index", "index", "index", "store", "plane", "core", "candidates"),
-  fetch: fc.integer({ min: 1, max: 8 }),
+  fetch: fc.integer({ min: 1, max: 3 }),
   deadline: fc.constantFrom(0, 0.02, 0.05, 0.1, 1, 1000),
   jump: fc.integer({ min: 0, max: 30 }),
   step: fc.constantFrom(0, 0.001, 0.01),
 });
+
+/** Three live team items holding both words, then one per stage. */
+const LIVE: Seed[] = [1, 2, 3].map(() => ({
+  scope: "team:x",
+  status: "active",
+  words: ["freeze", "deploy"],
+  validFrom: "2026-11-20T00:00:00Z",
+  validTo: null,
+  ttl: null,
+  grant: "none",
+  confidence: 0.9,
+}));
+const EXAMPLE: Case = {
+  seeds: LIVE,
+  teams: ["team:x"],
+  question: ["freeze", "deploy"],
+  k: 10,
+  path: "index",
+  fetch: 3,
+  deadline: 1000,
+  jump: 1000,
+  step: 0,
+};
+const EXAMPLES: Case[] = [
+  // The fetch cut at the plane's own limit of 1: rule fetch-limit.
+  { ...EXAMPLE, fetch: 1 },
+  // The deadline lowers the fetch's limit to 1 (0.02 ms left at 50 a ms): rule deadline, stage fetch.
+  { ...EXAMPLE, deadline: 0.02 },
+  // The rank stops after the filter: rule deadline, stage rank.
+  { ...EXAMPLE, jump: 6 },
+  // A deadline of 0: the lock.
+  { ...EXAMPLE, deadline: 0 },
+  // In time and in full.
+  EXAMPLE,
+];
 
 const ownerOf = (scope: string) => (scope.startsWith("person:") ? scope : "person:dana");
 
@@ -144,7 +181,12 @@ function itemOf(n: number, s: Seed): MemoryItem {
     scope: s.scope,
     owner,
     content: `note ${n}: ${s.words.join(" ")}`,
-    provenance: { kind: "user", ref: "gv7/property", hash: `sha256:${"0".repeat(64)}`, actor: owner },
+    provenance: {
+      kind: "user",
+      ref: "gv7/property",
+      hash: `sha256:${"0".repeat(64)}`,
+      actor: owner,
+    },
     confidence: s.confidence,
     valid_from: s.validFrom,
     valid_to: s.validTo,
@@ -197,15 +239,17 @@ async function run(backend: Backend, c: Case, seen: Seen): Promise<void> {
     const sam: Actor = { id: SAM, level: "person", memberships: [SAM, ...c.teams], source: "user" };
     const question = c.question.join(" ");
     const candidates =
-      c.path === "candidates"
-        ? [...c.seeds.keys()].map((i) => ID(i + 1)).reverse()
-        : undefined;
+      c.path === "candidates" ? [...c.seeds.keys()].map((i) => ID(i + 1)).reverse() : undefined;
     const ask = { question, at: AT, ...(candidates === undefined ? {} : { candidates }) };
     // B: no deadline, same plane; W: no deadline, every match fetched and returned.
     const plane = createPlane({ ...base, ...retrievalOf(c, c.fetch) });
     const whole = createPlane({ ...base, ...retrievalOf(c) });
     const before = plane.events().length;
-    const timed = createPlane({ ...base, ...retrievalOf(c, c.fetch), timer: fakeTimer(c.jump, c.step) });
+    const timed = createPlane({
+      ...base,
+      ...retrievalOf(c, c.fetch),
+      timer: fakeTimer(c.jump, c.step),
+    });
     const d: GuardResult = await timed.guard(sam, { ...ask, k: c.k, deadline_ms: c.deadline });
     const appended = plane.events().length - before;
     const b = await plane.guard(sam, { ...ask, k: c.k });
@@ -237,7 +281,10 @@ async function run(backend: Backend, c: Case, seen: Seen): Promise<void> {
     const admittedBy = new Map(w.explanations.map((e) => [e.item_id, e]));
     for (const e of d.explanations) {
       const there = admittedBy.get(e.item_id);
-      expect(there, `${e.item_id} returned under the deadline but not admitted without it`).toBeDefined();
+      expect(
+        there,
+        `${e.item_id} returned under the deadline but not admitted without it`,
+      ).toBeDefined();
       expect(e.policy_id).toBe(there?.policy_id);
       expect(e.grants_used).toEqual(there?.grants_used);
     }
@@ -291,7 +338,13 @@ describe("the thirteenth invariant: admission does not depend on the deadline (c
       const seen: Seen = { lock: 0, fetch: 0, rank: 0, uncut: 0 };
       await fc.assert(
         fc.asyncProperty(arbCase, (c) => run(backend, c, seen)),
-        { numRuns: backend.runs(RUNS), seed: seedFor(`${backend.name} ${name}`) },
+        // At least 30 on Postgres, and the stated examples first, so every
+        // stage is met on both backends whatever the draw.
+        {
+          numRuns: Math.max(30, backend.runs(RUNS)),
+          seed: seedFor(`${backend.name} ${name}`),
+          examples: EXAMPLES.map((e) => [e]),
+        },
       );
       expect(seen.lock, JSON.stringify(seen)).toBeGreaterThan(0);
       expect(seen.fetch, JSON.stringify(seen)).toBeGreaterThan(0);
@@ -310,8 +363,26 @@ describe("the thirteenth invariant: admission does not depend on the deadline (c
         newId: () => ID(800_000 + ++n),
         timer: () => 0,
       });
-      const dana: Actor = { id: "person:dana", level: "person", memberships: ["person:dana"], source: "user" };
-      await plane.write(dana, itemOf(1, { scope: "person:dana", status: "active", words: ["freeze"], validFrom: "2026-10-01T00:00:00Z", validTo: null, ttl: null, grant: "none", confidence: 0.9 }), "2026-11-15T00:00:00Z");
+      const dana: Actor = {
+        id: "person:dana",
+        level: "person",
+        memberships: ["person:dana"],
+        source: "user",
+      };
+      await plane.write(
+        dana,
+        itemOf(1, {
+          scope: "person:dana",
+          status: "active",
+          words: ["freeze"],
+          validFrom: "2026-10-01T00:00:00Z",
+          validTo: null,
+          ttl: null,
+          grant: "none",
+          confidence: 0.9,
+        }),
+        "2026-11-15T00:00:00Z",
+      );
       const before = plane.events().length;
       const r = await plane.guard(dana, { question: "freeze", at: AT, deadline_ms: 0 });
       expect(r).toMatchObject({ items: [], decision_id: null, complete: false });

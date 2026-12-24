@@ -35,6 +35,7 @@ import {
   editHeldAnswer,
   eventAttestations,
   eventById,
+  GUARD_DEADLINE_ID,
   grantFacet,
   guardSpanAttributes,
   heldAnswers,
@@ -596,17 +597,32 @@ export const ROUTES: readonly Route[] = [
       const { adoption } = workspace;
       // The stage timings go to the operator's decision export, never to the
       // asker: they grow with the whole log (card GV1's fix pass, finding 1).
-      if (r.timings !== null) annotate?.(r.decision_id, guardSpanAttributes(r.timings));
-      // And to the operator's statistics (card GV23), never to the asker.
-      observeGuard?.({ timings: r.timings });
+      // A deadline missed at the lock (card GV7) appended no event to annotate.
+      if (r.timings !== null && r.decision_id !== null)
+        annotate?.(r.decision_id, guardSpanAttributes(r.timings));
+      // And to the operator's statistics (card GV23), never to the asker;
+      // a guard with a deadline is counted for the miss rate (card GV7).
+      observeGuard?.({
+        timings: r.timings,
+        ...(body.deadline_ms === undefined
+          ? {}
+          : {
+              deadline: {
+                ms: body.deadline_ms,
+                complete: r.complete,
+                nothing: r.cut?.rule === GUARD_DEADLINE_ID && r.items.length === 0,
+              },
+            }),
+      });
       // The event stays in the log: the answer names it by id alone (ADR 0073, decision 3).
       return {
         items: r.items,
         explanations: r.explanations,
         filtered: r.filtered,
         decision_id: r.decision_id,
-        policy_id: r.event.policy_id,
+        policy_id: r.policy_id,
         complete: r.complete,
+        cut: r.cut,
         adoption:
           adoption === undefined
             ? null
@@ -688,16 +704,24 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/explain-absent",
     summary:
-      "Why not this item (card E2.17): the first stage (match, status, ttl, validity, the rank cut) that keeps one item out of a read with the same text and validity time over the projection as it stands, before the sweep and adoption /read runs first with a store, from the read's own predicates; or that the read returns it. With a store, an item past its ttl answers ttl where /read, after its sweep, counts it not active, and a record not yet adopted answers as an unknown id. Answered only for an actor who may ask for the item by id (ADR 0047); anyone else gets the refusal an unknown id gets. Runs no sweep or adoption; appends no event.",
+      "Why not this item (card E2.17): the first stage (match, status, ttl, validity, the rank cut; with guard, card GV7, the guard's own match, fetch-cut and cap-cut) that keeps one item out of a read (or a guard) with the same text and validity time over the projection as it stands, before the sweep and adoption /read runs first with a store, from the read's own predicates; or that the read returns it. With a store, an item past its ttl answers ttl where /read, after its sweep, counts it not active, and a record not yet adopted answers as an unknown id. Answered only for an actor who may ask for the item by id (ADR 0047); anyone else gets the refusal an unknown id gets. Runs no sweep or adoption; appends no event.",
     request: C.ExplainAbsentRequest,
     response: C.AbsenceExplanation,
     errors: [400],
     handler: ({ workspace, body, now }) =>
-      workspace.plane.explainAbsent(body.actor, body.item_id, {
-        at: now(),
-        ...(body.text === undefined ? {} : { text: body.text }),
-        ...(body.at === undefined ? {} : { valid_at: body.at }),
-      }),
+      workspace.plane.explainAbsent(
+        body.actor,
+        body.item_id,
+        {
+          at: now(),
+          ...(body.text === undefined ? {} : { text: body.text }),
+          ...(body.at === undefined ? {} : { valid_at: body.at }),
+        },
+        // Card GV7: the guard with the same question and cap, when asked.
+        body.guard === undefined
+          ? {}
+          : { guard: body.guard.k === undefined ? {} : { k: body.guard.k } },
+      ),
   }),
   route<z.infer<typeof C.PromoteRequest>>({
     id: "promote",

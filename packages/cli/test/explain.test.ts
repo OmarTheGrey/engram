@@ -107,4 +107,29 @@ describe("engram explain --absent", () => {
     expect(bad.code).toBe(2);
     expect(bad.err).toContain("is not an item id");
   });
+
+  // Card GV7: why not in a guard's answer.
+  it("with --guard explains the guard's answer on the text index: its word match, and the cap", async () => {
+    const db = join(await tempDir(), "engram.db");
+    const read = JSON.parse((await cli(readArgs(db, undefined, "--json"))).out);
+    const ids = (read.items as { item: { id: string } }[]).map((i) => i.item.id);
+    const owner = ["--db", db, "--owner", "dana"];
+    const logged = logEvents(db).length;
+    const guarded = ["--guard", "--retrieval", "index", ...owner, "--json"];
+    // A word no item holds as a word: the guard's match.
+    const missed = JSON.parse(
+      (await cli(["explain", "--absent", ids[0] as string, "zzz", ...guarded])).out,
+    );
+    expect(missed).toMatchObject({ answered: true, absent: true, stage: "match" });
+    expect(missed.reason).toContain("the guard's question did not match it");
+    expect(logEvents(db)).toHaveLength(logged);
+    // --guard, --k and --retrieval explain a guard: refused without --absent, --k without --guard.
+    expect((await cli(["explain", "x", "--guard", ...owner])).code).toBe(2);
+    expect((await cli(["explain", "--absent", ids[0] as string, "--k", "2", ...owner])).code).toBe(
+      2,
+    );
+    expect(
+      (await cli(["explain", "--absent", ids[0] as string, "--guard", "--k", "0", ...owner])).code,
+    ).toBe(2);
+  });
 });

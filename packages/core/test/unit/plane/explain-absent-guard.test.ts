@@ -40,10 +40,20 @@ forEachBackend((backend: Backend) => {
         item(1, { scope: "team:a", owner: WRITER.id, content: "budget plan review" }),
         item(2, { scope: "team:a", owner: WRITER.id, content: "budget plan" }),
         item(3, { scope: "team:a", owner: WRITER.id, content: "budget notes" }),
-        item(4, { scope: "team:a", owner: WRITER.id, content: "budget memo", valid_from: "2026-09-01T00:00:00Z" }),
+        item(4, {
+          scope: "team:a",
+          owner: WRITER.id,
+          content: "budget memo",
+          valid_from: "2026-09-01T00:00:00Z",
+        }),
         // A word inside a longer word: the read's substring match takes it, the guard's does not.
         item(5, { scope: "team:a", owner: WRITER.id, content: "budgets overview" }),
-        item(6, { scope: "team:a", owner: WRITER.id, content: "budget retired", status: "retired" }),
+        item(6, {
+          scope: "team:a",
+          owner: WRITER.id,
+          content: "budget retired",
+          status: "retired",
+        }),
       ];
       for (const w of writes) {
         const { event } = await plane.write(WRITER, w, AT);
@@ -58,7 +68,11 @@ forEachBackend((backend: Backend) => {
 
       expect(await why(1)).toMatchObject({ answered: true, absent: false, stage: null });
       // Admitted and fetched, ranked below the cap of 2.
-      expect(await why(3)).toMatchObject({ absent: true, stage: "cap-cut", policy_id: GUARD_CAP_ID });
+      expect(await why(3)).toMatchObject({
+        absent: true,
+        stage: "cap-cut",
+        policy_id: GUARD_CAP_ID,
+      });
       // Live and matched, but the fourth in the fetch's order: out at the fetch's limit of 3.
       expect(await why(4)).toMatchObject({
         absent: true,
@@ -67,10 +81,13 @@ forEachBackend((backend: Backend) => {
       });
       // The word match: "budgets" is not "budget".
       expect(await why(5)).toMatchObject({ absent: true, stage: "match" });
-      // The plain read takes it by its substring.
-      expect(await plane.explainAbsent(READER, id(5), { text: question, at: AT })).toMatchObject({
+      // The plain read takes it by its substring; a guard of the one word does not.
+      expect(await plane.explainAbsent(READER, id(5), { text: "budget", at: AT })).toMatchObject({
         absent: false,
       });
+      expect(
+        await plane.explainAbsent(READER, id(5), { text: "budget", at: AT }, { guard: { k: 100 } }),
+      ).toMatchObject({ absent: true, stage: "match" });
       // The filter's own stage for an item it refuses, wherever the fetch put it.
       expect(await why(6)).toMatchObject({ absent: true, stage: "status" });
       // Nothing recorded, and the answers name no instant of an item.
@@ -93,7 +110,12 @@ forEachBackend((backend: Backend) => {
       const hidden = item(1, { scope: "person:w", owner: WRITER.id, content: "budget secret" });
       expect((await plane.write(WRITER, hidden, AT)).event.decision).toBe("allow");
       const a = await plane.explainAbsent(READER, id(1), { text: "budget", at: AT }, { guard: {} });
-      const b = await plane.explainAbsent(READER, id(77), { text: "budget", at: AT }, { guard: {} });
+      const b = await plane.explainAbsent(
+        READER,
+        id(77),
+        { text: "budget", at: AT },
+        { guard: {} },
+      );
       expect(a.answered).toBe(false);
       expect(a.reason.replace(id(1), "X")).toBe(b.reason.replace(id(77), "X"));
       db.close();

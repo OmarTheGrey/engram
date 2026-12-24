@@ -58,6 +58,8 @@ const zero = (): Counted => ({
   access: 0,
   validity: 0,
   "rank-cut": 0,
+  "fetch-cut": 0,
+  "cap-cut": 0,
   returned: 0,
 });
 

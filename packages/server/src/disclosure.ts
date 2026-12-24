@@ -523,6 +523,29 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
       unexercised:
         "the kit runs the adoption on its own clock, the same in both logs, so the age is answered and equal; it differs only through the real time a pass takes",
     },
+    // Card GV7: the cut's counts. `fetched` counts every candidate the read
+    // filter judged, refused ones in the asker's reach among them, as
+    // `filtered` does; `ranked` counts the admitted ones ranked. The cut's
+    // rule and stage without a deadline depend only on what the asker may
+    // read (the fetch offers live items first: a cut means more live matches
+    // than its limit); with one they depend on time, as every answer does
+    // whose time grows with the log (card GV8's timing parity, not this
+    // property), so the kit's deadline is never reached.
+    {
+      field: "cut.fetched",
+      under: "removed",
+      reason: `card GV7 counts here every candidate the guard's read filter judged, refused ones among them; reach includes ${READ_COUNTS}`,
+      unexercised:
+        "the kit's guards are never cut: no server of the kit is built with the text index, and its one deadline is a minute",
+    },
+    {
+      field: "cut.ranked",
+      under: "removed",
+      reason:
+        "card GV7 counts here the admitted candidates a cut guard ranked: under a deadline that number depends on time, which grows with what the log holds; removed with the count beside it",
+      unexercised:
+        "the kit's guards are never cut: no server of the kit is built with the text index, and its one deadline is a minute",
+    },
     // Card GV40: the request field `candidates` adds no declared field. Each
     // proposed id names one item at most (its exact spelling, else lower
     // case, else upper case, among the items the asker may ask for by id;

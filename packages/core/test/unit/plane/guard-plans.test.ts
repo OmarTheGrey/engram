@@ -173,7 +173,7 @@ function recording(db: Db) {
   const wrapped: Db = {
     dialect: db.dialect,
     exec: (sql) => db.exec(sql),
-    transaction: (fn) => db.transaction(fn),
+    transaction: (fn, options) => db.transaction(fn, options),
     // Card GV6: a batch's decision runs in the backend's read snapshot.
     ...forwardSnapshot(db),
     close: () => db.close(),
@@ -266,12 +266,13 @@ const GUARD_PATH: readonly string[] = [
   "SELECT seq FROM events WHERE seq \u003e ? AND op \u003c\u003e \u0027read\u0027 ORDER BY seq LIMIT 1",
   // Card GV5: the text index, kept by every write and asked by a guard on it.
   "SELECT item_id FROM item_text_rows WHERE sealed = 1 AND scope IN (?)",
-  "sqlite: SELECT h.item_id, h.hits, CASE WHEN i.status = 'active' THEN 1 ELSE 0 END AS active, i.valid_from FROM (SELECT r.item_id, count(*) AS hits FROM json_each(?) AS q JOIN item_text ON item_text MATCH q.value JOIN item_text_rows r ON r.n = item_text.rowid GROUP BY r.item_id) h JOIN items i ON i.id = h.item_id ORDER BY active DESC, h.hits DESC, i.valid_from DESC, h.item_id LIMIT ?",
+  // Card GV7: the fetch orders by liveness at the guard's times and valid_from as an instant.
+  "sqlite: SELECT h.item_id, h.hits, i.valid_from, i.scope, i.class, CASE WHEN i.status = 'active' AND (i.ttl_expires IS NULL OR substr(i.ttl_expires, 1, 19) || ltrim(rtrim(rtrim(substr(i.ttl_expires, 20), 'Z'), '0'), '.') > ?) AND substr(i.valid_from, 1, 19) || ltrim(rtrim(rtrim(substr(i.valid_from, 20), 'Z'), '0'), '.') <= ? AND (i.valid_to IS NULL OR substr(i.valid_to, 1, 19) || ltrim(rtrim(rtrim(substr(i.valid_to, 20), 'Z'), '0'), '.') > ?) THEN 1 ELSE 0 END AS live FROM (SELECT r.item_id, count(*) AS hits FROM json_each(?) AS q JOIN item_text ON item_text MATCH q.value JOIN item_text_rows r ON r.n = item_text.rowid GROUP BY r.item_id) h JOIN items i ON i.id = h.item_id ORDER BY live DESC, h.hits DESC, substr(i.valid_from, 1, 19) || ltrim(rtrim(rtrim(substr(i.valid_from, 20), 'Z'), '0'), '.') DESC, h.item_id LIMIT ?",
   "sqlite: INSERT INTO item_text_rows (item_id, scope, sealed) VALUES (?) RETURNING n",
   "sqlite: INSERT INTO item_text (rowid, terms) VALUES (?)",
   "sqlite: DELETE FROM item_text WHERE rowid = ?",
   "sqlite: UPDATE item_text_rows SET scope = ?, sealed = ? WHERE item_id = ? RETURNING n",
-  'postgres: SELECT h.item_id, h.hits, i.active, i.valid_from FROM ( SELECT p.item_id, count(*) AS hits FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS q(value) CROSS JOIN LATERAL (SELECT item_id FROM item_text WHERE posting = q.value COLLATE "C" OFFSET 0) p GROUP BY p.item_id) h CROSS JOIN LATERAL (SELECT CASE WHEN status = \u0027active\u0027 THEN 1 ELSE 0 END AS active, valid_from FROM items WHERE id = h.item_id OFFSET 0) i ORDER BY i.active DESC, h.hits DESC, i.valid_from COLLATE "C" DESC, h.item_id LIMIT ?',
+  "postgres: SELECT h.item_id, h.hits, i.live, i.valid_from, i.scope, i.class FROM ( SELECT p.item_id, count(*) AS hits FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS q(value) CROSS JOIN LATERAL (SELECT item_id FROM item_text WHERE posting = q.value COLLATE \"C\" OFFSET 0) p GROUP BY p.item_id) h CROSS JOIN LATERAL (SELECT CASE WHEN status = 'active' AND (ttl_expires IS NULL OR substr(ttl_expires, 1, 19) || ltrim(rtrim(rtrim(substr(ttl_expires, 20), 'Z'), '0'), '.') COLLATE \"C\" > CAST(? AS text) COLLATE \"C\") AND substr(valid_from, 1, 19) || ltrim(rtrim(rtrim(substr(valid_from, 20), 'Z'), '0'), '.') COLLATE \"C\" <= CAST(? AS text) COLLATE \"C\" AND (valid_to IS NULL OR substr(valid_to, 1, 19) || ltrim(rtrim(rtrim(substr(valid_to, 20), 'Z'), '0'), '.') COLLATE \"C\" > CAST(? AS text) COLLATE \"C\") THEN 1 ELSE 0 END AS live, valid_from, substr(valid_from, 1, 19) || ltrim(rtrim(rtrim(substr(valid_from, 20), 'Z'), '0'), '.') AS from_key, scope, class FROM items WHERE id = h.item_id OFFSET 0) i ORDER BY i.live DESC, h.hits DESC, i.from_key COLLATE \"C\" DESC, h.item_id LIMIT ?",
   "postgres: INSERT INTO item_text_rows (item_id, scope, sealed) VALUES (?) ON CONFLICT (item_id) DO UPDATE SET scope = excluded.scope, sealed = excluded.sealed",
   "postgres: DELETE FROM item_text WHERE item_id = ?",
   "postgres: INSERT INTO item_text (posting, item_id) SELECT t.value, CAST(? AS text) FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)",
@@ -418,6 +419,16 @@ forEachBackend((backend: Backend) => {
     });
     await indexed.guard(READER, { question: "release 5", at: AT });
     await indexed.guard(GRANTEE, { question: "note release", at: AT });
+    // Card GV7: a guard with a deadline runs the same statements, its wait for
+    // the lock bounded outside them (a busy timeout, a lock_timeout).
+    await createPlane({
+      db: rec.db,
+      adapter,
+      policy: POLICY,
+      newId: () => uuid(6_200_000 + ++n),
+      retrieval: { pipeline: "index" },
+      timer: () => 0,
+    }).guard(READER, { question: "release 5", at: AT, deadline_ms: 20 });
     // Card GV6: guards decided on one read snapshot and committed in a batch,
     // by a member, a grantee and over a retriever's ids.
     const batchDeps = {

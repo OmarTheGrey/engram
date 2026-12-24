@@ -14,12 +14,30 @@ export interface Statement {
   all(...params: Param[]): Row[];
 }
 
+/**
+ * Card GV7: how an outermost transaction may wait for the log's lock.
+ * `waitMs`, a finite time of at least 0, bounds the wait at most to the
+ * backend's own limit (SQLite's busy timeout, Postgres's statement timeout);
+ * a lock not taken in time throws DbLockWaitError and runs nothing of the
+ * body. The backend's own wait comes back after the lock is taken or not.
+ * On Postgres a bound under 1 ms waits up to 1 ms (its lock_timeout of 0
+ * means none). A nested call ignores it: the lock is already held.
+ */
+export interface TransactionOptions {
+  waitMs?: number;
+}
+
 export interface Db {
   readonly dialect: Dialect;
   exec(sql: string): void;
   prepare(sql: string): Statement;
-  /** Runs `fn` atomically; nested calls become savepoints. Rolls back if `fn` throws. `fn` must be synchronous. */
-  transaction<T>(fn: () => T): T;
+  /**
+   * Runs `fn` atomically; nested calls become savepoints. Rolls back if `fn`
+   * throws. `fn` must be synchronous. `options.waitMs` bounds the outermost
+   * call's wait for the log's lock (card GV7; TransactionOptions); a wrapper
+   * forwards it.
+   */
+  transaction<T>(fn: () => T, options?: TransactionOptions): T;
   /**
    * Card GV6 (ADR 0024's amendment of 2026-12-24): runs `fn` against one
    * consistent read view of the log, without taking its write lock: every
@@ -66,4 +84,31 @@ export function forwardSnapshot(inner: Db): Pick<Db, "snapshot"> {
  */
 export class DbTimeoutError extends Error {
   override readonly name = "DbTimeoutError";
+}
+
+/**
+ * Card GV7: an outermost transaction did not take the log's lock within the
+ * bound its caller set (TransactionOptions.waitMs); nothing of its body ran
+ * and the Db stays usable.
+ */
+export class DbLockWaitError extends Error {
+  override readonly name = "DbLockWaitError";
+}
+
+/**
+ * The bound a transaction's options set, in whole milliseconds (never more
+ * than asked), at most `limit`; undefined for none. A bound that is not a
+ * finite time of at least 0 is refused before anything runs.
+ */
+export function lockWaitOf(
+  options: TransactionOptions | undefined,
+  limit: number,
+): number | undefined {
+  const w = options?.waitMs;
+  if (w === undefined) return undefined;
+  if (typeof w !== "number" || !Number.isFinite(w) || w < 0)
+    throw new RangeError(
+      `Db.transaction: waitMs must be a finite time of at least 0, not ${String(w)}`,
+    );
+  return Math.min(Math.floor(w), limit);
 }
