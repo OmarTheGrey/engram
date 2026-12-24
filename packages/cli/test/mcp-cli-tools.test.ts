@@ -170,7 +170,9 @@ describe("the listing", () => {
       }
     }
     // The CLI tools' descriptions together, beside the built-in 6,500 (ADR 0060 decision 2).
-    expect(total).toBeLessThanOrEqual(4_500);
+    // Raised from 4,500 to 4,650 by card GV19, whose engram_log_rebuild did not
+    // fit beside card GV18's tools (ADR 0060's amendment of 2026-12-24).
+    expect(total).toBeLessThanOrEqual(4_650);
   });
 
   it("every route the agent profile leaves to the CLI has its CLI tool, and every route has a tool", async () => {
@@ -834,6 +836,8 @@ describe("the leak probe", () => {
       ["engram_operator_key_create", {}],
       ["engram_log_verify", {}],
       ["engram_log_checkpoint", { key: priv, out: "cp.json" }],
+      // Card GV19: the rebuild answers its snapshot and counts, never an item.
+      ["engram_log_rebuild", {}],
       [
         "engram_audit_export",
         { from: "2026-01-01T00:00:00.000Z", to: "2027-01-01T00:00:00.000Z", key: priv },

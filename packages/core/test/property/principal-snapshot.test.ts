@@ -659,6 +659,27 @@ describe("the principal snapshot (card GV4)", () => {
       two.close();
     });
 
+    test("a rebuild on another handle moves the epoch's generation, so this handle's snapshot is not served (card GV19, GV52 row 9)", async () => {
+      const [one, two] = backend.pair();
+      const a = system(one, true, false);
+      await a.plane.write(DANA, item(5, PERSON, PERSON), START);
+      expect(ids(await a.plane.read(SAM, { at: START }))).toEqual([]);
+      expect(ids(await a.plane.read(SAM, { at: START }))).toEqual([]);
+      const hits = principalStats(one).hits;
+      expect(hits).toBeGreaterThan(0);
+      // Another handle rebuilds the projection (a repair of an edited table):
+      // no event appends, the epoch's seq and event stay, its generation moves.
+      rebuild(two);
+      const builds = principalStats(one).builds;
+      expect(ids(await a.plane.read(SAM, { at: START }))).toEqual([]);
+      expect(principalStats(one).builds, "the snapshot is built again, not served").toBe(
+        builds + 1,
+      );
+      expect(principalStats(one).hits).toBe(hits);
+      one.close();
+      two.close();
+    });
+
     test("under the lock: an event after the key is read again, and an epoch behind the snapshot is never served", async () => {
       const [one, two] = backend.pair();
       const tap = intercepting(one);

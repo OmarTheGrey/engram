@@ -111,7 +111,7 @@ export const TABLES_NOT_PERSON_KEYED: Readonly<Record<string, string>> = {
   projection_head:
     "the projection's one head row (card GV3): the last event's seq and id, the highest ts, a flag, a count and a key id",
   reach_epoch:
-    "the reach epoch's one row (card GV4): the seq of the last event that can change what an actor reaches, a number",
+    "the reach epoch's one row (card GV4): the seq of the last event that can change what an actor reaches and the rebuilds counted (card GV19), numbers",
   item_text_rows:
     "the text index's rows (card GV5): one per projected item, its scope and whether it is sealed; deleted with the item when an offboarding erases it",
   item_text:
@@ -128,4 +128,6 @@ export const TABLES_NOT_PERSON_KEYED: Readonly<Record<string, string>> = {
     "the content segments (card GV18): chain positions, seq ranges, counts, checkpoint roots and file names, no person's content",
   governance_heads:
     "the policy and each actor's memberships, level and source as last recorded (card GV32): a projection of the governance events, whose actor ids and scopes stay in the log with them (as event_attestations keeps its identifiers), so an offboarding keeps it; sweeping a person's row would record their configured memberships again as a change at the next reread",
+  projection_snapshots:
+    "the projection saved at each cut (card GV19), compressed: what the projection held, as stored; an offboarding that erases deletes every one, and the residue check reads them decompressed",
 };

@@ -130,11 +130,48 @@ args: {"key": "$pub", "checkpoint": ["$held"], "segment": ["$file"]}
 expect: ok
 ```
 
+## Repair the tables decisions read
+
+<!-- engram-call cli: [] -->
+
+Each rollup and seal also saves those tables as a snapshot, but only after checking them against every event: a cut over tables that differ saves none and says so, and its boundary names none (card GV19). A saved snapshot's digest is in the cut's boundary, so the chain commits to its bytes being the ones the cut checked. Where the server lists `engram_log_rebuild`, it rebuilds the tables in place from the latest such snapshot and the events after it, or from every event with `full`; a snapshot refused is named with the check that refused it, and the rebuild falls back. Either way an edit made to the tables by hand is not put back. Use it when `engram_log_verify` with `projection` answers DIFFERS and the user asks for the repair; say what it loaded and replayed, then verify again.
+
+```engram-call
+tool: memory_read
+args: {"query": "review"}
+expect: ok
+```
+
+```engram-call
+tool: engram_signing_key_create
+args: {}
+expect: ok
+save: key=private_key_file
+```
+
+```engram-call
+tool: engram_log_rollup
+args: {"key": "$key"}
+expect: ok
+```
+
+```engram-call
+tool: engram_log_rebuild
+args: {}
+expect: ok
+```
+
+```engram-call
+tool: engram_log_verify
+args: {"projection": true}
+expect: ok
+```
+
 ## What an answer may still tell
 
 <!-- engram-call cli: [] -->
 
-Every route answers you alike whatever you may not read, outside a declared list (card GV31): an event's seq, the log's position, tells how many events others appended between two of your answers; a budget refusal tells you a scope is full. `engram_doctor` with `disclosure` returns that list, route by route, each field with why it still differs and whether a server started with `engram serve --noninterference` removes it. Under that option (`engram serve --noninterference`, `engram mcp --noninterference`) events carry no seq and a page after a seq is refused: page `memory_events` with `after_id`, the `next_after_id` its last page answered. Under `engram mcp --noninterference` the tools that read the whole log (`engram_log_verify`, `engram_log_checkpoint`, `engram_log_rollup`, `engram_log_seal`, `engram_audit_verify`, `engram_verify_receipt`, `engram_operator_key_rotate`, `engram_audit_export` with `viewer` whole_log) are refused, their next line naming the operator's command; `engram_doctor` returns the declared list alone, `engram_audit_ropa` no counts, `engram_key_list` your own keys.
+Every route answers you alike whatever you may not read, outside a declared list (card GV31): an event's seq, the log's position, tells how many events others appended between two of your answers; a budget refusal tells you a scope is full. `engram_doctor` with `disclosure` returns that list, route by route, each field with why it still differs and whether a server started with `engram serve --noninterference` removes it. Under that option (`engram serve --noninterference`, `engram mcp --noninterference`) events carry no seq and a page after a seq is refused: page `memory_events` with `after_id`, the `next_after_id` its last page answered. Under `engram mcp --noninterference` the tools that read the whole log (`engram_log_verify`, `engram_log_checkpoint`, `engram_log_rollup`, `engram_log_seal`, `engram_log_rebuild`, `engram_audit_verify`, `engram_verify_receipt`, `engram_operator_key_rotate`, `engram_audit_export` with `viewer` whole_log) are refused, their next line naming the operator's command; `engram_doctor` returns the declared list alone, `engram_audit_ropa` no counts, `engram_key_list` your own keys.
 
 ```engram-call
 tool: engram_doctor

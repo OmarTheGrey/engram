@@ -8,6 +8,13 @@ import { parseEvent, parseItem, plainContent, storedEvent } from "./crypto/seale
 import type { Db, Row } from "./db/db.ts";
 import { valueList } from "./db/values.ts";
 import { linkEvent } from "./log/chain.ts";
+import {
+  type ChainWitness,
+  chooseSnapshot,
+  restoreProjection,
+  type SnapshotRefusal,
+  snapshotTable,
+} from "./log/snapshot.ts";
 import { clearTextIndex, indexVersion, unindex } from "./plane/text-index.ts";
 import { clauseIn } from "./policy/person-acts.ts";
 import { WITHHOLD_PAUSE_ID, WITHHOLD_SET_ID } from "./policy/withhold.ts";
@@ -306,8 +313,42 @@ export function fillReachEpoch(db: Db): void {
          (SELECT coalesce(max(seq), -1) FROM events WHERE decision = 'allow' AND op IN (${ops})) AS seq`,
     )
     .get();
-  db.exec("DELETE FROM reach_epoch");
+  // The row's generation (card GV19, migration 20) is kept: rebuild() moves it.
   if (row?.head !== null && row?.head !== undefined) writeReachEpoch(db, Number(row.seq ?? -1));
+  else db.exec("DELETE FROM reach_epoch");
+}
+
+/**
+ * Whether the log holds migration 20's generation column; cached per handle
+ * once seen (a log is migrated before a plane uses it, but a fill of an
+ * earlier migration runs before the column exists).
+ */
+const generationColumn = new WeakMap<Db, boolean>();
+function hasGeneration(db: Db): boolean {
+  if (generationColumn.get(db)) return true;
+  const sql =
+    db.dialect === "postgres"
+      ? "SELECT count(*)::int AS n FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'reach_epoch' AND column_name = 'gen'"
+      : "SELECT count(*) AS n FROM pragma_table_info('reach_epoch') WHERE name = 'gen'";
+  const present = Number(db.prepare(sql).get()?.n) > 0;
+  if (present) generationColumn.set(db, true);
+  return present;
+}
+
+/**
+ * Moves the reach epoch's generation (card GV19, closing card GV52's row 9):
+ * a rebuild changes no event, so the epoch's seq and its event's identity
+ * stay, and a handle elsewhere would keep serving its principal snapshots of
+ * the rows the rebuild repaired; the generation is part of their key
+ * (plane/principal.ts REACH_KEY_SQL), so it meets the rebuild at its next
+ * resolve. Returns the generation after, or null for an empty log, which
+ * holds no row.
+ */
+function moveGeneration(db: Db): number | null {
+  if (!hasGeneration(db)) return null;
+  db.exec("UPDATE reach_epoch SET gen = gen + 1 WHERE k = 0");
+  const row = db.prepare("SELECT gen FROM reach_epoch WHERE k = 0").get();
+  return row === undefined ? null : Number(row.gen);
 }
 
 /**
@@ -751,37 +792,135 @@ export function itemsInScope(db: Db, scope: string): MemoryItem[] {
     .filter((i) => i.scope === scope);
 }
 
+/** What a rebuild did (card GV19). */
+export interface RebuildReport {
+  /** Whether it started from a snapshot or from the first event. */
+  from: "snapshot" | "events";
+  /** The snapshot it loaded: its number, its cut, and the last event it covered; null from the first event. */
+  snapshot: { n: number; cut: "rollup" | "seal"; cut_n: number; seq: number } | null;
+  /** Every snapshot refused on the way, the latest first, each with the check that refused it. */
+  refused: SnapshotRefusal[];
+  /** The events projected: the tail after the snapshot, or every event. */
+  replayed: number;
+  /** The reach epoch's generation after (card GV52, row 9); null for an empty log. */
+  generation: number | null;
+}
+
+/** What a rebuild is asked. */
+export interface RebuildOptions {
+  /** Load the latest snapshot the chain vouches for (card GV19); false replays every event. Default true. */
+  snapshots?: boolean;
+  /** A full walk of the chain (log/verify.ts walkChain), so a snapshot's root is recomputed too. */
+  chain?: ChainWitness;
+}
+
 /**
  * Recomputes the item projection from the event log alone, from the events
  * as stored: the items, their columns, the grant index, the counts and the
- * head (card GV3), the digest key the head names kept, and the reach epoch
- * (card GV4). Read a batch at a time.
+ * head (card GV3), the text index (card GV5) and the reach epoch (card GV4),
+ * keyed under the digest key the head names (else the log's first one, as
+ * `engram log verify --projection` rebuilds it). From card GV19 it starts
+ * from the latest snapshot the chain vouches for (log/snapshot.ts) and
+ * replays only the events after it; a log never cut holds none, and is
+ * replayed from its first event as before. Either way the projection is the
+ * same (test/property/snapshot.test.ts). Moves the reach epoch's generation,
+ * so every handle's principal snapshots meet it. Read a batch at a time.
  */
-export function rebuild(db: Db): void {
-  db.transaction(() => {
-    const key = storedHead(db)?.key ?? null;
-    db.exec("DELETE FROM items; DELETE FROM item_grants; DELETE FROM item_counts;");
-    db.exec("DELETE FROM read_counts; DELETE FROM projection_head;");
-    clearTextIndex(db);
-    if (key !== null) writeHead(db, { ...EMPTY_HEAD, key });
-    replayInto(db, -1);
-    fillReachEpoch(db);
-  });
+export function rebuild(db: Db, options: RebuildOptions = {}): RebuildReport {
+  const report = db.transaction(() => rebuildLocked(db, options));
   reachMoved(db);
+  return report;
 }
 
-/** Projects every event after `after`, as stored, a batch at a time. */
-function replayInto(db: Db, after: number): void {
+/** rebuild()'s work, in the caller's transaction (which holds the log's lock). */
+function rebuildLocked(db: Db, options: RebuildOptions): RebuildReport {
+  const stored = storedHead(db);
+  const key = stored === undefined ? firstDigestKey(db) : stored.key;
+  const choice =
+    options.snapshots === false
+      ? { chosen: null, refused: [] }
+      : chooseSnapshot(db, key, options.chain);
+  db.exec("DELETE FROM items; DELETE FROM item_grants; DELETE FROM item_counts;");
+  db.exec("DELETE FROM read_counts; DELETE FROM projection_head;");
+  clearTextIndex(db);
+  let replayed: number;
+  if (choice.chosen !== null) {
+    restoreProjection(db, choice.chosen.payload);
+    replayed = replayInto(db, choice.chosen.payload.seq);
+    // A cut with no epoch row (restoreProjection kept the row, and its
+    // generation): the seq as the events give it.
+    if (choice.chosen.payload.epoch === null) fillReachEpoch(db);
+  } else {
+    if (key !== null) writeHead(db, { ...EMPTY_HEAD, key });
+    replayed = replayInto(db, -1);
+    fillReachEpoch(db);
+  }
+  const s = choice.chosen?.row;
+  return {
+    from: s === undefined ? "events" : "snapshot",
+    snapshot: s === undefined ? null : { n: s.n, cut: s.cut, cut_n: s.cut_n, seq: s.seq },
+    refused: choice.refused,
+    replayed,
+    generation: moveGeneration(db),
+  };
+}
+
+/** The log's first digest key, or null (migration 8's table; card GV3's fill keys under it). */
+function firstDigestKey(db: Db): string | null {
+  const row = db.prepare("SELECT id FROM digest_keys ORDER BY pos LIMIT 1").get();
+  return row === undefined ? null : String(row.id);
+}
+
+/**
+ * At open (card GV19): a projection lost from its tables or behind the log
+ * (its head row missing while events exist, at another seq than the last
+ * event, or naming another event there) is rebuilt from the latest snapshot
+ * the chain vouches for and the events after it. Only on a cut log, which
+ * holds a snapshot: any other log is left exactly as before, at the cost of
+ * one read of the snapshot table. Returns the rebuild's report, or null when
+ * nothing was rebuilt. The shared opener (packages/server openWorkspace)
+ * calls it once a handle's keys are attached.
+ */
+export function openProjection(db: Db): RebuildReport | null {
+  if (!snapshotTable(db)) return null;
+  if (db.prepare("SELECT n FROM projection_snapshots LIMIT 1").get() === undefined) return null;
+  if (headAgrees(db)) return null;
+  // Read again under the log's lock (the review of card GV19): read outside
+  // it, the head and the last event may straddle another process's append,
+  // which looks behind; a rebuild then would move the generation for
+  // nothing, so every handle's principal snapshots would be dropped.
+  const report = db.transaction(() => (headAgrees(db) ? null : rebuildLocked(db, {})));
+  if (report !== null) reachMoved(db);
+  return report;
+}
+
+/** Whether the projection's head row names the log's last event (or there is none of either). */
+function headAgrees(db: Db): boolean {
+  const head = storedHead(db);
+  const last = lastSeq(db);
+  return head === undefined
+    ? last < 0
+    : head.seq === last &&
+        (last < 0 ||
+          String(db.prepare("SELECT id FROM events WHERE seq = ?").get(last)?.id ?? "") ===
+            head.id);
+}
+
+/** Projects every event after `after`, as stored, a batch at a time; returns how many. */
+function replayInto(db: Db, after: number): number {
+  let n = 0;
   const page = db.prepare(`SELECT seq, body FROM events WHERE seq > ? ORDER BY seq LIMIT ${BATCH}`);
   for (let from = after; ; ) {
     const rows = page.all(from);
     for (const r of rows) {
       const stored = JSON.parse(String(r.body)) as MemoryEvent;
       project(db, stored, stored.item ? plainContent(db, stored.item) : undefined);
+      n++;
     }
     if (rows.length < BATCH) break;
     from = Number(rows[rows.length - 1]?.seq);
   }
+  return n;
 }
 
 /**

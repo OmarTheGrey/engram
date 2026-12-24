@@ -55,6 +55,7 @@ export * from "./log/projection-verify.ts";
 export * from "./log/redact.ts";
 export * from "./log/rollup.ts";
 export * from "./log/segment.ts";
+export * from "./log/snapshot.ts";
 export * from "./log/sqlite-bytes.ts";
 export * from "./log/verify.ts";
 export * from "./model.ts";

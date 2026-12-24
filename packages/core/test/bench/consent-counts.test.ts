@@ -154,7 +154,8 @@ const EXPECTED: Record<string, { main: number; branch: number; now: number }> = 
   // Card TW18: one more, the DELETE of the rows of review_marks naming the person.
   // Card GV49's fix pass: one more, the log's first digest key looked up for the
   // facet commitments (log/facet-commit.ts); no key here, so nothing else.
-  offboarding: { main: 35, branch: 39, now: 70 },
+  // Card GV19: one more, the DELETE of every projection snapshot an erasure leaves stale.
+  offboarding: { main: 35, branch: 39, now: 71 },
 };
 
 async function countOf(scenario: Scenario): Promise<QueryCounts> {

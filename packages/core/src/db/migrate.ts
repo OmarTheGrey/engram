@@ -2,7 +2,7 @@
 // list for every backend (ADR 0024): a migration whose text differs by dialect
 // gives one text per dialect, and the rest is shared.
 import { fillIndexedProjection, fillReachEpoch } from "../events.ts";
-import { fillTextIndex } from "../plane/text-index.ts";
+import { fillTextIndex, reindexSigma } from "../plane/text-index.ts";
 import type { Db, Dialect } from "./db.ts";
 
 export interface Migration {
@@ -935,6 +935,70 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
     },
+  },
+  {
+    // Card GV19 (ADR 0072 decision 7, ADR 0073 decision 21): the snapshot at
+    // open. `projection_snapshots`, one row per snapshot a cut saved
+    // (log/snapshot.ts): the cut (rollup or seal) and its number, the chain
+    // position of its boundary, the checkpoint it is bound to (size, root
+    // and the chain's hash at the boundary), the last event the projection
+    // covers, the digest the boundary commits to, the codec, the sizes, the
+    // sha256 of the compressed bytes and the bytes themselves as base64
+    // (both backends keep text alike). At most two are kept; an offboarding
+    // that erases deletes every one. `reach_epoch.gen` counts the rebuilds
+    // of the projection (card GV52, row 9): a rebuild on another handle or
+    // process moves the principal snapshot's key though no event appends.
+    // The fill re-indexes the items whose words the final sigma's fold
+    // changes (card GV52, row 40). Side tables and a column of one: no event
+    // body, item or explanation changes and schema_version stays (AGENTS.md
+    // rule 5, ADR 0038's pattern).
+    id: 20,
+    name: "the snapshot at open (card GV19)",
+    up: {
+      sqlite: `
+      CREATE TABLE projection_snapshots (
+        n INTEGER PRIMARY KEY,
+        cut TEXT NOT NULL,
+        cut_n INTEGER NOT NULL,
+        pos INTEGER NOT NULL,
+        size INTEGER NOT NULL,
+        root TEXT NOT NULL,
+        head TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        digest TEXT NOT NULL,
+        codec TEXT NOT NULL,
+        raw_bytes INTEGER NOT NULL,
+        bytes INTEGER NOT NULL,
+        items INTEGER NOT NULL,
+        sha256 TEXT NOT NULL,
+        body TEXT NOT NULL,
+        at TEXT NOT NULL
+      );
+      ALTER TABLE reach_epoch ADD COLUMN gen INTEGER NOT NULL DEFAULT 0;
+    `,
+      postgres: `
+      CREATE TABLE projection_snapshots (
+        n INTEGER PRIMARY KEY,
+        cut TEXT NOT NULL,
+        cut_n INTEGER NOT NULL,
+        pos BIGINT NOT NULL,
+        size BIGINT NOT NULL,
+        root TEXT NOT NULL,
+        head TEXT NOT NULL,
+        seq BIGINT NOT NULL,
+        digest TEXT NOT NULL,
+        codec TEXT NOT NULL,
+        raw_bytes BIGINT NOT NULL,
+        bytes BIGINT NOT NULL,
+        items BIGINT NOT NULL,
+        sha256 TEXT NOT NULL,
+        body TEXT NOT NULL,
+        at TEXT NOT NULL
+      );
+      ALTER TABLE reach_epoch ADD COLUMN gen BIGINT NOT NULL DEFAULT 0;
+    `,
+    },
+    fill: reindexSigma,
   },
 ];
 

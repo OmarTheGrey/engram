@@ -1,8 +1,9 @@
  engram  Verify the log                        in process  person:dana (person)
    4 more above: pgup
  [ Verify ]  [ Checkpoint the log ]  [ Roll up read events ]  [ Seal a segment ]
- [ Export an audit report ]  [ Verify an audit report ]
- [ Record of processing ]  [ Verify an erasure receipt ]
+ [ Rebuild the projection ]  [ Export an audit report ]
+ [ Verify an audit report ]  [ Record of processing ]
+ [ Verify an erasure receipt ]
 
  x broken   exit 1  the chain or a checkpoint does not verify
 
@@ -18,17 +19,16 @@
  manifests, 0 checkpoints
  chain version 2: 1 attestations chained, 0 not covered
 
- The chain proves no event was changed or removed after it was written, and
- v 1 more lines: pgdn
+ v 2 more lines: pgdn
 $ engram log verify --db engram.db   exit 1
  ? help  ctrl+s verify  v plain  J json  ; commands  esc back
 --- styles
 r0 c0-79 inverse
 r2 c1-10 inverse
-r6 c1-1 fg #E86A1A
-r8 c3-3 fg #00A67A
+r7 c1-1 fg #E86A1A
 r9 c3-3 fg #00A67A
 r10 c3-3 fg #00A67A
 r11 c3-3 fg #00A67A
 r12 c3-3 fg #00A67A
-r13 c3-3 fg #E86A1A
+r13 c3-3 fg #00A67A
+r14 c3-3 fg #E86A1A

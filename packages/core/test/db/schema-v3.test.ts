@@ -408,7 +408,8 @@ forEachBackend((backend) => {
     const db = backend.open();
     migrate(db);
     expect(MIGRATIONS.find((m) => m.id === GOVERNANCE_MIGRATION)?.name).toMatch(/card GV32/);
-    expect(Math.max(...MIGRATIONS.map((m) => m.id))).toBe(GOVERNANCE_MIGRATION);
+    // The one after card GV18's migration 18; a later card's migration may follow it.
+    expect(MIGRATIONS[MIGRATIONS.findIndex((m) => m.id === 18) + 1]?.id).toBe(GOVERNANCE_MIGRATION);
     const insert = db.prepare(
       "INSERT INTO governance_heads (kind, subject, digest, state, seq) VALUES (?, ?, ?, ?, ?)",
     );

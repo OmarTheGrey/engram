@@ -50,6 +50,7 @@ import { parseItem } from "./crypto/sealed.ts";
 import type { Db } from "./db/db.ts";
 import { ERASURE_ID, keptInStore, LEFT_CONTENT_CLAUSE } from "./events.ts";
 import { itemById, itemsByStoreRef } from "./items.ts";
+import { decodeSnapshot } from "./log/snapshot.ts";
 import type { MemoryEvent, MemoryItem } from "./schema.ts";
 
 /** The rule of an offboarding's sweep (plane/commit.ts OFFBOARD_SWEPT_ID); kept here to avoid an import cycle. */
@@ -288,7 +289,19 @@ const PROJECTION_TABLES = new Set([
   "item_text_idx",
   "item_text_docsize",
   "item_text_config",
+  // Card GV19: the projection snapshots, read decompressed (snapshotText).
+  "projection_snapshots",
 ]);
+
+/** A row's cells as the scan reads them: a projection snapshot's body decompressed, so its content is searched (card GV19). */
+function snapshotText(table: string, row: Record<string, unknown>): Record<string, unknown> {
+  if (table !== "projection_snapshots" || typeof row.body !== "string") return row;
+  try {
+    return { ...row, body: JSON.stringify(decodeSnapshot(row.body)) };
+  } catch {
+    return row;
+  }
+}
 
 function scanLog(db: Db, ctx: Context, searched: ResidueScan["searched"]): ResidueHit[] {
   const hits: ResidueHit[] = [];
@@ -303,7 +316,8 @@ function scanLog(db: Db, ctx: Context, searched: ResidueScan["searched"]): Resid
           : "log-other";
     const rows = db.prepare(`SELECT * FROM ${table}`).all();
     searched[tier] += rows.length;
-    for (const row of rows) {
+    for (const stored of rows) {
+      const row = snapshotText(table, stored);
       const text = Object.keys(row)
         .sort(compareText)
         .map((k) => cellText(row[k]))

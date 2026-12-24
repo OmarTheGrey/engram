@@ -214,6 +214,8 @@ describe("the frame's keys", () => {
         // The cuts of a growing log, on the log verify screen (card GV18).
         "log rollup",
         "log seal",
+        // The projection's rebuild, on the log verify screen too (card GV19).
+        "log rebuild",
         // The operator key's commands on the doctor screen (card OKP).
         "operator-key create",
         "operator-key rotate",

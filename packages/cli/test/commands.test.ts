@@ -66,6 +66,7 @@ commands:
   log checkpoint    record a checkpoint of the chain's head, signed with --key when given
   log rollup        move the next range's read events and their explanations into a signed, compressed file
   log seal          copy the chain since the last segment into a signed, compressed segment file (shred only)
+  log rebuild       rebuild the projection in place from its latest vouched snapshot and the events after
   audit export      a signed, content-free report of a window of the log: counts, head, checkpoint
   audit verify      check a signed audit report against the log: OK, FAILED or UNSIGNED
   audit ropa        a record of processing per scope level from the policy: counts and categories only
@@ -734,6 +735,17 @@ log seal options (card GV18; under erasure.mode shred only; on this machine only
   the live log keeps every event; what an erasure would rewrite must be sealed under its
   person scope's data key (provenance is sealed in the file), or the seal is refused
   (engram/log/seal/unsealed); ENGRAM_OPERATOR_KEY names the operator key
+
+log rebuild options (card GV19; on this machine only):
+  --db <path|url>             the event log (default as above); it must exist
+  --full                      replay every event, loading no snapshot
+  --fast                      check a snapshot by its boundary, anchor, checkpoint and the
+                              entries after it, without walking the chain before it
+  a cut (log rollup, log seal) saves the projection as a snapshot its boundary commits to;
+  the rebuild loads the latest one the chain vouches for, a refused one named with its check,
+  and replays only the events after it (a log never cut, from every event); it repairs what
+  log verify --projection names, and moves the reach epoch's generation so every handle
+  meets it; ENGRAM_OPERATOR_KEY names the operator key under shred
 
 audit export options (card E9.15; on this machine only; never --server):
   --from <iso> --to <iso>     the window, from <= ts < to, on the events' own times

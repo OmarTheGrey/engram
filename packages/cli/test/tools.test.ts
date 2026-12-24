@@ -490,6 +490,33 @@ describe("the log, the audit report and the erasure receipt", () => {
     expect(ok.structured.verdict).toBe("OK");
   });
 
+  it("engram_log_rebuild loads the snapshot a rollup saved and replays the reads after it; full replays every event (card GV19)", async () => {
+    const { call, project, home, db, root } = await launched();
+    const read = () =>
+      cli(["read", "--root", root, "--owner", "dana", "--db", db], { home, cwd: project });
+    expect((await read()).code).toBe(0);
+    const key = await call("engram_signing_key_create");
+    const priv = key.structured.private_key_file as string;
+    const r = await call("engram_log_rollup", { key: priv });
+    expect(r.ok, r.text).toBe(true);
+    expect(r.structured.snapshot).toMatchObject({ n: 1 });
+    expect((await read()).code).toBe(0);
+    const rebuilt = await call("engram_log_rebuild");
+    expect(rebuilt.ok, rebuilt.text).toBe(true);
+    expect(rebuilt.structured).toMatchObject({
+      verdict: "rebuilt",
+      from: "snapshot",
+      snapshot: { n: 1, cut: "rollup", cut_n: 1 },
+      refused: [],
+      walked: true,
+    });
+    expect(rebuilt.structured.replayed as number).toBeGreaterThan(0);
+    const full = await call("engram_log_rebuild", { full: true });
+    expect(full.structured).toMatchObject({ verdict: "rebuilt", from: "events", snapshot: null });
+    const checked = await call("engram_log_verify", { projection: true });
+    expect(checked.structured.verdict, checked.text).toBe("OK");
+  });
+
   it("a rollup moves the reads to a new folder's file, which log verify checks; a seal is refused under redaction (card GV18)", async () => {
     const { call, project, home, db, root } = await launched();
     const read = await cli(["read", "--root", root, "--owner", "dana", "--db", db], {

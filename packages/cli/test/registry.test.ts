@@ -154,6 +154,8 @@ const ADDED = [
   // Card GV18.
   "log rollup",
   "log seal",
+  // Card GV19.
+  "log rebuild",
 ];
 
 describe("HELP from the registry", () => {
@@ -389,6 +391,8 @@ describe("the registry's entries", () => {
       // Card GV18: a chain entry, a checkpoint and a file; a stub per rolled-up read.
       ["log rollup", {}, {}, "state"],
       ["log seal", {}, {}, "state"],
+      // Card GV19: the projection rebuilt in place.
+      ["log rebuild", {}, {}, "state"],
       ["audit export", ROOT, SERVER, "none"],
       ["audit export", { out: "report.json" }, {}, "file"],
       ["audit verify", ROOT, SERVER, "none"],
