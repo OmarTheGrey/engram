@@ -138,7 +138,8 @@ const SCENARIOS: Record<string, Scenario> = {
  * (an offboarding appends five such events here). Card GV5: a new item's
  * write keeps the text index, two statements (its row and its words); an
  * erasure takes each item's two out, and the offboarding merges the
- * index's segments, one more.
+ * index's segments, one more. Card GV51: a read building its principal
+ * snapshot reads the reach's columns and its granted rows apart, one more.
  */
 const EXPECTED: Record<string, { main: number; branch: number; now: number }> = {
   "allowed person write": { main: 17, branch: 17, now: 22 },
@@ -148,7 +149,7 @@ const EXPECTED: Record<string, { main: number; branch: number; now: number }> = 
   "its check, denied": { main: 3, branch: 3, now: 2 },
   "non-member denial": { main: 6, branch: 6, now: 7 },
   "owner's acceptance": { main: 23, branch: 22, now: 25 },
-  read: { main: 8, branch: 8, now: 15 },
+  read: { main: 8, branch: 8, now: 16 },
   // Card TW11: one more, the DELETE of the person's rows of withholds (side-tables.ts).
   // Card TW19: one more, the DELETE of the person's row of voice_locks.
   // Card TW18: one more, the DELETE of the rows of review_marks naming the person.

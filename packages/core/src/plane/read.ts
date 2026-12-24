@@ -53,11 +53,25 @@ import { type Actor, ExplainDeniedError, InvalidCallError, UnknownReadError } fr
 import { strictContentHash } from "../content-hash.ts";
 import { sealableOn } from "../crypto/sealed.ts";
 import { appendEvent, headAfter, type ProjectionHead } from "../events.ts";
-import { grantHolders, reachOf, reachOne, reachSome, readableScopes, termShare } from "../items.ts";
+import {
+  byCode,
+  grantHolders,
+  reachOf,
+  reachOne,
+  reachSome,
+  readableScopes,
+  termShare,
+} from "../items.ts";
 import type { PlaneDeps, ReadQuery, ReadResult, ReadWithin } from "../plane.ts";
 import { evaluateRead, type ReadCheck, readableScope, readRuleId } from "../policy/evaluate.ts";
 import { inForce, withheldFrom } from "../policy/withhold.ts";
-import { type Match, projectionOverride, type Reach } from "../projection-seam.ts";
+import {
+  type Match,
+  projectionOverride,
+  type Reach,
+  type ReachLookup,
+  type ReachNow,
+} from "../projection-seam.ts";
 import {
   type Explanation,
   Id,
@@ -83,6 +97,7 @@ import {
   sealedIn,
   TEXT_INDEX_FETCH_DEFAULT,
   termComponents,
+  totalFromHits,
   wordTerms,
 } from "./text-index.ts";
 import { withholdRowsReached } from "./withhold-table.ts";
@@ -267,21 +282,31 @@ function fetchLimit(deps: PlaneDeps): number {
  * The fetch asks for one more than `limit`, so a cut is known. No words (a
  * question of stopwords alone) asks for every item, as a read without terms
  * does.
+ *
+ * Card GV51: the pool is asked by id (`pool.get`) and for the items a grant
+ * reaches (`pool.outside`), never listed unless there are no words, so with
+ * a pool given by the reach's lookup (items.ts) the work grows with the
+ * fetch, the granted and the sealed items, not with the reach. The chosen
+ * items come in the pool's order, as before, and `hits` gives each the
+ * number of distinct question words it holds (the fetch's count, or the
+ * plane's own for an item matched over its content), which the ranking adds.
  */
 function indexCandidates(
   db: PlaneDeps["db"],
-  pool: readonly MemoryItem[],
+  pool: Pool,
   scopes: readonly string[],
   words: readonly string[],
   limit: number,
   wholeOf: (items: readonly MemoryItem[]) => MemoryItem[],
-): { items: MemoryItem[]; cut: boolean } {
-  if (words.length === 0) return { items: [...pool], cut: false };
-  const held = new Map(pool.map((i) => [i.id, i]));
+): { items: MemoryItem[]; cut: boolean; hits: ReadonlyMap<string, number> } {
+  if (words.length === 0) return { items: [...pool.list()], cut: false, hits: new Map() };
   const readable = new Set(scopes);
-  const sealed = new Set(sealedIn(db, scopes));
+  const sealed = sealedIn(db, scopes).flatMap((id) => {
+    const i = pool.get(id);
+    return i === undefined ? [] : [i];
+  });
   const found = new Map<string, Fetched>();
-  for (const i of wholeOf(pool.filter((i) => !readable.has(i.scope) || sealed.has(i.id)))) {
+  for (const i of wholeOf([...pool.outside(readable), ...sealed])) {
     const hits = matchedTerms(i.content, words).length;
     if (hits > 0)
       found.set(i.id, {
@@ -293,7 +318,7 @@ function indexCandidates(
   }
   for (let m = limit + 1; ; ) {
     const got = fetchIndexed(db, scopes, words, m);
-    const kept = got.filter((g) => held.has(g.id));
+    const kept = got.filter((g) => pool.get(g.id) !== undefined);
     if (got.length < m || kept.length > limit) {
       for (const g of kept.slice(0, limit + 1)) found.set(g.id, g);
       break;
@@ -301,11 +326,65 @@ function indexCandidates(
     m += got.length - kept.length;
   }
   const ordered = [...found.values()].sort(fetchOrder);
-  const chosen = new Set(ordered.slice(0, limit).map((f) => f.id));
+  const chosen = ordered.slice(0, limit);
   // Active items come first, so the first one left out is active exactly
   // when a cut left out an item the read filter could admit; retired items
   // beyond the limit are no cut (card GV5's final review, point 1).
-  return { items: pool.filter((i) => chosen.has(i.id)), cut: ordered[limit]?.active === true };
+  return {
+    items: pool.inOrder(chosen.map((f) => f.id)),
+    cut: ordered[limit]?.active === true,
+    hits: new Map(chosen.map((f) => [f.id, f.hits] as const)),
+  };
+}
+
+/**
+ * A guard's pool on the text index (card GV51): asked by id, for the items
+ * outside the readable scopes, and for chosen ids in its own order; listed
+ * whole only when asked to.
+ */
+interface Pool {
+  list(): readonly MemoryItem[];
+  get(id: string): MemoryItem | undefined;
+  outside(readable: ReadonlySet<string>): readonly MemoryItem[];
+  /** The items under `ids` (each in the pool), in the pool's order. */
+  inOrder(ids: readonly string[]): MemoryItem[];
+}
+
+/** A pool over a list (a narrowed read's, a withhold's): what indexCandidates read before card GV51. */
+function listPool(items: readonly MemoryItem[]): Pool {
+  let byId: Map<string, MemoryItem> | undefined;
+  const map = () => {
+    byId ??= new Map(items.map((i) => [i.id, i] as const));
+    return byId;
+  };
+  return {
+    list: () => items,
+    get: (id) => map().get(id),
+    outside: (readable) => items.filter((i) => !readable.has(i.scope)),
+    inOrder: (ids) => {
+      const chosen = new Set(ids);
+      return items.filter((i) => chosen.has(i.id));
+    },
+  };
+}
+
+/**
+ * A pool over the reach's lookup (card GV51): `live` is in id order, which
+ * for the projection's ids is their code-unit order (items.ts), so chosen ids
+ * sorted so are in the pool's order; `live` is built only for a question of
+ * stopwords alone.
+ */
+function lookupPool(now: ReachNow, lookup: ReachLookup): Pool {
+  return {
+    list: () => now.live,
+    get: (id) => lookup.get(id),
+    outside: (readable) => lookup.outside(readable),
+    inOrder: (ids) =>
+      [...ids].sort(byCode).flatMap((id) => {
+        const i = lookup.get(id);
+        return i === undefined ? [] : [i];
+      }),
+  };
 }
 
 /** The five stages of a read a guard times (card GV1, plan section 5), in order. */
@@ -599,7 +678,9 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
       : proposed !== undefined
         ? reachSome(db, policy, actor, spellings, withheld)
         : reachOne(db, policy, actor, only as string, withheld);
-  const live = now.live;
+  // Card GV51: `live` is asked for only where the read needs it listed; a
+  // guard on the text index over an unnarrowed reach asks its lookup.
+  const live = () => now.live;
   // The items out of reach, from the projection's count of every item
   // less what the reader reaches (card GV3): never a scan.
   const outOfReach = now.outOfReach;
@@ -618,14 +699,16 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
   // Absent, `pool` is `live` and the read is the one it always was. An
   // item held by its columns alone is in a scope the reader may read, so
   // byIdCandidate admits it without reading it whole.
-  const pool =
+  const narrowed = (): readonly MemoryItem[] =>
     within === undefined
-      ? live
+      ? live()
       : (within.admitted === true
           ? wholeOf(
-              live.filter((i) => withinMatches(within, i) && !(paused && i.owner === within.owner)),
+              live().filter(
+                (i) => withinMatches(within, i) && !(paused && i.owner === within.owner),
+              ),
             )
-          : live
+          : live()
         ).filter(
           (i) =>
             withinMatches(within, i) &&
@@ -634,9 +717,25 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
               ? evaluateRead(policy, actor, i, at, validAt).admitted
               : byIdCandidate(policy, actor, i, at, validAt)),
         );
-  // Card GV5: a guard on the text index, its candidates by the index.
+  let listed: readonly MemoryItem[] | undefined;
+  const pool = (): readonly MemoryItem[] => {
+    listed ??= narrowed();
+    return listed;
+  };
+  // Card GV5: a guard on the text index, its candidates by the index. Card
+  // GV51: over an unnarrowed reach with nothing withheld, by the reach's
+  // lookup, so no list of the reach is built under the lock.
   const fetched = indexed
-    ? indexCandidates(db, pool, scopes, words, fetchLimit(deps), wholeOf)
+    ? indexCandidates(
+        db,
+        within === undefined && now.lookup !== undefined
+          ? lookupPool(now, now.lookup)
+          : listPool(pool()),
+        scopes,
+        words,
+        fetchLimit(deps),
+        wholeOf,
+      )
     : undefined;
   // A guard's proposals, each answered by one item at most (above): its
   // exact spelling, else lower case, else upper case, among the items this
@@ -645,7 +744,7 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
   const rankOf = new Map<string, number>();
   if (proposed !== undefined) {
     const askable = new Map(
-      pool
+      pool()
         .filter((i) => byIdCandidate(policy, actor, i, at, validAt))
         .map((i) => [i.id, i] as const),
     );
@@ -656,16 +755,16 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
   }
   const candidates = wholeOf(
     only !== undefined
-      ? pool.filter((i) => i.id === only && byIdCandidate(policy, actor, i, at, validAt))
+      ? pool().filter((i) => i.id === only && byIdCandidate(policy, actor, i, at, validAt))
       : proposed !== undefined
-        ? pool.filter((i) => rankOf.has(i.id))
+        ? pool().filter((i) => rankOf.has(i.id))
         : core
-          ? wholeOf(pool).filter((i) => matchesQuery(i, terms))
+          ? wholeOf(pool()).filter((i) => matchesQuery(i, terms))
           : fetched !== undefined
             ? fetched.items
             : match
-              ? pool.filter((i) => hitRank.has(i.id))
-              : pool,
+              ? pool().filter((i) => hitRank.has(i.id))
+              : pool(),
   );
   hooks?.mark?.("fetch");
 
@@ -724,21 +823,20 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
             total,
           }))
         : passed.map(({ item, decision }) => {
-            // Card GV5: a word match's relevance term by term (text-index.ts
-            // termComponents), each matched word one share of the question's;
-            // an item whose content may be stored sealed is explained by the
-            // places of the question's words it holds, never a word, since
-            // the explanation row outlives a shredded key (its review).
-            const parts = indexed
-              ? {
-                  ...termComponents(
-                    matchedTerms(item.content, words),
-                    words,
-                    sealableOn(db, item.scope),
-                  ),
-                  ...scoreComponents(item, at, undefined),
-                }
-              : scoreComponents(item, at, match ? relevance.get(item.id) : undefined);
+            if (indexed) {
+              // Card GV51: ranked by the hit counts, the total being the
+              // float additions the sum of its components makes (text-index.ts
+              // totalFromHits); the components are built for the items shown.
+              const rest = scoreComponents(item, at, undefined);
+              const hits = fetched?.hits.get(item.id) ?? 0;
+              return {
+                item,
+                decision,
+                parts: rest,
+                total: totalFromHits(hits, words.length, rest),
+              };
+            }
+            const parts = scoreComponents(item, at, match ? relevance.get(item.id) : undefined);
             const total = Object.values(parts).reduce((a, b) => a + b, 0);
             return { item, decision, parts, total };
           });
@@ -749,7 +847,25 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
   // before any explanation row is written. A plain read has no cap, and
   // `shown` is `admitted` itself.
   const cap = hooks?.cap;
-  const shown = cap === undefined ? admitted : admitted.slice(0, cap);
+  const kept = cap === undefined ? admitted : admitted.slice(0, cap);
+  // Card GV5: a word match's relevance term by term (text-index.ts
+  // termComponents), each matched word one share of the question's; an item
+  // whose content may be stored sealed is explained by the places of the
+  // question's words it holds, never a word, since the explanation row
+  // outlives a shredded key (its review). Card GV51: built for the shown only.
+  const shown = indexed
+    ? kept.map((a) => ({
+        ...a,
+        parts: {
+          ...termComponents(
+            matchedTerms(a.item.content, words),
+            words,
+            sealableOn(db, a.item.scope),
+          ),
+          ...a.parts,
+        },
+      }))
+    : kept;
   hooks?.mark?.("rank");
 
   // What the reader is shown of each item (card RD1, visible.ts): every
@@ -764,14 +880,21 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
   // (card GV8). A read by id, and a guard over candidates, whose `live`
   // holds only the items asked for, asks for an id a lineage names by one
   // seek bounded by its reach (items.ts itemInReach), which returns no row
-  // for an item out of it, held or not.
-  const liveIds = reach === undefined ? undefined : new Set(live.map((i) => i.id));
+  // for an item out of it, held or not. Card GV51: membership of `live` is
+  // asked of the reach's lookup where it offers one, so no list is built,
+  // and of a set of `live` built when first asked otherwise.
+  let liveIds: Set<string> | undefined;
+  const inLive = (itemId: string): boolean => {
+    if (now.lookup !== undefined) return now.lookup.get(itemId) !== undefined;
+    liveIds ??= new Set(live().map((i) => i.id));
+    return liveIds.has(itemId);
+  };
   const view = {
     policy,
     at,
     validAt,
     current: (itemId: string) =>
-      liveIds === undefined || liveIds.has(itemId) ? now.current(itemId) : undefined,
+      reach === undefined || inLive(itemId) ? now.current(itemId) : undefined,
     ...(withheld === undefined ? {} : { withheld }),
   };
   const explanations: Explanation[] = shown.map(({ item, decision, parts, total }, i) => ({

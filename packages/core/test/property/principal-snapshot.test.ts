@@ -18,8 +18,12 @@
 //    The epoch is after each step the last reach-changing event's seq,
 //    rebuild() recomputes it, and a read is served from the snapshot exactly
 //    when that actor's snapshot was built at the epoch the log stands at:
-//    after any reach-changing event the next read rebuilds. After each step
-//    the handle holds exactly the snapshots built at the epoch it stands at.
+//    after any reach-changing event the next read rebuilds, or (card GV51,
+//    on a case whose cached log has the carry on) brings the snapshot
+//    forward from its shell by the events since, and answers byte for byte
+//    as the log without snapshots. After each step the handle holds exactly
+//    the snapshots built at the epoch it stands at, and shells (columns,
+//    nothing whole) of no more readers than it saw, none with the carry off.
 // 3. Two handles of one log never serve each other's stale snapshot.
 // 4. Under the read's lock the key is checked again: an event committed
 //    between the key's read and the lock is read by the lock's second look,
@@ -56,6 +60,7 @@ import {
   REACH_KEY_SQL,
   reachEpoch,
   setPrincipalBounds,
+  setPrincipalCarry,
   setPrincipalSnapshots,
 } from "../../src/plane/principal.ts";
 import {
@@ -244,6 +249,8 @@ interface Case {
   readers: Reader[];
   ops: Op[];
   search: boolean;
+  /** Card GV51: whether the cached log carries its passed snapshots forward. */
+  carry: boolean;
 }
 const arbCase: fc.Arbitrary<Case> = fc.record({
   // The first reader is Sam, who reaches only what grants name.
@@ -252,6 +259,7 @@ const arbCase: fc.Arbitrary<Case> = fc.record({
     .map((rs) => [{ id: SAMS, level: "person" as const, memberships: [SAMS] }, ...rs]),
   ops: fc.array(arbOp, { minLength: 12, maxLength: 40 }),
   search: fc.boolean(),
+  carry: fc.boolean(),
 });
 
 interface Sys {
@@ -260,9 +268,16 @@ interface Sys {
   plane: Plane;
 }
 
-function system(db: Db, snapshots: boolean, search: boolean, prefix = "01990000"): Sys {
+function system(
+  db: Db,
+  snapshots: boolean,
+  search: boolean,
+  prefix = "01990000",
+  carry = false,
+): Sys {
   migrate(db);
   setPrincipalSnapshots(db, snapshots);
+  setPrincipalCarry(db, carry);
   let n = 0;
   const deps: PlaneDeps = {
     db,
@@ -298,6 +313,8 @@ const asActor = (r: Reader): Actor => ({ ...r, source: "user" });
 interface Seen {
   hits: number;
   rebuiltAfterChange: number;
+  /** Card GV51: reads whose snapshot was brought forward from its shell. */
+  carried: number;
   hitAfterExpiry: number;
   offboards: number;
   withholds: number;
@@ -455,7 +472,7 @@ function plan(op: Op, c: Case, at: string, pick: Db): (s: Sys) => Promise<string
 const rows = (db: Db, sql: string) => JSON.stringify(db.prepare(sql).all());
 
 async function run(backend: Backend, c: Case, seen: Seen): Promise<void> {
-  const cached = system(backend.open(), true, c.search);
+  const cached = system(backend.open(), true, c.search, undefined, c.carry);
   const plain = system(backend.open(), false, c.search);
   try {
     let at = START;
@@ -480,24 +497,40 @@ async function run(backend: Backend, c: Case, seen: Seen): Promise<void> {
       const where = `step ${step} ${JSON.stringify(op)}`;
       expect(a, `${where}: the snapshot changed the answer`).toBe(b);
       const after = principalStats(cached.db);
-      // The log without snapshots never builds one.
-      expect(principalStats(plain.db).hits + principalStats(plain.db).builds).toBe(0);
+      // The log without snapshots never builds or carries one.
+      const p = principalStats(plain.db);
+      expect(p.hits + p.builds + p.carried).toBe(0);
       if (key !== undefined) {
-        // Served from the snapshot exactly when it was built at this epoch.
+        // Served from the snapshot exactly when it was built at this epoch;
+        // otherwise built, or (card GV51) brought forward from its shell.
         const hit = built.get(key) === epoch;
+        const carried = after.carried - before.carried;
         expect(
-          { hits: after.hits - before.hits, builds: after.builds - before.builds },
+          {
+            hits: after.hits - before.hits,
+            renewed: after.builds - before.builds + carried,
+          },
           `${where}: snapshot ${hit ? "hit" : "miss"} expected`,
-        ).toEqual(hit ? { hits: 1, builds: 0 } : { hits: 0, builds: 1 });
+        ).toEqual(hit ? { hits: 1, renewed: 0 } : { hits: 0, renewed: 1 });
+        // Only a reader whose snapshot an epoch passed has a shell to carry,
+        // and only on a handle with the carry on: off, a miss rebuilds.
+        if (carried > 0) expect(built.has(key), `${where}: carried from no shell`).toBe(true);
+        if (!c.carry) expect(carried, `${where}: carried with the carry off`).toBe(0);
         if (hit) seen.hits++;
         if (hit && expiredSince) seen.hitAfterExpiry++;
         if (!hit && built.has(key)) seen.rebuiltAfterChange++;
+        if (carried > 0) seen.carried++;
         built.set(key, epoch);
         if (reader?.id === SAMS && a.includes(PERSON)) seen.granted++;
       } else {
-        // Nothing else reads, builds or refuses a snapshot (an event that can
-        // change reach drops them, checked below).
-        const counted = ({ hits, builds, refused }: typeof after) => ({ hits, builds, refused });
+        // Nothing else reads, builds, carries or refuses a snapshot (an event
+        // that can change reach makes them shells, checked below).
+        const counted = ({ hits, builds, carried, refused }: typeof after) => ({
+          hits,
+          builds,
+          carried,
+          refused,
+        });
         expect(counted(after)).toEqual(counted(before));
       }
       if (op.t === "offboard" && a.includes('"allow"')) seen.offboards++;
@@ -508,11 +541,17 @@ async function run(backend: Backend, c: Case, seen: Seen): Promise<void> {
       // No snapshot outlives the epoch it was built at (review of card GV4):
       // the handle holds exactly the snapshots built at the epoch it stands
       // at, so nothing a reach-changing event took away (an erased item's
-      // content above all) stays in memory.
+      // content above all) stays in memory. Card GV51: the others are shells,
+      // which hold columns and nothing whole.
       const standing = reachEpoch(cached.db);
-      expect(principalStats(cached.db).cached, `${where}: snapshots held`).toBe(
+      const held = principalStats(cached.db);
+      expect(held.cached, `${where}: snapshots held`).toBe(
         [...built.values()].filter((e) => e === standing).length,
       );
+      expect(held.cached + held.shells, `${where}: snapshots and shells held`).toBeLessThanOrEqual(
+        built.size,
+      );
+      if (!c.carry) expect(held.shells, `${where}: shells with the carry off`).toBe(0);
       // The epoch is the last reach-changing event's seq, on both logs.
       expect(reachEpoch(cached.db), `${where}: the epoch`).toBe(
         epochFromEvents(allEvents(cached.db)),
@@ -611,6 +650,7 @@ describe("the principal snapshot (card GV4)", () => {
       const seen: Seen = {
         hits: 0,
         rebuiltAfterChange: 0,
+        carried: 0,
         hitAfterExpiry: 0,
         offboards: 0,
         withholds: 0,
@@ -627,6 +667,7 @@ describe("the principal snapshot (card GV4)", () => {
       process.stdout.write(`GV4 ${backend.name} seen ${said}\n`);
       expect(seen.hits, said).toBeGreaterThan(0);
       expect(seen.rebuiltAfterChange, said).toBeGreaterThan(0);
+      expect(seen.carried, said).toBeGreaterThan(0);
       expect(seen.hitAfterExpiry, said).toBeGreaterThan(0);
       expect(seen.offboards, said).toBeGreaterThan(0);
       expect(seen.withholds, said).toBeGreaterThan(0);
@@ -648,9 +689,11 @@ describe("the principal snapshot (card GV4)", () => {
       const grant = { to: SAMS, class: "semantic" as const, mode: "read" as const, expires: UNTIL };
       const changed = await b.plane.changeGrants(DANA, itemId(101), { add: [grant] }, START);
       expect(changed.decision).toBe("allow");
-      const builds = principalStats(one).builds;
+      // Card GV51: not served; brought forward from its shell by the grant's event.
+      const renewed = principalStats(one).builds + principalStats(one).carried;
       expect(ids(await a.plane.read(SAM, { at: START }))).toEqual([itemId(101)]);
-      expect(principalStats(one).builds).toBe(builds + 1);
+      expect(principalStats(one).builds + principalStats(one).carried).toBe(renewed + 1);
+      expect(principalStats(one).hits).toBe(1);
       // And back: removed on the first handle, the second handle's snapshot is not served.
       expect(ids(await b.plane.read(SAM, { at: START }))).toEqual([itemId(101)]);
       await a.plane.changeGrants(DANA, itemId(101), { remove: [grant] }, START);
@@ -676,6 +719,24 @@ describe("the principal snapshot (card GV4)", () => {
         builds + 1,
       );
       expect(principalStats(one).hits).toBe(hits);
+      one.close();
+      two.close();
+    });
+
+    test("with the carry on, a rebuild on another handle is not carried over: the shell read before the repair is dropped (cards GV19 and GV51)", async () => {
+      const [one, two] = backend.pair();
+      const a = system(one, true, false, "01990000", true);
+      await a.plane.write(DANA, item(5, PERSON, PERSON), START);
+      // A projection edited by hand on the other handle, before this handle's
+      // first build: the build reads the edited rows.
+      two.exec(`DELETE FROM items WHERE id = '${itemId(105)}'`);
+      expect(ids(await a.plane.read(DANA, { at: START }))).toEqual([]);
+      // The repair: no event appends, the epoch's seq and event stay (the
+      // epoch's event is the shell's head), its generation moves.
+      rebuild(two);
+      const carried = principalStats(one).carried;
+      expect(ids(await a.plane.read(DANA, { at: START }))).toEqual([itemId(105)]);
+      expect(principalStats(one).carried, "nothing is carried across a rebuild").toBe(carried);
       one.close();
       two.close();
     });

@@ -26,14 +26,20 @@ import type { Actor } from "./actor.ts";
 import type { StoreRef } from "./adapter.ts";
 import { strictContentHash } from "./content-hash.ts";
 import { openItem, parseItem } from "./crypto/sealed.ts";
-import type { Db, Row } from "./db/db.ts";
+import { type Db, type Row, SnapshotUseError } from "./db/db.ts";
 import { itemsByIdsSql, valueList } from "./db/values.ts";
 import { CHANGES_ITEM, erases } from "./events.ts";
 import { isRedactedContent } from "./log/redact.ts";
 import { reachable, readableScope } from "./policy/evaluate.ts";
 import type { RetentionUsage } from "./policy/retention.ts";
 import type { Withheld } from "./policy/withhold.ts";
-import { type Match, projectionOverride, type Reach, type ReachNow } from "./projection-seam.ts";
+import {
+  type Match,
+  projectionOverride,
+  type Reach,
+  type ReachLookup,
+  type ReachNow,
+} from "./projection-seam.ts";
 import type { MemoryEvent, MemoryItem, Policy } from "./schema.ts";
 
 type MemoryClass = MemoryItem["class"];
@@ -78,53 +84,6 @@ function granted(db: Db, n: number): string {
   return `item_grants g JOIN items i ON i.id = g.item_id AND g.holder IN (${marks(n)})`;
 }
 
-/**
- * The reach as SQL (card GV3): the reader's readable member scopes by the
- * scope index, columns only, and the items a matching grant names outside
- * those scopes by the grant index joined to the item's key, whole; a union
- * of two index seeks (review of card GV3, finding 2: an `OR` across the two
- * planned a scan of the items on Postgres, and on SQLite with statistics).
- * An item two matching grants name comes twice, next to each other in id
- * order. Null when the reader reaches nothing.
- */
-function reachSql(
-  db: Db,
-  policy: Policy,
-  actor: Actor,
-  within?: readonly string[],
-): { sql: string; params: string[] } | null {
-  const readable = readableScopes(policy, actor);
-  // Narrowed to the scopes `within` names (card GV8): the member scopes among
-  // them by the scope index, and the items a grant names in the rest.
-  const scopes = within === undefined ? readable : readable.filter((s) => within.includes(s));
-  const elsewhere =
-    within === undefined
-      ? undefined
-      : [...new Set(within)].filter((s) => !readable.includes(s)).sort();
-  const holders =
-    elsewhere !== undefined && elsewhere.length === 0 ? [] : grantHolders(policy, actor);
-  const parts: string[] = [];
-  if (scopes.length > 0)
-    parts.push(
-      `SELECT id, scope, owner, class, status, NULL AS body FROM items WHERE scope IN (${marks(scopes.length)})`,
-    );
-  const grantFilter =
-    elsewhere !== undefined
-      ? { sql: ` WHERE i.scope IN (${marks(elsewhere.length)})`, params: elsewhere }
-      : scopes.length > 0
-        ? { sql: ` WHERE i.scope NOT IN (${marks(scopes.length)})`, params: scopes }
-        : { sql: "", params: [] };
-  if (holders.length > 0)
-    parts.push(
-      `SELECT i.id, i.scope, i.owner, i.class, i.status, i.body FROM ${granted(db, holders.length)}${grantFilter.sql}`,
-    );
-  if (parts.length === 0) return null;
-  return {
-    sql: `${parts.join(" UNION ALL ")} ORDER BY id`,
-    params: [...scopes, ...holders, ...(holders.length > 0 ? grantFilter.params : [])],
-  };
-}
-
 /** An item in a scope its reader may read, by its columns alone, until a read loads it whole. */
 function columnsOnly(r: Row): MemoryItem {
   return {
@@ -137,8 +96,106 @@ function columnsOnly(r: Row): MemoryItem {
 }
 
 /**
- * The reach's rows, each item once, in id order: columns only, or whole for a
- * grant's. What a principal snapshot holds (card GV4, plane/principal.ts).
+ * The columns form of an item read whole (card GV51): the five columns
+ * columnsOnly reads, in its order, from the item as the projection holds it
+ * (its columns are projected from the body, card GV3).
+ */
+export function columnsOf(item: MemoryItem): MemoryItem {
+  return columnsOnly(item as unknown as Row);
+}
+
+/** Ids compared as their code units: the order ORDER BY id gives an ASCII id on both backends. */
+export const byCode = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * The items of the readable member `scopes`, columns only, in id order: a
+ * seek of the scope index (card GV3). Card GV51 reads them apart from the
+ * granted rows, so a scope's rows can be kept and shared between askers
+ * (plane/principal.ts, its slices).
+ */
+export function columnRows(db: Db, scopes: readonly string[]): MemoryItem[] {
+  if (scopes.length === 0) return [];
+  return db
+    .prepare(
+      `SELECT id, scope, owner, class, status FROM items WHERE scope IN (${marks(scopes.length)}) ORDER BY id`,
+    )
+    .all(...scopes)
+    .map(columnsOnly);
+}
+
+/**
+ * The items a grant matching `actor` names outside its readable member
+ * `scopes`, whole, each once, in id order: the grant index joined to the
+ * item's key (card GV3; an item two matching grants name comes twice, next
+ * to each other, and is kept once). With `onlyIn` (card GV8's narrowing,
+ * reachRows), those in the scopes it names instead, which are none of the
+ * readable member scopes.
+ */
+export function grantedRows(
+  db: Db,
+  policy: Policy,
+  actor: Actor,
+  scopes: readonly string[],
+  onlyIn?: readonly string[],
+): MemoryItem[] {
+  if (onlyIn !== undefined && onlyIn.length === 0) return [];
+  const holders = grantHolders(policy, actor);
+  if (holders.length === 0) return [];
+  const filter =
+    onlyIn !== undefined
+      ? { sql: ` WHERE i.scope IN (${marks(onlyIn.length)})`, params: onlyIn }
+      : scopes.length > 0
+        ? { sql: ` WHERE i.scope NOT IN (${marks(scopes.length)})`, params: scopes }
+        : { sql: "", params: [] };
+  const out: MemoryItem[] = [];
+  let last: string | undefined;
+  for (const r of db
+    .prepare(`SELECT i.id, i.body FROM ${granted(db, holders.length)}${filter.sql} ORDER BY i.id`)
+    .all(...holders, ...filter.params)) {
+    const id = String(r.id);
+    if (id === last) continue;
+    last = id;
+    out.push(parseItem(db, r.body));
+  }
+  return out;
+}
+
+/**
+ * Two lists in id order merged into one in id order (card GV51): the member
+ * scopes' columns and the granted rows, which share no id (a granted row is
+ * outside every readable member scope), so the result is the reach in the
+ * order ORDER BY id gives it.
+ */
+export function mergeById(a: readonly MemoryItem[], b: readonly MemoryItem[]): MemoryItem[] {
+  if (b.length === 0) return [...a];
+  if (a.length === 0) return [...b];
+  const out: MemoryItem[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    const x = a[i] as MemoryItem;
+    const y = b[j] as MemoryItem;
+    if (byCode(x.id, y.id) <= 0) {
+      out.push(x);
+      i++;
+    } else {
+      out.push(y);
+      j++;
+    }
+  }
+  for (; i < a.length; i++) out.push(a[i] as MemoryItem);
+  for (; j < b.length; j++) out.push(b[j] as MemoryItem);
+  return out;
+}
+
+/**
+ * The reach's rows, each item once, in id order: columns only for the
+ * readable member scopes' items, whole for a grant's. What a principal
+ * snapshot holds (card GV4, plane/principal.ts). Card GV51 reads the two
+ * parts by their two index seeks and merges them, where card GV3 read them
+ * as one union ordered by the database: the same rows in the same order.
+ * Narrowed to the scopes `within` names (card GV8): the member scopes among
+ * them by the scope index, and the items a grant names in the rest.
  */
 export function reachRows(
   db: Db,
@@ -146,17 +203,85 @@ export function reachRows(
   actor: Actor,
   within?: readonly string[],
 ): MemoryItem[] {
-  const q = reachSql(db, policy, actor, within);
-  if (q === null) return [];
-  const out: MemoryItem[] = [];
-  let last: string | undefined;
-  for (const r of db.prepare(q.sql).all(...q.params)) {
-    const id = String(r.id);
-    if (id === last) continue;
-    last = id;
-    out.push(r.body === null || r.body === undefined ? columnsOnly(r) : parseItem(db, r.body));
+  const readable = readableScopes(policy, actor);
+  const scopes = within === undefined ? readable : readable.filter((s) => within.includes(s));
+  const elsewhere =
+    within === undefined
+      ? undefined
+      : [...new Set(within)].filter((s) => !readable.includes(s)).sort();
+  const rows = mergeById(columnRows(db, scopes), grantedRows(db, policy, actor, scopes, elsewhere));
+  primeRows(rows, { granted: rows.filter((i) => i.content !== undefined) });
+  return rows;
+}
+
+/**
+ * What card GV51 keeps beside each reach row list, computed once: whether
+ * its ids are in code-unit order (true of every list the projection gives,
+ * whose ids are UUIDs), so an id is found by a binary search, and its
+ * granted rows, the rows held whole (a grant's, outside every readable member
+ * scope). Kept per list, so a principal snapshot served again reuses it.
+ */
+interface RowsInfo {
+  sorted: boolean;
+  granted: readonly MemoryItem[];
+}
+
+const ROWS_INFO = new WeakMap<readonly MemoryItem[], RowsInfo>();
+
+/** Records what a caller already knows of `rows` (principal.ts, reachRows), so nothing reads it again. */
+export function primeRows(rows: readonly MemoryItem[], info: { granted: readonly MemoryItem[] }) {
+  if (!ROWS_INFO.has(rows))
+    ROWS_INFO.set(rows, { sorted: inCodeOrder(rows), granted: info.granted });
+}
+
+function inCodeOrder(rows: readonly MemoryItem[]): boolean {
+  for (let i = 1; i < rows.length; i++)
+    if (!((rows[i - 1] as MemoryItem).id < (rows[i] as MemoryItem).id)) return false;
+  return true;
+}
+
+function rowsInfo(rows: readonly MemoryItem[]): RowsInfo {
+  let info = ROWS_INFO.get(rows);
+  if (info === undefined) {
+    info = { sorted: inCodeOrder(rows), granted: rows.filter((i) => i.content !== undefined) };
+    ROWS_INFO.set(rows, info);
   }
-  return out;
+  return info;
+}
+
+/** The row under `id` in `rows`, in code-unit order, by a binary search; undefined if none. */
+function found(rows: readonly MemoryItem[], id: string): MemoryItem | undefined {
+  let lo = 0;
+  let hi = rows.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    const row = rows[mid] as MemoryItem;
+    if (row.id === id) return row;
+    if (row.id < id) lo = mid + 1;
+    else hi = mid - 1;
+  }
+  return undefined;
+}
+
+/**
+ * Work a handle's reaches did under the log's lock (card GV51), counted:
+ * `materialised`, the rows copied into a reach's id-ordered `live` list,
+ * which a read builds only when it asks for it. In process only.
+ */
+export interface ReachWork {
+  materialised: number;
+}
+
+const WORK = new WeakMap<Db, ReachWork>();
+
+/** A handle's counted reach work (ReachWork). */
+export function reachWork(db: Db): ReachWork {
+  let w = WORK.get(db);
+  if (w === undefined) {
+    w = { materialised: 0 };
+    WORK.set(db, w);
+  }
+  return w;
 }
 
 /** The projected items under `ids`, whole, as they stand now: one seek of the key per id. */
@@ -281,6 +406,34 @@ function namedAfter(db: Db, seq: number): string[] {
 }
 
 /**
+ * Card GV51: namedAfter's ids, with how many events were read for them,
+ * read a page at a time while at most `max` events have been read; undefined
+ * once more have (a carry then reads the reach whole instead,
+ * plane/principal.ts).
+ */
+export function namedAfterWithin(
+  db: Db,
+  seq: number,
+  max: number,
+): { ids: string[]; read: number } | undefined {
+  const out = new Set<string>();
+  const page = db.prepare(
+    `SELECT seq, item_id FROM events WHERE seq > ? ORDER BY seq LIMIT ${PAGE}`,
+  );
+  let read = 0;
+  for (let after = seq; ; ) {
+    const rows = page.all(after);
+    read += rows.length;
+    if (read > max) return undefined;
+    for (const r of rows)
+      if (r.item_id !== null && r.item_id !== undefined) out.add(String(r.item_id));
+    if (rows.length < PAGE) break;
+    after = Number(rows[rows.length - 1]?.seq);
+  }
+  return { ids: [...out], read };
+}
+
+/**
  * The content of item `id` as the projection held it when the log's last
  * event was `seq` (absent: not projected then): that of the last allowed
  * write, update or promotion of it at or before `seq`, unless an erasure of it
@@ -342,6 +495,24 @@ export function termShare(
 const SNAPSHOT_TRIES = 2;
 
 /**
+ * Runs `fn`, which only reads, against one consistent state of the log (card
+ * GV51, closing card GV6's finding on the lock's fallbacks): on the handle's
+ * read snapshot (Db.snapshot) where it has one, so a reach read again after
+ * the log moved under its optimistic reads waits for no writer; under the
+ * log's lock otherwise, and inside a transaction, where a snapshot is refused
+ * (SnapshotUseError) and the transaction already reads one state.
+ */
+export function consistently<T>(db: Db, fn: () => T): T {
+  if (db.snapshot !== undefined)
+    try {
+      return db.snapshot(fn);
+    } catch (e) {
+      if (!(e instanceof SnapshotUseError)) throw e;
+    }
+  return db.transaction(fn);
+}
+
+/**
  * The reader's reach as the projection's indexes give it (card GV3). The
  * snapshot is the reach as the log stood at its last event `seq`: the log's
  * last event is read before and after the reach, and, if an event committed
@@ -385,7 +556,7 @@ class IndexedReach implements Reach {
       const items = reachRows(db, policy, actor);
       if (lastSeqOf(db) === seq) read = { seq, items };
     }
-    read ??= db.transaction(() => ({
+    read ??= consistently(db, () => ({
       seq: lastSeqOf(db),
       items: reachRows(db, policy, actor),
     }));
@@ -397,11 +568,14 @@ class IndexedReach implements Reach {
   contents(ids: readonly string[]): ReadonlyMap<string, MemoryItem["content"]> {
     const want = [...new Set(ids)].filter((id) => !this.#at.has(id));
     if (want.length === 0) return this.#picked(ids);
-    this.#held ??= new Map(this.items.map((i) => [i.id, i]));
+    // Card GV51: a row found by a binary search of the rows, in id order.
+    const items = this.items;
+    if (!rowsInfo(items).sorted) this.#held ??= new Map(items.map((i) => [i.id, i]));
     const held = this.#held;
+    const rowOf = (id: string) => (held === undefined ? found(items, id) : held.get(id));
     const rows = new Map<string, Row>();
     const unread = want.filter((id) => {
-      const whole = held.get(id);
+      const whole = rowOf(id);
       if (whole?.content !== undefined) {
         this.#at.set(id, whole.content);
         return false;
@@ -442,51 +616,119 @@ class IndexedReach implements Reach {
     return this.#hash.get(id);
   }
 
+  /**
+   * Card GV51: under the lock nothing proportional to the reach is copied or
+   * mapped. The items an event named since the snapshot are read again and
+   * laid over it; any other item is found in the snapshot's rows by a binary
+   * search (they are in id order), and its granted rows, computed once per
+   * row list, are reused. The id-ordered `live` list is built only when the
+   * read asks for it (a plain read, a narrowed read), and at once under a
+   * withhold in force, whose filter runs over every item as before.
+   */
   now(withheld: Withheld | undefined): ReachNow {
     const db = this.#db;
     const named = namedAfter(db, this.#seq);
     const changed = new Set(named);
     const fresh = itemsById(db, named);
-    const reached = [...fresh.values()].filter((i) => reachable(this.#policy, this.#actor, i));
-    let live =
-      changed.size === 0
-        ? [...this.items]
-        : [...this.items.filter((i) => !changed.has(i.id)), ...reached].sort(byId);
-    // An item read whole at the snapshot that no event named since is as it was.
-    const loaded = new Map<string, MemoryItem>(
-      [...live, ...[...this.#whole.values()].filter((i) => !changed.has(i.id)), ...fresh.values()]
-        .filter((i) => i.content !== undefined)
-        .map((i) => [i.id, i] as const),
-    );
+    const reached = [...fresh.values()]
+      .filter((i) => reachable(this.#policy, this.#actor, i))
+      .sort(byId);
+    const base = this.items;
+    const info = rowsInfo(base);
+    const work = reachWork(db);
+    let built: readonly MemoryItem[] | undefined;
+    const materialise = (): readonly MemoryItem[] => {
+      if (built === undefined) {
+        built =
+          changed.size === 0
+            ? [...base]
+            : [...base.filter((i) => !changed.has(i.id)), ...reached].sort(byId);
+        work.materialised += built.length;
+      }
+      return built;
+    };
+    // The snapshot's rows by id, the changed ones as they stand now: an item
+    // an event named since is reached now only if it is among `reached`.
+    const reachedById = new Map(reached.map((i) => [i.id, i] as const));
+    // A list out of code-unit order (never one the projection gives) is mapped once instead.
+    let baseMap: Map<string, MemoryItem> | undefined;
+    const inBase = (id: string): MemoryItem | undefined => {
+      if (info.sorted) return found(base, id);
+      baseMap ??= new Map(base.map((i) => [i.id, i] as const));
+      return baseMap.get(id);
+    };
+    const reachedNow = (id: string): MemoryItem | undefined =>
+      changed.has(id) ? reachedById.get(id) : inBase(id);
+    // Loaded whole: a granted row of the snapshot, an item read whole at the
+    // snapshot that no event named since (as it was), or a changed item as it
+    // stands now; and what `whole` reads later.
+    const extra = new Map<string, MemoryItem>();
+    const loadedOf = (id: string): MemoryItem | undefined => {
+      if (changed.has(id)) return fresh.get(id) ?? extra.get(id);
+      const row = inBase(id);
+      if (row?.content !== undefined) return row;
+      return this.#whole.get(id) ?? extra.get(id);
+    };
     const whole = (ids: readonly string[]): ReadonlyMap<string, MemoryItem> => {
-      const missing = ids.filter((id) => !loaded.has(id));
-      for (const [id, item] of itemsById(db, missing)) loaded.set(id, item);
+      const missing = ids.filter((id) => loadedOf(id) === undefined);
+      for (const [id, item] of itemsById(db, missing)) extra.set(id, item);
       return new Map(
-        ids.flatMap((id) => (loaded.has(id) ? [[id, loaded.get(id) as MemoryItem]] : [])),
+        ids.flatMap((id) => {
+          const got = loadedOf(id);
+          return got === undefined ? [] : [[id, got] as const];
+        }),
       );
     };
+    let live: readonly MemoryItem[] | undefined;
     if (withheld !== undefined) {
       // Only an item a facet row could cover is read whole to decide it
       // (card GV49): the rest are decided by their columns, so a withhold in
       // force costs the bodies of its persons' own items, not the reach's.
       const actor = this.#actor;
-      const all = whole(wantedWhole(live, actor, withheld));
-      live = live.map((i) => all.get(i.id) ?? i).filter((i) => !withheld(actor, i));
+      const listed = materialise();
+      const all = whole(wantedWhole(listed, actor, withheld));
+      live = listed.map((i) => all.get(i.id) ?? i).filter((i) => !withheld(actor, i));
     }
+    const liveNow = (): readonly MemoryItem[] => live ?? materialise();
+    // How many the reader reaches now, from the snapshot's count and the
+    // changes, with no list built (card GV51).
+    const size =
+      live !== undefined
+        ? live.length
+        : base.length - named.filter((id) => inBase(id) !== undefined).length + reached.length;
+    // The items reached now that an event named since the snapshot, in id order.
+    const changedLive = (): readonly MemoryItem[] =>
+      live === undefined ? reached : live.filter((i) => changed.has(i.id));
     const seq = this.#seq;
     const at = this.#at;
+    const lookup: ReachLookup | undefined =
+      live === undefined && info.sorted
+        ? {
+            get: reachedNow,
+            size,
+            // The reached items outside `scopes`: the snapshot's granted rows
+            // no event named since, and the changed items reached now.
+            outside: (scopes) => [
+              ...info.granted.filter((i) => !scopes.has(i.scope) && !changed.has(i.id)),
+              ...reached.filter((i) => !scopes.has(i.scope)),
+            ],
+          }
+        : undefined;
     return {
-      live,
-      outOfReach: projectedTotal(db) - live.length,
+      get live() {
+        return liveNow();
+      },
+      outOfReach: projectedTotal(db) - size,
+      ...(lookup === undefined ? {} : { lookup }),
       whole,
-      current: (id) => loaded.get(id) ?? itemById(db, id),
+      current: (id) => loadedOf(id) ?? itemById(db, id),
       restate(searched: Match | undefined, text: string | undefined) {
         if (!searched) return undefined;
         // Only an item an event named since the snapshot can hold other
         // content now; its content then is what the log says it was at the
         // snapshot (review of card GV3, finding 1: an item outside the
         // snapshot's reach, granted since, held the content it holds now).
-        const now = live.filter((i) => changed.has(i.id)).map((i) => loaded.get(i.id) ?? i);
+        const now = changedLive().map((i) => loadedOf(i.id) ?? i);
         const before = (id: string) => {
           if (!at.has(id)) at.set(id, contentAt(db, id, seq));
           const c = at.get(id);

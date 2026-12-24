@@ -178,8 +178,10 @@ describe("queries per call (card X15; bounded since card GV3)", () => {
       const served = await countOne(store, "medium", "read", 1);
       // The reach rows and the key read after them are not read again; the
       // key is read once more under the lock (confirmUnderLock), and the rest
-      // of the read is as it was.
-      expect(served.statements, `size ${size}`).toBe(built.statements - 1);
+      // of the read is as it was. Card GV51: a build reads the reach's two
+      // parts by two statements (the scopes' columns, the granted rows), so
+      // a served read runs two fewer.
+      expect(served.statements, `size ${size}`).toBe(built.statements - 2);
       expect(built.rows - served.rows, `size ${size}`).toBe(size);
       store.raw.close();
     }
@@ -335,7 +337,9 @@ describe("the suite", () => {
 // builds its principal snapshot, the key read in place of the last event,
 // the same count. Since card GV5 a write keeps the text index too: its row
 // (one statement, returning its number) and its words (one more), so 6 rows
-// in 20 statements.
+// in 20 statements. Card GV51: a read building its snapshot reads the
+// reach's columns and its granted rows by two statements, one more (24),
+// the rows the same.
 const q = (prepares: number, statements: number, rows: number, transactions: number) => ({
   prepares,
   statements,
@@ -345,7 +349,7 @@ const q = (prepares: number, statements: number, rows: number, transactions: num
 });
 const write = q(21, 20, 6, 3);
 const deny = q(7, 7, 3, 1);
-const read = q(14, 23, 116, 2);
+const read = q(15, 24, 116, 2);
 const byId = q(11, 11, 6, 2);
 const EXPECTED_100 = Object.fromEntries(
   PRESETS.flatMap((p) => [

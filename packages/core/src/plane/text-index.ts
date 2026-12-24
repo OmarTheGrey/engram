@@ -223,6 +223,27 @@ export function termComponents(
   return out;
 }
 
+/**
+ * An indexed candidate's total from its hit count (card GV51): the sum of its
+ * components, `{...termComponents(matched, terms, sealed), ...rest}` added up
+ * from 0 in their order, made by the same float additions without the
+ * matched words: `1 / terms.length` once for each of the `hits` words, then
+ * each of `rest` (scoreComponents) in its order. A term key is never an
+ * integer-like key, so the components keep that order. So a ranking needs
+ * the components, which tokenise the content again, only for the items it
+ * shows.
+ */
+export function totalFromHits(
+  hits: number,
+  terms: number,
+  rest: Readonly<Record<string, number>>,
+): number {
+  let total = 0;
+  for (let i = 0; i < hits; i++) total += 1 / terms;
+  for (const v of Object.values(rest)) total += v;
+  return total;
+}
+
 /** A `term#<n>` component's key: the place of a question word, from 1, in a sealed item's explanation. */
 export const TERM_POSITION = /^term#([1-9][0-9]*)$/;
 
