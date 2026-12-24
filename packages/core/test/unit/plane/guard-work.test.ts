@@ -299,7 +299,8 @@ forEachBackend((backend: Backend) => {
       const carriedOne = await rowsAfter(1, true);
       const carriedFive = await rowsAfter(5, true);
       expect(carriedFive.rows).toBeGreaterThan(carriedOne.rows);
-    });
+      // Four logs of 54 items each: on Postgres under load, past the default 30 s.
+    }, 180_000);
 
     test("a second asker of a shared scope builds its snapshot without reading that scope again", async () => {
       const counted = counting(backend.open());
