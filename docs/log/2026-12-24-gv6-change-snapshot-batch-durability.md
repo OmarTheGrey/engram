@@ -23,6 +23,6 @@ supersedes: none
 
 **Why.** ADR 0073 decision 9; the plan's rule 5.
 
-**Result.** Both options absent from every preset and registered config; registered decisions unchanged (the registered-bytes entry). Pilot-run code edited: db.ts, sqlite.ts, postgres.ts, postgres-worker.ts, transaction.ts, plane/read.ts (split into prepare, decide and record, statement for statement). Registered bytes: nineteen replays and the GateMem bench, zero new calls; ten MANIFEST rows byte for byte.
+**Result.** Both options absent from every preset and registered config; registered decisions unchanged (the registered-bytes entry). Pilot-run code edited: db.ts, sqlite.ts, postgres.ts, postgres-worker.ts, transaction.ts, plane/read.ts (split into prepare, decide and record, statement for statement). Registered bytes: nineteen replays and the GateMem bench, zero new calls; eleven MANIFEST rows byte for byte.
 
 **Consequence.** GV7 and GV51 build on the snapshot and the collector.
