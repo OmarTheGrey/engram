@@ -403,3 +403,300 @@ def test_the_no_verdict_rule_is_registered_in_h2() -> None:
     assert field not in {c["field"] for c in UNREGISTERED}
     entry = next(c for c in REGISTERED if c["field"] == field)
     assert entry["quote"] in rule
+
+
+# Card GV29 (2026-12-24): the Govern measurements card PC13 did not register, written as proposals
+# under "Proposed amendments, not yet registered" with the lead's approval of that day. Nothing is
+# registered by them; the registered text's bytes are pinned, and every Govern result the record
+# cites is named in a registered section or a proposal.
+
+CLAIMS = REPO / "research" / "configs" / "claims.json"
+CONFIGS = REPO / "research" / "configs"
+GV29_SECTION = "### Written by card GV29: the Govern measurements card PC13 leaves"
+# A Govern card: the Govern plan's GV cards and the pre-registration cards from PC11 on.
+GOVERN_CARD = re.compile(r"\b(?:GV\d+|PC1[1-9]|PC2\d)\b")
+PROPOSAL_FIELDS = (
+    "Question",
+    "Serves",
+    "Data",
+    "Conditions",
+    "Metric",
+    "Interval",
+    "Sample",
+    "Seeds",
+    "Cost",
+    "Against the claim",
+    "Seen",
+    "Holm",
+)
+# The sha256 of the pre-registration's text outside "Proposed amendments, not yet registered" (its
+# head through the last registered section, then "## Versions" to the end), and of that section's
+# body less card GV29's subsection, both as card PC20 left them (post-dogfood f7c7fe95f; read with
+# universal newlines, so a checkout's line endings do not move it). A registration or a correction
+# is an amendment: its own pull request moves these pins and says why.
+REGISTERED_SHA256 = "d6e4f9aefa44ab6f5c79bbd3815128a503fafbe6b07000e07780dc52fb2d0c88"
+PROPOSED_BEFORE_GV29_SHA256 = "fc36233c0c12e7fc42c7f5d8c72e3a89bafe4b601b3120800299074a86f0de76"
+WORDS = {3: "three", 4: "four", 5: "five", 10: "ten"}
+
+
+def split_prereg() -> tuple[str, str, str]:
+    """The text before the proposed section, the section's body, and "## Versions" onwards."""
+    head, rest = prereg().split(PROPOSED + "\n", 1)
+    body, tail = rest.split("\n## ", 1)
+    return head, body, "## " + tail
+
+
+def without_gv29(body: str) -> str:
+    """The proposed section's body with card GV29's subsection taken out."""
+    if GV29_SECTION not in body:
+        return body
+    before, after = body.split(GV29_SECTION, 1)
+    following = after.split("\n### ", 1)
+    return before + ("### " + following[1] if len(following) == 2 else "")
+
+
+def gv29_section() -> str:
+    _, body, _ = split_prereg()
+    assert GV29_SECTION in body, "card GV29's subsection is not under the proposed section"
+    return body.split(GV29_SECTION, 1)[1].split("\n### ", 1)[0]
+
+
+def gv29_proposals() -> dict[str, tuple[str, dict[str, str]]]:
+    """Each of card GV29's proposals by number: its heading and its fields."""
+    return {
+        name.split(".")[0]: (name, fields(text))
+        for name, text in sections(gv29_section(), "####").items()
+    }
+
+
+def proposal_bodies(body: str) -> list[str]:
+    """Every proposal entry under the proposed section, heading and text."""
+    return [
+        f"{name}\n{text}"
+        for name, text in sections(body, "####").items()
+        if re.match(r"P\d+\. ", name)
+    ]
+
+
+def config(name: str) -> dict[str, Any]:
+    return dict(json.loads((CONFIGS / name).read_text(encoding="utf-8")))
+
+
+def num(value: float) -> str:
+    return f"{value:,}"
+
+
+def manifest_configs() -> dict[str, str]:
+    """Each MANIFEST results file with the config that makes it."""
+    rows: dict[str, str] = {}
+    for line in MANIFEST.read_text(encoding="utf-8").splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) > 1 and cells[0].startswith("research/results/"):
+            rows[cells[0]] = cells[1]
+    return rows
+
+
+def govern_results_in_claims() -> list[str]:
+    """Results files the claims ledger cites whose config or evidence names a Govern card."""
+    claims = json.loads(CLAIMS.read_text(encoding="utf-8"))
+    configs = manifest_configs()
+    found: set[str] = set()
+    for entry in claims["evidence"].values():
+        for path in entry.get("paths", []):
+            if not path.startswith("research/results/"):
+                continue
+            made_by = configs.get(path)
+            text = json.dumps(entry)
+            if made_by:
+                text += (REPO / made_by).read_text(encoding="utf-8")
+            if GOVERN_CARD.search(text):
+                found.add(path)
+    return sorted(found)
+
+
+def test_card_gv29s_proposals_sit_under_the_proposed_section() -> None:
+    head, body, tail = split_prereg()
+    assert prereg().count(GV29_SECTION) == 1
+    assert GV29_SECTION in body and GV29_SECTION not in head + tail
+    # Numbered after the last proposal before them, consecutively.
+    before = [int(n) for n in re.findall(r"^#### P(\d+)\. ", body.split(GV29_SECTION)[0], re.M)]
+    numbers = [int(n[1:]) for n in gv29_proposals()]
+    assert numbers == list(range(max(before) + 1, max(before) + 1 + len(numbers)))
+    assert len(numbers) >= 4
+    every = [int(n) for n in re.findall(r"^#### P(\d+)\. ", body, re.M)]
+    assert len(every) == len(set(every)), "a proposal number is used twice"
+
+
+def test_each_gv29_proposal_names_every_field() -> None:
+    for number, (heading, found) in gv29_proposals().items():
+        missing = [f for f in PROPOSAL_FIELDS if not found.get(f)]
+        assert missing == [], f"{number} is missing {missing}"
+        assert heading.endswith("; not scheduled)"), heading
+        assert GOVERN_CARD.search(heading), f"{number} names no Govern card"
+        assert found["Holm"].startswith("adds nothing"), number
+        assert "0.00 billed dollars" in found["Cost"], f"{number} is model-free, so 0.00"
+        assert "no model call" in found["Cost"], number
+        assert "fixed before any further run" in found["Seen"], number
+
+
+def test_card_gv29_registers_nothing() -> None:
+    section = gv29_section()
+    assert "Nothing here is registered" in section
+    assert LEAD_APPROVAL in section
+    assert "Registered on" not in section
+    rows = [r for r in sections(prereg(), "##")["Versions"].splitlines() if r.startswith("|")]
+    assert "card GV29" not in rows[-1], "a proposal is not a version (the section's preamble)"
+
+
+def test_the_registered_text_is_unchanged() -> None:
+    head, body, tail = split_prereg()
+    digest = hashlib.sha256((head + tail).encode("utf-8")).hexdigest()
+    assert digest == REGISTERED_SHA256, "a registered section's bytes moved"
+    earlier = hashlib.sha256(without_gv29(body).encode("utf-8")).hexdigest()
+    assert earlier == PROPOSED_BEFORE_GV29_SHA256, "an earlier proposal's bytes moved"
+
+
+def test_every_govern_result_the_claims_cite_is_registered_or_proposed() -> None:
+    head, body, _ = split_prereg()
+    proposals = proposal_bodies(body)
+    found = govern_results_in_claims()
+    # Not vacuous: card GV2's and GV8's file, and card GV45's registered manifest, are among them.
+    assert "research/results/h2-perf-budget.json" in found
+    assert "research/results/h1-team-memory-bench.json" in found
+    for path in found:
+        assert path in head or any(path in text for text in proposals), (
+            f"{path} is cited by the claims ledger and neither registered nor proposed"
+        )
+
+
+def test_every_govern_config_that_writes_a_result_is_registered_or_proposed() -> None:
+    """A Govern card's results config is a registered experiment's harness, or a proposal's card."""
+    head, body, _ = split_prereg()
+    harnesses = [found["Harness"] for found in experiments().values()]
+    headings = list(experiment_sections())
+    proposed = [name for name in sections(body, "####") if re.match(r"P\d+\. ", name)]
+    configs = manifest_configs()
+    checked = []
+    for path in sorted(CONFIGS.glob("*.json")):
+        text = path.read_text(encoding="utf-8")
+        try:
+            data = json.loads(text)
+        except ValueError:
+            continue
+        card = data.get("card") if isinstance(data, dict) else None
+        if not (isinstance(card, str) and GOVERN_CARD.fullmatch(card)):
+            continue
+        if "research/results/" not in text:
+            continue
+        own = [f for f, c in configs.items() if c == f"research/configs/{path.name}"]
+        named = re.compile(rf"\b{re.escape(card)}\b")
+        covered = (
+            any(f in head for f in own)
+            or any(named.search(h) for h in harnesses + headings)
+            or any(named.search(p) for p in proposed)
+        )
+        assert covered, f"{path.name} (card {card}) writes a result no entry names"
+        checked.append(card)
+    assert {"GV6", "GV23", "GV47", "PC15"} <= set(checked), checked
+
+
+def test_card_gv29s_numbers_are_read_from_their_configs() -> None:
+    proposals = {n: f"{h}\n" + "\n".join(f.values()) for n, (h, f) in gv29_proposals().items()}
+    latency = next(t for t in proposals.values() if "(cards GV2 and X15" in t)
+    level = config("guard-workload.json")["service_level"]
+    guard = config("perf-budget.json")["guard"]
+    protocol = guard["protocol"]
+    for stated in (
+        f"{level['p99_ms']} ms",
+        f"{level['p50_ms']} ms",
+        f"{num(level['items'])} items",
+        f"{num(level['history'])} read events",
+        f"{level['guards_per_second']} guards a second",
+        f"{WORDS[protocol['runs']]} runs of {num(protocol['samples_per_run'])} guards",
+        f"{num(protocol['min_samples'])} samples",
+        f"{num(protocol['bootstrap']['resamples'])} resamples",
+        str(protocol["bootstrap"]["seed"]),
+        "research/results/h2-perf-budget.json",
+        str(guard["workload"]["sha256"]),
+    ):
+        assert stated in latency, f"the latency proposal does not state {stated}"
+    parity_text = next(t for t in proposals.values() if "(card GV8" in t)
+    parity = guard["parity"]
+    runs = re.search(
+        r"ENGRAM_TIMING_PARITY_RUNS \?\? (\d+)",
+        (REPO / "packages/core/test/property/timing-parity.test.ts").read_text(encoding="utf-8"),
+    )
+    assert runs
+    for stated in (
+        f"{num(parity['size'])} items",
+        " and ".join(num(h) for h in parity["hidden"]) + " hidden items",
+        f"{parity['calls']} guards",
+        f"band of {parity['band']}",
+        f"{runs[1]} generated cases",
+    ):
+        assert stated in parity_text, f"the parity proposal does not state {stated}"
+    durable_text = next(t for t in proposals.values() if "(card GV6" in t)
+    durable = config("durability.json")
+    for stated in (
+        f"{num(durable['floors']['samples'])} guards",
+        f"{WORDS[durable['floors']['runs']]} runs",
+        f"{num(durable['bootstrap']['resamples'])} resamples",
+        f"seed {durable['bootstrap']['seed']}",
+        "research/results/gv-durability.json",
+    ):
+        assert stated in durable_text, f"the durability proposal does not state {stated}"
+    surfaces_text = next(t for t in proposals.values() if "(card GV23" in t)
+    surfaces = config("guard-surfaces.json")
+    for stated in (
+        f"{surfaces['warm_calls']} warm guards",
+        f"seed {surfaces['seed']}",
+        f"{WORDS[len(surfaces['surfaces'])]} surfaces",
+        str(surfaces["result"]),
+    ):
+        assert stated in surfaces_text, f"the surfaces proposal does not state {stated}"
+
+
+def test_card_gv29s_preamble_names_its_exception_to_the_seeds_rule() -> None:
+    """The section's Seeds rule runs a model-free arm once on one seed; P9, P10 and P11 do not.
+
+    The section's rules hold for an entry "unless its entry says otherwise", so the exception is
+    stated where the rules are said to hold, with the runs each config fixes (review of card GV29).
+    """
+    preamble = gv29_section().split("\n#### ", 1)[0]
+    assert "The section's rules above hold for each." not in preamble, "the Seeds rule is broken"
+    protocol = config("perf-budget.json")["guard"]["protocol"]
+    durable = config("durability.json")
+    for stated in (
+        "except the Seeds rule's single run",
+        f"P9 {WORDS[protocol['runs']]} a judged cell and {WORDS[protocol['sweep']['runs']]}"
+        " a sweep rate",
+        f"P11 at least {WORDS[durable['floors']['runs']]}",
+        "P11 a bootstrap seed of its own",
+        "P10's properties fast-check seeds derived from each test's name",
+    ):
+        assert stated in preamble, f"card GV29's preamble does not state {stated}"
+
+
+def test_card_gv29s_verdicts_say_what_decides_nothing() -> None:
+    """P9 names its not judged outcome; P11's unpaired interval comparison is descriptive."""
+    proposals = {h: f for h, f in (v for v in gv29_proposals().values())}
+    latency = next(f for h, f in proposals.items() if "(cards GV2 and X15" in h)
+    assert "not judged" in latency["Against the claim"]
+    durable = next(f for h, f in proposals.items() if "(card GV6" in h)
+    assert "descriptive and decides nothing" in durable["Against the claim"]
+
+
+def test_card_gv29s_paths_exist_or_are_a_named_future_result() -> None:
+    """Every path a proposal names exists, or is a results file its card or config names."""
+    named = "".join(
+        p.read_text(encoding="utf-8")
+        for p in list(CONFIGS.glob("*.json")) + list((REPO / "docs" / "tasks").glob("GV*.md"))
+    )
+    for number, (heading, found) in gv29_proposals().items():
+        text = heading + "\n" + "\n".join(found.values())
+        for path in re.findall(r"`((?:research|packages|docs|fixtures)/[^`\s]+)`", text):
+            if (REPO / path).exists():
+                continue
+            assert path.startswith("research/results/") and path in named, (
+                f"{number} names {path}, which neither exists nor is a card's named result"
+            )
