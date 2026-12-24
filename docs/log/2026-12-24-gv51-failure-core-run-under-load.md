@@ -22,6 +22,6 @@ supersedes: none
 
 **Why.** Other agents' suites ran on the machine at the same time.
 
-**Result.** The pins restated with the reason; each of the six passed alone straight after (33, 23, 254, 46, 2 and 26 tests).
+**Result.** The pins restated with the reason; each of the six passed alone straight after. After the rebase a second run failed guard-harness, cedar (two), guard-plans, secrets and this card's carry-off test on Postgres (30 s, now three minutes); all passed alone.
 
 **Consequence.** `make perf-budget CHECK` compares query counts: its committed samples predate this card, so it will report the read's count until `MEASURE=1` refreshes them (backlogged).
