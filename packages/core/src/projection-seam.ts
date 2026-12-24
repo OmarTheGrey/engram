@@ -44,12 +44,34 @@ export interface Reach {
   now(withheld: Withheld | undefined): ReachNow;
 }
 
+/**
+ * What a read reaches under the lock, by id, with no list built (card GV51):
+ * what a guard on the text index asks of its pool, so its work under the lock
+ * grows with what changed since the snapshot, not with the reach.
+ */
+export interface ReachLookup {
+  /** The item under `id` in `live`, in the form `live` holds it; undefined if not reached. */
+  get(id: string): MemoryItem | undefined;
+  /** How many items `live` holds. */
+  readonly size: number;
+  /** The items of `live` whose scope is not among `scopes` (those a grant reaches). */
+  outside(scopes: ReadonlySet<string>): readonly MemoryItem[];
+}
+
 /** What a read reaches under the log's lock. */
 export interface ReachNow {
-  /** The items reached now and not withheld, in id order, in the form Reach.items has. */
-  live: readonly MemoryItem[];
+  /**
+   * The items reached now and not withheld, in id order, in the form
+   * Reach.items has. Card GV51: the indexed reach builds it when first asked.
+   */
+  readonly live: readonly MemoryItem[];
   /** The projected items outside `live`: the read event's out-of-reach count. */
   outOfReach: number;
+  /**
+   * `live` by id (card GV51), offered when nothing is withheld from the
+   * reader; a caller that has it need never ask for `live`.
+   */
+  lookup?: ReachLookup;
   /** The items under `ids` whole, as the projection holds them now. */
   whole(ids: readonly string[]): ReadonlyMap<string, MemoryItem>;
   /** The item under `id` whole as the projection holds it now, reached or not (a lineage may name one). */

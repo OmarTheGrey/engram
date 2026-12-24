@@ -154,7 +154,10 @@ const lastSeq = (db: Db) =>
   Number(db.prepare("SELECT coalesce(max(seq), -1) AS seq FROM events").get()?.seq ?? -1);
 
 /** A list that counts every element read from it (an index read, as iteration and every array method make). */
-function touching(rows: readonly MemoryItem[]): { list: readonly MemoryItem[]; touched: { n: number } } {
+function touching(rows: readonly MemoryItem[]): {
+  list: readonly MemoryItem[];
+  touched: { n: number };
+} {
   const touched = { n: 0 };
   const list = new Proxy(rows as MemoryItem[], {
     get(target, p, receiver) {
@@ -318,7 +321,9 @@ forEachBackend((backend: Backend) => {
       await a.plane.guard(READER, { question: "rota", k: 5, at: AT });
       expect(principalStats(one)).toMatchObject({ builds: builds + 1, carried: 0 });
       const again = resolvePrincipal(one, POLICY, READER);
-      expect(JSON.stringify(again.reach.items)).toBe(JSON.stringify(reachRows(one, POLICY, READER)));
+      expect(JSON.stringify(again.reach.items)).toBe(
+        JSON.stringify(reachRows(one, POLICY, READER)),
+      );
     });
 
     test.runIf(backend.name === "sqlite")(

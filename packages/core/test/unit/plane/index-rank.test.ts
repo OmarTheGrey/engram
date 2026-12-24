@@ -22,7 +22,6 @@ import type { Actor } from "../../../src/actor.ts";
 import { sealableOn } from "../../../src/crypto/sealed.ts";
 import { migrate } from "../../../src/db/migrate.ts";
 import { currentItems } from "../../../src/events.ts";
-import { createPlane, type PlaneDeps } from "../../../src/plane.ts";
 import { scoreComponents } from "../../../src/plane/retrieve.ts";
 import {
   type Fetched,
@@ -32,6 +31,7 @@ import {
   totalFromHits,
   wordTerms,
 } from "../../../src/plane/text-index.ts";
+import { createPlane, type PlaneDeps } from "../../../src/plane.ts";
 import { evaluateRead, readableScope } from "../../../src/policy/evaluate.ts";
 import type { MemoryItem, Policy } from "../../../src/schema.ts";
 import { type Backend, forEachBackend } from "../../db/backends.ts";
@@ -126,11 +126,10 @@ function expected(
   sealed: (scope: string) => boolean,
 ): { id: string; rank: number; total: number; parts: Record<string, number> }[] {
   const words = wordTerms(question);
-  const reached = items.filter(
-    (i) =>
-      readableScope(policy, READER, i.scope) && READER.memberships.includes(i.scope)
-        ? true
-        : i.grants.some((g) => g.to === READER.id),
+  const reached = items.filter((i) =>
+    readableScope(policy, READER, i.scope) && READER.memberships.includes(i.scope)
+      ? true
+      : i.grants.some((g) => g.to === READER.id),
   );
   const offered: Fetched[] = reached.flatMap((i) => {
     const hits = matchedTerms(i.content, words).length;
@@ -141,7 +140,12 @@ function expected(
   const chosen =
     words.length === 0
       ? new Set(reached.map((i) => i.id))
-      : new Set([...offered].sort(fetchOrder).slice(0, fetch).map((f) => f.id));
+      : new Set(
+          [...offered]
+            .sort(fetchOrder)
+            .slice(0, fetch)
+            .map((f) => f.id),
+        );
   const candidates = reached.filter((i) => chosen.has(i.id));
   const admitted = candidates
     .filter((i) => evaluateRead(policy, READER, i, at, at).admitted)
@@ -187,7 +191,8 @@ forEachBackend((backend: Backend) => {
                     : [
                         {
                           to: READER.id,
-                          class: s.grant === "episodic" ? ("episodic" as const) : ("semantic" as const),
+                          class:
+                            s.grant === "episodic" ? ("episodic" as const) : ("semantic" as const),
                           mode: "read" as const,
                           expires:
                             s.grant === "expired" ? "2026-10-02T00:00:00Z" : "2027-06-01T00:00:00Z",

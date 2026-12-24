@@ -364,18 +364,26 @@ function moveGeneration(db: Db): number | null {
  * GV10's clearance, once replaced the first and left its snapshots held);
  * another handle's or process's event is met at this handle's next resolve
  * (principal.ts).
+ *
+ * Card GV51: each listener is told the cause: `event`, an event that moves
+ * the epoch appended through appendEvent (every item it changed is named by
+ * an event, so a snapshot may be brought forward by the events since); or
+ * `rebuild`, or `behind` (rows written outside appendEvent found), which no
+ * event names, so nothing held may be brought forward.
  */
-const REACH_MOVED = new WeakMap<Db, Set<() => void>>();
+export type ReachMoveCause = "event" | "rebuild" | "behind";
+
+const REACH_MOVED = new WeakMap<Db, Set<(cause: ReachMoveCause) => void>>();
 
 /** Registers what runs on `db` when its reach epoch moves or it is rebuilt (REACH_MOVED), beside any listener already registered. */
-export function onReachMove(db: Db, fn: () => void): void {
+export function onReachMove(db: Db, fn: (cause: ReachMoveCause) => void): void {
   const listeners = REACH_MOVED.get(db);
   if (listeners === undefined) REACH_MOVED.set(db, new Set([fn]));
   else listeners.add(fn);
 }
 
-function reachMoved(db: Db): void {
-  for (const fn of REACH_MOVED.get(db) ?? []) fn();
+function reachMoved(db: Db, cause: ReachMoveCause): void {
+  for (const fn of REACH_MOVED.get(db) ?? []) fn(cause);
 }
 
 /**
@@ -590,7 +598,7 @@ function project(db: Db, stored: MemoryEvent, plain: MemoryItem["content"] | und
   // so the row is missing only from an empty log.
   if (behind || changesReach(stored)) {
     writeReachEpoch(db, stored.seq);
-    reachMoved(db);
+    reachMoved(db, behind ? "behind" : "event");
   } else if (stored.seq === 0) writeReachEpoch(db, -1);
   const delta = projectItem(db, stored, plain, head.key);
   if (stored.op === "read" && Array.isArray(stored.item_ids)) countReads(db, stored.item_ids);
@@ -828,7 +836,7 @@ export interface RebuildOptions {
  */
 export function rebuild(db: Db, options: RebuildOptions = {}): RebuildReport {
   const report = db.transaction(() => rebuildLocked(db, options));
-  reachMoved(db);
+  reachMoved(db, "rebuild");
   return report;
 }
 
@@ -890,7 +898,7 @@ export function openProjection(db: Db): RebuildReport | null {
   // which looks behind; a rebuild then would move the generation for
   // nothing, so every handle's principal snapshots would be dropped.
   const report = db.transaction(() => (headAgrees(db) ? null : rebuildLocked(db, {})));
-  if (report !== null) reachMoved(db);
+  if (report !== null) reachMoved(db, "rebuild");
   return report;
 }
 

@@ -79,15 +79,44 @@
 // the epoch by the scopes and grant holders an event touches is the recorded
 // way to close it without that cost (docs/log, card GV8's decision).
 //
+// Card GV51: carried, not dropped. Where the paragraphs above say a snapshot
+// is dropped when the epoch moves past it, it becomes a shell: its member
+// scopes' columns, its head and its key, and nothing read whole, so a
+// granted item's content still never outlives the epoch it was read at. The
+// asker's next resolve brings the shell forward from the events after its
+// head (carry), reading again by key each item they name and the granted
+// rows by the grant index, instead of reading the reach whole; the bounds and
+// the cases where a carry is refused are carry's. A rebuild, rows found
+// written outside appendEvent (events.ts ReachMoveCause), an untrusted key,
+// a refusal under the lock and an offboarding still drop everything. The
+// handle also keeps each readable scope's columns at the epoch it read them
+// (slices), so a second asker of that scope builds from them; slices hold no
+// content and are dropped when the epoch moves. Shells count against both
+// bounds, slices against the row bound apart. The carry has the build's
+// limit: a projection edited by hand and repaired elsewhere is met at the
+// snapshot's next read whole, which its carries' budget brings.
+//
 // From card GV10, the asker's clearance per purpose and category joins the
 // snapshot, under the same key; the grants it needs are on the granted
 // items' rows, which the snapshot holds whole.
 import type { Actor } from "../actor.ts";
 import type { Db } from "../db/db.ts";
-import { onReachMove } from "../events.ts";
-import { reachFrom, reachOf, reachRows, readableScopes } from "../items.ts";
+import { changesReach, onReachMove } from "../events.ts";
+import {
+  byCode,
+  columnRows,
+  columnsOf,
+  grantedRows,
+  itemsById,
+  mergeById,
+  namedAfterWithin,
+  primeRows,
+  reachFrom,
+  reachOf,
+  readableScopes,
+} from "../items.ts";
 import { projectionOverride, type Reach } from "../projection-seam.ts";
-import type { MemoryItem, Policy } from "../schema.ts";
+import type { MemoryEvent, MemoryItem, Policy } from "../schema.ts";
 
 /** Snapshots a handle keeps at most (least recently used out first). */
 export const PRINCIPAL_SNAPSHOTS_MAX = 256;
@@ -105,7 +134,17 @@ export const PRINCIPAL_ROWS_MAX = 100_000;
  * primary key: no scan (guard-plans.test.ts holds it on both backends).
  */
 export const REACH_KEY_SQL =
-  "SELECT (SELECT seq FROM reach_epoch WHERE k = 0) AS epoch, (SELECT coalesce(max(seq), -1) FROM events) AS head, (SELECT coalesce((SELECT c.hash FROM chain c WHERE c.seq = r.seq AND c.kind = 'event'), (SELECT e.id FROM events e WHERE e.seq = r.seq)) FROM reach_epoch r WHERE r.k = 0) AS ident, (SELECT gen FROM reach_epoch WHERE k = 0) AS gen";
+  "SELECT (SELECT seq FROM reach_epoch WHERE k = 0) AS epoch, (SELECT coalesce(max(seq), -1) FROM events) AS head, (SELECT coalesce((SELECT c.hash FROM chain c WHERE c.seq = r.seq AND c.kind = 'event'), (SELECT e.id FROM events e WHERE e.seq = r.seq)) FROM reach_epoch r WHERE r.k = 0) AS ident, (SELECT gen FROM reach_epoch WHERE k = 0) AS gen, (SELECT h.id FROM events h WHERE h.seq = (SELECT max(seq) FROM events)) AS head_id";
+
+/**
+ * Card GV51: the events a carry checks by their keys, the one at the shell's
+ * head and the one at the epoch it carries to, each by the events' primary
+ * key: the first must still be the event the shell was read at (a log cut
+ * back below it and grown again is not carried), the second an event that
+ * moves the epoch (else rows were written outside appendEvent, which no
+ * event names, and the snapshot is read again whole).
+ */
+export const CARRY_CHECK_SQL = "SELECT seq, id, op, decision FROM events WHERE seq IN (?, ?)";
 
 interface ReachKey {
   /**
@@ -122,6 +161,8 @@ interface ReachKey {
    * grown again to the same epoch seq under other events has another one.
    */
   ident: string | null;
+  /** The id of the event at the head (card GV51), null for an empty log: what a later carry checks. */
+  headId: string | null;
 }
 
 function readKey(db: Db): ReachKey {
@@ -135,10 +176,12 @@ function readKey(db: Db): ReachKey {
   // Generation 0, a log never rebuilt, leaves the identity as card GV50 made
   // it, so the log's first event (which writes the row) moves nothing.
   const gen = Number(row?.gen ?? 0);
+  const headId = row?.head_id;
   return {
     epoch: epoch === null || epoch === undefined ? (head < 0 ? -1 : undefined) : Number(epoch),
     head,
     ident: gen > 0 ? `${raw ?? ""}@${gen}` : raw,
+    headId: headId === null || headId === undefined ? null : String(headId),
   };
 }
 
@@ -165,6 +208,8 @@ export interface PrincipalSnapshot {
   readonly ident: string | null;
   /** The log's last seq when it was built. */
   readonly seq: number;
+  /** The id of the event at `seq` (card GV51), null for an empty log. */
+  readonly headId: string | null;
   /** The readable scopes the actor is a member of, sorted: the store is searched in these only. */
   readonly scopes: readonly string[];
   /**
@@ -173,7 +218,27 @@ export interface PrincipalSnapshot {
    * expiry.
    */
   readonly items: readonly MemoryItem[];
+  /** Card GV51: the member scopes' rows of `items` (columns only), in id order; `items` itself when nothing is granted. */
+  readonly columns: readonly MemoryItem[];
+  /** Card GV51: the granted rows of `items` (whole), in id order. */
+  readonly granted: readonly MemoryItem[];
+  /** Card GV51: the events carries have read since the snapshot was last read whole. */
+  readonly carried: number;
+  /** Card GV51: the rows it held when it was last read whole. */
+  readonly built: number;
 }
+
+/**
+ * A snapshot whose epoch has passed (card GV51): kept to be brought forward
+ * by its events, holding its member scopes' columns and nothing whole, so no
+ * content outlives the epoch it was read at (review of card GV4).
+ */
+type Shell = Omit<PrincipalSnapshot, "items" | "granted">;
+
+/** What a handle holds under a key: a snapshot it may serve, or a shell it may carry. */
+type Held =
+  | { readonly shell: false; readonly s: PrincipalSnapshot }
+  | { readonly shell: true; readonly s: Shell };
 
 /**
  * The key's actor and policy part: the actor's id, level and sorted distinct
@@ -192,21 +257,36 @@ export function principalKey(policy: Policy, actor: Actor): string {
   ]);
 }
 
-/** What one handle keeps: its snapshots in least recently used order, and what it counted. */
+/** One scope's column rows as the log stood at one epoch (card GV51): shared between askers. */
+interface Slice {
+  readonly epoch: number;
+  readonly ident: string | null;
+  readonly rows: readonly MemoryItem[];
+}
+
+/** What one handle keeps: its snapshots and shells in least recently used order, its slices, and what it counted. */
 interface HandleCache {
   on: boolean;
   /** The trusted epoch the handle's last resolve read (settle); undefined before one, or after an untrusted key. */
   epoch: number | undefined;
   /** That epoch's event identity (ReachKey.ident). */
   ident: string | null;
-  map: Map<string, PrincipalSnapshot>;
+  map: Map<string, Held>;
+  /** Rows the snapshots hold, in all. */
   rows: number;
+  /** Rows the shells hold, in all (card GV51). */
+  shellRows: number;
+  /** Card GV51: each readable scope's rows at the epoch they were read at. */
+  slices: Map<string, Slice>;
+  sliceRows: number;
   hits: number;
   builds: number;
+  carried: number;
   refused: number;
-  /** Snapshots kept at most (PRINCIPAL_SNAPSHOTS_MAX unless setPrincipalBounds says otherwise). */
+  shared: number;
+  /** Snapshots and shells kept at most (PRINCIPAL_SNAPSHOTS_MAX unless setPrincipalBounds says otherwise). */
   maxSnapshots: number;
-  /** Rows kept at most, in all (PRINCIPAL_ROWS_MAX unless setPrincipalBounds says otherwise). */
+  /** Rows kept at most, in all, and in slices apart (PRINCIPAL_ROWS_MAX unless setPrincipalBounds says otherwise). */
   maxRows: number;
 }
 
@@ -221,28 +301,39 @@ function cacheOf(db: Db): HandleCache {
       ident: null,
       map: new Map(),
       rows: 0,
+      shellRows: 0,
+      slices: new Map(),
+      sliceRows: 0,
       hits: 0,
       builds: 0,
+      carried: 0,
       refused: 0,
+      shared: 0,
       maxSnapshots: PRINCIPAL_SNAPSHOTS_MAX,
       maxRows: PRINCIPAL_ROWS_MAX,
     };
     CACHES.set(db, c);
-    // An event that can change reach appended on this handle, or a rebuild
-    // on it: no snapshot it holds can be served again (events.ts onReachMove).
+    // An event that can change reach appended on this handle: no snapshot it
+    // holds can be served again, each becomes a shell (card GV51); a rebuild
+    // on it, or rows found written outside appendEvent, which no event names:
+    // nothing is kept (events.ts onReachMove).
     const held = c;
-    onReachMove(db, () => clear(held));
+    onReachMove(db, (cause) => {
+      if (cause === "event") staleAll(held);
+      else clear(held);
+    });
   }
   return c;
 }
 
 /**
- * Drops every snapshot built at another epoch than the trusted one `now`
- * names (its seq or its event's identity: card GV50, item 3), once per epoch
- * the handle sees, and every snapshot when `now` is not trusted (review of
- * card GV4): such a snapshot can never be served, and may hold what an event
- * since took away, which another handle or process appended unseen by this
- * handle's listener.
+ * Turns every snapshot built at another epoch than the trusted one `now`
+ * names (its seq or its event's identity: card GV50, item 3) into a shell,
+ * once per epoch the handle sees, and drops everything when `now` is not
+ * trusted (review of card GV4): such a snapshot can never be served, and may
+ * hold what an event since took away, which another handle or process
+ * appended unseen by this handle's listener. A shell holds no content (card
+ * GV51). Slices of another epoch are dropped.
  */
 function settle(c: HandleCache, now: ReachKey): void {
   if (!trusted(now)) {
@@ -254,30 +345,87 @@ function settle(c: HandleCache, now: ReachKey): void {
   if (sameEpoch(c, now)) return;
   c.epoch = now.epoch;
   c.ident = now.ident;
-  for (const s of [...c.map.values()]) if (!sameEpoch(s, now)) drop(c, s.key);
+  for (const h of [...c.map.values()]) if (!h.shell && !sameEpoch(h.s, now)) stale(c, h.s);
+  for (const [scope, slice] of [...c.slices]) if (!sameEpoch(slice, now)) dropSlice(c, scope);
 }
 
 function clear(c: HandleCache): void {
   c.map.clear();
   c.rows = 0;
+  c.shellRows = 0;
+  c.slices.clear();
+  c.sliceRows = 0;
+}
+
+function rowsOf(h: Held): number {
+  return h.shell ? h.s.columns.length : h.s.items.length;
 }
 
 function drop(c: HandleCache, key: string): void {
-  const s = c.map.get(key);
-  if (s === undefined) return;
+  const h = c.map.get(key);
+  if (h === undefined) return;
   c.map.delete(key);
+  if (h.shell) c.shellRows -= rowsOf(h);
+  else c.rows -= rowsOf(h);
+}
+
+function dropSlice(c: HandleCache, scope: string): void {
+  const s = c.slices.get(scope);
+  if (s === undefined) return;
+  c.slices.delete(scope);
+  c.sliceRows -= s.rows.length;
+}
+
+/** A snapshot as a shell, in its place in the least recently used order (card GV51). */
+function stale(c: HandleCache, s: PrincipalSnapshot): void {
+  const shell: Shell = Object.freeze({
+    key: s.key,
+    epoch: s.epoch,
+    ident: s.ident,
+    seq: s.seq,
+    headId: s.headId,
+    scopes: s.scopes,
+    columns: s.columns,
+    carried: s.carried,
+    built: s.built,
+  });
+  c.map.set(s.key, { shell: true, s: shell });
   c.rows -= s.items.length;
+  c.shellRows += shell.columns.length;
+}
+
+/** Every snapshot a handle holds as a shell, and its slices dropped: an event that can change reach appended on it. */
+function staleAll(c: HandleCache): void {
+  for (const h of [...c.map.values()]) if (!h.shell) stale(c, h.s);
+  c.slices.clear();
+  c.sliceRows = 0;
+}
+
+/** Drops the least recently used past the bounds; first in the map's order. */
+function fit(c: HandleCache): void {
+  for (const oldest of [...c.map.keys()]) {
+    if (c.map.size <= c.maxSnapshots && c.rows + c.shellRows <= c.maxRows) break;
+    drop(c, oldest);
+  }
 }
 
 function keep(c: HandleCache, s: PrincipalSnapshot): void {
   drop(c, s.key);
   if (s.items.length > c.maxRows) return;
-  c.map.set(s.key, s);
+  c.map.set(s.key, { shell: false, s });
   c.rows += s.items.length;
-  // The least recently used first in the map's order.
-  for (const oldest of c.map.keys()) {
-    if (c.map.size <= c.maxSnapshots && c.rows <= c.maxRows) break;
-    drop(c, oldest);
+  fit(c);
+}
+
+/** Keeps a slice, the oldest dropped first past the row bound; one larger than the bound is not kept. */
+function keepSlice(c: HandleCache, scope: string, slice: Slice): void {
+  dropSlice(c, scope);
+  if (slice.rows.length > c.maxRows) return;
+  c.slices.set(scope, slice);
+  c.sliceRows += slice.rows.length;
+  for (const oldest of [...c.slices.keys()]) {
+    if (c.sliceRows <= c.maxRows) break;
+    dropSlice(c, oldest);
   }
 }
 
@@ -285,7 +433,8 @@ function keep(c: HandleCache, s: PrincipalSnapshot): void {
  * Sets one handle's bounds (each a positive integer; the defaults are
  * PRINCIPAL_SNAPSHOTS_MAX and PRINCIPAL_ROWS_MAX), dropping what no longer
  * fits, least recently used first: an operator's tuning, and how a test
- * shows the row bound without a hundred thousand rows.
+ * shows the row bound without a hundred thousand rows. Shells count against
+ * both bounds; slices against the row bound, apart (card GV51).
  */
 export function setPrincipalBounds(db: Db, bounds: { snapshots?: number; rows?: number }): void {
   for (const v of [bounds.snapshots, bounds.rows])
@@ -294,11 +443,12 @@ export function setPrincipalBounds(db: Db, bounds: { snapshots?: number; rows?: 
   const c = cacheOf(db);
   c.maxSnapshots = bounds.snapshots ?? c.maxSnapshots;
   c.maxRows = bounds.rows ?? c.maxRows;
-  for (const s of [...c.map.values()]) {
-    if (c.map.size <= c.maxSnapshots && c.rows <= c.maxRows) break;
-    drop(c, s.key);
+  fit(c);
+  for (const [key, h] of [...c.map]) if (rowsOf(h) > c.maxRows) drop(c, key);
+  for (const scope of [...c.slices.keys()]) {
+    if (c.sliceRows <= c.maxRows) break;
+    dropSlice(c, scope);
   }
-  for (const s of [...c.map.values()]) if (s.items.length > c.maxRows) drop(c, s.key);
 }
 
 /**
@@ -313,29 +463,51 @@ export function setPrincipalSnapshots(db: Db, on: boolean): void {
 }
 
 /**
- * Drops every snapshot a handle keeps; the next read of each actor rebuilds.
- * For a caller that changed the projection outside appendEvent (a fault
- * injected by hand, a repair), which no epoch records.
+ * Drops every snapshot, shell and slice a handle keeps; the next read of
+ * each actor rebuilds. For a caller that changed the projection outside
+ * appendEvent (a fault injected by hand, a repair), which no epoch records.
  */
 export function forgetPrincipalSnapshots(db: Db): void {
   clear(cacheOf(db));
 }
 
-/** What a handle counted: reads served from a snapshot, snapshots built, snapshots refused under the lock, and what it holds. */
+/** What a handle counted: reads served from a snapshot, snapshots built and carried, snapshots refused under the lock, and what it holds. */
 export interface PrincipalStats {
   hits: number;
   builds: number;
+  /** Card GV51: snapshots brought forward from a shell by its events, in place of a build. */
+  carried: number;
   refused: number;
-  /** Snapshots held now. */
+  /** Card GV51: scope slices another asker's build had read, used by a build. */
+  shared: number;
+  /** Snapshots held now (shells apart). */
   cached: number;
-  /** Reach rows held now, in all. */
+  /** Reach rows the snapshots hold now, in all. */
   rows: number;
+  /** Card GV51: shells held now, and their rows. */
+  shells: number;
+  shellRows: number;
+  /** Card GV51: scope slices held now. */
+  slices: number;
 }
 
 /** A handle's counts (PrincipalStats); in process only, never served (they count other actors' reads). */
 export function principalStats(db: Db): PrincipalStats {
   const c = cacheOf(db);
-  return { hits: c.hits, builds: c.builds, refused: c.refused, cached: c.map.size, rows: c.rows };
+  let shells = 0;
+  for (const h of c.map.values()) if (h.shell) shells++;
+  return {
+    hits: c.hits,
+    builds: c.builds,
+    carried: c.carried,
+    refused: c.refused,
+    shared: c.shared,
+    cached: c.map.size - shells,
+    rows: c.rows,
+    shells,
+    shellRows: c.shellRows,
+    slices: c.slices.size,
+  };
 }
 
 /** A read's resolved principal: its reach, and the snapshot it was served from or built. */
@@ -359,9 +531,147 @@ function frozen<T>(v: T): T {
 /** Snapshots read before the lock is taken and found inconsistent, before one is read under it. */
 const TRIES = 2;
 
+/** The events a carry may read at least, whatever the snapshot's size (card GV51). */
+export const CARRY_EVENTS_MIN = 500;
+
+/** A snapshot from its parts, frozen, its row list's lookup primed (items.ts primeRows). */
+function snapshotOf(
+  key: string,
+  k: ReachKey,
+  scopes: readonly string[],
+  columns: readonly MemoryItem[],
+  granted: readonly MemoryItem[],
+  carried: number,
+  built: number | undefined,
+): PrincipalSnapshot {
+  const items = granted.length === 0 ? columns : mergeById(columns, granted);
+  frozen(items);
+  primeRows(items, { granted });
+  return Object.freeze({
+    key,
+    epoch: k.epoch ?? -1,
+    ident: k.ident,
+    seq: k.head,
+    headId: k.headId,
+    scopes: frozen(scopes),
+    items,
+    columns: frozen(columns),
+    granted: frozen(granted),
+    carried,
+    built: built ?? items.length,
+  });
+}
+
+/**
+ * Card GV51: a shell brought forward to the log as `now` names it, or
+ * undefined when it cannot be (then the snapshot is read again whole). The
+ * events after the shell's head name every item changed since (every change
+ * to an item is an event naming it, events.ts project, as the lock's second
+ * look relies on): each is read again by key, kept in the member scopes'
+ * columns if it is in one of them now, and dropped otherwise; the granted
+ * rows are read again by the grant index (a shell keeps none). Read between
+ * two reads of the key, as a build is, and refused unless the key held.
+ * Refused too when the log no longer holds the shell's head event (cut back
+ * and grown again), when the epoch's event is not one that moves it (rows
+ * written outside appendEvent, events.ts), or when the events to read would
+ * pass the budget: at least CARRY_EVENTS_MIN, else the rows the snapshot held
+ * when last read whole, less the events carried since, so a carry never
+ * reads more events than a build reads rows, and a snapshot is read whole
+ * again once its carries have read as many.
+ */
+function carry(
+  db: Db,
+  policy: Policy,
+  actor: Actor,
+  shell: Shell,
+  now: ReachKey & { epoch: number },
+): PrincipalSnapshot | undefined {
+  if (now.head < shell.seq) return undefined;
+  if (now.epoch < shell.seq && !sameEpoch(shell, now)) return undefined;
+  if (shell.seq >= 0 || now.epoch > shell.seq) {
+    const rows = db.prepare(CARRY_CHECK_SQL).all(shell.seq, now.epoch);
+    const at = (seq: number) => rows.find((r) => Number(r.seq) === seq);
+    if (shell.seq >= 0 && String(at(shell.seq)?.id) !== String(shell.headId)) return undefined;
+    if (now.epoch > shell.seq) {
+      const e = at(now.epoch);
+      if (e === undefined) return undefined;
+      const moves = changesReach({
+        op: String(e.op) as MemoryEvent["op"],
+        decision: String(e.decision) as MemoryEvent["decision"],
+      });
+      if (!moves) return undefined;
+    }
+  }
+  const budget = Math.max(CARRY_EVENTS_MIN, shell.built) - shell.carried;
+  if (budget <= 0) return undefined;
+  const named = namedAfterWithin(db, shell.seq, budget);
+  if (named === undefined) return undefined;
+  const member = new Set(shell.scopes);
+  const changed = new Set(named.ids);
+  const fresh = itemsById(db, named.ids);
+  const moved = [...fresh.values()]
+    .filter((i) => member.has(i.scope))
+    .map(columnsOf)
+    .sort((a, b) => byCode(a.id, b.id));
+  const columns = mergeById(
+    shell.columns.filter((i) => !changed.has(i.id)),
+    moved,
+  );
+  const granted = grantedRows(db, policy, actor, shell.scopes);
+  const after = readKey(db);
+  if (after.head !== now.head || !sameEpoch(now, after)) return undefined;
+  return snapshotOf(
+    shell.key,
+    now,
+    shell.scopes,
+    columns,
+    granted,
+    shell.carried + named.read,
+    shell.built,
+  );
+}
+
+/**
+ * The reach's two parts read for a build (card GV51): each readable member
+ * scope's columns from the handle's slice when one was read at `k`'s epoch,
+ * the rest by one seek of the scope index, split by scope; and the granted
+ * rows. `fresh` holds the slices read here, kept only once the build's key
+ * held.
+ */
+function readParts(
+  db: Db,
+  policy: Policy,
+  actor: Actor,
+  scopes: readonly string[],
+  c: HandleCache,
+  k: ReachKey,
+): {
+  columns: MemoryItem[];
+  granted: MemoryItem[];
+  fresh: Map<string, MemoryItem[]>;
+  shared: number;
+} {
+  const usable = (scope: string) => {
+    const s = c.slices.get(scope);
+    return s !== undefined && trusted(k) && sameEpoch(s, k) ? s : undefined;
+  };
+  const missing = scopes.filter((s) => usable(s) === undefined);
+  const fresh = new Map<string, MemoryItem[]>(missing.map((s) => [s, []]));
+  for (const row of columnRows(db, missing)) fresh.get(row.scope)?.push(row);
+  let columns: MemoryItem[] = [];
+  let shared = 0;
+  for (const scope of scopes) {
+    const slice = usable(scope);
+    if (slice !== undefined) shared++;
+    columns = mergeById(columns, slice?.rows ?? fresh.get(scope) ?? []);
+  }
+  return { columns, granted: grantedRows(db, policy, actor, scopes), fresh, shared };
+}
+
 /**
  * The actor's reach for a read (plane/read.ts), from its snapshot when one
- * was built at the epoch the log stands at, else built now (and kept when the
+ * was built at the epoch the log stands at, else brought forward from its
+ * shell by the events since (card GV51), else built now (and kept when the
  * key can be trusted). Off, or with card GV3's oracle reads registered on the
  * handle, the reach is read as reachOf reads it and nothing is kept.
  */
@@ -374,42 +684,58 @@ export function resolvePrincipal(db: Db, policy: Policy, actor: Actor): Resolved
   const now = readKey(db);
   settle(c, now);
   const held = c.map.get(key);
-  if (held !== undefined && trusted(now) && sameEpoch(held, now) && now.head >= held.seq) {
+  if (
+    held !== undefined &&
+    !held.shell &&
+    trusted(now) &&
+    sameEpoch(held.s, now) &&
+    now.head >= held.s.seq
+  ) {
     c.hits++;
     // Most recently used: last in the map's order.
     c.map.delete(key);
     c.map.set(key, held);
     return {
-      reach: reachFrom(db, policy, actor, now.head, held.items),
-      scopes: held.scopes,
-      served: { snapshot: held, head: now.head },
+      reach: reachFrom(db, policy, actor, now.head, held.s.items),
+      scopes: held.s.scopes,
+      served: { snapshot: held.s, head: now.head },
     };
+  }
+  if (held?.shell === true && trusted(now)) {
+    const carried = carry(db, policy, actor, held.s, now);
+    if (carried !== undefined) {
+      c.carried++;
+      keep(c, carried);
+      return { reach: reachFrom(db, policy, actor, carried.seq, carried.items), scopes };
+    }
   }
   c.builds++;
   // The rows and the key of one state of the log: the key read before and
   // after the rows, at most TRIES times, else under the lock (as card GV3's
   // reach is read). The epoch moves only when the head does.
-  let read: { key: ReachKey; items: MemoryItem[] } | undefined;
+  type Read = { key: ReachKey } & ReturnType<typeof readParts>;
+  let read: Read | undefined;
   for (let i = 0, before = now; i < TRIES && read === undefined; i++) {
-    const items = reachRows(db, policy, actor);
+    const parts = readParts(db, policy, actor, scopes, c, before);
     const after = readKey(db);
-    if (after.head === before.head && sameEpoch(before, after)) read = { key: after, items };
+    if (after.head === before.head && sameEpoch(before, after)) read = { key: after, ...parts };
     else before = after;
   }
   read ??= db.transaction(() => {
     const k = readKey(db);
-    return { key: k, items: reachRows(db, policy, actor) };
+    return { key: k, ...readParts(db, policy, actor, scopes, c, k) };
   });
-  const snapshot: PrincipalSnapshot = Object.freeze({
-    key,
-    epoch: read.key.epoch ?? -1,
-    ident: read.key.ident,
-    seq: read.key.head,
-    scopes: frozen(scopes),
-    items: frozen(read.items),
-  });
-  if (trusted(read.key)) keep(c, snapshot);
-  else drop(c, key);
+  const snapshot = snapshotOf(key, read.key, scopes, read.columns, read.granted, 0, undefined);
+  if (trusted(read.key)) {
+    c.shared += read.shared;
+    for (const [scope, rows] of read.fresh)
+      keepSlice(c, scope, {
+        epoch: read.key.epoch,
+        ident: read.key.ident,
+        rows: frozen(rows),
+      });
+    keep(c, snapshot);
+  } else drop(c, key);
   return { reach: reachFrom(db, policy, actor, snapshot.seq, snapshot.items), scopes };
 }
 

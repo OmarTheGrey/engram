@@ -215,9 +215,14 @@ export function shape(sql: string): string {
  */
 const GUARD_PATH: readonly string[] = [
   "SELECT coalesce(max(seq), -1) AS seq FROM events",
-  "sqlite: SELECT id, scope, owner, class, status, NULL AS body FROM items WHERE scope IN (?) UNION ALL SELECT i.id, i.scope, i.owner, i.class, i.status, i.body FROM item_grants g JOIN items i ON i.id = g.item_id AND g.holder IN (?) WHERE i.scope NOT IN (?) ORDER BY id",
+  // Card GV51: the reach's two parts by their two seeks (items.ts columnRows
+  // and grantedRows), merged in id order, so a scope's rows can be shared.
+  "SELECT id, scope, owner, class, status FROM items WHERE scope IN (?) ORDER BY id",
+  "sqlite: SELECT i.id, i.body FROM item_grants g JOIN items i ON i.id = g.item_id AND g.holder IN (?) WHERE i.scope NOT IN (?) ORDER BY i.id",
+  "postgres: SELECT i.id, i.body FROM (VALUES (?)) AS h(holder) CROSS JOIN LATERAL (SELECT item_id FROM item_grants WHERE holder = h.holder OFFSET 0) g CROSS JOIN LATERAL (SELECT * FROM items WHERE id = g.item_id OFFSET 0) i WHERE i.scope NOT IN (?) ORDER BY i.id",
+  // Card GV51: a carry's check of the shell's head event and the epoch's.
+  "SELECT seq, id, op, decision FROM events WHERE seq IN (?)",
   "sqlite: SELECT (SELECT coalesce(sum(n), 0) FROM item_counts WHERE scope IN (?)) + (SELECT count(DISTINCT i.id) FROM item_grants g JOIN items i ON i.id = g.item_id AND g.holder IN (?) WHERE i.scope NOT IN (?)) AS n",
-  "postgres: SELECT id, scope, owner, class, status, NULL AS body FROM items WHERE scope IN (?) UNION ALL SELECT i.id, i.scope, i.owner, i.class, i.status, i.body FROM (VALUES (?)) AS h(holder) CROSS JOIN LATERAL (SELECT item_id FROM item_grants WHERE holder = h.holder OFFSET 0) g CROSS JOIN LATERAL (SELECT * FROM items WHERE id = g.item_id OFFSET 0) i WHERE i.scope NOT IN (?) ORDER BY id",
   "postgres: SELECT (SELECT coalesce(sum(n), 0) FROM item_counts WHERE scope IN (?)) + (SELECT count(DISTINCT i.id) FROM (VALUES (?)) AS h(holder) CROSS JOIN LATERAL (SELECT item_id FROM item_grants WHERE holder = h.holder OFFSET 0) g CROSS JOIN LATERAL (SELECT * FROM items WHERE id = g.item_id OFFSET 0) i WHERE i.scope NOT IN (?)) AS n",
   "SELECT h.seq, h.event_id, h.max_ts, h.withheld, e.id AS at_seq FROM projection_head h LEFT JOIN events e ON e.seq = h.seq WHERE h.k = 0",
   "SELECT seq, id, body FROM events WHERE seq \u003e ? ORDER BY seq",
@@ -249,7 +254,7 @@ const GUARD_PATH: readonly string[] = [
   // epoch written by an append that can change reach.
   // Card GV50, item 3: with the epoch event's identity, its chain hash by the
   // chain's unique seq, else its id by the events' primary key.
-  "SELECT (SELECT seq FROM reach_epoch WHERE k = 0) AS epoch, (SELECT coalesce(max(seq), -1) FROM events) AS head, (SELECT coalesce((SELECT c.hash FROM chain c WHERE c.seq = r.seq AND c.kind = \u0027event\u0027), (SELECT e.id FROM events e WHERE e.seq = r.seq)) FROM reach_epoch r WHERE r.k = 0) AS ident, (SELECT gen FROM reach_epoch WHERE k = 0) AS gen",
+  "SELECT (SELECT seq FROM reach_epoch WHERE k = 0) AS epoch, (SELECT coalesce(max(seq), -1) FROM events) AS head, (SELECT coalesce((SELECT c.hash FROM chain c WHERE c.seq = r.seq AND c.kind = \u0027event\u0027), (SELECT e.id FROM events e WHERE e.seq = r.seq)) FROM reach_epoch r WHERE r.k = 0) AS ident, (SELECT gen FROM reach_epoch WHERE k = 0) AS gen, (SELECT h.id FROM events h WHERE h.seq = (SELECT max(seq) FROM events)) AS head_id",
   "INSERT INTO reach_epoch (k, seq) VALUES (0, ?) ON CONFLICT (k) DO UPDATE SET seq = excluded.seq",
   // Card GV6: a batch's commit checks that no event but reads appended since
   // its snapshot's head (plane/batch.ts NOT_A_READ_SINCE_SQL).
