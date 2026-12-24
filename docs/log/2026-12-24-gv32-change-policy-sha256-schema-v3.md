@@ -23,6 +23,6 @@ supersedes: none
 
 **Why.** ADR 0073 decision 17; AGENTS.md rule 5.
 
-**Result.** A version 2 log equal to one recorded at 2cde45918 verifies OK under that code's signed checkpoint before and after migration 19, on both backends. Pilot-run code edited: `schema.ts`, `events.ts`, migration 19. Registered bytes: events without the field keep their versions; nothing writes it; the replays and `make bench BENCH=gatemem` are in this card's gates entry.
+**Result.** A version 2 log equal to one recorded at 2cde45918 verifies OK under that code's signed checkpoint before and after migration 19, on both backends. Pilot-run code edited: `schema.ts`, `events.ts`, migration 19. Registered bytes: events without the field keep their versions; nothing writes it; the 19 `RUNNER_FIXTURES` replays and `make bench BENCH=gatemem` each exit 0 with 0 new calls.
 
 **Consequence.** Card GV32b builds the behaviour; the residue rows and their pin move at merge.
