@@ -531,7 +531,7 @@ def test_each_gv29_proposal_names_every_field() -> None:
     for number, (heading, found) in gv29_proposals().items():
         missing = [f for f in PROPOSAL_FIELDS if not found.get(f)]
         assert missing == [], f"{number} is missing {missing}"
-        assert heading.endswith("(not scheduled)"), heading
+        assert heading.endswith("; not scheduled)"), heading
         assert GOVERN_CARD.search(heading), f"{number} names no Govern card"
         assert found["Holm"].startswith("adds nothing"), number
         assert "0.00 billed dollars" in found["Cost"], f"{number} is model-free, so 0.00"
