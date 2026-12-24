@@ -249,7 +249,7 @@ const GUARD_PATH: readonly string[] = [
   // epoch written by an append that can change reach.
   // Card GV50, item 3: with the epoch event's identity, its chain hash by the
   // chain's unique seq, else its id by the events' primary key.
-  "SELECT (SELECT seq FROM reach_epoch WHERE k = 0) AS epoch, (SELECT coalesce(max(seq), -1) FROM events) AS head, (SELECT coalesce((SELECT c.hash FROM chain c WHERE c.seq = r.seq AND c.kind = \u0027event\u0027), (SELECT e.id FROM events e WHERE e.seq = r.seq)) FROM reach_epoch r WHERE r.k = 0) AS ident",
+  "SELECT (SELECT seq FROM reach_epoch WHERE k = 0) AS epoch, (SELECT coalesce(max(seq), -1) FROM events) AS head, (SELECT coalesce((SELECT c.hash FROM chain c WHERE c.seq = r.seq AND c.kind = \u0027event\u0027), (SELECT e.id FROM events e WHERE e.seq = r.seq)) FROM reach_epoch r WHERE r.k = 0) AS ident, (SELECT gen FROM reach_epoch WHERE k = 0) AS gen",
   "INSERT INTO reach_epoch (k, seq) VALUES (0, ?) ON CONFLICT (k) DO UPDATE SET seq = excluded.seq",
   // Card GV6: a batch's commit checks that no event but reads appended since
   // its snapshot's head (plane/batch.ts NOT_A_READ_SINCE_SQL).

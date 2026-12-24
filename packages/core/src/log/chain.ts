@@ -707,6 +707,12 @@ export interface RollupBoundary {
   explanations: string;
   /** The previous cut's checkpoint, of either kind; null for the first. */
   prev: CutPoint | null;
+  /**
+   * The digest of the projection snapshot saved with the cut (card GV19,
+   * log/snapshot.ts snapshotDigest), so the chain vouches for the snapshot;
+   * absent from a boundary card GV18 wrote before snapshots existed.
+   */
+  projection?: string;
 }
 
 /** A segment's boundary entry (chain version 3): it closes the entries its segment holds. */
@@ -728,6 +734,8 @@ export interface SealBoundary {
    */
   bodies: string;
   prev: CutPoint | null;
+  /** The digest of the projection snapshot saved with the seal (card GV19), as a rollup's. */
+  projection?: string;
 }
 
 /** One segment a later segment's manifest names: its number, chain positions and checkpoint. */

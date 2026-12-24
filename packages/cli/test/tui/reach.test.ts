@@ -646,6 +646,14 @@ const PATHS: Readonly<
       await pressOn(h, "button:seal");
     },
   },
+  // Card GV19.
+  "log rebuild": {
+    from: "the log verify screen, Rebuild the projection",
+    drive: async (h) => {
+      await h.press("f");
+      await pressOn(h, "button:rebuild");
+    },
+  },
   "audit export": {
     from: "the log verify screen, Export an audit report",
     drive: async (h) => {

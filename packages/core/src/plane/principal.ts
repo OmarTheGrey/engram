@@ -36,11 +36,11 @@
 // What is left: a handle that never resolves again after another handle's
 // or process's event keeps its stale snapshots, which can hold a granted
 // item's content since erased there, until it resolves, is rebuilt, or is
-// closed and collected; and a rebuild() on another handle or process,
-// repairing a projection edited by hand, moves no epoch and changes no
-// epoch event, so this handle keeps its snapshots of the edited rows until
-// an event that can change reach appends (engram log verify --projection
-// names such an edit).
+// closed and collected. A rebuild() on another handle or process, repairing
+// a projection edited by hand, appends no event, but moves the epoch row's
+// generation (card GV19, closing card GV52's row 9), which REACH_KEY_SQL
+// reads into the identity: this handle meets it at its next resolve, as it
+// meets another handle's event.
 //
 // Correctness. The key's epoch, its event's identity and the log's head are
 // read in one statement (REACH_KEY_SQL). A snapshot built at epoch E and served when the epoch is
@@ -105,7 +105,7 @@ export const PRINCIPAL_ROWS_MAX = 100_000;
  * primary key: no scan (guard-plans.test.ts holds it on both backends).
  */
 export const REACH_KEY_SQL =
-  "SELECT (SELECT seq FROM reach_epoch WHERE k = 0) AS epoch, (SELECT coalesce(max(seq), -1) FROM events) AS head, (SELECT coalesce((SELECT c.hash FROM chain c WHERE c.seq = r.seq AND c.kind = 'event'), (SELECT e.id FROM events e WHERE e.seq = r.seq)) FROM reach_epoch r WHERE r.k = 0) AS ident";
+  "SELECT (SELECT seq FROM reach_epoch WHERE k = 0) AS epoch, (SELECT coalesce(max(seq), -1) FROM events) AS head, (SELECT coalesce((SELECT c.hash FROM chain c WHERE c.seq = r.seq AND c.kind = 'event'), (SELECT e.id FROM events e WHERE e.seq = r.seq)) FROM reach_epoch r WHERE r.k = 0) AS ident, (SELECT gen FROM reach_epoch WHERE k = 0) AS gen";
 
 interface ReachKey {
   /**
@@ -129,10 +129,16 @@ function readKey(db: Db): ReachKey {
   const head = Number(row?.head ?? -1);
   const epoch = row?.epoch;
   const ident = row?.ident;
+  const raw = ident === null || ident === undefined ? null : String(ident);
+  // The rebuild generation (card GV19, migration 19) joins the identity: a
+  // rebuild on any handle or process moves it, though it appends no event.
+  // Generation 0, a log never rebuilt, leaves the identity as card GV50 made
+  // it, so the log's first event (which writes the row) moves nothing.
+  const gen = Number(row?.gen ?? 0);
   return {
     epoch: epoch === null || epoch === undefined ? (head < 0 ? -1 : undefined) : Number(epoch),
     head,
-    ident: ident === null || ident === undefined ? null : String(ident),
+    ident: gen > 0 ? `${raw ?? ""}@${gen}` : raw,
   };
 }
 

@@ -1018,6 +1018,44 @@ export const LOG_SEAL: CliTool = {
   },
 };
 
+export const LOG_REBUILD: CliTool = {
+  name: "engram_log_rebuild",
+  toolset: "audit",
+  example: {},
+  command: "log rebuild",
+  description:
+    "Rebuild the projection in place: the latest snapshot the chain vouches for and the events after it, or every event (full).",
+  inputSchema: schema({
+    db: DB_ARG,
+    full: bool("replay every event, loading no snapshot"),
+    fast: bool("skip walking the chain before the snapshot"),
+  }),
+  annotations: notes("Rebuild the projection", { idempotent: true }),
+  authority: true,
+  disclosure: {
+    from: "whole",
+    under: "refused",
+    reason:
+      "a rebuild recomputes the whole projection and answers the snapshot it loaded and the events replayed, which every actor's act moves",
+  },
+  async run(args, ctx) {
+    authorityOf(ctx, "rebuilding the log's projection");
+    const r = await runCli(
+      [
+        "log",
+        "rebuild",
+        "--json",
+        ...flag("db", logArg(ctx, args)),
+        ...policyFlag(ctx),
+        ...(args.full === true ? ["--full"] : []),
+        ...(args.fast === true ? ["--fast"] : []),
+      ],
+      ctx,
+    );
+    return answerOf(this.name, r, { 0: "rebuilt" });
+  },
+};
+
 export const AUDIT_VERIFY: CliTool = {
   name: "engram_audit_verify",
   toolset: "audit",
@@ -1267,6 +1305,7 @@ export const LOCAL_TOOLS: readonly CliTool[] = [
   LOG_CHECKPOINT,
   LOG_ROLLUP,
   LOG_SEAL,
+  LOG_REBUILD,
   AUDIT_VERIFY,
   AUDIT_ROPA,
   VERIFY_RECEIPT,

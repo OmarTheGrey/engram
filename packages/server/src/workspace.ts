@@ -56,6 +56,7 @@ import {
   migrate,
   type OperatorKeyReport,
   openPostgres,
+  openProjection,
   openSqlite,
   operatorKeyReport,
   type Param,
@@ -1209,6 +1210,11 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
         } catch (e) {
           throw provider === undefined ? new Error(keyHint((e as Error).message)) : e;
         }
+        // Card GV19: on a cut log, a projection lost from its tables or behind
+        // the log is rebuilt from the latest snapshot the chain vouches for and
+        // the events after it, with this handle's keys attached; any other log
+        // is left as it was (one read of the snapshot table).
+        openProjection(db);
       } catch (e) {
         raw.db.close();
         throw e;

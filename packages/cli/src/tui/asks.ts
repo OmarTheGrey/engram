@@ -79,6 +79,8 @@ const ACTION_WORD: Readonly<Record<string, string>> = {
   // Card GV18.
   "log rollup": "Roll up",
   "log seal": "Seal",
+  // Card GV19.
+  "log rebuild": "Rebuild",
   retain: "Sweep",
   export: "Export",
   // Card TUI-W.
@@ -539,6 +541,18 @@ function ownConfirmation(
             : [
                 `Copies the chain since the last segment of ${log} into a new file in ${out}, sealed by a checkpoint signed with ${key}, under erasure.mode shred only; the log keeps every event.`,
               ],
+      };
+    }
+    // Card GV19: the projection rebuilt in place.
+    case "log rebuild": {
+      const log = typeof flags.db === "string" ? flags.db : "the log";
+      return {
+        ...base,
+        lines: [
+          flags.full === true
+            ? `Rebuilds the projection of ${log} in place from every event; the events are not changed.`
+            : `Rebuilds the projection of ${log} in place from the latest snapshot the chain vouches for and the events after it, or from every event when none does; the events are not changed.`,
+        ],
       };
     }
     case "log checkpoint": {

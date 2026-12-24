@@ -9,8 +9,9 @@
 // which Plane.read keeps with its bytes:
 //
 // - the tokeniser (wordTerms): the text decomposed (NFKD), then lower-cased,
-//   with every combining mark removed, so "Café" and "cafe" are one word and
-//   mathematical bold "𝐇𝐞𝐥𝐥𝐨" is "hello", then
+//   with every combining mark removed and the final sigma folded into the
+//   medial one (card GV19), so "Café" and "cafe" are one word, "ΟΔΟΣ" and
+//   "οδος" are one word, and mathematical bold "𝐇𝐞𝐥𝐥𝐨" is "hello", then
 //   split on every run of characters that are neither a letter nor a number
 //   (Unicode \p{L} and \p{N}); words longer than MAX_TERM_LENGTH are dropped;
 //   no stemming, no synonyms. Structured content is matched by its JSON text,
@@ -160,6 +161,7 @@ export const TEXT_INDEX_FETCH_DEFAULT = 1000;
 
 const MARKS = /\p{M}+/gu;
 const SEPARATORS = /[^\p{L}\p{N}]+/u;
+const FINAL_SIGMA = /ς/g;
 
 /** The stated tokeniser's words of `text`, stopwords dropped, each once, in the order first met. */
 export function wordTerms(text: string): string[] {
@@ -169,7 +171,17 @@ export function wordTerms(text: string): string[] {
   // "𝐇𝐞𝐥𝐥𝐨" to "Hello", "㎁" to "nA"), which a fold before the
   // decomposition would keep. Decomposed again after the fold, so a lower
   // case that brings a mark (none in Unicode 16 after NFKD) loses it too.
-  const folded = text.normalize("NFKD").toLowerCase().normalize("NFKD").replace(MARKS, "");
+  // The final sigma folded into the medial one (card GV19, closing card
+  // GV52's row 40): JavaScript lower-cases a capital sigma by its context
+  // (Unicode's Final_Sigma), which a digit or a mark after it changes, so
+  // "ΟΔΟΣ1" and "οδοσ1" were two words; folded, as Unicode case folding
+  // folds them, the word no longer depends on where it stands.
+  const folded = text
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(FINAL_SIGMA, "σ")
+    .normalize("NFKD")
+    .replace(MARKS, "");
   for (const w of folded.split(SEPARATORS))
     if (w !== "" && w.length <= MAX_TERM_LENGTH && !STOP.has(w)) out.add(w);
   return [...out];
@@ -440,6 +452,102 @@ export function fillTextIndex(db: Db): void {
     if (rows.length < BATCH) break;
     after = String(rows[rows.length - 1]?.id);
   }
+}
+
+/** Whether the tokeniser's sigma fold (card GV19) can change the words of `content`: it holds a sigma after decomposition. */
+const holdsSigma = (content: unknown): boolean =>
+  /[Σς]/u.test(contentText(content).normalize("NFKD"));
+
+/**
+ * Migration 19's fill (card GV19, card GV52's row 40): the items whose words
+ * the final sigma's fold changes, re-indexed under the tokeniser as it now
+ * stands, a batch at a time. Only an item in the clear whose content holds a
+ * sigma can index another word, so every other row is left as it is; its row
+ * keeps its number, so the projection rebuilt later agrees with it.
+ */
+export function reindexSigma(db: Db): void {
+  const page = db.prepare(`SELECT id, body FROM items WHERE id > ? ORDER BY id LIMIT ${BATCH}`);
+  for (let after = ""; ; ) {
+    const rows = page.all(after);
+    for (const r of rows) {
+      const it = JSON.parse(String(r.body)) as MemoryItem;
+      if (isSealedContent(it.content) || !holdsSigma(it.content)) continue;
+      const postings = postingsOf(it.scope, it.content);
+      if (db.dialect === "postgres") {
+        db.prepare("DELETE FROM item_text WHERE item_id = ?").run(it.id);
+        if (postings.length > 0)
+          db.prepare(
+            `INSERT INTO item_text (posting, item_id)
+             SELECT t.value, CAST(? AS text) FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)`,
+          ).run(it.id, JSON.stringify(postings));
+        continue;
+      }
+      const row = db.prepare("SELECT n FROM item_text_rows WHERE item_id = ?").get(it.id);
+      if (row === undefined) continue;
+      const n = Number(row.n);
+      db.prepare("DELETE FROM item_text WHERE rowid = ?").run(n);
+      db.prepare("INSERT INTO item_text (rowid, terms) VALUES (?, ?)").run(n, postings.join(" "));
+    }
+    if (rows.length < BATCH) break;
+    after = String(rows[rows.length - 1]?.id);
+  }
+}
+
+/** One row of the text index as a projection snapshot keeps it (card GV19): its number on SQLite, its item, scope and sealed flag. */
+export interface TextRow {
+  n: number | null;
+  item_id: string;
+  scope: string;
+  sealed: number;
+}
+
+/** The text index's rows, by item id, as a snapshot keeps them (card GV19); the postings are the items' words, made again at load. */
+export function textRows(db: Db): TextRow[] {
+  return db
+    .prepare(
+      db.dialect === "sqlite"
+        ? "SELECT n, item_id, scope, sealed FROM item_text_rows ORDER BY item_id"
+        : "SELECT item_id, scope, sealed FROM item_text_rows ORDER BY item_id",
+    )
+    .all()
+    .map((r) => ({
+      n: r.n === undefined || r.n === null ? null : Number(r.n),
+      item_id: String(r.item_id),
+      scope: String(r.scope),
+      sealed: Number(r.sealed),
+    }));
+}
+
+/**
+ * Puts one text index row back, with its item's postings made from the item
+ * as stored (`item`, the projection's body), in the caller's transaction
+ * (card GV19's load): the row as it was, under its number on SQLite, and no
+ * word for a sealed one, so the index equals the one appendEvent kept.
+ */
+export function restoreTextRow(db: Db, row: TextRow, item: MemoryItem | undefined): void {
+  const postings =
+    row.sealed === 1 || item === undefined ? [] : postingsOf(item.scope, item.content);
+  if (db.dialect === "postgres") {
+    db.prepare("INSERT INTO item_text_rows (item_id, scope, sealed) VALUES (?, ?, ?)").run(
+      row.item_id,
+      row.scope,
+      row.sealed,
+    );
+    if (postings.length > 0)
+      db.prepare(
+        `INSERT INTO item_text (posting, item_id)
+         SELECT t.value, CAST(? AS text) FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)`,
+      ).run(row.item_id, JSON.stringify(postings));
+    return;
+  }
+  db.prepare("INSERT INTO item_text_rows (n, item_id, scope, sealed) VALUES (?, ?, ?, ?)").run(
+    row.n,
+    row.item_id,
+    row.scope,
+    row.sealed,
+  );
+  if (row.sealed !== 1)
+    db.prepare("INSERT INTO item_text (rowid, terms) VALUES (?, ?)").run(row.n, postings.join(" "));
 }
 
 /** What engram doctor reports of the index (card GV5). */

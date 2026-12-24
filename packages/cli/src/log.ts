@@ -51,15 +51,19 @@ import {
   openSqlite,
   PROJECTION_EXIT,
   type ProjectionReport,
+  type RebuildReport,
+  rebuild,
   rollupReads,
   sealingProvider,
   sealSegment,
   shredding,
+  snapshotRows,
   useSealing,
   VERDICT_EXIT,
   verifyChain,
   verifyProjection,
   verifyWithCuts,
+  walkChain,
   writeCheckpoint,
 } from "@engram/core";
 import {
@@ -493,7 +497,13 @@ function cutText(command: string, r: CutResult, label: string): string {
     r.kind === "rollup"
       ? `rollup ${r.n} of ${label}: ${r.events} read events and ${r.explanations} explanation rows of seqs ${r.from} to ${r.through} moved${keptText(r.kept, ", ", " kept live")}`
       : `segment ${r.n} of ${label}: chain positions ${r.from} to ${r.through}, ${r.events} events`;
-  return `engram log ${command}: ${what}; file ${r.file} (${r.bytes} bytes, ${r.codec}, ${ratioText(r)}, sha256 ${r.sha256}), sealed by checkpoint ${r.checkpoint?.n} at size ${r.checkpoint?.size}, signed\n${r.checkpoint?.note ?? ""}`;
+  // Card GV19: the projection saved with the cut, which an open or a rebuild loads.
+  const s = r.snapshot;
+  const snapshot =
+    s === null
+      ? ""
+      : `; projection snapshot ${s.n} saved (${s.items} items through seq ${s.seq}, ${s.bytes} bytes ${s.codec}), its digest in the boundary`;
+  return `engram log ${command}: ${what}; file ${r.file} (${r.bytes} bytes, ${r.codec}, ${ratioText(r)}, sha256 ${r.sha256}), sealed by checkpoint ${r.checkpoint?.n} at size ${r.checkpoint?.size}, signed${snapshot}\n${r.checkpoint?.note ?? ""}`;
 }
 
 /** `engram log rollup` and `engram log seal` (card GV18). */
@@ -560,12 +570,69 @@ async function cutCommand(command: "rollup" | "seal", args: string[], io: Io): P
   }
 }
 
+/** A rebuild's report as the operator reads it (card GV19). */
+function rebuildText(r: RebuildReport, label: string, walked: boolean): string {
+  const from =
+    r.snapshot === null
+      ? `from every event (${r.replayed})`
+      : `from snapshot ${r.snapshot.n} (${r.snapshot.cut} ${r.snapshot.cut_n}, through seq ${r.snapshot.seq}) and the ${r.replayed} ${r.replayed === 1 ? "event" : "events"} after it`;
+  const lines = [
+    `engram log rebuild: the projection of ${label} rebuilt in place ${from}; generation ${r.generation ?? "none (an empty log)"}`,
+  ];
+  for (const x of r.refused) lines.push(`  refused: snapshot ${x.n} (${x.check}): ${x.detail}`);
+  if (r.snapshot !== null)
+    lines.push(
+      walked
+        ? "  the chain was walked whole and the snapshot's root recomputed"
+        : "  --fast: the snapshot's boundary, anchor, checkpoint and the entries after it were checked; the chain before it was not walked",
+    );
+  return `${lines.join("\n")}\n`;
+}
+
+/**
+ * `engram log rebuild` (card GV19, closing card GV52's row 41): the
+ * projection rebuilt in place, under the log's lock, from the latest
+ * snapshot the chain vouches for and the events after it, or with --full
+ * from every event. Without --fast the chain is walked whole first, so a
+ * snapshot loads only when its root recomputes too. The repair of what
+ * `engram log verify --projection` names; the reach epoch's generation
+ * moves, so every handle's principal snapshots meet it.
+ */
+async function rebuildCommand(args: string[], io: Io): Promise<number> {
+  const { values } = parse(args, OPTIONS["log rebuild"], false);
+  if (values.full === true && values.fast === true)
+    throw new UsageError("--full replays every event and loads no snapshot: it takes no --fast");
+  const ws = openWorkspace({
+    ...(values.db === undefined ? {} : { db: values.db }),
+    ...(values.policy === undefined ? {} : { policy: values.policy }),
+    cwd: io.cwd,
+    home: io.home,
+    env: io.env,
+    newId: io.newId,
+  });
+  const { db } = ws.open(true);
+  try {
+    const snapshots = values.full !== true;
+    const walk = snapshots && values.fast !== true && snapshotRows(db).length > 0;
+    const r = rebuild(db, { snapshots, ...(walk ? { chain: walkChain(db) } : {}) });
+    io.out(
+      values.json === true
+        ? `${JSON.stringify({ ...r, walked: walk }, null, 2)}\n`
+        : rebuildText(r, ws.target.label, walk),
+    );
+    return 0;
+  } finally {
+    db.close();
+  }
+}
+
 export async function logCommand(args: string[], io: Io): Promise<number> {
   const [sub, ...rest] = args;
   if (sub === "verify") return verifyCommand(rest, io);
   if (sub === "checkpoint") return checkpointCommand(rest, io);
   if (sub === "rollup" || sub === "seal") return cutCommand(sub, rest, io);
+  if (sub === "rebuild") return rebuildCommand(rest, io);
   throw new UsageError(
-    `engram log takes verify, checkpoint, rollup or seal, not ${JSON.stringify(sub ?? "")}`,
+    `engram log takes verify, checkpoint, rollup, seal or rebuild, not ${JSON.stringify(sub ?? "")}`,
   );
 }

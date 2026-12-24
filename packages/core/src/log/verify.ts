@@ -302,6 +302,16 @@ const isHex = (v: unknown) => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
 const isDigest = (v: unknown) => typeof v === "string" && /^sha256:[0-9a-f]{64}$/.test(v);
 const isCount = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0;
 
+/**
+ * A boundary's keys: "base" of them, or one more, the digest of the
+ * projection snapshot saved with the cut (card GV19, log/snapshot.ts), which
+ * a boundary card GV18 wrote before snapshots existed does not carry.
+ */
+const projectionShape = (v: Record<string, unknown>, base: number) =>
+  "projection" in v
+    ? isDigest(v.projection) && Object.keys(v).length === base + 1
+    : Object.keys(v).length === base;
+
 function rollupShape(v: Record<string, unknown>): boolean {
   return (
     v.kind === "rollup" &&
@@ -316,7 +326,7 @@ function rollupShape(v: Record<string, unknown>): boolean {
     isHex(v.stubs) &&
     isHex(v.explanations) &&
     isCutPoint(v.prev) &&
-    Object.keys(v).length === 9
+    projectionShape(v, 9)
   );
 }
 
@@ -336,7 +346,7 @@ function sealShape(v: Record<string, unknown>): boolean {
     isDigest(v.manifest) &&
     isHex(v.bodies) &&
     isCutPoint(v.prev) &&
-    Object.keys(v).length === 8
+    projectionShape(v, 8)
   );
 }
 

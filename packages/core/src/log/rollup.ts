@@ -64,6 +64,12 @@ import {
 } from "./cut.ts";
 import { consistencyProof, frontierOf, merkleRoot } from "./merkle.ts";
 import {
+  captureProjection,
+  type SnapshotWritten,
+  snapshotDigest,
+  storeSnapshot,
+} from "./snapshot.ts";
+import {
   type Checkpoint,
   type CheckpointSigner,
   type SignatureCheck,
@@ -130,6 +136,8 @@ export interface CutResult {
   from: number;
   through: number;
   checkpoint: StoredCheckpoint | null;
+  /** The projection snapshot saved with the cut (card GV19); null when nothing was cut. */
+  snapshot: SnapshotWritten | null;
 }
 
 /** The previous cut's checkpoint and where the next rollup begins. */
@@ -227,6 +235,7 @@ export function rollupReads(db: Db, options: CutOptions & { through?: number }):
       from,
       through,
       checkpoint: null,
+      snapshot: null,
     };
     // No event since the last rollup: nothing to do, and nothing refused.
     if (options.through === undefined && last < from) return nothing;
@@ -311,6 +320,7 @@ export function rollupReads(db: Db, options: CutOptions & { through?: number }):
       update.run(JSON.stringify(stub), m.seq);
       drop.run(String(m.body.id));
     }
+    const projection = captureProjection(db);
     const boundary: RollupBoundary = {
       kind: "rollup",
       n,
@@ -321,9 +331,21 @@ export function rollupReads(db: Db, options: CutOptions & { through?: number }):
       stubs: merkleRoot(stubs),
       explanations: merkleRoot(explanations.map(explanationLeaf)),
       prev: state.prev,
+      // Card GV19: the projection as it stands, which the stubs left as it
+      // was, saved with the cut; the boundary commits to its digest.
+      projection: snapshotDigest(projection),
     };
     appendCutEntry(db, boundary);
     const sealed = sealCut(db, log, options, state.prev?.size ?? null);
+    const snapshot = storeSnapshot(db, projection, {
+      kind: "rollup",
+      n,
+      pos: sealed.pos,
+      size: sealed.pos + 1,
+      root: sealed.checkpoint.root,
+      head: sealed.checkpoint.head,
+      at: options.at,
+    });
     const doc: RollupFile = {
       format: ROLLUP_FORMAT,
       version: CUT_FILE_VERSION,
@@ -372,6 +394,7 @@ export function rollupReads(db: Db, options: CutOptions & { through?: number }):
       events: moved.length,
       explanations: explanations.length,
       checkpoint: sealed.checkpoint,
+      snapshot,
     };
   });
 }

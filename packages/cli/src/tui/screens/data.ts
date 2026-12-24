@@ -516,6 +516,12 @@ export class LogVerifyScreen extends SurfaceScreen {
         press: (c) => c.openCommand(spec("log seal"), { db: db() }),
       },
       {
+        // Card GV19: the projection rebuilt in place, from the latest snapshot.
+        id: "button:rebuild",
+        label: "Rebuild the projection",
+        press: (c) => c.openCommand(spec("log rebuild"), { db: db() }),
+      },
+      {
         id: "button:audit-export",
         label: "Export an audit report",
         press: (c) => c.openCommand(spec("audit export"), { db: db() }),

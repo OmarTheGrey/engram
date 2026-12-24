@@ -45,8 +45,8 @@ import {
   snapshotRows,
 } from "../../src/log/snapshot.ts";
 import { verifyChain } from "../../src/log/verify.ts";
-import { createPlane, offboard, type PlaneDeps } from "../../src/plane.ts";
 import { clearTextIndex } from "../../src/plane/text-index.ts";
+import { createPlane, offboard, type PlaneDeps } from "../../src/plane.ts";
 import type { MemoryItem, Policy } from "../../src/schema.ts";
 import { forEachBackend } from "../db/backends.ts";
 import { fakeKeyProvider } from "../fakes/key-provider.ts";
@@ -350,7 +350,8 @@ async function run(db: Db, c: Case, seen: Seen) {
         await settled(S.plane.retain(actor, scope, AT));
     } else if (op.op === "rollup") {
       const r = await settled(Promise.resolve().then(() => cut(db, "rollup", policy, op.back)));
-      if ("error" in r) expect(r.error, "a rollup refused only for its range").toContain("CutRefused");
+      if ("error" in r)
+        expect(r.error, "a rollup refused only for its range").toContain("CutRefused");
     } else {
       if (c.mode !== "shred") continue;
       const r = cut(db, "seal", policy);
@@ -468,7 +469,8 @@ forEachBackend((backend) => {
       expect(seen.opened, said).toBeGreaterThan(0);
       expect(seen.offboards, said).toBeGreaterThan(0);
       expect(seen.sealed, said).toBeGreaterThan(0);
-      for (const t of TAMPERS) expect(seen.detected[t.name] ?? 0, `${t.name}: ${said}`).toBeGreaterThan(0);
+      for (const t of TAMPERS)
+        expect(seen.detected[t.name] ?? 0, `${t.name}: ${said}`).toBeGreaterThan(0);
     }, 600_000);
   });
 });

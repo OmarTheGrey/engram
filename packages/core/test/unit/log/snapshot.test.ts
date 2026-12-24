@@ -16,14 +16,10 @@ import { MIGRATIONS, migrate } from "../../../src/db/migrate.ts";
 import { appendEvent, openProjection, rebuild } from "../../../src/events.ts";
 import { chainVersion, keepChain } from "../../../src/log/chain.ts";
 import { rollupReads } from "../../../src/log/rollup.ts";
-import {
-  decodeSnapshot,
-  SNAPSHOTS_KEPT,
-  snapshotRows,
-} from "../../../src/log/snapshot.ts";
+import { decodeSnapshot, SNAPSHOTS_KEPT, snapshotRows } from "../../../src/log/snapshot.ts";
 import { verifyChain } from "../../../src/log/verify.ts";
-import { createPlane, offboard, type PlaneDeps } from "../../../src/plane.ts";
 import { fetchIndexed, postingOf, wordTerms } from "../../../src/plane/text-index.ts";
+import { createPlane, offboard, type PlaneDeps } from "../../../src/plane.ts";
 import { findResidue } from "../../../src/residue.ts";
 import { forEachBackend } from "../../db/backends.ts";
 import { ed25519Check, fixedSigner, seededKeeper } from "../../helpers/chain.ts";
@@ -99,7 +95,7 @@ forEachBackend((backend) => {
       expect(r.snapshot?.n).toBe(1);
       expect(r.snapshot?.items).toBe(1);
       const [snap] = snapshotRows(db);
-      const boundary = db.prepare("SELECT data FROM chain WHERE pos = ?").get(snap?.pos);
+      const boundary = db.prepare("SELECT data FROM chain WHERE pos = ?").get(snap?.pos ?? -1);
       expect(JSON.parse(String(boundary?.data)).projection).toBe(snap?.digest);
       expect(verifyChain(db).first_break).toBeNull();
       db.close();
@@ -122,18 +118,14 @@ forEachBackend((backend) => {
     test("the residue check reads the snapshot table, and finds nothing of the erased person after the offboarding", async () => {
       const db = backend.open();
       const s = system(db);
-      await s.plane.write(
-        DANA,
-        dana(20, { scope: "person:dana", content: `${CANARY} plan` }),
-        AT,
-      );
+      await s.plane.write(DANA, dana(20, { scope: "person:dana", content: `${CANARY} plan` }), AT);
       await s.plane.read(DANA, { at: AT });
       expect(rollup(db).snapshot).not.toBeNull();
       const needles = [{ key: "canary", text: CANARY }];
       // While a snapshot holds the canary, the check finds it there: it can fail.
       const [snap] = snapshotRows(db);
       const body = String(
-        db.prepare("SELECT body FROM projection_snapshots WHERE n = ?").get(snap?.n)?.body,
+        db.prepare("SELECT body FROM projection_snapshots WHERE n = ?").get(snap?.n ?? -1)?.body,
       );
       expect(JSON.stringify(decodeSnapshot(body))).toContain(CANARY);
       const before = await findResidue(s.deps, { person: DANA.id, needles });

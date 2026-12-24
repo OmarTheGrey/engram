@@ -140,6 +140,7 @@ import { refItemId } from "../lint/det.ts";
 import { chainManifest, forgetSalts } from "../log/chain.ts";
 import { facetCommitter } from "../log/facet-commit.ts";
 import { REDACTED, REDACTED_HASH, redacted, redactedLintReason } from "../log/redact.ts";
+import { dropSnapshots } from "../log/snapshot.ts";
 import type { PlaneDeps } from "../plane.ts";
 import { STORE_FAILURE_ID, scopeLevel } from "../policy/evaluate.ts";
 import {
@@ -743,6 +744,10 @@ async function run(
     // doclists; on SQLite the segments are merged too, so no word of the
     // erased content survives in a segment's page.
     if (erased.length > 0) mergeTextIndex(db);
+    // Card GV19: every projection snapshot holds the erased items as the
+    // projection held them, so an erasure deletes every one, in this
+    // transaction; the next cut saves a new one.
+    if (erased.length > 0 || redactedSeqs.length > 0) dropSnapshots(db);
     return { erased, redactedEvents, explanationRows };
   });
   const ids = new Set(erased.map((i) => i.id));

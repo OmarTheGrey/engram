@@ -6,7 +6,8 @@
 // (log/cut.ts) with a manifest of the segments before it, and a boundary
 // entry closing them is chained, sealed by a signed checkpoint. The live
 // database keeps every event (card GV19 loads a snapshot at open; an object
-// store is backlog card GV20).
+// store is backlog card GV20), and the seal saves the projection as a
+// snapshot its boundary commits to (card GV19, log/snapshot.ts).
 //
 // Why shred only. A file copied out of the log is never rewritten, so what
 // an erasure would later rewrite in the log must be unopenable in the file
@@ -77,6 +78,7 @@ import {
   sha256Hex,
   verifiedFirst,
 } from "./rollup.ts";
+import { captureProjection, snapshotDigest, storeSnapshot } from "./snapshot.ts";
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 
@@ -230,6 +232,7 @@ export function sealSegment(
       from,
       through: size - 1,
       checkpoint: null,
+      snapshot: null,
     };
     if (from >= size) return nothing;
     let persons: string[] | undefined;
@@ -260,6 +263,7 @@ export function sealSegment(
       );
     }
     const seqs = [...files.keys()].sort((a, b) => a - b);
+    const projection = captureProjection(db);
     const n = state.seals.length + 1;
     const manifest: ManifestEntry[] = state.seals.map((c) => ({
       n: c.record.n,
@@ -277,9 +281,20 @@ export function sealSegment(
       manifest: manifestDigest(manifest),
       bodies: merkleRoot(seqs.map((s) => leafHash((files.get(s) as { text: string }).text))),
       prev: state.prev,
+      // Card GV19: the projection saved with the seal; the boundary commits to its digest.
+      projection: snapshotDigest(projection),
     };
     appendCutEntry(db, boundary);
     const sealed = sealCut(db, log, options, state.prev?.size ?? null);
+    const snapshot = storeSnapshot(db, projection, {
+      kind: "seal",
+      n,
+      pos: sealed.pos,
+      size: sealed.pos + 1,
+      root: sealed.checkpoint.root,
+      head: sealed.checkpoint.head,
+      at: options.at,
+    });
     const attestations = readAttestations(db);
     const entries: SegmentEntry[] = db
       .prepare("SELECT pos, kind, seq, data FROM chain WHERE pos >= ? ORDER BY pos")
@@ -348,6 +363,7 @@ export function sealSegment(
       events: seqs.length,
       through: sealed.pos,
       checkpoint: sealed.checkpoint,
+      snapshot,
     };
   });
 }
