@@ -14,7 +14,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** The final review's open points. On Postgres the cut's in-process replay (`compareProjection`) sends no statement under the lock, so `idle_in_transaction_session_timeout` can end it (a probe failed at timeoutMs 3000; GV18's `merkleRoot` gap, 6 to 10 s, predates this card); `verifyProjection` lifts the limit, the cut does not. The cut holds the lock longer (compare about 3 to 5.5 s of 8 to 11 s), and `comparePostings` sends one statement per posting. `snapshotChars` underestimates (3041 against 3062).
+**What.** The final review's open points. On Postgres the cut's in-process replay (`compareProjection`) sends no statement under the lock, so `idle_in_transaction_session_timeout` can end it (a probe failed at timeoutMs 3000; GV18's `merkleRoot` gap, 6 to 10 s, predates this card); `verifyProjection` lifts the limit, the cut does not. The cut holds the lock longer (compare 3 to 5.5 s of 8 to 11 s); `comparePostings` sends one statement per posting. `snapshotChars` underestimates (3041 against 3062).
 
 **Why.** Round 1's blocking finding is closed: the compare runs after `verifiedFirst`, under the same lock, over everything `captureProjection` saves.
 
