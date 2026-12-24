@@ -1,0 +1,495 @@
+// Card GV8: timing parity. A guard's work, and so its time, does not depend
+// on the items outside the asker's reach. Exact and deterministic: over pairs
+// of logs that differ only in hidden items, on SQLite and embedded Postgres,
+// the guard runs the same statements, reads the same rows, parses the same
+// bodies and computes the same hashes (counted by an instrumented Db, the
+// bench's count.ts, and by counting core's own parse and hash functions), and
+// answers alike: its items, explanations, `filtered` and the reason its asker
+// is shown. The read event's `out_of_reach` count, which the log keeps and
+// the asker is never shown (card RD2), differs by the hidden items, and costs
+// the same to compute (card GV3's counter).
+//
+// The pair. Both logs hold one shared history: the asker's own items, items
+// in the teams it belongs to, items another person granted it (live, ended,
+// for another class), one of them withheld by its owner when the case says
+// so, and an item of the asker's whose lineage names an id the hidden part
+// may hold. Log B then adds k hidden items (k at random) by others: in
+// another person's scope, in a team the asker is not in, in the granting
+// person's own scope without a grant to the asker (a partly reached person
+// scope), granted live or expired to someone else, active, candidate or
+// retired, all holding the question's words; and, when the shared history
+// already marked the log as holding a withhold (a stated bit, below), item
+// withholds and a pause by their owners. The asker's calls then run on both,
+// with ids from one source of their own and at one time after every write.
+//
+// What is measured: a guard on a cold principal snapshot (its first resolve)
+// and on a warm one, a plain read with text, a read by id of an item in
+// reach, and, on a plane built with the text index (card GV5) or the core
+// pipeline, the same; the retrieval path, the store's search and the cap at
+// random. Then one more hidden write lands in both logs, after which the
+// asker's snapshot misses in both: the miss costs the same whatever k was.
+//
+// What is not claimed, stated rather than tested (docs/tasks/GV8.md): a guard
+// given an external retriever's candidates (card GV40) and a read by id of a
+// hidden id, whose row is read before its reach is judged; a store's own
+// search, which scans what the store holds (the fake's work is not counted,
+// only the plane's); the database's own work (a B-tree's depth grows with
+// its table); two single bits a read's statements carry, each of the log as a
+// whole and never of an item: whether any reach-changing event appended since
+// the asker's last resolve on this handle (card GV4's epoch; a miss costs the
+// asker's own reach, whatever is hidden), and whether the log ever held a
+// withhold or pause (card TW11's mark, after which a read seeks the withhold
+// rows of the persons in its reach; the hidden part adds withholds only to a
+// log already marked). Items above the asker's clearance join in card GV10.
+//
+// Guards against vacuity: runs with each retrieval path, runs whose guard
+// returned something, runs with a withhold in force in reach, runs with a
+// hidden withhold, and runs where the lineage id is held hidden in B.
+// ENGRAM_TIMING_PARITY_RUNS sets the run count on SQLite (Postgres runs
+// backend.runs of it). A failure prints fast-check's seed and path.
+import { createFakeAdapter } from "@engram/adapters";
+import fc from "fast-check";
+import { describe, expect, test, vi } from "vitest";
+import { countingDb, type QueryCounts } from "../../bench/count.ts";
+import type { Actor } from "../../src/actor.ts";
+import { migrate } from "../../src/db/migrate.ts";
+import type { GuardResult } from "../../src/plane/guard.ts";
+import { createPlane, type Plane, type ReadResult } from "../../src/plane.ts";
+import type { Grant, MemoryItem, Policy } from "../../src/schema.ts";
+import { type Backend, forEachBackend } from "../db/backends.ts";
+import { seedFor } from "../generators.ts";
+
+// Core's own CPU work on the read path: each stored item body parsed and
+// opened (crypto/sealed.ts parseItem) and each strict content hash computed
+// (content-hash.ts strictContentHash), counted around the real functions.
+const work = vi.hoisted(() => ({ parsed: 0, hashed: 0 }));
+vi.mock("../../src/crypto/sealed.ts", async (original) => {
+  const m = await original<typeof import("../../src/crypto/sealed.ts")>();
+  return {
+    ...m,
+    parseItem: (...a: Parameters<typeof m.parseItem>) => {
+      work.parsed++;
+      return m.parseItem(...a);
+    },
+  };
+});
+vi.mock("../../src/content-hash.ts", async (original) => {
+  const m = await original<typeof import("../../src/content-hash.ts")>();
+  return {
+    ...m,
+    strictContentHash: (...a: Parameters<typeof m.strictContentHash>) => {
+      work.hashed++;
+      return m.strictContentHash(...a);
+    },
+  };
+});
+
+const RUNS = Number(process.env.ENGRAM_TIMING_PARITY_RUNS ?? 60);
+const T_SHARED = "2026-12-01T00:00:00Z";
+const T_HIDDEN = "2026-12-10T00:00:00Z";
+const AT = "2026-12-20T10:00:00Z";
+const LIVE = "2027-06-01T00:00:00Z";
+const ENDED = "2026-12-05T00:00:00Z";
+const WORDS = ["freeze", "deploy", "budget", "runbook"] as const;
+
+const hex = (n: number, w: number) => n.toString(16).padStart(w, "0");
+const uuid = (space: number, n: number) => `0199${hex(space, 4)}-0000-7000-8000-${hex(n, 12)}`;
+/** The shared history's ids, items and events. */
+const sharedId = (n: number) => uuid(1, n);
+/** The hidden part's ids, items and events. */
+const hiddenId = (n: number) => uuid(2, n);
+/** The asker's calls' event ids. */
+const askId = (n: number) => uuid(3, n);
+/** The last hidden write, in both logs. */
+const lastId = (n: number) => uuid(4, n);
+/** The id the lineage names: the hidden part's first item, when it is held. */
+const LINEAGE_ID = hiddenId(0);
+
+const SAM = "person:sam";
+const DANA = "person:dana";
+
+const rule = (scope: Policy["write"][number]["scope"]) => ({
+  scope,
+  allowed_sources: ["user" as const],
+  confidence_floor: 0.1,
+  forbidden_classes: [],
+  requires_review: false,
+});
+const POLICY: Policy = {
+  id: "gv8-parity",
+  version: 1,
+  write: [rule("person"), rule("role"), rule("team"), rule("org")],
+  read: {
+    matrix: [{ reader: "person", may_read: ["person", "role", "team", "org"] }],
+    honour_grants: true,
+  },
+  retention: [],
+  promotion: {
+    episodic_to_semantic: { confirmations: 3, or_review: true },
+    procedural: { replay_k: 4, replay_n: 5 },
+  },
+  lints: { enabled: [], thresholds: {} },
+  schema_version: 1,
+};
+
+type Status = MemoryItem["status"];
+type SharedKind = "own" | "team:x" | "team:y" | "granted-live" | "granted-ended" | "granted-class";
+type HiddenScope = "person:zed" | "team:z" | "person:dana" | "team:y";
+type HiddenGrant = "none" | "other-live" | "other-ended";
+
+interface SharedSeed {
+  kind: SharedKind;
+  status: Status;
+  words: string[];
+}
+interface HiddenSeed {
+  scope: HiddenScope;
+  grant: HiddenGrant;
+  status: Status;
+  words: string[];
+  /** Withheld by its owner (a person scope's own item), when the log is marked. */
+  withheld: boolean;
+}
+interface Case {
+  teams: ("team:x" | "team:y")[];
+  shared: SharedSeed[];
+  /** The shared history's withhold: none (the log unmarked), set and released, or in force on a granted item. */
+  mark: "none" | "released" | "live";
+  hidden: HiddenSeed[];
+  /** Whether the hidden part holds the item the lineage names. */
+  lineageHeld: boolean;
+  /** A pause by person:zed in the hidden part, when the log is marked. */
+  pause: boolean;
+  question: string[];
+  k: number;
+  search: boolean;
+  retrieval: "default" | "core" | "index";
+}
+
+const arbWords = fc.uniqueArray(fc.constantFrom(...WORDS), { minLength: 1, maxLength: 3 });
+const arbStatus = fc.constantFrom<Status>("active", "active", "active", "candidate", "retired");
+
+const arbCase: fc.Arbitrary<Case> = fc.record({
+  teams: fc.subarray(["team:x", "team:y"] as ("team:x" | "team:y")[]),
+  shared: fc.array(
+    fc.record({
+      kind: fc.constantFrom<SharedKind>(
+        "own",
+        "team:x",
+        "team:y",
+        "granted-live",
+        "granted-live",
+        "granted-ended",
+        "granted-class",
+      ),
+      status: arbStatus,
+      words: arbWords,
+    }),
+    { minLength: 1, maxLength: 10 },
+  ),
+  mark: fc.constantFrom<Case["mark"]>("none", "released", "live"),
+  hidden: fc.array(
+    fc.record({
+      scope: fc.constantFrom<HiddenScope>("person:zed", "team:z", "person:dana", "team:y"),
+      grant: fc.constantFrom<HiddenGrant>("none", "other-live", "other-ended"),
+      status: arbStatus,
+      words: arbWords,
+      withheld: fc.boolean(),
+    }),
+    { minLength: 1, maxLength: 24 },
+  ),
+  lineageHeld: fc.boolean(),
+  pause: fc.boolean(),
+  question: fc.uniqueArray(fc.constantFrom(...WORDS), { minLength: 1, maxLength: 2 }),
+  k: fc.integer({ min: 1, max: 12 }),
+  search: fc.boolean(),
+  retrieval: fc.constantFrom<Case["retrieval"]>("default", "core", "index"),
+});
+
+const person = (id: string, more: string[] = []): Actor => ({
+  id,
+  level: "person",
+  memberships: [id, ...more],
+  source: "user",
+});
+
+function itemOf(
+  id: string,
+  scope: string,
+  owner: string,
+  over: { status: Status; words: string[]; grants?: Grant[]; lineage?: string[] },
+): MemoryItem {
+  return {
+    id,
+    class: "semantic",
+    scope,
+    owner,
+    content: `note ${id.slice(-4)}: ${over.words.join(" ")}`,
+    provenance: { kind: "user", ref: "gv8/parity", hash: `sha256:${"0".repeat(64)}`, actor: owner },
+    confidence: 0.9,
+    valid_from: "2026-10-01T00:00:00Z",
+    valid_to: null,
+    ttl: null,
+    grants: over.grants ?? [],
+    version: 1,
+    lineage: over.lineage ?? [],
+    status: over.status,
+    store_ref: null,
+    schema_version: 1,
+  } as MemoryItem;
+}
+
+const grantTo = (to: string, expires: string, cls: MemoryItem["class"] = "semantic"): Grant => ({
+  to,
+  class: cls,
+  mode: "read",
+  expires,
+});
+
+/** One log of the pair: its plane, its counting handle and the id source its plane draws from. */
+interface Log {
+  plane: Plane;
+  counter: ReturnType<typeof countingDb>;
+  ids: { next: () => string };
+}
+
+function openLog(backend: Backend, c: Case): Log {
+  const raw = backend.open();
+  migrate(raw);
+  const counter = countingDb(raw);
+  const ids = { next: (): string => "" };
+  const plane = createPlane({
+    db: counter.db,
+    adapter: createFakeAdapter({ search: c.search }),
+    policy: POLICY,
+    newId: () => ids.next(),
+    ...(c.retrieval === "default" ? {} : { retrieval: { pipeline: c.retrieval } }),
+  });
+  return { plane, counter, ids };
+}
+
+const source = (of: (n: number) => string, from = 0) => {
+  let n = from;
+  return () => of(n++);
+};
+
+/** The shared history, written alike on both logs; the granted items' ids. */
+async function shared(log: Log, c: Case): Promise<string[]> {
+  log.ids.next = source(sharedId, 1000);
+  const { plane } = log;
+  let n = 1;
+  const granted: string[] = [];
+  for (const s of c.shared) {
+    const id = sharedId(n++);
+    if (s.kind === "own") await plane.write(person(SAM), itemOf(id, SAM, SAM, s), T_SHARED);
+    else if (s.kind === "team:x" || s.kind === "team:y")
+      await plane.write(person(DANA, [s.kind]), itemOf(id, s.kind, DANA, s), T_SHARED);
+    else {
+      const grants = [
+        s.kind === "granted-live"
+          ? grantTo(SAM, LIVE)
+          : s.kind === "granted-ended"
+            ? grantTo(SAM, ENDED)
+            : grantTo(SAM, LIVE, "procedural"),
+      ];
+      await plane.write(person(DANA), itemOf(id, DANA, DANA, { ...s, grants }), T_SHARED);
+      granted.push(id);
+    }
+  }
+  // An item of the asker's own whose lineage names an id the hidden part may hold.
+  await plane.write(
+    person(SAM),
+    itemOf(sharedId(n++), SAM, SAM, {
+      status: "active",
+      words: [...c.question],
+      lineage: [LINEAGE_ID],
+    }),
+    T_SHARED,
+  );
+  // The withhold mark: a granted item withheld by its owner, in force or released.
+  if (c.mark !== "none") {
+    const target = sharedId(n++);
+    await plane.write(
+      person(DANA),
+      itemOf(target, DANA, DANA, {
+        status: "active",
+        words: [...c.question],
+        grants: [grantTo(SAM, LIVE)],
+      }),
+      T_SHARED,
+    );
+    const set = await plane.withhold(person(DANA), { item_id: target }, T_SHARED);
+    expect(set.decision).toBe("allow");
+    if (c.mark === "released") {
+      const lifted = await plane.release(person(DANA), set.withhold?.id as string, T_SHARED);
+      expect(lifted.decision).toBe("allow");
+    }
+  }
+  return granted;
+}
+
+const ownerOfHidden = (scope: HiddenScope): Actor =>
+  scope === "person:zed"
+    ? person("person:zed")
+    : scope === "person:dana"
+      ? person(DANA)
+      : person("person:yan", [scope]);
+
+/** The hidden part, log B only. */
+async function hidden(log: Log, c: Case): Promise<number> {
+  log.ids.next = source(hiddenId, 1000);
+  const { plane } = log;
+  const marked = c.mark !== "none";
+  let withholds = 0;
+  for (const [j, h] of c.hidden.entries()) {
+    // The first hidden item is the lineage's id when the case holds it.
+    const id = j === 0 && c.lineageHeld ? LINEAGE_ID : hiddenId(j + 1);
+    // A team the asker is in is not hidden: such a seed goes to team:z.
+    const scope: HiddenScope = h.scope === "team:y" && c.teams.includes("team:y") ? "team:z" : h.scope;
+    const owner = ownerOfHidden(scope);
+    const grants =
+      h.grant === "other-live"
+        ? [grantTo("person:yan", LIVE)]
+        : h.grant === "other-ended"
+          ? [grantTo("person:yan", ENDED)]
+          : [];
+    const w = await plane.write(owner, itemOf(id, scope, owner.id, { ...h, grants }), T_HIDDEN);
+    expect(w.event.decision).toBe("allow");
+    if (marked && h.withheld && scope.startsWith("person:")) {
+      const set = await plane.withhold(owner, { item_id: id }, T_HIDDEN);
+      expect(set.decision).toBe("allow");
+      withholds++;
+    }
+  }
+  if (marked && c.pause) {
+    expect((await plane.pause(person("person:zed"), T_HIDDEN)).decision).toBe("allow");
+    withholds++;
+  }
+  return withholds;
+}
+
+interface Measure {
+  counts: QueryCounts;
+  parsed: number;
+  hashed: number;
+}
+
+async function measured<T>(log: Log, fn: () => Promise<T>): Promise<{ value: T; m: Measure }> {
+  log.counter.reset();
+  work.parsed = 0;
+  work.hashed = 0;
+  const value = await fn();
+  return {
+    value,
+    m: { counts: log.counter.counts(), parsed: work.parsed, hashed: work.hashed },
+  };
+}
+
+/** What the asker is shown of a guard or a read: everything but the event's seq, which counts every event. */
+function shown(r: GuardResult | ReadResult) {
+  const { seq: _seq, ...event } = r.event;
+  return {
+    items: r.items,
+    explanations: r.explanations,
+    filtered: r.filtered,
+    event,
+    ...("decision_id" in r ? { decision_id: r.decision_id, complete: r.complete } : {}),
+  };
+}
+
+interface Seen {
+  runs: number;
+  returned: number;
+  withheldInReach: number;
+  hiddenWithholds: number;
+  lineageHeld: number;
+  paths: Record<Case["retrieval"], number>;
+}
+
+/** The asker's calls on one log, each measured; the same ids and time on both. */
+async function asked(log: Log, c: Case, sam: Actor, visible: string) {
+  log.ids.next = source(askId, 1000);
+  const { plane } = log;
+  const question = c.question.join(" ");
+  const out: { name: string; shown: unknown; m: Measure }[] = [];
+  const guard = () => plane.guard(sam, { question, k: c.k, at: AT });
+  for (const name of ["guard (cold)", "guard (warm)"]) {
+    const { value, m } = await measured(log, guard);
+    out.push({ name, shown: shown(value), m });
+  }
+  {
+    const { value, m } = await measured(log, () => plane.read(sam, { text: question, at: AT }));
+    out.push({ name: "read", shown: shown(value), m });
+  }
+  {
+    const { value, m } = await measured(log, () => plane.readById(sam, visible, { at: AT }));
+    out.push({ name: "read by id", shown: shown(value), m });
+  }
+  // One more hidden write, in both logs: the asker's snapshot misses in both.
+  log.ids.next = source(lastId, 1000);
+  await plane.write(
+    person("person:zed"),
+    itemOf(lastId(1), "person:zed", "person:zed", { status: "active", words: [...c.question] }),
+    T_HIDDEN,
+  );
+  log.ids.next = source(askId, 2000);
+  {
+    const { value, m } = await measured(log, guard);
+    out.push({ name: "guard (after a hidden write)", shown: shown(value), m });
+  }
+  return out;
+}
+
+async function run(backend: Backend, c: Case, seen: Seen): Promise<void> {
+  const a = openLog(backend, c);
+  const b = openLog(backend, c);
+  await shared(a, c);
+  await shared(b, c);
+  const withholds = await hidden(b, c);
+  const sam = person(SAM, c.teams);
+  // An item in reach in both logs: the asker's own lineage item, always written.
+  const visible = sharedId(c.shared.length + 1);
+  const left = await asked(a, c, sam, visible);
+  const right = await asked(b, c, sam, visible);
+  for (const [i, l] of left.entries()) {
+    const r = right[i];
+    if (r === undefined) throw new Error("the logs ran different calls");
+    expect(r.shown, `${l.name}: what the asker is shown`).toEqual(l.shown);
+    expect(r.m, `${l.name}: the work done`).toEqual(l.m);
+  }
+  seen.runs++;
+  if (((left[0]?.shown as { items: unknown[] }).items.length ?? 0) > 0) seen.returned++;
+  if (c.mark === "live") seen.withheldInReach++;
+  if (withholds > 0) seen.hiddenWithholds++;
+  if (c.lineageHeld) seen.lineageHeld++;
+  seen.paths[c.retrieval]++;
+}
+
+forEachBackend((backend: Backend) => {
+  describe("timing parity (card GV8)", () => {
+    test("a guard's statements, rows, bodies parsed and hashes do not depend on items out of its asker's reach", async () => {
+      const seen: Seen = {
+        runs: 0,
+        returned: 0,
+        withheldInReach: 0,
+        hiddenWithholds: 0,
+        lineageHeld: 0,
+        paths: { default: 0, core: 0, index: 0 },
+      };
+      await fc.assert(
+        fc.asyncProperty(arbCase, (c) => run(backend, c, seen)),
+        {
+          numRuns: backend.runs(RUNS),
+          seed: seedFor(`gv8-timing-parity-${backend.name}`),
+        },
+      );
+      expect(seen.runs).toBeGreaterThan(0);
+      expect(seen.returned, "runs whose guard returned something").toBeGreaterThan(0);
+      expect(seen.withheldInReach, "runs with a withhold in force in reach").toBeGreaterThan(0);
+      expect(seen.hiddenWithholds, "runs with a hidden withhold").toBeGreaterThan(0);
+      expect(seen.lineageHeld, "runs whose lineage id is held hidden").toBeGreaterThan(0);
+      for (const path of ["default", "core", "index"] as const)
+        expect(seen.paths[path], `runs on the ${path} path`).toBeGreaterThan(0);
+    }, 600_000);
+  });
+});
