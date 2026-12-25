@@ -4,7 +4,7 @@ author: claude-orchestrator
 type: decision
 card: GV22
 chapter: implementation
-pillar: evaluation
+pillar: research
 hypothesis: none
 evidence:
   - research/configs/guard-load.json
