@@ -135,6 +135,13 @@ guard options:
                               it fetched
   --purpose <purpose>         one of the policy's purposes.list (card GV10): your clearance
                               for it, which its reach caps; refused (exit 1) when not listed
+  --audience <id,...>         who will see or hear the answer (card GV34), comma-separated or
+                              repeated, at most 1000: only what you and every one of them
+                              may read is returned, at the lowest clearance among you; each id
+                              is resolved from the workspace's credentials, and one it cannot
+                              resolve refuses the guard (exit 1), whichever id it was
+  --audience-keys <file>      in process only: the key file an --audience id resolves from
+                              (its active keys' actors; it authenticates nothing)
 
 guard stats options (card GV23):
   --server <url>              the running server whose statistics to print (engram serve
