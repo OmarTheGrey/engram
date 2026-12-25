@@ -20,6 +20,6 @@ supersedes: none
 
 **Why.** ADR 0073, decisions 9 and 15: overload may answer less, never admit more.
 
-**Result.** Pilot-run code edited: core's guard.ts and plane.ts (constants, one pure function), the server's app, routes, auth, keys, listen, contract, disclosure and guard-stats; the CLI; the MCP tools. Registered bytes: no registered run sets admission; the 19 fixture replays made no new call and GateMem's predictions keep their sha256 (9f24b09c).
+**Result.** Pilot-run code edited: core's guard.ts, plane.ts and dogfood.ts (constants, one pure function), the server's app, routes, auth, keys, listen, contract, disclosure and guard-stats; the CLI; the MCP tools. Registered bytes: no registered run sets admission; the 19 fixture replays made no new call and GateMem's predictions keep their sha256 (9f24b09c).
 
 **Consequence.** No migration, no MANIFEST row. The full soak and the million-event run are Backlog; both have run at smoke size only.
