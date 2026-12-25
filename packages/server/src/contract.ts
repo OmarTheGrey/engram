@@ -2860,7 +2860,7 @@ export const ErrorResponse = z.strictObject({
       "not_implemented",
       "no_store",
       "internal",
-      // Card GV22: past a wrong-credential limit (429, with Retry-After).
+      // Card GV22: past a wrong-key limit (429, with Retry-After).
       "too_many_requests",
     ]),
     message: z.string(),

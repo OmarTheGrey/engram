@@ -26,15 +26,19 @@
 //   cannot grow memory without bound; under the waiver the per-actor limit
 //   only paces honest callers, since any caller can name another id.
 //
-// And on credentials (CredentialLimits): a failed credential is counted per
-// key id (an API key's, known or not) and per client address, each a token
-// bucket of failures; past either limit a request is refused (429) before
-// scrypt or a token check runs, and before the key's record is looked up, so
-// the refusal costs the same for a known id and an unknown one. A key the
-// process already verified passes (keys.ts): only the right key's holder has
-// it, so a flood of wrong secrets cannot lock out a live client. Behind a TLS
-// proxy every address is the proxy's: the per-address limit then counts the
-// proxy as one client.
+// And on API keys (KeyLimits): a wrong key is counted per key id, known or
+// not, and per client address, each a token bucket; past either limit a key
+// is refused (429) before its record is looked up and before scrypt runs, so
+// the refusal costs the same for a known id and an unknown one. An attempt
+// takes its token before the hash and gets it back when the key was right, so
+// a burst sent at once cannot pass a count that only moves once a hash ends.
+// A key the process already verified passes (keys.ts), so wrong secrets sent
+// for a live key's id do not lock its holder out. Tokens (JWT) are not
+// limited: checking a signature is cheap, and behind a TLS proxy every client
+// has the proxy's address, so one client's bad tokens would lock out every
+// other's good ones. For the same reason a right key this process has not yet
+// verified can be made to wait by wrong keys sent from its address or for its
+// id: stated, not closed (a forwarded address header is not trusted).
 //
 // Every limit reads an injected monotonic clock in milliseconds
 // (performance.now on a server), so the tests count admitted, refused and
@@ -256,26 +260,26 @@ export class Admission {
   }
 }
 
-/** The wrong-credential limits (card GV22): failures per key id and per client address, each over a window. */
-export interface CredentialLimitOptions {
+/** The wrong-key limits (card GV22): failed API keys per key id and per client address, each over a window. */
+export interface KeyLimitOptions {
   per_id: { max: number; window_ms: number };
   per_address: { max: number; window_ms: number };
 }
 
 /**
  * The limits a served surface starts with (card GV22's decision entry,
- * proposed): 10 wrong keys for one key id and 30 failed credentials from one
- * address a minute, each refilled evenly over the minute. A key's scrypt
- * costs about 16 MiB and tens of milliseconds, so one address can make the
- * server hash at most one wrong key every two seconds on average.
+ * proposed): 10 wrong keys for one key id and 30 from one address a minute,
+ * each refilled evenly over the minute. A key's scrypt costs about 16 MiB and
+ * tens of milliseconds, so past its burst one address can make the server
+ * hash one wrong key every two seconds.
  */
-export const DEFAULT_CREDENTIAL_LIMITS: CredentialLimitOptions = {
+export const DEFAULT_KEY_LIMITS: KeyLimitOptions = {
   per_id: { max: 10, window_ms: 60_000 },
   per_address: { max: 30, window_ms: 60_000 },
 };
 
-/** A token bucket of failures per key (see CredentialLimits), bounded in how many keys it keeps. */
-class FailureLimit {
+/** A token bucket per name, bounded in how many names it keeps (full buckets dropped first, then the oldest). */
+class Attempts {
   private readonly buckets = new Map<string, Bucket>();
   private readonly max: number;
   private readonly perMs: number;
@@ -283,33 +287,36 @@ class FailureLimit {
 
   constructor(o: { max: number; window_ms: number }, keep: number) {
     if (!Number.isInteger(o.max) || o.max < 1 || !(o.window_ms > 0))
-      throw new RangeError("a failure limit needs a whole max of at least 1 and a positive window");
+      throw new RangeError("a key limit needs a whole max of at least 1 and a positive window");
     this.max = o.max;
     this.perMs = o.max / o.window_ms;
     this.keep = keep;
   }
 
-  /** Milliseconds until `key` may try again: 0 when it may now. */
-  blockedFor(key: string, now: number): number {
-    const b = this.buckets.get(key);
-    if (b === undefined) return 0;
-    const tokens = refill(b, now, this.perMs, this.max);
+  private tokens(name: string, now: number): number {
+    const b = this.buckets.get(name);
+    return b === undefined ? this.max : refill(b, now, this.perMs, this.max);
+  }
+
+  /** Milliseconds until `name` may try again: 0 when it may now. */
+  wait(name: string, now: number): number {
+    const tokens = this.tokens(name, now);
     return tokens >= 1 ? 0 : Math.ceil((1 - tokens) / this.perMs);
   }
 
-  failed(key: string, now: number): void {
-    const b = this.buckets.get(key);
-    const tokens = b === undefined ? this.max : refill(b, now, this.perMs, this.max);
-    this.buckets.delete(key);
+  /** Moves `name`'s tokens by `by`: -1 takes an attempt, 1 gives it back. */
+  move(name: string, now: number, by: number): void {
+    const tokens = Math.min(this.max, Math.max(0, this.tokens(name, now) + by));
+    this.buckets.delete(name);
     if (this.buckets.size >= this.keep) {
-      for (const [k, x] of this.buckets)
-        if (refill(x, now, this.perMs, this.max) >= this.max) this.buckets.delete(k);
+      for (const [k, b] of this.buckets)
+        if (refill(b, now, this.perMs, this.max) >= this.max) this.buckets.delete(k);
       for (const k of this.buckets.keys()) {
         if (this.buckets.size < this.keep) break;
         this.buckets.delete(k);
       }
     }
-    this.buckets.set(key, { tokens: Math.max(0, tokens - 1), at: now });
+    this.buckets.set(name, { tokens, at: now });
   }
 
   size(): number {
@@ -317,58 +324,52 @@ class FailureLimit {
   }
 }
 
-/** What a request is limited by: its key id when it presents an API key, and its client address when known. */
-export interface CredentialSubject {
-  keyId?: string | undefined;
-  address?: string | undefined;
-}
-
-/**
- * The wrong-credential limits of one served surface (see the module
- * comment), shared by its key store and its token check.
- */
-export class CredentialLimits {
-  readonly options: CredentialLimitOptions;
+/** The wrong-key limits of one key store (see the module comment). */
+export class KeyLimits {
   private readonly clock: Clock;
-  private readonly byId: FailureLimit;
-  private readonly byAddress: FailureLimit;
-  /** Requests refused by a limit, before any hash or token check ran. */
-  refused = 0;
+  private readonly byId: Attempts;
+  private readonly byAddress: Attempts;
 
-  constructor(options: CredentialLimitOptions, clock: Clock, keep = MAX_ACTORS) {
-    this.options = options;
+  constructor(options: KeyLimitOptions, clock: Clock, keep = MAX_ACTORS) {
     this.clock = clock;
-    this.byId = new FailureLimit(options.per_id, keep);
-    this.byAddress = new FailureLimit(options.per_address, keep);
+    this.byId = new Attempts(options.per_id, keep);
+    this.byAddress = new Attempts(options.per_address, keep);
   }
 
-  /** Milliseconds until the subject may present a credential again: 0 when it may now. Reads the clock once. */
-  blockedFor(s: CredentialSubject): number {
+  /**
+   * One attempt with a key of `keyId` from `address` (undefined in process),
+   * taken before its hash runs: refused with the wait when either limit is
+   * spent, else counted against both until `refund` gives it back, which its
+   * caller does when the key was right.
+   */
+  take(
+    keyId: string,
+    address: string | undefined,
+  ): { ok: true; refund(): void } | { ok: false; retry_after_ms: number } {
     const now = this.clock();
     const wait = Math.max(
-      s.keyId === undefined ? 0 : this.byId.blockedFor(s.keyId, now),
-      s.address === undefined ? 0 : this.byAddress.blockedFor(s.address, now),
+      this.byId.wait(keyId, now),
+      address === undefined ? 0 : this.byAddress.wait(address, now),
     );
-    if (wait > 0) this.refused++;
-    return wait;
+    if (wait > 0) return { ok: false, retry_after_ms: wait };
+    const move = (by: number) => {
+      const at = this.clock();
+      this.byId.move(keyId, at, by);
+      if (address !== undefined) this.byAddress.move(address, at, by);
+    };
+    move(-1);
+    return { ok: true, refund: () => move(1) };
   }
 
-  /** One failed credential of the subject, counted against its key id and its address. */
-  failed(s: CredentialSubject): void {
-    const now = this.clock();
-    if (s.keyId !== undefined) this.byId.failed(s.keyId, now);
-    if (s.address !== undefined) this.byAddress.failed(s.address, now);
-  }
-
-  /** How many ids and addresses are tracked (bounded by `keep` each). */
+  /** How many ids and addresses are kept (at most `keep` each). */
   tracked(): { ids: number; addresses: number } {
     return { ids: this.byId.size(), addresses: this.byAddress.size() };
   }
 }
 
-/** The message of a request refused by a credential limit: the same words for a known key id and an unknown one. */
-export const CREDENTIAL_LIMIT_MESSAGE =
-  "too many failed credentials for this key id or from this address; wait and try again (card GV22)";
+/** The message of a key refused by a limit: the same words for a known key id and an unknown one. */
+export const KEY_LIMIT_MESSAGE =
+  "too many wrong API keys for this key id or from this address; wait and try again (card GV22)";
 
 /** Seconds for a Retry-After header: whole, at least one. */
 export const retryAfterSeconds = (ms: number) => String(Math.max(1, Math.ceil(ms / 1000)));

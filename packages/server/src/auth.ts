@@ -33,11 +33,7 @@ import {
   jwtVerify,
 } from "jose";
 import { z } from "zod";
-import {
-  CREDENTIAL_LIMIT_MESSAGE,
-  CredentialLimits,
-  DEFAULT_CREDENTIAL_LIMITS,
-} from "./admission.ts";
+import { DEFAULT_KEY_LIMITS, KeyLimits } from "./admission.ts";
 import { HeldActor, KEY_PREFIX, type KeyStore, openKeyStore } from "./keys.ts";
 import { UsageError } from "./workspace.ts";
 
@@ -83,13 +79,6 @@ export interface JwtSetup {
 export interface Credentials {
   keys?: KeyStore;
   jwt?: JwtSetup;
-  /**
-   * Card GV22: the wrong-credential limits, per key id (the key store's) and
-   * per client address (the key store's and the token check's), each refusing
-   * before a hash or a token check runs; absent, none (a test's credentials).
-   * openCredentials sets DEFAULT_CREDENTIAL_LIMITS.
-   */
-  limits?: CredentialLimits;
 }
 
 /** Who a request was authenticated as. */
@@ -174,23 +163,9 @@ export function actClaim(value: unknown): string | undefined {
 
 export type AuthOutcome =
   | { ok: true; principal: Principal }
-  | {
-      ok: false;
-      status: 401 | 403 | 429;
-      invalidToken: boolean;
-      message: string;
-      /** Card GV22: a 429's wait before the next try, in milliseconds. */
-      retry_after_ms?: number;
-    };
-
-/** Card GV22: a request refused by a wrong-credential limit, before any hash or token check. */
-const limited = (retry_after_ms: number): AuthOutcome => ({
-  ok: false,
-  status: 429,
-  invalidToken: false,
-  message: CREDENTIAL_LIMIT_MESSAGE,
-  retry_after_ms,
-});
+  | { ok: false; status: 401 | 403; invalidToken: boolean; message: string }
+  // Card GV22: past a wrong-key limit, refused before any hash ran.
+  | { ok: false; status: 429; invalidToken: false; message: string; retry_after_ms: number };
 
 const unauthorized = (message: string, invalidToken: boolean): AuthOutcome => ({
   ok: false,
@@ -275,7 +250,7 @@ export const hasCredentialFlags = (flags: CredentialFlags) =>
 export function openCredentials(
   flags: CredentialFlags,
   resolvePath: (p: string) => string,
-  /** Card GV22: the wrong-credential limits' clock; performance.now unless a test moves its own. */
+  /** Card GV22: the wrong-key limits' clock; performance.now unless a test moves its own. */
   clock: () => number = () => performance.now(),
 ): Credentials | undefined {
   if (flags.issuer === undefined) {
@@ -284,11 +259,12 @@ export function openCredentials(
       throw new UsageError(`${stray.map((f) => `--${f}`).join(", ")} need --issuer`);
   }
   if (!hasCredentialFlags(flags)) return undefined;
-  const limits = new CredentialLimits(DEFAULT_CREDENTIAL_LIMITS, clock);
-  const credentials: Credentials = { limits };
+  const credentials: Credentials = {};
   if (flags.keys !== undefined) {
     try {
-      credentials.keys = openKeyStore(resolvePath(flags.keys), { limits });
+      credentials.keys = openKeyStore(resolvePath(flags.keys), {
+        limits: new KeyLimits(DEFAULT_KEY_LIMITS, clock),
+      });
     } catch (e) {
       throw new UsageError(`--keys: ${(e as Error).message}`);
     }
@@ -328,37 +304,23 @@ export async function authenticate(
   context: {
     now: string;
     audience: string;
-    /** Card GV22: the client's address, when the transport knows it, for the wrong-credential limits. */
+    /** Card GV22: the client's address, when the transport knows it, for the wrong-key limits. */
     from?: string | undefined;
   },
 ): Promise<AuthOutcome> {
   if (header === undefined || header.trim() === "")
     return unauthorized("this server needs a bearer credential (ADR 0042)", false);
-  const limits = credentials.limits;
-  const from = context.from;
   const m = /^Bearer[ ]+([^ ]+)[ ]*$/i.exec(header);
-  const credential = m?.[1] ?? "";
-  // Card GV22: every credential but an API key is checked against its
-  // address's limit here, before a token is verified; an API key in the key
-  // store, which first lets a key it already verified pass.
-  if (!credential.startsWith(KEY_PREFIX) || credentials.keys === undefined) {
-    const wait = limits?.blockedFor({ address: from }) ?? 0;
-    if (wait > 0) return limited(wait);
-  }
-  const failed = (outcome: AuthOutcome): AuthOutcome => {
-    limits?.failed({ address: from });
-    return outcome;
-  };
-  if (m === null)
-    return failed(unauthorized("the Authorization header must be Bearer <credential>", true));
+  if (m === null) return unauthorized("the Authorization header must be Bearer <credential>", true);
+  const credential = m[1] ?? "";
   if (credential.startsWith(KEY_PREFIX)) {
     if (credentials.keys === undefined)
-      return failed(unauthorized("this server accepts no API keys", true));
-    const check = await credentials.keys.verify(credential, context.now, from);
+      return unauthorized("this server accepts no API keys", true);
+    const check = await credentials.keys.verify(credential, context.now, context.from);
     if (!check.ok)
       return check.limited === undefined
         ? unauthorized(check.reason, true)
-        : limited(check.limited.retry_after_ms);
+        : { ok: false, status: 429, invalidToken: false, message: check.reason, ...check.limited };
     return {
       ok: true,
       principal: {
@@ -372,7 +334,7 @@ export async function authenticate(
     };
   }
   const jwt = credentials.jwt;
-  if (jwt === undefined) return failed(unauthorized("this server accepts no tokens", true));
+  if (jwt === undefined) return unauthorized("this server accepts no tokens", true);
   let sub: unknown;
   let act: string | undefined;
   try {
@@ -387,10 +349,9 @@ export async function authenticate(
     sub = payload.sub;
     act = actClaim(payload.act);
   } catch (e) {
-    return failed(unauthorized(tokenRefusal(e), true));
+    return unauthorized(tokenRefusal(e), true);
   }
-  if (typeof sub !== "string" || sub === "")
-    return failed(unauthorized("the token has no subject", true));
+  if (typeof sub !== "string" || sub === "") return unauthorized("the token has no subject", true);
   const actor = jwt.subjects.get(sub);
   if (actor === undefined)
     return {

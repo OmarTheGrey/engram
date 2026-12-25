@@ -28,7 +28,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSyn
 import { dirname } from "node:path";
 import { ActorShape, ProvenanceKind, Scope, Timestamp } from "@engram/core";
 import { z } from "zod";
-import { CREDENTIAL_LIMIT_MESSAGE, type CredentialLimits } from "./admission.ts";
+import { KEY_LIMIT_MESSAGE, type KeyLimits } from "./admission.ts";
 
 /** The fixed prefix of every Engram API key, so a scanner can find a leaked one. */
 export const KEY_PREFIX = "egk_";
@@ -313,7 +313,7 @@ export type KeyCheck =
   | {
       ok: false;
       reason: string;
-      /** Card GV22: refused by a wrong-credential limit before any hash ran; how long to wait. */
+      /** Card GV22: refused by a wrong-key limit before any hash ran; how long to wait. */
       limited?: { retry_after_ms: number };
     };
 
@@ -323,7 +323,7 @@ export interface KeyStore {
   /**
    * The key's record when it is well formed, known, matches its hash,
    * unrevoked and unexpired at `now`. `from` is the client's address, when
-   * the transport knows it, for the wrong-credential limits (card GV22).
+   * the transport knows it, for the wrong-key limits (card GV22).
    */
   verify(key: string, now: string, from?: string): Promise<KeyCheck>;
   /** How many keys are active at `now`; doctor reports it. */
@@ -354,27 +354,29 @@ const digest = (text: string) => createHash("sha256").update(text).digest("hex")
  * every time. A key whose id is unknown is still run through scrypt once, so
  * the time of a refusal does not tell a known id from an unknown one.
  *
- * Card GV22: with `limits`, a wrong key is counted against its key id (known
- * or not) and the client's address, and past either limit a key is refused
- * before its record is looked up and before scrypt runs, the same refusal for
- * a known id and an unknown one. A key this process already verified passes
- * the limit (it is checked against its digest first), so wrong secrets sent
- * for a live key's id do not lock its holder out; a right key not yet
- * verified in this process waits out the window like any other.
+ * Card GV22: with `limits`, an attempt with a key this process has not yet
+ * verified is counted against its key id (known or not) and the client's
+ * address before its record is looked up and before scrypt runs, and given
+ * back when the key was right; past either limit it is refused, the same for
+ * a known id and an unknown one. Requests that arrive together with one key
+ * share one hash, so a client's first burst is one attempt. A key already
+ * verified passes the limits.
  * `verifyHash` is the hash check, injected only by tests that count it.
  */
 export function openKeyStore(
   path: string,
   options: {
-    limits?: CredentialLimits;
+    limits?: KeyLimits;
     verifyHash?: (plain: string, stored: string) => Promise<boolean>;
   } = {},
 ): KeyStore {
   let file = readKeyFile(path);
   let seen = stamp(path);
+  /** The stored hash each verified key matched, by the key's digest. */
   const verified = new Map<string, string>();
+  /** The hash checks now running, by the key's digest. */
+  const running = new Map<string, Promise<boolean>>();
   const check = options.verifyHash ?? verifyKeyHash;
-  const limits = options.limits;
   const current = () => {
     const now = stamp(path);
     if (now !== seen) {
@@ -383,42 +385,54 @@ export function openKeyStore(
     }
     return file;
   };
+  const recordOf = (id: string) => current().keys.find((k) => k.id === id);
+  /** The record a remembered key still matches; undefined for a key not verified yet. */
+  const matched = (d: string, id: string) => {
+    const hash = verified.get(d);
+    if (hash === undefined) return undefined;
+    const record = recordOf(id);
+    return record?.hash === hash ? record : undefined;
+  };
+  /** Runs scrypt once over the key, remembering it when it matches its record. */
+  const hashed = async (key: string, d: string, id: string) => {
+    const record = recordOf(id);
+    const ok = await check(key, record?.hash ?? DUMMY_HASH);
+    if (record === undefined || !ok) return false;
+    verified.set(d, record.hash);
+    return true;
+  };
   return {
     path,
     async verify(key, now, from) {
       const parsed = parseKey(key);
-      if (parsed === undefined) {
-        limits?.failed({ address: from });
-        return { ok: false, reason: "not an Engram API key" };
-      }
+      if (parsed === undefined) return { ok: false, reason: "not an Engram API key" };
       const d = digest(key);
-      // A key this process verified, still the record's: past any limit.
-      const remembered = verified.get(d);
-      const record =
-        remembered === undefined ? undefined : current().keys.find((k) => k.id === parsed.id);
-      if (record === undefined || record.hash !== remembered) {
-        const subject = { keyId: parsed.id, address: from };
-        const wait = limits?.blockedFor(subject) ?? 0;
-        if (wait > 0)
-          return {
-            ok: false,
-            reason: CREDENTIAL_LIMIT_MESSAGE,
-            limited: { retry_after_ms: wait },
-          };
-        const known = current().keys.find((k) => k.id === parsed.id);
-        if (known === undefined) {
-          await check(key, DUMMY_HASH);
-          limits?.failed(subject);
-          return { ok: false, reason: "unknown API key" };
+      if (matched(d, parsed.id) === undefined) {
+        let run = running.get(d);
+        if (run === undefined) {
+          const attempt = options.limits?.take(parsed.id, from);
+          if (attempt?.ok === false)
+            return {
+              ok: false,
+              reason: KEY_LIMIT_MESSAGE,
+              limited: { retry_after_ms: attempt.retry_after_ms },
+            };
+          run = hashed(key, d, parsed.id)
+            .then((ok) => {
+              if (ok) attempt?.refund();
+              return ok;
+            })
+            .finally(() => running.delete(d));
+          running.set(d, run);
         }
-        if (!(await check(key, known.hash))) {
-          limits?.failed(subject);
-          return { ok: false, reason: "unknown API key" };
-        }
-        verified.set(d, known.hash);
-        return statusOf(known, now);
+        if (!(await run)) return { ok: false, reason: "unknown API key" };
       }
-      return statusOf(record, now);
+      // Read again: the key file may have changed while the hash ran.
+      const record = matched(d, parsed.id);
+      if (record === undefined) return { ok: false, reason: "unknown API key" };
+      const status = keyStatus(record, now);
+      if (status !== "active") return { ok: false, reason: `API key ${record.id} is ${status}` };
+      return { ok: true, record };
     },
     active: (now) => current().keys.filter((k) => keyStatus(k, now) === "active").length,
     record(id, now) {
@@ -426,13 +440,6 @@ export function openKeyStore(
       return k !== undefined && keyStatus(k, now) === "active" ? k : undefined;
     },
   };
-}
-
-/** A matched key's outcome: its record when active, else why not. */
-function statusOf(record: KeyRecord, now: string): KeyCheck {
-  const status = keyStatus(record, now);
-  if (status !== "active") return { ok: false, reason: `API key ${record.id} is ${status}` };
-  return { ok: true, record };
 }
 
 function stamp(path: string): string {

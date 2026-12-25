@@ -3,8 +3,9 @@
 // its actor's rate, or that waited past the wait bound before its plane call
 // is refused at once with its reason: an empty context, no decision, nothing
 // appended, counted by card GV23's statistics and recorded nowhere else. A
-// wrong credential past the limit, per key id and per client address, is
-// refused before scrypt runs, alike for a known id and an unknown one. Every
+// wrong API key past the limit, per key id and per client address, is refused
+// before scrypt runs, alike for a known id and an unknown one and however
+// many arrive at once; tokens are not limited. Every
 // proof is counted on an injected clock (admitted, refused, held, hashes
 // run), never on the wall clock.
 import { createFakeAdapter } from "@engram/adapters";
@@ -17,19 +18,14 @@ import {
   openSqlite,
   type Plane,
 } from "@engram/core";
-import { createLocalJWKSet } from "jose";
 import { describe, expect, it } from "vitest";
-import {
-  Admission,
-  CredentialLimits,
-  DEFAULT_ADMISSION,
-  DEFAULT_CREDENTIAL_LIMITS,
-} from "../src/admission.ts";
+import { Admission, DEFAULT_ADMISSION, DEFAULT_KEY_LIMITS, KeyLimits } from "../src/admission.ts";
 import { createApp } from "../src/app.ts";
+import { openCredentials } from "../src/auth.ts";
 import { GuardResponse, GuardStatsResponse } from "../src/contract.ts";
 import { createKey, openKeyStore, verifyKeyHash } from "../src/keys.ts";
 import { type Workspace, workspaceOf } from "../src/workspace.ts";
-import { DANA, EVE, tempDir } from "./auth-helpers.ts";
+import { DANA, EVE, ISSUER, issuer, tempDir } from "./auth-helpers.ts";
 import { id, itemFor, NOW, PORT } from "./helpers.ts";
 
 const URL_BASE = `http://127.0.0.1:${PORT}/api/v1`;
@@ -133,7 +129,7 @@ describe("card GV22: admission control of the guard", () => {
       rate: { per_second: 10, burst: 20 },
       wait_ms: 1000,
     });
-    expect(DEFAULT_CREDENTIAL_LIMITS).toEqual({
+    expect(DEFAULT_KEY_LIMITS).toEqual({
       per_id: { max: 10, window_ms: 60_000 },
       per_address: { max: 30, window_ms: 60_000 },
     });
@@ -276,7 +272,7 @@ describe("card GV22: the wrong-key limit, before scrypt", () => {
       now: NOW,
     });
     let t = 0;
-    const limits = new CredentialLimits(DEFAULT_CREDENTIAL_LIMITS, () => t);
+    const limits = new KeyLimits(DEFAULT_KEY_LIMITS, () => t);
     let hashes = 0;
     const keys = openKeyStore(path, {
       limits,
@@ -291,7 +287,7 @@ describe("card GV22: the wrong-key limit, before scrypt", () => {
       now: () => NOW,
       auth: {
         mode: "credentials",
-        credentials: { keys, limits },
+        credentials: { keys },
         resource: `http://127.0.0.1:${PORT}`,
       },
     });
@@ -357,7 +353,41 @@ describe("card GV22: the wrong-key limit, before scrypt", () => {
     expect(k.hashes()).toBe(paid + 10);
   });
 
-  it("past the limit for a client address any credential from it is refused before scrypt or a token check; another address is not", async () => {
+  it("a right key this process never verified waits out the window while its id is limited", async () => {
+    const k = await keyed();
+    for (let i = 0; i < 10; i++) await k.call(k.wrong(k.known, i), `198.51.100.${i}`);
+    expect((await k.call(k.key, "192.0.2.12")).status).toBe(429);
+    k.advance(6_000);
+    expect((await k.call(k.key, "192.0.2.12")).status).toBe(200);
+  });
+
+  it("wrong keys sent all at once cannot pass the limits: an attempt is counted before its hash, not after", async () => {
+    const k = await keyed();
+    const byId = await Promise.all(
+      Array.from({ length: 40 }, (_, i) => k.call(k.wrong(k.known, i), `198.51.100.${i}`)),
+    );
+    expect(byId.filter((r) => r.status === 401).length).toBe(10);
+    expect(byId.filter((r) => r.status === 429).length).toBe(30);
+    expect(k.hashes()).toBe(10);
+    const byAddress = await Promise.all(
+      Array.from({ length: 60 }, (_, i) =>
+        k.call(k.wrong((i + 1).toString(16).padStart(12, "0"), i), "203.0.113.9"),
+      ),
+    );
+    expect(byAddress.filter((r) => r.status === 401).length).toBe(30);
+    expect(k.hashes()).toBe(40);
+  });
+
+  it("a client's first burst with its right key is one hash, none refused, and costs its limits nothing", async () => {
+    const k = await keyed();
+    const burst = await Promise.all(Array.from({ length: 15 }, () => k.call(k.key, "192.0.2.13")));
+    expect(burst.map((r) => r.status)).toEqual(Array(15).fill(200));
+    expect(k.hashes()).toBe(1);
+    for (let i = 0; i < 10; i++)
+      expect((await k.call(k.wrong(k.known, i), "192.0.2.13")).status).toBe(401);
+  });
+
+  it("past the limit for a client address a key from it is refused before scrypt; another address is not", async () => {
     const k = await keyed();
     for (let i = 0; i < 30; i++) {
       const keyId = i.toString(16).padStart(12, "0");
@@ -367,49 +397,45 @@ describe("card GV22: the wrong-key limit, before scrypt", () => {
     const refused = await k.call(k.wrong("fedcba987654", 1), "203.0.113.9");
     expect(refused.status).toBe(429);
     expect(k.hashes()).toBe(paid);
-    // A malformed token from the same address is refused alike.
-    expect((await k.call("not-a-token", "203.0.113.9")).status).toBe(429);
     // Another address still reaches the check.
     expect((await k.call(k.wrong("fedcba987654", 2), "203.0.113.10")).status).toBe(401);
     expect(k.hashes()).toBe(paid + 1);
   });
 
-  it("the address limit counts failed tokens too, before the token is verified", async () => {
-    let t = 0;
-    const limits = new CredentialLimits(
-      { per_id: { max: 10, window_ms: 60_000 }, per_address: { max: 3, window_ms: 60_000 } },
-      () => t,
+  it("tokens are not limited: one client's bad tokens behind a shared proxy never lock out another's good one", async () => {
+    const dir = await tempDir();
+    const { jwks, subjects, token } = await issuer(dir);
+    const credentials = openCredentials(
+      { issuer: ISSUER, jwks, subjects },
+      (p) => p,
+      () => 0,
     );
+    if (credentials === undefined) throw new Error("no credentials");
+    const resource = `http://127.0.0.1:${PORT}`;
     const g = await gated();
     const app = createApp(g.served, {
       port: PORT,
       now: () => NOW,
-      auth: {
-        mode: "credentials",
-        credentials: {
-          jwt: {
-            issuer: "https://issuer.example",
-            keys: createLocalJWKSet({ keys: [] }),
-            subjects: new Map(),
-          },
-          limits,
-        },
-        resource: `http://127.0.0.1:${PORT}`,
-      },
+      auth: { mode: "credentials", credentials, resource },
     });
-    const call = (address: string) =>
-      app.fetch(
-        new Request(`${URL_BASE}/guard`, {
-          method: "POST",
-          headers: { "content-type": "application/json", authorization: "Bearer a.b.c" },
-          body: JSON.stringify({ actor: dana, question: "x" }),
-        }),
-        { incoming: { socket: { remoteAddress: address } } },
-      );
-    for (let i = 0; i < 3; i++) expect((await call("203.0.113.20")).status).toBe(401);
-    expect((await call("203.0.113.20")).status).toBe(429);
-    expect((await call("203.0.113.21")).status).toBe(401);
-    t += 60_000;
-    expect((await call("203.0.113.20")).status).toBe(401);
+    const call = async (credential: string) =>
+      (
+        await app.fetch(
+          new Request(`${URL_BASE}/guard`, {
+            method: "POST",
+            headers: { "content-type": "application/json", authorization: `Bearer ${credential}` },
+            body: JSON.stringify({ actor: dana, question: "release freeze" }),
+          }),
+          { incoming: { socket: { remoteAddress: "203.0.113.20" } } },
+        )
+      ).status;
+    for (let i = 0; i < 40; i++) expect(await call("a.b.c")).toBe(401);
+    expect(await call(await token("sub-dana", resource))).toBe(200);
+  });
+
+  it("the ids and addresses kept are bounded", () => {
+    const limits = new KeyLimits(DEFAULT_KEY_LIMITS, () => 0, 4);
+    for (let i = 0; i < 50; i++) limits.take(`id-${i}`, `10.0.0.${i}`);
+    expect(limits.tracked()).toEqual({ ids: 4, addresses: 4 });
   });
 });

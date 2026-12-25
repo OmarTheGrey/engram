@@ -246,8 +246,8 @@ export function credentialGuard(
       );
       if (outcome.status === 401)
         response.headers.set("www-authenticate", wwwAuthenticate(resource, outcome.invalidToken));
-      // Card GV22: a wrong-credential limit says when to try again.
-      if (outcome.retry_after_ms !== undefined)
+      // Card GV22: a wrong-key limit says when to try again.
+      if (outcome.status === 429)
         response.headers.set("retry-after", retryAfterSeconds(outcome.retry_after_ms));
       return response;
     }

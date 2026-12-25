@@ -386,7 +386,7 @@ export function serveHttp(
     const server = serve(
       {
         // The Node request rides along as env (card GV22: the client's
-        // address, for the wrong-credential limit per address).
+        // address, for the wrong-key limit per address).
         fetch: (request: Request, env: unknown) =>
           app ? app.fetch(request, env) : new Response("starting", { status: 503 }),
         hostname: host,
