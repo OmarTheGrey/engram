@@ -80,8 +80,9 @@ Proposed by card TW34, as the card recommends, for the lead's acceptance (`docs/
 
 ## Amendment (2026-12-25, card GV22): wrong keys are limited, and the proxy in front is named
 
-Accepted, 2026-12-25, by the orchestrating session under the lead's instruction of 2026-12-03 and the lead's words of 2026-12-13; the lead may overturn it (`docs/log/2026-12-25-gv22-decision-who-the-client-is.md`).
+Accepted, 2026-12-25, by the orchestrating session under the lead's instruction of 2026-12-03 and the lead's words of 2026-12-13; the lead may overturn it (`docs/log/2026-12-25-gv22-decision-who-the-client-is.md`, `docs/log/2026-12-26-gv22-decision-no-client-without-a-named-proxy.md`).
 
 - **Wrong API keys are limited** before their hash runs, for one key id from one client and in all from one client. Past a limit the answer is 429 `too_many_requests` with `Retry-After`, the same for a known key id and an unknown one. A key the process has verified passes; tokens are not limited.
 - **Decision 7 puts a TLS proxy in front of every server beyond loopback, so every client has the proxy's address.** `--trusted-proxy <address>` names it. Only then, and only from that peer, is `X-Forwarded-For` read, and only its last hop, the one that proxy wrote; earlier hops are a client's own words. The header names a client for counting wrong keys and nothing else: never an actor, a membership or a source.
-- **Without it** a loopback peer is not limited as a client, since it may be a proxy, and any other peer is its own client. What remains is stated at start and by `engram doctor`: behind a proxy nobody named, wrong keys for a known key id make its holder wait until the process has verified that key once.
+- **Without it no client is told apart**, on loopback or beyond it, since any peer may be the proxy: counting the proxy as one client let a stranger's wrong keys keep every other holder's first use waiting. The limit per key id and the cap on keys hashed at once still hold. What remains is stated at start, by `engram doctor` and in `docs/serving.md`: wrong keys for a known key id make its holder wait until the process has verified that key once, and a flood of any wrong keys makes every first use wait.
+- **A wrongly named proxy is not detected.** The named address is the operator's word; Engram cannot tell a proxy that never connects from one that is quiet.

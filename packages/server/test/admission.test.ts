@@ -370,6 +370,53 @@ describe("card GV22: admission control of the guard", () => {
     expect(admission.enter("person:burst-0")).toMatchObject({ ok: false, limit: "share" });
   });
 
+  it("the share binds before the burst: of 20 guards one actor sends at once, 8 are held", () => {
+    const admission = new Admission(DEFAULT_ADMISSION, () => 0);
+    const got = Array.from({ length: 20 }, () => admission.enter("person:dana"));
+    expect(got.filter((e) => e.ok).length).toBe(8);
+    // The burst is what the same actor may send one after another.
+    for (const e of got) if (e.ok) e.release();
+    let more = 0;
+    for (let i = 0; i < 20; i++) {
+      const e = admission.enter("person:dana");
+      if (e.ok) {
+        more++;
+        e.release();
+      }
+    }
+    expect(more).toBe(12);
+  });
+
+  it("guards whose wait has run out take no turn of their own: all go at once, with the first that can still run", async () => {
+    let t = 0;
+    const admission = new Admission({ queue: 40, share: 40, rate: null, wait_ms: 100 }, () => t);
+    let passes = 0;
+    let counting = true;
+    const count = () => {
+      passes++;
+      if (counting) setImmediate(count);
+    };
+    const ask = async () => {
+      const e = admission.enter("person:dana");
+      if (!e.ok) throw new Error("refused");
+      const turn = await e.turn();
+      e.release();
+      return { ok: turn.ok, passes };
+    };
+    const old = Array.from({ length: 30 }, ask);
+    t = 200;
+    const fresh = ask();
+    setImmediate(count);
+    const gone = await Promise.all(old);
+    const last = await fresh;
+    counting = false;
+    expect(gone.every((g) => !g.ok)).toBe(true);
+    expect(last.ok).toBe(true);
+    // Thirty-one turns of one pass each before; two at most now.
+    expect(last.passes).toBeLessThanOrEqual(2);
+    expect(admission.counts()).toMatchObject({ admitted: 1, stale: 30, in_flight: 0 });
+  });
+
   it("turns come in arrival order, one a pass of the event loop", async () => {
     const admission = new Admission({ queue: 8, share: 100, rate: null, wait_ms: null }, () => 0);
     const order: string[] = [];
@@ -422,7 +469,7 @@ describe("card GV22: the wrong-key limit, before scrypt", () => {
       now: () => NOW,
       auth: {
         mode: "credentials",
-        credentials: { keys },
+        credentials: { keys, trustedProxy: "10.0.0.5" },
         resource: `http://127.0.0.1:${PORT}`,
       },
     });

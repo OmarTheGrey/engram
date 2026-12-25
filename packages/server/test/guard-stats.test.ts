@@ -194,7 +194,7 @@ describe("the histograms", () => {
     // What a reader can still infer is said, and what each released-nothing count counts (card GV22).
     expect(notes).toMatch(/trust a stats reader as you would a reader of the export/);
     expect(notes).toMatch(
-      /released_nothing\.rate those refused for their actor's rate \(card GV22/,
+      /released_nothing\.rate those refused for their actor's rate or its share of the queue \(card GV22/,
     );
     expect(notes).toMatch(/deadline-miss rate \(card GV7\)/);
     expect(notes).toMatch(/before the response leaves/);

@@ -11,6 +11,7 @@ The body of knowledge: how Engram is designed, why each choice was made, what is
 | [`glossary.md`](glossary.md) | Engram's terms (scope, grant, provenance, governance tax, the invariants) and the words the papers use for them |
 | [`dogfood.md`](dogfood.md) | the twin and Knowledge dogfoods: each member runs both profiles on their own machine for two weeks, and only counts leave it; the reference for their limits, report and profile values |
 | [`dogfood-runbook.md`](dogfood-runbook.md) | the dogfood run book: day 0 setup, the daily steps, the day 14 reports and what to do when something goes wrong, every command rehearsed |
+| [`serving.md`](serving.md) | serving a team: what the TLS proxy in front must do, wrong API keys, guards under load, sealing a large log (card GV22) |
 | [`bundle.md`](bundle.md) | the memory bundle, version 1: what `engram export` writes and `engram import` reads (card E9.8) |
 
 ## Folders

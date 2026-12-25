@@ -32,9 +32,10 @@
   "smoke": {
     "size": 1000,
     "history": 1000,
-    "rates": [40, 600],
+    "rates": [40, 250],
     "seconds": 4
   },
+  "max_errored_share": 0.01,
   "bootstrap": { "resamples": 2000, "seed": 20261225, "level": 0.95 },
   "capacity": {
     "rate_per_second": 20,

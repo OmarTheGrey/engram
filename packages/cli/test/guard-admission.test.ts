@@ -135,6 +135,45 @@ describe("--guard-admission (card GV22)", () => {
     expect(said.join("")).not.toMatch(/dana|eve/);
   });
 
+  it("engram mcp --http says at start what admission it runs, off or on, as engram serve does", async () => {
+    const start = async (more: string[]) => {
+      const home = await tempDir();
+      const stop = new AbortController();
+      const lines: string[] = [];
+      const running = run(["mcp", "--http", "0", "--db", join(home, "engram.db"), ...more], {
+        out: (s) => lines.push(s),
+        err: (s) => lines.push(s),
+        cwd: home,
+        home,
+        now: () => NOW,
+        newId: () => testId(1),
+        env: {},
+        nodeVersion: process.versions.node,
+        repo: undefined,
+        stop: stop.signal,
+      });
+      while (!lines.join("").includes("streamable HTTP on"))
+        await new Promise((done) => setTimeout(done, 25));
+      stop.abort();
+      expect(await running).toBe(0);
+      return lines.find((l) => l.includes("streamable HTTP on")) ?? "";
+    };
+    const waived = ["--as", "person:dana", "--insecure-loopback"];
+    const on = /guard admission 64 held \(8 an actor\), 10\/s per actor \(burst 20\), wait 1000 ms/;
+    expect(await start(waived)).toMatch(on);
+    expect(await start([...waived, "--guard-admission", "off"])).toMatch(/guard admission off/);
+    const keys = join(await tempDir(), "keys.json");
+    const made = await cli([
+      ...["key", "create", "--keys", keys, "--as", "person:dana", "--member", "person:dana"],
+      ...["--source", "model", "--expires", "2099-01-01T00:00:00.000Z"],
+    ]);
+    expect(made.code, made.err).toBe(0);
+    expect(await start(["--keys", keys])).toMatch(on);
+    expect(await start(["--keys", keys, "--guard-admission", "off"])).toMatch(
+      /guard admission off/,
+    );
+  });
+
   it("engram mcp takes it with --http only, and not over --server; an installed entry never carries it", async () => {
     const stdio = await cli(["mcp", "--as", "person:dana", "--guard-admission", "off"]);
     expect(stdio.code).toBe(2);

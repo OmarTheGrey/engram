@@ -52,7 +52,7 @@ export type ColdPath = "first_after_start" | "after_policy_reload" | "after_reac
  * The reasons a guard released nothing that this server observes: a log that
  * could not answer, a deadline that left nothing (card GV7), and admission
  * control's refusals (card GV22): an overload (a full queue, or a wait past
- * its bound) and an actor past its rate. A server built without admission
+ * its bound) and an actor past its rate or its share of the queue. A server built without admission
  * control (the in-process app) counts no refusal, an observed zero.
  */
 export type ReleasedNothing = "unavailable" | "deadline" | "overload" | "rate";
@@ -220,7 +220,7 @@ export const STATS_NOTES = [
   "The first guard after start is kept apart (cold.first_after_start), bucketed like the rest: it pays what the process does once.",
   "after_policy_reload stays null: the server reads its policy once, at start, and never reloads it.",
   "after_reach_epoch stays null: there is no reach epoch until card GV4.",
-  "released_nothing.overload counts guards admission control refused as an overload, a full queue or a wait past its bound, and released_nothing.rate those refused for their actor's rate (card GV22; zero on a server built without admission control, the in-process app); released_nothing.deadline counts guards whose deadline left nothing (card GV7); unavailable counts guards the log could not answer. A refused guard is in no histogram.",
+  "released_nothing.overload counts guards admission control refused as an overload, a full queue or a wait past its bound, and released_nothing.rate those refused for their actor's rate or its share of the queue (card GV22; zero on a server built without admission control, the in-process app); released_nothing.deadline counts guards whose deadline left nothing (card GV7); unavailable counts guards the log could not answer. A refused guard is in no histogram.",
   "deadlines counts the guards with a deadline, the ones cut, and the ones answered later than their deadline plus tolerance_ms on the server's timer: the deadline-miss rate (card GV7).",
 ] as const;
 

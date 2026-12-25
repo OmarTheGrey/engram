@@ -342,6 +342,9 @@ export function activeKeyRecord(path: string, id: string, now: string): KeyRecor
 /** A well-formed hash no key matches: an unknown id costs the same scrypt as a known one. */
 const DUMMY_HASH = `${HASH_PREFIX}${SCRYPT_N},${SCRYPT_R},${SCRYPT_P}$${Buffer.alloc(SALT_LEN).toString("base64url")}$${Buffer.alloc(KEYLEN).toString("base64url")}`;
 
+/** How many failed keys are remembered at most, by digest. */
+const MAX_FAILED = 1000;
+
 const digest = (text: string) => createHash("sha256").update(text).digest("hex");
 
 /**
@@ -350,17 +353,22 @@ const digest = (text: string) => createHash("sha256").update(text).digest("hex")
  * changes, so a revocation takes effect at the next request. A key that
  * matched its hash is remembered for the process by a SHA-256 digest of the
  * whole key and the stored hash it matched, so a valid key pays scrypt once
- * per process, not once per request (a wrong or unknown key pays it every
- * time, on the thread pool); the record is still read, revoked and expiry checked,
- * every time. A key whose id is unknown is still run through scrypt once, so
- * the time of a refusal does not tell a known id from an unknown one.
+ * per process, not once per request; the record is still read, revoked and
+ * expiry checked, every time. A key whose id is unknown is still run through
+ * scrypt once, on the thread pool, so the time of a refusal does not tell a
+ * known id from an unknown one.
  *
  * Card GV22: with `limits`, a key this process has not yet verified is
  * hashed within the wrong-key limits (admission.ts KeyLimits): refused before
  * its record is looked up, the same for a known id and an unknown one, when
- * keys that failed have spent them; waiting, never refused, for hashes still
+ * keys that failed have spent them or the line of keys to hash is full (258
+ * new keys at once, right ones among them); else waiting for hashes still
  * running. Requests that arrive together with one key from one client share
- * one hash. A key already verified passes the limits.
+ * one hash. A key already verified passes the limits; so does one that just
+ * failed, answered 401 again from memory without a hash or a count, so an
+ * agent that retries one dead key costs its colleagues at the same address
+ * nothing. A failed key too is remembered by its digest alone, never itself,
+ * the last MAX_FAILED of them, and only until the key file changes.
  * `verifyHash` is the hash check, injected only by tests that count it.
  */
 export function openKeyStore(
@@ -376,12 +384,15 @@ export function openKeyStore(
   const verified = new Map<string, string>();
   /** The hash checks now running or waiting, by the key's digest and the client. */
   const running = new Map<string, Promise<KeyAttempt>>();
+  /** The digests of the keys that failed since the key file last changed, oldest first. */
+  const failed = new Set<string>();
   const check = options.verifyHash ?? verifyKeyHash;
   const current = () => {
     const now = stamp(path);
     if (now !== seen) {
       file = readKeyFile(path);
       seen = now;
+      failed.clear();
     }
     return file;
   };
@@ -396,8 +407,19 @@ export function openKeyStore(
   /** Runs scrypt once over the key, remembering it when it matches its record. */
   const hashed = async (key: string, d: string, id: string) => {
     const record = recordOf(id);
+    const read = seen;
     const ok = await check(key, record?.hash ?? DUMMY_HASH);
-    if (record === undefined || !ok) return false;
+    if (record === undefined || !ok) {
+      // Only of the file it was judged against: a key added meanwhile is hashed again.
+      if (read === seen) {
+        for (const oldest of failed) {
+          if (failed.size < MAX_FAILED) break;
+          failed.delete(oldest);
+        }
+        failed.add(d);
+      }
+      return false;
+    }
     verified.set(d, record.hash);
     return true;
   };
@@ -408,6 +430,8 @@ export function openKeyStore(
       if (parsed === undefined) return { ok: false, reason: "not an Engram API key" };
       const d = digest(key);
       if (matched(d, parsed.id) === undefined) {
+        current();
+        if (failed.has(d)) return { ok: false, reason: "unknown API key" };
         const name = `${d} ${from ?? ""}`;
         let run = running.get(name);
         if (run === undefined) {

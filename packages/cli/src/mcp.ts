@@ -43,7 +43,7 @@ import { connect, serverOf, withToken } from "./connect.ts";
 import { mcpExtraTools } from "./mcp-tools.ts";
 import { AUTH_OPTIONS, OPTIONS } from "./registry.ts";
 import type { Io } from "./run.ts";
-import { everyMinute, refusalReport, serveAuth } from "./serve.ts";
+import { admissionWords, everyMinute, refusalReport, serveAuth } from "./serve.ts";
 import { buildActor, checkTime, UsageError } from "./setup.ts";
 
 const MODEL_KEY =
@@ -401,8 +401,8 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
     });
     io.err(
       actor === undefined
-        ? `engram mcp: streamable HTTP on ${server.url}, authenticated, resource ${server.resource}; each session as its credential's actor\n`
-        : `engram mcp: streamable HTTP on ${server.url} as ${actor.id} (insecure loopback: the actor is self-asserted)\n`,
+        ? `engram mcp: streamable HTTP on ${server.url}, authenticated, resource ${server.resource}; each session as its credential's actor${admissionWords(admission)}\n`
+        : `engram mcp: streamable HTTP on ${server.url} as ${actor.id} (insecure loopback: the actor is self-asserted)${admissionWords(admission)}\n`,
     );
     const limits = auth.insecureLoopback === true ? undefined : auth.credentials.limits;
     const stopReport = everyMinute(refusalReport("engram mcp", io.err, admission, limits));

@@ -151,7 +151,7 @@ export const GUARD_CAP_ID = "engram/guard/cap";
  * guard waited past its bound before its turn. Nothing decided or recorded.
  */
 export const GUARD_OVERLOADED_ID = "engram/guard/overloaded";
-/** The rule of a guard refused because its actor was past its rate (card GV22). Nothing decided or recorded. */
+/** The rule of a guard refused because its actor was past its rate or held its share of the queue (card GV22). Nothing decided or recorded. */
 export const GUARD_RATE_ID = "engram/guard/rate";
 /** The guard's five stages, in order (plan section 5). */
 export const GUARD_STAGES = READ_STAGES;

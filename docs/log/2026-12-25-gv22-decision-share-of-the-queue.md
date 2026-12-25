@@ -18,4 +18,4 @@ supersedes: none
 
 **Result.** The lead's words of 2026-12-13: "close all the open questions using your best judgement give nyour knowledge of the project".
 
-**Consequence.** Filling the queue takes eight actors at once. An assistant serving many people through one credential has 8 guards at a time until card GV42. `POST /read` has no admission control.
+**Consequence.** Filling the queue takes eight actors at once. The share binds before the burst of 20. An assistant serving many people through one credential has 8 guards at a time until card GV42. `POST /read` has no admission control.

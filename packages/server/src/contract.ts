@@ -323,7 +323,7 @@ export const GuardCut = z
     rule: z
       .enum([GUARD_DEADLINE_ID, GUARD_FETCH_LIMIT_ID, GUARD_OVERLOADED_ID, GUARD_RATE_ID])
       .meta({
-        description: `${GUARD_DEADLINE_ID}: the deadline cut it; ${GUARD_FETCH_LIMIT_ID}: the fetch on the text index left out a live match at the server's own limit; ${GUARD_OVERLOADED_ID}: admission control refused it, the server's queue of guards full or its wait past the bound (card GV22); ${GUARD_RATE_ID}: admission control refused it, its actor past its rate (card GV22).`,
+        description: `${GUARD_DEADLINE_ID}: the deadline cut it; ${GUARD_FETCH_LIMIT_ID}: the fetch on the text index left out a live match at the server's own limit; ${GUARD_OVERLOADED_ID}: admission control refused it, the server's queue of guards full or its wait past the bound (card GV22); ${GUARD_RATE_ID}: admission control refused it, its actor past its rate or holding its share of the queue (card GV22).`,
       }),
     stage: z.enum(["lock", "fetch", "rank", "admission"]).meta({
       description:
@@ -524,7 +524,7 @@ export const GuardStatsResponse = z.strictObject({
         .int()
         .nonnegative()
         .meta({
-          description: `A guard admission control refused because its actor was past its rate (card GV22, ${GUARD_RATE_ID}).`,
+          description: `A guard admission control refused because its actor was past its rate or held its share of the queue (card GV22, ${GUARD_RATE_ID}).`,
         }),
       unavailable: z.int().nonnegative().meta({
         description: "A log that could not answer (a 500 or 503 from the guard route).",

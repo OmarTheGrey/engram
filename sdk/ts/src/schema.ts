@@ -1898,7 +1898,7 @@ export interface components {
             /** @description Where and why the guard did not run every stage in full, or null (card GV7). */
             cut: {
                 /**
-                 * @description engram/guard/deadline: the deadline cut it; engram/guard/fetch-limit: the fetch on the text index left out a live match at the server's own limit; engram/guard/overloaded: admission control refused it, the server's queue of guards full or its wait past the bound (card GV22); engram/guard/rate: admission control refused it, its actor past its rate (card GV22).
+                 * @description engram/guard/deadline: the deadline cut it; engram/guard/fetch-limit: the fetch on the text index left out a live match at the server's own limit; engram/guard/overloaded: admission control refused it, the server's queue of guards full or its wait past the bound (card GV22); engram/guard/rate: admission control refused it, its actor past its rate or holding its share of the queue (card GV22).
                  * @enum {string}
                  */
                 rule: "engram/guard/deadline" | "engram/guard/fetch-limit" | "engram/guard/overloaded" | "engram/guard/rate";
@@ -2026,7 +2026,7 @@ export interface components {
                 deadline: number | null;
                 /** @description An overloaded server's refusal (card GV22): admission control refused the guard before the plane was called (engram/guard/overloaded), its queue full or its wait past the bound. Zero on a server built without admission control. Never null on this server. */
                 overload: number | null;
-                /** @description A guard admission control refused because its actor was past its rate (card GV22, engram/guard/rate). */
+                /** @description A guard admission control refused because its actor was past its rate or held its share of the queue (card GV22, engram/guard/rate). */
                 rate: number;
                 /** @description A log that could not answer (a 500 or 503 from the guard route). */
                 unavailable: number;
@@ -6201,7 +6201,7 @@ export interface components {
             /** @description Where and why the guard did not run every stage in full, or null (card GV7). */
             cut: {
                 /**
-                 * @description engram/guard/deadline: the deadline cut it; engram/guard/fetch-limit: the fetch on the text index left out a live match at the server's own limit; engram/guard/overloaded: admission control refused it, the server's queue of guards full or its wait past the bound (card GV22); engram/guard/rate: admission control refused it, its actor past its rate (card GV22).
+                 * @description engram/guard/deadline: the deadline cut it; engram/guard/fetch-limit: the fetch on the text index left out a live match at the server's own limit; engram/guard/overloaded: admission control refused it, the server's queue of guards full or its wait past the bound (card GV22); engram/guard/rate: admission control refused it, its actor past its rate or holding its share of the queue (card GV22).
                  * @enum {string}
                  */
                 rule: "engram/guard/deadline" | "engram/guard/fetch-limit" | "engram/guard/overloaded" | "engram/guard/rate";

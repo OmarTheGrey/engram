@@ -13440,7 +13440,7 @@
                       "engram/guard/overloaded",
                       "engram/guard/rate"
                     ],
-                    "description": "engram/guard/deadline: the deadline cut it; engram/guard/fetch-limit: the fetch on the text index left out a live match at the server's own limit; engram/guard/overloaded: admission control refused it, the server's queue of guards full or its wait past the bound (card GV22); engram/guard/rate: admission control refused it, its actor past its rate (card GV22)."
+                    "description": "engram/guard/deadline: the deadline cut it; engram/guard/fetch-limit: the fetch on the text index left out a live match at the server's own limit; engram/guard/overloaded: admission control refused it, the server's queue of guards full or its wait past the bound (card GV22); engram/guard/rate: admission control refused it, its actor past its rate or holding its share of the queue (card GV22)."
                   },
                   "stage": {
                     "type": "string",
@@ -14016,7 +14016,7 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991,
-                "description": "A guard admission control refused because its actor was past its rate (card GV22, engram/guard/rate)."
+                "description": "A guard admission control refused because its actor was past its rate or held its share of the queue (card GV22, engram/guard/rate)."
               },
               "unavailable": {
                 "type": "integer",
@@ -32155,7 +32155,7 @@
                       "engram/guard/overloaded",
                       "engram/guard/rate"
                     ],
-                    "description": "engram/guard/deadline: the deadline cut it; engram/guard/fetch-limit: the fetch on the text index left out a live match at the server's own limit; engram/guard/overloaded: admission control refused it, the server's queue of guards full or its wait past the bound (card GV22); engram/guard/rate: admission control refused it, its actor past its rate (card GV22)."
+                    "description": "engram/guard/deadline: the deadline cut it; engram/guard/fetch-limit: the fetch on the text index left out a live match at the server's own limit; engram/guard/overloaded: admission control refused it, the server's queue of guards full or its wait past the bound (card GV22); engram/guard/rate: admission control refused it, its actor past its rate or holding its share of the queue (card GV22)."
                   },
                   "stage": {
                     "type": "string",

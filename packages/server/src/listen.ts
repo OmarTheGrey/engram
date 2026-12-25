@@ -91,9 +91,9 @@ export function bindRefusal(bind: {
 /**
  * Card GV22: what a server that takes API keys behind a TLS proxy nobody
  * named should be told, or undefined. Its clients all share the proxy's
- * address: a peer beyond loopback is limited as one client, so one client's
- * wrong keys make every key not yet verified wait; a loopback one is not, but
- * wrong keys for a known key id still make that id's holder wait.
+ * address, so none is told apart (admission.ts clientOf), whatever the host:
+ * wrong keys for a known key id make that id's holder wait, and a flood of
+ * any wrong keys fills the line every first use of a key waits in.
  */
 export function unnamedProxyNotice(bind: {
   host: string;
@@ -104,7 +104,7 @@ export function unnamedProxyNotice(bind: {
   if (!bind.keys || bind.trustedProxy !== undefined) return undefined;
   const beyond = !isLoopbackHost(bind.host);
   if (!beyond && !(bind.resource ?? "").toLowerCase().startsWith("https://")) return undefined;
-  return `no --trusted-proxy: every client has the TLS proxy's address, so ${beyond ? "one client's wrong API keys make every other's first use of a key wait" : "wrong API keys for a known key id make its holder's first use wait"}; name the address the proxy connects from (card GV22)`;
+  return `no --trusted-proxy: every client has the TLS proxy's address, so anyone's wrong API keys for a known key id make its holder's first use of the key wait, and a flood of any wrong keys makes every first use wait; name the address the proxy connects from (docs/serving.md)`;
 }
 
 /** The base URL a host and port are reached at. */

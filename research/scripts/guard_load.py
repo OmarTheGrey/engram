@@ -13,7 +13,9 @@ into the config's `loaded` folder: only a full run (not --smoke) made without
 check holds is a result, and only then are its samples copied to the config's
 `samples` and the result written to research/results; any other run's table
 goes to the `loaded` folder, marked not a result. Either way the script exits
-1 when the admission check does not hold.
+1 when the admission check does not hold: it fails (a violation), or it is not
+measured at a rate where more than the config's `max_errored_share` of the
+guards got no answer, or none was decided.
 
 Per rate the result gives the decided guards' p50, p99 and p99.9 (numpy's
 linear percentile) with seeded bootstrap intervals, the share cut by deadline
@@ -264,7 +266,18 @@ def result_of(config: Mapping[str, Any], samples: Path) -> dict[str, Any]:
     ]
     # Every rate checked, and something checked: an empty check holds nothing.
     checked = answers > 0 and [c["rate"] for c in checks] == [r["rate"] for r in runs]
-    holds = violations == 0 and undecided == 0 and not_comparable == 0 and checked
+    # A rate most of whose guards got no answer says nothing about them, so the
+    # check is not measured there, and never holds.
+    most = float(config["max_errored_share"])
+    unanswered = [
+        {"rate": r["rate"], "errored": r["errored"], "guards": r["guards"], "decided": r["decided"]}
+        for r in rates
+        if r["guards"] == 0 or r["errored"] / r["guards"] > most or r["decided"] == 0
+    ]
+    verdict = "not measured" if unanswered or not checked else "holds"
+    if violations > 0 or undecided > 0 or not_comparable > 0:
+        verdict = "fails"
+    holds = verdict == "holds"
     limits = quiet_limits(config)
     all_quiet = all(quiet(r["load"], limits) for r in runs)
     full = is_result(header, config) and all_quiet
@@ -294,6 +307,9 @@ def result_of(config: Mapping[str, Any], samples: Path) -> dict[str, Any]:
             "undecided_with_items": undecided,
             "not_comparable_runs": not_comparable,
             "every_rate_checked": checked,
+            "max_errored_share": most,
+            "unanswered_rates": unanswered,
+            "verdict": verdict,
             "holds": holds,
         },
         "capacity": {
@@ -330,7 +346,10 @@ def measure(config_path: Path, config: Mapping[str, Any], smoke: bool, allow_loa
         args.append("--allow-loaded")
     subprocess.run(args, cwd=REPO, check=True)
     result = result_of(config, samples)
-    violated = not result["admission_check"]["holds"]
+    check = result["admission_check"]
+    violated = not check["holds"]
+    if violated:
+        print(f"guard-load: the admission check: {check['verdict']}", file=sys.stderr)
     if not result["is_result"]:
         table = loaded / "table.json"
         write_result(table, result)
