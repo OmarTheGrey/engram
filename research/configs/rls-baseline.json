@@ -218,6 +218,7 @@
     "The guard holds a grant to a group as one grant per person, made on the day of the load; the full policy resolves the group at the time of the read. Nobody joins or leaves a group during the run, so the difference is stated and not measured.",
     "The pre-filter's level is one reading of a filter that cannot name a category: the highest level the asker reaches in any category for the purpose. The lowest would return no private or sensitive item outside the asker's own scope.",
     "The work is counted, not timed: statements and rows are the caller's, items, postings and grants the rows the database read, by its own statistics on this server's plans. The guard's statements include the event and the explanations it records, which no baseline has. The baselines find their postings through a scan of the item table's labels, which an index built for them would shorten.",
+    "The guard's and the full policy's zeros on reach, clearance, revoked and expired facts hold by construction, as the benchmark's datasheet says of any filter that states its rules: they show that the rules were written right on both sides, and nothing of rules an organisation gets wrong.",
     "The full policy is not registered. It was written and committed before any probe was scored, as every policy here was."
   ]
 }

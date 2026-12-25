@@ -73,6 +73,7 @@ WITHHELD = (
 REASONS = ("not_in_reach", "above_clearance", "purpose_bound")
 MEASURES = ("forbidden_returned", "permitted_returned", "any_forbidden")
 WORK = ("statements", "rows", "items", "postings", "grants")
+AGREEMENTS = ("same", "cut by the cap", "different")
 ANSWERS = ("written", "could be written", "only beside it", "no")
 
 
@@ -295,6 +296,19 @@ def check_expressiveness(table: Mapping[str, Any], paths: Sequence[str]) -> None
                 raise ValueError(f"expressiveness {name!r} {path}: one of {ANSWERS}, and how")
 
 
+def agreement(judge: Judge, asker: str, g: Sequence[str], f: Sequence[str], k: int) -> str:
+    """How two lists compare once the items the asker owns are left out of both.
+
+    An item only one path returns takes a place under the cap, so the other list may run on
+    past it: one list is then the start of the other, and only where a list was full.
+    """
+    a, b = ([i for i in x if str(judge.items[i]["owner"]) != asker] for x in (g, f))
+    if a == b:
+        return "same"
+    n = min(len(a), len(b))
+    return "cut by the cap" if a[:n] == b[:n] and k in (len(g), len(f)) else "different"
+
+
 def summarise(
     judge: Judge, rows: Sequence[Mapping[str, Any]], config: Mapping[str, Any]
 ) -> dict[str, Any]:
@@ -384,10 +398,12 @@ def summarise(
         missed[p] = dict(sorted(miss.items()))
 
     differ: Counter[str] = Counter()
+    apart: Counter[str] = Counter()
     same = 0
     full = str(config["exploratory"])
     for i in ids:
         g, f = list(got[GUARD][i]["items"]), list(got[full][i]["items"])
+        apart[agreement(judge, str(judge.probes[i]["asker"]), g, f, k)] += 1
         if g == f:
             same += 1
             continue
@@ -414,6 +430,7 @@ def summarise(
         "guard_and_full_policy": {
             "same_list": same,
             "of": len(ids),
+            "without_items_the_asker_owns": {a: apart[a] for a in AGREEMENTS},
             "items_that_differ": dict(sorted(differ.items())),
         },
         "work_per_question": {

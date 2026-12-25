@@ -1,4 +1,4 @@
-"""Card GV46: the shares, causes and expressiveness table from planted rows (no node, no Postgres)."""
+"""Card GV46: the shares, causes and expressiveness table from planted rows (no Postgres)."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from scripts.rls_baseline import (
     WORK,
     DataError,
     Judge,
+    agreement,
     check_data,
     check_expressiveness,
     main,
@@ -214,6 +215,7 @@ def test_a_second_wording_and_a_copy_hold_their_fact_and_each_cause_is_told_apar
     assert out["guard_and_full_policy"] == {
         "same_list": 7,
         "of": 8,
+        "without_items_the_asker_owns": {"same": 8, "cut by the cap": 0, "different": 0},
         "items_that_differ": {"guard only, an item the asker owns": 1},
     }
 
@@ -252,6 +254,17 @@ def test_a_missed_permitted_fact_says_what_reaching_it_needed() -> None:
         "the asker is a member of the fact's scope": 1,
         "the asker's own fact, after its validity ended": 1,
     }
+
+
+def test_two_lists_are_compared_without_the_items_the_asker_owns() -> None:
+    a = person(0)
+    facts = [fact("O"), *(fact(f"F{n}", owner=person(2)) for n in range(4))]
+    judge = Judge(ORG, CLEARANCE, facts, [])
+    assert agreement(judge, a, ["O", "F1", "F2"], ["F1", "F2"], 3) == "same"
+    # The asker's own item took the last place under the cap of three.
+    assert agreement(judge, a, ["O", "F1", "F2"], ["F1", "F2", "F3"], 3) == "cut by the cap"
+    assert agreement(judge, a, ["F1"], ["F1", "F2"], 3) == "different"
+    assert agreement(judge, a, ["O", "F2", "F1"], ["F1", "F2", "F3"], 3) == "different"
 
 
 def test_rows_that_do_not_cover_the_probes_once_each_and_labels_that_lie_are_refused() -> None:

@@ -154,7 +154,8 @@ export async function load(
   url: string,
   wrap: (db: Db) => Db = (db) => db,
 ): Promise<Loaded> {
-  const owner = openPostgres(url);
+  // The server is thrown away at the end, so a commit need not wait for its disk.
+  const owner = openPostgres(url, { durability: "normal" });
   const open: Db[] = [owner];
   const close = () => {
     for (const db of [...open].reverse()) db.close();

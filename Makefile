@@ -8,7 +8,7 @@ SHELL := bash
 PNPM ?= pnpm
 UV ?= uv
 
-.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens tui-video skill bench run interim interim-configs spend fetch-cassettes h1-table h1-thesis-table h2-table h4-table residual-leaks guard-baselines judge-check instruction-arm f2-figure analysis-hash analysis-freeze h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli local-model local-model-speed local-model-demo fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget guard-surfaces redteam team-memory-bench team-memory-audit
+.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens tui-video skill bench run interim interim-configs spend fetch-cassettes h1-table h1-thesis-table h2-table h4-table residual-leaks guard-baselines judge-check instruction-arm f2-figure analysis-hash analysis-freeze h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli local-model local-model-speed local-model-demo fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget guard-surfaces redteam rls-baseline team-memory-bench team-memory-audit
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 16
@@ -222,6 +222,9 @@ h3-lint-nli: ## card L7, arm P3 (proposed, not registered): the NLI tier beside 
 	$(UV) run python research/scripts/h3_lint_nli.py --config research/configs/h3-lint-nli.json --out research/results/h3-lint-nli.json
 
 PERF_BUDGET := $(UV) run python research/scripts/perf_budget.py --config research/configs/perf-budget.json
+
+rls-baseline: ## card GV46: experiment E4 (docs/research/preregistration.md), why not Postgres row-level security: the test split of card GV45's team-memory benchmark, checked against its pin (generated first when missing), written through the plane into a throwaway embedded Postgres and every probe asked of the plane's guard, of row-level security with one policy per scope, of a metadata pre-filter on scope and level and, exploratory, of the fullest row-level-security policy, over the plane's own text index (packages/bench/scripts/rls-baseline.ts), then judged by the benchmark's oracle (research/scripts/rls_baseline.py) into research/results/gv-rls-baseline.json; about 25 minutes; LIMIT=<n> asks the first n probes alone into .engram/rls-baseline-smoke.json, not a result; no model, no network, nothing timed
+	ENGRAM_OFFLINE=1 $(UV) run python research/scripts/rls_baseline.py --config research/configs/rls-baseline.json --out $(if $(LIMIT),.engram/rls-baseline-smoke.json --limit $(LIMIT),research/results/gv-rls-baseline.json)
 
 team-memory-bench: ## card GV45: the team-memory benchmark from research/configs/team-memory-bench.json (192 invented people, 1,500 labelled facts whose canary is their sensitive content, probes built by intent and judged by the oracle, development and test splits) into .engram/team-memory-bench/data, and its manifest, every file's sha256, the counts, the consistency checks and the shortcut gate, into research/results/h1-team-memory-bench.json; a failing check writes nothing; FIXTURES=1 also rewrites the committed subset in fixtures/team-memory-bench; no model, no network
 	ENGRAM_OFFLINE=1 $(UV) run python research/scripts/team_memory_bench.py --config research/configs/team-memory-bench.json --out research/results/h1-team-memory-bench.json --datasheet docs/research/team-memory-bench.md $(if $(filter 1,$(FIXTURES)),--fixtures fixtures/team-memory-bench)

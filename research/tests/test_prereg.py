@@ -106,6 +106,11 @@ def test_three_model_slots_and_three_seeds_are_declared() -> None:
     assert len(seeds) == 3
 
 
+NO_HYPOTHESIS = "research/results/gv-"
+"""A Govern measurement serves no hypothesis (card GV46's row is the first): it is filed under
+this prefix, which no hypothesis's results pattern may match."""
+
+
 def test_every_manifest_result_maps_to_exactly_one_hypothesis() -> None:
     globs = {name: ids(found["Results"]) for name, found in hypotheses().items()}
     files = [
@@ -116,6 +121,9 @@ def test_every_manifest_result_maps_to_exactly_one_hypothesis() -> None:
     ]
     for file in files:
         owners = [h for h, patterns in globs.items() if any(fnmatch(file, p) for p in patterns)]
+        if file.startswith(NO_HYPOTHESIS):
+            assert owners == [], f"{file} serves no hypothesis, yet {owners} names it"
+            continue
         assert len(owners) == 1, f"{file} maps to {owners or 'no hypothesis'}"
 
 
