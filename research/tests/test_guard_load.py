@@ -46,6 +46,7 @@ def test_percentiles_are_numpys_default_and_the_interval_is_seeded() -> None:
     lo, hi = guard_load.interval(values, 99, resamples=200, seed=7, level=0.95)
     again = guard_load.interval(values, 99, resamples=200, seed=7, level=0.95)
     assert (lo, hi) == again
+    assert lo is not None and hi is not None
     assert lo <= guard_load.percentile(values, 99) <= hi
     assert guard_load.interval([], 50, resamples=10, seed=1, level=0.95) == (None, None)
 
@@ -103,7 +104,12 @@ def test_the_capacity_arithmetic() -> None:
         "rate_per_second": 20,
         "days_per_month": 30,
         "core_hour_usd": 0.05,
-        "guard_model": {"input_tokens": 1000, "output_tokens": 30, "input_usd": 0.18, "output_usd": 0.18},
+        "guard_model": {
+            "input_tokens": 1000,
+            "output_tokens": 30,
+            "input_usd": 0.18,
+            "output_usd": 0.18,
+        },
     }
     c = guard_load.capacity(inputs, model)
     assert c["bytes_per_guard"] == pytest.approx(2000.0)

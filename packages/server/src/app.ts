@@ -43,9 +43,10 @@ import {
   UnknownReadError,
   withReasonTail,
 } from "@engram/core";
-import { Hono, type MiddlewareHandler } from "hono";
+import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { z } from "zod";
+import { type Admission, type Refusal, retryAfterSeconds, type Ticket } from "./admission.ts";
 import { type Attestation, attested, DELEGATION_HEADER, type Surface } from "./attest.ts";
 import {
   authenticate,
@@ -61,7 +62,7 @@ import { noninterferenceRefusal, noninterferent } from "./disclosure.ts";
 import type { DecisionExport } from "./export.ts";
 import { GuardStats, StatsRefusedError } from "./guard-stats.ts";
 import type { KeyStore } from "./keys.ts";
-import { API_PREFIX, ROUTES, type Route, UnverifiedActorError } from "./routes.ts";
+import { API_PREFIX, admissionAnswer, ROUTES, type Route, UnverifiedActorError } from "./routes.ts";
 import { isApiPath, uiResponse } from "./static.ts";
 import { NoStoreError, type Workspace } from "./workspace.ts";
 
@@ -124,6 +125,13 @@ export interface AppOptions {
   statsReaders?: readonly string[];
   /** The guard statistics this app keeps; a new one, since now, unless a caller shares one. */
   guardStats?: GuardStats;
+  /**
+   * Card GV22: admission control of the guard route (admission.ts), on the
+   * served path only: `engram serve` and `engram mcp --http` pass one with
+   * their limits; the in-process client, the runner and every registered run
+   * pass none, so their guards are never refused.
+   */
+  admission?: Admission;
 }
 
 type ErrorBody = z.infer<typeof ErrorResponse>;
@@ -224,21 +232,42 @@ export function credentialGuard(
     const outcome = await authenticate(credentials, c.req.header("authorization"), {
       now: now(),
       audience: resource,
+      from: clientAddress(c.env),
     });
     if (!outcome.ok) {
       const response = failure(
         outcome.status,
-        outcome.status === 401 ? "unauthorized" : "forbidden_actor",
+        outcome.status === 401
+          ? "unauthorized"
+          : outcome.status === 429
+            ? "too_many_requests"
+            : "forbidden_actor",
         outcome.message,
       );
       if (outcome.status === 401)
         response.headers.set("www-authenticate", wwwAuthenticate(resource, outcome.invalidToken));
+      // Card GV22: a wrong-credential limit says when to try again.
+      if (outcome.retry_after_ms !== undefined)
+        response.headers.set("retry-after", retryAfterSeconds(outcome.retry_after_ms));
       return response;
     }
     principals.set(c.req.raw, outcome.principal);
     await next();
   };
 }
+
+/**
+ * The client's address as @hono/node-server hands it (env.incoming, the
+ * Node request); undefined in process, where there is no socket.
+ */
+export function clientAddress(env: unknown): string | undefined {
+  const a = (env as { incoming?: { socket?: { remoteAddress?: unknown } } } | undefined)?.incoming
+    ?.socket?.remoteAddress;
+  return typeof a === "string" && a !== "" ? a : undefined;
+}
+
+/** The context variable holding a guard's admission ticket (card GV22). */
+const TICKET = "engramTicket" as never;
 
 /** Serves the protected-resource metadata (RFC 9728) at its well-known paths. */
 export function serveMetadata(app: Hono, credentials: Credentials, resource: string): void {
@@ -289,6 +318,25 @@ export function createApp(workspace: Workspace, options: AppOptions): Hono {
       ),
     );
   }
+  // Card GV22: a guard enters the admission queue once its credential is
+  // checked and before its body is read, so a backlog behind the event loop
+  // is counted; one past the queue's depth is refused here, before the route.
+  const admission = options.admission;
+  if (admission !== undefined)
+    app.use(GUARD_PATH, async (c, next) => {
+      if (c.req.method !== "POST") return next();
+      const ticket = admission.enter();
+      if (!ticket.ok) {
+        stats.releasedNothing("overload");
+        return admissionRefusal(c, workspace, ticket);
+      }
+      c.set(TICKET, ticket);
+      try {
+        await next();
+      } finally {
+        ticket.release();
+      }
+    });
 
   for (const r of ROUTES) register(app, r, workspace, options, principals, stats);
 
@@ -368,6 +416,16 @@ function register(
     const noninterference = workspace.responses?.noninterference === true;
     const refused = noninterference ? noninterferenceRefusal(r.id, body) : undefined;
     if (refused !== undefined) return failure(400, "invalid_call", refused);
+    // Card GV22: a held guard's turn, its actor bound: refused when it waited
+    // past the bound or its actor is past its rate, before the plane is called.
+    const ticket = r.observed === "guard" ? (c.get(TICKET) as Ticket | undefined) : undefined;
+    if (ticket !== undefined && options.admission !== undefined) {
+      const turn = options.admission.check(ticket, bodyActor(body)?.id ?? "unattributed");
+      if (!turn.ok) {
+        stats.releasedNothing(turn.limit === "rate" ? "rate" : "overload");
+        return admissionRefusal(c, workspace, turn);
+      }
+    }
     const attestation = attestationOf(
       options.auth,
       principal,
@@ -452,7 +510,8 @@ function register(
         // poisoned histogram (the collector also leaves any non-finite time out).
         const served = timer === undefined || arrived === undefined ? null : timer() - arrived;
         plumbing.answered(served !== null && Number.isFinite(served) ? served : null);
-        // Card GV7 counts here a deadline that left nothing; card GV22 an overload.
+        // Card GV7 counts here a deadline that left nothing; card GV22's
+        // refusals were counted before the route ran (admissionRefusal).
       }
       return response;
     } catch (e) {
@@ -470,6 +529,23 @@ function register(
       }
     }
   });
+}
+
+/**
+ * A guard refused by admission control (card GV22; plan rule 4): 200 with an
+ * empty context and the refusal's rule, as any guard's answer (core's
+ * refusedGuard, routes.ts admissionAnswer), the plane never called, nothing
+ * appended; a Retry-After header says when to ask again. Under
+ * responses.noninterference the declared fields are taken out as from any
+ * guard's answer.
+ */
+function admissionRefusal(c: Context, workspace: Workspace, refusal: Refusal): Response {
+  const answer = admissionAnswer(workspace, refusal.rule);
+  const shown =
+    workspace.responses?.noninterference === true ? noninterferent("guard", answer) : answer;
+  const response = c.json(shown as object, 200);
+  response.headers.set("retry-after", retryAfterSeconds(refusal.retry_after_ms));
+  return response;
 }
 
 /** The person an actor id acts for: an import actor's importer, else itself. */

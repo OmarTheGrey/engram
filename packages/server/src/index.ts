@@ -2,10 +2,22 @@
 // its OpenAPI document, the listener, and the workspace every surface opens
 // (the CLI and the MCP server import it). Verified actors (card E8.12, ADR
 // 0042): credentials, API keys and the attestation side table.
+// Card GV22: admission control on the served path and the wrong-credential limits.
+export {
+  Admission,
+  type AdmissionCounts,
+  type AdmissionLimits,
+  type CredentialLimitOptions,
+  CredentialLimits,
+  checkAdmission,
+  DEFAULT_ADMISSION,
+  DEFAULT_CREDENTIAL_LIMITS,
+} from "./admission.ts";
 export {
   type AppAuth,
   type AppOptions,
   allowedHosts,
+  clientAddress,
   createApp,
   credentialGuard,
   DEFAULT_PORT,

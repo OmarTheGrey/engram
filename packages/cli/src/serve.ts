@@ -8,6 +8,7 @@
 // decisions its calls append, off unless named.
 import { resolve } from "node:path";
 import {
+  type Admission,
   adoptionFailureReporter,
   bindRefusal,
   DEFAULT_PORT,
@@ -22,7 +23,13 @@ import {
   type ServeAuth,
   startExport,
 } from "@engram/server";
-import { durabilityFlagOf, guardBatchOf, parse, retrievalOf } from "./commands.ts";
+import {
+  durabilityFlagOf,
+  guardAdmissionOf,
+  guardBatchOf,
+  parse,
+  retrievalOf,
+} from "./commands.ts";
 import { OPTIONS } from "./registry.ts";
 import type { Io } from "./run.ts";
 import { buildActor, checkTime, UsageError } from "./setup.ts";
@@ -73,6 +80,13 @@ export function serveAuth(values: AuthFlags, host: string, io: Pick<Io, "cwd">):
     : { credentials, resource: values.resource };
 }
 
+/** Card GV22: the start line's words for the guard's admission control. */
+export function admissionWords(admission: Admission | undefined): string {
+  if (admission === undefined) return ", guard admission off";
+  const { queue, rate, wait_ms } = admission.limits;
+  return `, guard admission ${queue} held${rate === null ? "" : `, ${rate.per_second}/s per actor (burst ${rate.burst})`}${wait_ms === null ? "" : `, wait ${wait_ms} ms`}`;
+}
+
 export async function serveCommand(args: string[], io: Io): Promise<number> {
   const { values } = parse(args, OPTIONS.serve, false);
   let port = DEFAULT_PORT;
@@ -96,6 +110,8 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
   // Card GV6: the log's durability mode and the guards' batch, when asked.
   const durability = durabilityFlagOf(values.durability, undefined);
   const guardBatch = guardBatchOf(values["guard-batch"], undefined);
+  // Card GV22: admission control of POST /guard, on with its defaults unless off.
+  const admission = guardAdmissionOf(values["guard-admission"]);
   const workspace = openWorkspace({
     store: values.store,
     root: values.root,
@@ -163,6 +179,7 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
       auth,
       // Card GV23: the actors shown the guard statistics on a server with credentials.
       ...(values["stats-reader"] === undefined ? {} : { statsReaders: values["stats-reader"] }),
+      ...(admission === undefined ? {} : { admission }),
       onError: (e) =>
         io.err(`engram serve: internal error: ${e instanceof Error ? e.message : String(e)}\n`),
     });
@@ -174,7 +191,7 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
         ? "insecure loopback: actors are self-asserted"
         : `authenticated, resource ${server.resource}`;
     io.out(
-      `engram serve: listening on ${server.url} (log ${workspace.target.label}, ${workspace.policyLabel}, ${store}, viewer ${viewer?.id ?? "none"}, ${access}${values.noninterference === true ? ", noninterference: the declared fields removed (engram doctor --disclosure)" : ""}${retrieval === "index" ? ", guards on the text index" : ""}${guardBatch === undefined ? "" : ", guards batched on a read snapshot"}${durability === "normal" ? ", durability normal: a commit survives an application crash, not a power loss" : ""})\n`,
+      `engram serve: listening on ${server.url} (log ${workspace.target.label}, ${workspace.policyLabel}, ${store}, viewer ${viewer?.id ?? "none"}, ${access}${values.noninterference === true ? ", noninterference: the declared fields removed (engram doctor --disclosure)" : ""}${retrieval === "index" ? ", guards on the text index" : ""}${guardBatch === undefined ? "" : ", guards batched on a read snapshot"}${admissionWords(admission)}${durability === "normal" ? ", durability normal: a commit survives an application crash, not a power loss" : ""})\n`,
     );
     if (decisions)
       io.out(

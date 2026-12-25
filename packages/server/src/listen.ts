@@ -129,8 +129,10 @@ export function listen(workspace: Workspace, options: ListenOptions): Promise<Li
     let app: ReturnType<typeof createApp> | undefined;
     const server = serve(
       {
-        fetch: (request: Request) =>
-          app ? app.fetch(request) : new Response("starting", { status: 503 }),
+        // The Node request rides along as env (card GV22: the client's
+        // address, for the wrong-credential limit per address).
+        fetch: (request: Request, env: unknown) =>
+          app ? app.fetch(request, env) : new Response("starting", { status: 503 }),
         hostname: host,
         port: requested,
       },

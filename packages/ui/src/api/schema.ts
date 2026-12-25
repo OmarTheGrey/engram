@@ -1889,24 +1889,24 @@ export interface components {
             explanations: components["schemas"]["Explanation"][];
             /** @description The read's own count, not a count of what the guard returned: the items in the asker's reach (a scope it may read as a member, or a grant naming it) that match the question (with candidates, that the retriever proposed) and that the read filter removed: outside their validity window, not active, past their ttl, or reached through a grant whose class or expiry fails. Never an item outside the asker's reach, one a withhold keeps from it, or an admitted item the cap cut. */
             filtered: number;
-            /** @description The id of the read event the guard appended, committed before this answer left; POST /explain/{readId} takes it. Null when its deadline passed before the log's lock was taken (card GV7): nothing was decided or recorded. */
+            /** @description The id of the read event the guard appended, committed before this answer left; POST /explain/{readId} takes it. Null when its deadline passed before the log's lock was taken (card GV7), or when admission control refused it (card GV22): nothing was decided or recorded. */
             decision_id: string | null;
-            /** @description The read rule the guard was decided under, as its read event records it; engram/guard/deadline when its deadline passed before anything was decided. */
+            /** @description The read rule the guard was decided under, as its read event records it; engram/guard/deadline when its deadline passed before anything was decided; engram/guard/overloaded or engram/guard/rate when admission control refused it (card GV22). */
             policy_id: string;
             /** @description Whether the guard ran every stage in full: false exactly when cut is not null (card GV7). */
             complete: boolean;
             /** @description Where and why the guard did not run every stage in full, or null (card GV7). */
             cut: {
                 /**
-                 * @description engram/guard/deadline: the deadline cut it; engram/guard/fetch-limit: the fetch on the text index left out a live match at the server's own limit.
+                 * @description engram/guard/deadline: the deadline cut it; engram/guard/fetch-limit: the fetch on the text index left out a live match at the server's own limit; engram/guard/overloaded: admission control refused it, the server's queue of guards full or its wait past the bound (card GV22); engram/guard/rate: admission control refused it, its actor past its rate (card GV22).
                  * @enum {string}
                  */
-                rule: "engram/guard/deadline" | "engram/guard/fetch-limit";
+                rule: "engram/guard/deadline" | "engram/guard/fetch-limit" | "engram/guard/overloaded" | "engram/guard/rate";
                 /**
-                 * @description lock: the deadline passed before the log's lock was taken; fetch: the fetch left out a live match; rank: the rank stopped at the deadline with admitted candidates unranked.
+                 * @description lock: the deadline passed before the log's lock was taken; fetch: the fetch left out a live match; rank: the rank stopped at the deadline with admitted candidates unranked; admission: refused before the plane was called, nothing decided or recorded, with a Retry-After header (card GV22).
                  * @enum {string}
                  */
-                stage: "lock" | "fetch" | "rank";
+                stage: "lock" | "fetch" | "rank" | "admission";
                 /** @description The candidates the read filter judged: every one it fetched. */
                 fetched: number;
                 /** @description Of those it admitted, how many were ranked before the cut. */
@@ -2024,8 +2024,10 @@ export interface components {
             released_nothing: {
                 /** @description A deadline that left nothing (card GV7): a guard with a deadline whose cut was the deadline's and that returned no item, the log's lock not taken in time among them. Never null on this server. */
                 deadline: number | null;
-                /** @description An overloaded server's refusal (card GV22); null: not yet measured, since nothing sheds a guard until card GV22. */
+                /** @description An overloaded server's refusal (card GV22): admission control refused the guard before the plane was called (engram/guard/overloaded), its queue full or its wait past the bound. Zero on a server built without admission control. Never null on this server. */
                 overload: number | null;
+                /** @description A guard admission control refused because its actor was past its rate (card GV22, engram/guard/rate). */
+                rate: number;
                 /** @description A log that could not answer (a 500 or 503 from the guard route). */
                 unavailable: number;
             };
@@ -5519,7 +5521,7 @@ export interface components {
         ErrorResponse: {
             error: {
                 /** @enum {string} */
-                code: "bad_request" | "invalid_call" | "not_found" | "unsupported_media_type" | "payload_too_large" | "forbidden_host" | "forbidden_origin" | "unauthorized" | "forbidden_actor" | "unverified_actor" | "not_implemented" | "no_store" | "internal";
+                code: "bad_request" | "invalid_call" | "not_found" | "unsupported_media_type" | "payload_too_large" | "forbidden_host" | "forbidden_origin" | "unauthorized" | "forbidden_actor" | "unverified_actor" | "not_implemented" | "no_store" | "internal" | "too_many_requests";
                 message: string;
                 card?: string;
             };
@@ -6190,24 +6192,24 @@ export interface components {
             explanations: components["schemas"]["NI_Explanation"][];
             /** @description The read's own count, not a count of what the guard returned: the items in the asker's reach (a scope it may read as a member, or a grant naming it) that match the question (with candidates, that the retriever proposed) and that the read filter removed: outside their validity window, not active, past their ttl, or reached through a grant whose class or expiry fails. Never an item outside the asker's reach, one a withhold keeps from it, or an admitted item the cap cut. */
             filtered?: number;
-            /** @description The id of the read event the guard appended, committed before this answer left; POST /explain/{readId} takes it. Null when its deadline passed before the log's lock was taken (card GV7): nothing was decided or recorded. */
+            /** @description The id of the read event the guard appended, committed before this answer left; POST /explain/{readId} takes it. Null when its deadline passed before the log's lock was taken (card GV7), or when admission control refused it (card GV22): nothing was decided or recorded. */
             decision_id: string | null;
-            /** @description The read rule the guard was decided under, as its read event records it; engram/guard/deadline when its deadline passed before anything was decided. */
+            /** @description The read rule the guard was decided under, as its read event records it; engram/guard/deadline when its deadline passed before anything was decided; engram/guard/overloaded or engram/guard/rate when admission control refused it (card GV22). */
             policy_id: string;
             /** @description Whether the guard ran every stage in full: false exactly when cut is not null (card GV7). */
             complete: boolean;
             /** @description Where and why the guard did not run every stage in full, or null (card GV7). */
             cut: {
                 /**
-                 * @description engram/guard/deadline: the deadline cut it; engram/guard/fetch-limit: the fetch on the text index left out a live match at the server's own limit.
+                 * @description engram/guard/deadline: the deadline cut it; engram/guard/fetch-limit: the fetch on the text index left out a live match at the server's own limit; engram/guard/overloaded: admission control refused it, the server's queue of guards full or its wait past the bound (card GV22); engram/guard/rate: admission control refused it, its actor past its rate (card GV22).
                  * @enum {string}
                  */
-                rule: "engram/guard/deadline" | "engram/guard/fetch-limit";
+                rule: "engram/guard/deadline" | "engram/guard/fetch-limit" | "engram/guard/overloaded" | "engram/guard/rate";
                 /**
-                 * @description lock: the deadline passed before the log's lock was taken; fetch: the fetch left out a live match; rank: the rank stopped at the deadline with admitted candidates unranked.
+                 * @description lock: the deadline passed before the log's lock was taken; fetch: the fetch left out a live match; rank: the rank stopped at the deadline with admitted candidates unranked; admission: refused before the plane was called, nothing decided or recorded, with a Retry-After header (card GV22).
                  * @enum {string}
                  */
-                stage: "lock" | "fetch" | "rank";
+                stage: "lock" | "fetch" | "rank" | "admission";
                 /** @description The candidates the read filter judged: every one it fetched. */
                 fetched?: number;
                 /** @description Of those it admitted, how many were ranked before the cut. */

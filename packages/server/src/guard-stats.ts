@@ -49,12 +49,13 @@ export type Surface = z.infer<typeof StatsSurface>;
 export type Stage = (typeof STATS_STAGES)[number];
 export type ColdPath = "first_after_start" | "after_policy_reload" | "after_reach_epoch";
 /**
- * The reasons a guard released nothing that this server can observe today:
- * a log that could not answer, and a deadline that left nothing (card GV7).
- * An overloaded server's refusal (card GV22) is not measured until that card
- * lands, and its count is answered as null, never as an observed zero.
+ * The reasons a guard released nothing that this server observes: a log that
+ * could not answer, a deadline that left nothing (card GV7), and admission
+ * control's refusals (card GV22): an overload (a full queue, or a wait past
+ * its bound) and an actor past its rate. A server built without admission
+ * control (the in-process app) counts no refusal, an observed zero.
  */
-export type ReleasedNothing = "unavailable" | "deadline";
+export type ReleasedNothing = "unavailable" | "deadline" | "overload" | "rate";
 
 /**
  * Card GV7 (proposed, ADR 0073 decision 5): how much later than its deadline
@@ -219,7 +220,7 @@ export const STATS_NOTES = [
   "The first guard after start is kept apart (cold.first_after_start), bucketed like the rest: it pays what the process does once.",
   "after_policy_reload stays null: the server reads its policy once, at start, and never reloads it.",
   "after_reach_epoch stays null: there is no reach epoch until card GV4.",
-  "released_nothing.overload is null: not yet measured (card GV22); released_nothing.deadline counts guards whose deadline left nothing (card GV7); unavailable counts guards the log could not answer.",
+  "released_nothing.overload counts guards admission control refused as an overload, a full queue or a wait past its bound, and released_nothing.rate those refused for their actor's rate (card GV22; zero on a server built without admission control, the in-process app); released_nothing.deadline counts guards whose deadline left nothing (card GV7); unavailable counts guards the log could not answer. A refused guard is in no histogram.",
   "deadlines counts the guards with a deadline, the ones cut, and the ones answered later than their deadline plus tolerance_ms on the server's timer: the deadline-miss rate (card GV7).",
 ] as const;
 
@@ -263,6 +264,9 @@ export class GuardStats {
   };
   private next: ColdPath | null = "first_after_start";
   private unavailable = 0;
+  /** Card GV22: admission control's refusals. */
+  private overload = 0;
+  private rate = 0;
   /** Card GV7: the deadline counts. */
   private readonly deadlines = { guards: 0, cut: 0, late: 0, timed: 0, nothing: 0 };
 
@@ -330,9 +334,15 @@ export class GuardStats {
     group.add(o.surface, found);
   }
 
-  /** One guard that released nothing because the log could not answer (a deadline that left nothing is counted by record). */
+  /**
+   * One guard that released nothing: the log could not answer, or admission
+   * control refused it (card GV22). A deadline that left nothing is counted
+   * by record.
+   */
   releasedNothing(reason: ReleasedNothing): void {
     if (reason === "unavailable") this.unavailable++;
+    else if (reason === "overload") this.overload++;
+    else if (reason === "rate") this.rate++;
   }
 
   /**
@@ -416,7 +426,8 @@ export class GuardStats {
       },
       released_nothing: {
         deadline: this.deadlines.nothing,
-        overload: null,
+        overload: this.overload,
+        rate: this.rate,
         unavailable: this.unavailable,
       },
       deadlines: {

@@ -48,7 +48,11 @@ async function gated() {
     policy: loadPreset("medium"),
     newId: () => id(++n),
   });
-  await workspace.plane.write(dana, itemFor(1, { content: "release freeze starts friday" }) as never, NOW);
+  await workspace.plane.write(
+    dana,
+    itemFor(1, { content: "release freeze starts friday" }) as never,
+    NOW,
+  );
   await workspace.plane.write(
     { ...eve, memberships: ["person:eve"] },
     itemFor(2, {
@@ -234,8 +238,7 @@ describe("card GV22: admission control of the guard", () => {
     const g = await gated();
     const { guard, stats } = appOver(g.served, undefined);
     const answers = await Promise.all(Array.from({ length: 80 }, () => guard(dana)));
-    for (const r of answers)
-      expect(GuardResponse.parse(await r.json()).decision_id).not.toBeNull();
+    for (const r of answers) expect(GuardResponse.parse(await r.json()).decision_id).not.toBeNull();
     expect((await stats()).released_nothing).toMatchObject({ overload: 0, rate: 0 });
   });
 

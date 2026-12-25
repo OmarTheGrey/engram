@@ -92,7 +92,14 @@ import type {
   StyleMarkShape,
   TwinVoiceResponse,
 } from "@engram/sdk";
-import { BudgetFileError, readGuardBudget } from "@engram/server";
+import {
+  Admission,
+  type AdmissionLimits,
+  BudgetFileError,
+  checkAdmission,
+  DEFAULT_ADMISSION,
+  readGuardBudget,
+} from "@engram/server";
 import {
   actInSlices,
   batchTargets,
@@ -261,6 +268,44 @@ export function durabilityFlagOf(
       "--durability sets how the log this process opens commits; over --server give it to engram serve",
     );
   return mode;
+}
+
+/**
+ * Card GV22: the served guard's admission control `--guard-admission` names
+ * (packages/server/src/admission.ts): `off`, none; `<queue>,<rate>[/<burst>],<wait>`,
+ * `<rate>` `off` for no per-actor rate and `<wait>` `off` for no wait bound
+ * (the burst twice the rate, rounded up, unless given); absent, the
+ * defaults. The clock is performance.now, as the server's timer.
+ */
+export function guardAdmissionOf(value: string | undefined): Admission | undefined {
+  if (value === "off") return undefined;
+  let limits: AdmissionLimits = DEFAULT_ADMISSION;
+  if (value !== undefined) {
+    const usage = (why: string) =>
+      new UsageError(
+        `--guard-admission ${value}: give off, or <queue>,<rate a second>[/<burst>],<wait ms>, such as 64,10/20,1000 (${why})`,
+      );
+    const parts = value.split(",").map((p) => p.trim());
+    if (parts.length !== 3) throw usage("three parts");
+    const [queue, rate, wait] = parts as [string, string, string];
+    const num = (p: string) => (/^\d+(\.\d+)?$/.test(p) ? Number(p) : Number.NaN);
+    let pace: AdmissionLimits["rate"] = null;
+    if (rate !== "off") {
+      const [r, b] = rate.split("/");
+      const perSecond = num(r ?? "");
+      pace = {
+        per_second: perSecond,
+        burst: b === undefined ? Math.ceil(perSecond * 2) : num(b),
+      };
+    }
+    limits = { queue: num(queue), rate: pace, wait_ms: wait === "off" ? null : num(wait) };
+    try {
+      checkAdmission(limits);
+    } catch (e) {
+      throw usage((e as Error).message);
+    }
+  }
+  return new Admission(limits, () => performance.now());
 }
 
 /**
@@ -825,13 +870,16 @@ export const GUARD = plane({
         code: 0,
         out: json({ actor: a, question: p.question, ...g, log: logLabel(conn) }),
       };
-    // Card GV7: a deadline missed at the lock decided and recorded nothing.
+    // Card GV7: a deadline missed at the lock decided and recorded nothing;
+    // card GV22: nor did a guard the server's admission control refused.
     if (g.decision_id === null)
       return {
         code: 0,
         out: text([
           `guard as ${a.id} (${a.level}) under ${g.policy}: nothing decided, rule ${g.policy_id}`,
-          `the deadline of ${p.deadlineMs} ms passed before the log's lock was taken: an empty context, and nothing recorded`,
+          g.cut?.stage === "admission"
+            ? `the server's admission control refused it (${g.policy_id === "engram/guard/rate" ? "this actor is past its rate" : "its queue of guards is full, or the guard waited past its bound"}): an empty context, and nothing recorded; ask again in a moment`
+            : `the deadline of ${p.deadlineMs} ms passed before the log's lock was taken: an empty context, and nothing recorded`,
           ...guardLines(g),
         ]),
       };
@@ -879,7 +927,13 @@ interface GuardStatsAnswer {
     after_policy_reload: ColdPathAnswer;
     after_reach_epoch: ColdPathAnswer;
   };
-  released_nothing: { deadline: number | null; overload: number | null; unavailable: number };
+  released_nothing: {
+    deadline: number | null;
+    overload: number | null;
+    /** Card GV22: refused for the actor's rate; absent from a server before the card. */
+    rate?: number;
+    unavailable: number;
+  };
   /** Card GV7: the deadline-miss rate. */
   deadlines?: {
     guards: number;
@@ -981,7 +1035,7 @@ function guardStatsLines(g: GuardStatsAnswer, where: string): string[] {
     ),
     cold("after the reach epoch moves", g.cold.after_reach_epoch, "no reach epoch until card GV4"),
     "",
-    `released nothing: unavailable ${g.released_nothing.unavailable}, deadline ${count(g.released_nothing.deadline, "GV7")}, overload ${count(g.released_nothing.overload, "GV22")}`,
+    `released nothing: unavailable ${g.released_nothing.unavailable}, deadline ${count(g.released_nothing.deadline, "GV7")}, overload ${count(g.released_nothing.overload, "GV22")}, rate ${count(g.released_nothing.rate ?? null, "GV22")}`,
     ...(g.deadlines === undefined
       ? []
       : [

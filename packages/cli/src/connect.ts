@@ -6,6 +6,7 @@
 // own flags name the workspace.
 import { createEngramClient, type EngramClient } from "@engram/sdk";
 import {
+  type Admission,
   createApp,
   DEFAULT_PORT,
   type DecisionExport,
@@ -95,7 +96,12 @@ export function connect(
    * guards under (mcp_stdio), and the actors an MCP session over HTTP with
    * credentials may read the guard statistics as (--stats-reader).
    */
-  served: { surface?: "mcp_stdio"; statsReaders?: readonly string[] } = {},
+  served: {
+    surface?: "mcp_stdio";
+    statsReaders?: readonly string[];
+    /** Card GV22: engram mcp --http's admission control of memory_guard across its sessions. */
+    admission?: Admission;
+  } = {},
 ): Connection {
   const server = serverOf(io, flags);
   const wrap = (fetch: Fetch): Fetch => (io.transport ? io.transport(fetch) : fetch);
@@ -153,6 +159,7 @@ export function connect(
     ...(decisions ? { decisions } : {}),
     ...(served.surface === undefined ? {} : { surface: served.surface }),
     ...(served.statsReaders === undefined ? {} : { statsReaders: served.statsReaders }),
+    ...(served.admission === undefined ? {} : { admission: served.admission }),
   });
   return {
     client: createEngramClient({

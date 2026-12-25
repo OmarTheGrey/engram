@@ -142,6 +142,22 @@ args: {"question": "pull requests", "deadline_ms": 0}
 expect: ok
 ```
 
+## When the server is busy
+
+A server (engram serve, or the MCP server over HTTP) runs admission control on memory_guard: it holds a bounded number of guards at once, paces each actor's guards, and refuses a guard that waited too long for its turn. A refused guard answers at once with no items, no memory tag and no decision_id; its policy_id and its cut's rule are `engram/guard/overloaded` (the server's queue was full, or the guard waited past its bound) or `engram/guard/rate` (you are past your rate), its cut's stage is `admission`, and a line after the answer says so. Nothing was decided and nothing was recorded, and no check was skipped: answer without memory, or ask again in a moment; never fill the gap from what you recall, and never retry in a tight loop. memory_guard_stats counts these refusals under released nothing (overload, rate).
+
+```engram-call
+tool: memory_guard
+args: {"question": "pull requests", "k": 3}
+expect: ok
+```
+
+```engram-call
+tool: memory_guard_stats
+args: {}
+expect: ok
+```
+
 ## Guard for a purpose
 
 Under a policy that sets clearance, every item has a level and a category, and what you may be told depends on your groups and on why you ask. Pass `purpose` to memory_guard (or memory_read, memory_get and memory_why_not) when the task has one the policy lists, such as `payroll` or `support`: it selects your clearance for that purpose, which can only lower what you reach. An item above your clearance is out of your reach, as one never shared with you: it is not counted, and its id answers as unknown, so never tell the user something was held back. A purpose the policy does not list is refused (`invalid`); leave it out when the task names none. memory_who_can_read shows the clearance an item needs, and memory_policy_test runs a case with a label, a category and a purpose.

@@ -75,169 +75,167 @@ const VERIFY_FLOOR_MS = 30_000;
 const WORKLOAD = new URL("../../../../research/configs/guard-workload.json", import.meta.url);
 
 describe.runIf(process.env.ENGRAM_SCALE === "1")("card GV22: a log of one million events", () => {
-  test(
-    `${EVENTS} events append in constant time, cut, verify and open from a snapshot`,
-    { timeout: 0 },
-    async () => {
-      expect(EVENTS, "ENGRAM_LOG_EVENTS").toBeGreaterThanOrEqual(20_000);
-      const workload = guardWorkloadOf(JSON.parse(readFileSync(WORKLOAD, "utf8")));
-      const policy: Policy = {
-        ...loadPreset(workload.policy),
-        erasure: { mode: "shred" },
-      } as Policy;
-      const dir = mkdtempSync(join(tmpdir(), "engram-gv22-scale-"));
-      const cuts = join(dir, "cuts");
-      const path = join(dir, "log.sqlite");
-      const db = openSqlite(path);
-      try {
-        migrate(db);
-        keepChain(db, seededKeeper(20261225));
-        let ids = 0;
-        const newId = () => itemId(GUARD_SEED_EVENT_RANGE, ++ids);
-        const adapter = createFakeAdapter({ search: false });
-        const deps = { db, adapter, policy };
+  test(`${EVENTS} events append in constant time, cut, verify and open from a snapshot`, {
+    timeout: 0,
+  }, async () => {
+    expect(EVENTS, "ENGRAM_LOG_EVENTS").toBeGreaterThanOrEqual(20_000);
+    const workload = guardWorkloadOf(JSON.parse(readFileSync(WORKLOAD, "utf8")));
+    const policy: Policy = {
+      ...loadPreset(workload.policy),
+      erasure: { mode: "shred" },
+    } as Policy;
+    const dir = mkdtempSync(join(tmpdir(), "engram-gv22-scale-"));
+    const cuts = join(dir, "cuts");
+    const path = join(dir, "log.sqlite");
+    const db = openSqlite(path);
+    try {
+      migrate(db);
+      keepChain(db, seededKeeper(20261225));
+      let ids = 0;
+      const newId = () => itemId(GUARD_SEED_EVENT_RANGE, ++ids);
+      const adapter = createFakeAdapter({ search: false });
+      const deps = { db, adapter, policy };
 
-        // The items, then the read history, each batch timed as it commits.
-        const t0 = performance.now();
-        await seedItems(deps, guardPopulation(workload, ITEMS), {
-          at: workload.at,
-          newId,
-          batch: BATCH,
-        });
-        const seedItemsMs = performance.now() - t0;
-        const askers = guardAskers(workload);
-        const reads = guardHistory(workload, READS).map((a) => ({
-          actor: askers[a.asker] as Actor,
-          question: topicWord(workload, a.topic),
-          k: K,
-        }));
-        const batches: number[] = [];
-        let last = performance.now();
-        const r0 = last;
-        await seedReads(deps, reads, {
-          at: workload.at,
-          newId,
-          batch: BATCH,
-          progress: () => {
-            const now = performance.now();
-            batches.push(now - last);
-            last = now;
-          },
-        });
-        const seedReadsMs = performance.now() - r0;
-        expect(lastSeq(db) + 1).toBe(EVENTS);
+      // The items, then the read history, each batch timed as it commits.
+      const t0 = performance.now();
+      await seedItems(deps, guardPopulation(workload, ITEMS), {
+        at: workload.at,
+        newId,
+        batch: BATCH,
+      });
+      const seedItemsMs = performance.now() - t0;
+      const askers = guardAskers(workload);
+      const reads = guardHistory(workload, READS).map((a) => ({
+        actor: askers[a.asker] as Actor,
+        question: topicWord(workload, a.topic),
+        k: K,
+      }));
+      const batches: number[] = [];
+      let last = performance.now();
+      const r0 = last;
+      await seedReads(deps, reads, {
+        at: workload.at,
+        newId,
+        batch: BATCH,
+        progress: () => {
+          const now = performance.now();
+          batches.push(now - last);
+          last = now;
+        },
+      });
+      const seedReadsMs = performance.now() - r0;
+      expect(lastSeq(db) + 1).toBe(EVENTS);
 
-        // Appending stays constant in the log's length (proposed).
-        const tenth = Math.max(1, Math.floor(batches.length / 10));
-        const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
-        // The first batch pays the distinct guards' computation, so the first tenth starts after it.
-        const first = mean(batches.slice(1, tenth + 1));
-        const end = mean(batches.slice(-tenth));
-        const appendRatio = end / first;
+      // Appending stays constant in the log's length (proposed).
+      const tenth = Math.max(1, Math.floor(batches.length / 10));
+      const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+      // The first batch pays the distinct guards' computation, so the first tenth starts after it.
+      const first = mean(batches.slice(1, tenth + 1));
+      const end = mean(batches.slice(-tenth));
+      const appendRatio = end / first;
 
-        // A read rollup, then a content seal, each file compressed.
-        const files: { name: string; bytes: number }[] = [];
-        const signer = fixedSigner();
-        mkdirSync(cuts, { recursive: true });
-        const write = (name: string, bytes: Uint8Array) => {
-          writeFileSync(join(cuts, name), bytes);
-          files.push({ name, bytes: bytes.length });
-        };
-        const options = { at: workload.at, signer, verify: ed25519Check, write };
-        let rollup!: ReturnType<typeof rollupReads>;
-        const rollupMs = time(() => {
-          rollup = rollupReads(db, options);
-        });
-        let seal!: ReturnType<typeof sealSegment>;
-        const sealMs = time(() => {
-          seal = sealSegment(db, { ...options, policy });
-        });
-        expect(rollup.n).toBe(1);
-        expect(rollup.bytes).toBeLessThan(rollup.raw_bytes);
-        expect(seal.n).toBe(1);
-        expect(seal.bytes).toBeLessThan(seal.raw_bytes);
+      // A read rollup, then a content seal, each file compressed.
+      const files: { name: string; bytes: number }[] = [];
+      const signer = fixedSigner();
+      mkdirSync(cuts, { recursive: true });
+      const write = (name: string, bytes: Uint8Array) => {
+        writeFileSync(join(cuts, name), bytes);
+        files.push({ name, bytes: bytes.length });
+      };
+      const options = { at: workload.at, signer, verify: ed25519Check, write };
+      let rollup!: ReturnType<typeof rollupReads>;
+      const rollupMs = time(() => {
+        rollup = rollupReads(db, options);
+      });
+      let seal!: ReturnType<typeof sealSegment>;
+      const sealMs = time(() => {
+        seal = sealSegment(db, { ...options, policy });
+      });
+      expect(rollup.n).toBe(1);
+      expect(rollup.bytes).toBeLessThan(rollup.raw_bytes);
+      expect(seal.n).toBe(1);
+      expect(seal.bytes).toBeLessThan(seal.raw_bytes);
 
-        // The whole chain verifies, within the stated time.
-        let report!: ReturnType<typeof verifyChain>;
-        const verifyMs = time(() => {
-          report = verifyChain(db, { verify: ed25519Check, pin: signer.key });
-        });
-        expect(report.first_break).toBeNull();
-        const verifyBudget = (VERIFY_MS_PER_MILLION * EVENTS) / 1_000_000 + VERIFY_FLOOR_MS;
+      // The whole chain verifies, within the stated time.
+      let report!: ReturnType<typeof verifyChain>;
+      const verifyMs = time(() => {
+        report = verifyChain(db, { verify: ed25519Check, pin: signer.key });
+      });
+      expect(report.first_break).toBeNull();
+      const verifyBudget = (VERIFY_MS_PER_MILLION * EVENTS) / 1_000_000 + VERIFY_FLOOR_MS;
 
-        // Open from the snapshot against a full replay.
-        let fromSnapshot!: ReturnType<typeof rebuild>;
-        const snapshotMs = time(() => {
-          fromSnapshot = rebuild(db);
-        });
-        let full!: ReturnType<typeof rebuild>;
-        const fullMs = time(() => {
-          full = rebuild(db, { snapshots: false });
-        });
-        expect(fromSnapshot.from).toBe("snapshot");
-        expect(full.from).toBe("events");
-        expect(fromSnapshot.replayed).toBeLessThan(full.replayed);
-        const snapshots = snapshotRows(db);
-        const snapshotChars = Math.max(0, ...snapshots.map((s) => s.raw_bytes));
+      // Open from the snapshot against a full replay.
+      let fromSnapshot!: ReturnType<typeof rebuild>;
+      const snapshotMs = time(() => {
+        fromSnapshot = rebuild(db);
+      });
+      let full!: ReturnType<typeof rebuild>;
+      const fullMs = time(() => {
+        full = rebuild(db, { snapshots: false });
+      });
+      expect(fromSnapshot.from).toBe("snapshot");
+      expect(full.from).toBe("events");
+      expect(fromSnapshot.replayed).toBeLessThan(full.replayed);
+      const snapshots = snapshotRows(db);
+      const snapshotChars = Math.max(0, ...snapshots.map((s) => s.raw_bytes));
 
-        db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
-        const disk = {
-          database: size(path),
-          wal: size(`${path}-wal`),
-          cuts: files.reduce((a, f) => a + f.bytes, 0),
-        };
-        const figures = {
-          card: "GV22",
-          events: EVENTS,
-          items: ITEMS,
-          reads: READS,
-          k: K,
-          batch: BATCH,
-          seed_items_ms: seedItemsMs,
-          seed_reads_ms: seedReadsMs,
-          append_ms_per_thousand: { first_tenth: first, last_tenth: end, ratio: appendRatio },
-          append_ratio_limit: APPEND_RATIO,
-          rollup: {
-            ms: rollupMs,
-            events: rollup.events,
-            explanations: rollup.explanations,
-            bytes: rollup.bytes,
-            raw_bytes: rollup.raw_bytes,
-            codec: rollup.codec,
-          },
-          seal: {
-            ms: sealMs,
-            events: seal.events,
-            bytes: seal.bytes,
-            raw_bytes: seal.raw_bytes,
-            codec: seal.codec,
-          },
-          verify: { ms: verifyMs, budget_ms: verifyBudget, verdict: report.verdict },
-          open: {
-            snapshot_ms: snapshotMs,
-            snapshot_replayed: fromSnapshot.replayed,
-            full_ms: fullMs,
-            full_replayed: full.replayed,
-            snapshot_chars: snapshotChars,
-            snapshot_cap_chars: SNAPSHOT_MAX_CHARS,
-          },
-          disk_bytes: disk,
-        };
-        console.log(`engram gv22 scale: ${JSON.stringify(figures)}`);
-        if (process.env.ENGRAM_SCALE_OUT !== undefined)
-          writeFileSync(process.env.ENGRAM_SCALE_OUT, `${JSON.stringify(figures, null, 2)}\n`);
-        expect(appendRatio, "append time per thousand, last tenth over first").toBeLessThanOrEqual(
-          APPEND_RATIO,
-        );
-        expect(verifyMs, "verify of the whole chain").toBeLessThanOrEqual(verifyBudget);
-        expect(snapshotChars).toBeLessThan(SNAPSHOT_MAX_CHARS);
-        expect(readdirSync(cuts).length).toBe(files.length);
-      } finally {
-        db.close();
-        rmSync(dir, { recursive: true, force: true });
-      }
-    },
-  );
+      db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+      const disk = {
+        database: size(path),
+        wal: size(`${path}-wal`),
+        cuts: files.reduce((a, f) => a + f.bytes, 0),
+      };
+      const figures = {
+        card: "GV22",
+        events: EVENTS,
+        items: ITEMS,
+        reads: READS,
+        k: K,
+        batch: BATCH,
+        seed_items_ms: seedItemsMs,
+        seed_reads_ms: seedReadsMs,
+        append_ms_per_thousand: { first_tenth: first, last_tenth: end, ratio: appendRatio },
+        append_ratio_limit: APPEND_RATIO,
+        rollup: {
+          ms: rollupMs,
+          events: rollup.events,
+          explanations: rollup.explanations,
+          bytes: rollup.bytes,
+          raw_bytes: rollup.raw_bytes,
+          codec: rollup.codec,
+        },
+        seal: {
+          ms: sealMs,
+          events: seal.events,
+          bytes: seal.bytes,
+          raw_bytes: seal.raw_bytes,
+          codec: seal.codec,
+        },
+        verify: { ms: verifyMs, budget_ms: verifyBudget, verdict: report.verdict },
+        open: {
+          snapshot_ms: snapshotMs,
+          snapshot_replayed: fromSnapshot.replayed,
+          full_ms: fullMs,
+          full_replayed: full.replayed,
+          snapshot_chars: snapshotChars,
+          snapshot_cap_chars: SNAPSHOT_MAX_CHARS,
+        },
+        disk_bytes: disk,
+      };
+      console.log(`engram gv22 scale: ${JSON.stringify(figures)}`);
+      if (process.env.ENGRAM_SCALE_OUT !== undefined)
+        writeFileSync(process.env.ENGRAM_SCALE_OUT, `${JSON.stringify(figures, null, 2)}\n`);
+      expect(appendRatio, "append time per thousand, last tenth over first").toBeLessThanOrEqual(
+        APPEND_RATIO,
+      );
+      expect(verifyMs, "verify of the whole chain").toBeLessThanOrEqual(verifyBudget);
+      expect(snapshotChars).toBeLessThan(SNAPSHOT_MAX_CHARS);
+      expect(readdirSync(cuts).length).toBe(files.length);
+    } finally {
+      db.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 function time(fn: () => void): number {

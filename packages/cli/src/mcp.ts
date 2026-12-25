@@ -32,7 +32,13 @@ import type { Actor } from "@engram/core";
 import { type Authority, createMcpServer, serveHttp, serveStdio, toolsetsOf } from "@engram/mcp";
 import { createEngramClient, type EngramClient } from "@engram/sdk";
 import { adoptionFailureReporter, type LocalWorkspace } from "@engram/server";
-import { durabilityFlagOf, guardBatchOf, parse, retrievalOf } from "./commands.ts";
+import {
+  durabilityFlagOf,
+  guardAdmissionOf,
+  guardBatchOf,
+  parse,
+  retrievalOf,
+} from "./commands.ts";
 import { connect, serverOf, withToken } from "./connect.ts";
 import { mcpExtraTools } from "./mcp-tools.ts";
 import { AUTH_OPTIONS, OPTIONS } from "./registry.ts";
@@ -201,6 +207,21 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
         "--stats-reader names this process's readers; with --server the guard statistics are that server's, and engram serve --stats-reader names its readers",
       );
   }
+  // Card GV22: admission control of memory_guard across the sessions of
+  // --http, as engram serve's (on with its defaults); over stdio one harness
+  // launched the process and no guard is refused; over --server the server's.
+  if (values["guard-admission"] !== undefined && port === undefined)
+    throw new UsageError(
+      "--guard-admission applies to --http, whose sessions share one server; over stdio the harness's own process is never refused",
+    );
+  if (values["guard-admission"] !== undefined && serverOf(io, values) !== undefined)
+    throw new UsageError(
+      "--guard-admission is this process's; with --server the named server admits its guards (engram serve --guard-admission)",
+    );
+  const admission =
+    port === undefined || serverOf(io, values) !== undefined
+      ? undefined
+      : guardAdmissionOf(values["guard-admission"]);
   const actor: Actor | undefined = authenticated
     ? undefined
     : buildActor(values, values.owner, "model");
@@ -316,6 +337,7 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
     {
       surface: "mcp_stdio",
       ...(values["stats-reader"] === undefined ? {} : { statsReaders: values["stats-reader"] }),
+      ...(admission === undefined ? {} : { admission }),
     },
   );
   try {
