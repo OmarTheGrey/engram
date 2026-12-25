@@ -5,13 +5,17 @@
 // --server (the server opens its own log, engram serve --guard-batch
 // --durability); engram mcp refuses --guard-batch beside condition C7's tools
 // and both over --server; engram mcp install carries them into the entry.
+// Card GV53: engram_doctor over a running engram serve states the mode that
+// server's connection reports, by doctor's own status and words.
 // Temporary homes only.
 import { readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
+import { openPostgres } from "@engram/core";
 import { describe, expect, it } from "vitest";
 import { checkDurabilityMode } from "../src/doctor.ts";
 import { cli, logEvents, readArgs, tempDir } from "./helpers.ts";
+import { freshDatabase, postgresTarget } from "./postgres.ts";
 
 /** A log holding the Claude Code memory fixture, adopted by dana's read. */
 async function adopted() {
@@ -252,4 +256,103 @@ describe("engram mcp and engram mcp install with --guard-batch and --durability 
     expect(args[args.indexOf("--guard-batch") + 1]).toBe("2,16");
     expect(args[args.indexOf("--durability") + 1]).toBe("normal");
   });
+});
+
+/** A running `engram serve` with `flags`, and engram_doctor asked through a real `engram mcp --server`. */
+async function doctorOver(flags: string[]) {
+  const servePort = await freePort();
+  const mcpPort = await freePort();
+  const stopServe = new AbortController();
+  const stopMcp = new AbortController();
+  const server = `http://127.0.0.1:${servePort}`;
+  const serving = cli(["serve", "--insecure-loopback", "--port", String(servePort), ...flags], {
+    stop: stopServe.signal,
+  });
+  let running: ReturnType<typeof cli> | undefined;
+  try {
+    let viewer: { durability?: string } | undefined;
+    for (let i = 0; i < 400 && viewer === undefined; i++)
+      viewer = await fetch(`${server}/api/v1/viewer`)
+        .then((r) => r.json() as Promise<{ durability?: string }>)
+        .catch(async () => {
+          await new Promise((wait) => setTimeout(wait, 50));
+          return undefined;
+        });
+    running = cli(
+      [
+        ...["mcp", "--http", String(mcpPort), "--insecure-loopback", "--as", "person:dana"],
+        ...["--member", "person:dana", "--server", server, "--toolsets", "machine"],
+      ],
+      { stop: stopMcp.signal },
+    );
+    const url = `http://127.0.0.1:${mcpPort}/mcp`;
+    const id = await session(url);
+    const d = await rpc(
+      url,
+      {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "engram_doctor", arguments: {} },
+      },
+      id,
+    );
+    const answer = d.message.result?.structuredContent as {
+      warned: number;
+      checks: { name: string; status: string; detail: string }[];
+    };
+    return {
+      stated: viewer?.durability,
+      warned: answer.warned,
+      check: answer.checks.find((c) => c.name === "durability"),
+    };
+  } finally {
+    stopMcp.abort();
+    await running;
+    stopServe.abort();
+    await serving;
+  }
+}
+
+describe("engram_doctor over a running engram serve (review of card GV53)", () => {
+  it("warns of a server that commits under normal, naming what a commit does not survive, and passes full", async () => {
+    const db = join(await tempDir(), "engram.db");
+    const normal = await doctorOver(["--db", db, "--durability", "normal"]);
+    expect(normal.stated).toBe("normal");
+    expect(normal.check?.status).toBe("warn");
+    expect(normal.check?.detail).toContain("commits under durability normal");
+    expect(normal.check?.detail).toContain("not a power loss");
+    expect(normal.warned).toBeGreaterThanOrEqual(1);
+    const full = await doctorOver(["--db", db]);
+    expect(full.stated).toBe("full");
+    expect(full.check?.status).toBe("ok");
+    expect(full.check?.detail).toContain("survives an application crash and a power loss");
+  }, 120_000);
+
+  it("states an in-memory log as memory, never as full", async () => {
+    const memory = await doctorOver(["--db", ":memory:"]);
+    expect(memory.stated).toBe("memory");
+    expect(memory.check?.detail).toContain("nothing survives the process");
+  }, 120_000);
+
+  const pg = postgresTarget();
+  it.skipIf(!("url" in pg))(
+    "on Postgres states what the connection reports, not what no flag asked for: a database set to synchronous_commit off is normal",
+    async () => {
+      const admin = "url" in pg ? pg.url : "";
+      const url = freshDatabase(admin, "durability");
+      expect((await doctorOver(["--db", url])).stated).toBe("full");
+      const db = openPostgres(admin);
+      try {
+        db.exec(`ALTER DATABASE ${new URL(url).pathname.slice(1)} SET synchronous_commit = off`);
+      } finally {
+        db.close();
+      }
+      const off = await doctorOver(["--db", url]);
+      expect(off.stated).toBe("normal");
+      expect(off.check?.status).toBe("warn");
+      expect(off.check?.detail).toContain("not a power loss");
+    },
+    120_000,
+  );
 });

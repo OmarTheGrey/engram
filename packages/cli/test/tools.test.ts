@@ -33,6 +33,7 @@ import { loadPreset } from "@engram/core";
 import { DISCLOSURES } from "@engram/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { connect } from "../src/connect.ts";
+import { durabilityWords } from "../src/doctor.ts";
 import type { Io } from "../src/run.ts";
 import { checkedPath, claimNew } from "../src/tools/context.ts";
 import {
@@ -821,39 +822,56 @@ describe("the machine tools", () => {
       const servedCheck = (
         served.structured.checks as { name: string; status: string; detail: string }[]
       ).find((c) => c.name === "durability");
-      expect(servedCheck?.status).toBe("ok");
+      // Normal is a warning over a server as it is on this machine's own log
+      // (review of card GV53), with the same words for what a commit survives.
+      expect(servedCheck?.status).toBe(mode === "full" ? "ok" : "warn");
       expect(servedCheck?.detail ?? "").toContain(
         `which states on GET /viewer that it commits under durability ${mode}`,
       );
+      expect(servedCheck?.detail ?? "").toContain(durabilityWords(mode).survives);
+      if (mode === "normal") {
+        expect(servedCheck?.detail ?? "").toContain("not a power loss");
+        expect(served.structured.warned).toBeGreaterThanOrEqual(1);
+      }
     }
-    // A server that states no mode (older than the field) leaves it the server's to state;
-    // the verdict is recomputed, so the durability check failing here says no check failed.
-    const answer = {
-      ok: true,
-      text: "engram_doctor: a check failed",
-      structured: {
-        verdict: "a check failed",
-        exit: 1,
-        failed: 1,
-        warned: 0,
-        checks: [
-          { name: "log", status: "ok", detail: "sqlite" },
-          { name: "durability", status: "fail", detail: "no log here" },
-        ],
-      },
+    // Every mode a server can state, by doctor's own status and words; the verdict is
+    // recomputed, so the durability check failing here says no check failed.
+    const judged = (viewer: Parameters<typeof serversDurability>[2]) => {
+      const answer = {
+        ok: true,
+        text: "engram_doctor: a check failed",
+        structured: {
+          verdict: "a check failed",
+          exit: 1,
+          failed: 1,
+          warned: 0,
+          checks: [
+            { name: "log", status: "ok", detail: "sqlite" },
+            { name: "durability", status: "fail", detail: "no log here" },
+          ],
+        },
+      };
+      const a = serversDurability(answer, "http://127.0.0.1:9", viewer);
+      expect(a.text).toBe("engram_doctor: every check passed");
+      expect(a.structured).toMatchObject({ verdict: "every check passed", exit: 0, failed: 0 });
+      const c = (a.structured.checks as { name: string; status: string; detail: string }[]).find(
+        (x) => x.name === "durability",
+      );
+      return { status: c?.status, detail: c?.detail ?? "", warned: a.structured.warned };
     };
-    const unstated = serversDurability(answer, "http://127.0.0.1:9", undefined);
-    expect(unstated.text).toBe("engram_doctor: every check passed");
-    expect(unstated.structured).toMatchObject({
-      verdict: "every check passed",
-      exit: 0,
-      failed: 0,
-    });
-    const unstatedCheck = (
-      unstated.structured.checks as { name: string; status: string; detail: string }[]
-    ).find((c) => c.name === "durability");
-    expect(unstatedCheck?.status).toBe("skip");
-    expect(unstatedCheck?.detail ?? "").toMatch(/the server's to state/);
+    expect(judged({ answered: true, mode: "full" })).toMatchObject({ status: "ok", warned: 0 });
+    expect(judged({ answered: true, mode: "normal" })).toMatchObject({ status: "warn", warned: 1 });
+    expect(judged({ answered: true, mode: "memory" }).detail).toMatch(/nothing survives/);
+    expect(judged({ answered: true, mode: "other" })).toMatchObject({ status: "warn", warned: 1 });
+    // A server that states no mode (older than the field) leaves it the server's to state.
+    const unstated = judged({ answered: true });
+    expect(unstated.status).toBe("skip");
+    expect(unstated.detail).toMatch(/the server's to state.*does not state it on GET \/viewer/);
+    // One that refused the question or could not be reached is not said to have answered it.
+    const silent = judged({ answered: false, why: "refused it (HTTP 401)" });
+    expect(silent.status).toBe("skip");
+    expect(silent.detail).toMatch(/the server's to state.*refused it \(HTTP 401\)/);
+    expect(silent.detail).not.toMatch(/does not state/);
     // Card GV31: with disclosure, the declared list, as engram doctor --disclosure gives it.
     const declared = await call("engram_doctor", { disclosure: true });
     expect(declared.ok, declared.text).toBe(true);

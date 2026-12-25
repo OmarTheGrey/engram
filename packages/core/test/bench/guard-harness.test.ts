@@ -18,6 +18,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
 import {
   calibrate,
+  type DeadlineAsk,
   deadlineFigures,
   descendants,
   estimate,
@@ -28,6 +29,7 @@ import {
   measuredSoFar,
   mixCapacity,
   nextRate,
+  pairDeadlines,
   partRecord,
   quietBy,
   repairSamples,
@@ -675,6 +677,55 @@ describe("the two samples and the plan (the coordinator's change of 2026-12-14)"
 });
 
 describe("the deadline cells' figures (card GV53)", () => {
+  test("a question not answered without a deadline is in no cell and is counted as unpaired (review of card GV53)", () => {
+    const one = (ids: string[] | undefined): DeadlineAsk => ({
+      sample: { outcome: ids === undefined ? "errored" : "completed" } as DeadlineAsk["sample"],
+      ms: ids === undefined ? null : 1,
+      answer:
+        ids === undefined
+          ? undefined
+          : ({ items: ids.map((id) => ({ id })) } as unknown as DeadlineAsk["answer"]),
+    });
+    const { cells, unpaired } = pairDeadlines(
+      [
+        new Map([
+          [undefined, one(["a", "b"])],
+          [5, one(["a"])],
+          [20, one(["a", "b"])],
+        ]),
+        new Map([
+          [undefined, one(undefined)],
+          [5, one(["a"])],
+          [20, one(["a"])],
+        ]),
+        // Its call under a deadline failed: it stays in that cell, unanswered.
+        new Map([
+          [undefined, one(["a"])],
+          [5, one(undefined)],
+          [20, one(["a"])],
+        ]),
+      ],
+      [5, 20],
+    );
+    expect(unpaired).toBe(1);
+    expect(cells.map((c) => [c.deadline, c.rows.map((r) => r.call)])).toEqual([
+      [
+        5,
+        [
+          { route_ms: 1, cut: false, reference: 2, kept: 1 },
+          { route_ms: null, cut: false, reference: 1, kept: 0 },
+        ],
+      ],
+      [
+        20,
+        [
+          { route_ms: 1, cut: false, reference: 2, kept: 2 },
+          { route_ms: 1, cut: false, reference: 1, kept: 1 },
+        ],
+      ],
+    ]);
+  });
+
   const call = (o: Partial<Parameters<typeof deadlineFigures>[0][number]>) => ({
     route_ms: 4,
     cut: false,
@@ -889,7 +940,7 @@ describe("the harness, run tiny", () => {
         const [header, none, ample] = out as [GuardRecord, GuardRecord, GuardRecord];
         expect(header).toMatchObject({ card: "GV7", retrieval: "index", deadlines: [0, 60_000] });
         for (const cell of [none, ample]) {
-          expect(cell).toMatchObject({ backend, size: 1000, calls: 12, errors: [] });
+          expect(cell).toMatchObject({ backend, size: 1000, calls: 12, unpaired: 0, errors: [] });
           const g = cell.guards as Record<string, unknown[]>;
           for (const column of Object.values(g)) expect(column).toHaveLength(12);
           expect(g.route_ms?.every((x) => typeof x === "number")).toBe(true);
