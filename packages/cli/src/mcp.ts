@@ -39,6 +39,7 @@ import {
   watchMemberships,
 } from "@engram/server";
 import {
+  audienceKeysOf,
   auditScopeOf,
   durabilityFlagOf,
   guardAdmissionOf,
@@ -231,6 +232,14 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
     port === undefined || serverOf(io, values) !== undefined
       ? undefined
       : guardAdmissionOf(values["guard-admission"]);
+  // Card GV34: memory_guard's audience resolves from this key file over
+  // stdio and under the waiver; over --http with credentials from those, and
+  // over --server from the server's.
+  const audienceKeys = audienceKeysOf(values["audience-keys"], serverOf(io, values));
+  if (audienceKeys !== undefined && authenticated)
+    throw new UsageError(
+      "--audience-keys names where an audience resolves with no credentials (stdio, or --http under --insecure-loopback); over --http with credentials memory_guard's audience resolves from them",
+    );
   const actor: Actor | undefined = authenticated
     ? undefined
     : buildActor(values, values.owner, "model");
@@ -342,6 +351,8 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
         now: () => io.now(),
         ...(auditScope === undefined ? {} : { auditScope }),
       },
+      // Card GV34: where memory_guard's audience ids resolve, when named.
+      ...(audienceKeys === undefined ? {} : { audienceKeys }),
     }),
     (ws) => {
       opened = ws;

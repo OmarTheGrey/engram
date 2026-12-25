@@ -19,11 +19,7 @@ import { audienceAdmits } from "../../../src/oracle.ts";
 import { GUARD_AUDIENCE_MAX, type GuardResult } from "../../../src/plane/guard.ts";
 import { readCounts, readGuard } from "../../../src/plane/read-reason.ts";
 import { type Actor, createPlane, InvalidCallError, type PlaneDeps } from "../../../src/plane.ts";
-import {
-  clearanceOf,
-  clearedForAudience,
-  lowestClearance,
-} from "../../../src/policy/clearance.ts";
+import { clearanceOf, clearedForAudience, lowestClearance } from "../../../src/policy/clearance.ts";
 import type { MemoryItem, Policy, SensitivityLevel } from "../../../src/schema.ts";
 import { AT, id, item, testPolicy } from "./helpers.ts";
 
@@ -82,7 +78,11 @@ function seedItems(): MemoryItem[] {
   ];
 }
 
-type Env = { db: ReturnType<typeof openSqlite>; deps: PlaneDeps; plane: ReturnType<typeof createPlane> };
+type Env = {
+  db: ReturnType<typeof openSqlite>;
+  deps: PlaneDeps;
+  plane: ReturnType<typeof createPlane>;
+};
 
 /** A plane over SQLite and the fake store, holding `items` planted in the store and the log. */
 async function planted(
@@ -196,7 +196,11 @@ describe("the audience narrows a guard to what every recipient may read (card GV
       audience: [sara],
     });
     expect(ids(before)).toEqual([id(4)]);
-    const set = await env.plane.withhold(omar, { item_id: id(4), until: "2027-01-01T00:00:00Z" }, AT);
+    const set = await env.plane.withhold(
+      omar,
+      { item_id: id(4), until: "2027-01-01T00:00:00Z" },
+      AT,
+    );
     expect(set.event.decision, set.event.reason).toBe("allow");
     // omar still reads its own item; sara, in the audience, may not.
     expect(ids(await env.plane.guard(omar, { question: "checklist", at: AT }))).toEqual([id(4)]);
@@ -321,7 +325,8 @@ describe("the audience narrows a guard to what every recipient may read (card GV
     for (const audience of [
       ["person:sara"],
       "person:sara",
-      [{ id: "sara", level: "team", memberships: [] }],
+      [{ id: "", level: "team", memberships: [] }],
+      [{ ...sara, memberships: "team:platform" }],
       [{ ...sara, level: "boss" }],
       tooMany,
     ])

@@ -81,6 +81,8 @@ import {
   useSealing,
 } from "@engram/core";
 import { attested, attestingDb, backgroundAttestation, outsideRequest } from "./attest.ts";
+import type { AudienceDirectory } from "./auth.ts";
+import { openKeyStore } from "./keys.ts";
 import { loadOperatorKey, OPERATOR_KEY_ENV, operatorKeyPath } from "./operator-key.ts";
 
 /** Bad input: printed with the command name, exit code 2. */
@@ -806,6 +808,12 @@ export interface Workspace {
    * actor its records name, and the policy change the open recorded.
    */
   governance?: WorkspaceGovernance;
+  /**
+   * Card GV34: where a guard's audience ids resolve on a workspace with no
+   * credentials of its own (WorkspaceOptions.audienceKeys); absent, an
+   * audience resolves only on a server with credentials.
+   */
+  audienceDirectory?: AudienceDirectory;
 }
 
 /** What a governed workspace knows of its governance (card GV32b). */
@@ -1050,6 +1058,8 @@ export function workspaceOf(
     responses?: ResponseOptions;
     /** Card GV32b: the governance a caller's governed deps record (deps.governance). */
     governance?: WorkspaceGovernance;
+    /** Where a guard's audience ids resolve with no credentials (card GV34). */
+    audienceDirectory?: AudienceDirectory;
   } = {},
 ): Workspace {
   // The log handle is used as given: a caller that serves this workspace and
@@ -1073,6 +1083,9 @@ export function workspaceOf(
     ...(extra.ingestRoot === undefined ? {} : { ingestRoot: extra.ingestRoot }),
     ...(extra.responses === undefined ? {} : { responses: extra.responses }),
     ...(extra.governance === undefined ? {} : { governance: extra.governance }),
+    ...(extra.audienceDirectory === undefined
+      ? {}
+      : { audienceDirectory: extra.audienceDirectory }),
   };
   const adoption =
     extra.adoption === undefined ? undefined : backgroundAdoption(workspace, extra.adoption);
@@ -1128,6 +1141,14 @@ export interface WorkspaceOptions extends StoreFlags {
    * (engram serve, engram mcp, engram guard); absent from every registered run.
    */
   guardBatch?: CommitBatch;
+  /**
+   * Card GV34: a key file whose active keys' actors a guard's audience ids
+   * resolve to, for a workspace that holds no credentials of its own (in
+   * process, and engram serve under --insecure-loopback): `--audience-keys`
+   * (engram guard, engram mcp, engram serve). It authenticates nothing. A
+   * server with credentials resolves an audience from those instead.
+   */
+  audienceKeys?: string;
   /**
    * Card GV19: false leaves the projection as it is at open, where the
    * opener otherwise rebuilds a cut log's lost or behind projection from its
@@ -1235,6 +1256,16 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
   const wantsStore =
     options.requireStore === true || options.store !== undefined || options.root !== undefined;
   const opened = wantsStore ? openStore(options, (p) => resolve(options.cwd, p)) : null;
+  // Card GV34: the key file an audience resolves from, opened now, so a bad
+  // file is a usage error before the log is touched.
+  let audienceDirectory: AudienceDirectory | undefined;
+  if (options.audienceKeys !== undefined)
+    try {
+      const keys = openKeyStore(resolve(options.cwd, options.audienceKeys));
+      audienceDirectory = { actorsOf: (id, now) => keys.actors(id, now) };
+    } catch (e) {
+      throw new UsageError(`--audience-keys: ${(e as Error).message}`);
+    }
   // Card OKP: the operator key (operator-key.ts), from --operator-key or
   // ENGRAM_OPERATOR_KEY, never from inside the log's folder. Under shred it is
   // loaded now and required, so a shred policy with none fails closed here
@@ -1418,6 +1449,7 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
             },
           },
         }),
+    ...(audienceDirectory === undefined ? {} : { audienceDirectory }),
     // Card TW21: the source cache sits in the log's .engram folder (or the
     // home's), so the offboarding that erases the log's person erases it too.
     ingestRoot: ingestRoot(

@@ -35,9 +35,18 @@
 // candidate, not counted in `filtered`, its id unknown to a by-id read,
 // who-can-read and explain-absent. So the read path applies it through the
 // same predicate shape (policy/withhold.ts Withheld).
+//
+// The audience (card GV34; ADR 0073 decisions 17 and 30): a guard whose
+// answer others will see or hear names them, and an item is admitted only
+// when the asker and every member may read it, its clearance judged, in the
+// item's category, at the lowest clearance among them for the guard's
+// purpose (lowestClearance, clearedForAudience). The owner of an item never
+// lowers it, as above. audienceFilter is that check in the withhold's shape,
+// composed with the others, so an item the audience excludes is out of the
+// guard's reach as a withheld one is.
 import type { Actor } from "../actor.ts";
 import type { MemoryItem, Policy, SensitivityLevel } from "../schema.ts";
-import { scopeLevel } from "./evaluate.ts";
+import { readableAt, readableScope, scopeLevel } from "./evaluate.ts";
 import type { Withheld } from "./withhold.ts";
 
 /** WeClone's four levels, lowest first (schema.ts SensitivityLevel). */
@@ -214,6 +223,100 @@ export function clearanceFilter(
       ? !clearedWith(policy, reader, clearance, item)
       : !cleared(policy, reader, item, purpose);
   kept.needsContent = () => false;
+  return kept;
+}
+
+/**
+ * The lowest of several clearances (card GV34): for each category, the lowest
+ * level every one of them reaches; a category one of them does not name is
+ * reached at no level. Of no clearance at all, the empty map (no recipient,
+ * nothing to clear for), which no caller asks for.
+ */
+export function lowestClearance(clearances: readonly ClearanceMap[]): ClearanceMap {
+  const [first, ...rest] = clearances;
+  const out = new Map<string, SensitivityLevel>();
+  if (first === undefined) return out;
+  for (const [category, level] of first) {
+    let low: SensitivityLevel | undefined = level;
+    for (const c of rest) {
+      const other = c.get(category);
+      if (other === undefined) {
+        low = undefined;
+        break;
+      }
+      if (low !== undefined && clearanceRank(other) < clearanceRank(low)) low = other;
+    }
+    if (low !== undefined) out.set(category, low);
+  }
+  return out;
+}
+
+/**
+ * Whether every one of `recipients`, reading for `purpose`, is cleared for
+ * `item` (card GV34): the item is judged, in its effective category, at the
+ * lowest clearance among the recipients other than its owner (who always
+ * reads its own item, so never lowers it); an item only its owner receives
+ * is cleared. True when the filter is off.
+ */
+export function clearedForAudience(
+  policy: Policy,
+  recipients: readonly Pick<Actor, "id" | "level" | "memberships">[],
+  item: Labelled,
+  purpose?: string,
+): boolean {
+  if (!clearanceOn(policy)) return true;
+  const others = recipients.filter((r) => r.id !== item.owner);
+  if (others.length === 0) return true;
+  const low = lowestClearance(others.map((r) => clearanceOf(policy, r, purpose)));
+  return clearedWith(policy, { id: " " }, low, item);
+}
+
+/**
+ * The audience's check (card GV34) as a predicate of the withhold's shape
+ * (true: kept from the guard), bound to the asker, its `audience` (the
+ * actors who will see or hear the answer, the asker left out) and the
+ * guard's time and purpose: an item is kept unless every member of the
+ * audience may read it at `at`: by a readable scope or a live grant
+ * (evaluate.ts readableAt), with no withhold in force keeping it from that
+ * member (`held`, the read's own withhold predicate, policy/withhold.ts
+ * withheldFrom), and cleared for it, the asker included, at the lowest
+ * clearance among them (clearedForAudience). Status, ttl and validity are
+ * the item's alone, judged once by the read filter for the asker. Undefined
+ * for an empty audience, so a guard without one runs exactly what it ran
+ * before the card. It needs an item whole (its grants, or its content for a
+ * facet withhold) only where a member does not reach the item's scope or a
+ * member's withhold could cover it; it names no persons.
+ */
+export function audienceFilter(
+  policy: Policy,
+  asker: Pick<Actor, "id" | "level" | "memberships">,
+  audience: readonly Actor[],
+  at: string,
+  held: Withheld | undefined,
+  purpose?: string,
+): Withheld | undefined {
+  if (audience.length === 0) return undefined;
+  const on = clearanceOn(policy);
+  const recipients = [asker, ...audience];
+  const clearances = on ? recipients.map((r) => clearanceOf(policy, r, purpose)) : [];
+  const cleared = (item: Labelled): boolean => {
+    if (!on) return true;
+    const others = clearances.filter((_, n) => recipients[n]?.id !== item.owner);
+    return others.length === 0 || clearedWith(policy, { id: " " }, lowestClearance(others), item);
+  };
+  const kept: Withheld = (_reader, item) =>
+    !audience.every(
+      (m) => readableAt(policy, m, item, at) && (held === undefined || !held(m, item)),
+    ) || !cleared(item);
+  // An item held by its columns alone carries no grants: a member who does
+  // not reach its scope is judged on the item read whole, and so is one a
+  // facet withhold of its person could cover.
+  kept.needsContent = (_reader, item) =>
+    audience.some(
+      (m) =>
+        !readableScope(policy, m, item.scope) ||
+        (held !== undefined && (held.needsContent === undefined || held.needsContent(m, item))),
+    );
   return kept;
 }
 

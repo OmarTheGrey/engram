@@ -1526,6 +1526,8 @@ const IN_PROCESS_ONLY: readonly string[] = [
   "guard-batch",
   // Card GV32b: and names its own audit scope.
   "audit-scope",
+  // Card GV34: and resolves an audience from its own credentials.
+  "audience-keys",
 ];
 
 /** The OS user name the default principal is made from: USER, USERNAME, then LOGNAME. */

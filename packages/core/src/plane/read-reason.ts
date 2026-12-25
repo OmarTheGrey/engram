@@ -44,7 +44,11 @@
 // its fetched count is the candidates'. A read or guard declaring a purpose
 // (card GV10) ends its reason with `; purpose <p>`, the reader's own input,
 // shown to it too; its counts never count an item above the reader's
-// clearance, which is out of its reach. A plain read's
+// clearance, which is out of its reach. A guard naming an audience (card
+// GV34) ends its reason, after any purpose clause, with `; audience <n>
+// <digest>`: the distinct ids it named and a digest of them, never an id,
+// shown to the asker as written; its counts never count an item a member
+// of the audience may not read, which is out of the guard's reach. A plain read's
 // reason has none of these clauses, byte for byte as before the cards.
 import { z } from "zod";
 import { shownStubReason } from "../log/chain.ts";
@@ -128,7 +132,10 @@ export function formatReadReason(
             ? ""
             : `${DEADLINE_CLAUSE}${guard.deadline.ranked} of ${guard.deadline.fetched} fetched`
         }${guard.cut === null ? "" : `${CUT_CLAUSE}${guard.cut.k} of ${guard.cut.of}`}`) +
-    (purpose === undefined ? "" : `${PURPOSE_CLAUSE}${purpose}`)
+    (purpose === undefined ? "" : `${PURPOSE_CLAUSE}${purpose}`) +
+    (guard?.audience === undefined
+      ? ""
+      : `${AUDIENCE_CLAUSE}${guard.audience.size} ${guard.audience.digest}`)
   );
 }
 
@@ -160,6 +167,13 @@ export interface GuardMark {
    * never an item; absent on a guard the deadline did not cut.
    */
   deadline?: { ranked: number; fetched: number };
+  /**
+   * On a guard naming an audience (card GV34): how many distinct ids it
+   * named, the asker left out, and a digest of them (plane/guard.ts
+   * audienceDigest), never an id. Written last, after any purpose clause, as
+   * `; audience <size> <digest>`. Absent on a guard with none.
+   */
+  audience?: { size: number; digest: string };
 }
 
 /**
@@ -178,6 +192,7 @@ export function readGuard(event: Pick<MemoryEvent, "op" | "reason">): GuardMark 
       : { candidates: { proposed: Number(m[16]), admitted: Number(m[18]) } }),
     ...(m[19] === undefined ? {} : { fetch: { limit: Number(m[19]) } }),
     ...(m[20] === undefined ? {} : { deadline: { ranked: Number(m[20]), fetched: Number(m[21]) } }),
+    ...(m[25] === undefined ? {} : { audience: { size: Number(m[25]), digest: m[26] as string } }),
   };
 }
 
@@ -202,8 +217,10 @@ const CUT_CLAUSE = "; cut to ";
 const FETCH_CLAUSE = "; fetch cut at ";
 const DEADLINE_CLAUSE = "; cut at deadline after ";
 const PURPOSE_CLAUSE = "; purpose ";
+const AUDIENCE_CLAUSE = "; audience ";
 /** The asked-of clause at a reason's end, as formatReadReason writes it. */
-const ASKED_AT_END = /; asked of \S+?(?=; guard|; purpose [a-z][a-z0-9-]*$|$)/;
+const ASKED_AT_END =
+  /; asked of \S+?(?=; guard|; purpose [a-z][a-z0-9-]*(?:; audience [1-9]\d* \S+)?$|; audience [1-9]\d* \S+$|$)/;
 
 /** What a reader is shown in place of the out-of-reach count (card RD2). */
 export const OUT_OF_REACH_WITHHELD =
@@ -213,7 +230,7 @@ const OUT_OF_REACH_COUNT =
   /\d+ projected (?:item|items) outside the reader's reach were not candidates/;
 
 const REASON =
-  /^returned (\d+) of (\d+) candidates; (\d+) filtered \((\d+) outside the validity window, (\d+) not active, (\d+) past their ttl, (\d+) by a grant's class or expiry\); (?:(\d+) cut by the read limit; )?(?:(\d+) projected (item|items) outside the reader's reach were not candidates|items outside the reader's reach are not counted for the reader)(?:; validity windows judged at (\S+))?(?:; narrowed by ((?:scope|owner|class)(?:(?:, | and )(?:owner|class|admitted))*))?(?:; read by id (\S+))?(?:; asked of (\S+))?(; guard(?:; (\d+) (id|ids) proposed, (\d+) admitted)?(?:; fetch cut at ([1-9]\d*))?(?:; cut at deadline after (\d+) of (\d+) fetched)?(?:; cut to (\d+) of (\d+))?)?(?:; purpose ([a-z][a-z0-9]*(?:-[a-z0-9]+)*))?$/;
+  /^returned (\d+) of (\d+) candidates; (\d+) filtered \((\d+) outside the validity window, (\d+) not active, (\d+) past their ttl, (\d+) by a grant's class or expiry\); (?:(\d+) cut by the read limit; )?(?:(\d+) projected (item|items) outside the reader's reach were not candidates|items outside the reader's reach are not counted for the reader)(?:; validity windows judged at (\S+))?(?:; narrowed by ((?:scope|owner|class)(?:(?:, | and )(?:owner|class|admitted))*))?(?:; read by id (\S+))?(?:; asked of (\S+))?(; guard(?:; (\d+) (id|ids) proposed, (\d+) admitted)?(?:; fetch cut at ([1-9]\d*))?(?:; cut at deadline after (\d+) of (\d+) fetched)?(?:; cut to (\d+) of (\d+))?)?(?:; purpose ([a-z][a-z0-9]*(?:-[a-z0-9]+)*))?(?:; audience ([1-9]\d*) (sha256:[0-9a-f]{64}|hmac-sha256:[0-9a-f]{8}:[0-9a-f]{64}))?$/;
 
 /**
  * A read event's reason as its reader is shown it (card RD2): formatReadReason's
@@ -324,6 +341,8 @@ export function parseReadReason(reason: string): ReadCounts | null {
   // more than it fetched.
   if (m[20] !== undefined && (Number(m[21]) !== candidates || Number(m[20]) > candidates))
     return null;
+  // An audience (card GV34) is a guard's alone.
+  if (m[25] !== undefined && m[15] === undefined) return null;
   return counts;
 }
 

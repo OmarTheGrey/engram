@@ -38,9 +38,30 @@
 // A purpose (card GV10) selects the asker's clearance for it, which the
 // purpose's reach caps (policy/clearance.ts); an item above it is out of the
 // asker's reach, its partition of the text index never read. A purpose the
-// policy does not list is refused. An audience is refused, naming the card
-// that builds it (GV34), until it lands: a caller never gets a guard that
-// silently ignores what it asked for.
+// policy does not list is refused.
+//
+// The audience (card GV34; ADR 0073 decisions 13, 17 and 30): a channel, a
+// meeting or a spoken answer names who will see or hear it, as actors (a
+// served surface resolves them from the credentials it holds; core is given
+// actors). The guard then admits an item only when the asker and every
+// member may read it: by a readable scope or a live grant, with no withhold
+// keeping it from that member, and cleared for it, in its category, at the
+// lowest clearance among them for the guard's purpose (policy/clearance.ts
+// audienceFilter). An item the audience excludes is out of the guard's reach
+// as a withheld one is: not a candidate, not counted in `filtered`, taking no
+// place of the text index's fetch, its id not shown in a lineage; so the
+// answer is the same whether it exists or not. The audience only narrows:
+// the asker's own read is the ceiling. A member with the asker's id is the
+// asker, left out; an empty audience, or one naming only the asker, is card
+// GV1's guard byte for byte. The read event's reason ends with `; audience
+// <n> <digest>`: the number of distinct ids and a digest of them, sorted (an
+// HMAC-SHA256 under the log's digest key, `hmac-sha256:<key id>:<hex>`, or
+// the plain `sha256:<hex>` on a plane with none), never an id, so a reader
+// of the log learns the audience's size and can tell two guards' audiences
+// apart, and, under the key, cannot confirm a guessed one. Its work grows
+// with the items in the asker's reach times the audience's size, never with
+// an item outside the asker's reach (card GV8's claim holds of it), and it
+// runs no statement a guard without an audience does not.
 //
 // The deadline (card GV7; ADR 0073 decision 5): `deadline_ms`, on the
 // injected timer from the call's start (core reads no clock, so a plane with
@@ -113,9 +134,10 @@
 // time grows with the hidden ids proposed. The retriever must run inside the
 // organisation's own trust boundary, since what it returns reveals hidden
 // items to whoever runs it.
-import { type Actor, InvalidCallError } from "../actor.ts";
+import { createHash, createHmac } from "node:crypto";
+import { type Actor, ActorShape, InvalidCallError } from "../actor.ts";
+import type { DigestKey } from "../crypto/digest-key.ts";
 import type { PlaneDeps, ReadResult } from "../plane.ts";
-import { NotImplementedYet } from "../plane.ts";
 import { Id } from "../schema.ts";
 import { batchedRead } from "./batch.ts";
 import {
@@ -138,6 +160,12 @@ export const GUARD_K_MAX = 100;
  * statement of key seeks.
  */
 export const GUARD_CANDIDATES_MAX = 200;
+/**
+ * The most actors an audience may name (card GV34): a large channel's
+ * members. The check costs one pure judgement per member for each item in
+ * the asker's reach, so the bound keeps a guard's work bounded.
+ */
+export const GUARD_AUDIENCE_MAX = 1000;
 /**
  * The longest deadline a guard takes, in milliseconds (card GV7): a minute,
  * longer than either backend waits for the log's lock by itself, so a
@@ -170,8 +198,13 @@ export interface GuardQuery {
   k?: number;
   /** Why the context is wanted: one of the policy's purposes.list (card GV10), selecting the asker's clearance for it. */
   purpose?: string;
-  /** Who will see or hear the answer; refused until card GV34 lands. */
-  audience?: readonly string[];
+  /**
+   * Who will see or hear the answer (card GV34), at most GUARD_AUDIENCE_MAX
+   * actors: an item is admitted only when the asker and every one of them may
+   * read it, at the lowest clearance among them. A member with the asker's
+   * id is left out; absent or empty, the guard is card GV1's.
+   */
+  audience?: readonly Actor[];
   /**
    * The time the whole call may take, in milliseconds from its start on the
    * plane's injected timer (card GV7): 0 to GUARD_DEADLINE_MAX_MS. It bounds
@@ -299,10 +332,62 @@ export interface DecidedGuard extends GuardResult {
   decision_id: string;
 }
 
-/** The parts of a guard not yet built, each with its card, in the order they are checked. */
-const NOT_YET: readonly { field: "audience"; card: string }[] = [
-  { field: "audience", card: "GV34" },
-];
+/** An audience as a guard records and applies it (card GV34). */
+export interface GuardAudience {
+  /** The members, the asker left out, as given. */
+  actors: readonly Actor[];
+  /** How many distinct ids they hold. */
+  size: number;
+  /** A digest of those ids, sorted (audienceDigest). */
+  digest: string;
+}
+
+const AUDIENCE_TAG = "engram.audience-digest.v1\u0000";
+
+/**
+ * The digest a guard's read event records of its audience's distinct `ids`
+ * (card GV34): over the ids sorted and joined by newlines, behind a tag of
+ * its own, an HMAC-SHA256 under `key` (`hmac-sha256:<key id>:<hex>`), so a
+ * reader of the log cannot confirm a guessed audience by hashing guesses, or
+ * the plain `sha256:<hex>` without one. Equal for one set of ids whatever
+ * their order or repeats.
+ */
+export function audienceDigest(key: DigestKey | undefined, ids: Iterable<string>): string {
+  const input = `${AUDIENCE_TAG}${[...new Set(ids)].sort().join("\n")}`;
+  if (key === undefined) return `sha256:${createHash("sha256").update(input).digest("hex")}`;
+  return `hmac-sha256:${key.id}:${createHmac("sha256", key.key).update(input).digest("hex")}`;
+}
+
+/**
+ * The audience a guard was given (card GV34), checked: a list of at most
+ * GUARD_AUDIENCE_MAX actors, each one a call's actor could be. Members with
+ * the asker's id are left out; undefined when none is left, so the guard is
+ * card GV1's. The digest is taken only then, under the log's digest key.
+ */
+function audienceOf(
+  value: unknown,
+  asker: Actor,
+  key: () => DigestKey | undefined,
+): GuardAudience | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value))
+    throw new InvalidCallError("Plane.guard: audience must be a list of actors");
+  if (value.length > GUARD_AUDIENCE_MAX)
+    throw new InvalidCallError(
+      `Plane.guard: audience names ${value.length} actors; a guard takes at most ${GUARD_AUDIENCE_MAX}`,
+    );
+  for (const [n, member] of value.entries()) {
+    const a = ActorShape.safeParse(member);
+    if (!a.success)
+      throw new InvalidCallError(
+        `Plane.guard: audience member ${n} is not an actor: ${a.error.issues.map((i) => `${i.path.join(".") || "actor"}: ${i.message}`).join("; ")}`,
+      );
+  }
+  const actors = (value as Actor[]).filter((m) => m.id !== asker.id);
+  if (actors.length === 0) return undefined;
+  const ids = new Set(actors.map((m) => m.id));
+  return { actors, size: ids.size, digest: audienceDigest(key(), ids) };
+}
 
 /**
  * The candidates a guard was given (card GV40), distinct, in first-seen
@@ -377,9 +462,8 @@ function cutOf(r: RankReport | undefined): GuardCut | null {
 
 /**
  * Plane.guard (see the module comment). A malformed actor, time, question,
- * cap, candidate list or deadline, or a purpose the policy does not list, is
- * refused with InvalidCallError, and an audience with NotImplementedYet naming
- * its card, before the log is touched.
+ * cap, candidate list, deadline or audience, or a purpose the policy does
+ * not list, is refused with InvalidCallError before the log is touched.
  */
 export async function guard(
   deps: PlaneDeps,
@@ -398,8 +482,6 @@ export async function guard(
       `Plane.guard: k must be an integer from 1 to ${GUARD_K_MAX}, not ${JSON.stringify(query.k)}`,
     );
   const candidates = candidatesOf(query.candidates);
-  for (const { field, card } of NOT_YET)
-    if (query[field] !== undefined) throw new NotImplementedYet(`guard (${field})`, card);
   const deadline = deadlineOf(query.deadline_ms, timer);
   const r = deps.retrieval;
   if (
@@ -410,6 +492,9 @@ export async function guard(
     throw new InvalidCallError(
       `Plane.guard: the text index's fetch limit must be a whole number of at least 1, not ${JSON.stringify(r.fetch)}`,
     );
+  // Card GV34: checked last, so its digest, the one part read from the log's
+  // keyring, is taken only for a call every other check let through.
+  const audience = audienceOf(query.audience, actor, () => deps.digest?.current);
   const marks: Partial<Record<GuardStage, number>> = {};
   let report: RankReport | undefined;
   // Card GV7: the time left, on the injected timer, from the call's start.
@@ -432,6 +517,7 @@ export async function guard(
       report = rr;
     },
     ...(left === undefined ? {} : { left }),
+    ...(audience === undefined ? {} : { audience }),
   };
   const readQuery = {
     text: question,

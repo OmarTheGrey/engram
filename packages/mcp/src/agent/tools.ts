@@ -33,6 +33,7 @@ import {
   type FacetGrantPlan,
   type FactWritten,
   GRANT_CANDIDATE_ID,
+  GUARD_AUDIENCE_MAX,
   GUARD_CANDIDATES_MAX,
   GUARD_DEADLINE_MAX_MS,
   GUARD_K_DEFAULT,
@@ -67,7 +68,7 @@ import {
   wordTerms,
 } from "@engram/core";
 import type { EngramClient, StyleMarkShape, TwinVoiceResponse } from "@engram/sdk";
-import { ROUTE_ACTS, readGuardBudget } from "@engram/server";
+import { ROUTE_ACTS, readGuardBudget, UNRESOLVED_AUDIENCE } from "@engram/server";
 import {
   cutShortText,
   type RecalledItem,
@@ -540,6 +541,18 @@ function matchedOf(
 ): { matched?: string[] } {
   const words = termsNamed(components ?? {}, question);
   return words.length === 0 ? {} : { matched: words };
+}
+
+/**
+ * Card GV34: the line a guard's answer adds when it named an audience
+ * (distinct ids other than the actor's own): that the items are only what
+ * the actor and every one of them may read, so the model shares nothing
+ * beyond them. Null with no audience, so the answer is as before.
+ */
+function heardWords(audience: readonly string[] | undefined, self: string): string | null {
+  const others = new Set((audience ?? []).filter((id) => id !== self)).size;
+  if (others === 0) return null;
+  return `audience: answered for you and ${others === 1 ? "1 other person" : `${others} other people`} who will see or hear it: only what every one of you may read, at the lowest clearance among you; answer them from these items alone`;
 }
 
 /**
@@ -1520,12 +1533,22 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       ),
       // Card GV10: the purpose, which selects the actor's clearance for it.
       purpose: Purpose(),
+      // Card GV34: who will see or hear the answer, in the input schema so the
+      // description keeps within its budget.
+      audience: Type.Optional(
+        Type.Array(Type.String({ minLength: 1 }), {
+          maxItems: GUARD_AUDIENCE_MAX,
+          description: `Actor ids of everyone who will see or hear your answer (a channel's or meeting's members), at most ${GUARD_AUDIENCE_MAX}. You then get only what you and every one of them may read, at the lowest clearance among you. Each id is resolved from the credentials the server holds; one it cannot resolve refuses the call, the same whichever id it was. Name everyone: an audience you leave out is not protected.`,
+        }),
+      ),
     }),
     annotations: RO,
     toolset: "govern",
     acts: actsOf("guard"),
     example: { question: "release freeze" },
     async run(args, ctx) {
+      const audience =
+        args.audience === undefined ? undefined : (args.audience as unknown[]).map(String);
       const answer = await post(ctx.client)("/api/v1/guard", {
         body: {
           actor: ctx.content,
@@ -1536,8 +1559,20 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
             : { candidates: (args.candidates as unknown[]).map(String) }),
           ...(args.deadline_ms === undefined ? {} : { deadline_ms: Number(args.deadline_ms) }),
           ...(args.purpose === undefined ? {} : { purpose: String(args.purpose) }),
+          ...(audience === undefined ? {} : { audience }),
         },
       });
+      // Card GV34: an audience the server cannot resolve, in its own words,
+      // which name no id, with a next line that sends the agent to the user
+      // rather than to guessing other ids.
+      if (
+        answer.data === undefined &&
+        (answer.error as { error?: { message?: string } } | undefined)?.error?.message ===
+          UNRESOLVED_AUDIENCE
+      )
+        return errorResult("invalid", `memory_guard: ${UNRESOLVED_AUDIENCE}`, {
+          line: "nothing was decided; ask the user who will see or hear the answer and their actor ids, and do not try ids one at a time; until then answer only the user, without an audience.",
+        });
       if (answer.data === undefined) return failed(this as AgentTool, answer);
       const g = answer.data as GuardAnswer;
       // Card GV35: a guard that decided is a workload step, so memory_simulate
@@ -1570,7 +1605,9 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
           ? null
           : tagShown(guardDetails({ ...g, decision_id: g.decision_id }));
       return {
-        text: [tag, matched, cut, words].filter((l): l is string => l !== null).join("\n"),
+        text: [tag, matched, cut, heardWords(audience, ctx.content.id), words]
+          .filter((l): l is string => l !== null)
+          .join("\n"),
         structured: guardMeta(g, question),
       };
     },

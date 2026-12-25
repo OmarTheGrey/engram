@@ -40,6 +40,7 @@ import {
   type FacetGrantPlan,
   type FactWritten,
   type Grant,
+  GUARD_AUDIENCE_MAX,
   GUARD_CANDIDATES_MAX,
   GUARD_DEADLINE_MAX_MS,
   GUARD_K_MAX,
@@ -49,6 +50,7 @@ import {
   type Importer,
   type ImportRow,
   type ImportSource,
+  InvalidCallError,
   importActor,
   importedWrite,
   importOrder,
@@ -99,6 +101,8 @@ import {
   checkAdmission,
   DEFAULT_ADMISSION,
   readGuardBudget,
+  resolveAudience,
+  UNRESOLVED_AUDIENCE,
 } from "@engram/server";
 import {
   actInSlices,
@@ -250,6 +254,38 @@ export interface WorkspaceFlags {
   "guard-batch"?: string | undefined;
   /** Card GV32b: engram policy history --audit-scope, in process only. */
   "audit-scope"?: string | undefined;
+  /** Card GV34: engram guard --audience-keys <file>, in process only. */
+  "audience-keys"?: string | undefined;
+}
+
+/**
+ * Card GV34: the key file `--audience-keys` names, for a workspace this
+ * process opens. With a server named it is refused, since the server
+ * resolves an audience from its own credentials.
+ */
+export function audienceKeysOf(
+  value: string | undefined,
+  server: string | undefined,
+): string | undefined {
+  if (value !== undefined && server !== undefined)
+    throw new UsageError(
+      "--audience-keys names the key file an audience resolves from in the workspace this process opens; over --server the server resolves it from its own credentials (engram serve --keys, or --audience-keys under --insecure-loopback)",
+    );
+  return value;
+}
+
+/**
+ * Card GV34: the actor ids `--audience` names, each value split at commas,
+ * blanks dropped, in the order given; undefined when none is given.
+ */
+export function audienceIdsOf(values: readonly string[] | undefined): string[] | undefined {
+  if (values === undefined) return undefined;
+  const ids = values.flatMap((v) => v.split(",").map((s) => s.trim())).filter((s) => s !== "");
+  if (ids.length > GUARD_AUDIENCE_MAX)
+    throw new UsageError(
+      `--audience names ${ids.length} actors; a guard takes at most ${GUARD_AUDIENCE_MAX}`,
+    );
+  return ids;
 }
 
 /**
@@ -399,6 +435,8 @@ const workspaceOf =
     ...(flags["guard-batch"] === undefined
       ? {}
       : { guardBatch: guardBatchOf(flags["guard-batch"], undefined) }),
+    // Card GV34: the key file an audience resolves from, when named.
+    ...(flags["audience-keys"] === undefined ? {} : { audienceKeys: flags["audience-keys"] }),
   });
 
 export interface SessionOptions {
@@ -836,6 +874,10 @@ export const GUARD = plane({
     // Card GV6: the durability mode and the batch, in process only too.
     durabilityFlagOf(values.durability, serverOf(io, values));
     guardBatchOf(values["guard-batch"], serverOf(io, values));
+    // Card GV34: the audience's ids, which the workspace resolves; its key
+    // file in process only.
+    audienceKeysOf(values["audience-keys"], serverOf(io, values));
+    const audience = audienceIdsOf(values.audience);
     return {
       io: clock.io,
       flags: values,
@@ -846,6 +888,7 @@ export const GUARD = plane({
       k,
       candidates,
       purpose: values.purpose,
+      audience,
       deadlineMs,
       timings,
       at: clock.at,
@@ -858,6 +901,7 @@ export const GUARD = plane({
       ...(p.k === undefined ? {} : { k: p.k }),
       ...(p.candidates === undefined ? {} : { candidates: p.candidates }),
       ...(p.purpose === undefined ? {} : { purpose: p.purpose }),
+      ...(p.audience === undefined ? {} : { audience: p.audience }),
       ...(p.deadlineMs === undefined ? {} : { deadline_ms: p.deadlineMs }),
     },
     timings: p.timings,
@@ -869,6 +913,13 @@ export const GUARD = plane({
     // In process only (prepare refused --server): core's guard, its timings kept.
     const ws = conn.workspace;
     if (ws === null) throw new UsageError("--timings runs in process only");
+    // Card GV34: resolved as the route resolves it, from the workspace's key file.
+    const audience =
+      body.audience === undefined
+        ? undefined
+        : resolveAudience(ws.audienceDirectory, body.audience, body.actor.id, at);
+    if (body.audience !== undefined && audience === undefined)
+      throw new InvalidCallError(UNRESOLVED_AUDIENCE);
     const r = await ws.plane
       .guard(body.actor, {
         question: body.question,
@@ -876,6 +927,7 @@ export const GUARD = plane({
         ...(body.k === undefined ? {} : { k: body.k }),
         ...(body.candidates === undefined ? {} : { candidates: body.candidates }),
         ...(body.purpose === undefined ? {} : { purpose: body.purpose }),
+        ...(audience === undefined ? {} : { audience }),
         ...(body.deadline_ms === undefined ? {} : { deadline_ms: body.deadline_ms }),
       })
       .catch((e: unknown) => {
@@ -917,9 +969,16 @@ export const GUARD = plane({
           ...guardLines(g),
         ]),
       };
+    // Card GV34: the audience named, beside the asker, by count.
+    const heard = new Set((p.audience ?? []).filter((id) => id !== a.id)).size;
     const lines = [
       `guard ${g.decision_id} as ${a.id} (${a.level}) under ${g.policy}, rule ${g.policy_id}`,
       `${plural(g.items.length, "item")} returned${p.k === undefined ? "" : ` (k ${p.k})`}${filteredText(g.filtered)}${g.cut === null ? "" : `, cut short at the ${g.cut.stage} (${g.cut.rule}): ${g.cut.ranked} ranked of ${g.cut.fetched} fetched`}`,
+      ...(heard === 0
+        ? []
+        : [
+            `audience: ${heard === 1 ? "1 other person" : `${heard} other people`} will see or hear this; only what you and every one of them may read, at the lowest clearance among you (card GV34)`,
+          ]),
       ...guardLines(g),
     ];
     const rows = g.items.map((item, i) => ({ item, explanation: g.explanations[i] }));

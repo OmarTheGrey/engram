@@ -536,6 +536,19 @@ forEachBackend((backend: Backend) => {
       candidates: [uuid(TEAMS * PER_TEAM), uuid(10)],
       at: AT,
     });
+    // Card GV34: guards naming an audience under the withholds in force, on
+    // the store's search, the text index and over a retriever's ids: the
+    // audience is a predicate over the reach's rows, so it adds no statement.
+    for (const p of [plane, indexed]) {
+      await p.guard(READER, { question: "release", at: AT, audience: [g0, owner] });
+      await p.guard(g0, { question: "release", at: AT, audience: [READER] });
+    }
+    await plane.guard(READER, {
+      question: "release",
+      candidates: [uuid(TEAMS * PER_TEAM), uuid(10), uuid(301)],
+      at: AT,
+      audience: [g0],
+    });
     const heir = item(9_000_005, READER.id, READER.id, { grants: [], lineage: [uuid(301)] });
     expect((await plane.write(READER, heir, AT)).event.decision).toBe("allow");
     await plane.readById(READER, heir.id, { at: AT });
@@ -590,6 +603,13 @@ forEachBackend((backend: Backend) => {
       await cleared.readById(READER, uuid(301), { at: AT });
       await cleared.guard(READER, { question: "release 5", at: AT });
       await cleared.guard(GRANTEE, { question: "release", at: AT, purpose: "payroll" });
+      // Card GV34: an audience judged at the lowest clearance among them.
+      await cleared.guard(READER, {
+        question: "release",
+        at: AT,
+        purpose: "payroll",
+        audience: [GRANTEE],
+      });
       await cleared.guard(READER, {
         question: "release",
         candidates: [uuid(301), uuid(10)],

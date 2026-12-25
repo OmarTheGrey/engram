@@ -67,6 +67,7 @@ import {
 } from "../items.ts";
 import type { PlaneDeps, ReadQuery, ReadResult, ReadWithin } from "../plane.ts";
 import {
+  audienceFilter,
   type ClearSql,
   clearanceFilter,
   clearSqlOf,
@@ -514,6 +515,13 @@ export interface ReadHooks {
   /** Card GV7: told what the decision fetched and ranked, once it has ranked. */
   report?: (r: RankReport) => void;
   /**
+   * Card GV34: a guard's audience (plane/guard.ts): its members' check,
+   * composed with the withhold's and the clearance filter's under the lock
+   * (policy/clearance.ts audienceFilter), and its size and digest, which the
+   * read event's reason records.
+   */
+  audience?: { actors: readonly Actor[]; size: number; digest: string };
+  /**
    * Card GV7's why-not for a guard (explain-absent.ts): shown the decision's
    * candidates, each with the read filter's decision, and the ids it would
    * return, once it has ranked.
@@ -881,7 +889,21 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
   // predicate composed with the withhold's; under a policy without the
   // filter it is undefined and `withheld` is what it was.
   const ownersHold = rows.length === 0 ? undefined : withheldFrom(rows, at);
-  const withheld = eitherKept(ownersHold, clearanceFilter(policy, actor, query.purpose));
+  // Card GV34: a guard's audience keeps every item one of its members may
+  // not read (by reach or a live grant, a withhold in force on that member,
+  // or a clearance at the lowest among the recipients), as a withhold keeps
+  // an item: out of the guard's reach. Its rows are the read's own: a
+  // withhold covers an item of its person's own scope, so the rows of every
+  // person whose items the asker reaches are already read. Undefined without
+  // an audience, and `withheld` is what it was.
+  const heard =
+    hooks?.audience === undefined
+      ? undefined
+      : audienceFilter(policy, actor, hooks.audience.actors, at, ownersHold, query.purpose);
+  const withheld = eitherKept(
+    eitherKept(ownersHold, clearanceFilter(policy, actor, query.purpose)),
+    heard,
+  );
   // A narrowed read naming an owner (the twin's profile and its ask, cards
   // TW6 and TW13) is that person's twin answering: while the person's pause
   // is in force it gives any other reader nothing the person owns, in any
@@ -896,7 +918,7 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
     reach !== undefined
       ? reach.now(withheld)
       : proposed !== undefined
-        ? reachSome(db, policy, actor, spellings, ownersHold, clear)
+        ? reachSome(db, policy, actor, spellings, eitherKept(ownersHold, heard), clear)
         : reachOne(db, policy, actor, only as string, ownersHold, clear);
   // Card GV51: `live` is asked for only where the read needs it listed; a
   // guard on the text index over an unnarrowed reach asks its lookup.
@@ -1225,6 +1247,10 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
           // A limit of 0 (no time left at the fetch) names no fetch's limit.
           ...(fetched?.cut === true && limit > 0 ? { fetch: { limit } } : {}),
           ...(deadlineCut ? { deadline: { ranked: walked, fetched: candidates.length } } : {}),
+          // Card GV34: the audience's size and digest, never an id.
+          ...(hooks?.audience === undefined
+            ? {}
+            : { audience: { size: hooks.audience.size, digest: hooks.audience.digest } }),
         },
     query.purpose,
   );

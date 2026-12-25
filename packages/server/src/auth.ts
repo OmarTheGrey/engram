@@ -486,6 +486,78 @@ export function bindActor(
   };
 }
 
+/**
+ * Where a server resolves the actor ids of a guard's audience (card GV34):
+ * the credentials it holds and nothing else, so no caller can describe an
+ * audience member's memberships or level. Card GV33's directory (a members
+ * file beside the keys and subjects files) adds itself here.
+ */
+export interface AudienceDirectory {
+  /** The actors `id` acts as at `now`, each distinct actor once; none when the server holds no credential for it. */
+  actorsOf(id: string, now: string): HeldActor[];
+}
+
+/**
+ * The audience directory of the credentials a server holds (card GV34): the
+ * actors of the key file's active keys and of the subjects file's mapped
+ * subjects. An id several of them name with different memberships or levels
+ * resolves to every one, so each must be able to read an item for it to be
+ * admitted: the audience only narrows.
+ */
+export function audienceDirectory(credentials: Credentials): AudienceDirectory {
+  return {
+    actorsOf(id, now) {
+      const out = [...(credentials.keys?.actors(id, now) ?? [])];
+      for (const actor of credentials.jwt?.subjects.values() ?? [])
+        if (actor.id === id) out.push(actor);
+      const seen = new Set<string>();
+      return out.filter((a) => {
+        const key = JSON.stringify([a.level, [...a.memberships].sort()]);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    },
+  };
+}
+
+/**
+ * The one refusal of an audience a server cannot resolve (card GV34): the
+ * same words whichever id it was and whatever the server holds, so the
+ * answer never says which id failed. It does say that the named audience
+ * did not resolve as a whole, which an asker naming one id at a time can
+ * use to learn who the server holds a credential for: stated, not closed
+ * (the decision entry of card GV34); the gateway and the Slack door (cards
+ * GV36 and GV41) fill the audience from a channel's members instead.
+ */
+export const UNRESOLVED_AUDIENCE =
+  "the audience names an actor this server holds no credential for, so the guard is refused whole and nothing was decided; a server resolves an audience only from its key file and subjects file (engram serve --keys, --subjects, or --audience-keys under --insecure-loopback and in process)";
+
+/**
+ * The actors an audience given by `ids` resolves to (card GV34), or
+ * undefined when any id resolves to none (the caller refuses the whole
+ * guard with UNRESOLVED_AUDIENCE). An id equal to `asker` is the asker,
+ * already a recipient, and resolves to nothing without refusing. Without a
+ * directory every other id fails.
+ */
+export function resolveAudience(
+  directory: AudienceDirectory | undefined,
+  ids: readonly string[],
+  asker: string,
+  now: string,
+): Actor[] | undefined {
+  const out: Actor[] = [];
+  let failed = false;
+  // Every id is looked up, so the work does not stop at the first that fails.
+  for (const id of new Set(ids)) {
+    if (id === asker) continue;
+    const found = directory?.actorsOf(id, now) ?? [];
+    if (found.length === 0) failed = true;
+    for (const a of found) out.push({ id: a.id, level: a.level, memberships: [...a.memberships] });
+  }
+  return failed ? undefined : out;
+}
+
 /** The well-known path of a resource's protected-resource metadata (RFC 9728 section 3.1). */
 export function metadataPath(resource: string): string {
   const { pathname } = new URL(resource);

@@ -289,6 +289,14 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
     { body: { actor, question: "canary", candidates: [MISSING_ID, ...ids].reverse(), k: 1 } },
     // Card GV10: a purpose, which the medium preset lists none of (400).
     { body: { actor, question: "canary", purpose: "payroll" } },
+    // Card GV34: an audience. This workspace holds no credentials and no
+    // --audience-keys, so each is refused (400) in the same words, whether it
+    // names dana (who reads every canary), probe actors or an id no one
+    // holds; the probe's own id is the asker and answers as with none.
+    { body: { actor, question: "canary", audience: [DANA.id] } },
+    { body: { actor, question: "canary", audience: [SAM.id, FRED.id], k: 100 } },
+    { body: { actor, question: "canary", audience: ["person:never-held"] } },
+    { body: { actor, question: "canary", audience: [actor.id] } },
   ],
   listScopes: ({ actor }) => [{ body: { actor } }],
   explain: ({ actor, danaReadId }) =>

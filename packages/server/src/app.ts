@@ -50,6 +50,7 @@ import type { z } from "zod";
 import { type Admission, clientOf, type Refusal, retryAfterSeconds } from "./admission.ts";
 import { type Attestation, attested, DELEGATION_HEADER, type Surface } from "./attest.ts";
 import {
+  audienceDirectory,
   authenticate,
   bindActor,
   type Credentials,
@@ -357,6 +358,10 @@ function register(
   // Card GV23: the guard and the statistics routes alone get the statistics'
   // plumbing; every other route's handler is called without it.
   const timer = r.observed === "guard" ? workspace.deps.timer : undefined;
+  const audience =
+    options.auth?.mode === "credentials"
+      ? audienceDirectory(options.auth.credentials)
+      : workspace.audienceDirectory;
   app.on(r.method.toUpperCase(), honoPath(r.path), async (c) => {
     let body: unknown;
     if (r.request !== undefined) {
@@ -454,6 +459,9 @@ function register(
         ...(options.auth?.mode === "credentials" && options.auth.credentials.keys !== undefined
           ? { keyRecord: keyLookupOf(options.auth.credentials.keys, options.now) }
           : {}),
+        // Card GV34: where an audience's ids resolve: the credentials a
+        // server with them holds, else the workspace's --audience-keys.
+        ...(audience === undefined ? {} : { audience }),
         ...(principal === undefined
           ? {}
           : {

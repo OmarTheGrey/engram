@@ -61,6 +61,7 @@ import {
   FindingAction,
   FORMALITIES,
   Grant,
+  GUARD_AUDIENCE_MAX,
   GUARD_CANDIDATES_MAX,
   GUARD_DEADLINE_ID,
   GUARD_DEADLINE_MAX_MS,
@@ -287,9 +288,13 @@ export const GuardRequest = z.strictObject({
     description:
       "Why the context is wanted (card GV10): one of the policy's purposes.list (refused, 400, otherwise). It selects the actor's clearance for that purpose, by category, which the purpose's reach caps; an item above it is out of the actor's reach, never counted, its partition of the text index never read.",
   }),
-  audience: z.array(z.string()).optional().meta({
-    description: "Who will see or hear the answer. Refused (501, card GV34) until card GV34 lands.",
-  }),
+  audience: z
+    .array(z.string().min(1))
+    .max(GUARD_AUDIENCE_MAX)
+    .optional()
+    .meta({
+      description: `Who will see or hear the answer (card GV34): up to ${GUARD_AUDIENCE_MAX} actor ids, such as a channel's or a meeting's members. The server resolves each id from the credentials it holds (its key file and subjects file, or --audience-keys in process and under --insecure-loopback), never from the request, so no caller describes a member's memberships; an id held with several memberships or levels resolves to each. An item is then admitted only when the actor and every member may read it (by a readable scope or a live grant, no withhold keeping it from them, and cleared for it at the lowest clearance among them, in its category, for the purpose); an item one of them may not read is out of the guard's reach, never returned or counted, so the answer is the same whether it exists or not. The audience only narrows. The actor's own id is left out; empty, or naming only the actor, the guard is as without it. An id the server cannot resolve refuses the whole guard (400), nothing decided or recorded, in the same words whichever id it was; the read event records the audience's size and a digest of its ids, never an id.`,
+    }),
   deadline_ms: z
     .number()
     .min(0)

@@ -15,7 +15,13 @@ import {
   type Policy,
 } from "@engram/core";
 import { createEngramClient, type EngramClient } from "@engram/sdk";
-import { type AdoptionClock, attestingDb, createApp, workspaceOf } from "@engram/server";
+import {
+  type AdoptionClock,
+  type AudienceDirectory,
+  attestingDb,
+  createApp,
+  workspaceOf,
+} from "@engram/server";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
@@ -76,6 +82,8 @@ export async function agentWorkspace(
     guardBatch?: { max_wait_ms?: number; max_size?: number };
     /** Card GV7: the plane's timer, as engram mcp's opener injects performance.now; a fixed one here. */
     timer?: () => number;
+    /** Card GV34: where memory_guard's audience ids resolve, as --audience-keys gives one. */
+    audience?: AudienceDirectory;
   } = {},
 ) {
   const raw = openSqlite(":memory:");
@@ -97,7 +105,10 @@ export async function agentWorkspace(
       ...(options.guardBatch === undefined ? {} : { commit: { batch: options.guardBatch } }),
       ...(options.timer === undefined ? {} : { timer: options.timer }),
     },
-    options.noninterference === true ? { responses: { noninterference: true } } : {},
+    {
+      ...(options.noninterference === true ? { responses: { noninterference: true } } : {}),
+      ...(options.audience === undefined ? {} : { audienceDirectory: options.audience }),
+    },
   );
   const app = createApp(workspace, { port: 7313, now: () => NOW });
   const client = createEngramClient({

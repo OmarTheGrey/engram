@@ -44,7 +44,9 @@ export {
   type Surface,
 } from "./attest.ts";
 export {
+  type AudienceDirectory,
   type AuthOutcome,
+  audienceDirectory,
   authenticate,
   bindActor,
   type CredentialFlags,
@@ -58,7 +60,9 @@ export {
   openJwks,
   type Principal,
   protectedResourceMetadata,
+  resolveAudience,
   SubjectsFile,
+  UNRESOLVED_AUDIENCE,
   wwwAuthenticate,
 } from "./auth.ts";
 export * as contract from "./contract.ts";
