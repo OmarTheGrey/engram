@@ -12,7 +12,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** The results file is `gv-rls-baseline.json`, the first `gv-` row of the MANIFEST; the pre-registration test now lets a `gv-` row serve no hypothesis and fails if a hypothesis's pattern matches one.
+**What.** The results file is `gv-rls-baseline.json`, the first `gv-` row of the MANIFEST; the pre-registration test lets a `gv-` row serve no hypothesis only when its config makes a registered experiment's table, or the registration or a proposal names the file.
 
 **Why.** The card names the file so, and proposal P11's Data field says the first `gv-` row amends that map. Filing it under `h1-` would file a measurement under a hypothesis it does not serve.
 

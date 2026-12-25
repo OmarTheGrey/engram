@@ -19,4 +19,4 @@ supersedes: none
 
 **Result.** Each is stated in the config's `paths` or `limits`, and was fixed before the run.
 
-**Consequence.** Card GV34 may rerun the audience probes with the audience named.
+**Consequence.** Card GV34 adds an audience to the guard; what it returns then is not shown here.

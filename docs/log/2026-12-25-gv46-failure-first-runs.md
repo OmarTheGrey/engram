@@ -16,6 +16,6 @@ supersedes: none
 
 **Why.** The first is a wrong call. The second mixed two rules: the plane exempts an owner from clearance alone.
 
-**Result.** Both were caught by the card's tests before any probe was scored, and fixed. The load of the test split takes about three minutes on a loaded machine, most of it the grants written one per person.
+**Result.** Both were caught by the card's tests before any probe of the test split was scored, and fixed. The load of the test split takes about three minutes on a loaded machine, most of it the grants written one per person.
 
 **Consequence.** Nothing.

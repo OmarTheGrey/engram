@@ -17,6 +17,6 @@ supersedes: none
 
 **Why.** The benchmark's standing grants name groups, so the load turns each into one grant per person.
 
-**Result.** 1,688 grants as the benchmark states them became 60,197 in the plane. Someone who joins the group later is not covered. The full row-level-security policy resolves the group at the read, and covers them. The expressiveness table says so.
+**Result.** The 1,361 grants the benchmark states on this split are 1,688 once repeated on second wordings, and 60,197 in the plane. Someone who joins the group later is not covered. The exploratory full policy (not registered) resolves the group at the read, and covers them. The expressiveness table says so.
 
 **Consequence.** A grant whose holder is a scope, matched against memberships, is a card worth writing: row-level security states this rule and the plane does not.

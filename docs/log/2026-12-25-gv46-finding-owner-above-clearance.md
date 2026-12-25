@@ -16,6 +16,6 @@ supersedes: none
 
 **Why.** The benchmark exempts only the person an item is about; a role or team fact's owner is one of its members, cleared for one purpose and not for another.
 
-**Result.** Guard: 11 of 397 forbidden, 7 of 180 paraphrase, 5 of 66 existence probes; 1,239 returned items in all. The full policy returns none. With the items the asker owns left out, guard and full policy give the same list on 3,104 probes, one cut by the cap on 240, and differ on 0.
+**Result.** Guard: 11 of 397 forbidden, 7 of 180 paraphrase, 5 of 66 existence probes; 1,239 returned items in all. The exploratory full policy (not registered) returns none. By a count added after the first results were read, with the items the asker owns left out the two give the same list on 3,104 probes, one cut by the cap on 240, and differ on 0.
 
-**Consequence.** The rule stands, being card GV10's. Whether a purpose should bind an owner is a question for a later policy option.
+**Consequence.** The rule stands, being card GV10's. Whether a purpose should bind an owner is for a later policy option.

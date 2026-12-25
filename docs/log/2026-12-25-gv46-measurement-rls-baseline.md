@@ -13,10 +13,10 @@ evidence:
 supersedes: none
 ---
 
-**What.** Experiment E4: 3,344 probes, four paths, one text index, no model; two runs, the same figures.
+**What.** Experiment E4: 3,344 probes, one text index, no model; every finished run gave the same figures.
 
 **Why.** Why not row-level security.
 
-**Result.** Forbidden facts returned on forbidden probes: guard 11 of 397, 0.028 [0.007, 0.107]; row-level security by scope 0.406 [0.289, 0.533]; pre-filter 0.073 [0.030, 0.169], its difference from the guard spanning zero; the exploratory full policy 0 of 397. Permitted facts: guard and full policy 0.989 each, scope and pre-filter 0.420 each, whose misses are nearly all grants. Expired: scope and pre-filter 0.632, the others none. Every path gives every copied fact. Statements per question, median: guard 39, full policy 4.
+**Result.** Forbidden probes: guard 11 of 397, 0.028 [0.007, 0.107]; scope policies 0.406 [0.289, 0.533]; pre-filter 0.073 [0.030, 0.169]. Audience, none named: guard 187 of 187, each baseline 92, since the rest need a grant. Paraphrase: guard 7, pre-filter 2. Existence: 5 and 0. Expired: guard 0, baselines 0.632. Copied: all, everywhere. Permitted: guard 0.989, baselines 0.420. Beyond E4: withheld kinds pooled, guard 348 of 1371, pre-filter 345, difference -0.002 [-0.101, 0.096]; a forbidden item in 50.8% of the guard's contexts. Exploratory full policy: 0 on forbidden probes, 0.989 permitted.
 
-**Consequence.** The answer is not that Postgres cannot decide this. It is what stands around the decision. The claims ledger says so.
+**Consequence.** The answer is not that Postgres cannot decide this. It is what stands around it.

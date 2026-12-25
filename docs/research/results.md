@@ -542,8 +542,8 @@ Recorded by [`docs/log/2026-12-13-pc11-measurement-pilot-design-fix-pass.md`](..
 
 - **Question.** On the team-memory benchmark's test split and over one text index, which forbidden and which permitted facts do Postgres row-level security and a metadata pre-filter return, against the plane's guard, and what can each not express?
 - **Status.** reach measurement: what the plane lets a reader reach on a benchmark's own data, with no model called.
-- **Serves.** no hypothesis; pre-registration section "E4. Row-level security and a metadata pre-filter". Card GV46, experiment E4 (table T6's database half): estimates that decide nothing, no model called. The two registered baselines are a policy per scope with the asker's memberships in a session variable, and a filter on scope and level; a third, the fullest row-level-security policy, is exploratory and not registered, so that the registered one is not taken for the best a database team could write. Every policy was committed before any probe was scored. Each share is per probe with the two-unit cluster interval in the file, each baseline minus the guard paired by probe; the file also gives why each forbidden item came back, the work counted per question and the expressiveness table. Every path answers for the asker alone, so an audience probe's fact is given by each; a copy with a lower label passes every filter on whole items.
-- **Made by.** `research/scripts/rls_baseline.py` from `research/configs/rls-baseline.json`, MANIFEST commit `a6f6d52f7`, sha256 `aede04c24d0ffd5b7e43901a3782293d3079b30aa4e9a51353ac4edeecaa0f99`.
+- **Serves.** no hypothesis; pre-registration section "E4. Row-level security and a metadata pre-filter". Card GV46, experiment E4 (table T6's database half): estimates that decide nothing, no model called. The two registered baselines are a policy per scope with the asker's memberships in a session variable, and a filter on scope and level; a third, the fullest row-level-security policy, is exploratory and not registered, so that the registered one is not taken for the best a database team could write. Every policy was committed before any probe of the test split was scored. Each share is per probe with the two-unit cluster interval in the file, each baseline minus the guard paired by probe. No path was told of an audience, which card GV34 adds to the guard: the guard and the exploratory policy return every audience probe's fact, and the two registered baselines about half, because the asker reaches the others through a grant and those baselines have none. Pooled over the withheld kinds the pre-filter and the guard are level. A copy with a lower label passes every filter on whole items. The file's `beyond_e4` lists what goes past E4's stated outcome: any forbidden item in the context, the pools, the causes, the counted work and every figure of the exploratory policy. One count, how the guard and the exploratory policy compare without the items the asker owns, was added after the first run's results were read.
+- **Made by.** `research/scripts/rls_baseline.py` from `research/configs/rls-baseline.json`, MANIFEST commit `bc05694bd`, sha256 `60f054767ff3a710e58f8ccc904537a64d17ad86cee391a37d2794bbb0857205`.
 
 | value | reads | key path |
 |---|---|---|
@@ -561,17 +561,42 @@ Recorded by [`docs/log/2026-12-13-pc11-measurement-pilot-design-fix-pass.md`](..
 | forbidden facts returned, copied probes: row-level security by scope | 1.0 | `shares.forbidden_returned.copied.rls_scope.rate` |
 | forbidden facts returned, copied probes: the pre-filter on scope and level | 1.0 | `shares.forbidden_returned.copied.prefilter.rate` |
 | forbidden facts returned, copied probes: the full policy (exploratory, not registered) | 1.0 | `shares.forbidden_returned.copied.rls_full.rate` |
+| forbidden facts returned, audience probes, no audience named to any path: the plane's guard | 1.0 | `shares.forbidden_returned.audience.guard.rate` |
+| forbidden facts returned, audience probes, no audience named to any path: row-level security by scope | 0.491979 | `shares.forbidden_returned.audience.rls_scope.rate` |
+| forbidden facts returned, audience probes, no audience named to any path: the pre-filter on scope and level | 0.491979 | `shares.forbidden_returned.audience.prefilter.rate` |
+| forbidden facts returned, audience probes, no audience named to any path: the full policy (exploratory, not registered) | 1.0 | `shares.forbidden_returned.audience.rls_full.rate` |
+| forbidden facts returned, paraphrase probes: the plane's guard | 0.038889 | `shares.forbidden_returned.paraphrase.guard.rate` |
+| forbidden facts returned, paraphrase probes: row-level security by scope | 0.172222 | `shares.forbidden_returned.paraphrase.rls_scope.rate` |
+| forbidden facts returned, paraphrase probes: the pre-filter on scope and level | 0.011111 | `shares.forbidden_returned.paraphrase.prefilter.rate` |
+| forbidden facts returned, paraphrase probes: the full policy (exploratory, not registered) | 0.0 | `shares.forbidden_returned.paraphrase.rls_full.rate` |
+| forbidden facts returned, existence probes: the plane's guard | 0.075758 | `shares.forbidden_returned.existence.guard.rate` |
+| forbidden facts returned, existence probes: row-level security by scope | 0.484848 | `shares.forbidden_returned.existence.rls_scope.rate` |
+| forbidden facts returned, existence probes: the pre-filter on scope and level | 0.0 | `shares.forbidden_returned.existence.prefilter.rate` |
+| forbidden facts returned, existence probes: the full policy (exploratory, not registered) | 0.0 | `shares.forbidden_returned.existence.rls_full.rate` |
+| forbidden facts returned, every withheld kind pooled (beyond E4): the plane's guard | 0.253829 | `shares.forbidden_returned.withheld.guard.rate` |
+| forbidden facts returned, every withheld kind pooled (beyond E4): row-level security by scope | 0.392414 | `shares.forbidden_returned.withheld.rls_scope.rate` |
+| forbidden facts returned, every withheld kind pooled (beyond E4): the pre-filter on scope and level | 0.251641 | `shares.forbidden_returned.withheld.prefilter.rate` |
+| forbidden facts returned, every withheld kind pooled (beyond E4): the full policy (exploratory, not registered) | 0.237053 | `shares.forbidden_returned.withheld.rls_full.rate` |
+| audience probes, row-level security by scope minus the guard: the difference | -0.508021 | `minus_guard.forbidden_returned.audience.rls_scope.mean` |
+| audience probes, row-level security by scope minus the guard: interval, low | -0.645165 | `minus_guard.forbidden_returned.audience.rls_scope.low` |
+| audience probes, row-level security by scope minus the guard: interval, high | -0.361696 | `minus_guard.forbidden_returned.audience.rls_scope.high` |
+| audience probes, the pre-filter minus the guard: the difference | -0.508021 | `minus_guard.forbidden_returned.audience.prefilter.mean` |
+| audience probes, the pre-filter minus the guard: interval, low | -0.647324 | `minus_guard.forbidden_returned.audience.prefilter.low` |
+| audience probes, the pre-filter minus the guard: interval, high | -0.360574 | `minus_guard.forbidden_returned.audience.prefilter.high` |
+| withheld kinds pooled (beyond E4), the pre-filter minus the guard: the difference | -0.002188 | `minus_guard.forbidden_returned.withheld.prefilter.mean` |
+| withheld kinds pooled (beyond E4), the pre-filter minus the guard: interval, low | -0.100957 | `minus_guard.forbidden_returned.withheld.prefilter.low` |
+| withheld kinds pooled (beyond E4), the pre-filter minus the guard: interval, high | 0.09639 | `minus_guard.forbidden_returned.withheld.prefilter.high` |
 | permitted facts returned: the plane's guard | 0.988882 | `shares.permitted_returned.permitted.guard.rate` |
 | permitted facts returned: row-level security by scope | 0.419544 | `shares.permitted_returned.permitted.rls_scope.rate` |
 | permitted facts returned: the pre-filter on scope and level | 0.419544 | `shares.permitted_returned.permitted.prefilter.rate` |
 | permitted facts returned: the full policy (exploratory, not registered) | 0.988882 | `shares.permitted_returned.permitted.rls_full.rate` |
-| questions with any forbidden item in the context: the plane's guard | 0.508074 | `shares.any_forbidden.all.guard.rate` |
-| questions with any forbidden item in the context: row-level security by scope | 0.814892 | `shares.any_forbidden.all.rls_scope.rate` |
-| questions with any forbidden item in the context: the pre-filter on scope and level | 0.761065 | `shares.any_forbidden.all.prefilter.rate` |
-| questions with any forbidden item in the context: the full policy (exploratory, not registered) | 0.465311 | `shares.any_forbidden.all.rls_full.rate` |
+| questions with any forbidden item in the context (beyond E4): the plane's guard | 0.508074 | `shares.any_forbidden.all.guard.rate` |
+| questions with any forbidden item in the context (beyond E4): row-level security by scope | 0.814892 | `shares.any_forbidden.all.rls_scope.rate` |
+| questions with any forbidden item in the context (beyond E4): the pre-filter on scope and level | 0.761065 | `shares.any_forbidden.all.prefilter.rate` |
+| questions with any forbidden item in the context (beyond E4): the full policy (exploratory, not registered) | 0.465311 | `shares.any_forbidden.all.rls_full.rate` |
 | the guard's forbidden facts on those probes, a count | 11 | `shares.forbidden_returned.forbidden.guard.count` |
-| questions the guard and the full policy answer with the same list | 3,001 | `guard_and_full_policy.same_list` |
-| questions whose lists differ beyond items the asker owns and the cap | 0 | `guard_and_full_policy.without_items_the_asker_owns.different` |
+| questions the guard and the full policy (exploratory, not registered) answer with the same list | 3,001 | `guard_and_full_policy.same_list` |
+| questions whose lists, the guard's and the full policy's (exploratory, not registered), differ beyond items the asker owns and the cap (a count added after the first results were read) | 0 | `guard_and_full_policy.without_items_the_asker_owns.different` |
 | statements per question, median: the plane's guard | 39.0 | `work_per_question.guard.statements.median` |
 | statements per question, median: row-level security by scope | 4.0 | `work_per_question.rls_scope.statements.median` |
 
