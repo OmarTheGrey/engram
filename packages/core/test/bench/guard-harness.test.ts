@@ -20,6 +20,7 @@ import {
   descendants,
   estimate,
   type GuardRecord,
+  type GuardVariant,
   identityNow,
   loadFigures,
   loadGuard,
@@ -791,6 +792,43 @@ describe("the harness, run tiny", () => {
     );
   }
 
+  test("a variant (card PC17) is served in place of the workload's guard: named in the header, its batches decided on the backend's snapshot, its deadline stated and each cut counted", async () => {
+    let snapshots = 0;
+    const batched: GuardVariant = {
+      name: "batched",
+      deps: {
+        retrieval: { pipeline: "index" },
+        commit: { batch: { max_wait_ms: 1, max_size: 4 } },
+      },
+      handle: (raw) => ({
+        dialect: raw.dialect,
+        exec: (sql) => raw.exec(sql),
+        prepare: (sql) => raw.prepare(sql),
+        transaction: (fn, options) => raw.transaction(fn, options),
+        snapshot: (fn) => {
+          snapshots++;
+          return (raw.snapshot as NonNullable<typeof raw.snapshot>)(fn);
+        },
+        close: () => raw.close(),
+      }),
+    };
+    const one = { histories: [0], samples: 10 };
+    const rs = await records("sqlite", { ...one, variant: batched });
+    expect(rs[0]?.overrides).toMatchObject({ variant: "batched" });
+    expect(snapshots).toBeGreaterThan(0);
+    const run = (xs: GuardRecord[]) =>
+      xs.find((r) => r.record === "guard-run")?.guards as Record<string, unknown[]>;
+    expect(run(rs)).not.toHaveProperty("complete");
+    // No time at all: every answered guard was cut at the lock and has no stage time.
+    const cut = run(
+      await records("sqlite", { ...one, variant: { name: "no time", deadline_ms: 0 } }),
+    );
+    cut.outcome?.forEach((outcome, i) => {
+      expect(cut.complete?.[i]).toBe(outcome === "completed" ? false : null);
+      expect(cut.rank_ms?.[i]).toBeNull();
+    });
+  }, 300_000);
+
   test("a run whose queue grows past the overload rule stops; the queued requests come back abandoned, none errored", async () => {
     const tight = JSON.parse(readFileSync(quick, "utf8"));
     tight.guard.protocol = {
@@ -806,6 +844,17 @@ describe("the harness, run tiny", () => {
     expect(outcomes).toHaveLength(400);
     expect(outcomes.filter((x) => x === "abandoned").length).toBeGreaterThan(0);
     expect(outcomes.filter((x) => x === "errored")).toEqual([]);
+    // Card PC17: an overloaded run ends its cell, unless every run is asked for.
+    const runs = async (over: object) =>
+      (
+        await records(
+          "sqlite",
+          { samples: 60, rates: [20], histories: [0], runs: 2, ...over },
+          path,
+        )
+      ).flatMap((r) => (r.record === "guard-run" ? [r.status] : []));
+    expect(await runs({})).toEqual(["overloaded"]);
+    expect(await runs({ everyRun: true })).toEqual(["overloaded", "overloaded"]);
   }, 300_000);
   test("resumable: --append skips the cells already measured, writes a cell when it ends, and refuses another code hash", async () => {
     const out = join(dir, "resume.jsonl");

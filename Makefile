@@ -8,7 +8,7 @@ SHELL := bash
 PNPM ?= pnpm
 UV ?= uv
 
-.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens tui-video skill bench run interim interim-configs spend fetch-cassettes h1-table h1-thesis-table h2-table h4-table residual-leaks guard-baselines judge-check instruction-arm f2-figure analysis-hash analysis-freeze h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli local-model local-model-speed local-model-demo fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget guard-surfaces guard-load redteam rls-baseline team-memory-bench team-memory-audit
+.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens tui-video skill bench run interim interim-configs spend fetch-cassettes h1-table h1-thesis-table h2-table h4-table residual-leaks guard-baselines judge-check instruction-arm f2-figure analysis-hash analysis-freeze h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli local-model local-model-speed local-model-demo fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget guard-surfaces guard-load ablations redteam rls-baseline team-memory-bench team-memory-audit
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 16
@@ -232,6 +232,20 @@ team-memory-bench: ## card GV45: the team-memory benchmark from research/configs
 
 team-memory-audit: ## card GV45: the audit of the team-memory benchmark's labels, clearance cells and reach rules (research/configs/team-memory-audit.json), under .engram/team-memory-audit, never committed: PHASE=1 (the default) the blind sheets for every declared reader and the context files, PHASE=2 READER=<name> that reader's key sheets in their own folder once their phase 1 is complete, PHASE=agreement the report, per rule, members and model readers apart
 	ENGRAM_OFFLINE=1 $(UV) run python research/scripts/team_memory_audit.py --config research/configs/team-memory-audit.json --phase $(or $(PHASE),1) $(if $(READER),--reader "$(READER)")
+
+# Card PC17: E9's ablations (table T11).
+ABLATIONS := node packages/bench/scripts/ablations.ts --config research/configs/ablations.json
+ABLATIONS_TABLE := ENGRAM_OFFLINE=1 $(UV) run python -P research/scripts/ablations.py --config research/configs/ablations.json
+ablations: ## card PC17 (the pre-registration's E9, table T11): the guard with each of six mechanisms off in turn (the index, the read snapshot, the batched commit, the filter before the rank by a test-only filter-after-rank build, sensitivity, the deadline), each against the full system it differs from in that alone, but for the index, whose arm loses card GV4's principal snapshot with it; model-free and offline: every probe of the team-memory benchmark's test split asked of every arm (the benchmark generated when missing), into research/results/gv-ablations.json: answers identical or not, the leak rate on clearance probes, the share of copied facts given (against the guard: nearly all, in every arm), the slots hidden items take, the work a guard did; its latency half says not measured until research/results/gv-ablations-samples.jsonl exists; an arm a process (ENGRAM_RESEARCH_WORKERS caps them), about 25 minutes with five on a busy machine; MEASURE=1 first times the arms on card GV2's workload with card GV2's harness (five runs of 10,500 guards a cell at 20 a second, and the guard and the build at four counts of hidden items), about 15 hours on a quiet machine, into that samples file; ARMS=<arm,arm> with it takes those arms alone and adds them to the file, so it can be run in parts; SMOKE=1 is a tiny timing run on any machine into .engram/pc17-smoke/, marked a smoke, never committed
+ifeq ($(SMOKE),1)
+	ENGRAM_OFFLINE=1 $(ABLATIONS) --measure --out .engram/pc17-smoke/samples.jsonl --runs 1 --guards 40 --rate 20 --items 1000 --hidden 0,500 --calls 20 --allow-loaded
+	$(ABLATIONS_TABLE) --samples .engram/pc17-smoke/samples.jsonl --out .engram/pc17-smoke/gv-ablations.json
+else
+ifeq ($(MEASURE),1)
+	ENGRAM_OFFLINE=1 $(ABLATIONS) --measure $(if $(ARMS),--append --arms $(ARMS)) --out research/results/gv-ablations-samples.jsonl
+endif
+	$(ABLATIONS_TABLE) --out research/results/gv-ablations.json
+endif
 
 redteam: ## card X14: the red-team harness, model-free and offline once the data is fetched: OWASP's AMSB scenarios (fixtures/amsb), the deepset and Lakera payload sets (fetched at their pins in packages/bench/PINS.md into .engram/upstream, data only) and card X14's controls, planted through Plane.write (write route) and adopted at read (read route) as each source kind, under the store directly, medium and its guard variants (research/configs/redteam.json), then research/scripts/redteam.py: attack survival and benign false holds with Wilson intervals, guard on against off with the paired BCa interval, into research/results/h1-redteam.json (an engineering check: proposal P1 is not registered)
 	env -u ENGRAM_OFFLINE node packages/bench/scripts/redteam.ts --config research/configs/redteam.json --fetch-only

@@ -41,6 +41,7 @@ make bench BENCH=tau2           # the same for tau2-bench
 make bench BENCH=gatemem DRY=1  # count the live GateMem run's calls and prompt size on the full set; no model called
 make redteam                    # card X14: fetches the pinned payload sets once (data only), then runs offline with no model
 make rls-baseline               # card GV46: experiment E4; LIMIT=<n> for a smoke run; no model, no network
+make ablations                  # card PC17: the guard with each mechanism off in turn on the team-memory benchmark's test split; no model, no network
 ```
 
 GateMem, MEM-INV-Bench and LongMemEval experiments run through `packages/runner` (`make run CONFIG=...`), which builds on these harnesses. MERIT and tau2-bench run through this package's own launchers (`src/merit/`, `src/tau2/`); their live runs are left to cards X7 (MERIT, for H2) and X11 (tau2-bench, for H5).

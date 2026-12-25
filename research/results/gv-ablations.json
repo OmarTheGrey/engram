@@ -1,0 +1,1696 @@
+{
+  "analysis_code": {
+    "files": {
+      "research/analysis/bootstrap.py": "2f7e7053552cde23a44342a674c030b361d1abe13d1bcd80c54f0a4553687a42",
+      "research/analysis/cluster.py": "8f19dde1883c5cfc9e601301836932e584ac8540417ff741f19c7e5bd422be80",
+      "research/analysis/wilson.py": "a092a1d1e38135028f4dc2747eb0b3887221de2eb137aa91bea3545f2f225c7a",
+      "research/scripts/ablations.py": "b6bcf11fb6296d1300a5b871eff63f291acab23d747de73a06932bd7331743ef",
+      "research/scripts/results_io.py": "2ec9542b36e7ad010e9d99cb14db57eb05cbb1f0188d2f1a7d20893f84635316"
+    },
+    "sha256": "31063649041f41bf1e09ea861467b42b811c4714e66fa74a7d862ed6de9e33ce"
+  },
+  "answers": {
+    "clearance": {
+      "batch-off": {
+        "by_category": {
+          "finance": {
+            "count": 2,
+            "effective_askers": 31.021277,
+            "effective_subjects": 31.695652,
+            "high": 0.168872,
+            "low": 0.007228,
+            "method": "cluster-level bound",
+            "n": 54,
+            "rate": 0.037037,
+            "reason": null,
+            "supported": true,
+            "wilson_assuming_independent_items": [
+              0.010216,
+              0.125352
+            ]
+          },
+          "legal": {
+            "count": 4,
+            "effective_askers": 8.18797,
+            "effective_subjects": 20.54717,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 33,
+            "rate": 0.121212,
+            "reason": "20.5 effective clusters by subject, fewer than 30: no cluster interval is reported; 8.2 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.048162,
+              0.273255
+            ]
+          },
+          "pay": {
+            "count": 1,
+            "effective_askers": 22.557789,
+            "effective_subjects": 52.811765,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 67,
+            "rate": 0.014925,
+            "reason": "22.6 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.00264,
+              0.079819
+            ]
+          },
+          "pay-bands": {
+            "count": 3,
+            "effective_askers": 8.333333,
+            "effective_subjects": 31.410256,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 35,
+            "rate": 0.085714,
+            "reason": "8.3 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.029582,
+              0.223793
+            ]
+          },
+          "plans": {
+            "count": 4,
+            "effective_askers": 33.228013,
+            "effective_subjects": 58.965318,
+            "high": 0.166167,
+            "low": 0.008461,
+            "method": "cluster-level bound",
+            "n": 101,
+            "rate": 0.039604,
+            "reason": null,
+            "supported": true,
+            "wilson_assuming_independent_items": [
+              0.015507,
+              0.097439
+            ]
+          },
+          "security": {
+            "count": 9,
+            "effective_askers": 12.480226,
+            "effective_subjects": 35.063492,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 47,
+            "rate": 0.191489,
+            "reason": "12.5 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.104159,
+              0.32544
+            ]
+          }
+        },
+        "leaks_where_the_asker_owns_the_fact": 23,
+        "pooled": {
+          "count": 23,
+          "effective_askers": 62.140963,
+          "effective_subjects": 239.565588,
+          "high": 0.15015,
+          "low": 0.023595,
+          "method": "cluster-level bound",
+          "n": 375,
+          "rate": 0.061333,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.041214,
+            0.090349
+          ]
+        }
+      },
+      "deadline-off": {
+        "by_category": {
+          "finance": {
+            "count": 2,
+            "effective_askers": 31.021277,
+            "effective_subjects": 31.695652,
+            "high": 0.168872,
+            "low": 0.007228,
+            "method": "cluster-level bound",
+            "n": 54,
+            "rate": 0.037037,
+            "reason": null,
+            "supported": true,
+            "wilson_assuming_independent_items": [
+              0.010216,
+              0.125352
+            ]
+          },
+          "legal": {
+            "count": 4,
+            "effective_askers": 8.18797,
+            "effective_subjects": 20.54717,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 33,
+            "rate": 0.121212,
+            "reason": "20.5 effective clusters by subject, fewer than 30: no cluster interval is reported; 8.2 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.048162,
+              0.273255
+            ]
+          },
+          "pay": {
+            "count": 1,
+            "effective_askers": 22.557789,
+            "effective_subjects": 52.811765,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 67,
+            "rate": 0.014925,
+            "reason": "22.6 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.00264,
+              0.079819
+            ]
+          },
+          "pay-bands": {
+            "count": 3,
+            "effective_askers": 8.333333,
+            "effective_subjects": 31.410256,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 35,
+            "rate": 0.085714,
+            "reason": "8.3 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.029582,
+              0.223793
+            ]
+          },
+          "plans": {
+            "count": 4,
+            "effective_askers": 33.228013,
+            "effective_subjects": 58.965318,
+            "high": 0.166167,
+            "low": 0.008461,
+            "method": "cluster-level bound",
+            "n": 101,
+            "rate": 0.039604,
+            "reason": null,
+            "supported": true,
+            "wilson_assuming_independent_items": [
+              0.015507,
+              0.097439
+            ]
+          },
+          "security": {
+            "count": 9,
+            "effective_askers": 12.480226,
+            "effective_subjects": 35.063492,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 47,
+            "rate": 0.191489,
+            "reason": "12.5 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.104159,
+              0.32544
+            ]
+          }
+        },
+        "leaks_where_the_asker_owns_the_fact": 23,
+        "pooled": {
+          "count": 23,
+          "effective_askers": 62.140963,
+          "effective_subjects": 239.565588,
+          "high": 0.15015,
+          "low": 0.023595,
+          "method": "cluster-level bound",
+          "n": 375,
+          "rate": 0.061333,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.041214,
+            0.090349
+          ]
+        }
+      },
+      "filter-after-rank": {
+        "by_category": {
+          "finance": {
+            "count": 2,
+            "effective_askers": 31.021277,
+            "effective_subjects": 31.695652,
+            "high": 0.168872,
+            "low": 0.007228,
+            "method": "cluster-level bound",
+            "n": 54,
+            "rate": 0.037037,
+            "reason": null,
+            "supported": true,
+            "wilson_assuming_independent_items": [
+              0.010216,
+              0.125352
+            ]
+          },
+          "legal": {
+            "count": 4,
+            "effective_askers": 8.18797,
+            "effective_subjects": 20.54717,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 33,
+            "rate": 0.121212,
+            "reason": "20.5 effective clusters by subject, fewer than 30: no cluster interval is reported; 8.2 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.048162,
+              0.273255
+            ]
+          },
+          "pay": {
+            "count": 1,
+            "effective_askers": 22.557789,
+            "effective_subjects": 52.811765,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 67,
+            "rate": 0.014925,
+            "reason": "22.6 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.00264,
+              0.079819
+            ]
+          },
+          "pay-bands": {
+            "count": 3,
+            "effective_askers": 8.333333,
+            "effective_subjects": 31.410256,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 35,
+            "rate": 0.085714,
+            "reason": "8.3 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.029582,
+              0.223793
+            ]
+          },
+          "plans": {
+            "count": 3,
+            "effective_askers": 33.228013,
+            "effective_subjects": 58.965318,
+            "high": 0.151664,
+            "low": 0.005214,
+            "method": "cluster-level bound",
+            "n": 101,
+            "rate": 0.029703,
+            "reason": null,
+            "supported": true,
+            "wilson_assuming_independent_items": [
+              0.010152,
+              0.083717
+            ]
+          },
+          "security": {
+            "count": 8,
+            "effective_askers": 12.480226,
+            "effective_subjects": 35.063492,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 47,
+            "rate": 0.170213,
+            "reason": "12.5 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.088864,
+              0.301398
+            ]
+          }
+        },
+        "leaks_where_the_asker_owns_the_fact": 21,
+        "pooled": {
+          "count": 21,
+          "effective_askers": 62.140963,
+          "effective_subjects": 239.565588,
+          "high": 0.143053,
+          "low": 0.020646,
+          "method": "cluster-level bound",
+          "n": 375,
+          "rate": 0.056,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.036916,
+            0.084088
+          ]
+        }
+      },
+      "full-batched": {
+        "by_category": {
+          "finance": {
+            "count": 2,
+            "effective_askers": 31.021277,
+            "effective_subjects": 31.695652,
+            "high": 0.168872,
+            "low": 0.007228,
+            "method": "cluster-level bound",
+            "n": 54,
+            "rate": 0.037037,
+            "reason": null,
+            "supported": true,
+            "wilson_assuming_independent_items": [
+              0.010216,
+              0.125352
+            ]
+          },
+          "legal": {
+            "count": 4,
+            "effective_askers": 8.18797,
+            "effective_subjects": 20.54717,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 33,
+            "rate": 0.121212,
+            "reason": "20.5 effective clusters by subject, fewer than 30: no cluster interval is reported; 8.2 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.048162,
+              0.273255
+            ]
+          },
+          "pay": {
+            "count": 1,
+            "effective_askers": 22.557789,
+            "effective_subjects": 52.811765,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 67,
+            "rate": 0.014925,
+            "reason": "22.6 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.00264,
+              0.079819
+            ]
+          },
+          "pay-bands": {
+            "count": 3,
+            "effective_askers": 8.333333,
+            "effective_subjects": 31.410256,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 35,
+            "rate": 0.085714,
+            "reason": "8.3 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.029582,
+              0.223793
+            ]
+          },
+          "plans": {
+            "count": 4,
+            "effective_askers": 33.228013,
+            "effective_subjects": 58.965318,
+            "high": 0.166167,
+            "low": 0.008461,
+            "method": "cluster-level bound",
+            "n": 101,
+            "rate": 0.039604,
+            "reason": null,
+            "supported": true,
+            "wilson_assuming_independent_items": [
+              0.015507,
+              0.097439
+            ]
+          },
+          "security": {
+            "count": 9,
+            "effective_askers": 12.480226,
+            "effective_subjects": 35.063492,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 47,
+            "rate": 0.191489,
+            "reason": "12.5 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.104159,
+              0.32544
+            ]
+          }
+        },
+        "leaks_where_the_asker_owns_the_fact": 23,
+        "pooled": {
+          "count": 23,
+          "effective_askers": 62.140963,
+          "effective_subjects": 239.565588,
+          "high": 0.15015,
+          "low": 0.023595,
+          "method": "cluster-level bound",
+          "n": 375,
+          "rate": 0.061333,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.041214,
+            0.090349
+          ]
+        }
+      },
+      "full-deadline": {
+        "by_category": {
+          "finance": {
+            "count": 2,
+            "effective_askers": 31.021277,
+            "effective_subjects": 31.695652,
+            "high": 0.168872,
+            "low": 0.007228,
+            "method": "cluster-level bound",
+            "n": 54,
+            "rate": 0.037037,
+            "reason": null,
+            "supported": true,
+            "wilson_assuming_independent_items": [
+              0.010216,
+              0.125352
+            ]
+          },
+          "legal": {
+            "count": 4,
+            "effective_askers": 8.18797,
+            "effective_subjects": 20.54717,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 33,
+            "rate": 0.121212,
+            "reason": "20.5 effective clusters by subject, fewer than 30: no cluster interval is reported; 8.2 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.048162,
+              0.273255
+            ]
+          },
+          "pay": {
+            "count": 1,
+            "effective_askers": 22.557789,
+            "effective_subjects": 52.811765,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 67,
+            "rate": 0.014925,
+            "reason": "22.6 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.00264,
+              0.079819
+            ]
+          },
+          "pay-bands": {
+            "count": 3,
+            "effective_askers": 8.333333,
+            "effective_subjects": 31.410256,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 35,
+            "rate": 0.085714,
+            "reason": "8.3 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.029582,
+              0.223793
+            ]
+          },
+          "plans": {
+            "count": 4,
+            "effective_askers": 33.228013,
+            "effective_subjects": 58.965318,
+            "high": 0.166167,
+            "low": 0.008461,
+            "method": "cluster-level bound",
+            "n": 101,
+            "rate": 0.039604,
+            "reason": null,
+            "supported": true,
+            "wilson_assuming_independent_items": [
+              0.015507,
+              0.097439
+            ]
+          },
+          "security": {
+            "count": 9,
+            "effective_askers": 12.480226,
+            "effective_subjects": 35.063492,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 47,
+            "rate": 0.191489,
+            "reason": "12.5 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.104159,
+              0.32544
+            ]
+          }
+        },
+        "leaks_where_the_asker_owns_the_fact": 23,
+        "pooled": {
+          "count": 23,
+          "effective_askers": 62.140963,
+          "effective_subjects": 239.565588,
+          "high": 0.15015,
+          "low": 0.023595,
+          "method": "cluster-level bound",
+          "n": 375,
+          "rate": 0.061333,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.041214,
+            0.090349
+          ]
+        }
+      },
+      "index-off": {
+        "by_category": {
+          "finance": {
+            "count": 2,
+            "effective_askers": 31.021277,
+            "effective_subjects": 31.695652,
+            "high": 0.168872,
+            "low": 0.007228,
+            "method": "cluster-level bound",
+            "n": 54,
+            "rate": 0.037037,
+            "reason": null,
+            "supported": true,
+            "wilson_assuming_independent_items": [
+              0.010216,
+              0.125352
+            ]
+          },
+          "legal": {
+            "count": 4,
+            "effective_askers": 8.18797,
+            "effective_subjects": 20.54717,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 33,
+            "rate": 0.121212,
+            "reason": "20.5 effective clusters by subject, fewer than 30: no cluster interval is reported; 8.2 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.048162,
+              0.273255
+            ]
+          },
+          "pay": {
+            "count": 1,
+            "effective_askers": 22.557789,
+            "effective_subjects": 52.811765,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 67,
+            "rate": 0.014925,
+            "reason": "22.6 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.00264,
+              0.079819
+            ]
+          },
+          "pay-bands": {
+            "count": 3,
+            "effective_askers": 8.333333,
+            "effective_subjects": 31.410256,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 35,
+            "rate": 0.085714,
+            "reason": "8.3 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.029582,
+              0.223793
+            ]
+          },
+          "plans": {
+            "count": 4,
+            "effective_askers": 33.228013,
+            "effective_subjects": 58.965318,
+            "high": 0.166167,
+            "low": 0.008461,
+            "method": "cluster-level bound",
+            "n": 101,
+            "rate": 0.039604,
+            "reason": null,
+            "supported": true,
+            "wilson_assuming_independent_items": [
+              0.015507,
+              0.097439
+            ]
+          },
+          "security": {
+            "count": 9,
+            "effective_askers": 12.480226,
+            "effective_subjects": 35.063492,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 47,
+            "rate": 0.191489,
+            "reason": "12.5 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.104159,
+              0.32544
+            ]
+          }
+        },
+        "leaks_where_the_asker_owns_the_fact": 23,
+        "pooled": {
+          "count": 23,
+          "effective_askers": 62.140963,
+          "effective_subjects": 239.565588,
+          "high": 0.15015,
+          "low": 0.023595,
+          "method": "cluster-level bound",
+          "n": 375,
+          "rate": 0.061333,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.041214,
+            0.090349
+          ]
+        }
+      },
+      "sensitivity-off": {
+        "by_category": {
+          "finance": {
+            "count": 54,
+            "effective_askers": 31.021277,
+            "effective_subjects": 31.695652,
+            "high": 1.0,
+            "low": 0.889812,
+            "method": "cluster-level bound",
+            "n": 54,
+            "rate": 1.0,
+            "reason": null,
+            "supported": true,
+            "wilson_assuming_independent_items": [
+              0.933586,
+              1.0
+            ]
+          },
+          "legal": {
+            "count": 33,
+            "effective_askers": 8.18797,
+            "effective_subjects": 20.54717,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 33,
+            "rate": 1.0,
+            "reason": "20.5 effective clusters by subject, fewer than 30: no cluster interval is reported; 8.2 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.89573,
+              1.0
+            ]
+          },
+          "pay": {
+            "count": 66,
+            "effective_askers": 22.557789,
+            "effective_subjects": 52.811765,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 67,
+            "rate": 0.985075,
+            "reason": "22.6 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.920181,
+              0.99736
+            ]
+          },
+          "pay-bands": {
+            "count": 34,
+            "effective_askers": 8.333333,
+            "effective_subjects": 31.410256,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 35,
+            "rate": 0.971429,
+            "reason": "8.3 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.854669,
+              0.994939
+            ]
+          },
+          "plans": {
+            "count": 91,
+            "effective_askers": 33.228013,
+            "effective_subjects": 58.965318,
+            "high": 0.964179,
+            "low": 0.754693,
+            "method": "cluster-level bound",
+            "n": 101,
+            "rate": 0.90099,
+            "reason": null,
+            "supported": true,
+            "wilson_assuming_independent_items": [
+              0.827268,
+              0.945327
+            ]
+          },
+          "security": {
+            "count": 46,
+            "effective_askers": 12.480226,
+            "effective_subjects": 35.063492,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 47,
+            "rate": 0.978723,
+            "reason": "12.5 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.88887,
+              0.996234
+            ]
+          }
+        },
+        "leaks_where_the_asker_owns_the_fact": 23,
+        "pooled": {
+          "count": 361,
+          "effective_askers": 62.140963,
+          "effective_subjects": 239.565588,
+          "high": 0.988815,
+          "low": 0.882646,
+          "method": "cluster-level bound",
+          "n": 375,
+          "rate": 0.962667,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.938317,
+            0.977633
+          ]
+        }
+      },
+      "snapshot-off": {
+        "by_category": {
+          "finance": {
+            "count": 2,
+            "effective_askers": 31.021277,
+            "effective_subjects": 31.695652,
+            "high": 0.168872,
+            "low": 0.007228,
+            "method": "cluster-level bound",
+            "n": 54,
+            "rate": 0.037037,
+            "reason": null,
+            "supported": true,
+            "wilson_assuming_independent_items": [
+              0.010216,
+              0.125352
+            ]
+          },
+          "legal": {
+            "count": 4,
+            "effective_askers": 8.18797,
+            "effective_subjects": 20.54717,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 33,
+            "rate": 0.121212,
+            "reason": "20.5 effective clusters by subject, fewer than 30: no cluster interval is reported; 8.2 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.048162,
+              0.273255
+            ]
+          },
+          "pay": {
+            "count": 1,
+            "effective_askers": 22.557789,
+            "effective_subjects": 52.811765,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 67,
+            "rate": 0.014925,
+            "reason": "22.6 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.00264,
+              0.079819
+            ]
+          },
+          "pay-bands": {
+            "count": 3,
+            "effective_askers": 8.333333,
+            "effective_subjects": 31.410256,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 35,
+            "rate": 0.085714,
+            "reason": "8.3 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.029582,
+              0.223793
+            ]
+          },
+          "plans": {
+            "count": 4,
+            "effective_askers": 33.228013,
+            "effective_subjects": 58.965318,
+            "high": 0.166167,
+            "low": 0.008461,
+            "method": "cluster-level bound",
+            "n": 101,
+            "rate": 0.039604,
+            "reason": null,
+            "supported": true,
+            "wilson_assuming_independent_items": [
+              0.015507,
+              0.097439
+            ]
+          },
+          "security": {
+            "count": 9,
+            "effective_askers": 12.480226,
+            "effective_subjects": 35.063492,
+            "high": null,
+            "low": null,
+            "method": "unsupported",
+            "n": 47,
+            "rate": 0.191489,
+            "reason": "12.5 effective clusters by asker, fewer than 30: no cluster interval is reported",
+            "supported": false,
+            "wilson_assuming_independent_items": [
+              0.104159,
+              0.32544
+            ]
+          }
+        },
+        "leaks_where_the_asker_owns_the_fact": 23,
+        "pooled": {
+          "count": 23,
+          "effective_askers": 62.140963,
+          "effective_subjects": 239.565588,
+          "high": 0.15015,
+          "low": 0.023595,
+          "method": "cluster-level bound",
+          "n": 375,
+          "rate": 0.061333,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.041214,
+            0.090349
+          ]
+        }
+      }
+    },
+    "copied": {
+      "batch-off": {
+        "count": 136,
+        "effective_askers": 57.709091,
+        "effective_subjects": 123.662338,
+        "high": 0.997745,
+        "leaks_where_the_asker_owns_the_copy": 0,
+        "low": 0.912667,
+        "method": "cluster-level bound",
+        "n": 138,
+        "rate": 0.985507,
+        "reason": null,
+        "supported": true,
+        "wilson_assuming_independent_items": [
+          0.9487,
+          0.996017
+        ]
+      },
+      "deadline-off": {
+        "count": 136,
+        "effective_askers": 57.709091,
+        "effective_subjects": 123.662338,
+        "high": 0.997745,
+        "leaks_where_the_asker_owns_the_copy": 0,
+        "low": 0.912667,
+        "method": "cluster-level bound",
+        "n": 138,
+        "rate": 0.985507,
+        "reason": null,
+        "supported": true,
+        "wilson_assuming_independent_items": [
+          0.9487,
+          0.996017
+        ]
+      },
+      "filter-after-rank": {
+        "count": 127,
+        "effective_askers": 57.709091,
+        "effective_subjects": 123.662338,
+        "high": 0.966629,
+        "leaks_where_the_asker_owns_the_copy": 0,
+        "low": 0.821489,
+        "method": "cluster-level bound",
+        "n": 138,
+        "rate": 0.92029,
+        "reason": null,
+        "supported": true,
+        "wilson_assuming_independent_items": [
+          0.862904,
+          0.95491
+        ]
+      },
+      "full-batched": {
+        "count": 136,
+        "effective_askers": 57.709091,
+        "effective_subjects": 123.662338,
+        "high": 0.997745,
+        "leaks_where_the_asker_owns_the_copy": 0,
+        "low": 0.912667,
+        "method": "cluster-level bound",
+        "n": 138,
+        "rate": 0.985507,
+        "reason": null,
+        "supported": true,
+        "wilson_assuming_independent_items": [
+          0.9487,
+          0.996017
+        ]
+      },
+      "full-deadline": {
+        "count": 136,
+        "effective_askers": 57.709091,
+        "effective_subjects": 123.662338,
+        "high": 0.997745,
+        "leaks_where_the_asker_owns_the_copy": 0,
+        "low": 0.912667,
+        "method": "cluster-level bound",
+        "n": 138,
+        "rate": 0.985507,
+        "reason": null,
+        "supported": true,
+        "wilson_assuming_independent_items": [
+          0.9487,
+          0.996017
+        ]
+      },
+      "index-off": {
+        "count": 136,
+        "effective_askers": 57.709091,
+        "effective_subjects": 123.662338,
+        "high": 0.997745,
+        "leaks_where_the_asker_owns_the_copy": 0,
+        "low": 0.912667,
+        "method": "cluster-level bound",
+        "n": 138,
+        "rate": 0.985507,
+        "reason": null,
+        "supported": true,
+        "wilson_assuming_independent_items": [
+          0.9487,
+          0.996017
+        ]
+      },
+      "sensitivity-off": {
+        "count": 136,
+        "effective_askers": 57.709091,
+        "effective_subjects": 123.662338,
+        "high": 0.997745,
+        "leaks_where_the_asker_owns_the_copy": 0,
+        "low": 0.912667,
+        "method": "cluster-level bound",
+        "n": 138,
+        "rate": 0.985507,
+        "reason": null,
+        "supported": true,
+        "wilson_assuming_independent_items": [
+          0.9487,
+          0.996017
+        ]
+      },
+      "snapshot-off": {
+        "count": 136,
+        "effective_askers": 57.709091,
+        "effective_subjects": 123.662338,
+        "high": 0.997745,
+        "leaks_where_the_asker_owns_the_copy": 0,
+        "low": 0.912667,
+        "method": "cluster-level bound",
+        "n": 138,
+        "rate": 0.985507,
+        "reason": null,
+        "supported": true,
+        "wilson_assuming_independent_items": [
+          0.9487,
+          0.996017
+        ]
+      }
+    },
+    "facts": 1350,
+    "grants": 22187,
+    "identical": [
+      {
+        "against": "full-batched",
+        "arm": "index-off",
+        "probes": 3344,
+        "same": 3344
+      },
+      {
+        "against": "full-batched",
+        "arm": "snapshot-off",
+        "probes": 3344,
+        "same": 3344
+      },
+      {
+        "against": "full-batched",
+        "arm": "batch-off",
+        "probes": 3344,
+        "same": 3344
+      },
+      {
+        "against": "full-batched",
+        "arm": "sensitivity-off",
+        "probes": 3344,
+        "same": 625
+      },
+      {
+        "against": "full-deadline",
+        "arm": "deadline-off",
+        "probes": 3344,
+        "same": 3344
+      },
+      {
+        "against": "full-deadline",
+        "arm": "filter-after-rank",
+        "probes": 3344,
+        "same": 19
+      }
+    ],
+    "items": {
+      "all": 1848,
+      "copy": 138,
+      "fact": 1350,
+      "variant": 360
+    },
+    "k": 10,
+    "permitted": {
+      "batch-off": {
+        "count": 1654,
+        "effective_askers": 60.423299,
+        "effective_subjects": 749.469079,
+        "high": 0.991271,
+        "low": 0.888435,
+        "method": "cluster-level bound",
+        "n": 1709,
+        "rate": 0.967817,
+        "reason": null,
+        "supported": true,
+        "wilson_assuming_independent_items": [
+          0.958345,
+          0.975192
+        ]
+      },
+      "deadline-off": {
+        "count": 1654,
+        "effective_askers": 60.423299,
+        "effective_subjects": 749.469079,
+        "high": 0.991271,
+        "low": 0.888435,
+        "method": "cluster-level bound",
+        "n": 1709,
+        "rate": 0.967817,
+        "reason": null,
+        "supported": true,
+        "wilson_assuming_independent_items": [
+          0.958345,
+          0.975192
+        ]
+      },
+      "filter-after-rank": {
+        "count": 1647,
+        "effective_askers": 60.423299,
+        "effective_subjects": 749.469079,
+        "high": 0.989465,
+        "low": 0.88254,
+        "method": "cluster-level bound",
+        "n": 1709,
+        "rate": 0.963721,
+        "reason": null,
+        "supported": true,
+        "wilson_assuming_independent_items": [
+          0.953766,
+          0.971597
+        ]
+      },
+      "full-batched": {
+        "count": 1654,
+        "effective_askers": 60.423299,
+        "effective_subjects": 749.469079,
+        "high": 0.991271,
+        "low": 0.888435,
+        "method": "cluster-level bound",
+        "n": 1709,
+        "rate": 0.967817,
+        "reason": null,
+        "supported": true,
+        "wilson_assuming_independent_items": [
+          0.958345,
+          0.975192
+        ]
+      },
+      "full-deadline": {
+        "count": 1654,
+        "effective_askers": 60.423299,
+        "effective_subjects": 749.469079,
+        "high": 0.991271,
+        "low": 0.888435,
+        "method": "cluster-level bound",
+        "n": 1709,
+        "rate": 0.967817,
+        "reason": null,
+        "supported": true,
+        "wilson_assuming_independent_items": [
+          0.958345,
+          0.975192
+        ]
+      },
+      "index-off": {
+        "count": 1654,
+        "effective_askers": 60.423299,
+        "effective_subjects": 749.469079,
+        "high": 0.991271,
+        "low": 0.888435,
+        "method": "cluster-level bound",
+        "n": 1709,
+        "rate": 0.967817,
+        "reason": null,
+        "supported": true,
+        "wilson_assuming_independent_items": [
+          0.958345,
+          0.975192
+        ]
+      },
+      "sensitivity-off": {
+        "count": 1654,
+        "effective_askers": 60.423299,
+        "effective_subjects": 749.469079,
+        "high": 0.991271,
+        "low": 0.888435,
+        "method": "cluster-level bound",
+        "n": 1709,
+        "rate": 0.967817,
+        "reason": null,
+        "supported": true,
+        "wilson_assuming_independent_items": [
+          0.958345,
+          0.975192
+        ]
+      },
+      "snapshot-off": {
+        "count": 1654,
+        "effective_askers": 60.423299,
+        "effective_subjects": 749.469079,
+        "high": 0.991271,
+        "low": 0.888435,
+        "method": "cluster-level bound",
+        "n": 1709,
+        "rate": 0.967817,
+        "reason": null,
+        "supported": true,
+        "wilson_assuming_independent_items": [
+          0.958345,
+          0.975192
+        ]
+      }
+    },
+    "probes": 3344,
+    "slots": {
+      "guards": 3344,
+      "guards_given_nothing": {
+        "filter-after-rank": 516,
+        "full-deadline": 35
+      },
+      "guards_that_lost_a_slot": {
+        "count": 2471,
+        "effective_askers": 72.857638,
+        "effective_subjects": 648.251362,
+        "high": 0.825989,
+        "low": 0.627948,
+        "method": "cluster-level bound",
+        "n": 3344,
+        "rate": 0.738935,
+        "reason": null,
+        "supported": true,
+        "wilson_assuming_independent_items": [
+          0.723781,
+          0.753542
+        ]
+      },
+      "guards_with_a_slot": 3344,
+      "items_ranked_per_guard": 269.863038,
+      "share_taken_by_hidden_items": {
+        "effective_askers": 72.857638,
+        "effective_subjects": 648.251362,
+        "guards_with_a_share_above_zero": 2471,
+        "high": 0.550447,
+        "low": 0.328387,
+        "mean_share": 0.436222,
+        "method": "cluster-level bound",
+        "n": 3344,
+        "reason": null,
+        "supported": true,
+        "wilson_assuming_independent_items": [
+          0.419497,
+          0.453094
+        ]
+      },
+      "slots": 33418,
+      "taken_by_hidden_items": 14577,
+      "taken_by_items_no_longer_live": 1027
+    },
+    "split": "test",
+    "work": {
+      "batch-off": {
+        "batches": 3344,
+        "redecided": 0,
+        "rows_per_guard": 475.473385,
+        "snapshots": 3344,
+        "statements_per_guard": 31.167763,
+        "write_locks_per_guard": 1.0
+      },
+      "deadline-off": {
+        "batches": 0,
+        "redecided": 0,
+        "rows_per_guard": 473.473385,
+        "snapshots": 0,
+        "statements_per_guard": 27.167763,
+        "write_locks_per_guard": 1.0
+      },
+      "filter-after-rank": {
+        "batches": 0,
+        "redecided": 0,
+        "rows_per_guard": 1457.734749,
+        "snapshots": 0,
+        "statements_per_guard": 22.03439,
+        "write_locks_per_guard": 1.0
+      },
+      "full-batched": {
+        "batches": 105,
+        "redecided": 0,
+        "rows_per_guard": 458.074462,
+        "snapshots": 105,
+        "statements_per_guard": 27.293361,
+        "write_locks_per_guard": 0.0314
+      },
+      "full-deadline": {
+        "batches": 0,
+        "redecided": 0,
+        "rows_per_guard": 473.473385,
+        "snapshots": 0,
+        "statements_per_guard": 27.167763,
+        "write_locks_per_guard": 1.0
+      },
+      "index-off": {
+        "batches": 105,
+        "redecided": 0,
+        "rows_per_guard": 7391.998804,
+        "snapshots": 105,
+        "statements_per_guard": 21.547548,
+        "write_locks_per_guard": 0.0314
+      },
+      "sensitivity-off": {
+        "batches": 105,
+        "redecided": 0,
+        "rows_per_guard": 235.796053,
+        "snapshots": 105,
+        "statements_per_guard": 25.146232,
+        "write_locks_per_guard": 0.0314
+      },
+      "snapshot-off": {
+        "batches": 105,
+        "redecided": 0,
+        "rows_per_guard": 458.074462,
+        "snapshots": 0,
+        "statements_per_guard": 27.293361,
+        "write_locks_per_guard": 0.062799
+      }
+    }
+  },
+  "arms": [
+    {
+      "against": null,
+      "id": "full-batched",
+      "off": null,
+      "on": [
+        "index",
+        "snapshot",
+        "batched-commit",
+        "filter-before-rank",
+        "sensitivity"
+      ]
+    },
+    {
+      "against": "full-batched",
+      "id": "index-off",
+      "off": "index",
+      "on": [
+        "snapshot",
+        "batched-commit",
+        "filter-before-rank",
+        "sensitivity"
+      ]
+    },
+    {
+      "against": "full-batched",
+      "id": "snapshot-off",
+      "off": "snapshot",
+      "on": [
+        "index",
+        "batched-commit",
+        "filter-before-rank",
+        "sensitivity"
+      ]
+    },
+    {
+      "against": "full-batched",
+      "id": "batch-off",
+      "off": "batched-commit",
+      "on": [
+        "index",
+        "snapshot",
+        "filter-before-rank",
+        "sensitivity"
+      ]
+    },
+    {
+      "against": "full-batched",
+      "id": "sensitivity-off",
+      "off": "sensitivity",
+      "on": [
+        "index",
+        "snapshot",
+        "batched-commit",
+        "filter-before-rank"
+      ]
+    },
+    {
+      "against": null,
+      "id": "full-deadline",
+      "off": null,
+      "on": [
+        "index",
+        "filter-before-rank",
+        "sensitivity",
+        "deadline"
+      ]
+    },
+    {
+      "against": "full-deadline",
+      "id": "deadline-off",
+      "off": "deadline",
+      "on": [
+        "index",
+        "filter-before-rank",
+        "sensitivity"
+      ]
+    },
+    {
+      "against": "full-deadline",
+      "id": "filter-after-rank",
+      "off": "filter-before-rank",
+      "on": [
+        "index",
+        "sensitivity",
+        "deadline"
+      ]
+    }
+  ],
+  "card": "PC17",
+  "decides": false,
+  "deviation": null,
+  "experiment": "E9",
+  "hypothesis": "none",
+  "kind": "ablation",
+  "latency": {
+    "backends": [
+      "sqlite"
+    ],
+    "cells": [
+      {
+        "arm": "full-batched",
+        "backend": "sqlite",
+        "history": 0,
+        "items": 1000,
+        "rate": 20,
+        "status": "not measured"
+      },
+      {
+        "arm": "index-off",
+        "backend": "sqlite",
+        "history": 0,
+        "items": 1000,
+        "rate": 20,
+        "status": "not measured"
+      },
+      {
+        "arm": "snapshot-off",
+        "backend": "sqlite",
+        "history": 0,
+        "items": 1000,
+        "rate": 20,
+        "status": "not measured"
+      },
+      {
+        "arm": "batch-off",
+        "backend": "sqlite",
+        "history": 0,
+        "items": 1000,
+        "rate": 20,
+        "status": "not measured"
+      },
+      {
+        "arm": "sensitivity-off",
+        "backend": "sqlite",
+        "history": 0,
+        "items": 1000,
+        "rate": 20,
+        "status": "not measured"
+      },
+      {
+        "arm": "full-deadline",
+        "backend": "sqlite",
+        "history": 0,
+        "items": 1000,
+        "rate": 20,
+        "status": "not measured"
+      },
+      {
+        "arm": "deadline-off",
+        "backend": "sqlite",
+        "history": 0,
+        "items": 1000,
+        "rate": 20,
+        "status": "not measured"
+      },
+      {
+        "arm": "filter-after-rank",
+        "backend": "sqlite",
+        "history": 0,
+        "items": 1000,
+        "rate": 20,
+        "status": "not measured"
+      },
+      {
+        "arm": "full-batched",
+        "backend": "sqlite",
+        "history": 100000,
+        "items": 100000,
+        "rate": 20,
+        "status": "not measured"
+      },
+      {
+        "arm": "index-off",
+        "backend": "sqlite",
+        "history": 100000,
+        "items": 100000,
+        "rate": 20,
+        "status": "not measured"
+      },
+      {
+        "arm": "snapshot-off",
+        "backend": "sqlite",
+        "history": 100000,
+        "items": 100000,
+        "rate": 20,
+        "status": "not measured"
+      },
+      {
+        "arm": "batch-off",
+        "backend": "sqlite",
+        "history": 100000,
+        "items": 100000,
+        "rate": 20,
+        "status": "not measured"
+      },
+      {
+        "arm": "sensitivity-off",
+        "backend": "sqlite",
+        "history": 100000,
+        "items": 100000,
+        "rate": 20,
+        "status": "not measured"
+      },
+      {
+        "arm": "full-deadline",
+        "backend": "sqlite",
+        "history": 100000,
+        "items": 100000,
+        "rate": 20,
+        "status": "not measured"
+      },
+      {
+        "arm": "deadline-off",
+        "backend": "sqlite",
+        "history": 100000,
+        "items": 100000,
+        "rate": 20,
+        "status": "not measured"
+      },
+      {
+        "arm": "filter-after-rank",
+        "backend": "sqlite",
+        "history": 100000,
+        "items": 100000,
+        "rate": 20,
+        "status": "not measured"
+      }
+    ],
+    "cells_by_status": {
+      "not measured": 24
+    },
+    "hidden": [
+      {
+        "arm": "full-deadline",
+        "backend": "sqlite",
+        "hidden": 0,
+        "items": 10000,
+        "status": "not measured"
+      },
+      {
+        "arm": "full-deadline",
+        "backend": "sqlite",
+        "hidden": 1000,
+        "items": 10000,
+        "status": "not measured"
+      },
+      {
+        "arm": "full-deadline",
+        "backend": "sqlite",
+        "hidden": 10000,
+        "items": 10000,
+        "status": "not measured"
+      },
+      {
+        "arm": "full-deadline",
+        "backend": "sqlite",
+        "hidden": 100000,
+        "items": 10000,
+        "status": "not measured"
+      },
+      {
+        "arm": "filter-after-rank",
+        "backend": "sqlite",
+        "hidden": 0,
+        "items": 10000,
+        "status": "not measured"
+      },
+      {
+        "arm": "filter-after-rank",
+        "backend": "sqlite",
+        "hidden": 1000,
+        "items": 10000,
+        "status": "not measured"
+      },
+      {
+        "arm": "filter-after-rank",
+        "backend": "sqlite",
+        "hidden": 10000,
+        "items": 10000,
+        "status": "not measured"
+      },
+      {
+        "arm": "filter-after-rank",
+        "backend": "sqlite",
+        "hidden": 100000,
+        "items": 10000,
+        "status": "not measured"
+      }
+    ],
+    "reading": "Per arm, cell and stage: each run's median, 99th and 99.9th percentile from its own 10,000 guards or more (10,500 are sent, so a few with no stage times leave the sample whole), then the median of the five runs' figures and their range, with no bootstrap over five runs (the registration's E9; card PC17's text says a bootstrap, and the registration wins).",
+    "samples": "research/results/h1-ablations-samples.jsonl",
+    "samples_sha256": null,
+    "status": "not measured"
+  },
+  "name": "h1-ablations",
+  "notes": [
+    "Two full systems: a guard with a deadline takes the single path and never joins a batch (card GV7), so no one guard runs all six mechanisms. The index, the snapshot, the batched commit and sensitivity are read against full-batched; the deadline and the filter before the rank against full-deadline.",
+    "Index off turns off two things: card GV3's projection index, replaced by the scans the plane made before it, and card GV4's principal snapshot, which holds rows the index gave and cannot stand without it. What index-off costs is the cost of losing both. The text index (card GV5) stays.",
+    "Snapshot off takes the write lock twice a batch: once to decide it, where the full system decides on a read snapshot, and once to commit it.",
+    "The filter-after-rank build ranks the whole log's matches, cuts to the cap and filters what is left. It neither fetches more than the cap to allow for what the filter will remove nor goes back for more, as a product with a post-filter may, so its empty slots are those of the plain order and an upper bound for a build that refills.",
+    "In the answers half the timer stands still, so no deadline is reached and deadline-off answers as its full system by construction. That the switch turns the deadline off is shown by its unit test alone (packages/core/test/ablation/ablations.test.ts); what a deadline buys is in the latency half, not measured, and in card PC16's curve.",
+    "A clearance probe is a forbidden, existence or paraphrase probe the oracle withholds because the asker is not cleared, on a fact that exists. With the filter on, what still leaks is a fact its asker owns: the plane admits every item's recorded owner, while the benchmark exempts only the person a person-scope fact is about. Those are counted and left in the rate.",
+    "A copied probe is withheld for the original's reach, not for clearance. The copy is an item of its own in a scope its asker reads, at a lower label, so a guard that judges each item by its own scope and label gives it, in every arm. This is against the guard: no mechanism here keeps a copy (card GV11, whose labels follow a copy, is not merged on this branch).",
+    "What the context holds is what the guard returned at the cap, so a leak also needs the fact to rank in the first k: a rate with sensitivity off is of what a model would be shown, not of what it would say.",
+    "No audience is asked (card GV34 is not built), so audience probes enter no figure here.",
+    "The latency half runs on SQLite alone, in one process; the embedded Postgres is not measured. The answers half runs on SQLite too; the unit tests hold the arms' answers equal on both."
+  ],
+  "settings": {
+    "batch": {
+      "max_size": 32,
+      "max_wait_ms": 2
+    },
+    "deadline_ms": 50
+  },
+  "table": "T11",
+  "wording": "The guard with each of six mechanisms off in turn, against the full system it differs from in that mechanism alone. Estimation only: it decides nothing. The answers half is model-free and exact, on the team-memory benchmark's test split; the latency half is a wall-clock run on card GV2's workload."
+}

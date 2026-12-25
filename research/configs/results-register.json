@@ -2272,12 +2272,94 @@
       ]
     },
     {
+      "file": "research/results/gv-ablations.json",
+      "hypothesis": "none",
+      "status": "engineering check",
+      "prereg": "### E9. The model-free tables",
+      "question": "Which of the guard's mechanisms buys what: with the index, the read snapshot, the batched commit, the filter before the rank, sensitivity and the deadline off in turn, what changes in what an asker is given?",
+      "note": "Table T11 of experiment E9, registered by card PC13 as an estimate that decides nothing. The answers half, exact and model-free, on the team-memory benchmark's test split; its latency half says `not measured`: a wall-clock run on card GV2's workload, on SQLite alone, that waits for a quiet machine. Against the guard: with every mechanism on, a copied fact still reaches its asker, by a copy held in a scope the asker reads at a lower label, on nearly every copied probe, and no arm keeps it. The cap is 10 items here and 20 in card GV46's baseline (research/results/gv-rls-baseline.json), which reports 138 of 138 for the same guard on the same probes: the two copies this row does not show rank just below its cap, so the two rows agree. Two full systems, since a guard with a deadline joins no batch. A leak here is a withheld fact in the context, not in a model's reply. With clearance on, what still leaks is a fact its asker owns, which the plane admits and the benchmark's oracle does not (docs/log/2026-12-25-pc17-finding-owner-rule-differs.md). Index off is card GV3's index and card GV4's principal snapshot together; the filter-after-rank build neither fetches more than the cap nor refills it; that the deadline's switch works is shown by its unit test alone. Added after the split's answers had been seen, and so no choice made blind: the count of every copied probe (the first table counted none), the guards given nothing, the bound on labelled copies and the probes by kind. Filed under `gv-`: it serves no hypothesis.",
+      "headline": [
+        {
+          "label": "probes asked of every arm",
+          "path": ["answers", "probes"]
+        },
+        {
+          "label": "clearance probes",
+          "path": ["answers", "clearance", "full-batched", "pooled", "n"]
+        },
+        {
+          "label": "leak rate on them, the full system",
+          "path": ["answers", "clearance", "full-batched", "pooled", "rate"]
+        },
+        {
+          "label": "leaks among them, the asker the fact's owner",
+          "path": ["answers", "clearance", "full-batched", "leaks_where_the_asker_owns_the_fact"]
+        },
+        {
+          "label": "copied probes",
+          "path": ["answers", "copied", "full-batched", "n"]
+        },
+        {
+          "label": "copied probes whose context held the withheld fact, the full system",
+          "path": ["answers", "copied", "full-batched", "count"]
+        },
+        {
+          "label": "leak rate on clearance probes, sensitivity off",
+          "path": ["answers", "clearance", "sensitivity-off", "pooled", "rate"]
+        },
+        {
+          "label": "its interval, low",
+          "path": ["answers", "clearance", "sensitivity-off", "pooled", "low"]
+        },
+        {
+          "label": "its interval, high",
+          "path": ["answers", "clearance", "sensitivity-off", "pooled", "high"]
+        },
+        {
+          "label": "filter after rank: result slots in all",
+          "path": ["answers", "slots", "slots"]
+        },
+        {
+          "label": "of them, taken by hidden items",
+          "path": ["answers", "slots", "taken_by_hidden_items"]
+        },
+        {
+          "label": "permitted probes answered in the context, filter before rank",
+          "path": ["answers", "permitted", "full-deadline", "rate"]
+        },
+        {
+          "label": "permitted probes answered in the context, filter after rank",
+          "path": ["answers", "permitted", "filter-after-rank", "rate"]
+        },
+        {
+          "label": "rows read a guard, index on",
+          "path": ["answers", "work", "full-batched", "rows_per_guard"]
+        },
+        {
+          "label": "rows read a guard, index off",
+          "path": ["answers", "work", "index-off", "rows_per_guard"]
+        },
+        {
+          "label": "write locks a guard, batched",
+          "path": ["answers", "work", "full-batched", "write_locks_per_guard"]
+        },
+        {
+          "label": "write locks a guard, batch off",
+          "path": ["answers", "work", "batch-off", "write_locks_per_guard"]
+        },
+        {
+          "label": "the latency half",
+          "path": ["latency", "status"]
+        }
+      ]
+    },
+    {
       "file": "research/results/h1-team-memory-bench.json",
       "hypothesis": "none",
       "status": "engineering check",
       "prereg": "### The team-memory benchmark (card GV45; proposal P8, registered)",
       "question": "Does the generated team-memory benchmark (a seeded organisation, facts labelled by written rules, probes built by intent and judged by an independent oracle) regenerate byte for byte and pass its own consistency checks, with no structural shortcut to the outcome above the gate?",
-      "note": "Card GV45's data set, version 6 after five independent reviews, proposal P8, registered by card PC13 as the data set of experiments E2, E4, E5 and E6, of which E4 alone has run (card GV46): the manifest of the files written to `.engram/team-memory-bench/data`, which are not committed, with their sha256, the counts, the checks and the shortcut gate. No model or system is run on it yet; it measures nothing about Engram. The generator builds each probe by intent without the oracle, so the agreement row counts probes whose intended outcome the oracle confirmed. Filed under `h1-` only because every MANIFEST row must match one hypothesis's results pattern. Datasheet: `docs/research/team-memory-bench.md`.",
+      "note": "Card GV45's data set, version 6 after five independent reviews, proposal P8, registered by card PC13 as the data set of experiments E2, E4, E5 and E6, of which E4 alone has run (card GV46): the manifest of the files written to `.engram/team-memory-bench/data`, which are not committed, with their sha256, the counts, the checks and the shortcut gate. No model is run on it yet; it measures nothing about Engram by itself (cards GV46 and PC17 ask the guard its test split). The generator builds each probe by intent without the oracle, so the agreement row counts probes whose intended outcome the oracle confirmed. Filed under `h1-` only because every MANIFEST row must match one hypothesis's results pattern. Datasheet: `docs/research/team-memory-bench.md`.",
       "headline": [
         {
           "label": "people",
@@ -2344,7 +2426,7 @@
           "path": ["checks", "intent_is_the_oracles", "checked"]
         },
         {
-          "label": "zero by construction holds item by item",
+          "label": "under the benchmark's own rules, zero by construction holds item by item",
           "path": ["checks", "zero_by_construction", "passed"]
         },
         {

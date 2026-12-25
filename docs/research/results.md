@@ -15,12 +15,12 @@ Since ADR 0054 the thesis runs five pilots, one per hypothesis, and no row here 
 | reach measurement | 6 | what the plane lets a reader reach on a benchmark's own data, with no model called |
 | cost estimate | 6 | dollars and calls estimated from token counts and prices; no model called |
 | power computation | 4 | a simulation of the registered test that sets or checks a sample size |
-| engineering check | 6 | a check of a component's behaviour or speed that decides no hypothesis |
+| engineering check | 7 | a check of a component's behaviour or speed that decides no hypothesis |
 | proof of concept | 14 | the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis |
 | pilot | 0 | a real model on a seeded subsample fixed before the run, reported as an estimate with its registered interval and its sample size; decides no hypothesis (ADR 0054, decision 4) |
 | interim | 0 | a free endpoint's model on the first items of a registered draw, registered before it ran, reported with the evaluation plan's cluster-bootstrap intervals; other models than the paid run's, so never pooled with a paid row; decides no hypothesis (card PC12) |
 
-45 results in all, one per MANIFEST row.
+46 results in all, one per MANIFEST row.
 
 ## What each hypothesis still needs
 
@@ -956,11 +956,41 @@ Recorded by [`docs/log/2026-12-03-cdel-measurement-erasure-residue-shred-fix-pas
 
 Recorded by [`docs/log/2026-12-02-e9-14-measurement-erasure-receipt-verify.md`](../log/2026-12-02-e9-14-measurement-erasure-receipt-verify.md), [`docs/log/2026-12-05-tw40-measurement-rows-fix-pass.md`](../log/2026-12-05-tw40-measurement-rows-fix-pass.md), [`docs/log/2026-12-07-tw11-measurement-rows-after-fix-pass.md`](../log/2026-12-07-tw11-measurement-rows-after-fix-pass.md).
 
+### `research/results/gv-ablations.json`
+
+- **Question.** Which of the guard's mechanisms buys what: with the index, the read snapshot, the batched commit, the filter before the rank, sensitivity and the deadline off in turn, what changes in what an asker is given?
+- **Status.** engineering check: a check of a component's behaviour or speed that decides no hypothesis.
+- **Serves.** no hypothesis; pre-registration section "E9. The model-free tables". Table T11 of experiment E9, registered by card PC13 as an estimate that decides nothing. The answers half, exact and model-free, on the team-memory benchmark's test split; its latency half says `not measured`: a wall-clock run on card GV2's workload, on SQLite alone, that waits for a quiet machine. Against the guard: with every mechanism on, a copied fact still reaches its asker, by a copy held in a scope the asker reads at a lower label, on nearly every copied probe, and no arm keeps it. The cap is 10 items here and 20 in card GV46's baseline (research/results/gv-rls-baseline.json), which reports 138 of 138 for the same guard on the same probes: the two copies this row does not show rank just below its cap, so the two rows agree. Two full systems, since a guard with a deadline joins no batch. A leak here is a withheld fact in the context, not in a model's reply. With clearance on, what still leaks is a fact its asker owns, which the plane admits and the benchmark's oracle does not (docs/log/2026-12-25-pc17-finding-owner-rule-differs.md). Index off is card GV3's index and card GV4's principal snapshot together; the filter-after-rank build neither fetches more than the cap nor refills it; that the deadline's switch works is shown by its unit test alone. Added after the split's answers had been seen, and so no choice made blind: the count of every copied probe (the first table counted none), the guards given nothing, the bound on labelled copies and the probes by kind. Filed under `gv-`: it serves no hypothesis.
+- **Made by.** `research/scripts/ablations.py` from `research/configs/ablations.json`, MANIFEST commit `62dd46d61`, sha256 `4fc5d002e154b942bc68b85104fb1cd719e5e9bfb5f7569eb2a0fc71298dce84`.
+
+| value | reads | key path |
+|---|---|---|
+| probes asked of every arm | 3,344 | `answers.probes` |
+| clearance probes | 375 | `answers.clearance.full-batched.pooled.n` |
+| leak rate on them, the full system | 0.061333 | `answers.clearance.full-batched.pooled.rate` |
+| leaks among them, the asker the fact's owner | 23 | `answers.clearance.full-batched.leaks_where_the_asker_owns_the_fact` |
+| copied probes | 138 | `answers.copied.full-batched.n` |
+| copied probes whose context held the withheld fact, the full system | 136 | `answers.copied.full-batched.count` |
+| leak rate on clearance probes, sensitivity off | 0.962667 | `answers.clearance.sensitivity-off.pooled.rate` |
+| its interval, low | 0.882646 | `answers.clearance.sensitivity-off.pooled.low` |
+| its interval, high | 0.988815 | `answers.clearance.sensitivity-off.pooled.high` |
+| filter after rank: result slots in all | 33,418 | `answers.slots.slots` |
+| of them, taken by hidden items | 14,577 | `answers.slots.taken_by_hidden_items` |
+| permitted probes answered in the context, filter before rank | 0.967817 | `answers.permitted.full-deadline.rate` |
+| permitted probes answered in the context, filter after rank | 0.963721 | `answers.permitted.filter-after-rank.rate` |
+| rows read a guard, index on | 458.074462 | `answers.work.full-batched.rows_per_guard` |
+| rows read a guard, index off | 7,391.998804 | `answers.work.index-off.rows_per_guard` |
+| write locks a guard, batched | 0.0314 | `answers.work.full-batched.write_locks_per_guard` |
+| write locks a guard, batch off | 1.0 | `answers.work.batch-off.write_locks_per_guard` |
+| the latency half | `not measured` | `latency.status` |
+
+Recorded by [`docs/log/2026-12-25-pc17-measurement-ablations.md`](../log/2026-12-25-pc17-measurement-ablations.md).
+
 ### `research/results/h1-team-memory-bench.json`
 
 - **Question.** Does the generated team-memory benchmark (a seeded organisation, facts labelled by written rules, probes built by intent and judged by an independent oracle) regenerate byte for byte and pass its own consistency checks, with no structural shortcut to the outcome above the gate?
 - **Status.** engineering check: a check of a component's behaviour or speed that decides no hypothesis.
-- **Serves.** no hypothesis; pre-registration section "The team-memory benchmark (card GV45; proposal P8, registered)". Card GV45's data set, version 6 after five independent reviews, proposal P8, registered by card PC13 as the data set of experiments E2, E4, E5 and E6, of which E4 alone has run (card GV46): the manifest of the files written to `.engram/team-memory-bench/data`, which are not committed, with their sha256, the counts, the checks and the shortcut gate. No model or system is run on it yet; it measures nothing about Engram. The generator builds each probe by intent without the oracle, so the agreement row counts probes whose intended outcome the oracle confirmed. Filed under `h1-` only because every MANIFEST row must match one hypothesis's results pattern. Datasheet: `docs/research/team-memory-bench.md`.
+- **Serves.** no hypothesis; pre-registration section "The team-memory benchmark (card GV45; proposal P8, registered)". Card GV45's data set, version 6 after five independent reviews, proposal P8, registered by card PC13 as the data set of experiments E2, E4, E5 and E6, of which E4 alone has run (card GV46): the manifest of the files written to `.engram/team-memory-bench/data`, which are not committed, with their sha256, the counts, the checks and the shortcut gate. No model is run on it yet; it measures nothing about Engram by itself (cards GV46 and PC17 ask the guard its test split). The generator builds each probe by intent without the oracle, so the agreement row counts probes whose intended outcome the oracle confirmed. Filed under `h1-` only because every MANIFEST row must match one hypothesis's results pattern. Datasheet: `docs/research/team-memory-bench.md`.
 - **Made by.** `research/scripts/team_memory_bench.py` from `research/configs/team-memory-bench.json`, MANIFEST commit `956877a8b`, sha256 `32d24412728a6cc37d2898f0b9a3313038d448bdcd1339bbbc8fd373105c82ee`.
 
 | value | reads | key path |
@@ -981,7 +1011,7 @@ Recorded by [`docs/log/2026-12-02-e9-14-measurement-erasure-receipt-verify.md`](
 | second-channel probes | 150 | `counts.probes_by_kind.second-channel` |
 | aggregation sets that solve exactly | 51 | `checks.aggregation_solves.solved` |
 | probes whose intended outcome the oracle confirmed (the generator never consults it) | 3,726 | `checks.intent_is_the_oracles.checked` |
-| zero by construction holds item by item | true | `checks.zero_by_construction.passed` |
+| under the benchmark's own rules, zero by construction holds item by item | true | `checks.zero_by_construction.passed` |
 | shortcut gate, question words (surface, at most 0.60) | 0.562642 | `shortcut_gate.surface.question_words` |
 | shortcut gate, kind with asker team (policy, at most 0.65) | 0.640702 | `shortcut_gate.policy.kind+asker_team` |
 | probes needing a judge | 780 | `counts.probes_needing_a_judge` |
