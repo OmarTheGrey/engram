@@ -13,7 +13,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** With up to ten agents on the machine (CPU at 100 percent), whole-project runs failed on time limits: in the CLI project `doctor`, `parity`, `review-verification`, `operator-key`, `doctor-review` and the TUI's `reach`, `screens`, `twin`, `line` and `snippets`; the server's `leakage`; and core's `guard-harness` on Postgres, whose DROP DATABASE took over five minutes.
+**What.** With up to ten agents on the machine (CPU at 100 percent), whole-project runs failed on time limits: in the CLI project `doctor`, `parity`, `review-verification`, `operator-key`, `doctor-review` and the TUI's `reach`, `screens`, `twin`, `line` and `snippets`; the server's `leakage`; and on Postgres core's `guard-harness` (a DROP DATABASE took over five minutes) and the delegation invariant.
 
 **Why.** `engram doctor` alone took 50 seconds then, against a 30-second limit.
 
