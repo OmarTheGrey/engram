@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { Admission, DEFAULT_KEY_LIMITS, KeyLimits } from "@engram/server";
 import { describe, expect, it } from "vitest";
 import { guardAdmissionOf } from "../src/commands.ts";
+import { checkServe } from "../src/doctor.ts";
 import { CARRIED } from "../src/mcp-install.ts";
 import { run } from "../src/run.ts";
 import { refusalReport } from "../src/serve.ts";
@@ -149,5 +150,44 @@ describe("--guard-admission (card GV22)", () => {
     expect(named.code).toBe(2);
     expect(named.err).toMatch(/the named server admits its guards/);
     expect(CARRIED).not.toContain("guard-admission");
+  });
+});
+
+describe("--trusted-proxy (card GV22, ADR 0042's amendment)", () => {
+  async function keyed() {
+    const keys = join(await tempDir(), "keys.json");
+    const made = await cli([
+      ...["key", "create", "--keys", keys, "--as", "person:dana", "--member", "person:dana"],
+      ...["--source", "user", "--expires", "2099-01-01T00:00:00.000Z"],
+    ]);
+    expect(made.code, made.err).toBe(0);
+    return keys;
+  }
+
+  it("engram serve and engram mcp refuse one with no keys to count, under the waiver, or that is no address", async () => {
+    const keys = await keyed();
+    for (const command of [["serve"], ["mcp", "--http", "0"]]) {
+      const waived = await cli([...command, "--insecure-loopback", "--trusted-proxy", "127.0.0.1"]);
+      expect(waived.code).toBe(2);
+      expect(waived.err).toMatch(/--trusted-proxy .* needs --keys/);
+      const name = await cli([...command, "--keys", keys, "--trusted-proxy", "proxy.internal"]);
+      expect(name.code).toBe(2);
+      expect(name.err).toMatch(/not an IP address/);
+    }
+  });
+
+  it("engram doctor names the proxy, and warns of a public server that names none", async () => {
+    const keys = await keyed();
+    const check = (more: object) => checkServe({ keys, ...more }, "/", NOW);
+    expect(check({})[0]).toBe("ok");
+    const resource = "https://memory.example";
+    const [state, said] = check({ resource });
+    expect(state).toBe("warn");
+    expect(said).toMatch(/1 active key/);
+    expect(said).toMatch(/no --trusted-proxy/);
+    const named = check({ resource, "trusted-proxy": "127.0.0.1" });
+    expect(named[0]).toBe("ok");
+    expect(named[1]).toContain("clients told apart by the proxy at 127.0.0.1");
+    expect(check({ "trusted-proxy": "127.0.0.1", keys: undefined })[0]).toBe("fail");
   });
 });

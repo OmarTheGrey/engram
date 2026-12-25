@@ -13,7 +13,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** Smoke soaks on a loaded machine (1,000 items, 1,000 reads). At 40 guards a second for 5 s: 180 guards, all decided, p50 5.7 ms, p99 33 ms, about 4,300 bytes and 1.1 events a guard. At 600 a second for 4 s, after the queue's fix: 2,160 guards all answered, 204 decided, 1,956 refused as an overload (101 for their wait), a peak of 64 held, the decided ones at a median of 764 ms. No admission violation in either; every event that moved the reach epoch was an allowed write of a new item.
+**What.** Smoke soaks on a loaded machine (1,000 items, 1,000 reads). At 40 guards a second for 5 s: 180 guards, all decided, p50 5.7 ms, p99 33 ms, about 4,300 bytes and 1.1 events a guard. At 600 a second for 4 s, after the queue's fix: 2,160 guards all answered, 204 decided, 1,956 refused as an overload (101 for their wait), a peak of 64 held, the decided ones at a median of 764 ms. On a starved machine the system itself refused some connections before the server saw them. No admission violation in either; every event that moved the reach epoch was an allowed write of a new item.
 
 **Why.** To see the harness and the refusals work end to end.
 
