@@ -1,0 +1,169 @@
+"""Card GV22: research/scripts/guard_load.py on planted samples (no soak run).
+
+The admission check (every item an answer under load returned is one the same
+call admits unloaded), the percentiles and their intervals, the shares cut by
+deadline and refused by admission, and the capacity arithmetic, each on
+numbers small enough to check by hand.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from scripts import guard_load
+from scripts.results_io import REPO, load_config
+
+CONFIG = REPO / "research/configs/guard-load.json"
+
+
+def answers(rows: list[tuple[list[str], list[str]]]) -> list[dict[str, Any]]:
+    return [
+        {"asker": f"person:asker-{i:03d}", "returned": r, "admitted": a}
+        for i, (r, a) in enumerate(rows)
+    ]
+
+
+def test_the_admission_check_counts_every_item_returned_under_load_and_refused_unloaded() -> None:
+    clean = answers([(["a", "b"], ["a", "b", "c"]), ([], []), (["c"], ["c"])])
+    assert guard_load.admission_violations(clean) == (0, [])
+    planted = answers([(["a", "x"], ["a"]), (["c"], ["c"]), (["y", "z"], [])])
+    count, examples = guard_load.admission_violations(planted)
+    assert count == 3
+    assert examples[0] == {"asker": "person:asker-000", "item": "x"}
+    # A capped list need not be the unloaded list's prefix: order and cut do not matter.
+    assert guard_load.admission_violations(answers([(["c", "a"], ["a", "b", "c"])]))[0] == 0
+
+
+def test_percentiles_are_numpys_default_and_the_interval_is_seeded() -> None:
+    values = [float(v) for v in range(1, 101)]
+    assert guard_load.percentile(values, 50) == pytest.approx(50.5)
+    assert guard_load.percentile(values, 99) == pytest.approx(99.01)
+    assert guard_load.percentile(values, 99.9) == pytest.approx(99.901)
+    lo, hi = guard_load.interval(values, 99, resamples=200, seed=7, level=0.95)
+    again = guard_load.interval(values, 99, resamples=200, seed=7, level=0.95)
+    assert (lo, hi) == again
+    assert lo <= guard_load.percentile(values, 99) <= hi
+    assert guard_load.interval([], 50, resamples=10, seed=1, level=0.95) == (None, None)
+
+
+def rate_record() -> dict[str, Any]:
+    # Ten guards: six decided (one of them cut by its deadline), two refused by
+    # admission (overloaded and rate), one cut at the lock by its deadline, one errored.
+    rules = [
+        "medium/read/person",
+        "medium/read/person",
+        "medium/read/person",
+        "medium/read/person",
+        "medium/read/person",
+        "medium/read/person",
+        "engram/guard/overloaded",
+        "engram/guard/rate",
+        "engram/guard/deadline",
+        None,
+    ]
+    return {
+        "record": "rate",
+        "rate": 40,
+        "seconds": 1,
+        "planned": 10,
+        "guards": {
+            "latency_ms": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 0.5, 0.5, 20.0, None],
+            "status": [200] * 9 + [500],
+            "rule": rules,
+            "decided": [True] * 6 + [False] * 4,
+            "complete": [True] * 5 + [False] + [False] * 3 + [False],
+        },
+    }
+
+
+def test_a_rate_row_gives_percentiles_of_decided_guards_and_the_shares() -> None:
+    row = guard_load.rate_row(rate_record(), resamples=100, seed=1, level=0.95)
+    assert row["rate"] == 40
+    assert row["answered"] == 9
+    assert row["errored"] == 1
+    assert row["decided"] == 6
+    assert row["p50_ms"]["value"] == pytest.approx(3.5)
+    assert row["refused_by_admission"] == {"overloaded": 1, "rate": 1, "share": pytest.approx(0.2)}
+    # Cut by deadline: one decided guard cut short, one at the lock.
+    assert row["cut_by_deadline"] == {"decided_cut": 1, "at_lock": 1, "share": pytest.approx(0.2)}
+
+
+def test_the_capacity_arithmetic() -> None:
+    inputs = {
+        "decided": 1000,
+        "log_bytes": 2_000_000,
+        "events": 1100,
+        "server_cpu_s": 4.0,
+    }
+    model = {
+        "rate_per_second": 20,
+        "days_per_month": 30,
+        "core_hour_usd": 0.05,
+        "guard_model": {"input_tokens": 1000, "output_tokens": 30, "input_usd": 0.18, "output_usd": 0.18},
+    }
+    c = guard_load.capacity(inputs, model)
+    assert c["bytes_per_guard"] == pytest.approx(2000.0)
+    assert c["events_per_guard"] == pytest.approx(1.1)
+    assert c["guards_per_month"] == 20 * 86400 * 30
+    assert c["events_per_month"] == pytest.approx(1.1 * 20 * 86400 * 30)
+    assert c["disk_bytes_per_month"] == pytest.approx(2000.0 * 20 * 86400 * 30)
+    assert c["cpu_seconds_per_guard"] == pytest.approx(0.004)
+    # 0.004 s a guard, a million guards is 4,000 core-seconds, 1.111 core-hours.
+    assert c["usd_per_million_decisions"] == pytest.approx(4000 / 3600 * 0.05)
+    # 1,000 input and 30 output tokens a call at 0.18 dollars a million each.
+    assert c["guard_model_usd_per_million_calls"] == pytest.approx(1000 * 0.18 + 30 * 0.18)
+
+
+def test_the_config_states_what_the_card_needs() -> None:
+    config = load_config(CONFIG)
+    assert config["card"] == "GV22"
+    assert config["admission"] == {
+        "queue": 64,
+        "rate": {"per_second": 10, "burst": 20},
+        "wait_ms": 1000,
+    }
+    assert min(config["rates"]) > config["level_guards_per_second"] == 20
+    assert config["result"] == "research/results/gv-guard-load.json"
+    assert config["loaded"].startswith(".engram/")
+    # The workload is card GV2's, named by its sha256.
+    assert config["workload"]["path"] == "research/configs/guard-workload.json"
+
+
+def test_a_smoke_run_is_never_a_result(tmp_path: Path) -> None:
+    config = load_config(CONFIG)
+    header = {"record": "guard-load-header", "smoke": True, "allow_loaded": True}
+    assert guard_load.is_result(header, config) is False
+    full = {"record": "guard-load-header", "smoke": False, "allow_loaded": False}
+    assert guard_load.is_result(full, config) is True
+
+
+def test_the_script_fails_on_an_admission_violation(tmp_path: Path) -> None:
+    samples = tmp_path / "samples.jsonl"
+    header = {
+        "record": "guard-load-header",
+        "smoke": True,
+        "allow_loaded": True,
+        "rates": [40],
+        "machine": {"cores": 8},
+    }
+    check = {"record": "check", "rate": 40, "answers": answers([(["a", "x"], ["a"])])}
+    capacity = {
+        "record": "capacity",
+        "rate": 40,
+        "decided": 6,
+        "log_bytes": 6000,
+        "events": 6,
+        "server_cpu_s": 0.1,
+    }
+    end = {"record": "guard-load-end"}
+    samples.write_text(
+        "\n".join(json.dumps(r) for r in [header, rate_record(), check, capacity, end]) + "\n",
+        encoding="utf-8",
+    )
+    result = guard_load.result_of(load_config(CONFIG), samples)
+    assert result["admission_check"]["violations"] == 1
+    assert result["admission_check"]["holds"] is False

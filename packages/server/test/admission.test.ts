@@ -1,0 +1,412 @@
+// Card GV22 (ADR 0073 decisions 9 and 15; the plan's rules 3, 4 and 5):
+// admission control on the served path. A guard past the queue's depth, past
+// its actor's rate, or that waited past the wait bound before its plane call
+// is refused at once with its reason: an empty context, no decision, nothing
+// appended, counted by card GV23's statistics and recorded nowhere else. A
+// wrong credential past the limit, per key id and per client address, is
+// refused before scrypt runs, alike for a known id and an unknown one. Every
+// proof is counted on an injected clock (admitted, refused, held, hashes
+// run), never on the wall clock.
+import { createFakeAdapter } from "@engram/adapters";
+import {
+  allEvents,
+  GUARD_OVERLOADED_ID,
+  GUARD_RATE_ID,
+  loadPreset,
+  migrate,
+  openSqlite,
+  type Plane,
+} from "@engram/core";
+import { createLocalJWKSet } from "jose";
+import { describe, expect, it } from "vitest";
+import {
+  Admission,
+  CredentialLimits,
+  DEFAULT_ADMISSION,
+  DEFAULT_CREDENTIAL_LIMITS,
+} from "../src/admission.ts";
+import { createApp } from "../src/app.ts";
+import { GuardResponse, GuardStatsResponse } from "../src/contract.ts";
+import { createKey, openKeyStore, verifyKeyHash } from "../src/keys.ts";
+import { type Workspace, workspaceOf } from "../src/workspace.ts";
+import { DANA, EVE, tempDir } from "./auth-helpers.ts";
+import { id, itemFor, NOW, PORT } from "./helpers.ts";
+
+const URL_BASE = `http://127.0.0.1:${PORT}/api/v1`;
+
+const dana = { ...DANA, memberships: ["person:dana"] };
+const eve = { ...EVE };
+
+/** A workspace with one item dana may read, and a plane whose guards wait on a gate the test opens. */
+async function gated() {
+  const db = openSqlite(":memory:");
+  migrate(db);
+  let n = 0;
+  const workspace = workspaceOf({
+    db,
+    adapter: createFakeAdapter(),
+    policy: loadPreset("medium"),
+    newId: () => id(++n),
+  });
+  await workspace.plane.write(dana, itemFor(1, { content: "release freeze starts friday" }) as never, NOW);
+  await workspace.plane.write(
+    { ...eve, memberships: ["person:eve"] },
+    itemFor(2, {
+      scope: "person:eve",
+      owner: "person:eve",
+      content: "release freeze for eve",
+      provenance: { kind: "user", ref: "t", hash: `sha256:${"0".repeat(64)}`, actor: "person:eve" },
+    }) as never,
+    NOW,
+  );
+  let open!: () => void;
+  let gate = new Promise<void>((r) => {
+    open = r;
+  });
+  let closed = false;
+  const plane = new Proxy(workspace.plane, {
+    get(target, prop, receiver) {
+      if (prop === "guard")
+        return async (...args: Parameters<Plane["guard"]>) => {
+          if (closed) await gate;
+          return target.guard(...args);
+        };
+      return Reflect.get(target, prop, receiver);
+    },
+  });
+  const served: Workspace = { ...workspace, plane };
+  return {
+    db,
+    served,
+    close() {
+      closed = true;
+      gate = new Promise<void>((r) => {
+        open = r;
+      });
+    },
+    open() {
+      closed = false;
+      open();
+    },
+  };
+}
+
+function appOver(ws: Workspace, admission: Admission | undefined) {
+  const app = createApp(ws, {
+    port: PORT,
+    now: () => NOW,
+    ...(admission === undefined ? {} : { admission }),
+  });
+  const guard = (actor: object, question = "release freeze") =>
+    app.fetch(
+      new Request(`${URL_BASE}/guard`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ actor, question }),
+      }),
+    );
+  const stats = async () =>
+    GuardStatsResponse.parse(
+      await (
+        await app.fetch(
+          new Request(`${URL_BASE}/guard/stats`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: "{}",
+          }),
+        )
+      ).json(),
+    );
+  return { app, guard, stats };
+}
+
+const tick = () => new Promise((r) => setImmediate(r));
+
+describe("card GV22: admission control of the guard", () => {
+  it("states its defaults", () => {
+    expect(DEFAULT_ADMISSION).toEqual({
+      queue: 64,
+      rate: { per_second: 10, burst: 20 },
+      wait_ms: 1000,
+    });
+    expect(DEFAULT_CREDENTIAL_LIMITS).toEqual({
+      per_id: { max: 10, window_ms: 60_000 },
+      per_address: { max: 30, window_ms: 60_000 },
+    });
+  });
+
+  it("past the queue's depth a guard is refused at once with its reason, nothing appended, counted as an overload", async () => {
+    const g = await gated();
+    const t = 0;
+    const admission = new Admission({ queue: 2, rate: null, wait_ms: null }, () => t);
+    const { guard, stats } = appOver(g.served, admission);
+    g.close();
+    const held = [guard(dana), guard(dana)];
+    await tick();
+    expect(admission.counts()).toMatchObject({ admitted: 2, in_flight: 2 });
+    const before = allEvents(g.db).length;
+    const refused = await guard(dana);
+    expect(refused.status).toBe(200);
+    expect(refused.headers.get("retry-after")).toBe("1");
+    const body = GuardResponse.parse(await refused.json());
+    expect(body).toMatchObject({
+      items: [],
+      explanations: [],
+      filtered: 0,
+      decision_id: null,
+      policy_id: GUARD_OVERLOADED_ID,
+      complete: false,
+      cut: { rule: GUARD_OVERLOADED_ID, stage: "admission", fetched: 0, ranked: 0 },
+    });
+    expect(allEvents(g.db).length).toBe(before);
+    expect(admission.counts()).toMatchObject({ admitted: 2, overloaded: 1, in_flight: 2 });
+    g.open();
+    for (const r of await Promise.all(held)) {
+      const b = GuardResponse.parse(await r.json());
+      expect(b.decision_id).not.toBeNull();
+      expect(b.items.map((i) => i.id)).toEqual([id(501)]);
+    }
+    expect(admission.counts()).toMatchObject({ admitted: 2, in_flight: 0, peak: 2 });
+    // Room again: the next guard is admitted and decided.
+    const again = GuardResponse.parse(await (await guard(dana)).json());
+    expect(again.decision_id).not.toBeNull();
+    const s = await stats();
+    expect(s.released_nothing).toMatchObject({ overload: 1, rate: 0, unavailable: 0 });
+    // The refusal is no guard of the histograms.
+    expect(s.guards).toBe(3);
+  });
+
+  it("past an actor's rate its guard is refused with its reason; another actor is not, and time refills it", async () => {
+    const g = await gated();
+    let t = 0;
+    const admission = new Admission(
+      { queue: 8, rate: { per_second: 1, burst: 2 }, wait_ms: null },
+      () => t,
+    );
+    const { guard, stats } = appOver(g.served, admission);
+    const answers = [];
+    for (let i = 0; i < 3; i++) answers.push(GuardResponse.parse(await (await guard(dana)).json()));
+    expect(answers.map((a) => a.policy_id)).toEqual([
+      expect.not.stringMatching(/^engram\/guard\//),
+      expect.not.stringMatching(/^engram\/guard\//),
+      GUARD_RATE_ID,
+    ]);
+    expect(answers[2]).toMatchObject({
+      items: [],
+      decision_id: null,
+      cut: { rule: GUARD_RATE_ID, stage: "admission" },
+    });
+    const third = await guard(dana);
+    expect(third.headers.get("retry-after")).toBe("1");
+    // eve has her own bucket.
+    const e = GuardResponse.parse(await (await guard(eve)).json());
+    expect(e.decision_id).not.toBeNull();
+    // A second on the clock refills one guard for dana.
+    t += 1000;
+    const refilled = GuardResponse.parse(await (await guard(dana)).json());
+    expect(refilled.decision_id).not.toBeNull();
+    expect(admission.counts()).toMatchObject({ admitted: 4, rate: 2, overloaded: 0 });
+    expect((await stats()).released_nothing).toMatchObject({ overload: 0, rate: 2 });
+  });
+
+  it("a guard that waited past the wait bound before its plane call is refused as an overload", async () => {
+    const g = await gated();
+    // Each read of the clock moves it by 150: the guard enters at one reading
+    // and is checked at the next, so it has waited 150 against a bound of 100.
+    let t = 0;
+    const admission = new Admission({ queue: 8, rate: null, wait_ms: 100 }, () => {
+      t += 150;
+      return t;
+    });
+    const { guard } = appOver(g.served, admission);
+    const before = allEvents(g.db).length;
+    const r = GuardResponse.parse(await (await guard(dana)).json());
+    expect(r).toMatchObject({ decision_id: null, policy_id: GUARD_OVERLOADED_ID });
+    expect(allEvents(g.db).length).toBe(before);
+    expect(admission.counts()).toMatchObject({ admitted: 0, stale: 1, overloaded: 1 });
+    // Within the bound it runs.
+    const fine = new Admission({ queue: 8, rate: null, wait_ms: 1000 }, () => (t += 150));
+    const ok = GuardResponse.parse(await (await appOver(g.served, fine).guard(dana)).json());
+    expect(ok.decision_id).not.toBeNull();
+  });
+
+  it("without admission the app is as before: no refusal, whatever the load", async () => {
+    const g = await gated();
+    const { guard, stats } = appOver(g.served, undefined);
+    const answers = await Promise.all(Array.from({ length: 80 }, () => guard(dana)));
+    for (const r of answers)
+      expect(GuardResponse.parse(await r.json()).decision_id).not.toBeNull();
+    expect((await stats()).released_nothing).toMatchObject({ overload: 0, rate: 0 });
+  });
+
+  it("the actors' buckets are bounded: idle full buckets are dropped first", () => {
+    let t = 0;
+    const admission = new Admission(
+      { queue: 8, rate: { per_second: 1, burst: 1 }, wait_ms: null },
+      () => t,
+      { maxActors: 4 },
+    );
+    for (let a = 0; a < 10; a++) {
+      const e = admission.enter();
+      expect(e.ok).toBe(true);
+      if (e.ok) {
+        expect(admission.check(e, `person:a${a}`)).toEqual({ ok: true });
+        e.release();
+      }
+    }
+    expect(admission.counts().actors).toBeLessThanOrEqual(4);
+    t += 10_000;
+    const e = admission.enter();
+    if (!e.ok) throw new Error("refused");
+    expect(admission.check(e, "person:a0")).toEqual({ ok: true });
+    e.release();
+  });
+});
+
+describe("card GV22: the wrong-key limit, before scrypt", () => {
+  async function keyed() {
+    const dir = await tempDir();
+    const path = `${dir}/keys.json`;
+    const { key } = createKey(path, {
+      actor: DANA,
+      expires: "2027-10-29T12:00:00.000Z",
+      now: NOW,
+    });
+    let t = 0;
+    const limits = new CredentialLimits(DEFAULT_CREDENTIAL_LIMITS, () => t);
+    let hashes = 0;
+    const keys = openKeyStore(path, {
+      limits,
+      verifyHash: (plain, stored) => {
+        hashes++;
+        return verifyKeyHash(plain, stored);
+      },
+    });
+    const g = await gated();
+    const app = createApp(g.served, {
+      port: PORT,
+      now: () => NOW,
+      auth: {
+        mode: "credentials",
+        credentials: { keys, limits },
+        resource: `http://127.0.0.1:${PORT}`,
+      },
+    });
+    const call = async (credential: string, address = "203.0.113.7") => {
+      const r = await app.fetch(
+        new Request(`${URL_BASE}/guard`, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${credential}` },
+          body: JSON.stringify({ actor: dana, question: "release freeze" }),
+        }),
+        { incoming: { socket: { remoteAddress: address } } },
+      );
+      return { status: r.status, retry: r.headers.get("retry-after"), body: await r.text() };
+    };
+    const parts = /^egk_([0-9a-f]{12})_(.{32})$/.exec(key) as RegExpExecArray;
+    const known = parts[1] as string;
+    const wrong = (keyId: string, n: number) => `egk_${keyId}_${String(n).padStart(32, "x")}`;
+    return {
+      key,
+      known,
+      wrong,
+      call,
+      hashes: () => hashes,
+      advance: (ms: number) => {
+        t += ms;
+      },
+    };
+  }
+
+  it("past the limit for a key id a request is refused before scrypt, for a known id and an unknown one alike", async () => {
+    const k = await keyed();
+    const unknown = "0123456789ab";
+    // Below the limit each wrong key pays one hash, known id or not.
+    for (let i = 0; i < 10; i++) {
+      const a = await k.call(k.wrong(k.known, i), `198.51.100.${i}`);
+      const b = await k.call(k.wrong(unknown, i), `198.51.100.${i + 20}`);
+      expect(a.status).toBe(401);
+      expect(b.status).toBe(401);
+    }
+    expect(k.hashes()).toBe(20);
+    // Past it: refused at once, no hash, the same bytes for both ids.
+    const a = await k.call(k.wrong(k.known, 99), "192.0.2.1");
+    const b = await k.call(k.wrong(unknown, 99), "192.0.2.2");
+    expect(k.hashes()).toBe(20);
+    expect(a.status).toBe(429);
+    expect(a).toEqual(b);
+    expect(JSON.parse(a.body).error.code).toBe("too_many_requests");
+    expect(Number(a.retry)).toBeGreaterThan(0);
+    // The window passes: the id may try again (and pays its hash).
+    k.advance(60_000);
+    expect((await k.call(k.wrong(k.known, 100), "192.0.2.3")).status).toBe(401);
+    expect(k.hashes()).toBe(21);
+  });
+
+  it("a key already verified still passes while its id is limited; one never verified waits out the window", async () => {
+    const k = await keyed();
+    expect((await k.call(k.key, "192.0.2.10")).status).toBe(200);
+    const paid = k.hashes();
+    for (let i = 0; i < 12; i++) await k.call(k.wrong(k.known, i), `198.51.100.${i}`);
+    expect(k.hashes()).toBe(paid + 10);
+    // The right key, remembered for the process, is not refused and pays nothing.
+    expect((await k.call(k.key, "192.0.2.11")).status).toBe(200);
+    expect(k.hashes()).toBe(paid + 10);
+  });
+
+  it("past the limit for a client address any credential from it is refused before scrypt or a token check; another address is not", async () => {
+    const k = await keyed();
+    for (let i = 0; i < 30; i++) {
+      const keyId = i.toString(16).padStart(12, "0");
+      expect((await k.call(k.wrong(keyId, i), "203.0.113.9")).status).toBe(401);
+    }
+    const paid = k.hashes();
+    const refused = await k.call(k.wrong("fedcba987654", 1), "203.0.113.9");
+    expect(refused.status).toBe(429);
+    expect(k.hashes()).toBe(paid);
+    // A malformed token from the same address is refused alike.
+    expect((await k.call("not-a-token", "203.0.113.9")).status).toBe(429);
+    // Another address still reaches the check.
+    expect((await k.call(k.wrong("fedcba987654", 2), "203.0.113.10")).status).toBe(401);
+    expect(k.hashes()).toBe(paid + 1);
+  });
+
+  it("the address limit counts failed tokens too, before the token is verified", async () => {
+    let t = 0;
+    const limits = new CredentialLimits(
+      { per_id: { max: 10, window_ms: 60_000 }, per_address: { max: 3, window_ms: 60_000 } },
+      () => t,
+    );
+    const g = await gated();
+    const app = createApp(g.served, {
+      port: PORT,
+      now: () => NOW,
+      auth: {
+        mode: "credentials",
+        credentials: {
+          jwt: {
+            issuer: "https://issuer.example",
+            keys: createLocalJWKSet({ keys: [] }),
+            subjects: new Map(),
+          },
+          limits,
+        },
+        resource: `http://127.0.0.1:${PORT}`,
+      },
+    });
+    const call = (address: string) =>
+      app.fetch(
+        new Request(`${URL_BASE}/guard`, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: "Bearer a.b.c" },
+          body: JSON.stringify({ actor: dana, question: "x" }),
+        }),
+        { incoming: { socket: { remoteAddress: address } } },
+      );
+    for (let i = 0; i < 3; i++) expect((await call("203.0.113.20")).status).toBe(401);
+    expect((await call("203.0.113.20")).status).toBe(429);
+    expect((await call("203.0.113.21")).status).toBe(401);
+    t += 60_000;
+    expect((await call("203.0.113.20")).status).toBe(401);
+  });
+});
