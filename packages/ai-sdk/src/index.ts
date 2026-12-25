@@ -22,6 +22,17 @@
 // kit's EngramRejected from the tool, which the AI SDK reports to the model
 // as the tool's error.
 //
+// The guard before every model call (card GV35): built with the kit's
+// `guard` option (a deadline, a cap, a purpose), the middleware's recall and
+// the recall tool are guards (POST /guard) with that deadline, so every
+// model call through `engramMemory` is preceded by exactly one guard whether
+// or not the model asks for memory. A cut guard gives a shorter context, or
+// with nothing decided none (the tool answers a line saying so); neither
+// ever reads again without the guard, and a guard that fails throws, as a
+// read did. With `retriever` (card GV40, card GV50's note), a team's own
+// search proposes the ids each guard admits from. Without either, every
+// request is what it was.
+//
 // What it cannot govern, as ADR 0022 says of MCP: other tools the
 // application gives the model may write anywhere, and the AI SDK's own
 // message history is the application's.
@@ -31,7 +42,19 @@ import type {
   LanguageModelV4Middleware,
   LanguageModelV4Prompt,
 } from "@ai-sdk/provider";
-import { createKit, type EngramKit, type KitOptions, scopeOf } from "@engram/kit";
+import {
+  createKit,
+  type DeadlineRecall,
+  type EngramKit,
+  type GuardedKit,
+  type GuardedRecall,
+  type KitGuard,
+  type KitOptions,
+  type Recall,
+  scopeOf,
+  type UndecidedRecall,
+  undecidedReason,
+} from "@engram/kit";
 import {
   MEMORY_READ,
   MEMORY_WRITE,
@@ -55,6 +78,16 @@ export interface EngramMemoryOptions extends KitOptions {
    * against what this instance produced; another tool's result is defused.
    */
   recallToolName?: string;
+  /**
+   * Bring your own retriever (card GV40, card GV50's note): a team's own
+   * search (a vector database the plane never indexes), asked with the
+   * question before each guard; the item ids it returns, in its order, at
+   * most 200, are the guard's candidates (POST /guard), and the plane admits
+   * the subset the actor may read. With it every recall is a guard, with the
+   * kit's deadline when `guard` is set. Run it inside the organisation's own
+   * trust boundary: it has seen items the actor may not read.
+   */
+  retriever?: (question: string) => Promise<readonly string[]> | readonly string[];
 }
 
 type RememberTool = EngramTool<z.infer<typeof RememberInput>>;
@@ -76,7 +109,7 @@ export interface EngramTool<Input> {
   execute(input: Input, options: { toolCallId: string }): Promise<string>;
 }
 
-export interface EngramMemory {
+export interface EngramMemory<Kit = EngramKit> {
   /** Pass to the AI SDK's wrapLanguageModel({ model, middleware }). */
   middleware: LanguageModelV4Middleware;
   /**
@@ -88,8 +121,20 @@ export interface EngramMemory {
   remember: RememberTool;
   /** The recall tool, as it is under its name in `tools`. */
   recall: RecallTool;
-  /** The kit every call goes through. */
-  kit: EngramKit;
+  /** The kit every call goes through; a GuardedKit when built with `guard` (card GV35). */
+  kit: Kit;
+}
+
+/**
+ * What the recall tool answers for a guard that decided nothing (card GV35):
+ * a plain line saying whether its deadline passed or the server's admission
+ * control refused it (card GV22), and the rule, so the model knows memory was
+ * not consulted; nothing is read in its place.
+ */
+export function undecidedText(r: UndecidedRecall): string {
+  return r.cut?.stage === "admission"
+    ? `no memory: the guard decided nothing: ${undecidedReason(r.policy_id)} (${r.policy_id}); nothing was read`
+    : `no memory: the guard's deadline (${r.deadline_ms ?? "no"} ms) passed before it decided (${r.policy_id}); nothing was read`;
 }
 
 /** The text of the last user message, its text parts joined; undefined when there is none. */
@@ -156,12 +201,32 @@ function acrossTextRuns<P extends { type: string }>(parts: P[]): P[] {
   return out;
 }
 
-export function engramMemory(options: EngramMemoryOptions): EngramMemory {
+export function engramMemory(
+  options: EngramMemoryOptions & { guard: KitGuard },
+): EngramMemory<GuardedKit>;
+export function engramMemory(options: EngramMemoryOptions & { guard?: undefined }): EngramMemory;
+export function engramMemory(
+  options: EngramMemoryOptions,
+): EngramMemory<EngramKit<Recall | DeadlineRecall, GuardedRecall | DeadlineRecall>>;
+export function engramMemory(
+  options: EngramMemoryOptions,
+): EngramMemory<EngramKit<Recall | DeadlineRecall, GuardedRecall | DeadlineRecall>> {
   const kit = createKit(options);
   const defaultScope = scopeOf(options.namespace);
   const recallName = options.recallToolName ?? "recall";
+  const { retriever } = options;
   /** The recall results this instance produced, by tool call id. */
   const produced = new Map<string, string>();
+
+  /**
+   * One governed recall for `text`: the kit's read, or its guard when built
+   * with `guard` (card GV35), over a retriever's candidates when one is given
+   * (card GV40). Never a read after a cut guard: the kit makes none.
+   */
+  async function recallFor(text: string): Promise<Recall | DeadlineRecall> {
+    if (retriever === undefined) return kit.recall(text);
+    return kit.recall(text, { candidates: [...(await retriever(text))] });
+  }
 
   const remember: EngramTool<z.infer<typeof RememberInput>> = {
     description: `${MEMORY_WRITE.description} The scope defaults to ${defaultScope}; the plane decides whether it is allowed.`,
@@ -183,7 +248,8 @@ export function engramMemory(options: EngramMemoryOptions): EngramMemory {
     description: `${MEMORY_READ.description} Each item is governed by the Engram plane.`,
     inputSchema: RecallInput,
     async execute(input, { toolCallId }) {
-      const { text } = await kit.recall(String(input.query));
+      const r = await recallFor(String(input.query));
+      const text = r.details === null ? undecidedText(r) : r.text;
       produced.set(toolCallId, text);
       return text;
     },
@@ -230,14 +296,21 @@ export function engramMemory(options: EngramMemoryOptions): EngramMemory {
     const prompt = defusePrompt(params.prompt);
     const text = lastUserText(params.prompt);
     if (text === undefined) return { ...params, prompt };
-    const { details, text: tagged } = await kit.recall(text);
-    if (details.items.length === 0) return { ...params, prompt };
+    const r = await recallFor(text);
+    // Card GV35: a guard that decided nothing, or admitted nothing, adds nothing.
+    if (r.details === null || r.details.items.length === 0) return { ...params, prompt };
     const lead = prompt.findIndex((m) => m.role !== "system");
     const at = lead === -1 ? prompt.length : lead;
+    // A guard's decision says whether it ran in full and where it was cut;
+    // a read's (no guard) is its read id alone, as before.
+    const engram =
+      "event" in r
+        ? { read_id: r.details.read_id }
+        : { read_id: r.details.read_id, complete: r.complete, cut: r.cut };
     const memory: LanguageModelV4Message = {
       role: "system",
-      content: tagged,
-      providerOptions: { engram: { read_id: details.read_id } },
+      content: r.text,
+      providerOptions: { engram },
     };
     return { ...params, prompt: [...prompt.slice(0, at), memory, ...prompt.slice(at)] };
   }

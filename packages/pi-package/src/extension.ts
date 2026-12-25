@@ -7,12 +7,14 @@
 // theirs through the workspace's plane. With ENGRAM_TWIN_ANSWER=on (card
 // TW17), the extension also registers the twin responder's tools, which the
 // prompt template /twin-answer (prompts/twin-answer.md) addresses.
-// The person's own voice acts are card TW19's (./voice.ts).
+// The person's own voice acts are card TW19's (./voice.ts). Under the
+// Govern profile (profiles/session.json) or ENGRAM_GUARD, the recall before
+// each prompt goes through the guard with a deadline (card GV35).
 import { homedir, userInfo } from "node:os";
 import { CONFIG_DIR_NAME, type ExtensionAPI, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { createEngramExtension, ENGRAM_EVENT, uuidv7 } from "@engram/pi-extension";
 import { MEMORY_DB, openWorkspace } from "@engram/server";
-import { packageConfig, protectedPaths } from "./config.ts";
+import { loadSessionProfiles, packageConfig, protectedPaths, sessionGuard } from "./config.ts";
 import { registerInterview } from "./interview.ts";
 import { registerVoice } from "./voice.ts";
 
@@ -40,6 +42,8 @@ export default async function engram(pi: ExtensionAPI): Promise<void> {
     agentDir: getAgentDir(),
   });
   const { db } = workspace.open();
+  // Card GV35: the guard before each prompt, as the profile and ENGRAM_GUARD say.
+  const guard = sessionGuard(config.guard, workspace.policy.id, loadSessionProfiles());
   await createEngramExtension({
     db,
     // Card OKP: the operator key the opener loaded (ENGRAM_OPERATOR_KEY),
@@ -55,6 +59,7 @@ export default async function engram(pi: ExtensionAPI): Promise<void> {
     ...(config.twinAnswer ? { twinAnswer: true } : {}),
     // Card TW19: the voice tools, only under ENGRAM_VOICE=on.
     ...(config.voice === true ? { voice: true } : {}),
+    ...(guard === undefined ? {} : { guard }),
   })(pi);
   // Card TW9: the person's own interview, a command the model cannot call.
   registerInterview(pi, {

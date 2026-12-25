@@ -470,20 +470,26 @@ export function kitConformance(
       );
     }),
 
-    c("with the guard option a deadline cut shows nothing and never falls back to a read", async () => {
-      const w = wsOf();
-      await seed(w);
-      const { instance } = build(subject, w, { guard: { deadline_ms: 0 } });
-      const before = w.ws.plane.events().length;
-      const shown = await instance.read({ query: "deploys" });
-      check(!shown.includes(DANA_FACT), `a cut guard still showed memory: ${shown}`);
-      check(!shown.includes("<engram:memory read_id"), `a cut guard showed a memory tag: ${shown}`);
-      const appended = w.ws.plane.events().slice(before);
-      check(
-        appended.length === 0,
-        `a guard cut at the lock appended ${JSON.stringify(appended)}: a fallback read`,
-      );
-    }),
+    c(
+      "with the guard option a deadline cut shows nothing and never falls back to a read",
+      async () => {
+        const w = wsOf();
+        await seed(w);
+        const { instance } = build(subject, w, { guard: { deadline_ms: 0 } });
+        const before = w.ws.plane.events().length;
+        const shown = await instance.read({ query: "deploys" });
+        check(!shown.includes(DANA_FACT), `a cut guard still showed memory: ${shown}`);
+        check(
+          !shown.includes("<engram:memory read_id"),
+          `a cut guard showed a memory tag: ${shown}`,
+        );
+        const appended = w.ws.plane.events().slice(before);
+        check(
+          appended.length === 0,
+          `a guard cut at the lock appended ${JSON.stringify(appended)}: a fallback read`,
+        );
+      },
+    ),
 
     c("a credential that is not model-sourced makes no write and no read", async () => {
       await withKeys(async (user, model) => {

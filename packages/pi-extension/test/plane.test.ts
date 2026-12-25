@@ -317,8 +317,43 @@ describe("GV35: pi's recall before each prompt through the guard", () => {
         k: 5,
         deadline_ms: 50,
       });
+    } finally {
+      run.session.dispose();
+    }
+  });
+
+  test("a session that guards replays through the plane with no difference", async () => {
+    // The session writes its own memory, so its calls alone rebuild the state
+    // a replay decides on (a seeded log's items are not in the session).
+    const log = freshLog();
+    const extension = createEngramExtension({
+      ...log,
+      policy,
+      actor: OMAR,
+      now: () => AT,
+      guard: { deadline_ms: 50 },
+      timer: () => 0,
+    });
+    const run = await startSession(
+      extension,
+      [
+        call("w1", "memory_write", { scope: "person:omar", content: "omar deploys on fridays" }),
+        { text: "noted" },
+        { text: "on fridays" },
+      ],
+      TOOLS,
+    );
+    try {
+      await run.session.prompt("please note this");
+      await run.session.prompt("omar deploys fridays");
+      const entries = run.sessionManager.getEntries() as never;
+      const guards = sessionCalls(entries).filter((c) => c.step.op === "guard");
+      expect(guards).toHaveLength(2);
       const replay = await replaySession(entries);
       expect(replay.differences).toEqual([]);
+      const reads = replay.events.filter((e) => e.op === "read");
+      expect(reads.map((e) => e.item_ids?.length)).toEqual([0, 1]);
+      for (const r of reads) expect(r.reason).toMatch(/; guard$/);
     } finally {
       run.session.dispose();
     }

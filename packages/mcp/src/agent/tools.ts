@@ -1533,6 +1533,22 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       });
       if (answer.data === undefined) return failed(this as AgentTool, answer);
       const g = answer.data as GuardAnswer;
+      // Card GV35: a guard that decided is a workload step, so memory_simulate
+      // replays it (core's guard step, without its deadline); one cut at the
+      // lock decided and recorded nothing, so it is not a step.
+      if (g.decision_id !== null)
+        ctx.record({
+          op: "guard",
+          as: "agent",
+          at: ctx.now(),
+          question: String(args.question),
+          ...(args.k === undefined ? {} : { k: Number(args.k) }),
+          ...(args.purpose === undefined ? {} : { purpose: String(args.purpose) }),
+          ...(args.deadline_ms === undefined ? {} : { deadline_ms: Number(args.deadline_ms) }),
+          ...(args.candidates === undefined
+            ? {}
+            : { candidates: (args.candidates as unknown[]).map(String) }),
+        });
       // Card GV1's fix pass, finding 6: the text says how fresh the store is, in words, when there is one.
       const words = adoptionWords(g.adoption);
       const question = String(args.question);

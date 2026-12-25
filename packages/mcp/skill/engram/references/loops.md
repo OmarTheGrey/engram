@@ -136,6 +136,22 @@ args: {"question": "pull requests", "k": 3, "deadline_ms": 2000}
 expect: ok
 ```
 
+## When the harness guards for you
+
+A harness may guard before every model call without being asked (card GV35): the AI SDK middleware or the framework kit built with their `guard` option, or pi under the Govern profile. The guard's memory tag then arrives in a system message before you are asked, and its decision is recorded as a read. Treat it as memory_guard's answer for the user's last message. A missing tag means the guard admitted nothing or its deadline passed, and memory was not read in its place. Your own memory_guard calls are a session's guards too: memory_simulate replays each as the read it is, without its deadline, since a deadline never changes what is admitted.
+
+```engram-call
+tool: memory_guard
+args: {"question": "pull requests", "k": 2}
+expect: ok
+```
+
+```engram-call
+tool: memory_simulate
+args: {}
+expect: ok
+```
+
 ```engram-call
 tool: memory_guard
 args: {"question": "pull requests", "deadline_ms": 0}

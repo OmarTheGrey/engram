@@ -31,6 +31,7 @@ import {
   type WorkloadStep,
 } from "../simulate.ts";
 import { recordBypass } from "./bypass.ts";
+import { guard } from "./guard.ts";
 import { promote } from "./promote.ts";
 import { filteredRead } from "./read.ts";
 import { retain } from "./retention.ts";
@@ -118,7 +119,8 @@ async function runStep(
   step: WorkloadStep,
   index: number,
 ): Promise<StepOutcome> {
-  const base = { step: index, op: step.op, actor: actor.id };
+  // A guard's outcome is a read's (card GV35), so the report's ops are unchanged.
+  const base = { step: index, op: step.op === "guard" ? "read" : step.op, actor: actor.id };
   switch (step.op) {
     case "write": {
       // The plane validates the item: one that fails the schema is denied as on a real write.
@@ -138,6 +140,32 @@ async function runStep(
         at: step.at,
         ...(step.text === undefined ? {} : { text: step.text }),
       });
+      return {
+        ...base,
+        item_id: null,
+        decision: r.event.decision,
+        reason: r.event.reason,
+        policy_id: r.event.policy_id,
+        returned: r.items.map((i) => i.id),
+        evicted: [],
+        expired: [],
+        asked: 0,
+      };
+    }
+    case "guard": {
+      // Card GV35: a guard is a read with a name and a cap (plane/guard.ts),
+      // so its outcome is a read's and counts in the utility proxy. Replayed
+      // without its deadline: admission never depends on one, and a cut is
+      // timing, which a replay cannot reproduce (the step's description).
+      const r = await guard(deps, actor, {
+        question: step.question,
+        at: step.at,
+        ...(step.k === undefined ? {} : { k: step.k }),
+        ...(step.purpose === undefined ? {} : { purpose: step.purpose }),
+        ...(step.candidates === undefined ? {} : { candidates: step.candidates }),
+      });
+      if (r.event === null)
+        throw new Error("Plane.simulate: a guard with no deadline decided nothing");
       return {
         ...base,
         item_id: null,

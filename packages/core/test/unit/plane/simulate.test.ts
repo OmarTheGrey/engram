@@ -6,11 +6,16 @@
 // report.
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
+import {
+  GUARD_CANDIDATES_MAX,
+  GUARD_DEADLINE_MAX_MS,
+  GUARD_K_MAX,
+} from "../../../src/plane/guard.ts";
 import { checkWorkload, replayWorkload, runWorkload } from "../../../src/plane/simulate.ts";
 import { type Actor, InvalidCallError } from "../../../src/plane.ts";
 import { loadPreset } from "../../../src/policy/load.ts";
 import type { Policy } from "../../../src/schema.ts";
-import type { Workload } from "../../../src/simulate.ts";
+import { type Workload, WorkloadStep } from "../../../src/simulate.ts";
 import { AT, fresh, id, item, testPolicy } from "./helpers.ts";
 
 const FIXTURE = new URL("../../../../../fixtures/workloads/e8-9-two-presets.json", import.meta.url);
@@ -272,6 +277,21 @@ describe("steps", () => {
     ]);
     expect(run.outcomes[3]?.returned).toEqual([id(2)]);
     expect(run.utility.reads).toBe(2);
+  });
+
+  test("card GV35: a guard step's limits are Plane.guard's", () => {
+    const step = { op: "guard", as: "omar", at: AT, question: "x" };
+    const parse = (extra: object) => WorkloadStep.safeParse({ ...step, ...extra }).success;
+    expect([parse({ k: GUARD_K_MAX }), parse({ k: GUARD_K_MAX + 1 })]).toEqual([true, false]);
+    expect([
+      parse({ deadline_ms: GUARD_DEADLINE_MAX_MS }),
+      parse({ deadline_ms: GUARD_DEADLINE_MAX_MS + 1 }),
+    ]).toEqual([true, false]);
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => id(i + 1));
+    expect([
+      parse({ candidates: ids(GUARD_CANDIDATES_MAX) }),
+      parse({ candidates: ids(GUARD_CANDIDATES_MAX + 1) }),
+    ]).toEqual([true, false]);
   });
 
   test("card GV35: a guard step without a word or with a cap out of range is refused before anything runs", () => {

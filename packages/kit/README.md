@@ -14,8 +14,8 @@ What every adapter for an agent framework repeats, in one place, so each adapter
 
 | module | what it holds |
 |---|---|
-| `src/index.ts` | `createKit(options)`: `remember` (one write through the gate, an `EngramRejected` carrying the deny event when the plane does not store it), `recall` (a governed read rendered in the shared memory tag of `@engram/tag`, with its event; with options, the guard over the plane's match or a retriever's ids, card GV40), `get` (`POST /read/{itemId}`) and `scopes` (`POST /scopes`), each first awaiting the kit's one credential check (`GET /viewer`, card KITSRC); `scopeOf` and `namespaceOf` (`["person", "omar"]` to `person:omar`, `["org"]` to `org`, deeper namespaces refused); `EngramRejected`, `EngramCallError`, `EngramCredentialRefused` |
-| `test/conformance/suite.ts` | `@engram/kit/conformance`: `kitConformance(subject)`, the cases every adapter on the kit must pass (no path to a store but the plane, a denied write as `EngramRejected`, the actor unchanged by model output, no write or read with a credential that is not model-sourced), and `staticViolations(root)` |
+| `src/index.ts` | `createKit(options)`: `remember` (one write through the gate, an `EngramRejected` carrying the deny event when the plane does not store it), `check` (the decision `remember` would get, `POST /items/check`, nothing stored), `recall` (a governed read rendered in the shared memory tag of `@engram/tag`, with its event; with options, the guard over the plane's match or a retriever's ids, card GV40; on a kit built with `guard`, always the guard with its deadline, card GV35), `explain` (`POST /explain/{readId}` for a read id or a guard's decision id), `get` (`POST /read/{itemId}`) and `scopes` (`POST /scopes`), each first awaiting the kit's one credential check (`GET /viewer`, card KITSRC); `scopeOf` and `namespaceOf` (`["person", "omar"]` to `person:omar`, `["org"]` to `org`, deeper namespaces refused); `EngramRejected`, `EngramCallError`, `EngramCredentialRefused` |
+| `test/conformance/suite.ts` | `@engram/kit/conformance`: `kitConformance(subject)`, the cases every adapter on the kit must pass (no path to a store but the plane, a denied write as `EngramRejected`, the actor unchanged by model output, no write or read with a credential that is not model-sourced, and with the `guard` option a read that is the guard's and a cut that never falls back to a read), and `staticViolations(root)` |
 
 ## Use
 
@@ -40,6 +40,18 @@ const ids = await myVectorIndex.search("how do we deploy?"); // your own index, 
 const { text: context, decision_id } = await kit.recall("how do we deploy?", { candidates: ids, k: 5 });
 ```
 
+### The guard before every model call (card GV35)
+
+Built with `guard: { deadline_ms, k?, purpose? }`, every `recall(text)` is a guard (`POST /guard`) with that deadline instead of a read, and per-call options (`candidates`, `k`) take the same deadline. A framework that recalls before each model call then guards before each model call, whether or not the model asks. The answer carries the guard's `decision_id` (which `explain` takes), `complete` and `cut` (where the deadline or the fetch limit cut it, with how many candidates were fetched and ranked), the `deadline_ms` sent and `elapsed_ms`, the time the kit waited on its own clock (`clock`, `performance.now` by default; the guard's stage times stay the operator's). A cut at the fetch or the rank is a shorter context; a deadline that passed before the guard took the log's lock decided and recorded nothing, and the recall is an `UndecidedRecall`: `decision_id` and `details` null and `text` empty. The kit never reads again without the guard, on a cut or on an error. Without the option every request is byte for byte what it was.
+
+```ts
+const guarded = createKit({ client, actor, now, newId, guard: { deadline_ms: 50 } });
+const r = await guarded.recall("how do we deploy?");
+const context = r.decision_id === null ? "" : r.text; // never a fallback read
+```
+
+`check(input)` answers the decision `remember` would get for the same input now, with nothing stored and no event, and `explain(readId)` a read's or a guard's explanations, to the actor who made it only (card GV50's proposal 17). The explanation's counts, like a recall's event, are the application's, never the model's.
+
 On a server with credentials (ADR [0042](../../docs/decisions/0042-verified-actors.md)), give the client a `fetch` that adds `Authorization: Bearer <key or token>`: the server then binds the kit's actor to the credential's, refuses a different one (403), and attests each event. The server uses the credential's source, not the kit's, so the kit checks its credential before its first call (card KITSRC, ADRs [0047](../../docs/decisions/0047-by-id-read-and-scope-list.md) and [0042](../../docs/decisions/0042-verified-actors.md), amendments of 2026-12-01): it asks `GET /api/v1/viewer` once, as `engram mcp --server` does, and when the server answers for a credential whose source is not `model`, or whose actor is not the kit's, every call rejects with `EngramCredentialRefused` (its `refusal`, the credential's `source` and `holder`, the kit's `actor`; no event, since no call was made) and nothing reaches the plane. A server whose answer does not say whether it answers for a credential predates card E8.8 and is refused the same way (fail closed). `createKit` makes no request; the first call awaits the check, a pass or a refusal is kept for the kit's life, and a request that failed (the server unreachable, or a 401 when the server accepts no credential the client sends) is the client's error or an `EngramCallError`, and the next call asks again. The check binds the credential the client sent at that first call: a token the client's `fetch` swaps in later is not checked again, and the server stamps its source, so give a kit a client that always sends the same model-sourced key. Create the kit's key with `engram key create --source model`. On a server without credentials (in process, or under `--insecure-loopback`) the check passes and the kit sends source `model` itself.
 
 An adapter package runs the suite in its own tests:
@@ -56,7 +68,7 @@ make test-one T=packages/kit/test/kit.test.ts
 make test-one T=packages/kit/test/conformance.test.ts
 ```
 
-`test/conformance.test.ts` runs the suite on the reference adapter (`test/conformance/subjects.ts`) and on eight broken ones, each of which must fail the case named for it: an adapter that trusts a model-named actor, one that reads the actor late, one that swallows a refusal, one that turns it into a plain error, one that writes with the caller's source, one that writes around the kit and so never checks its credential, one that shows the model nothing it read, and a package that imports a store (`test/fixtures/bypassing/`).
+`test/conformance.test.ts` runs the suite on the reference adapter (`test/conformance/subjects.ts`) and on ten broken ones, each of which must fail the case named for it: an adapter that trusts a model-named actor, one that reads the actor late, one that swallows a refusal, one that turns it into a plain error, one that writes with the caller's source, one that writes around the kit and so never checks its credential, one that drops the guard option, one that reads again after a cut guard (card GV35), one that shows the model nothing it read, and a package that imports a store (`test/fixtures/bypassing/`).
 
 ## What is next
 

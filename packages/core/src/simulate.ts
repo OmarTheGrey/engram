@@ -33,6 +33,27 @@ export const WorkloadStep = z.discriminatedUnion("op", [
     }),
   }),
   z.strictObject({ op: z.literal("read"), as: name, at: Timestamp, text: z.string().optional() }),
+  z
+    .strictObject({
+      op: z.literal("guard"),
+      as: name,
+      at: Timestamp,
+      question: z
+        .string()
+        .refine((q) => q.trim() !== "", "the question must hold at least one word"),
+      // The limits are Plane.guard's (plane/guard.ts: GUARD_K_MAX,
+      // GUARD_DEADLINE_MAX_MS, GUARD_CANDIDATES_MAX), written out because
+      // that module imports the plane, which imports this one; a unit test
+      // holds them equal (test/unit/plane/simulate.test.ts).
+      k: z.int().min(1).max(100).optional(),
+      purpose: z.string().optional(),
+      deadline_ms: z.number().min(0).max(60_000).optional(),
+      candidates: z.array(Id).max(200).optional(),
+    })
+    .meta({
+      description:
+        "Card GV35: a guard (Plane.guard) a surface made before a model call, such as pi's recall under the extension's guard option. Replayed as Plane.guard with the same question, cap, purpose and candidates, and without the deadline: a replay decides admission again, which a deadline never changes (the thirteenth invariant), while which admitted items a deadline cut is timing, which a replay cannot reproduce. Its outcome is a read's.",
+    }),
   z.strictObject({ op: z.literal("retain"), as: name, at: Timestamp, scope: Scope }),
   z.strictObject({
     op: z.literal("promote"),

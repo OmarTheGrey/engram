@@ -29,6 +29,10 @@
 // one bypass_blocked event each, and defuses every tag opener in every other
 // message. Compaction and branch summaries are built with memory left out
 // (finding R7-15), and pi's bug-report summary finds none in the session.
+// Card GV35: under the guard option, before_agent_start's recall goes
+// through Plane.guard with a deadline instead (recorded as a guard step, so
+// memory_simulate and a session replay decide it again); a cut guard shows
+// less or nothing, and nothing is read in its place.
 //
 // No-bypass (ADR 0014, decision D10): store commands are blocked in
 // user_bash and in the model's bash and powershell tools, and pi's file
@@ -167,6 +171,23 @@ export interface EngramExtensionOptions {
    */
   recall?: boolean;
   /**
+   * Card GV35: the guard before every model call. With it, the recall before
+   * each prompt (before_agent_start) calls Plane.guard with this deadline,
+   * cap and purpose instead of Plane.read: its read event's reason ends
+   * `; guard`, and the call is recorded as a guard step, so the session
+   * replays. A cut guard shows a shorter context, or, its deadline passed
+   * before the lock, none, recording nothing; the extension never reads again
+   * without the guard. Absent (every runner config), the session is byte for
+   * byte what it was. memory_read stays the model's own read.
+   */
+  guard?: { deadline_ms: number; k?: number; purpose?: string };
+  /**
+   * The monotonic clock in milliseconds the guard's deadline is measured on
+   * (PlaneDeps.timer; core reads no clock); performance.now when absent. Set
+   * on the plane only under `guard`, so without it nothing changes.
+   */
+  timer?: () => number;
+  /**
    * Card TW17: register the twin responder's tools, twin_answer_evidence and
    * twin_answer (tools.ts), for a session that answers colleagues' asks of
    * its person's twin. Absent (the default) or false: the session's tools,
@@ -303,6 +324,15 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
   // agent's adoptions write and match the same notes; never made here, so a
   // research run's scratch log keeps none. Read again until found.
   let digest: DigestKeyring | undefined;
+  // Card GV35: the guard option, its shape checked here (the plane checks its values).
+  const guardOption = options.guard;
+  if (
+    guardOption !== undefined &&
+    (guardOption === null ||
+      typeof guardOption !== "object" ||
+      typeof guardOption.deadline_ms !== "number")
+  )
+    throw new TypeError("engram: the guard option needs deadline_ms, a time in milliseconds");
   const deps: PlaneDeps = {
     db,
     adapter,
@@ -313,6 +343,10 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
       return digest;
     },
     ...(options.keyProvider ? { keyProvider: options.keyProvider } : {}),
+    // Card GV35: the guard's deadline needs the plane's timer; set only under the option.
+    ...(guardOption === undefined
+      ? {}
+      : { timer: options.timer ?? (() => globalThis.performance.now()) }),
   };
   const built = createPlane(deps);
   const twinAnswer = options.twinAnswer === true;
@@ -379,6 +413,35 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
       const at = now();
       recordCall({ op: "read", as: "agent", at, text });
       const result: ReadResult = await planeCall(() => plane.read(agent, { text, at }));
+      const { event, filtered, items, explanations } = result;
+      return recallDetails(event.id, event.policy_id, filtered, items, explanations);
+    };
+
+    /**
+     * Card GV35: the recall before a prompt through the guard, under the
+     * option. Recorded as a guard step only when it decided, inside the call
+     * so the entry precedes its event; a guard whose deadline passed before
+     * the lock decided and recorded nothing (ADR 0073, decision 9), so
+     * nothing is shown and nothing is read in its place.
+     */
+    const guardRecall = async (
+      question: string,
+      g: NonNullable<EngramExtensionOptions["guard"]>,
+    ): Promise<RecallDetails | undefined> => {
+      // A guard needs a word (Plane.guard); a prompt with none has nothing to guard.
+      if (question.trim() === "") return undefined;
+      const at = now();
+      const asked = {
+        ...(g.k === undefined ? {} : { k: g.k }),
+        ...(g.purpose === undefined ? {} : { purpose: g.purpose }),
+        deadline_ms: g.deadline_ms,
+      };
+      const result = await planeCall(async () => {
+        const r = await plane.guard(agent, { question, at, ...asked });
+        if (r.event !== null) recordCall({ op: "guard", as: "agent", at, question, ...asked });
+        return r;
+      });
+      if (result.event === null) return undefined;
       const { event, filtered, items, explanations } = result;
       return recallDetails(event.id, event.policy_id, filtered, items, explanations);
     };
@@ -748,8 +811,11 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
         onSweep: (_by, scope) => recordCall({ op: "retain", as: "member", at, scope }),
       });
       if (!recall || event.messageType !== "user") return undefined;
-      const details = await read(event.prompt);
-      if (details.items.length === 0) return undefined;
+      const details =
+        guardOption === undefined
+          ? await read(event.prompt)
+          : await guardRecall(event.prompt, guardOption);
+      if (details === undefined || details.items.length === 0) return undefined;
       record.addRecall(actor.id, details);
       return {
         message: {

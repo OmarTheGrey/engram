@@ -1,0 +1,8 @@
+{
+  "$comment": "What the pi package turns on for a session under each profile, keyed by the profile's policy id (card GV35). The policy files stay policies; these are the session's options, which no policy may hold. profile.knowledge (knowledge.yaml, the Govern profile): the recall before each prompt goes through the guard, its deadline 50 ms (the plan's budget, ADR 0073 decision 5), the guard's default cap. ENGRAM_GUARD (off, on, or a deadline in ms) and ENGRAM_GUARD_K override it under any policy.",
+  "profile.knowledge": {
+    "guard": {
+      "deadline_ms": 50
+    }
+  }
+}

@@ -241,9 +241,9 @@ describe("createKit", () => {
     const allowed = await kit.check({ scope: "person:dana", content: "mine", ref: "t:c2" });
     expect(allowed.decision).toBe("allow");
     expect(ws.plane.events()).toHaveLength(before);
-    expect(await ws.plane.read({ ...dana, source: "model" }, { text: "mine", at: NOW })).toMatchObject(
-      { items: [] },
-    );
+    expect(
+      await ws.plane.read({ ...dana, source: "model" }, { text: "mine", at: NOW }),
+    ).toMatchObject({ items: [] });
   });
 
   test("get reads one item by its id, and null for one the actor may not read", async () => {

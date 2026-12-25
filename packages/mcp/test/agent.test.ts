@@ -733,6 +733,21 @@ describe("the agent profile's tools, each through an MCP client", () => {
     ).toEqual(["write", "read", "promote"]);
   });
 
+  it("card GV35: memory_simulate replays this session's guards as the reads they are", async () => {
+    const { call } = await agentClient(await agentWorkspace());
+    await call("memory_write", { scope: "person:dana", content: "Dana deploys on Tuesdays." });
+    const guarded = await call("memory_guard", { question: "deploys", k: 3 });
+    expect(guarded.structured.decision_id).toEqual(expect.any(String));
+    const r = await call("memory_simulate", {});
+    expect(r.isError).toBe(false);
+    const outcomes = (
+      r.structured.baseline as { outcomes: { op: string; reason: string; returned: string[] }[] }
+    ).outcomes;
+    expect(outcomes.map((o) => o.op)).toEqual(["write", "read"]);
+    expect(outcomes[1]?.reason).toMatch(/; guard$/);
+    expect(outcomes[1]?.returned).toHaveLength(1);
+  });
+
   it("memory_lint, memory_findings and memory_resolve_finding: a finding found, listed and resolved", async () => {
     const ws = await agentWorkspace();
     const { call, act } = await agentClient(ws);

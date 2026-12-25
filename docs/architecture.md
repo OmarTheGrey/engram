@@ -227,8 +227,9 @@ Plane
   lint(actor, at, scope, {reach?}) -> LintReport   the enabled deterministic lints over one scope, as a member, then the enabled model-based
                                              ones when the plane has a lint model (card L3); one lint event per finding (card L1); reach is
                                              the read filter unless `scope-registered`, the registered H3 runs' reach (card L8)
-  simulate(workload, policy) -> SimReport    replays a recorded workload (actors and their write, read, retain and
-                                             promote calls) through the plane under its own policy and the candidate,
+  simulate(workload, policy) -> SimReport    replays a recorded workload (actors and their write, read, guard, retain and
+                                             promote calls; a guard replayed without its deadline and reported as the
+                                             read it is, card GV35) through the plane under its own policy and the candidate,
                                              each on a scratch log and store; decisions, utility proxy (items reads
                                              returned) and evictions per policy, the steps that differ; zero model
                                              calls, the plane's own log and store untouched (card E8.9, ADR 0032)
@@ -278,7 +279,9 @@ Surfaces
                  loopback Host and Origin only, JSON bodies only, no CORS, 1 MiB bodies; OpenAPI generated
                  into sdk/openapi.json, the client into sdk/ts and packages/ui/src/api
   Frameworks     packages/tag (the memory tag and the twin answer contract with its AI label, pure, no pi); packages/kit (a fixed actor, a namespace mapper, a typed rejection, every call one client request)
-                 and the adapters on it: @engram/ai-sdk, a Vercel AI SDK middleware and remember and recall tools (card E8.14)
+                 and the adapters on it: @engram/ai-sdk, a Vercel AI SDK middleware and remember and recall tools (card E8.14);
+                 under the kit's guard option the middleware, the kit's recall and pi's recall before each prompt call the guard
+                 with a deadline before every model call, never a read in its place (card GV35)
   CLI            engram write | read | promote | supersede | explain | retain | lint | simulate (--candidate), each one client call, in
                  process over app.fetch or to --server; engram serve | mcp | hook claude-code | doctor
   UI             inspector at / of engram serve, as one viewer: lanes by scope (a Plane.read), timeline (visibleEvents), explain with the read's counts (v0, E8.5 and E8.6);
