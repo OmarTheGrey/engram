@@ -15,6 +15,7 @@ evidence:
   - packages/kit/test/kit.test.ts
   - packages/ai-sdk/test/middleware.test.ts
   - packages/pi-extension/test/plane.test.ts
+  - packages/pi-package/test/unit/guard.test.ts
 supersedes: none
 ---
 
@@ -22,6 +23,6 @@ supersedes: none
 
 **Why.** ADR 0073 decision 17: a tool runs only when the model asks.
 
-**Result.** No policy option, no schema change; absent from every runner config. Pilot-run code edited: packages/pi-extension/src/extension.ts, packages/core/src/plane/simulate.ts. Registered bytes: the unguarded pi session pinned before the change; nineteen replays and the GateMem bench (see the measurement and PR).
+**Result.** No policy option, no schema change; absent from every runner config. Pilot-run code edited: packages/pi-extension/src/extension.ts, packages/core/src/plane/simulate.ts. Registered bytes: the unguarded pi session pinned before the change; nineteen fixture replays and the GateMem bench, no miss, nothing moved.
 
 **Consequence.** The Knowledge dogfood moves to the guard's path at merge (ADR 0073 decision 28).
