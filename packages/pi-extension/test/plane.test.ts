@@ -27,6 +27,7 @@ import {
   sessionEvents,
   startSession,
   teamFact,
+  toolResults,
 } from "./harness.ts";
 
 const policy = loadPreset("medium");
@@ -359,6 +360,52 @@ describe("GV35: pi's recall before each prompt through the guard", () => {
     }
   });
 
+  test("with retrieval index the guard finds what a question asks about by its words, and the session replays", async () => {
+    const log = freshLog();
+    const extension = createEngramExtension({
+      ...log,
+      policy,
+      actor: OMAR,
+      now: () => AT,
+      guard: { deadline_ms: 50, retrieval: "index" },
+      timer: () => 0,
+    });
+    const question = "when does omar do his deploys?";
+    const run = await startSession(
+      extension,
+      [
+        call("w1", "memory_write", { scope: "person:omar", content: "omar deploys on fridays" }),
+        { text: "noted" },
+        call("r1", "memory_read", { query: "fridays" }),
+        call("s1", "memory_simulate", { candidate: "strict" }),
+        { text: "on fridays" },
+      ],
+      TOOLS,
+    );
+    try {
+      await run.session.prompt("please note this");
+      await run.session.prompt(question);
+      const entries = run.sessionManager.getEntries() as never;
+      const recalls = sessionCalls(entries).filter((c) => c.step.op === "guard");
+      expect(recalls.map((c) => (c.step as { retrieval?: string }).retrieval)).toEqual([
+        "index",
+        "index",
+      ]);
+      const replay = await replaySession(entries);
+      expect(replay.differences).toEqual([]);
+      // The two prompts' guards, then the model's own read.
+      const reads = replay.events.filter((e) => e.op === "read");
+      expect(reads.map((e) => e.item_ids?.length)).toEqual([0, 1, 1]);
+      expect(reads.map((e) => /; guard$/.test(e.reason))).toEqual([true, true, false]);
+      const [simulated] = toolResults(run.sessionManager, "s1");
+      const text = simulated?.content[0]?.type === "text" ? simulated.content[0].text : "";
+      expect(simulated?.isError, text).toBe(false);
+      expect(JSON.parse(text).changed.map((c: { op: string }) => c.op)).not.toContain("read");
+    } finally {
+      run.session.dispose();
+    }
+  });
+
   test("a deadline cut at the lock shows nothing, records nothing and reads nothing else", async () => {
     const { run, log: guardLog } = await guardedSession({ deadline_ms: 0 });
     try {
@@ -373,6 +420,170 @@ describe("GV35: pi's recall before each prompt through the guard", () => {
       const entries = run.sessionManager.getEntries() as never;
       expect(sessionCalls(entries).map((c) => c.step.op)).not.toContain("guard");
       expect(sessionCalls(entries).map((c) => c.step.op)).not.toContain("read");
+    } finally {
+      run.session.dispose();
+    }
+  });
+
+  test("a guard with a purpose never fails memory_simulate: under a preset that lists none its step is denied", async () => {
+    const log = freshLog();
+    const extension = createEngramExtension({
+      ...log,
+      policy: { ...policy, id: "test.gv35-purposes", purposes: { list: ["payroll", "support"] } },
+      actor: OMAR,
+      now: () => AT,
+      guard: { deadline_ms: 50, purpose: "support" },
+      timer: () => 0,
+    });
+    const run = await startSession(
+      extension,
+      [
+        call("w1", "memory_write", { scope: "person:omar", content: "omar deploys on fridays" }),
+        { text: "noted" },
+        call("s1", "memory_simulate", { candidate: "strict" }),
+        { text: "ok" },
+      ],
+      TOOLS,
+    );
+    try {
+      await run.session.prompt("please note this");
+      await run.session.prompt("omar deploys");
+      const [result] = toolResults(run.sessionManager, "s1");
+      const text = result?.content[0]?.type === "text" ? result.content[0].text : "";
+      expect(result?.isError, text).toBe(false);
+      const reads = (side: "baseline" | "candidate") =>
+        (
+          JSON.parse(text)[side].outcomes as { op: string; decision: string; returned: string[] }[]
+        ).filter((o) => o.op === "read");
+      expect(reads("baseline").map((o) => [o.decision, o.returned.length])).toEqual([
+        ["allow", 0],
+        ["allow", 1],
+      ]);
+      expect(reads("candidate").map((o) => [o.decision, o.returned.length])).toEqual([
+        ["deny", 0],
+        ["deny", 0],
+      ]);
+    } finally {
+      run.session.dispose();
+    }
+  });
+
+  // Counted work, never time (the first review's second finding): mirroring a
+  // call's events once read the whole log before and after it, outside the
+  // deadline, so a prompt's cost grew with every prompt before it.
+  test.each([{ deadline_ms: 50 }, { deadline_ms: 50, retrieval: "index" as const }])(
+    "a prompt's sweeps and guard read the same event rows over a log of 5 events and of 500: %o",
+    async (guard) => {
+      const rowsRead = async (earlier: number) => {
+        const s = await seeded();
+        const seeding = createPlane({ ...s.log, policy });
+        for (let i = 0; i < earlier; i++) await seeding.read(OMAR, { text: "nothing", at: AT });
+        const { db } = s.log;
+        let rows = 0;
+        let on = false;
+        const prepare = db.prepare.bind(db);
+        db.prepare = (sql) => {
+          const statement = prepare(sql);
+          if (!/\bfrom\s+events\b/i.test(sql)) return statement;
+          return {
+            run: (...p) => statement.run(...p),
+            get: (...p) => {
+              const row = statement.get(...p);
+              if (on && row !== undefined) rows += 1;
+              return row;
+            },
+            all: (...p) => {
+              const got = statement.all(...p);
+              if (on) rows += got.length;
+              return got;
+            },
+          };
+        };
+        const extension = createEngramExtension({
+          ...s.log,
+          policy,
+          actor: OMAR,
+          now: () => AT,
+          guard,
+          timer: () => 0,
+        });
+        const run = await startSession(extension, [{ text: "ok" }], TOOLS);
+        try {
+          on = true;
+          await run.session.prompt("deploys");
+          on = false;
+          // The guard's own event is still mirrored, and no earlier one is.
+          expect(sessionEvents(run.sessionManager)).toEqual([allEvents(db).at(-1)]);
+          return rows;
+        } finally {
+          run.session.dispose();
+        }
+      };
+      const short = await rowsRead(3);
+      const long = await rowsRead(498);
+      expect(short).toBeGreaterThan(0);
+      expect(long).toBe(short);
+    },
+  );
+
+  test("a cut is shown to the person, never silent: at the lock that memory was skipped, at the rank that it is shorter", async () => {
+    // Each look at the clock costs `tick` ms, so a smaller tick lets a guard
+    // of the same 50 ms deadline get further: cut at the lock, at the rank, whole.
+    let now = 0;
+    let tick = 50;
+    const s = await seeded();
+    const seeding = createPlane({ ...s.log, policy });
+    for (const more of ["deploys need two approvals", "deploys are logged"])
+      await seeding.write(LEAD, teamFact(s.log.newId(), "team:platform", more), AT);
+    const before = allEvents(s.log.db).length;
+    const extension = createEngramExtension({
+      ...s.log,
+      policy,
+      actor: OMAR,
+      now: () => AT,
+      guard: { deadline_ms: 50 },
+      timer: () => {
+        now += tick;
+        return now;
+      },
+    });
+    const prompts = 60;
+    const run = await startSession(
+      extension,
+      Array.from({ length: prompts }, () => ({ text: "ok" })),
+      TOOLS,
+    );
+    try {
+      const shown: [string, string | undefined][] = [];
+      // The host's UI context, as pi's terminal gives one; a print mode gives none.
+      run.session.extensionRunner.setUIContext({
+        notify: (text: string, level?: string) => shown.push([text, level]),
+      } as never);
+      await run.session.prompt("deploys");
+      expect(shown).toEqual([
+        [
+          "engram: no memory for this prompt: the guard's 50 ms deadline passed before it decided (engram/guard/deadline); nothing was read or recorded",
+          "warning",
+        ],
+      ]);
+      expect(allEvents(s.log.db)).toHaveLength(before);
+      let at = 1;
+      while (at < prompts && !shown.some(([text]) => text.includes("at the rank"))) {
+        tick = 50 / (at + 1);
+        await run.session.prompt("deploys");
+        at += 1;
+      }
+      const [text, level] = shown.at(-1) ?? [];
+      expect(text).toMatch(
+        /^engram: this prompt's memory may be incomplete: cut short at the rank \(engram\/guard\/deadline\): [0-2] admitted items ranked of 3 candidates fetched; every fetched candidate was checked$/,
+      );
+      expect(level).toBe("warning");
+      // A guard that ran in full says nothing.
+      const said = shown.length;
+      tick = 0;
+      await run.session.prompt("deploys");
+      expect(shown).toHaveLength(said);
+      expect(allEvents(s.log.db).at(-1)?.item_ids).toHaveLength(3);
     } finally {
       run.session.dispose();
     }

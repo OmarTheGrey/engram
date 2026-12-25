@@ -5,6 +5,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import type { Explanation, MemoryItem } from "@engram/core";
 import { describe, expect, test } from "vitest";
 import {
+  cutShortText,
   neutraliseAcross,
   neutraliseEntities,
   neutraliseTags,
@@ -21,6 +22,18 @@ const explanation = {
   score: { total: 0.5, components: {} },
   policy_id: "p/read/person",
 } as unknown as Explanation;
+
+describe("cutShortText, a guard cut short in words (cards GV7 and GV35)", () => {
+  test("names the stage, the rule and the counts, for the fetch and for the rank", () => {
+    const counts = { fetched: 12, ranked: 4 };
+    expect(cutShortText({ rule: "engram/guard/fetch-limit", stage: "fetch", ...counts })).toBe(
+      "cut short at the fetch (engram/guard/fetch-limit): 12 candidates fetched, so admitted items past them were not offered; every fetched candidate was checked",
+    );
+    expect(cutShortText({ rule: "engram/guard/deadline", stage: "rank", ...counts })).toBe(
+      "cut short at the rank (engram/guard/deadline): 4 admitted items ranked of 12 candidates fetched; every fetched candidate was checked",
+    );
+  });
+});
 
 describe("neutraliseTags, the pi path's (E8.14-13)", () => {
   test("defuses an opener and its lookalikes", () => {

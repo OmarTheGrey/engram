@@ -368,6 +368,27 @@ describe("a kit with the guard option (card GV35)", () => {
     ]);
   });
 
+  test("a client whose fetch gives up bounds a guard on a stalled server: the recall rejects, and nothing is read", async () => {
+    // The README's way to bound a call end to end: the deadline is the server's.
+    const { options, sent } = guarded();
+    const gaveUp = new AbortController();
+    const client = createEngramClient({
+      baseUrl: "http://127.0.0.1:7313",
+      fetch: async (r) => {
+        const path = new URL(r.url).pathname;
+        if (path !== "/api/v1/guard") return Response.json({ credential: false, viewer: null });
+        sent.push({ path: `${r.method} ${path}`, body: "" });
+        return new Promise<Response>((_, reject) => {
+          gaveUp.signal.addEventListener("abort", () => reject(gaveUp.signal.reason));
+          queueMicrotask(() => gaveUp.abort(new DOMException("timed out", "TimeoutError")));
+        });
+      },
+    });
+    const kit = createKit({ ...options, client, guard: { deadline_ms: 50 } });
+    await expect(kit.recall("deploys")).rejects.toMatchObject({ name: "TimeoutError" });
+    expect(sent.map((s) => s.path)).toEqual(["POST /api/v1/guard"]);
+  });
+
   test("per-call options take the kit's deadline: candidates go through the same guard", async () => {
     const { sent, options } = guarded();
     const kit = createKit({ ...options, guard: { deadline_ms: 40 } });

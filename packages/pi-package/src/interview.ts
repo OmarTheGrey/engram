@@ -20,7 +20,10 @@ import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-c
 import {
   type Actor,
   answerInterview,
+  type Db,
+  eventsAfter,
   type InterviewState,
+  lastSeq,
   type MemoryEvent,
   type Plane,
   readInterview,
@@ -33,8 +36,10 @@ export const INTERVIEW_COMMAND = "engram-interview";
 export const INTERVIEW_WIDGET = "engram-twin-interview";
 
 export interface InterviewDeps {
-  /** The workspace's plane: the interview reads and writes only through it, and mirrors its events. */
-  plane: Pick<Plane, "read" | "write" | "events">;
+  /** The workspace's plane: the interview reads and writes only through it. */
+  plane: Pick<Plane, "read" | "write">;
+  /** The plane's log, read only for the events each call appended, which are mirrored. */
+  db: Db;
   /** The person the session acts for; the command writes as them with source user. */
   actor: Actor;
   /** Mirrors each decision's event into the session (an `engram.event` custom entry). */
@@ -81,11 +86,11 @@ export async function runInterview(
   const person: Actor = { ...deps.actor, source: "user" };
   // Each call's events as the log holds them, as the pi extension mirrors its own.
   const mirrored = async <T>(call: () => Promise<T>): Promise<T> => {
-    const before = deps.plane.events().length;
+    const before = lastSeq(deps.db);
     try {
       return await call();
     } finally {
-      for (const e of deps.plane.events().slice(before)) deps.mirror(e);
+      for (const e of eventsAfter(deps.db, before)) deps.mirror(e);
     }
   };
   const first = await mirrored(() => readInterview(deps.plane, person, { at: deps.now() }));

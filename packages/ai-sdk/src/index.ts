@@ -27,9 +27,10 @@
 // the recall tool are guards (POST /guard) with that deadline, so every
 // model call through `engramMemory` is preceded by exactly one guard whether
 // or not the model asks for memory. A cut guard gives a shorter context, or
-// with nothing decided none (the tool answers a line saying so); neither
-// ever reads again without the guard, and a guard that fails throws, as a
-// read did. With `retriever` (card GV40, card GV50's note), a team's own
+// with nothing decided none (the tool answers a line saying so, and one after
+// a shorter answer; the middleware tells the application of one in
+// `providerOptions.engram`, not the model); neither ever reads again without
+// the guard, and a guard that fails throws, as a read did. With `retriever` (card GV40, card GV50's note), a team's own
 // search proposes the ids each guard admits from. Without either, every
 // request is what it was.
 //
@@ -56,6 +57,7 @@ import {
   undecidedReason,
 } from "@engram/kit";
 import {
+  cutShortText,
   MEMORY_READ,
   MEMORY_WRITE,
   neutraliseAcross,
@@ -136,6 +138,15 @@ export function undecidedText(r: UndecidedRecall): string {
     ? `no memory: the guard decided nothing: ${undecidedReason(r.policy_id)} (${r.policy_id}); nothing was read`
     : `no memory: the guard's deadline (${r.deadline_ms ?? "no"} ms) passed before it decided (${r.policy_id}); nothing was read`;
 }
+
+/**
+ * What the recall tool adds after the memory a guard cut short did return
+ * (card GV35's first review): one line in memory_guard's words, so the model
+ * does not take a shorter answer for all there is; nothing for one that ran
+ * in full, or for a read.
+ */
+const cutLine = (r: Recall | GuardedRecall): string =>
+  "cut" in r && r.cut !== null ? `\nengram: ${cutShortText(r.cut)}` : "";
 
 /** The text of the last user message, its text parts joined; undefined when there is none. */
 export function lastUserText(prompt: LanguageModelV4Prompt): string | undefined {
@@ -249,7 +260,7 @@ export function engramMemory(
     inputSchema: RecallInput,
     async execute(input, { toolCallId }) {
       const r = await recallFor(String(input.query));
-      const text = r.details === null ? undecidedText(r) : r.text;
+      const text = r.details === null ? undecidedText(r) : `${r.text}${cutLine(r)}`;
       produced.set(toolCallId, text);
       return text;
     },

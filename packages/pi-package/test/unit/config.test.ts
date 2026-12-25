@@ -82,9 +82,12 @@ describe("the guard before each prompt (card GV35)", () => {
     sessionGuard(packageConfig(env, cwd, "shady").guard, policyId, profiles);
 
   it("the Govern profile (profile.knowledge) turns it on at 50 ms, and no other policy does", () => {
-    expect(profiles["profile.knowledge"]?.guard).toEqual({ deadline_ms: GOVERN_DEADLINE_MS });
+    expect(profiles["profile.knowledge"]?.guard).toEqual({
+      deadline_ms: GOVERN_DEADLINE_MS,
+      retrieval: "index",
+    });
     expect(GOVERN_DEADLINE_MS).toBe(50);
-    expect(guard({}, "profile.knowledge")).toEqual({ deadline_ms: 50 });
+    expect(guard({}, "profile.knowledge")).toEqual({ deadline_ms: 50, retrieval: "index" });
     for (const other of ["preset.medium", "preset.strict", "preset.permissive", "profile.twin"])
       expect(guard({}, other)).toBeUndefined();
   });
@@ -95,12 +98,26 @@ describe("the guard before each prompt (card GV35)", () => {
 
   it("ENGRAM_GUARD=off turns it off, on turns it on at the default, and a number names the deadline", () => {
     expect(guard({ ENGRAM_GUARD: "off" }, "profile.knowledge")).toBeUndefined();
-    expect(guard({ ENGRAM_GUARD: "on" }, "preset.medium")).toEqual({ deadline_ms: 50 });
-    expect(guard({ ENGRAM_GUARD: "20" }, "preset.medium")).toEqual({ deadline_ms: 20 });
-    expect(guard({ ENGRAM_GUARD: "2.5" }, "profile.knowledge")).toEqual({ deadline_ms: 2.5 });
-    expect(guard({ ENGRAM_GUARD_K: "3" }, "profile.knowledge")).toEqual({ deadline_ms: 50, k: 3 });
+    expect(guard({ ENGRAM_GUARD: "on" }, "preset.medium")).toEqual({
+      deadline_ms: 50,
+      retrieval: "index",
+    });
+    expect(guard({ ENGRAM_GUARD: "20" }, "preset.medium")).toEqual({
+      deadline_ms: 20,
+      retrieval: "index",
+    });
+    expect(guard({ ENGRAM_GUARD: "2.5" }, "profile.knowledge")).toEqual({
+      deadline_ms: 2.5,
+      retrieval: "index",
+    });
+    expect(guard({ ENGRAM_GUARD_K: "3" }, "profile.knowledge")).toEqual({
+      deadline_ms: 50,
+      k: 3,
+      retrieval: "index",
+    });
     expect(guard({ ENGRAM_GUARD: "30", ENGRAM_GUARD_K: "5" }, "preset.medium")).toEqual({
       deadline_ms: 30,
+      retrieval: "index",
       k: 5,
     });
   });

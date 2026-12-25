@@ -32,7 +32,18 @@ export const WorkloadStep = z.discriminatedUnion("op", [
         "The MemoryItem (#/components/schemas/MemoryItem) as the caller sent it; one that fails the schema replays as the plane's engram/write/schema denial.",
     }),
   }),
-  z.strictObject({ op: z.literal("read"), as: name, at: Timestamp, text: z.string().optional() }),
+  z
+    .strictObject({
+      op: z.literal("read"),
+      as: name,
+      at: Timestamp,
+      text: z.string().optional(),
+      purpose: z.string().optional(),
+    })
+    .meta({
+      description:
+        "A read (Plane.read) with its query's text and, since card GV35, the purpose it declared (card GV10), which selects the reader's clearance under the replayed policy. A policy that does not list the purpose denies the step under engram/read/clearance, as a guard step's.",
+    }),
   z
     .strictObject({
       op: z.literal("guard"),
@@ -49,10 +60,11 @@ export const WorkloadStep = z.discriminatedUnion("op", [
       purpose: z.string().optional(),
       deadline_ms: z.number().min(0).max(60_000).optional(),
       candidates: z.array(Id).max(200).optional(),
+      retrieval: z.literal("index").optional(),
     })
     .meta({
       description:
-        "Card GV35: a guard (Plane.guard) a surface made before a model call, such as pi's recall under the extension's guard option. Replayed as Plane.guard with the same question, cap, purpose and candidates, and without the deadline: a replay decides admission again, which a deadline never changes (the thirteenth invariant), while which admitted items a deadline cut is timing, which a replay cannot reproduce. Its outcome is a read's.",
+        "Card GV35: a guard (Plane.guard) a surface made before a model call, such as pi's recall under the extension's guard option. Replayed as Plane.guard with the same question, cap, purpose and candidates, and without the deadline: a replay decides admission again, which a deadline never changes (the thirteenth invariant), while which admitted items a deadline cut is timing, which a replay cannot reproduce. A purpose the replayed policy does not list, for which Plane.guard refuses the call, denies the step (engram/read/clearance, nothing returned) instead of failing the report: no preset lists one, so a guard made for a purpose shows as changed under each. `retrieval: index` says the guard found its candidates by the plane's text index (card GV5), so its replay does too; absent, the replay's own setting holds. Its outcome is a read's.",
     }),
   z.strictObject({ op: z.literal("retain"), as: name, at: Timestamp, scope: Scope }),
   z.strictObject({

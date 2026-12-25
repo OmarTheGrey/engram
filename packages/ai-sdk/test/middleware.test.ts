@@ -49,7 +49,11 @@ function seeded(n: number, scope: string, owner: string, content: string): Memor
   } as MemoryItem;
 }
 
-async function setup(extra: Partial<Pick<EngramMemoryOptions, "guard" | "retriever">> = {}) {
+async function setup(
+  extra: Partial<Pick<EngramMemoryOptions, "guard" | "retriever">> = {},
+  // A constant timer (card GV35): a deadline above 0 never cuts; 0 cuts at the lock.
+  timer: () => number = () => 0,
+) {
   const db = openSqlite(":memory:");
   migrate(db);
   let n = 0;
@@ -58,8 +62,7 @@ async function setup(extra: Partial<Pick<EngramMemoryOptions, "guard" | "retriev
     adapter: createFakeAdapter(),
     policy: loadPreset("medium"),
     newId: () => `01990000-0000-7000-8000-${String(++n).padStart(12, "0")}`,
-    // A constant timer (card GV35): a deadline above 0 never cuts; 0 cuts at the lock.
-    timer: () => 0,
+    timer,
   });
   const eve = { id: "person:eve", level: "person" as const, memberships: ["person:eve"] };
   await ws.plane.write(
@@ -334,6 +337,47 @@ describe("the guard before every model call (card GV35)", () => {
     });
     const tool = model.calls[0]?.prompt.find((m) => m.role === "tool");
     expect(JSON.stringify(tool)).toContain(line);
+  });
+
+  test("the recall tool says when a guard was cut short, after the memory it did return", async () => {
+    // Each look at the clock costs 1 ms, so a longer deadline gets further.
+    let now = 0;
+    const { ws, client } = await setup({}, () => now++);
+    const seed = (n: number, content: string) =>
+      ws.plane.write({ ...dana, source: "user" }, seeded(n, "person:dana", dana.id, content), NOW);
+    await seed(3, "dana deploys with a checklist");
+    await seed(4, "dana deploys from the release branch");
+    let text = "";
+    let deadline_ms = 0;
+    while (deadline_ms < 200 && !text.includes("cut short at the rank")) {
+      deadline_ms += 1;
+      const memory = engramMemory({
+        client,
+        actor: dana,
+        namespace: ["person", "dana"],
+        now: () => NOW,
+        newId: () => "01990000-0000-7000-8000-000000000778",
+        guard: { deadline_ms },
+      });
+      text = await memory.recall.execute({ query: "deploys" }, { toolCallId: "t9" });
+    }
+    const [tag, line] = text.split("</engram:memory>\n");
+    expect(tag).toMatch(/^<engram:memory read_id="/);
+    expect(line).toMatch(
+      /^engram: cut short at the rank \(engram\/guard\/deadline\): [0-2] admitted items ranked of 3 candidates fetched; every fetched candidate was checked$/,
+    );
+  });
+
+  test("a retriever that proposes more than 200 ids, or a malformed one, fails the call: never fewer in silence, never a read", async () => {
+    for (const ids of [Array.from({ length: 201 }, () => DANA_ID), ["not-an-id"]]) {
+      const { memory, asked } = await setup({ retriever: () => ids });
+      const model = scriptedModel([[{ type: "text", text: "ok" }]]);
+      await expect(
+        step(model, memory.middleware, { prompt: [user("deploys")] }),
+      ).rejects.toMatchObject({ name: "EngramCallError", status: 400 });
+      expect(model.calls).toHaveLength(0);
+      expect(asked).not.toContain("POST /api/v1/read");
+    }
   });
 
   test("card GV50's note: a retriever's ids are the guard's candidates, the plane admitting dana's alone", async () => {

@@ -64,6 +64,7 @@ export default async function engram(pi: ExtensionAPI): Promise<void> {
   // Card TW9: the person's own interview, a command the model cannot call.
   registerInterview(pi, {
     plane: workspace.plane,
+    db,
     actor: config.actor,
     mirror: (event) => pi.appendEntry(ENGRAM_EVENT, event),
     now: () => new Date().toISOString(),
@@ -72,6 +73,7 @@ export default async function engram(pi: ExtensionAPI): Promise<void> {
   // Card TW19: the person's own voice acts, a command the model cannot call.
   registerVoice(pi, {
     plane: workspace.plane,
+    db,
     actor: config.actor,
     mirror: (event) => pi.appendEntry(ENGRAM_EVENT, event),
     now: () => new Date().toISOString(),

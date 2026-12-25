@@ -61,7 +61,7 @@ engram serve --insecure-loopback --root "<folder>" --owner <id> --policy package
 ```
 
 ```
-engram serve --insecure-loopback --port 7314 --root "<kstore>" --owner <id> --db "<klog>" --policy packages/pi-package/profiles/knowledge.yaml --as person:<id> --member person:<id> --member team:engram --member org
+engram serve --insecure-loopback --port 7314 --root "<kstore>" --owner <id> --db "<klog>" --policy packages/pi-package/profiles/knowledge.yaml --retrieval index --as person:<id> --member person:<id> --member team:engram --member org
 ```
 
 The first prints `engram serve: listening on http://127.0.0.1:7313 (log ...\.engram\engram.db, profile.twin v1, ...)`, the second the same on 7314 with your `<klog>` and `profile.knowledge v1`. Both listen on loopback only and run until Ctrl+C.
@@ -114,7 +114,7 @@ Start both servers (step 5) before you open Claude Code, and stop them when you 
 | when | twin (Claude Code, port 7313) | Knowledge (CLI, port 7314) |
 |---|---|---|
 | every day | Work as usual in Claude Code. Its memory goes through the Engram tools. | Write at least one note of what you learned about this repository into your person scope (below). |
-| every day | Write at least one item yourself (below). | |
+| every day | Write at least one item yourself (below). | Ask one real question through the guard (below). |
 | twice a week | Grant an item **you** wrote to `person:<teammate>`, with an expiry inside the fourteen days, and read as that teammate to see it admitted (below). | Propose a note to the team: move one there, or write one there anew (below). |
 | twice a week | | A note true only for a while, with its end (`--valid-to`). |
 | twice a week | | Cite a document of the repository into `org` (below). |
@@ -181,6 +181,14 @@ engram lint --scope person:<id> <know>
 The first prints `policy engram/promote/reviewer` (you wrote it, so you may not review it). The second prints `policy profile.knowledge/promotion/review` (an ask no one on your machine can answer). Both exit 1, which is the expected result. The lint lists what it finds on your active person notes, each finding recorded as an event, and exits 1 when it finds something; that too is expected.
 
 Read with `engram read <know>`, or the inspector at `http://127.0.0.1:7314/`. Your candidates are not returned.
+
+Ask a question through the guard, in your own words, before you put it to a model:
+
+```
+engram guard "<your question>" <know> --deadline-ms 50
+```
+
+It prints what an agent of yours would be told: the notes that share words with the question, each with those words (`term:<word>`) and the rule that admitted it, and it records one read event, which the report counts and judges as any read. No note is returned that `engram read` would not show you. This step and the serve command's `--retrieval index` were added on 2026-12-25 by card GV35 and rehearsed that day on a scratch home folder, on Windows 11.
 
 ## Never, for the fourteen days
 

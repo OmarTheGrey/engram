@@ -11,17 +11,28 @@
 // Every decision is mirrored into the session as an `engram.event` custom
 // entry (AGENTS.md rule 3).
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
-import { type Actor, type MemoryEvent, type Plane, readVoice, type VoiceRead } from "@engram/core";
+import {
+  type Actor,
+  type Db,
+  eventsAfter,
+  lastSeq,
+  type MemoryEvent,
+  type Plane,
+  readVoice,
+  type VoiceRead,
+} from "@engram/core";
 
 /** The command's name: `/engram-voice` (the prompt templates name it). */
 export const VOICE_COMMAND = "engram-voice";
 
 export interface VoiceCommandDeps {
-  /** The workspace's plane: every act goes through it, and its events are mirrored. */
+  /** The workspace's plane: every act goes through it. */
   plane: Pick<
     Plane,
-    "read" | "events" | "voiceLock" | "voicePaths" | "lockVoice" | "seeVoiceNotice" | "confirm"
+    "read" | "voiceLock" | "voicePaths" | "lockVoice" | "seeVoiceNotice" | "confirm"
   >;
+  /** The plane's log, read only for the events each act appended, which are mirrored. */
+  db: Db;
   /** The person the session acts for; the command acts as them with source user. */
   actor: Actor;
   mirror: (event: MemoryEvent) => void;
@@ -59,11 +70,11 @@ export async function runVoice(
 ): Promise<string> {
   const person: Actor = { ...deps.actor, source: "user" };
   const mirrored = async <T>(call: () => Promise<T>): Promise<T> => {
-    const before = deps.plane.events().length;
+    const before = lastSeq(deps.db);
     try {
       return await call();
     } finally {
-      for (const e of deps.plane.events().slice(before)) deps.mirror(e);
+      for (const e of eventsAfter(deps.db, before)) deps.mirror(e);
     }
   };
   const act = args.trim() === "" ? "show" : args.trim();

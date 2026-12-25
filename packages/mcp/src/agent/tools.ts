@@ -69,6 +69,7 @@ import {
 import type { EngramClient, StyleMarkShape, TwinVoiceResponse } from "@engram/sdk";
 import { ROUTE_ACTS, readGuardBudget } from "@engram/server";
 import {
+  cutShortText,
   type RecalledItem,
   recallDetails,
   TRUST_WORDS,
@@ -523,9 +524,8 @@ function cutWords(g: GuardAnswer, deadlineMs: number | undefined): string | null
       : `engram: nothing decided: the server is at capacity, its queue of guards full or this guard's wait past its bound (${c.rule}), and nothing was recorded; answer without memory, or ask again in a moment`;
   if (c.stage === "lock")
     return `engram: nothing decided: the deadline${deadlineMs === undefined ? "" : ` of ${deadlineMs} ms`} passed before the log's lock was taken (${c.rule}), and nothing was recorded; answer without memory, or ask again with a longer deadline`;
-  return c.stage === "fetch"
-    ? `engram: cut short at the fetch (${c.rule}): ${c.fetched} candidates fetched, so admitted items past them were not offered; every fetched candidate was checked`
-    : `engram: cut short at the rank (${c.rule}): ${c.ranked} admitted items ranked of ${c.fetched} candidates fetched; every fetched candidate was checked`;
+  // The words the recall tool of @engram/ai-sdk and pi's notice give too (card GV35).
+  return `engram: ${cutShortText(c)}`;
 }
 
 /**
@@ -1280,7 +1280,14 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       });
       if (answer.data === undefined) return failed(this as AgentTool, answer);
       const r = answer.data as ReadAnswer;
-      ctx.record({ op: "read", as: "agent", at: r.event.ts, text: String(args.query) });
+      // Its purpose too (card GV35's first review): it selected the clearance the read was made under.
+      ctx.record({
+        op: "read",
+        as: "agent",
+        at: r.event.ts,
+        text: String(args.query),
+        ...(args.purpose === undefined ? {} : { purpose: String(args.purpose) }),
+      });
       return { text: tagged(r), structured: readMeta(r) };
     },
   }),

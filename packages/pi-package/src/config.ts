@@ -41,6 +41,8 @@ export const GOVERN_DEADLINE_MS = 50;
 export interface SessionGuard {
   deadline_ms: number;
   k?: number;
+  /** Always the plane's text index (card GV5), so a prompt in a person's own words finds what it asks about. */
+  retrieval: "index";
 }
 
 /** profiles/session.json: the session's options per profile, by policy id (card GV35). */
@@ -61,7 +63,7 @@ export function loadSessionProfiles(): SessionProfiles {
  * profile.knowledge, at 50 ms), changed by ENGRAM_GUARD and ENGRAM_GUARD_K:
  * `off` none; a deadline or cap named takes the place of the profile's, and
  * one left unnamed is the profile's, else GOVERN_DEADLINE_MS and the guard's
- * default cap. Undefined: the session reads before each prompt, as before.
+ * default cap. Every such guard matches by the plane's text index. Undefined: the session reads before each prompt, as before.
  * Which session options a profile turns on is wiring, not policy: the plane
  * decides every guard the same way whatever turned it on.
  */
@@ -77,6 +79,7 @@ export function sessionGuard(
   return {
     deadline_ms: configured.deadline_ms ?? own?.deadline_ms ?? GOVERN_DEADLINE_MS,
     ...(k === undefined ? {} : { k }),
+    retrieval: "index",
   };
 }
 

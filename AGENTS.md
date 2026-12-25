@@ -21,7 +21,7 @@ pyproject.toml            uv workspace: research only
 packages/core/            the plane: schema, events, policy, lints, explain, distill. TypeScript. No store I/O, no model calls
 packages/adapters/        one adapter per store: files, mem0, letta. Each implements the Adapter contract
 packages/pi-extension/    the Engram pi extension: tools, tool_call and context handlers, commands, custom entries
-packages/pi-package/      the distributable pi package (extension, skills, prompt templates); under the Govern profile the recall before each prompt is a guard with a 50 ms deadline (profiles/session.json; ENGRAM_GUARD=off|on|<ms> and ENGRAM_GUARD_K override it, card GV35)
+packages/pi-package/      the distributable pi package (extension, skills, prompt templates); under the Govern profile the recall before each prompt is a guard on the text index with a 50 ms deadline (profiles/session.json; ENGRAM_GUARD=off|on|<ms> and ENGRAM_GUARD_K override it, card GV35)
 packages/mcp/             MCP server exposing governed read, write, explain, simulate to Claude Code and Codex; the Claude Code hook
 packages/tag/             the memory tag and the memory_write and memory_read definitions every surface shows a model, and beside them the twin answer contract (the evidence block, the citation instruction, the refusal, the AI label and the stamp, card TW15); pure, no pi; its only workspace dependency is core, for types
 packages/kit/             what every agent-framework adapter repeats: an actor fixed at construction, a namespace to scope mapper, a typed rejection carrying the event; calls only the generated client; no pi in its dependency closure; its conformance suite (@engram/kit/conformance)

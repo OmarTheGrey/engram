@@ -15,6 +15,7 @@ The memory tag and the `memory_write` and `memory_read` definitions every surfac
 | module | what it holds |
 |---|---|
 | `src/tag.ts` | `recallDetails`, `tagRecall`, `tagUngovernedRead`, `neutraliseTags`, `neutraliseEntities`, `neutraliseAcross`, `WITHHELD`, and the `RecallDetails` and `RecalledItem` types |
+| `src/cut.ts` | `cutShortText`: a guard cut short at the fetch or the rank, in the words `memory_guard`, `@engram/ai-sdk`'s recall tool and pi's notice give (card GV35) |
 | `src/tools.ts` | `MEMORY_WRITE`, `MEMORY_READ` and `writeResultText` |
 | `src/twin.ts` | the twin answer contract: `twinEvidenceBlock`, `TWIN_ANSWER_CONTRACT` (GBrain's, ported: a citation per claim by item id, `[inference]` on anything uncited, gaps, conflicts, trust labels), `twinAnswerPrompt`, `parseTwinReply`, `TWIN_REPLY_PARAMETERS`, `trustOf`, `twinLabel`, `twinStamp`, and the four builders `twinEvidenceAnswer`, `twinProseAnswer`, `twinRefusalAnswer`, `twinDraftAnswer` |
 

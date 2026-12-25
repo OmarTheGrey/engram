@@ -44,11 +44,19 @@ function workspace() {
     policy: TWIN,
     db: ":memory:",
   });
-  ws.open();
+  const { db } = ws.open();
   let ids = 0;
   const mirrored: MemoryEvent[] = [];
   const deps = {
-    plane: ws.plane,
+    // Mirroring seeks the events after the head (card GV35's first review):
+    // no command reads the whole log.
+    plane: {
+      ...ws.plane,
+      events: (): never => {
+        throw new Error("the whole log was read");
+      },
+    },
+    db,
     actor: DANA,
     mirror: (e: MemoryEvent) => mirrored.push(e),
     now: () => NOW,

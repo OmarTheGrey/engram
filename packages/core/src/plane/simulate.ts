@@ -19,6 +19,7 @@ import { migrate } from "../db/migrate.ts";
 import { openSqlite } from "../db/sqlite.ts";
 import { allEvents, currentItems } from "../events.ts";
 import type { PlaneDeps } from "../plane.ts";
+import { CLEARANCE_ID, purposeProblem } from "../policy/clearance.ts";
 import { notBuiltOptions } from "../policy/options.ts";
 import type { MemoryEvent, MemoryItem, Policy } from "../schema.ts";
 import {
@@ -113,6 +114,35 @@ function retirements(events: MemoryEvent[]) {
   };
 }
 
+/**
+ * The outcome of a read or a guard whose purpose the replayed policy does not
+ * list (card GV35's first review), or null when it may declare it. The plane
+ * refuses such a call before the log is touched, with no event (plane/read.ts,
+ * InvalidCallError); thrown here it would fail the whole report, so one guard
+ * for a purpose left a session unable to simulate any preset, none of which
+ * lists one. It is that step's outcome instead: denied, in the plane's words,
+ * under the rule `engram policy test` gives the same refusal
+ * (policy/cases.ts), nothing returned. The purpose is never dropped, which
+ * would replay the call under another clearance than it was made with.
+ */
+function purposeRefused(
+  policy: Policy,
+  purpose: string | undefined,
+): Omit<StepOutcome, "step" | "op" | "actor"> | null {
+  const problem = purposeProblem(policy, purpose);
+  if (problem === null) return null;
+  return {
+    item_id: null,
+    decision: "deny",
+    reason: problem,
+    policy_id: CLEARANCE_ID,
+    returned: [],
+    evicted: [],
+    expired: [],
+    asked: 0,
+  };
+}
+
 async function runStep(
   deps: PlaneDeps,
   actor: Actor,
@@ -136,9 +166,12 @@ async function runStep(
       };
     }
     case "read": {
+      const refused = purposeRefused(deps.policy, step.purpose);
+      if (refused !== null) return { ...base, ...refused };
       const r = await filteredRead(deps, actor, {
         at: step.at,
         ...(step.text === undefined ? {} : { text: step.text }),
+        ...(step.purpose === undefined ? {} : { purpose: step.purpose }),
       });
       return {
         ...base,
@@ -157,7 +190,11 @@ async function runStep(
       // so its outcome is a read's and counts in the utility proxy. Replayed
       // without its deadline: admission never depends on one, and a cut is
       // timing, which a replay cannot reproduce (the step's description).
-      const r = await guard(deps, actor, {
+      const refused = purposeRefused(deps.policy, step.purpose);
+      if (refused !== null) return { ...base, ...refused };
+      const on: PlaneDeps =
+        step.retrieval === undefined ? deps : { ...deps, retrieval: { pipeline: "index" } };
+      const r = await guard(on, actor, {
         question: step.question,
         at: step.at,
         ...(step.k === undefined ? {} : { k: step.k }),

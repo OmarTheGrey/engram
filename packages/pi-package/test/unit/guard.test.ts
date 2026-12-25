@@ -28,10 +28,11 @@ interface Call {
   op: string;
   deadline_ms?: number;
   k?: number;
+  retrieval?: string;
 }
 
 /** Two prompts of one session: dana's agent keeps a fact, then she asks about it. */
-async function session(env: Record<string, string>) {
+async function session(env: Record<string, string>, question = "dana deploys fridays") {
   const dir = mkdtempSync(join(tmpdir(), "engram-gv35-pi-"));
   dirs.push(dir);
   const all: Record<string, string | undefined> = {
@@ -70,7 +71,7 @@ async function session(env: Record<string, string>) {
   );
   try {
     await run.session.prompt("please note this");
-    await run.session.prompt("dana deploys fridays");
+    await run.session.prompt(question);
     const reads = (sessionEvents(run.sessionManager) as MemoryEvent[]).filter(
       (e) => e.op === "read",
     );
@@ -98,6 +99,20 @@ describe("the pi package under the Govern profile (card GV35)", () => {
     for (const g of guards) expect(g).toMatchObject({ deadline_ms: 60_000, k: 3 });
     expect(calls.map((c) => c.op)).not.toContain("read");
     expect(sent).toContain(String(reads[1]?.id));
+  }, 60_000);
+
+  it("a question asked in the person's own words finds the fact, by the plane's text index", async () => {
+    // Without the index a guard matches by the files store's own search,
+    // which asks for every word of the prompt in the item, so a real question
+    // found nothing (met rehearsing the Knowledge dogfood, card GV35's fix pass).
+    const { reads, calls, sent } = await session(
+      { ENGRAM_GUARD: "60000" },
+      "When does Dana usually do her deploys, please?",
+    );
+    expect(reads.map((e) => e.item_ids?.length)).toEqual([0, 1]);
+    for (const r of reads) expect(r.reason).toMatch(/; guard$/);
+    for (const c of calls.filter((g) => g.op === "guard")) expect(c.retrieval).toBe("index");
+    expect(sent).toContain(`read_id=\\"${reads[1]?.id}\\"`);
   }, 60_000);
 
   it("with nothing set guards at the profile's 50 ms: a cut shows less, never an unguarded read", async () => {

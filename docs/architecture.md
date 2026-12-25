@@ -229,7 +229,8 @@ Plane
                                              the read filter unless `scope-registered`, the registered H3 runs' reach (card L8)
   simulate(workload, policy) -> SimReport    replays a recorded workload (actors and their write, read, guard, retain and
                                              promote calls; a guard replayed without its deadline and reported as the
-                                             read it is, card GV35) through the plane under its own policy and the candidate,
+                                             read it is, a read or guard for a purpose the replayed policy does not
+                                             list denied and never the report failed, card GV35) through the plane under its own policy and the candidate,
                                              each on a scratch log and store; decisions, utility proxy (items reads
                                              returned) and evictions per policy, the steps that differ; zero model
                                              calls, the plane's own log and store untouched (card E8.9, ADR 0032)
