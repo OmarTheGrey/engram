@@ -479,6 +479,30 @@ describe("engram guard", () => {
       ]);
       expect(outsider.code, outsider.err).toBe(0);
       expect(ids(outsider.out, "items")).not.toContain(pay.id);
+      // Why not (card GV10's review): explain --absent takes the purpose as
+      // memory_why_not and the route do. For payroll the pay note is answered
+      // for; without a purpose it is above the reader's clearance, refused as
+      // an unknown id; an unlisted purpose is refused, exit 1.
+      const why = (...extra: string[]) =>
+        cli([
+          "explain",
+          "--absent",
+          pay.id,
+          "payroll",
+          ...payrollPat,
+          ...extra,
+          "--server",
+          server.url,
+          "--json",
+        ]);
+      const cleared = await why("--purpose", "payroll");
+      expect(cleared.code, cleared.err).toBe(0);
+      expect(JSON.parse(cleared.out)).toMatchObject({ answered: true });
+      const uncleared = await why();
+      expect(uncleared.code).toBe(1);
+      expect(JSON.parse(uncleared.out)).toMatchObject({ answered: false });
+      const unlisted = await why("--purpose", "marketing");
+      expect(unlisted.code).toBe(1);
     } finally {
       await server.close();
       workspace.close();

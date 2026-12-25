@@ -11,13 +11,13 @@ What is new, to our knowledge: the first deterministic, event-logged, replayable
 ## Layers
 
 ```
-Agents and harnesses        pi (reference harness, extension loaded) Â· Claude Code and Codex via MCP Â· any SDK via the client
+Agents and harnesses        pi (reference harness, extension loaded) · Claude Code and Codex via MCP · any SDK via the client
         |
-Profiles                    Knowledge (Govern) Â· Twin Â· Procedures (Distill): a policy file plus a few screens each
+Profiles                    Knowledge (Govern) · Twin · Procedures (Distill): a policy file plus a few screens each
         |
-Engram plane                schema Â· event log Â· policy engine Â· lints Â· explain Â· simulator Â· distiller
+Engram plane                schema · event log · policy engine · lints · explain · simulator · distiller
         |                   surfaces: pi extension, MCP server, CLI, HTTP server, inspector UI, generated clients
-Adapters                    files (markdown folders, Claude Code memory) Â· Mem0 Â· Letta; each behind one contract
+Adapters                    files (markdown folders, Claude Code memory) · Mem0 · Letta; each behind one contract
         |
 Stores                      unchanged
 ```
@@ -207,9 +207,9 @@ What a committed decision survives is stated per mode (`packages/core/src/db/dur
 
 ```
 Adapter
-  read(ref) Â· write(item) Â· delete(ref) Â· list(scope) Â· search?(query, scopeFilter) Â· history?(ref)
+  read(ref) · write(item) · delete(ref) · list(scope) · search?(query, scopeFilter) · history?(ref)
   deleteIf?(ref, expected) -> deleted | changed | absent   removes the record only while recordDigest(it) is expected (ADR 0059)
-  diagnostics?() Â· derivedFields?(item)     entries the last list could not read; fields the store derived itself
+  diagnostics?() · derivedFields?(item)     entries the last list could not read; fields the store derived itself
   capabilities: { native_validity, native_history, native_search, native_graph, atomic_conditional_delete }
 
 Plane

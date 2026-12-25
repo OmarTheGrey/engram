@@ -1057,6 +1057,15 @@ export const OPTIONS = {
     retrieval: RETRIEVAL(
       "with --guard, in process only: index explains a guard on the plane's text index; with --server give it to engram serve",
     ),
+    // Card GV10's review: the read explained is made for a purpose, as memory_why_not's.
+    purpose: flag({
+      type: "string",
+      label: "Purpose",
+      help: "with --absent: the purpose the read explained is made for, one of the policy's purposes.list, selecting your clearance for it",
+      control: "text",
+      advanced: true,
+      card: "GV10",
+    }),
   },
   events: {
     db: DB,
@@ -3007,6 +3016,7 @@ export const REGISTRY: readonly CommandSpec[] = [
       "guard",
       "k",
       "retrieval",
+      "purpose",
     ]),
     parse: OPTIONS.explain,
     allowPositionals: true,
@@ -3057,6 +3067,9 @@ export const REGISTRY: readonly CommandSpec[] = [
       "                              inside a longer word is no match), the fetch's cut (fetch-cut)",
       "                              and the cap's (cap-cut), from the guard's own decision, recorded",
       "                              nowhere; the guard explained has no deadline",
+      "  --purpose <purpose>         one of the policy's purposes.list (card GV10): the read or guard",
+      "                              explained is made for it, under your clearance for it; an item",
+      "                              above that clearance is refused as an unknown id",
     ],
     helpAfter: "events",
     listedIn: [],

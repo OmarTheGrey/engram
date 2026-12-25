@@ -31,7 +31,7 @@ import { itemsByIdsSql, valueList } from "./db/values.ts";
 import { CHANGES_ITEM, erases } from "./events.ts";
 import { isRedactedContent } from "./log/redact.ts";
 import type { Partitioned } from "./plane/text-index.ts";
-import { type ClearSql, clearMatches } from "./policy/clearance.ts";
+import { type ClearSql, clearMatches, eitherKept } from "./policy/clearance.ts";
 import { reachable, readableScope } from "./policy/evaluate.ts";
 import type { RetentionUsage } from "./policy/retention.ts";
 import type { Withheld } from "./policy/withhold.ts";
@@ -157,12 +157,6 @@ export function columnsOf(item: MemoryItem): MemoryItem {
 export const byCode = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
- * The items of the readable member `scopes`, columns only, in id order: a
- * seek of the scope index (card GV3). Card GV51 reads them apart from the
- * granted rows, so a scope's rows can be kept and shared between askers
- * (plane/principal.ts, its slices).
- */
-/**
  * The partitions `scopes` hold (card GV10's fix pass, after card GV51), for a
  * guard on the text index: read from item_counts, keyed by scope, class,
  * status, stated level and stated category since migration 21, a seek of its
@@ -215,6 +209,13 @@ export function ownUncleared(db: Db, clear: ClearSql, scopes: readonly string[])
     .map(columnsOnly);
 }
 
+/**
+ * The items of the readable member `scopes`, columns only, in id order: a
+ * seek of the scope index (card GV3). Card GV51 reads them apart from the
+ * granted rows, so a scope's rows can be kept and shared between askers
+ * (plane/principal.ts, its slices). Under clearance (card GV10) only the
+ * rows `clear` names, in the statement.
+ */
 export function columnRows(db: Db, scopes: readonly string[], clear?: ClearSql): MemoryItem[] {
   if (scopes.length === 0) return [];
   // Card GV10: the stated label too, which the clearance filter reads without
@@ -976,7 +977,31 @@ export function reachOf(
   left?: () => number,
 ): Reach {
   const o = projectionOverride(db)?.reach;
-  return o ? o(db, policy, actor) : new IndexedReach(db, policy, actor, undefined, clear, left);
+  if (o === undefined) return new IndexedReach(db, policy, actor, undefined, clear, left);
+  // Card GV3's oracle reads know nothing of clearance (card GV10's review):
+  // its reach is kept to what `clear` names, before the lock and under it.
+  const reach = o(db, policy, actor);
+  const kept = clearKept(clear);
+  if (kept === undefined) return reach;
+  return {
+    items: reach.items.filter((i) => !kept(actor, i)),
+    contents: (ids) => reach.contents(ids),
+    hashOf: (id) => reach.hashOf(id),
+    now: (withheld) => reach.now(eitherKept(withheld, kept)),
+  };
+}
+
+/**
+ * Clearance as a withhold-shaped predicate (card GV10's review): an item not
+ * in a partition `clear` names, and not its reader's own, is kept from it.
+ * For card GV3's oracle reads (projection-seam.ts), which apply a withhold
+ * and nothing of clearance; undefined when the filter is off.
+ */
+function clearKept(clear: ClearSql | undefined): Withheld | undefined {
+  if (clear === undefined) return undefined;
+  const kept: Withheld = (_reader, item) => !clearMatches(clear, item);
+  kept.needsContent = () => false;
+  return kept;
 }
 
 /**
@@ -1010,7 +1035,7 @@ export function reachOne(
   clear?: ClearSql,
 ): ReachNow {
   const o = projectionOverride(db)?.one;
-  if (o) return o(db, policy, actor, id, withheld);
+  if (o) return o(db, policy, actor, id, eitherKept(withheld, clearKept(clear)));
   const target = itemById(db, id);
   const kept = (i: MemoryItem) =>
     (withheld === undefined || !withheld(actor, i)) &&
@@ -1086,8 +1111,9 @@ export function reachSome(
 ): ReachNow {
   const o = projectionOverride(db)?.one;
   if (o) {
-    const each = ids.map((id) => o(db, policy, actor, id, withheld));
-    const base = each[0] ?? o(db, policy, actor, NO_ID, withheld);
+    const held = eitherKept(withheld, clearKept(clear));
+    const each = ids.map((id) => o(db, policy, actor, id, held));
+    const base = each[0] ?? o(db, policy, actor, NO_ID, held);
     // The oracle's one-item read may give more than its item (a by-id read
     // keeps only the id it asked for), so each gives its own id alone.
     const live = each.flatMap((n, j) => n.live.filter((i) => i.id === ids[j])).sort(byId);

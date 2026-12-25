@@ -29,6 +29,7 @@ import { ceilingWidenings, structuralChanges } from "../../../src/policy/diff.ts
 import { PolicyError, parsePolicy } from "../../../src/policy/load.ts";
 import { importedWrite } from "../../../src/portable.ts";
 import type { MemoryItem, Policy } from "../../../src/schema.ts";
+import { UNINDEXED, useProjectionReads } from "../../helpers/projection.ts";
 import { clearedFor } from "../../property/oracle.ts";
 import { AT, fresh, id, item, testPolicy } from "../plane/helpers.ts";
 
@@ -399,6 +400,29 @@ describe("through the real Plane", () => {
     // Lena of legal reads all of team:platform and team:legal.
     const asLegal = await env.plane.read(legal, { text: "payroll", at: AT });
     expect(asLegal.items.map((i) => i.id).sort()).toEqual([id(1), id(2), id(3), id(4), id(5)]);
+  });
+
+  test("under card GV3's oracle reads the reach keeps clearance too: a read by id, a guard over candidates and a read answer as on the indexed path (card GV10's review)", async () => {
+    const answers = async (oracle: boolean) => {
+      const env = await seeded(p, items());
+      if (oracle) useProjectionReads(env.db, UNINDEXED);
+      const byId = await env.plane.readById(eng, id(4), { at: AT });
+      const g = await env.plane.guard(eng, {
+        question: "payroll note",
+        candidates: [id(1), id(4), id(3)],
+        at: AT,
+      });
+      const r = await env.plane.read(eng, { text: "payroll", at: AT });
+      return {
+        byId: [byId.items.map((i) => i.id), byId.event.reason],
+        guard: [g.items.map((i) => i.id), g.event.reason],
+        read: [r.items.map((i) => i.id), r.event.reason],
+      };
+    };
+    const indexed = await answers(false);
+    expect(indexed.byId[0]).toEqual([]);
+    expect(indexed.guard[0]).toEqual([id(3)]);
+    expect(await answers(true)).toEqual(indexed);
   });
 
   test("a member of team:legal reads what a member of team:eng at the same level does not", async () => {

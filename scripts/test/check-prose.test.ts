@@ -4,6 +4,7 @@ import {
   CONFLICT_FIXTURE,
   findConflictMarkers,
   findEmDashes,
+  findMojibake,
   isProseFile,
   scannedForConflicts,
 } from "../check-prose.ts";
@@ -34,6 +35,26 @@ describe("findEmDashes", () => {
 
   test("ignores en dashes and hyphens", () => {
     expect(findEmDashes("a - b \u2013 c -- d")).toEqual([]);
+  });
+});
+
+describe("findMojibake (card GV10's review: a middle dot written twice as UTF-8)", () => {
+  test("reports the one-based line of text encoded as UTF-8 twice, fenced blocks included", () => {
+    const text = [
+      "fine \u00b7 dot",
+      "```",
+      "read(ref) \u00c2\u00b7 write(item)",
+      "```",
+      "a \u00c3\u00a9 here",
+      "quote \u00e2\u20ac\u0153x",
+    ].join("\n");
+    expect(findMojibake(text)).toEqual([3, 5, 6]);
+  });
+
+  test("ignores a quoted example in inline code and plain accented text", () => {
+    expect(
+      findMojibake("reported `caf\u00c3\u00a9` as such\ncaf\u00e9 \u00c2 alone\nA\u00c3"),
+    ).toEqual([]);
   });
 });
 

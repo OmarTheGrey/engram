@@ -387,6 +387,12 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
   explainAbsent: ({ actor }) =>
     byId((id) => ({ body: { actor, item_id: id, text: "canary" }, asks: [id] })).concat(
       byId((id) => ({ body: { actor, item_id: id }, asks: [id] })),
+      // Card GV10: a purpose, which the medium preset lists none of (400),
+      // refused alike for every id.
+      byId((id) => ({
+        body: { actor, item_id: id, text: "canary", purpose: "payroll" },
+        asks: [id],
+      })),
     ),
   whoCanRead: ({ actor }) =>
     [...SCOPES, "team:nobody"].map((scope) => ({ body: { actor, scope } })),
@@ -854,6 +860,23 @@ describe("E8.16: no route of the HTTP API leaks a canary", () => {
     expect(coverage(added, PROBES, EXEMPT).unprobed).toEqual(["newRoute"]);
     expect(coverage(ROUTES, PROBES, { ...EXEMPT, gone: {} }).staleExemptions).toEqual(["gone"]);
     expect(coverage(ROUTES, PROBES, { ...EXEMPT, read: {} }).staleExemptions).toEqual(["read"]);
+  });
+
+  it("every route whose request takes a purpose has a probe that sends one (card GV10's review)", () => {
+    const ctx: Ctx = {
+      actor: { id: "person:probe", level: "person", memberships: ["person:probe"] },
+      danaReadId: MISSING_READ,
+    };
+    const takes = ROUTES.filter((r) => {
+      const shape = (r.request as { shape?: Record<string, unknown> } | undefined)?.shape;
+      return shape !== undefined && Object.hasOwn(shape, "purpose");
+    }).map((r) => r.id);
+    expect(takes).toEqual(["read", "readById", "guard", "explainAbsent"]);
+    const sends = (id: string) =>
+      (PROBES[id]?.(ctx) ?? []).some(
+        (q) => typeof q.body === "object" && q.body !== null && Object.hasOwn(q.body, "purpose"),
+      );
+    expect(takes.filter((id) => !sends(id))).toEqual([]);
   });
 
   it("each exemption's reason still holds", async () => {

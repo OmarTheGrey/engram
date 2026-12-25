@@ -2520,6 +2520,9 @@ export const EXPLAIN = plane({
       absent === undefined
     )
       throw new UsageError("--guard, --k and --retrieval explain a guard: give them with --absent");
+    // Card GV10's review: the purpose of the read explained, as memory_why_not takes it.
+    if (values.purpose !== undefined && absent === undefined)
+      throw new UsageError("--purpose names why the read explained is made: give it with --absent");
     if (values.k !== undefined && !guarded)
       throw new UsageError("--k is the guard's cap: give it with --guard");
     const kText = values.k;
@@ -2561,6 +2564,7 @@ export const EXPLAIN = plane({
       text: absent === undefined ? undefined : positionals.join(" ") || undefined,
       validAt,
       guard: guarded ? (kText === undefined ? {} : { k: Number(kText) }) : undefined,
+      purpose: values.purpose,
     };
   },
   request: (p, actor) =>
@@ -2574,6 +2578,7 @@ export const EXPLAIN = plane({
             ...(p.text === undefined ? {} : { text: p.text }),
             ...(p.validAt === undefined ? {} : { at: p.validAt }),
             ...(p.guard === undefined ? {} : { guard: p.guard }),
+            ...(p.purpose === undefined ? {} : { purpose: p.purpose }),
           },
         },
   call: async (conn, request) =>
