@@ -218,7 +218,7 @@ const GUARD_PATH: readonly string[] = [
   "SELECT coalesce(max(seq), -1) AS seq FROM events",
   // Card GV51: the reach's two parts by their two seeks (items.ts columnRows
   // and grantedRows), merged in id order, so a scope's rows can be shared.
-  "SELECT id, scope, owner, class, status FROM items WHERE scope IN (?) ORDER BY id",
+  "SELECT id, scope, owner, class, status, sensitivity, category FROM items WHERE scope IN (?) ORDER BY id",
   "sqlite: SELECT i.id, i.body FROM item_grants g JOIN items i ON i.id = g.item_id AND g.holder IN (?) WHERE i.scope NOT IN (?) ORDER BY i.id",
   "postgres: SELECT i.id, i.body FROM (VALUES (?)) AS h(holder) CROSS JOIN LATERAL (SELECT item_id FROM item_grants WHERE holder = h.holder OFFSET 0) g CROSS JOIN LATERAL (SELECT * FROM items WHERE id = g.item_id OFFSET 0) i WHERE i.scope NOT IN (?) ORDER BY i.id",
   // Card GV51 with card GV8's narrowing: the granted rows in the scopes of
@@ -251,8 +251,8 @@ const GUARD_PATH: readonly string[] = [
   "SELECT body FROM items WHERE store_adapter = ? AND store_key = ? ORDER BY seq DESC NULLS LAST",
   "SELECT body, content_digest FROM items WHERE id = ?",
   "INSERT INTO items (id, status, body, store_adapter, store_key, seq, scope, owner, class, valid_from, valid_to, ttl_expires, content_digest, retired_by, sensitivity, category) VALUES (?) ON CONFLICT (id) DO UPDATE SET status = excluded.status, body = excluded.body, store_adapter = excluded.store_adapter, store_key = excluded.store_key, seq = excluded.seq, scope = excluded.scope, owner = excluded.owner, class = excluded.class, valid_from = excluded.valid_from, valid_to = excluded.valid_to, ttl_expires = excluded.ttl_expires, content_digest = excluded.content_digest, retired_by = excluded.retired_by, sensitivity = excluded.sensitivity, category = excluded.category",
-  "INSERT INTO item_counts (scope, class, status, n) VALUES (?) ON CONFLICT (scope, class, status) DO UPDATE SET n = item_counts.n + excluded.n",
-  "SELECT n FROM item_counts WHERE scope = ? AND class = ? AND status = \u0027active\u0027",
+  "INSERT INTO item_counts (scope, class, status, sensitivity, category, n) VALUES (?) ON CONFLICT (scope, class, status, sensitivity, category) DO UPDATE SET n = item_counts.n + excluded.n",
+  "SELECT sum(n) AS n FROM item_counts WHERE scope = ? AND class = ? AND status = \u0027active\u0027 HAVING count(*) \u003e 0",
   "SELECT seq, id, body FROM events WHERE item_id = ? AND decision = \u0027allow\u0027 AND op IN (\u0027write\u0027, \u0027promote\u0027) ORDER BY seq",
   "SELECT id, status, retired_by, content_digest, NULL AS body FROM items WHERE scope = ? AND content_digest IN (?) UNION ALL SELECT id, status, retired_by, content_digest, body FROM items WHERE scope = ? AND content_digest IS NULL ORDER BY id",
   // Card GV4: the reach key (plane/principal.ts REACH_KEY_SQL), and the reach
@@ -292,7 +292,7 @@ const GUARD_PATH: readonly string[] = [
   "postgres: SELECT i.id, i.body, i.seq, r.n FROM items i LEFT JOIN LATERAL (SELECT n FROM read_counts WHERE item_id = i.id OFFSET 0) r ON true WHERE i.scope = ? ORDER BY i.id",
   "postgres: SELECT i.id, i.body, i.seq, r.n FROM items i LEFT JOIN LATERAL (SELECT n FROM read_counts WHERE item_id = i.id OFFSET 0) r ON true WHERE i.scope = ? AND i.class = ? ORDER BY i.id",
   "UPDATE items SET status = ?, body = ?, seq = ?, retired_by = ? WHERE id = ?",
-  "DELETE FROM item_counts WHERE scope = ? AND class = ? AND status = ? AND n \u003c= 0",
+  "DELETE FROM item_counts WHERE scope = ? AND class = ? AND status = ? AND sensitivity = ? AND category = ? AND n \u003c= 0",
   // Card GV8: the withhold rows of the persons a reader's reach touches (card
   // GV52, rows 12 and 32), never the whole table; the reach narrowed to the
   // withheld persons' scopes when a read by id or a guard over candidates
@@ -302,6 +302,24 @@ const GUARD_PATH: readonly string[] = [
   "sqlite: SELECT body FROM items WHERE id = ? AND (scope IN (SELECT value FROM json_each(?)) OR EXISTS (SELECT 1 FROM item_grants g WHERE g.item_id = items.id AND g.holder IN (SELECT value FROM json_each(?))))",
   "postgres: SELECT w.id, w.person, w.target, w.item_id, w.facet, w.level, w.until, w.set_by, w.set_at, w.set_seq, w.agent FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value) CROSS JOIN LATERAL (SELECT id, person, target, item_id, facet, level, until, set_by, set_at, set_seq, agent FROM withholds WHERE person = t.value COLLATE \"C\" OFFSET 0) w UNION SELECT w.id, w.person, w.target, w.item_id, w.facet, w.level, w.until, w.set_by, w.set_at, w.set_seq, w.agent FROM (SELECT DISTINCT i.scope FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS h(holder) CROSS JOIN LATERAL (SELECT item_id FROM item_grants WHERE holder = h.holder OFFSET 0) g CROSS JOIN LATERAL (SELECT scope FROM items WHERE id = g.item_id OFFSET 0) i) s CROSS JOIN LATERAL (SELECT id, person, target, item_id, facet, level, until, set_by, set_at, set_seq, agent FROM withholds WHERE person = s.scope COLLATE \"C\" OFFSET 0) w WHERE w.target <> 'item' OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS x(holder) CROSS JOIN LATERAL (SELECT 1 FROM item_grants WHERE holder = x.holder AND item_id = w.item_id OFFSET 0) y) UNION SELECT id, person, target, item_id, facet, level, until, set_by, set_at, set_seq, agent FROM withholds WHERE person = ? AND target = 'pause' ORDER BY set_seq",
   "postgres: SELECT body FROM items WHERE id = ? AND (scope IN (SELECT value FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)) OR EXISTS (SELECT 1 FROM item_grants g WHERE g.item_id = items.id AND g.holder IN (SELECT value FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value))))",
+  // Card GV10: under clearance, the reach and its counts carry the clearance
+  // condition (items.ts clearCond), a residual on rows the scope or grant
+  // index sought.
+  "sqlite: SELECT id, scope, owner, class, status, sensitivity, category FROM items WHERE scope IN (?) AND (owner = ? OR (CASE WHEN instr(scope, ':') = 0 THEN scope ELSE substr(scope, 1, instr(scope, ':') - 1) END || '|' || class || '|' || coalesce(sensitivity, '') || '|' || coalesce(category, '')) IN (SELECT value FROM json_each(?))) ORDER BY id",
+  "sqlite: SELECT i.id, i.body FROM item_grants g JOIN items i ON i.id = g.item_id AND g.holder IN (?) WHERE i.scope NOT IN (?) AND (i.owner = ? OR (CASE WHEN instr(i.scope, ':') = 0 THEN i.scope ELSE substr(i.scope, 1, instr(i.scope, ':') - 1) END || '|' || i.class || '|' || coalesce(i.sensitivity, '') || '|' || coalesce(i.category, '')) IN (SELECT value FROM json_each(?))) ORDER BY i.id",
+  "postgres: SELECT id, scope, owner, class, status, sensitivity, category FROM items WHERE scope IN (?) AND (owner = ? OR (split_part(scope, ':', 1) || '|' || class || '|' || coalesce(sensitivity, '') || '|' || coalesce(category, '')) COLLATE \"C\" IN (SELECT value FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value))) ORDER BY id",
+  "postgres: SELECT i.id, i.body FROM (VALUES (?)) AS h(holder) CROSS JOIN LATERAL (SELECT item_id FROM item_grants WHERE holder = h.holder OFFSET 0) g CROSS JOIN LATERAL (SELECT * FROM items WHERE id = g.item_id OFFSET 0) i WHERE i.scope NOT IN (?) AND (i.owner = ? OR (split_part(i.scope, ':', 1) || '|' || i.class || '|' || coalesce(i.sensitivity, '') || '|' || coalesce(i.category, '')) COLLATE \"C\" IN (SELECT value FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value))) ORDER BY i.id",
+  // Card GV10 after card GV51: a guard on the text index reads the partitions its
+  // readable scopes hold from item_counts, and its asker's own items by the owner index.
+  "SELECT scope, class, sensitivity, category FROM item_counts WHERE scope IN (?) ORDER BY scope, class, sensitivity, category",
+  "sqlite: SELECT scope, class, sensitivity, category FROM item_counts WHERE scope IN (?) AND (CASE WHEN instr(scope, ':') = 0 THEN scope ELSE substr(scope, 1, instr(scope, ':') - 1) END || '|' || class || '|' || coalesce(sensitivity, '') || '|' || coalesce(category, '')) IN (SELECT value FROM json_each(?)) ORDER BY scope, class, sensitivity, category",
+  "sqlite: SELECT id, scope, owner, class, status, sensitivity, category FROM items WHERE owner = ? AND scope IN (?) AND NOT (CASE WHEN instr(scope, ':') = 0 THEN scope ELSE substr(scope, 1, instr(scope, ':') - 1) END || '|' || class || '|' || coalesce(sensitivity, '') || '|' || coalesce(category, '')) IN (SELECT value FROM json_each(?)) ORDER BY id",
+  "postgres: SELECT scope, class, sensitivity, category FROM item_counts WHERE scope IN (?) AND (split_part(scope, ':', 1) || '|' || class || '|' || coalesce(sensitivity, '') || '|' || coalesce(category, '')) COLLATE \"C\" IN (SELECT value FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)) ORDER BY scope, class, sensitivity, category",
+  "postgres: SELECT id, scope, owner, class, status, sensitivity, category FROM items WHERE owner = ? AND scope IN (?) AND NOT (split_part(scope, ':', 1) || '|' || class || '|' || coalesce(sensitivity, '') || '|' || coalesce(category, '')) COLLATE \"C\" IN (SELECT value FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)) ORDER BY id",
+  "sqlite: SELECT ((SELECT coalesce(sum(n), 0) FROM item_counts WHERE scope IN (?) AND (CASE WHEN instr(scope, ':') = 0 THEN scope ELSE substr(scope, 1, instr(scope, ':') - 1) END || '|' || class || '|' || coalesce(sensitivity, '') || '|' || coalesce(category, '')) IN (SELECT value FROM json_each(?))) + (SELECT count(*) FROM items WHERE owner = ? AND scope IN (?) AND NOT (CASE WHEN instr(scope, ':') = 0 THEN scope ELSE substr(scope, 1, instr(scope, ':') - 1) END || '|' || class || '|' || coalesce(sensitivity, '') || '|' || coalesce(category, '')) IN (SELECT value FROM json_each(?)))) + (SELECT count(DISTINCT i.id) FROM item_grants g JOIN items i ON i.id = g.item_id AND g.holder IN (?) WHERE i.scope NOT IN (?) AND (i.owner = ? OR (CASE WHEN instr(i.scope, ':') = 0 THEN i.scope ELSE substr(i.scope, 1, instr(i.scope, ':') - 1) END || '|' || i.class || '|' || coalesce(i.sensitivity, '') || '|' || coalesce(i.category, '')) IN (SELECT value FROM json_each(?)))) AS n",
+  "postgres: SELECT ((SELECT coalesce(sum(n), 0) FROM item_counts WHERE scope IN (?) AND (split_part(scope, ':', 1) || '|' || class || '|' || coalesce(sensitivity, '') || '|' || coalesce(category, '')) COLLATE \"C\" IN (SELECT value FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value))) + (SELECT count(*) FROM items WHERE owner = ? AND scope IN (?) AND NOT (split_part(scope, ':', 1) || '|' || class || '|' || coalesce(sensitivity, '') || '|' || coalesce(category, '')) COLLATE \"C\" IN (SELECT value FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)))) + (SELECT count(DISTINCT i.id) FROM (VALUES (?)) AS h(holder) CROSS JOIN LATERAL (SELECT item_id FROM item_grants WHERE holder = h.holder OFFSET 0) g CROSS JOIN LATERAL (SELECT * FROM items WHERE id = g.item_id OFFSET 0) i WHERE i.scope NOT IN (?) AND (i.owner = ? OR (split_part(i.scope, ':', 1) || '|' || i.class || '|' || coalesce(i.sensitivity, '') || '|' || coalesce(i.category, '')) COLLATE \"C\" IN (SELECT value FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)))) AS n",
+  // Under clearance a reach's count sums the counts of the cleared partitions and adds a
+  // count of its own items by the owner index (card GV10's fix pass).
 ];
 
 const TABLES = [
@@ -536,6 +554,48 @@ forEachBackend((backend: Backend) => {
     const tight = createPlane({ ...deps, policy: TIGHT });
     await tight.write(READER, item(9_000_004, "team:t3", READER.id, { grants: [] }), AT);
     await tight.retain(READER, "team:t3", AT);
+    // Card GV10's fix pass: a new version under another label moves its item
+    // to another count of item_counts, so its old count falls.
+    const relabelled = item(9_000_005, READER.id, READER.id, { grants: [] });
+    const first = await plane.write(READER, relabelled, AT);
+    expect(first.event.decision, first.event.reason).toBe("allow");
+    const relabel = await plane.write(
+      READER,
+      { ...relabelled, version: 2, sensitivity: "sensitive", schema_version: 2 } as MemoryItem,
+      AT,
+    );
+    expect(relabel.event.decision, relabel.event.reason).toBe("allow");
+    // Card GV10: under clearance, the reach and its counts carry the
+    // clearance condition (items.ts clearCond), on every read path.
+    const clearedPolicy: typeof POLICY = {
+      ...POLICY,
+      purposes: { list: ["payroll"] },
+      sensitivity: {
+        categories: ["general", "pay"],
+        clearance: [
+          { reader: "person" as const, reach: { general: "private" as const } },
+          { reader: "person" as const, purpose: "payroll", reach: { pay: "sensitive" as const } },
+        ],
+      },
+    };
+    for (const retrieval of [undefined, { pipeline: "index" as const }]) {
+      const cleared = createPlane({
+        ...deps,
+        policy: clearedPolicy,
+        newId: () => uuid(7_000_000 + ++n),
+        ...(retrieval === undefined ? {} : { retrieval }),
+      });
+      await cleared.read(READER, { text: "release 3", at: AT });
+      await cleared.read(GRANTEE, { text: "release", at: AT, purpose: "payroll" });
+      await cleared.readById(READER, uuid(301), { at: AT });
+      await cleared.guard(READER, { question: "release 5", at: AT });
+      await cleared.guard(GRANTEE, { question: "release", at: AT, purpose: "payroll" });
+      await cleared.guard(READER, {
+        question: "release",
+        candidates: [uuid(301), uuid(10)],
+        at: AT,
+      });
+    }
 
     const shapes = [...rec.seen.keys()].map(shape);
     const others = raw.dialect === "sqlite" ? "postgres: " : "sqlite: ";

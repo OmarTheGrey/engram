@@ -221,7 +221,9 @@ export function sideState(db: Db) {
         expires: text(r.expires),
       })),
     counts: db
-      .prepare("SELECT scope, class, status, n FROM item_counts ORDER BY scope, class, status")
+      .prepare(
+        "SELECT scope, class, status, sensitivity, category, n FROM item_counts ORDER BY scope, class, status, sensitivity, category",
+      )
       .all()
       .map((r) => ({
         scope: String(r.scope),

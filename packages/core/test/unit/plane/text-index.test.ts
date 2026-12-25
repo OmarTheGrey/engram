@@ -31,6 +31,7 @@ import {
   MAX_TERM_LENGTH,
   partitionOf,
   postingOf,
+  scopePartOf,
   TEXT_INDEX_STOPWORDS,
   termComponents,
   termsNamed,
@@ -132,10 +133,21 @@ describe("the stated tokeniser", () => {
     ).toEqual(["freeze", "rota"]);
   });
 
-  test("a posting names its partition, the hex of the scope, then x, then the word", () => {
-    expect(partitionOf("team:core")).toBe("7465616d3a636f7265");
-    expect(postingOf("team:core", "release")).toBe("7465616d3a636f7265xrelease");
-    expect(partitionOf("team:core")).not.toMatch(/x/);
+  test("a posting names its partition (the hex of the scope, class, stated level and category, joined by y), then x, then the word", () => {
+    expect(scopePartOf("team:core")).toBe("7465616d3a636f7265");
+    const plain = partitionOf({ scope: "team:core", class: "semantic" });
+    expect(plain).toBe("7465616d3a636f7265y73656d616e746963yy");
+    expect(postingOf(plain, "release")).toBe("7465616d3a636f7265y73656d616e746963yyxrelease");
+    // Card GV10: a labelled item's partition names its level and category.
+    expect(
+      partitionOf({
+        scope: "team:core",
+        class: "semantic",
+        sensitivity: "private",
+        category: "pay",
+      }),
+    ).toBe("7465616d3a636f7265y73656d616e746963y70726976617465y706179");
+    expect(plain).not.toMatch(/x/);
   });
 
   test("node:sqlite has FTS5 with contentless deletes and secure-delete", () => {
@@ -497,7 +509,7 @@ forEachBackend((backend: Backend) => {
               String(s.params.find((p) => String(p).startsWith("[")) ?? "[]"),
             ) as string[])
               asked.add(q.replace(/^"|"$/g, ""));
-        for (const p of asked) expect(p.startsWith(partitionOf("team:c")), p).toBe(false);
+        for (const p of asked) expect(p.startsWith(`${scopePartOf("team:c")}y`), p).toBe(false);
         const counts = [...asked].sort().map((p) => {
           const n =
             raw.dialect === "sqlite"
@@ -512,10 +524,13 @@ forEachBackend((backend: Backend) => {
           postings: counts,
         });
         // The hidden items are indexed: the postings exist, in a partition never asked.
-        const all = fetchIndexed(raw, ["team:c"], ["release", "freeze"], 10_000, {
-          at: AT,
-          validAt: AT,
-        });
+        const all = fetchIndexed(
+          raw,
+          [partitionOf({ scope: "team:c", class: "semantic" })],
+          ["release", "freeze"],
+          10_000,
+          { at: AT, validAt: AT },
+        );
         expect(all.length > 0).toBe(hidden > 0);
       }
       expect(runs[1]?.postings).toEqual(runs[0]?.postings);
@@ -639,7 +654,7 @@ forEachBackend((backend: Backend) => {
       expect(snap.rows).toContainEqual({ item_id: id(1), scope: dana.id, sealed: 1 });
       expect(snap.rows).toContainEqual({ item_id: id(2), scope: "team:a", sealed: 0 });
       expect(snap.postings.filter((p) => p.includes(canary))).toHaveLength(1);
-      expect(snap.postings.some((p) => p.includes(partitionOf(dana.id)))).toBe(false);
+      expect(snap.postings.some((p) => p.includes(scopePartOf(dana.id)))).toBe(false);
       expect(tablesHolding(env.db, secret)).toEqual([]);
       const mine = await env.plane.guard(dana, {
         question: `${canary} ${secret}`,

@@ -13,10 +13,11 @@
 //
 // Card TW39 of the Twin plan (ADR 0063) refilled the table with the four
 // options that plan's cards read. `confirmation`, `purposes` and
-// `offboarding` are refused as whole blocks, an empty one too: an empty
+// `offboarding` were refused as whole blocks, an empty one too: an empty
 // `offboarding: {}` would already mean a thirty-day redirect window (card
 // TW28), and each block's content is the option. Card GV9 added the four
-// options of the `sensitivity` block, each refused at its own key.
+// options of the `sensitivity` block, each refused at its own key. Card GV10
+// built three of those and `purposes` but for its `forbid` entries.
 import type { Policy } from "../schema.ts";
 
 /**
@@ -26,17 +27,16 @@ import type { Policy } from "../schema.ts";
  * deletes its own row when it lands, with a loader test.
  */
 export const NOT_BUILT_YET: readonly { path: readonly string[]; card: string }[] = [
-  // Purpose binding of reads (ADR 0063, decision 13).
-  { path: ["purposes"], card: "TW20" },
+  // Purpose binding of reads (ADR 0063, decision 13): card GV10 built
+  // `purposes.list` and `purposes.reach` (policy/clearance.ts); the forbid
+  // entries, and the no-evaluation rule with them, stay card TW20's.
+  { path: ["purposes", "forbid"], card: "TW20" },
   // The leaver's notice, redirect window and completing actors (ADR 0063, decision 13).
   { path: ["offboarding"], card: "TW28" },
   // Card GV9 (ADR 0072, decisions 10 and 12; ADR 0073, decision 30): the
   // sensitivity block, refused option by option, so an empty block holds
-  // every option absent. GV10 builds the categories, defaults and
-  // clearances; GV11 the labellers.
-  { path: ["sensitivity", "categories"], card: "GV10" },
-  { path: ["sensitivity", "defaults"], card: "GV10" },
-  { path: ["sensitivity", "clearance"], card: "GV10" },
+  // every option absent. Card GV10 built the categories, defaults and
+  // clearances (policy/clearance.ts); GV11 builds the labellers.
   { path: ["sensitivity", "labellers"], card: "GV11" },
 ];
 

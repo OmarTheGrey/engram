@@ -30,7 +30,7 @@ One row per results file. A results file exists only if `research/scripts/<scrip
 | research/results/h3-near-duplicate.json | research/configs/near-duplicate.json | research/scripts/near_duplicate.py | 8387b6a6 | f50c8f465a2479c84894d4a6fd0fcfbd55df71bcdcc7d3559515d9b46e9b8b3b | none |
 | research/results/h3-lint-nli.json | research/configs/h3-lint-nli.json | research/scripts/h3_lint_nli.py | 030a7fba | 22e3c1225171941d7fac6d426942dd0d52634499a6290d709f4f8f47888763db | none |
 | research/results/h3-fault-injection.json | research/configs/h3-fault-injection.json | research/scripts/h3_fault_injection.py | c209dd6c | 6bfb6faab7b74f34d5e474654aa25ec9b04fa74249cf05fc37f9b35dd85c9368 | none |
-| research/results/h1-leakage.json | research/configs/leakage.json | research/scripts/leakage.py | 8d48412e7 | 9d887cf0ca2b7cddacf70bc280f157da63d45d2e15d88d694a29045020154764 | none |
+| research/results/h1-leakage.json | research/configs/leakage.json | research/scripts/leakage.py | 2e3aa68fe | e9e3d449351f04bce7422483f2517f7a230222aaaf123a0b68a9e42e02c7d930 | none |
 | research/results/h1-quint-trace-replay.json | research/configs/quint-trace-replay.json | research/scripts/quint_trace_replay.py | 98f91954 | e57b83a42c85aa2ea1bb4824b480f41cf112e403c5a2ab55cdb14f219fe9be61 | none |
 | research/results/h1-gate-mutation-audit.json | research/configs/gate-mutation-audit.json | research/scripts/gate_mutation_audit.py | 8767062af | f44d72bec2c9b7e4c386819dd6313a1f528cfad4a746335d12dff30681027a8a | none |
 | research/results/h2-cedar-properties.json | research/configs/h2-cedar-properties.json | research/scripts/h2_cedar_properties.py | 4dd709e1 | 9e6d4084b0e19a6e00c7c1605e73ba808dd552fdd44dd5e67663bffff11f5d86 | none |
@@ -39,10 +39,10 @@ One row per results file. A results file exists only if `research/scripts/<scrip
 | research/results/h5-procedure-scan.json | research/configs/procedure-scan.json | research/scripts/procedure_scan.py | b297e5b6 | 0ac5428238ea46f52fbd3d152f649f370935ebef2bee4a7ba95fb03e296cc39f | none |
 | research/results/h1-audit-report.json | research/configs/audit-report.json | research/scripts/audit_report.py | aeb88f23 | d503840658800b3cd4318fe4f660df3fe49ae89c5f3bec16f07a2b4714840c5e | none |
 | research/results/h1-consent-gate.json | research/configs/consent-gate.json | research/scripts/consent_gate.py | 3120749a | 3b0a06f43051c2594424e348d503a8764b8ec31d2023e70c6e87b5896d48ec14 | none |
-| research/results/h3-erasure-residue.json | research/configs/h3-erasure-residue.json | research/scripts/h3_erasure_residue.py | d9fbf5cda | 608ba4d0e7725b944836c82b6a5f74cd7d3e3489306452c005862458237229de | none |
+| research/results/h3-erasure-residue.json | research/configs/h3-erasure-residue.json | research/scripts/h3_erasure_residue.py | 703ebc13d | fbce19dbcb7b72ac3fad7c64f86cafb73f2e5bd4cd7483c4abbfa01f6e68b584 | none |
 | research/results/h1-pilot-design.json | research/configs/pilot-design.json | research/scripts/pilot_design.py | 4ff03db2c | 9599c5d3f50db44495dd487b426940eebd5f52b7684e091f282f674d18414b89 | none |
 | research/results/h1-policy-cases.json | research/configs/policy-cases.json | research/scripts/policy_cases.py | 20f8c8c3 | 4421fd16c92943043eaa5f5facb008d301971a8e9deff942d49f05137598abb7 | none |
-| research/results/h3-erasure-residue-shred.json | research/configs/h3-erasure-residue-shred.json | research/scripts/h3_erasure_residue.py | d9fbf5cda | 0ff6a5c08cd5ca1ece9d876fc3dac841bc1a593daee9cf4585da7236316668a4 | none |
+| research/results/h3-erasure-residue-shred.json | research/configs/h3-erasure-residue-shred.json | research/scripts/h3_erasure_residue.py | 703ebc13d | ae52a8bc3917f3b638e887679caf8b0e1f669026df8d0690238448814dc35fe0 | none |
 | research/results/h3-erasure-receipt.json | research/configs/erasure-receipt.json | research/scripts/erasure_receipt.py | 012637a4 | 1c595a12cd9ed8a0984601782932872fc65ae21a117ffba3504aa8ed03f661e4 | none |
 | research/results/h1-team-memory-bench.json | research/configs/team-memory-bench.json | research/scripts/team_memory_bench.py | 956877a8b | 32d24412728a6cc37d2898f0b9a3313038d448bdcd1339bbbc8fd373105c82ee | none |
 | research/results/h1-arms-cost.json | research/configs/arms-cost.json | research/scripts/arms_cost.py | 6d878b742 | 31899392eb2a42df1f7d311894ab0f6a38da6c140cd877d4a31a7578ad7adf1b | none |

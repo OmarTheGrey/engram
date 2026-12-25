@@ -102,9 +102,14 @@
 // other askers of the asker's own scopes, never on what is hidden, and they
 // hold no content, count against the row bound apart and are dropped when
 // the epoch moves.
-//// From card GV10, the asker's clearance per purpose and category joins the
-// snapshot, under the same key; the grants it needs are on the granted
-// items' rows, which the snapshot holds whole.
+//
+// From card GV10, under a policy with clearance, the reach holds only what
+// the asker is cleared for (for the read's purpose), and that clearance, as
+// the partitions it reaches, joins the key; the grants it needs are on the
+// granted items' rows, which the snapshot holds whole. A slice read under
+// clearance holds only what its reader is cleared for and its own items, so
+// it is kept under the scope, the reader and the clearance, and shared only
+// with that reader's other snapshots.
 import type { Actor } from "../actor.ts";
 import type { Db } from "../db/db.ts";
 import { changesReach, onReachMove } from "../events.ts";
@@ -122,6 +127,7 @@ import {
   reachOf,
   readableScopes,
 } from "../items.ts";
+import { type ClearSql, clearMatches } from "../policy/clearance.ts";
 import { projectionOverride, type Reach } from "../projection-seam.ts";
 import type { MemoryEvent, MemoryItem, Policy } from "../schema.ts";
 
@@ -630,6 +636,7 @@ function carry(
   actor: Actor,
   shell: Shell,
   now: ReachKey & { epoch: number },
+  clear?: ClearSql,
 ): PrincipalSnapshot | undefined {
   if (now.head < shell.seq) return undefined;
   if (now.epoch < shell.seq && !sameEpoch(shell, now)) return undefined;
@@ -654,15 +661,16 @@ function carry(
   const member = new Set(shell.scopes);
   const changed = new Set(named.ids);
   const fresh = itemsById(db, named.ids);
+  // Card GV10: under clearance, only an item the reader is cleared for (or its own).
   const moved = [...fresh.values()]
-    .filter((i) => member.has(i.scope))
+    .filter((i) => member.has(i.scope) && (clear === undefined || clearMatches(clear, i)))
     .map(columnsOf)
     .sort((a, b) => byCode(a.id, b.id));
   const columns = mergeById(
     shell.columns.filter((i) => !changed.has(i.id)),
     moved,
   );
-  const granted = grantedRows(db, policy, actor, shell.scopes);
+  const granted = grantedRows(db, policy, actor, shell.scopes, undefined, clear);
   const after = readKey(db);
   if (after.head !== now.head || !sameEpoch(now, after)) return undefined;
   return snapshotOf(
@@ -690,6 +698,7 @@ function readParts(
   scopes: readonly string[],
   c: HandleCache,
   k: ReachKey,
+  clear?: ClearSql,
 ): {
   columns: MemoryItem[];
   granted: MemoryItem[];
@@ -697,12 +706,12 @@ function readParts(
   shared: number;
 } {
   const usable = (scope: string) => {
-    const s = c.slices.get(scope);
+    const s = c.slices.get(sliceKey(scope, clear));
     return s !== undefined && trusted(k) && sameEpoch(s, k) ? s : undefined;
   };
   const missing = scopes.filter((s) => usable(s) === undefined);
   const fresh = new Map<string, MemoryItem[]>(missing.map((s) => [s, []]));
-  for (const row of columnRows(db, missing)) fresh.get(row.scope)?.push(row);
+  for (const row of columnRows(db, missing, clear)) fresh.get(row.scope)?.push(row);
   let columns: MemoryItem[] = [];
   let shared = 0;
   for (const scope of scopes) {
@@ -710,8 +719,22 @@ function readParts(
     if (slice !== undefined) shared++;
     columns = mergeById(columns, slice?.rows ?? fresh.get(scope) ?? []);
   }
-  return { columns, granted: grantedRows(db, policy, actor, scopes), fresh, shared };
+  return {
+    columns,
+    granted: grantedRows(db, policy, actor, scopes, undefined, clear),
+    fresh,
+    shared,
+  };
 }
+
+/**
+ * The key a scope's slice is kept under (card GV51): the scope alone, or
+ * under clearance (card GV10) the scope, the reader and its cleared
+ * partitions, since such a slice holds only what that reader is cleared for
+ * and its own items.
+ */
+const sliceKey = (scope: string, clear: ClearSql | undefined): string =>
+  clear === undefined ? scope : JSON.stringify([scope, clear.owner, clear.partitions]);
 
 /**
  * The actor's reach for a read (plane/read.ts), from its snapshot when one
@@ -727,13 +750,19 @@ export function resolvePrincipal(
   db: Db,
   policy: Policy,
   actor: Actor,
+  clear?: ClearSql,
   left?: () => number,
 ): Resolved {
   const c = cacheOf(db);
   const scopes = readableScopes(policy, actor);
   if (!c.on || projectionOverride(db)?.reach !== undefined)
-    return { reach: reachOf(db, policy, actor, left), scopes };
-  const key = principalKey(policy, actor);
+    return { reach: reachOf(db, policy, actor, clear, left), scopes };
+  // Card GV10: the reach under clearance holds only what the reader is
+  // cleared for, so the clearance (for the read's purpose) joins the key.
+  const key =
+    clear === undefined
+      ? principalKey(policy, actor)
+      : JSON.stringify([principalKey(policy, actor), clear.partitions]);
   const now = readKey(db);
   settle(c, now);
   const held = c.map.get(key);
@@ -749,17 +778,17 @@ export function resolvePrincipal(
     c.map.delete(key);
     c.map.set(key, held);
     return {
-      reach: reachFrom(db, policy, actor, now.head, held.s.items),
+      reach: reachFrom(db, policy, actor, now.head, held.s.items, clear),
       scopes: held.s.scopes,
       served: { snapshot: held.s, head: now.head },
     };
   }
   if (held?.shell === true && c.carry && trusted(now)) {
-    const carried = carry(db, policy, actor, held.s, now);
+    const carried = carry(db, policy, actor, held.s, now, clear);
     if (carried !== undefined) {
       c.carried++;
       keep(c, carried);
-      return { reach: reachFrom(db, policy, actor, carried.seq, carried.items), scopes };
+      return { reach: reachFrom(db, policy, actor, carried.seq, carried.items, clear), scopes };
     }
   }
   c.builds++;
@@ -769,7 +798,7 @@ export function resolvePrincipal(
   type Read = { key: ReachKey } & ReturnType<typeof readParts>;
   let read: Read | undefined;
   for (let i = 0, before = now; i < TRIES && read === undefined; i++) {
-    const parts = readParts(db, policy, actor, scopes, c, before);
+    const parts = readParts(db, policy, actor, scopes, c, before, clear);
     const after = readKey(db);
     if (after.head === before.head && sameEpoch(before, after)) read = { key: after, ...parts };
     else before = after;
@@ -782,7 +811,7 @@ export function resolvePrincipal(
     db,
     () => {
       const k = readKey(db);
-      return { key: k, ...readParts(db, policy, actor, scopes, c, k) };
+      return { key: k, ...readParts(db, policy, actor, scopes, c, k, clear) };
     },
     left,
   );
@@ -790,14 +819,14 @@ export function resolvePrincipal(
   if (trusted(read.key)) {
     c.shared += read.shared;
     for (const [scope, rows] of read.fresh)
-      keepSlice(c, scope, {
+      keepSlice(c, sliceKey(scope, clear), {
         epoch: read.key.epoch,
         ident: read.key.ident,
         rows: frozen(rows),
       });
     keep(c, snapshot);
   } else drop(c, key);
-  return { reach: reachFrom(db, policy, actor, snapshot.seq, snapshot.items), scopes };
+  return { reach: reachFrom(db, policy, actor, snapshot.seq, snapshot.items, clear), scopes };
 }
 
 /**

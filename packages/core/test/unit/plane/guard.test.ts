@@ -248,11 +248,10 @@ describe("what Plane.guard refuses, before the log is touched", () => {
     expect(env.plane.events().length).toBe(before);
   });
 
-  test("a purpose or an audience, naming cards GV10 and GV34", async () => {
+  test("an audience, naming card GV34; a purpose the policy does not list, refused (card GV10)", async () => {
     const env = await seeded(fresh());
     const before = env.plane.events().length;
     const cases: [Record<string, unknown>, string][] = [
-      [{ purpose: "incident review" }, "GV10"],
       [{ audience: ["person:sara", "person:omar"] }, "GV34"],
     ];
     for (const [extra, card] of cases) {
@@ -260,6 +259,10 @@ describe("what Plane.guard refuses, before the log is touched", () => {
       await expect(call, card).rejects.toThrow(NotImplementedYet);
       await expect(call, card).rejects.toMatchObject({ card });
     }
+    // Card GV10: the policy lists no purposes, so a guard declares none.
+    await expect(
+      env.plane.guard(sara, { question: "release freeze", at: AT, purpose: "incident-review" }),
+    ).rejects.toThrow(InvalidCallError);
     expect(env.plane.events().length).toBe(before);
   });
 

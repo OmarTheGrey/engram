@@ -57,6 +57,8 @@ import { appendEvent, headAfter, type ProjectionHead } from "../events.ts";
 import {
   byCode,
   grantHolders,
+  ownUncleared,
+  partitionsIn,
   reachOf,
   reachOne,
   reachSome,
@@ -64,6 +66,13 @@ import {
   termShare,
 } from "../items.ts";
 import type { PlaneDeps, ReadQuery, ReadResult, ReadWithin } from "../plane.ts";
+import {
+  type ClearSql,
+  clearanceFilter,
+  clearSqlOf,
+  eitherKept,
+  purposeProblem,
+} from "../policy/clearance.ts";
 import { evaluateRead, type ReadCheck, readableScope, readRuleId } from "../policy/evaluate.ts";
 import { retentionRule } from "../policy/retention.ts";
 import { inForce, withheldFrom } from "../policy/withhold.ts";
@@ -98,6 +107,7 @@ import {
   fetchIndexed,
   fetchOrder,
   matchedTerms,
+  partitionOf,
   sealedIn,
   TEXT_INDEX_FETCH_DEFAULT,
   termComponents,
@@ -242,7 +252,16 @@ export async function readOne(
     throw new InvalidCallError(
       `Plane.readById: invalid item id ${JSON.stringify(itemId)}; expected a UUIDv7`,
     );
-  return filteredRead(deps, actor, { at: query.at, valid_at: query.valid_at }, itemId);
+  return filteredRead(
+    deps,
+    actor,
+    {
+      at: query.at,
+      valid_at: query.valid_at,
+      ...(query.purpose === undefined ? {} : { purpose: query.purpose }),
+    },
+    itemId,
+  );
 }
 
 /**
@@ -342,6 +361,7 @@ function indexCandidates(
   times: FetchTimes,
   wholeOf: (items: readonly MemoryItem[]) => MemoryItem[],
   admits: (item: MemoryItem) => boolean,
+  clear?: ClearSql,
 ): { items: MemoryItem[]; cut: boolean; hits: ReadonlyMap<string, number> } {
   const { db, policy } = deps;
   if (words.length === 0) return { items: [...pool.list()], cut: false, hits: new Map() };
@@ -350,13 +370,33 @@ function indexCandidates(
     const i = pool.get(id);
     return i === undefined ? [] : [i];
   });
+  // Card GV10: the index is asked about the partitions (scope, class and
+  // stated label, text-index.ts partitionOf) the readable member scopes hold,
+  // read from item_counts (keyed by label since migration 21: a seek, one row
+  // per partition, never the reach), and under clearance only those whose
+  // items are cleared for this reader as another's reader, the condition in
+  // the statement, so a partition of items above its clearance is never read
+  // and no row read tells of one. The asker's own items in a partition it is
+  // not cleared for (sought by the owner index, the condition again in the
+  // statement) are matched over their content instead, since that partition
+  // holds others' items too.
+  const partitions = partitionsIn(db, scopes, clear).map(partitionOf).sort();
+  const ownBelow =
+    clear === undefined
+      ? []
+      : ownUncleared(db, clear, scopes).flatMap((o) => {
+          const i = pool.get(o.id);
+          return i === undefined ? [] : [i];
+        });
+  const byContent = new Map<string, MemoryItem>();
+  for (const i of [...pool.outside(readable), ...sealed, ...ownBelow]) byContent.set(i.id, i);
   const found = new Map<string, Fetched>();
-  for (const i of wholeOf([...pool.outside(readable), ...sealed])) {
+  for (const i of wholeOf([...byContent.values()])) {
     const hits = matchedTerms(i.content, words).length;
     if (hits > 0) found.set(i.id, { id: i.id, hits, live: admits(i), valid_from: i.valid_from });
   }
   for (let m = limit + 1; ; ) {
-    const got = fetchIndexed(db, scopes, words, m, times);
+    const got = fetchIndexed(db, partitions, words, m, times);
     const kept = got
       .filter((g) => pool.get(g.id) !== undefined)
       .map((g) => ({ ...g, live: g.live && !ruleTtlPassed(policy, g, times.at) }));
@@ -602,6 +642,8 @@ export interface PreparedRead {
   readonly terms: ReturnType<typeof queryTerms>;
   readonly words: ReturnType<typeof wordTerms>;
   readonly searched: Awaited<ReturnType<typeof matching>> | undefined;
+  /** The reader's clearance as the reach's statements apply it (card GV10); undefined without the filter. */
+  readonly clear: ClearSql | undefined;
 }
 
 /**
@@ -643,6 +685,13 @@ export async function prepareRead(
   const validAt = query.valid_at ?? requested;
   const within = query.within;
   if (within !== undefined) checkWithin(within);
+  // Card GV10: a purpose is one the policy lists, or the read is refused
+  // before the log is touched.
+  const purposeWrong = purposeProblem(policy, query.purpose);
+  if (purposeWrong !== null)
+    throw new InvalidCallError(
+      `Plane.${hooks?.cap !== undefined ? "guard" : only === undefined ? "read" : "readById"}: invalid purpose: ${purposeWrong}`,
+    );
   // A guard's candidates (card GV40), in the retriever's order.
   const proposed = hooks?.candidates;
   const byIds = only !== undefined || proposed !== undefined;
@@ -666,6 +715,10 @@ export async function prepareRead(
   // (plane/principal.ts) while no event that can change reach has appended
   // since it was built, and is read and kept otherwise; under the lock its
   // key is checked again.
+  // Card GV10: under clearance the reach's statements hold only what the
+  // reader is cleared for, for the read's purpose (policy/clearance.ts
+  // ClearSql), so its rows never move with items above that clearance.
+  const clear = clearSqlOf(policy, actor, query.purpose);
   // Card GV7's review (its second finding): when the looks at reach taken
   // before the lock disagree (writes landing between them) the reach is read
   // under the log's lock, and a guard's deadline bounds that wait too; none
@@ -677,8 +730,11 @@ export async function prepareRead(
     resolved = byIds
       ? undefined
       : snapshots
-        ? resolvePrincipal(db, policy, actor, left)
-        : { reach: reachOf(db, policy, actor, left), scopes: readableScopes(policy, actor) };
+        ? resolvePrincipal(db, policy, actor, clear, left)
+        : {
+            reach: reachOf(db, policy, actor, clear, left),
+            scopes: readableScopes(policy, actor),
+          };
   } catch (e) {
     if (left !== undefined && e instanceof DbLockWaitError) throw new DeadlineMissError();
     throw e;
@@ -720,6 +776,7 @@ export async function prepareRead(
     terms,
     words,
     searched,
+    clear,
   };
 }
 
@@ -747,6 +804,7 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
     terms,
     words,
     searched,
+    clear,
   } = prepared;
   // Everything from here runs in one synchronous transaction, which holds
   // the log's write lock (BEGIN IMMEDIATE on SQLite, the advisory lock on
@@ -806,7 +864,12 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
   const rows = withholdMarked(db)
     ? withholdRowsReached(db, scopes, grantHolders(policy, actor), within?.owner)
     : [];
-  const withheld = rows.length === 0 ? undefined : withheldFrom(rows, at);
+  // Card GV10: an item above the reader's clearance for the read's purpose
+  // (policy/clearance.ts) is out of its reach as a withheld item is, by one
+  // predicate composed with the withhold's; under a policy without the
+  // filter it is undefined and `withheld` is what it was.
+  const ownersHold = rows.length === 0 ? undefined : withheldFrom(rows, at);
+  const withheld = eitherKept(ownersHold, clearanceFilter(policy, actor, query.purpose));
   // A narrowed read naming an owner (the twin's profile and its ask, cards
   // TW6 and TW13) is that person's twin answering: while the person's pause
   // is in force it gives any other reader nothing the person owns, in any
@@ -821,8 +884,8 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
     reach !== undefined
       ? reach.now(withheld)
       : proposed !== undefined
-        ? reachSome(db, policy, actor, spellings, withheld)
-        : reachOne(db, policy, actor, only as string, withheld);
+        ? reachSome(db, policy, actor, spellings, ownersHold, clear)
+        : reachOne(db, policy, actor, only as string, ownersHold, clear);
   // Card GV51: `live` is asked for only where the read needs it listed; a
   // guard on the text index over an unnarrowed reach asks its lookup.
   const live = () => now.live;
@@ -875,6 +938,8 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
   const planeLimit = fetchLimit(deps);
   const left = hooks?.left;
   const limit = indexed && left !== undefined ? deadlineFetchLimit(planeLimit, left()) : planeLimit;
+  // Card GV10: under clearance, a partition is asked for only when its items
+  // are cleared for this reader as another's reader (indexCandidates).
   const fetched = indexed
     ? indexCandidates(
         deps,
@@ -887,6 +952,7 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
         { at, validAt },
         wholeOf,
         (i) => evaluateRead(policy, actor, i, at, validAt).admitted,
+        clear,
       )
     : undefined;
   // A guard's proposals, each answered by one item at most (above): its
@@ -1143,6 +1209,7 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
           ...(fetched?.cut === true && limit > 0 ? { fetch: { limit } } : {}),
           ...(deadlineCut ? { deadline: { ranked: walked, fetched: candidates.length } } : {}),
         },
+    query.purpose,
   );
   const record = (): ReadResult => {
     const appended = appendEvent(db, {

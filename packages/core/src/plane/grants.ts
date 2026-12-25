@@ -186,7 +186,7 @@ async function decideAndCommit(
   // The head before the projection is read (commit.ts).
   const basis = basisNow(db, [itemId], []);
   // A withheld item answers as an unknown id to anyone but its owner (card TW11).
-  const item = unlessHeld(db, actor, itemById(db, itemId), at);
+  const item = unlessHeld(db, actor, itemById(db, itemId), at, policy);
   const d = judgeGrantChange(deps, actor, itemId, item, change, at, options);
   const scope = d.visible && item ? item.scope : null;
   const common = {

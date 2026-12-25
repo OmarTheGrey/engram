@@ -119,7 +119,7 @@ function decide(
   const redact = deps.redactRetention === true || !readableScope(deps.policy, actor, scope);
   // At the log's access time, as unlessHeld judges a withhold (a call dated
   // before a withhold still sees it in force).
-  const withheld = withholdLookup(deps.db, accessTime(deps.db, at));
+  const withheld = withholdLookup(deps.db, accessTime(deps.db, at), deps.policy);
   const out = evaluateRetention(deps.policy, scope, items, at, usage, {
     ...options,
     redact,
@@ -209,7 +209,7 @@ function shownTo(deps: PlaneDeps, actor: Actor, at: string, events: MemoryEvent[
 
 /** Whether the item with this id is withheld from `actor` now (card TW11). */
 function heldFrom(deps: PlaneDeps, actor: Actor, at: string): (id: string) => boolean {
-  const withheld = withholdLookup(deps.db, accessTime(deps.db, at));
+  const withheld = withholdLookup(deps.db, accessTime(deps.db, at), deps.policy);
   const byId = new Map<string, MemoryItem | null>();
   return (id) => {
     if (!byId.has(id)) byId.set(id, itemById(deps.db, id) ?? null);
@@ -324,7 +324,7 @@ export function budgetRefusal(
   if (!short) return null;
   // Card GV31's fifth fix pass: no counts under the option, nor while an item
   // withheld from the writer is in the scope (the decision is the same).
-  const withheld = withholdLookup(deps.db, accessTime(deps.db, at));
+  const withheld = withholdLookup(deps.db, accessTime(deps.db, at), deps.policy);
   const counted =
     deps.redactRetention !== true &&
     readableScope(deps.policy, actor, item.scope) &&

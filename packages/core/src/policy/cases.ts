@@ -24,9 +24,19 @@ import { LineCounter, type Node, parseDocument } from "yaml";
 import { z } from "zod";
 import { type Actor, ActorShape, InvalidCallError } from "../actor.ts";
 import { judgeWrite } from "../plane/write.ts";
-import { JsonValue, MemoryItem, type Policy, Timestamp } from "../schema.ts";
+import { JsonValue, MemoryItem, type Policy, Purpose, Timestamp } from "../schema.ts";
+import {
+  CLEARANCE_ID,
+  clearanceOf,
+  clearanceOn,
+  clearanceText,
+  cleared,
+  effectiveCategory,
+  effectiveLevel,
+  purposeProblem,
+} from "./clearance.ts";
 import { refuseUnloadable } from "./diff.ts";
-import { evaluateRead, SCHEMA_ID } from "./evaluate.ts";
+import { evaluateRead, reachable, SCHEMA_ID } from "./evaluate.ts";
 
 const name = z.string().min(1);
 /** Fields of a MemoryItem, any subset; merged over the defaults, then held to the schema. */
@@ -71,6 +81,8 @@ export const ReadCase = z.strictObject({
     with: ItemFields.optional(),
     /** The time validity windows are judged at, when not the read's own (card RV5). */
     valid_at: Timestamp.optional(),
+    /** The purpose the read declares (card GV10): one of the policy's purposes.list. */
+    purpose: Purpose.optional(),
   }),
   expect: CaseExpect,
 });
@@ -107,6 +119,13 @@ export const CaseGot = z.strictObject({
   check: z.string(),
   rule: z.string(),
   reason: z.string(),
+  /**
+   * Card GV10, on a read under a policy with clearance: the reader's
+   * clearance by category for the read's purpose (`<category>:<level>`,
+   * comma-joined, or `nothing`) and the item's effective level and category,
+   * as `<clearance>; item <level> in <category>`. Absent otherwise.
+   */
+  clearance: z.string().optional(),
 });
 
 /** What a failed case's expectation differs from the decider's answer in. */
@@ -285,6 +304,13 @@ function buildItem(
   let item = merge(itemDefaults(index), suite.item);
   item = merge(item, suite.items[itemName]);
   item = merge(item, over);
+  // Card GV10: an item stating a label is a schema version 2 record, unless
+  // the suite names its version itself.
+  const named = [suite.item, suite.items[itemName], over].some(
+    (o) => o !== undefined && Object.hasOwn(o, "schema_version"),
+  );
+  if (!named && (item.sensitivity !== undefined || item.category !== undefined))
+    item = { ...item, schema_version: 2 };
   // An item whose owner no level sets is owned by a fixed principal.
   const owner = (item.owner as string | undefined) ?? "person:owner";
   const provenance = {
@@ -386,15 +412,47 @@ function runCase(policy: Policy, suite: CaseSuite, c: PolicyCase): CaseResult {
   }
   const actor = suite.actors[c.read.as] as Actor;
   const item = parseItem(buildItem(suite, c.read.item, c.read.with));
+  const purpose = c.read.purpose;
+  const wrongPurpose = purposeProblem(policy, purpose);
   const got: CaseGot = item.success
     ? (() => {
+        // Card GV10: a purpose the policy does not list refuses the read; an
+        // item in the reader's reach above its clearance is out of it, before
+        // the read filter judges status, ttl and validity (plane/read.ts).
+        if (wrongPurpose !== null)
+          return {
+            decision: "deny" as const,
+            status: null,
+            check: "purpose",
+            rule: CLEARANCE_ID,
+            reason: wrongPurpose,
+          };
+        const on = clearanceOn(policy);
+        const clearance = on
+          ? `${clearanceText(policy, clearanceOf(policy, actor, purpose))}; item ${effectiveLevel(policy, item.data)} in ${effectiveCategory(policy, item.data)}`
+          : undefined;
+        const shown = clearance === undefined ? {} : { clearance };
+        if (
+          on &&
+          reachable(policy, actor, item.data) &&
+          !cleared(policy, actor, item.data, purpose)
+        )
+          return {
+            decision: "deny" as const,
+            status: null,
+            check: "clearance",
+            rule: CLEARANCE_ID,
+            reason: `${actor.id} reading ${purpose === undefined ? "with no purpose" : `for ${purpose}`} is cleared for ${clearance}: above its clearance, the item is out of its reach`,
+            ...shown,
+          };
         const d = evaluateRead(policy, actor, item.data, at, c.read.valid_at ?? at);
         return {
-          decision: d.admitted ? "allow" : "deny",
+          decision: d.admitted ? ("allow" as const) : ("deny" as const),
           status: null,
           check: d.check,
           rule: d.policy_id,
           reason: d.reason,
+          ...shown,
         };
       })()
     : {
@@ -429,6 +487,7 @@ function result(
       : [
           ...differs.map(([, line]) => line),
           `the ${op === "write" ? "write gate" : "read filter"}: ${got.decision} by ${got.rule} (check ${got.check}): ${got.reason}`,
+          ...(got.clearance === undefined ? [] : [`clearance by category: ${got.clearance}`]),
           ...notes,
         ],
   };

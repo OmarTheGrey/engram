@@ -408,7 +408,7 @@ export function evidenceOfAsk(
   const { db, policy } = deps;
   const when = accessTime(db, at);
   const asker: Actor = { id: ask.actor, level: "person", memberships: [] };
-  const held = withholdLookup(db, when);
+  const held = withholdLookup(db, when, policy);
   const explanations = explanationsOf(db, ask.id);
   const ids = new Set(ask.item_ids ?? []);
   const view: EventView = { policy, at: when, current: (id) => itemById(db, id) };

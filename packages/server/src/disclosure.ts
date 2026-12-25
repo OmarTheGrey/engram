@@ -145,6 +145,11 @@ const GATE_CLAUSE = [
   `^source ${SOURCES} is not allowed in ${LEVELS} scope`,
   `^${LEVELS} scope requires review; stored as a candidate until promoted`,
   "^{actor} cannot write item {item}: (?:the item id is held by an item you cannot access|its lineage names an item you cannot access)",
+  // Card GV10's fix pass: an id held by an item withheld from the writer or
+  // above its clearance, in the scope it writes to and is a member of, is
+  // refused as a write by no member of that scope (card TW11's F3): the scope
+  // is the writer's own input, the membership rule's id the existence oracle's.
+  `^{actor} is not a member of ${SCOPE_ID}; grants let others read, never write`,
   `^item id {item} belonged to an item erased with ${SCOPE_ID} at an offboarding; an erased id is never used again, so a new memory takes a new id`,
   `^item id {item} was swept out of the store of ${SCOPE_ID} by ${OFFBOARDING} \\(${POLICY_ID}\\); an id taken out of the store is never used again, so a new memory takes a new id`,
   `^item {item} names in its lineage item ${UUID}, which ${OFFBOARDING} took out; content traced to it is not written again`,
@@ -557,6 +562,12 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
     // kit's pairs propose hidden and missing ids beside readable ones and
     // the property holds untagged. What the property cannot see, the
     // retriever choosing the list, is in NONINTERFERENCE_LIMITS.
+    // Card GV10: the request field `purpose`, here and on read and readById,
+    // adds no declared field. It selects the asker's own clearance, a
+    // function of the policy and the asker alone; an item above it is out of
+    // the asker's reach (never a candidate, never counted, its id unknown),
+    // so it is among what the asker may not read, which the pairs vary; and
+    // the read event's reason names the purpose, the asker's own input.
   ],
   listScopes: [seq],
   explain: [
@@ -684,6 +695,13 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
       when: "whole-log",
       reason:
         "a receipt's statement is signed evidence about the whole log by design: the chain head's size, hash and seq, the offboarding's seqs (begin_seq, report_seq) and a root over what was redacted, so every event anyone appends moves it; stripping fields from a signed statement would leave a receipt that cannot be verified, so the option refuses a request for one (400) and the operator takes it on the machine (engram erase --receipt)",
+    },
+    // Card GV10's fix pass: found by the kit once its draws changed.
+    {
+      field: "report.erased.events_redacted",
+      under: "removed",
+      reason:
+        "an offboarding redacts every earlier event holding a copy of an erased item or lint evidence about one, others' events among them: a colleague's lint of an item built on the person's own (its lineage names them) records evidence the person may not read, and the count moves with it; the redaction itself is the erasure's and stays, the count is the operator's (engram erase prints it on the machine)",
     },
   ],
   // Card GV23's statistics (merged after GV31's second review).

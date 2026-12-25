@@ -144,7 +144,7 @@ export function planSupersession(
 ): SupersessionPlan {
   // An item a withhold in force keeps from the actor (card TW11) takes no
   // part either: it answers as an id no item holds.
-  const withheld = withholdLookup(db, at);
+  const withheld = withholdLookup(db, at, policy);
   const readable = new Map(
     currentItems(db)
       .filter(
@@ -269,7 +269,7 @@ export async function writeClosures(
   }
   const projected = new Map(currentItems(db).map((i) => [i.id, i]));
   const when = accessTime(db, at);
-  const withheld = withholdLookup(db, when);
+  const withheld = withholdLookup(db, when, policy);
   const view = {
     policy,
     at: when,

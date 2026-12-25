@@ -22,10 +22,10 @@
 //   offboarding of someone who shared nothing with A;
 // - under the budget policy, items filling a scope's budget that A may write
 //   to but not read (the write-side oracles: budgetRefusal, engram/write/erased).
-// Sensitivity as a level and a category (ADR 0073's amendment) is not built
-// (card GV9): when its schema lands, a level and a category pair is one more
-// HiddenOp kind here (an item above A's clearance in its category, or in a
-// category A's clearance does not name), with nothing else changed.
+// - under the clearance policy (card GV10, its fix pass), items above A's
+//   clearance: a labelled item in a team A belongs to, a labelled item
+//   granted to A, and an item in a category the policy does not declare,
+//   each as out of A's reach as an item never written (ADR 0069, decision 4).
 //
 // The ids and clock of A's own calls come from a source keyed by A's calls:
 // call i runs at T0 + i seconds and draws its ids from its own sequence, so
@@ -43,6 +43,7 @@ import {
   adoptStoreItems,
   answerTwin,
   appendEvent,
+  clearanceOn,
   createPlane,
   currentItems,
   type Db,
@@ -220,7 +221,8 @@ export type PolicyName =
   | "permissive"
   | "budget-evict"
   | "budget-trust"
-  | "approval";
+  | "approval"
+  | "clearance";
 
 /**
  * The registered presets, and two test policies for the write side: medium
@@ -235,6 +237,7 @@ export type PolicyName =
  * routes that act on them reach their real branch.
  */
 export function policyOf(name: PolicyName): Policy {
+  if (name === "clearance") return clearancePolicy();
   if (name === "approval")
     return parsePolicy(
       JSON.stringify({
@@ -266,6 +269,36 @@ export function policyOf(name: PolicyName): Policy {
         : {}),
     }),
     `gv31-${name}`,
+  );
+}
+
+/**
+ * Card GV10's fix pass: medium with clearance set, which no registered preset
+ * has. Two categories (general, health); a person or a team level reader
+ * reaches general at private and health at no level, so every shared item
+ * (unlabelled: normal, general) stays in A's reach and the hidden
+ * above-clearance items do not. One purpose, audit (the purpose A's read,
+ * read by id and guard requests name), whose own entries reach general at
+ * sensitive and whose reach caps every category at normal: a purpose
+ * substantive here, refused (400) under every other policy of the kit.
+ */
+function clearancePolicy(): Policy {
+  return parsePolicy(
+    JSON.stringify({
+      ...loadPreset("medium"),
+      id: "test.gv31-clearance",
+      sensitivity: {
+        categories: ["general", "health"],
+        clearance: [
+          { reader: "person", reach: { general: "private" } },
+          { reader: "team", reach: { general: "private" } },
+          { reader: "person", purpose: "audit", reach: { general: "sensitive" } },
+          { reader: "team", purpose: "audit", reach: { general: "sensitive" } },
+        ],
+      },
+      purposes: { list: ["audit"], reach: [{ purpose: "audit", level: "normal" }] },
+    }),
+    "gv31-clearance",
   );
 }
 
@@ -301,7 +334,8 @@ export type HiddenOp =
   | { kind: "fact" }
   | { kind: "import" }
   | { kind: "adopt" }
-  | { kind: "asked" };
+  | { kind: "asked" }
+  | { kind: "above-clearance" };
 
 /**
  * The workspace a pair is served from (card GV31's third fix pass): each
@@ -407,6 +441,7 @@ const arbOp: fc.Arbitrary<HiddenOp> = fc.oneof(
   { weight: 1, arbitrary: fc.constant({ kind: "import" as const }) },
   { weight: 1, arbitrary: fc.constant({ kind: "adopt" as const }) },
   { weight: 1, arbitrary: fc.constant({ kind: "asked" as const }) },
+  { weight: 2, arbitrary: fc.constant({ kind: "above-clearance" as const }) },
 );
 
 /** A case: a policy, A's level, and one to eight hidden operations at random calls. */
@@ -425,6 +460,8 @@ export function arbCase(calls: number): fc.Arbitrary<Case> {
     ["budget-evict", "team"],
     ["budget-trust", "team"],
     ["approval", "person"],
+    ["clearance", "person"],
+    ["clearance", "team"],
   ];
   return fc
     .record({
@@ -480,6 +517,7 @@ const HIDDEN_ITEMS: Record<HiddenOp["kind"], number> = {
   import: 1,
   adopt: 1,
   asked: 0,
+  "above-clearance": 3,
 };
 
 /** Whether a hidden operation is one A cannot see under this case (else it is skipped). */
@@ -487,6 +525,8 @@ function applicable(c: Case, op: HiddenOp, policy: Policy): boolean {
   const asker = askerOf(c.level);
   // The read matrix denies A's level the role scope only under some presets.
   if (op.kind === "matrix" || op.kind === "fill") return !readableScope(policy, asker, "role:ops");
+  // Only a policy that sets clearance keeps a labelled item from A.
+  if (op.kind === "above-clearance") return clearanceOn(policy);
   return true;
 }
 
@@ -1128,6 +1168,46 @@ async function runHidden(s: Served, op: HiddenOp, at: string, nextItem: () => st
       await twinEvidence(p, CAT, BOB.id, "deploy", at);
       return;
     }
+    case "above-clearance": {
+      // Card GV10's fix pass: three of bob's items above A's clearance. A
+      // sensitive note in team:x, which A is a member of; a private health
+      // note granted to A (health is a category A's clearance does not
+      // name); and a note in travel, a category the policy does not declare,
+      // which only its owner reads (fail closed).
+      const labelled = (over: Partial<MemoryItem>) =>
+        ({ ...over, schema_version: 2 }) as Partial<MemoryItem>;
+      await w(
+        BOB,
+        item(
+          nextItem(),
+          BOB,
+          "team:x",
+          "bob's sensitive deploy note",
+          labelled({ sensitivity: "sensitive", category: "general" }),
+        ),
+      );
+      await w(
+        BOB,
+        item(
+          nextItem(),
+          BOB,
+          BOB.id,
+          "bob's health note before the deploy",
+          labelled({ sensitivity: "private", category: "health", grants: [grant(ANN.id, LIVE)] }),
+        ),
+      );
+      await w(
+        BOB,
+        item(
+          nextItem(),
+          BOB,
+          "team:x",
+          "bob's travel note for the deploy",
+          labelled({ sensitivity: "normal", category: "travel" }),
+        ),
+      );
+      return;
+    }
     case "fill": {
       // Two trusted items in role:ops, which A may write to but not read here.
       await w(BOB, item(nextItem(), BOB, "role:ops", "a trusted ops deploy note"));
@@ -1229,6 +1309,8 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
     { body: { actor: asker, text: "deploy" } },
     { body: { actor: asker } },
     { body: { actor: asker, text: "deploy", at: "2027-04-01T00:00:00.000Z" } },
+    // Card GV10: a purpose, which only the clearance policy lists (400 alike elsewhere).
+    { body: { actor: asker, text: "deploy", purpose: "audit" } },
   ],
   readById: (ctx) => [
     ...byId(ctx, (id) => ({ params: { itemId: id }, body: { actor: ctx.asker } })),
@@ -1236,6 +1318,8 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
       params: { itemId: SHARED.bobTeam },
       body: { actor: ctx.asker, at: "2027-04-01T00:00:00.000Z" },
     },
+    // Card GV10: a purpose on a read by id, refused alike.
+    { params: { itemId: SHARED.bobTeam }, body: { actor: ctx.asker, purpose: "audit" } },
   ],
   guard: ({ asker, hidden }) => [
     { body: { actor: asker, question: "deploy" } },
@@ -1261,6 +1345,22 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
         question: "deploy",
         candidates: [SHARED.bobTeam, ...hidden.slice(0, 2), SHARED.fact, SHARED.annNote],
         k: 1,
+      },
+    },
+    // Card GV10's fix pass: a guard for a purpose the clearance policy lists
+    // (audit), plain and over candidates; refused (400) under the others.
+    { body: { actor: asker, question: "deploy", purpose: "audit" } },
+    {
+      body: {
+        actor: asker,
+        question: "deploy",
+        purpose: "audit",
+        candidates: [
+          hidden[0] ?? MISSING_ID,
+          SHARED.annNote,
+          SHARED.bobTeam,
+          ...hidden.slice(1, 3),
+        ],
       },
     },
     {
@@ -1294,6 +1394,11 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
         at: "2027-04-01T00:00:00.000Z",
       },
     },
+    // Card GV10's fix pass: the read asked about made for a purpose, which
+    // the clearance policy lists (audit) and every other policy refuses (400).
+    ...byId(ctx, (id) => ({
+      body: { actor: ctx.asker, item_id: id, text: "deploy", purpose: "audit" },
+    })),
   ],
   promote: (ctx) => [
     ...byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id, to: "team:x", review: true } })),
@@ -2876,7 +2981,7 @@ export async function evictionCase(
     const b = await l2.call(r, req, i);
     // The items A may read in each log now: its scopes' items, less any withheld from it.
     const readableIn = (s: Served) => {
-      const withheld = withholdLookup(s.db, callTime(i));
+      const withheld = withholdLookup(s.db, callTime(i), policy);
       // And the ids A named in its own refused acts (a write the gate denied): its own input.
       // A refusal may record no item; its scope is the one it was to land in,
       // and its class the one A sent (its own input), so none is checked.
@@ -2968,7 +3073,7 @@ export async function evictionCase(
     // Only the victims A may read: one withheld from A is left out of every
     // answer A is given (card GV31's sixth fix pass), so it is no channel.
     const ofA = (s: Served, ids: unknown[]) => {
-      const withheld = withholdLookup(s.db, callTime(writes));
+      const withheld = withholdLookup(s.db, callTime(writes), policy);
       const items = new Map(currentItems(s.db).map((x) => [x.id, x]));
       return ids.filter((id) => {
         const x = items.get(String(id));

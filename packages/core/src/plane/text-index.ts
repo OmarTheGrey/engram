@@ -30,15 +30,24 @@
 // scan of the table below some tens of thousands of rows, before and after
 // ANALYZE (decision entry 2026-12-23-gv5-decision-layout).
 //
-// Partitioned by scope (decision entry 2026-12-23-gv5-decision-layout): every
-// posting is a word prefixed by its item's partition, the hex of its scope's
-// UTF-8 and the letter x, which no hex digit is, so `team:core` and `release`
-// index as 7465616d3a636f7265xrelease. A query names only the postings of the
-// partitions it may read (the asker's readable member scopes, card GV3's
-// columns), so no posting of an item in another scope is read: in a scope's
-// prefixed word lies exactly the list of that scope's items holding the word,
-// what a table per scope would hold, in one table. Card GV10 adds the level
-// and category to the partition. An item reached through a grant outside
+// Partitioned by scope (decision entry 2026-12-23-gv5-decision-layout), and
+// since card GV10 by class and stated label too: every posting is a word
+// prefixed by its item's partition (partitionOf: the hex of its scope's,
+// class's, stated level's and stated category's UTF-8, joined by y) and the
+// letter x, which no hex digit is, so `team:core`'s unlabelled semantic items
+// index `release` as 7465616d3a636f7265y73656d616e746963yyxrelease. A query
+// names only the postings of the partitions it may read (the partitions of
+// the items in the asker's readable member scopes that its reach, cleared
+// for its purpose, holds; card GV3's columns), so no posting of an item in
+// another scope, or above the asker's clearance, is read: in a partition's
+// prefixed word lies exactly the list of that partition's items holding the
+// word, what a table per partition would hold, in one table. The class is in
+// the partition because a default level is per scope level and class
+// (policy/clearance.ts), so the items of one partition are cleared alike for
+// every reader but their owners; an asker's own item in a partition it is
+// not cleared for as anyone else's reader is matched by the plane over its
+// content, as a granted item is, so that partition's postings, which hold
+// others' items too, are never read. An item reached through a grant outside
 // those scopes is matched by the plane over its content, which the reach
 // already reads whole; an item withheld from the asker (card TW11) inside a
 // reached partition is filtered after the fetch (its postings are read; the
@@ -267,15 +276,36 @@ export function termsNamed(components: Record<string, number>, question: string)
   });
 }
 
-/** A scope's partition: the hex of its UTF-8, which holds no x. */
-export const partitionOf = (scope: string): string => Buffer.from(scope, "utf8").toString("hex");
+const hex = (text: string): string => Buffer.from(text, "utf8").toString("hex");
 
-/** The posting of `word` in `scope`'s partition, as both backends store it. */
-export const postingOf = (scope: string, word: string): string => `${partitionOf(scope)}x${word}`;
+/** A scope's part of a partition: the hex of its UTF-8, which holds no x or y. */
+export const scopePartOf = (scope: string): string => hex(scope);
 
-/** The postings of an item's content in its scope's partition. */
-export const postingsOf = (scope: string, content: unknown): string[] =>
-  contentTerms(content).map((w) => postingOf(scope, w));
+/** The fields of an item its partition is made of (card GV10). */
+export type Partitioned = Pick<MemoryItem, "scope" | "class"> &
+  Partial<Pick<MemoryItem, "sensitivity" | "category">>;
+
+/**
+ * An item's partition (card GV10): its scope, its class, its stated level and
+ * its stated category, each as the hex of its UTF-8, joined by the letter y
+ * (no hex digit, and not the x that ends a partition): `team:core`'s semantic
+ * unlabelled items are 7465616d3a636f7265y73656d616e746963yy. Every input of
+ * an item's effective label under any policy (policy/clearance.ts: the
+ * default is per scope level and class, applied at read) is in it, so the
+ * items of one partition are cleared alike for every reader but their
+ * owners, and a guard asks only for the partitions it is cleared for.
+ */
+export const partitionOf = (item: Partitioned): string =>
+  `${hex(item.scope)}y${hex(item.class)}y${hex(item.sensitivity ?? "")}y${hex(item.category ?? "")}`;
+
+/** The posting of `word` in `partition` (partitionOf), as both backends store it. */
+export const postingOf = (partition: string, word: string): string => `${partition}x${word}`;
+
+/** The postings of an item's content in its partition. */
+export const postingsOf = (item: Partitioned, content: unknown): string[] => {
+  const partition = partitionOf(item);
+  return contentTerms(content).map((w) => postingOf(partition, w));
+};
 
 /** Whether a stored item's content is sealed (crypto/sealed.ts): such content is never indexed. */
 export const isSealedContent = (content: unknown): boolean => sealedContentText(content) !== null;
@@ -295,12 +325,12 @@ const ftsString = (posting: string) => `"${posting}"`;
 export function indexVersion(db: Db, before: MemoryItem | undefined, after: MemoryItem): void {
   if (
     before !== undefined &&
-    before.scope === after.scope &&
+    partitionOf(before) === partitionOf(after) &&
     JSON.stringify(before.content) === JSON.stringify(after.content)
   )
     return;
   const sealed = isSealedContent(after.content);
-  const postings = sealed ? [] : postingsOf(after.scope, after.content);
+  const postings = sealed ? [] : postingsOf(after, after.content);
   // Words were indexed for the version before only when it was in the clear.
   const hadWords = before !== undefined && !isSealedContent(before.content);
   if (db.dialect === "postgres") {
@@ -432,7 +462,7 @@ export interface FetchedRow extends Fetched {
 }
 
 /**
- * The fetch: the items of `scopes`' partitions holding at least one of
+ * The fetch: the items of `partitions` (partitionOf) holding at least one of
  * `terms`, each with how many distinct terms it holds and whether it is live
  * at `times` by its own columns (status, its own ttl's expiry, its validity
  * window), in fetchOrder, at most `limit`. A rule's ttl (the policy's
@@ -443,13 +473,13 @@ export interface FetchedRow extends Fetched {
  */
 export function fetchIndexed(
   db: Db,
-  scopes: readonly string[],
+  partitions: readonly string[],
   terms: readonly string[],
   limit: number,
   times: FetchTimes,
 ): FetchedRow[] {
-  if (scopes.length === 0 || terms.length === 0) return [];
-  const postings = scopes.flatMap((s) => terms.map((t) => postingOf(s, t)));
+  if (partitions.length === 0 || terms.length === 0) return [];
+  const postings = partitions.flatMap((p) => terms.map((t) => postingOf(p, t)));
   const at = instantKey(times.at);
   const validAt = instantKey(times.validAt);
   const out = (rows: Record<string, unknown>[]) =>
@@ -519,7 +549,9 @@ const BATCH = 500;
 
 /**
  * Migration 16's fill (card GV5): one row per projected item, from the items
- * as stored, a batch at a time.
+ * as stored, a batch at a time. Migration 21 (card GV10) empties the index
+ * and runs it again, so every posting is in its item's partition of scope,
+ * class and stated label.
  */
 export function fillTextIndex(db: Db): void {
   const page = db.prepare(`SELECT id, body FROM items WHERE id > ? ORDER BY id LIMIT ${BATCH}`);
@@ -549,7 +581,7 @@ export function reindexSigma(db: Db): void {
     for (const r of rows) {
       const it = JSON.parse(String(r.body)) as MemoryItem;
       if (isSealedContent(it.content) || !holdsSigma(it.content)) continue;
-      const postings = postingsOf(it.scope, it.content);
+      const postings = postingsOf(it, it.content);
       if (db.dialect === "postgres") {
         db.prepare("DELETE FROM item_text WHERE item_id = ?").run(it.id);
         if (postings.length > 0)
@@ -602,8 +634,7 @@ export function textRows(db: Db): TextRow[] {
  * word for a sealed one, so the index equals the one appendEvent kept.
  */
 export function restoreTextRow(db: Db, row: TextRow, item: MemoryItem | undefined): void {
-  const postings =
-    row.sealed === 1 || item === undefined ? [] : postingsOf(item.scope, item.content);
+  const postings = row.sealed === 1 || item === undefined ? [] : postingsOf(item, item.content);
   if (db.dialect === "postgres") {
     db.prepare("INSERT INTO item_text_rows (item_id, scope, sealed) VALUES (?, ?, ?)").run(
       row.item_id,

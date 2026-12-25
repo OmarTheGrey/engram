@@ -49,8 +49,17 @@
 // the hidden part's withholds are item withholds of items out of reach and a
 // pause by a person out of reach (card GV8's review). The twin's narrowed
 // read (within.owner) reads its person's pause row whether or not the asker
-// reaches anything of theirs. Items above the asker's clearance join in card
-// GV10.
+// reaches anything of theirs.
+//
+// Card GV10's arm: items above the asker's clearance. Under a policy with
+// clearance, log B adds items the asker reaches (in a team it belongs to, or
+// granted to it live) whose label is above its clearance (sensitive, or in a
+// category its clearance does not name), with or without a purpose: the
+// guard, the read and the read by id run the same statements, read the same
+// rows, parse the same bodies and compute the same hashes, and answer alike,
+// on every retrieval path. The reach's statements carry the clearance
+// condition (items.ts clearCond), so such rows are never returned; on the
+// text index their partitions are never asked.
 //
 // Guards against vacuity: runs with each retrieval path, runs whose guard
 // returned something, runs with a withhold in force in reach, runs with a
@@ -263,7 +272,7 @@ interface Log {
   ids: { next: () => string };
 }
 
-function openLog(backend: Backend, c: Case): Log {
+function openLog(backend: Backend, c: Case, policy: Policy = POLICY): Log {
   const raw = backend.open();
   migrate(raw);
   const counter = countingDb(raw);
@@ -271,7 +280,7 @@ function openLog(backend: Backend, c: Case): Log {
   const plane = createPlane({
     db: counter.db,
     adapter: createFakeAdapter({ search: c.search }),
-    policy: POLICY,
+    policy,
     newId: () => ids.next(),
     ...(c.retrieval === "default" ? {} : { retrieval: { pipeline: c.retrieval } }),
   });
@@ -420,22 +429,27 @@ interface Seen {
 }
 
 /** The asker's calls on one log, each measured; the same ids and time on both. */
-async function asked(log: Log, c: Case, sam: Actor, visible: string) {
+async function asked(log: Log, c: Case, sam: Actor, visible: string, purpose?: string) {
   log.ids.next = source(askId, 1000);
   const { plane } = log;
   const question = c.question.join(" ");
   const out: { name: string; shown: unknown; m: Measure }[] = [];
-  const guard = () => plane.guard(sam, { question, k: c.k, at: AT });
+  const why = purpose === undefined ? {} : { purpose };
+  const guard = () => plane.guard(sam, { question, k: c.k, at: AT, ...why });
   for (const name of ["guard (cold)", "guard (warm)"]) {
     const { value, m } = await measured(log, guard);
     out.push({ name, shown: shown(value), m });
   }
   {
-    const { value, m } = await measured(log, () => plane.read(sam, { text: question, at: AT }));
+    const { value, m } = await measured(log, () =>
+      plane.read(sam, { text: question, at: AT, ...why }),
+    );
     out.push({ name: "read", shown: shown(value), m });
   }
   {
-    const { value, m } = await measured(log, () => plane.readById(sam, visible, { at: AT }));
+    const { value, m } = await measured(log, () =>
+      plane.readById(sam, visible, { at: AT, ...why }),
+    );
     out.push({ name: "read by id", shown: shown(value), m });
   }
   // One more hidden write, in both logs: the asker's snapshot misses in both.
@@ -525,6 +539,121 @@ async function channel(backend: Backend, c: Case, facets: readonly string[]): Pr
   }
   return facets.length - 1;
 }
+
+/**
+ * Card GV10's policy: POLICY with clearance. A person reader reaches
+ * `general` and `pay` at private, and nothing in `health`; for `payroll` it
+ * reaches `pay` at sensitive and nothing else.
+ */
+const CLEARED: Policy = {
+  ...POLICY,
+  id: "gv10-parity",
+  purposes: { list: ["payroll"] },
+  sensitivity: {
+    categories: ["general", "pay", "health"],
+    clearance: [
+      { reader: "person", reach: { general: "private", pay: "private" } },
+      { reader: "person", purpose: "payroll", reach: { pay: "sensitive" } },
+    ],
+  },
+};
+
+/** An item above the asker's clearance, for the read's purpose or none. */
+interface AboveSeed {
+  where: "team" | "granted";
+  label: "sensitive" | "health" | "travel";
+  status: Status;
+  words: string[];
+}
+const arbAbove: fc.Arbitrary<AboveSeed[]> = fc.array(
+  fc.record({
+    where: fc.constantFrom<AboveSeed["where"]>("team", "granted"),
+    label: fc.constantFrom<AboveSeed["label"]>("sensitive", "health", "travel"),
+    status: arbStatus,
+    words: arbWords,
+  }),
+  { minLength: 1, maxLength: 12 },
+);
+
+/** Log B's items above the asker's clearance, in reach: a team it is in, or granted to it live. */
+async function aboveClearance(log: Log, c: Case, seeds: AboveSeed[], purpose?: string) {
+  log.ids.next = source(hiddenId, 1000);
+  const team = c.teams[0];
+  let n = 0;
+  for (const [j, s] of seeds.entries()) {
+    const where = s.where === "team" && team !== undefined ? "team" : "granted";
+    // Above clearance for the read's purpose: for payroll, anything not in
+    // pay; for none, sensitive anything, or health, or an undeclared category.
+    const label =
+      purpose === "payroll"
+        ? { sensitivity: "normal" as const, category: s.label === "travel" ? "travel" : "health" }
+        : s.label === "sensitive"
+          ? { sensitivity: "sensitive" as const, category: "general" }
+          : { category: s.label };
+    const id = hiddenId(j + 1);
+    const base =
+      where === "team"
+        ? itemOf(id, team as string, DANA, s)
+        : itemOf(id, DANA, DANA, { ...s, grants: [grantTo(SAM, LIVE)] });
+    const it = { ...base, ...label, schema_version: 2 } as MemoryItem;
+    const writer = where === "team" ? person(DANA, [team as string]) : person(DANA);
+    const w = await log.plane.write(writer, it, T_HIDDEN);
+    expect(w.event.decision, w.event.reason).toBe("allow");
+    n++;
+  }
+  return n;
+}
+
+async function runAbove(
+  backend: Backend,
+  c: Case,
+  seeds: AboveSeed[],
+  purpose: string | undefined,
+): Promise<number> {
+  const a = openLog(backend, c, CLEARED);
+  const b = openLog(backend, c, CLEARED);
+  await shared(a, c);
+  await shared(b, c);
+  const added = await aboveClearance(b, c, seeds, purpose);
+  const sam = person(SAM, c.teams);
+  const visible = sharedId(c.shared.length + 1);
+  const left = await asked(a, c, sam, visible, purpose);
+  const right = await asked(b, c, sam, visible, purpose);
+  for (const [i, l] of left.entries()) {
+    const r = right[i];
+    if (r === undefined) throw new Error("the logs ran different calls");
+    expect(r.shown, `${l.name}: what the asker is shown`).toEqual(l.shown);
+    expect(r.m, `${l.name}: the work done`).toEqual(l.m);
+  }
+  return added;
+}
+
+forEachBackend((backend: Backend) => {
+  describe("timing parity above clearance (card GV10)", () => {
+    test("a guard's statements, rows, bodies parsed and hashes do not depend on items above its asker's clearance", async () => {
+      let added = 0;
+      const paths = { default: 0, core: 0, index: 0 };
+      await fc.assert(
+        fc.asyncProperty(
+          arbCase,
+          arbAbove,
+          fc.constantFrom<string | undefined>(undefined, "payroll"),
+          async (c, seeds, purpose) => {
+            added += await runAbove(backend, c, seeds, purpose);
+            paths[c.retrieval]++;
+          },
+        ),
+        {
+          numRuns: Math.max(4, Math.floor(backend.runs(RUNS) / 2)),
+          seed: seedFor(`gv10-timing-parity-${backend.name}`),
+        },
+      );
+      expect(added, "items above clearance written").toBeGreaterThan(0);
+      for (const path of ["default", "core", "index"] as const)
+        expect(paths[path], `runs on the ${path} path`).toBeGreaterThan(0);
+    }, 600_000);
+  });
+});
 
 forEachBackend((backend: Backend) => {
   describe("timing parity (card GV8)", () => {

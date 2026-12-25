@@ -66,6 +66,7 @@ import { withholdLookup } from "./plane/withheld.ts";
 import { grantMatches, readableScope, scopeLevel } from "./policy/evaluate.ts";
 import { leastTrusted } from "./policy/promotion.ts";
 import {
+  itemVersion,
   type MemoryEvent,
   type MemoryItem,
   type Policy,
@@ -294,6 +295,9 @@ export interface ImportSource {
   provenance: Pick<Provenance, "kind" | "model">;
   /** Where the row came from, recorded as the provenance ref. */
   ref: string;
+  /** The row's label, its level and category, when it states one (card GV10: an import keeps it). */
+  sensitivity?: MemoryItem["sensitivity"];
+  category?: MemoryItem["category"];
 }
 
 /**
@@ -317,6 +321,9 @@ export function bundleSource(row: ImportRow): ImportSource {
     // A version 2 row's class may only lower what the import records: an
     // inferred, external or adopted row is marked so (plane/origins.ts).
     ref: markedRef(`engram-bundle:${item.id}`, row.portability),
+    // Card GV10 (card GV52's row 48): the row's label travels with it.
+    ...(item.sensitivity === undefined ? {} : { sensitivity: item.sensitivity }),
+    ...(item.category === undefined ? {} : { category: item.category }),
   };
 }
 
@@ -436,7 +443,11 @@ export function importedWrite(
     lineage: at.lineage,
     status: source.status === "retired" ? "retired" : "candidate",
     store_ref: null,
-    schema_version: 1,
+    // Card GV10 (card GV52's row 48, label laundering): an export then an
+    // import keeps the label, so a copy never drops what held it from readers.
+    ...(source.sensitivity === undefined ? {} : { sensitivity: source.sensitivity }),
+    ...(source.category === undefined ? {} : { category: source.category }),
+    schema_version: itemVersion(source),
   } as MemoryItem;
   return { actor, item };
 }
@@ -785,7 +796,7 @@ export function subjectAccessOf(
   const items = currentItems(db);
   const projected = new Map(items.map((i) => [i.id, i]));
   const when = accessTime(db, at);
-  const withheld = withholdLookup(db, when);
+  const withheld = withholdLookup(db, when, policy);
   const view: EventView = {
     policy,
     at: when,

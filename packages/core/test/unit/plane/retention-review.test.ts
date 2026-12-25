@@ -407,7 +407,7 @@ describe("GV31: a withheld victim on every eviction surface", () => {
     policy: env.policy,
     at: AT,
     current: (k: string) => currentItems(env.db).find((i) => i.id === k),
-    withheld: withholdLookup(env.db, AT),
+    withheld: withholdLookup(env.db, AT, undefined),
   });
   const world = async (withhold: boolean) => {
     const env = fresh(open([rule({ budget: 2, eviction: "utility" })]));
@@ -576,7 +576,7 @@ describe("GV31: a withhold is judged at the log's access time", () => {
     // A by-id read at a time inside the window sees the item again (unlessHeld, at the access time).
     const { unlessHeld } = await import("../../../src/plane/withheld.ts");
     const sams = currentItems(db).find((i) => i.id === id(1));
-    expect(unlessHeld(db, hr, sams, AT)?.id).toBe(id(1));
+    expect(unlessHeld(db, hr, sams, AT, undefined)?.id).toBe(id(1));
     // So does the budget's wording: the withhold has ended, and the victim is named.
     await plane.write(hr, own(2, hr, "beta"), AT);
     const third = await plane.write(hr, own(3, hr, "gamma"), AT);

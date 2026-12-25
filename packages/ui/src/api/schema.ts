@@ -1687,6 +1687,7 @@ export interface components {
                     purpose: string;
                     /** @enum {string} */
                     level: "public" | "normal" | "private" | "sensitive";
+                    category?: string;
                 }[];
             };
             offboarding?: {
@@ -1840,6 +1841,8 @@ export interface components {
              * @description The time validity windows are judged at, UTC ISO 8601, when the reader asks what was true at another time. The read itself happens at the server's clock: its event's ts, and the time status, ttl and grant expiry are judged at. It sweeps nothing, and the read event's reason records it.
              */
             at?: string;
+            /** @description Why the read is made (card GV10): one of the policy's purposes.list (refused, 400, otherwise, and under a policy that lists none). It selects the actor's clearance entries for that purpose, which the purpose's reach caps: it can only lower what the actor reaches. Recorded in the read event's reason. Absent: the clearance of a read declaring none. */
+            purpose?: string;
         };
         ReadResponse: {
             items: components["schemas"]["MemoryItem"][];
@@ -1857,6 +1860,8 @@ export interface components {
              * @description The time validity windows are judged at, UTC ISO 8601, when the reader asks what was true at another time. The read itself happens at the server's clock: its event's ts, and the time status, ttl and grant expiry are judged at. It sweeps nothing, and the read event's reason records it.
              */
             at?: string;
+            /** @description Why the read is made (card GV10): one of the policy's purposes.list (refused, 400, otherwise, and under a policy that lists none). It selects the actor's clearance entries for that purpose, which the purpose's reach caps: it can only lower what the actor reaches. Recorded in the read event's reason. Absent: the clearance of a read declaring none. */
+            purpose?: string;
         };
         GuardRequest: {
             actor: components["schemas"]["Actor"];
@@ -1864,7 +1869,7 @@ export interface components {
             question: string;
             /** @description How many of the admitted, ranked items to return: 1 to 100, default 10. */
             k?: number;
-            /** @description Why the context is wanted. Refused (501, card GV10) until card GV10 lands. */
+            /** @description Why the context is wanted (card GV10): one of the policy's purposes.list (refused, 400, otherwise). It selects the actor's clearance for that purpose, by category, which the purpose's reach caps; an item above it is out of the actor's reach, never counted, its partition of the text index never read. */
             purpose?: string;
             /** @description Who will see or hear the answer. Refused (501, card GV34) until card GV34 lands. */
             audience?: string[];
@@ -3083,6 +3088,20 @@ export interface components {
                 grant: string;
                 reason: string;
             }[];
+            /** @description Card GV10, under a policy with clearance, on an item's answer: the item's effective level and category, whether the category is declared, the clearance entries reaching it (a group's members or a reader level, with its purpose, null for reads declaring none), and the purposes whose reach stops below it. A reader the scope or a grant admits reads the item only when one entry admits it; absent under a policy without clearance. */
+            clearance?: {
+                /** @enum {string} */
+                level: "public" | "normal" | "private" | "sensitive";
+                category: string;
+                declared: boolean;
+                entries: {
+                    group: string;
+                    purpose: string | null;
+                    /** @enum {string} */
+                    reaches: "public" | "normal" | "private" | "sensitive";
+                }[];
+                stopped: string[];
+            } | null;
         };
         WhoCanReadItemRequest: {
             actor: components["schemas"]["Actor"];
@@ -3132,6 +3151,8 @@ export interface components {
                 /** @description The guard's cap, as for /guard; default 10. */
                 k?: number;
             };
+            /** @description Why the read is made (card GV10): one of the policy's purposes.list (refused, 400, otherwise, and under a policy that lists none). It selects the actor's clearance entries for that purpose, which the purpose's reach caps: it can only lower what the actor reaches. Recorded in the read event's reason. Absent: the clearance of a read declaring none. */
+            purpose?: string;
         };
         /** @description One profile fact: its record's facet, key and value, the guesses it corrected or confirmed, and how the read admitted it. */
         ProfileFactEntry: {
@@ -5284,6 +5305,7 @@ export interface components {
                     };
                     /** Format: date-time */
                     valid_at?: string;
+                    purpose?: string;
                 };
                 expect: components["schemas"]["CaseExpect"];
             })[];
@@ -5302,6 +5324,7 @@ export interface components {
                 check: string;
                 rule: string;
                 reason: string;
+                clearance?: string;
             };
             explanation: string[];
         };

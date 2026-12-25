@@ -331,7 +331,7 @@ export function eventAttestations(
     );
   const items = new Map(currentItems(deps.db).map((i) => [i.id, i]));
   const when = accessTime(deps.db, at);
-  const withheld = withholdLookup(deps.db, when);
+  const withheld = withholdLookup(deps.db, when, deps.policy);
   const view: EventView = {
     policy: deps.policy,
     // Never before the log's head (card RV5, RV-CORE-3), as /events judges it.

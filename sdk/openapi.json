@@ -10753,6 +10753,11 @@
                         "private",
                         "sensitive"
                       ]
+                    },
+                    "category": {
+                      "type": "string",
+                      "maxLength": 64,
+                      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
                     }
                   },
                   "required": [
@@ -11610,6 +11615,10 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "purpose": {
+            "description": "Why the read is made (card GV10): one of the policy's purposes.list (refused, 400, otherwise, and under a policy that lists none). It selects the actor's clearance entries for that purpose, which the purpose's reach caps: it can only lower what the actor reaches. Recorded in the read event's reason. Absent: the clearance of a read declaring none.",
+            "type": "string"
           }
         },
         "required": [
@@ -11676,6 +11685,10 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "purpose": {
+            "description": "Why the read is made (card GV10): one of the policy's purposes.list (refused, 400, otherwise, and under a policy that lists none). It selects the actor's clearance entries for that purpose, which the purpose's reach caps: it can only lower what the actor reaches. Recorded in the read event's reason. Absent: the clearance of a read declaring none.",
+            "type": "string"
           }
         },
         "required": [
@@ -11701,7 +11714,7 @@
             "maximum": 100
           },
           "purpose": {
-            "description": "Why the context is wanted. Refused (501, card GV10) until card GV10 lands.",
+            "description": "Why the context is wanted (card GV10): one of the policy's purposes.list (refused, 400, otherwise). It selects the actor's clearance for that purpose, by category, which the purpose's reach caps; an item above it is out of the actor's reach, never counted, its partition of the text index never read.",
             "type": "string"
           },
           "audience": {
@@ -16635,6 +16648,80 @@
               "additionalProperties": false
             },
             "description": "To the owner only: the item's grants that admit nobody now, each with why."
+          },
+          "clearance": {
+            "description": "Card GV10, under a policy with clearance, on an item's answer: the item's effective level and category, whether the category is declared, the clearance entries reaching it (a group's members or a reader level, with its purpose, null for reads declaring none), and the purposes whose reach stops below it. A reader the scope or a grant admits reads the item only when one entry admits it; absent under a policy without clearance.",
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "level": {
+                    "type": "string",
+                    "enum": [
+                      "public",
+                      "normal",
+                      "private",
+                      "sensitive"
+                    ]
+                  },
+                  "category": {
+                    "type": "string"
+                  },
+                  "declared": {
+                    "type": "boolean"
+                  },
+                  "entries": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "group": {
+                          "type": "string"
+                        },
+                        "purpose": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "reaches": {
+                          "type": "string",
+                          "enum": [
+                            "public",
+                            "normal",
+                            "private",
+                            "sensitive"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "group",
+                        "purpose",
+                        "reaches"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "stopped": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "level",
+                  "category",
+                  "declared",
+                  "entries",
+                  "stopped"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -16788,6 +16875,10 @@
               }
             },
             "additionalProperties": false
+          },
+          "purpose": {
+            "description": "Why the read is made (card GV10): one of the policy's purposes.list (refused, 400, otherwise, and under a policy that lists none). It selects the actor's clearance entries for that purpose, which the purpose's reach caps: it can only lower what the actor reaches. Recorded in the read event's reason. Absent: the clearance of a read declaring none.",
+            "type": "string"
           }
         },
         "required": [
@@ -26259,6 +26350,10 @@
                           "type": "string",
                           "format": "date-time",
                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "purpose": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
                         }
                       },
                       "required": [
@@ -26353,6 +26448,9 @@
                 "type": "string"
               },
               "reason": {
+                "type": "string"
+              },
+              "clearance": {
                 "type": "string"
               }
             },

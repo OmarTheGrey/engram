@@ -136,6 +136,8 @@ export * from "./plane/twin.ts";
 export * from "./plane/twin-answer.ts";
 export * from "./plane.ts";
 export * from "./policy/cases.ts";
+// Card GV10: clearance, the read filter's sensitivity check.
+export * from "./policy/clearance.ts";
 export {
   AGENT_DECLARATION_DAYS,
   CARVE_OUT_LIMIT,

@@ -406,6 +406,16 @@ export interface ReadQuery {
    * a scope, an owner or content.
    */
   within?: ReadWithin;
+  /**
+   * Why the read is made (card GV10): one of the policy's `purposes.list`,
+   * refused with InvalidCallError otherwise (and under a policy without the
+   * list). It selects the reader's clearance entries for that purpose, and a
+   * purpose's reach caps them (policy/clearance.ts); it can only lower what
+   * the reader reaches. Recorded in the read event's reason (`; purpose
+   * <p>`). Absent: the clearance of a read declaring none, and the read is
+   * byte for byte what it was before the card.
+   */
+  purpose?: string;
 }
 
 /**
@@ -669,8 +679,9 @@ export interface Plane {
    * it appended, the time spent in each of the five stages (null with no
    * PlaneDeps.timer), `complete` and `cut` (card GV7). Runs no adoption and
    * no sweep. A malformed actor, time, question, cap or deadline is refused
-   * with InvalidCallError, and a purpose or audience with NotImplementedYet
-   * naming card GV10 or GV34, before the log is touched. With `deadline_ms`
+   * with InvalidCallError, as is a purpose the policy does not list (card
+   * GV10), and an audience with NotImplementedYet naming card GV34, before
+   * the log is touched. With `deadline_ms`
    * (card GV7) the call is bounded on the injected timer: the wait for the
    * log's lock, the fetch's limit on the text index and the rank, never the
    * filter; a deadline missed at the lock returns an empty context with no

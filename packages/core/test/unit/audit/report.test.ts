@@ -1193,6 +1193,92 @@ forEachBackend((backend) => {
       db.close();
     });
 
+    // Card GV10's fix pass: under a policy that sets clearance, rule 4 keeps
+    // the events of an item above the viewer's clearance as a withheld one's;
+    // rule 3 counted them, so a viewer's counts told it such items existed.
+    test("rule 4 counts no event of an item above the viewer's clearance; the report verifies; a log without one counts alike", async () => {
+      const policy = testPolicy({
+        sensitivity: {
+          categories: ["general", "health"],
+          clearance: [{ reader: "person", reach: { general: "private" } }],
+        },
+      });
+      const world = async (hidden: boolean) => {
+        const db = backend.open();
+        migrate(db);
+        keepChain(db, seededKeeper(733));
+        let n = 0;
+        const plane = createPlane({
+          db,
+          adapter: createFakeAdapter(),
+          policy,
+          newId: () => id(733_000 + ++n),
+        });
+        const mine = (k: number, over: Partial<MemoryItem> = {}) =>
+          item(k, { scope: "person:dana", owner: "person:dana", ...over });
+        await plane.write(danaUser, mine(1), "2026-11-01T09:00:00Z");
+        if (hidden)
+          await plane.write(
+            danaUser,
+            mine(2, {
+              sensitivity: "private",
+              category: "health",
+              schema_version: 2,
+            } as Partial<MemoryItem>),
+            "2026-11-01T09:30:00Z",
+          );
+        const genesis = readGenesis(db);
+        const head = readHead(db);
+        if (!genesis || !head) throw new Error("no chain");
+        const predicate = (counting: 3 | 4) => {
+          const { log: _log, ...rest } = auditPredicate({
+            events: allEvents(db).filter((e) => e.seq <= head.seq),
+            start: genesis.start,
+            log: genesis.log,
+            head,
+            checkpoint: null,
+            policy,
+            from: FROM,
+            to: TO,
+            at: W_ISSUED,
+            viewer: helper,
+            counting,
+          });
+          return rest;
+        };
+        const statement = auditStatement(db, {
+          from: FROM,
+          to: TO,
+          at: W_ISSUED,
+          policy,
+          viewer: helper,
+        });
+        const v = verifyAuditReport(
+          db,
+          reparse(envelopeText(signAuditStatement(statement, signer))),
+          { policy, ...pinned, viewer: helper },
+        );
+        const out = {
+          rule3: predicate(3),
+          rule4: predicate(4),
+          checks: v.checks.filter((c) => !c.ok),
+        };
+        db.close();
+        return out;
+      };
+      const withHidden = await world(true);
+      const without = await world(false);
+      expect(withHidden.checks).toEqual([]);
+      // Rule 3 counts item 2's write; rule 4 counts as if it were never written.
+      expect(withHidden.rule3.events.counted).toBeGreaterThan(withHidden.rule4.events.counted);
+      const { counting: _a, ...four } = withHidden.rule4;
+      const { counting: _b, ...fourWithout } = without.rule4;
+      expect(four.events.counted).toBe(fourWithout.events.counted);
+      expect(four.by_decision).toEqual(fourWithout.by_decision);
+      expect(four.by_op).toEqual(fourWithout.by_op);
+      expect(withHidden.rule4.counting).toBe(4);
+    });
+
     test("a report counted by the first rule (signed before the rule changed) still verifies", async () => {
       const r = await issued(true);
       const genesis = readGenesis(r.db);

@@ -183,14 +183,25 @@ export const CheckResponse = z.strictObject({
   policy_id: z.string(),
 });
 
+/**
+ * Why a read is made (card GV10): one of the policy's purposes.list, which
+ * selects the actor's clearance entries for that purpose and lets the
+ * purpose's reach cap them; it can only lower what the actor reaches.
+ */
+const readPurpose = z.string().optional().meta({
+  description:
+    "Why the read is made (card GV10): one of the policy's purposes.list (refused, 400, otherwise, and under a policy that lists none). It selects the actor's clearance entries for that purpose, which the purpose's reach caps: it can only lower what the actor reaches. Recorded in the read event's reason. Absent: the clearance of a read declaring none.",
+});
+
 export const ReadRequest = z.strictObject({
   actor: Actor,
   text: z.string().optional(),
   at: validAt,
+  purpose: readPurpose,
 });
 
 /** A read of one item by its id (card E8.14); the id is the path's `itemId`. */
-export const ReadByIdRequest = z.strictObject({ actor: Actor, at: validAt });
+export const ReadByIdRequest = z.strictObject({ actor: Actor, at: validAt, purpose: readPurpose });
 
 export const ScopesRequest = z.strictObject({ actor: Actor });
 export const VisibleScope = z
@@ -270,7 +281,8 @@ export const GuardRequest = z.strictObject({
       description: `How many of the admitted, ranked items to return: 1 to ${GUARD_K_MAX}, default ${GUARD_K_DEFAULT}.`,
     }),
   purpose: z.string().optional().meta({
-    description: "Why the context is wanted. Refused (501, card GV10) until card GV10 lands.",
+    description:
+      "Why the context is wanted (card GV10): one of the policy's purposes.list (refused, 400, otherwise). It selects the actor's clearance for that purpose, by category, which the purpose's reach caps; an item above it is out of the actor's reach, never counted, its partition of the text index never read.",
   }),
   audience: z.array(z.string()).optional().meta({
     description: "Who will see or hear the answer. Refused (501, card GV34) until card GV34 lands.",
@@ -1085,6 +1097,7 @@ export const ExplainAbsentRequest = z.strictObject({
       description:
         "Card GV7: explain the guard with the same question (text) and cap instead of /read: its own match (on a server built with the text index, by whole words, so a word inside a longer word is no match), the fetch's cut (fetch-cut) and the cap's (cap-cut), from the guard's own decision, recorded nowhere. The guard explained has no deadline: a deadline changes which admitted items are fetched and ranked, never whether one is admitted.",
     }),
+  purpose: readPurpose,
 });
 export const WhoCanReadScopeRequest = z.strictObject({ actor: Actor, scope: z.string() });
 

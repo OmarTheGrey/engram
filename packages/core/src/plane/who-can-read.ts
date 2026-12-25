@@ -40,6 +40,7 @@ import { z } from "zod";
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import { itemById } from "../items.ts";
 import type { PlaneDeps } from "../plane.ts";
+import { clearanceReaders, cleared } from "../policy/clearance.ts";
 import {
   evaluateRead,
   grantText,
@@ -64,6 +65,7 @@ import {
   type Policy,
   Scope,
   ScopeLevel,
+  SensitivityLevel,
   Timestamp,
 } from "../schema.ts";
 import { compareTimestamps } from "../time.ts";
@@ -129,6 +131,26 @@ export const WhoCanReadAnswer = z
     dormant: z.array(z.strictObject({ grant: z.string(), reason: z.string() })).meta({
       description: "To the owner only: the item's grants that admit nobody now, each with why.",
     }),
+    clearance: z
+      .strictObject({
+        level: SensitivityLevel,
+        category: z.string(),
+        declared: z.boolean(),
+        entries: z.array(
+          z.strictObject({
+            group: z.string(),
+            purpose: z.string().nullable(),
+            reaches: SensitivityLevel,
+          }),
+        ),
+        stopped: z.array(z.string()),
+      })
+      .nullable()
+      .optional()
+      .meta({
+        description:
+          "Card GV10, under a policy with clearance, on an item's answer: the item's effective level and category, whether the category is declared, the clearance entries reaching it (a group's members or a reader level, with its purpose, null for reads declaring none), and the purposes whose reach stops below it. A reader the scope or a grant admits reads the item only when one entry admits it; absent under a policy without clearance.",
+      }),
   })
   .meta({
     description:
@@ -272,6 +294,13 @@ export function whoCanReadItemAs(
   // owner's: anyone else is answered as for an unknown id.
   if (held.length > 0 && !ownRead(actor, item))
     return refusal(itemId, at, itemRefusal(actor, itemId));
+  // Card GV10: so is an item above the asker's clearance (a read declaring
+  // no purpose), as a withheld one is (ADR 0069, decision 4).
+  if (!ownRead(actor, item) && !cleared(policy, actor, item))
+    return refusal(itemId, at, itemRefusal(actor, itemId));
+  const readersOfClearance = clearanceReaders(policy, item);
+  const withClearance = (answer: WhoCanReadAnswer): WhoCanReadAnswer =>
+    readersOfClearance === undefined ? answer : { ...answer, clearance: readersOfClearance };
   const full = itemReaders(policy, item, at);
   const owner = member && actor.id === item.owner;
   if (owner && held.length > 0) {
@@ -281,7 +310,7 @@ export function whoCanReadItemAs(
       (r) => `${r.target === "pause" ? "pause" : "withhold"} ${r.id} (${heldText(r)})`,
     );
     const why = `kept from every reader but its owner ${item.owner} by ${words.join(" and ")}`;
-    return {
+    return withClearance({
       answered: true,
       target: itemId,
       at,
@@ -305,10 +334,10 @@ export function whoCanReadItemAs(
             : [],
         ),
       ],
-    };
+    });
   }
   if (owner)
-    return {
+    return withClearance({
       answered: true,
       target: itemId,
       at,
@@ -317,7 +346,7 @@ export function whoCanReadItemAs(
       grants_shown: "all",
       closed: full.closed,
       dormant: full.dormant,
-    };
+    });
   // A reader who is not the owner is shown the read matrix's entries and the
   // live grants that name it, never a grant naming anyone else, and a grant
   // without its position on the item (review finding E2.13-4).
@@ -333,7 +362,7 @@ export function whoCanReadItemAs(
   // it learns that it is closed and by which rule, never its owner or an
   // instant of it (review finding E2.13-1, the lead's decision to withhold).
   // An admitted reader keeps the owner's id, which Plane.read gives it.
-  return {
+  return withClearance({
     answered: true,
     target: itemId,
     at,
@@ -345,7 +374,7 @@ export function whoCanReadItemAs(
         ? null
         : { policy_id: full.closed.policy_id, reason: "closed to every reader now" },
     dormant: [],
-  };
+  });
 }
 
 /**

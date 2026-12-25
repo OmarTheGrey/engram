@@ -152,7 +152,7 @@ function presentation(e: MemoryEvent): Presentation {
 function eventView(deps: PlaneDeps, at: string): EventView {
   const items = new Map(currentItems(deps.db).map((i) => [i.id, i]));
   const when = accessTime(deps.db, at);
-  const withheld = withholdLookup(deps.db, when);
+  const withheld = withholdLookup(deps.db, when, deps.policy);
   return {
     policy: deps.policy,
     at: when,
@@ -315,7 +315,7 @@ export function checkProcedure(
   // An item a withhold keeps from the actor answers as an unknown id, as the
   // admission does (card TW11); card GV31's property found the check naming
   // a withheld item's scope.
-  const item = unlessHeld(deps.db, actor, itemById(deps.db, itemId), at);
+  const item = unlessHeld(deps.db, actor, itemById(deps.db, itemId), at, deps.policy);
   const opaque = {
     decision: "deny" as const,
     policy_id: PROMOTE_MEMBERSHIP_ID,
@@ -371,7 +371,7 @@ export async function admitProcedure(
   if (options.replay === undefined)
     throw new InvalidCallError("Plane.admitProcedure: an admission presents a replay");
   const item = Id.safeParse(itemId).success
-    ? unlessHeld(deps.db, actor, itemById(deps.db, itemId), at)
+    ? unlessHeld(deps.db, actor, itemById(deps.db, itemId), at, deps.policy)
     : undefined;
   if (item !== undefined && canReach(deps.policy, actor, item, at) && to !== item.scope)
     throw new InvalidCallError(

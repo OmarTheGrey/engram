@@ -30,6 +30,8 @@ import { boundedTransaction, type Db, type Row, SnapshotUseError } from "./db/db
 import { itemsByIdsSql, valueList } from "./db/values.ts";
 import { CHANGES_ITEM, erases } from "./events.ts";
 import { isRedactedContent } from "./log/redact.ts";
+import type { Partitioned } from "./plane/text-index.ts";
+import { type ClearSql, clearMatches, eitherKept } from "./policy/clearance.ts";
 import { reachable, readableScope } from "./policy/evaluate.ts";
 import type { RetentionUsage } from "./policy/retention.ts";
 import type { Withheld } from "./policy/withhold.ts";
@@ -84,6 +86,47 @@ function granted(db: Db, n: number): string {
   return `item_grants g JOIN items i ON i.id = g.item_id AND g.holder IN (${marks(n)})`;
 }
 
+/**
+ * Card GV10: the clearance filter as a condition on the items `alias` names
+ * (policy/clearance.ts ClearSql): the reader's own, or one whose partition
+ * (scope level, class, stated level and category) it is cleared for. Empty
+ * without a filter, so a read under a policy without clearance adds no
+ * condition (its reach also selects the two label columns since the card,
+ * which changes no row and no decision). A residual condition on rows the
+ * scope or grant index already sought: the rows it drops are never returned
+ * and no body of theirs is parsed, so a reach's statements, rows returned,
+ * bodies and hashes do not move with items above its reader's clearance; the
+ * index entries and pages the database visits to find and drop them do (the
+ * measure card GV8 states for a withheld item in a reached scope).
+ */
+function clearCond(
+  db: Db,
+  alias: string,
+  clear: ClearSql | undefined,
+): { sql: string; params: string[] } {
+  if (clear === undefined) return { sql: "", params: [] };
+  const p = alias === "" ? "" : `${alias}.`;
+  return {
+    sql: ` AND (${p}owner = ? OR ${clearedKey(db, p)})`,
+    params: [clear.owner, JSON.stringify(clear.partitions)],
+  };
+}
+
+/**
+ * Whether the row `p` (an alias and a dot, or nothing) names lies in a
+ * partition the reader is cleared for (ClearSql.partitions, one parameter):
+ * its scope's level, class, stated level and stated category joined by |,
+ * '' for a label absent, as policy/clearance.ts keys them.
+ */
+function clearedKey(db: Db, p: string): string {
+  const level =
+    db.dialect === "postgres"
+      ? `split_part(${p}scope, ':', 1)`
+      : `CASE WHEN instr(${p}scope, ':') = 0 THEN ${p}scope ELSE substr(${p}scope, 1, instr(${p}scope, ':') - 1) END`;
+  const key = `${level} || '|' || ${p}class || '|' || coalesce(${p}sensitivity, '') || '|' || coalesce(${p}category, '')`;
+  return `(${key})${db.dialect === "postgres" ? ' COLLATE "C"' : ""} IN ${valueList(db)}`;
+}
+
 /** An item in a scope its reader may read, by its columns alone, until a read loads it whole. */
 function columnsOnly(r: Row): MemoryItem {
   return {
@@ -92,6 +135,12 @@ function columnsOnly(r: Row): MemoryItem {
     owner: String(r.owner),
     class: String(r.class),
     status: String(r.status),
+    // Card GV10: the stated label (card GV9's columns, null on a version 1
+    // record), which the clearance filter reads without the body.
+    ...(r.sensitivity === null || r.sensitivity === undefined
+      ? {}
+      : { sensitivity: String(r.sensitivity) }),
+    ...(r.category === null || r.category === undefined ? {} : { category: String(r.category) }),
   } as unknown as MemoryItem;
 }
 
@@ -108,18 +157,75 @@ export function columnsOf(item: MemoryItem): MemoryItem {
 export const byCode = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
- * The items of the readable member `scopes`, columns only, in id order: a
- * seek of the scope index (card GV3). Card GV51 reads them apart from the
- * granted rows, so a scope's rows can be kept and shared between askers
- * (plane/principal.ts, its slices).
+ * The partitions `scopes` hold (card GV10's fix pass, after card GV51), for a
+ * guard on the text index: read from item_counts, keyed by scope, class,
+ * status, stated level and stated category since migration 21, a seek of its
+ * key and a row per partition and status, never an item ('' a label
+ * absent). Under clearance only the partitions `clear` names, in the
+ * statement, so the rows read never move with a partition of items above
+ * the reader's clearance.
  */
-export function columnRows(db: Db, scopes: readonly string[]): MemoryItem[] {
+export function partitionsIn(
+  db: Db,
+  scopes: readonly string[],
+  clear: ClearSql | undefined,
+): Partitioned[] {
+  if (scopes.length === 0) return [];
+  const cleared = clear === undefined ? "" : ` AND ${clearedKey(db, "")}`;
+  const seen = new Map<string, Partitioned>();
+  for (const r of db
+    .prepare(
+      `SELECT scope, class, sensitivity, category FROM item_counts WHERE scope IN (${marks(scopes.length)})${cleared} ORDER BY scope, class, sensitivity, category`,
+    )
+    .all(...scopes, ...(clear === undefined ? [] : [JSON.stringify(clear.partitions)]))) {
+    const p = {
+      scope: String(r.scope),
+      class: String(r.class),
+      ...(r.sensitivity === "" || r.sensitivity === null
+        ? {}
+        : { sensitivity: String(r.sensitivity) }),
+      ...(r.category === "" || r.category === null ? {} : { category: String(r.category) }),
+    } as Partitioned;
+    seen.set(JSON.stringify([p.scope, p.class, p.sensitivity ?? "", p.category ?? ""]), p);
+  }
+  return [...seen.values()];
+}
+
+/**
+ * The reader's own items in `scopes` in a partition it is not cleared for as
+ * another's reader (card GV10's fix pass), columns only: one seek of the
+ * owner index (migration 21), the condition in the statement, so the rows
+ * read are the reader's own, whatever else the scopes hold. A guard on the
+ * text index matches them over their content, since their partitions'
+ * postings hold others' items it may not read.
+ */
+export function ownUncleared(db: Db, clear: ClearSql, scopes: readonly string[]): MemoryItem[] {
   if (scopes.length === 0) return [];
   return db
     .prepare(
-      `SELECT id, scope, owner, class, status FROM items WHERE scope IN (${marks(scopes.length)}) ORDER BY id`,
+      `SELECT id, scope, owner, class, status, sensitivity, category FROM items WHERE owner = ? AND scope IN (${marks(scopes.length)}) AND NOT ${clearedKey(db, "")} ORDER BY id`,
     )
-    .all(...scopes)
+    .all(clear.owner, ...scopes, JSON.stringify(clear.partitions))
+    .map(columnsOnly);
+}
+
+/**
+ * The items of the readable member `scopes`, columns only, in id order: a
+ * seek of the scope index (card GV3). Card GV51 reads them apart from the
+ * granted rows, so a scope's rows can be kept and shared between askers
+ * (plane/principal.ts, its slices). Under clearance (card GV10) only the
+ * rows `clear` names, in the statement.
+ */
+export function columnRows(db: Db, scopes: readonly string[], clear?: ClearSql): MemoryItem[] {
+  if (scopes.length === 0) return [];
+  // Card GV10: the stated label too, which the clearance filter reads without
+  // the body, and under clearance only the rows the reader is cleared for.
+  const own = clearCond(db, "", clear);
+  return db
+    .prepare(
+      `SELECT id, scope, owner, class, status, sensitivity, category FROM items WHERE scope IN (${marks(scopes.length)})${own.sql} ORDER BY id`,
+    )
+    .all(...scopes, ...own.params)
     .map(columnsOnly);
 }
 
@@ -137,6 +243,7 @@ export function grantedRows(
   actor: Actor,
   scopes: readonly string[],
   onlyIn?: readonly string[],
+  clear?: ClearSql,
 ): MemoryItem[] {
   if (onlyIn !== undefined && onlyIn.length === 0) return [];
   const holders = grantHolders(policy, actor);
@@ -146,12 +253,16 @@ export function grantedRows(
       ? { sql: ` WHERE i.scope IN (${marks(onlyIn.length)})`, params: onlyIn }
       : scopes.length > 0
         ? { sql: ` WHERE i.scope NOT IN (${marks(scopes.length)})`, params: scopes }
-        : { sql: "", params: [] };
+        : { sql: clear === undefined ? "" : " WHERE 1 = 1", params: [] };
+  // Card GV10: under clearance only the granted items the reader is cleared for.
+  const viaGrant = clearCond(db, "i", clear);
   const out: MemoryItem[] = [];
   let last: string | undefined;
   for (const r of db
-    .prepare(`SELECT i.id, i.body FROM ${granted(db, holders.length)}${filter.sql} ORDER BY i.id`)
-    .all(...holders, ...filter.params)) {
+    .prepare(
+      `SELECT i.id, i.body FROM ${granted(db, holders.length)}${filter.sql}${viaGrant.sql} ORDER BY i.id`,
+    )
+    .all(...holders, ...filter.params, ...viaGrant.params)) {
     const id = String(r.id);
     if (id === last) continue;
     last = id;
@@ -202,6 +313,7 @@ export function reachRows(
   policy: Policy,
   actor: Actor,
   within?: readonly string[],
+  clear?: ClearSql,
 ): MemoryItem[] {
   const readable = readableScopes(policy, actor);
   const scopes = within === undefined ? readable : readable.filter((s) => within.includes(s));
@@ -209,7 +321,11 @@ export function reachRows(
     within === undefined
       ? undefined
       : [...new Set(within)].filter((s) => !readable.includes(s)).sort();
-  const rows = mergeById(columnRows(db, scopes), grantedRows(db, policy, actor, scopes, elsewhere));
+  // Card GV10: under clearance both seeks carry the clearance condition.
+  const rows = mergeById(
+    columnRows(db, scopes, clear),
+    grantedRows(db, policy, actor, scopes, elsewhere, clear),
+  );
   primeRows(rows, { granted: rows.filter((i) => i.content !== undefined) });
   return rows;
 }
@@ -350,24 +466,55 @@ export function reachableItems(db: Db, policy: Policy, actor: Actor): MemoryItem
  * the items of its readable member scopes summed from `item_counts`, and the
  * items outside them a matching grant names, by the grant index. One
  * statement; no item is read.
+ *
+ * Card GV10's fix pass: under clearance, the items of the readable scopes
+ * are the sum of the counts of the partitions there the reader is cleared
+ * for (`item_counts` by label, migration 21), and the reader's own items in
+ * the others, sought by the owner index: the rows visited are those
+ * partitions' counts and the reader's own items, never a scope's items, so a
+ * read by id or a guard over candidates does no more work for a scope that
+ * holds more (the first build counted the scope's items).
  */
-export function reachableCount(db: Db, policy: Policy, actor: Actor): number {
+export function reachableCount(db: Db, policy: Policy, actor: Actor, clear?: ClearSql): number {
   const scopes = readableScopes(policy, actor);
   const holders = grantHolders(policy, actor);
+  const viaGrant = clearCond(db, "i", clear);
   const inScopes =
     scopes.length === 0
       ? "0"
-      : `(SELECT coalesce(sum(n), 0) FROM item_counts WHERE scope IN (${marks(scopes.length)}))`;
+      : clear === undefined
+        ? `(SELECT coalesce(sum(n), 0) FROM item_counts WHERE scope IN (${marks(scopes.length)}))`
+        : `((SELECT coalesce(sum(n), 0) FROM item_counts WHERE scope IN (${marks(scopes.length)}) AND ${clearedKey(db, "")}) + (SELECT count(*) FROM items WHERE owner = ? AND scope IN (${marks(scopes.length)}) AND NOT ${clearedKey(db, "")}))`;
+  const inScopeParams =
+    scopes.length === 0
+      ? []
+      : clear === undefined
+        ? scopes
+        : [
+            ...scopes,
+            JSON.stringify(clear.partitions),
+            clear.owner,
+            ...scopes,
+            JSON.stringify(clear.partitions),
+          ];
+  const grantWhere =
+    scopes.length > 0
+      ? ` WHERE i.scope NOT IN (${marks(scopes.length)})`
+      : clear === undefined
+        ? ""
+        : " WHERE 1 = 1";
   const viaGrants =
     holders.length === 0
       ? "0"
-      : `(SELECT count(DISTINCT i.id) FROM ${granted(db, holders.length)}${
-          scopes.length > 0 ? ` WHERE i.scope NOT IN (${marks(scopes.length)})` : ""
-        })`;
+      : `(SELECT count(DISTINCT i.id) FROM ${granted(db, holders.length)}${grantWhere}${viaGrant.sql})`;
   if (scopes.length === 0 && holders.length === 0) return 0;
   const row = db
     .prepare(`SELECT ${inScopes} + ${viaGrants} AS n`)
-    .get(...scopes, ...holders, ...(holders.length > 0 ? scopes : []));
+    .get(
+      ...inScopeParams,
+      ...holders,
+      ...(holders.length > 0 ? [...scopes, ...viaGrant.params] : []),
+    );
   return Number(row?.n ?? 0);
 }
 
@@ -533,6 +680,7 @@ class IndexedReach implements Reach {
   readonly #policy: Policy;
   readonly #actor: Actor;
   readonly #seq: number;
+  readonly #clear: ClearSql | undefined;
   readonly #at = new Map<string, MemoryItem["content"] | undefined>();
   readonly #hash = new Map<string, string | undefined>();
   /** Items read whole at the snapshot, unchanged since it: what the lock's look reuses. */
@@ -550,22 +698,24 @@ class IndexedReach implements Reach {
     policy: Policy,
     actor: Actor,
     given?: { seq: number; items: readonly MemoryItem[] },
+    clear?: ClearSql,
     left?: () => number,
   ) {
     this.#db = db;
+    this.#clear = clear;
     this.#policy = policy;
     this.#actor = actor;
     let read: { seq: number; items: readonly MemoryItem[] } | undefined = given;
     for (let i = 0; i < SNAPSHOT_TRIES && read === undefined; i++) {
       const seq = lastSeqOf(db);
-      const items = reachRows(db, policy, actor);
+      const items = reachRows(db, policy, actor, undefined, clear);
       if (lastSeqOf(db) === seq) read = { seq, items };
     }
     // Card GV7's review: a guard's deadline bounds the wait for the lock
     // when this falls back to it (`left`); a read snapshot waits for none.
     read ??= consistently(
       db,
-      () => ({ seq: lastSeqOf(db), items: reachRows(db, policy, actor) }),
+      () => ({ seq: lastSeqOf(db), items: reachRows(db, policy, actor, undefined, clear) }),
       left,
     );
     this.#seq = read.seq;
@@ -638,8 +788,15 @@ class IndexedReach implements Reach {
     const named = namedAfter(db, this.#seq);
     const changed = new Set(named);
     const fresh = itemsById(db, named);
+    // Card GV10: an item named since the snapshot is kept only when the
+    // reach's clearance condition holds of it, as the reach's statement holds it.
+    const clear = this.#clear;
     const reached = [...fresh.values()]
-      .filter((i) => reachable(this.#policy, this.#actor, i))
+      .filter(
+        (i) =>
+          reachable(this.#policy, this.#actor, i) &&
+          (clear === undefined || clearMatches(clear, i)),
+      )
       .sort(byId);
     const base = this.items;
     const info = rowsInfo(base);
@@ -806,14 +963,45 @@ export function wholeReach(items: readonly MemoryItem[]): Reach {
 }
 
 /**
- * The reader's reach, read before the store's search (card GV3). `left`,
- * a guard's time left (card GV7's review), bounds the wait for the log's
- * lock when the looks before it fall back to reading under it; its running
- * out throws DbLockWaitError.
+ * The reader's reach, read before the store's search (card GV3). Under
+ * clearance (card GV10) its statements hold only what the reader is cleared
+ * for. `left`, a guard's time left (card GV7's review), bounds the wait for
+ * the log's lock when the looks before it fall back to reading under it; its
+ * running out throws DbLockWaitError.
  */
-export function reachOf(db: Db, policy: Policy, actor: Actor, left?: () => number): Reach {
+export function reachOf(
+  db: Db,
+  policy: Policy,
+  actor: Actor,
+  clear?: ClearSql,
+  left?: () => number,
+): Reach {
   const o = projectionOverride(db)?.reach;
-  return o ? o(db, policy, actor) : new IndexedReach(db, policy, actor, undefined, left);
+  if (o === undefined) return new IndexedReach(db, policy, actor, undefined, clear, left);
+  // Card GV3's oracle reads know nothing of clearance (card GV10's review):
+  // its reach is kept to what `clear` names, before the lock and under it.
+  const reach = o(db, policy, actor);
+  const kept = clearKept(clear);
+  if (kept === undefined) return reach;
+  return {
+    items: reach.items.filter((i) => !kept(actor, i)),
+    contents: (ids) => reach.contents(ids),
+    hashOf: (id) => reach.hashOf(id),
+    now: (withheld) => reach.now(eitherKept(withheld, kept)),
+  };
+}
+
+/**
+ * Clearance as a withhold-shaped predicate (card GV10's review): an item not
+ * in a partition `clear` names, and not its reader's own, is kept from it.
+ * For card GV3's oracle reads (projection-seam.ts), which apply a withhold
+ * and nothing of clearance; undefined when the filter is off.
+ */
+function clearKept(clear: ClearSql | undefined): Withheld | undefined {
+  if (clear === undefined) return undefined;
+  const kept: Withheld = (_reader, item) => !clearMatches(clear, item);
+  kept.needsContent = () => false;
+  return kept;
 }
 
 /**
@@ -828,8 +1016,9 @@ export function reachFrom(
   actor: Actor,
   seq: number,
   items: readonly MemoryItem[],
+  clear?: ClearSql,
 ): Reach {
-  return new IndexedReach(db, policy, actor, { seq, items });
+  return new IndexedReach(db, policy, actor, { seq, items }, clear);
 }
 
 /**
@@ -843,17 +1032,20 @@ export function reachOne(
   actor: Actor,
   id: string,
   withheld: Withheld | undefined,
+  clear?: ClearSql,
 ): ReachNow {
   const o = projectionOverride(db)?.one;
-  if (o) return o(db, policy, actor, id, withheld);
+  if (o) return o(db, policy, actor, id, eitherKept(withheld, clearKept(clear)));
   const target = itemById(db, id);
-  const kept = (i: MemoryItem) => withheld === undefined || !withheld(actor, i);
+  const kept = (i: MemoryItem) =>
+    (withheld === undefined || !withheld(actor, i)) &&
+    (clear === undefined || clearMatches(clear, i));
   const live =
     target !== undefined && reachable(policy, actor, target) && kept(target) ? [target] : [];
   const reached =
     withheld === undefined
-      ? reachableCount(db, policy, actor)
-      : reachedUnwithheld(db, policy, actor, withheld);
+      ? reachableCount(db, policy, actor, clear)
+      : reachedUnwithheld(db, policy, actor, withheld, clear);
   return {
     live,
     outOfReach: projectedTotal(db) - reached,
@@ -874,12 +1066,24 @@ export function reachOne(
  * scopes the reader reaches, never the whole reach, and never an item out of
  * it. A predicate that names no persons is judged over the whole reach.
  */
-function reachedUnwithheld(db: Db, policy: Policy, actor: Actor, withheld: Withheld): number {
+function reachedUnwithheld(
+  db: Db,
+  policy: Policy,
+  actor: Actor,
+  withheld: Withheld,
+  clear?: ClearSql,
+): number {
   const persons = withheld.persons;
-  const rows = reachRows(db, policy, actor, persons === undefined ? undefined : [...persons]);
+  const rows = reachRows(
+    db,
+    policy,
+    actor,
+    persons === undefined ? undefined : [...persons],
+    clear,
+  );
   const whole = itemsById(db, wantedWhole(rows, actor, withheld));
   const held = rows.filter((i) => withheld(actor, whole.get(i.id) ?? i)).length;
-  return (persons === undefined ? rows.length : reachableCount(db, policy, actor)) - held;
+  return (persons === undefined ? rows.length : reachableCount(db, policy, actor, clear)) - held;
 }
 
 /** An id no item holds (not a UUIDv7): what reachSome asks the oracle's one-item read about for none. */
@@ -903,11 +1107,13 @@ export function reachSome(
   actor: Actor,
   ids: readonly string[],
   withheld: Withheld | undefined,
+  clear?: ClearSql,
 ): ReachNow {
   const o = projectionOverride(db)?.one;
   if (o) {
-    const each = ids.map((id) => o(db, policy, actor, id, withheld));
-    const base = each[0] ?? o(db, policy, actor, NO_ID, withheld);
+    const held = eitherKept(withheld, clearKept(clear));
+    const each = ids.map((id) => o(db, policy, actor, id, held));
+    const base = each[0] ?? o(db, policy, actor, NO_ID, held);
     // The oracle's one-item read may give more than its item (a by-id read
     // keeps only the id it asked for), so each gives its own id alone.
     const live = each.flatMap((n, j) => n.live.filter((i) => i.id === ids[j])).sort(byId);
@@ -920,12 +1126,14 @@ export function reachSome(
     };
   }
   const found = itemsById(db, ids);
-  const kept = (i: MemoryItem) => withheld === undefined || !withheld(actor, i);
+  const kept = (i: MemoryItem) =>
+    (withheld === undefined || !withheld(actor, i)) &&
+    (clear === undefined || clearMatches(clear, i));
   const live = [...found.values()].filter((i) => reachable(policy, actor, i) && kept(i)).sort(byId);
   const reached =
     withheld === undefined
-      ? reachableCount(db, policy, actor)
-      : reachedUnwithheld(db, policy, actor, withheld);
+      ? reachableCount(db, policy, actor, clear)
+      : reachedUnwithheld(db, policy, actor, withheld, clear);
   return {
     live,
     outOfReach: projectedTotal(db) - reached,
@@ -984,10 +1192,16 @@ export function scopeRetention(
   return { items, usage: { lastChanged, reads } };
 }
 
-/** The projected active items of `scope` and `cls`, from the counts the projection keeps. */
+/**
+ * The projected active items of `scope` and `cls`, from the counts the
+ * projection keeps: summed over their labels since card GV10's fix pass, no
+ * row when there is none, as the one row of the count was.
+ */
 export function activeCount(db: Db, scope: string, cls: MemoryClass): number {
   const row = db
-    .prepare("SELECT n FROM item_counts WHERE scope = ? AND class = ? AND status = 'active'")
+    .prepare(
+      "SELECT sum(n) AS n FROM item_counts WHERE scope = ? AND class = ? AND status = 'active' HAVING count(*) > 0",
+    )
     .get(scope, cls);
   return Number(row?.n ?? 0);
 }

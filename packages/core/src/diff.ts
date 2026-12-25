@@ -418,7 +418,7 @@ export function scopeDiff(
   // its items, and the viewer's own; never another scope's.
   // A move out of the scope counts too (verification V-1): the timeline shows it.
   const items = new Map(currentItems(db).map((i) => [i.id, i]));
-  const withheld = withholdLookup(db, at);
+  const withheld = withholdLookup(db, at, policy);
   const view: EventView = {
     policy,
     at,

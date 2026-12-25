@@ -198,7 +198,7 @@ function lintContext(
   const { db, policy } = deps;
   // An item a withhold in force keeps from the actor (card TW11) is out of
   // its reach under either reach; with none in force, `held` is false.
-  const withheld = withholdLookup(db, at);
+  const withheld = withholdLookup(db, at, policy);
   const held = (item: MemoryItem) => withheld?.(actor, item) === true;
   const canAccess = (item: MemoryItem) => readableAt(policy, actor, item, at) && !held(item);
   return {

@@ -2,7 +2,7 @@
 // list for every backend (ADR 0024): a migration whose text differs by dialect
 // gives one text per dialect, and the rest is shared.
 import { fillIndexedProjection, fillReachEpoch } from "../events.ts";
-import { fillTextIndex, reindexSigma } from "../plane/text-index.ts";
+import { clearTextIndex, fillTextIndex, reindexSigma } from "../plane/text-index.ts";
 import type { Db, Dialect } from "./db.ts";
 
 export interface Migration {
@@ -999,6 +999,65 @@ export const MIGRATIONS: readonly Migration[] = [
     `,
     },
     fill: reindexSigma,
+  },
+  {
+    // Card GV10 (ADR 0073, decision 8 and its amendment's decision 30): the
+    // text index partitioned by class and stated label as well as scope
+    // (plane/text-index.ts partitionOf), so a guard reads no posting of an
+    // item above the asker's clearance. The index is
+    // emptied and filled again from the projected items as stored, every
+    // posting in its item's new partition. A projection of the log, as
+    // migration 16's fill is; no event body, item or explanation changes and
+    // schema_version stays (AGENTS.md rule 5, ADR 0038's pattern).
+    // Card GV10's fix pass: `item_counts` keyed by stated level and stated
+    // category too ('' for a label absent), so the items of one partition
+    // are counted apart, and an index of the items by owner: a read by id or
+    // a guard over candidates under clearance counts what its reader reaches
+    // from the counts of the partitions it is cleared for and a seek of its
+    // own items, never a count of a scope's items (items.ts reachableCount).
+    // The table is dropped and made again from the items, as migration 14
+    // made it; a write runs the statements it ran before. A projection of
+    // the log, kept by events.ts project.
+    id: 21,
+    name: "the text index partitioned by class and label, and the items counted per label (card GV10)",
+    up: {
+      sqlite: `
+      DROP TABLE item_counts;
+      CREATE TABLE item_counts (
+        scope TEXT NOT NULL,
+        class TEXT NOT NULL,
+        status TEXT NOT NULL,
+        sensitivity TEXT NOT NULL,
+        category TEXT NOT NULL,
+        n INTEGER NOT NULL,
+        PRIMARY KEY (scope, class, status, sensitivity, category)
+      );
+      INSERT INTO item_counts (scope, class, status, sensitivity, category, n)
+        SELECT scope, class, status, coalesce(sensitivity, ''), coalesce(category, ''), count(*)
+        FROM items GROUP BY scope, class, status, coalesce(sensitivity, ''), coalesce(category, '');
+      CREATE INDEX items_owner ON items (owner, scope);
+    `,
+      postgres: `
+      DROP TABLE item_counts;
+      CREATE TABLE item_counts (
+        scope TEXT COLLATE "C" NOT NULL,
+        class TEXT NOT NULL,
+        status TEXT NOT NULL,
+        sensitivity TEXT COLLATE "C" NOT NULL,
+        category TEXT COLLATE "C" NOT NULL,
+        n BIGINT NOT NULL,
+        PRIMARY KEY (scope, class, status, sensitivity, category)
+      );
+      INSERT INTO item_counts (scope, class, status, sensitivity, category, n)
+        SELECT scope, class, status, coalesce(sensitivity, ''), coalesce(category, ''), count(*)
+        FROM items GROUP BY scope, class, status, coalesce(sensitivity, ''), coalesce(category, '');
+      CREATE INDEX items_owner ON items (owner, scope);
+    `,
+    },
+    fill: (db) => {
+      clearTextIndex(db);
+      fillTextIndex(db);
+    },
   },
 ];
 

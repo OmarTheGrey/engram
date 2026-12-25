@@ -635,10 +635,17 @@ export const PurposeForbid = z.strictObject({
   levels: z.array(ScopeLevel).min(1),
 });
 
-/** The highest sensitivity level one purpose reaches (card TW20, step 5; ADR 0065). */
+/**
+ * The highest sensitivity level one purpose reaches (card TW20, step 5; ADR
+ * 0065): a ceiling on a reader's clearance for reads declaring it (card
+ * GV10), in `category` when it names one, else in every category. Card GV10
+ * added `category`, an additive, optional field of a document never
+ * persisted (AGENTS.md rule 5's exception, ADR 0002 decision D2).
+ */
 export const PurposeReach = z.strictObject({
   purpose: Purpose,
   level: SensitivityLevel,
+  category: Category.optional(),
 });
 
 /**

@@ -3,10 +3,15 @@
 // explain-absent, the supersede plan, the scope diff, the lints, the
 // findings and every answer that shows an item through visible.ts's
 // EventView. A leaf beside read.ts, so those callers import it without a
-// cycle through the plane's withhold acts (plane/withhold.ts).
+// cycle through the plane's withhold acts (plane/withhold.ts). Since card
+// GV10, given the policy, the check keeps an item above the reader's
+// clearance too (policy/clearance.ts), as ADR 0069's decision 4 keeps a
+// withheld one: every caller that passes its policy answers for such an item
+// as for an id the log never held.
 
 import type { Actor } from "../actor.ts";
 import type { Db } from "../db/db.ts";
+import { clearanceOn, cleared } from "../policy/clearance.ts";
 import {
   holding,
   liftedRowId,
@@ -18,7 +23,7 @@ import {
   widenRefusal,
   withheldFrom,
 } from "../policy/withhold.ts";
-import type { MemoryEvent, MemoryItem } from "../schema.ts";
+import type { MemoryEvent, MemoryItem, Policy } from "../schema.ts";
 import { OFFBOARD_REPORT_ID } from "./commit.ts";
 import { accessTime, logHead, withholdMarked } from "./read.ts";
 import { withholdRows } from "./withhold-table.ts";
@@ -36,11 +41,21 @@ import { withholdRows } from "./withhold-table.ts";
  * for the lookup's life (card GV8; card GV52, row 32): never the whole
  * table, and never the rows of a person whose items the caller does not show.
  */
-export function withholdLookup(db: Db, at: string): Withheld {
+export function withholdLookup(
+  db: Db,
+  at: string,
+  policy: Policy | undefined,
+  purpose?: string,
+): Withheld {
   let marked: boolean | undefined;
   const byOwner = new Map<string, Withheld | undefined>();
+  // Card GV10: under a policy with the clearance filter, an item above the
+  // reader's clearance (for `purpose`, absent for a read declaring none) is kept as a
+  // withheld one is, by its columns alone; no statement is run for it.
+  const on = policy !== undefined && clearanceOn(policy);
   return (reader, item) => {
     if (ownRead(reader, item)) return false;
+    if (on && !cleared(policy as Policy, reader, item, purpose)) return true;
     if (marked === undefined) {
       logHead(db);
       marked = withholdMarked(db);
@@ -99,9 +114,10 @@ export function unlessHeld(
   actor: Actor,
   item: MemoryItem | undefined,
   at: string,
+  policy: Policy | undefined,
 ): MemoryItem | undefined {
   if (item === undefined || ownRead(actor, item)) return item;
-  return withholdLookup(db, accessTime(db, at))(actor, item) ? undefined : item;
+  return withholdLookup(db, accessTime(db, at), policy)(actor, item) ? undefined : item;
 }
 
 /**

@@ -83,7 +83,12 @@ import {
 } from "./chain.ts";
 
 export const SNAPSHOT_FORMAT = "engram.projection.snapshot";
-export const SNAPSHOT_VERSION = 1;
+/**
+ * 2 since card GV10's fix pass: item_counts keyed by stated level and
+ * category too (migration 21). A version 1 snapshot is refused at its file
+ * check and the load falls back to a full replay; the next cut saves a 2.
+ */
+export const SNAPSHOT_VERSION = 2;
 /** Snapshots kept at most: the latest, and one to fall back to. */
 export const SNAPSHOTS_KEPT = 2;
 
@@ -123,8 +128,8 @@ export interface ProjectionSnapshot {
   items: Cell[][];
   /** item_grants: item id, position, holder, class, expiry. */
   grants: [string, number, string, string | null, string | null][];
-  /** item_counts: scope, class, status, n. */
-  counts: [string, string, string, number][];
+  /** item_counts: scope, class, status, stated level and category ('' for none), n. */
+  counts: [string, string, string, string, string, number][];
   /** read_counts: item id, n. */
   reads: [string, number][];
   /** projection_head: seq, event id, highest ts, withheld, items, digest key, unkeyed; null for none. */
@@ -232,9 +237,18 @@ export function captureProjection(db: Db): ProjectionSnapshot {
         txt(r.expires),
       ]),
     counts: db
-      .prepare("SELECT scope, class, status, n FROM item_counts ORDER BY scope, class, status")
+      .prepare(
+        "SELECT scope, class, status, sensitivity, category, n FROM item_counts ORDER BY scope, class, status, sensitivity, category",
+      )
       .all()
-      .map((r) => [String(r.scope), String(r.class), String(r.status), Number(r.n)]),
+      .map((r) => [
+        String(r.scope),
+        String(r.class),
+        String(r.status),
+        String(r.sensitivity),
+        String(r.category),
+        Number(r.n),
+      ]),
     reads: db
       .prepare("SELECT item_id, n FROM read_counts ORDER BY item_id")
       .all()
@@ -661,7 +675,9 @@ export function restoreProjection(db: Db, payload: ProjectionSnapshot): void {
     "INSERT INTO item_grants (item_id, pos, holder, class, expires) VALUES (?, ?, ?, ?, ?)",
   );
   for (const g of payload.grants) grant.run(...g);
-  const count = db.prepare("INSERT INTO item_counts (scope, class, status, n) VALUES (?, ?, ?, ?)");
+  const count = db.prepare(
+    "INSERT INTO item_counts (scope, class, status, sensitivity, category, n) VALUES (?, ?, ?, ?, ?, ?)",
+  );
   for (const c of payload.counts) count.run(...c);
   const read = db.prepare("INSERT INTO read_counts (item_id, n) VALUES (?, ?)");
   for (const r of payload.reads) read.run(...r);

@@ -101,6 +101,7 @@ import {
   type ScopeLevel,
   SensitivityLevel,
 } from "../schema.ts";
+import { clearanceOn } from "./clearance.ts";
 import { policyProblems } from "./load.ts";
 import { routeFor } from "./promotion.ts";
 
@@ -145,6 +146,10 @@ const sortedSet = (xs: readonly unknown[]) =>
   [...new Map(xs.map((x) => [canonicalJson(x), x])).entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([, x]) => x);
+
+/** A clearance entry's key in the keyed tree (card GV10): its group, then its purpose, `*` for none. */
+const clearanceKey = (c: { member?: string; reader?: string; purpose?: string }) =>
+  `${c.member !== undefined ? `member ${c.member}` : `reader ${c.reader}`}/${c.purpose ?? "*"}`;
 
 /** The policy as a keyed tree: rows by their key, lists of values as sorted sets. */
 export function keyedPolicy(p: Policy): Record<string, Json> {
@@ -210,11 +215,16 @@ export function keyedPolicy(p: Policy): Record<string, Json> {
               ]),
             ),
           }),
+      // Card GV10: a reach keyed by its purpose, and by `<purpose>/<category>`
+      // when it names a category.
       ...(p.purposes.reach === undefined
         ? {}
         : {
             reach: Object.fromEntries(
-              p.purposes.reach.map(({ purpose, level }) => [purpose, { level }]),
+              p.purposes.reach.map(({ purpose, level, category }) => [
+                category === undefined ? purpose : `${purpose}/${category}`,
+                { level },
+              ]),
             ),
           }),
     };
@@ -225,15 +235,32 @@ export function keyedPolicy(p: Policy): Record<string, Json> {
         ? {}
         : { completers: sortedSet(p.offboarding.completers) }),
     };
-  // Card GV9's block, refused until cards GV10 and GV11: the categories as a
-  // set, the rest as written (their keyed rows are those cards' to choose).
-  if (p.sensitivity !== undefined)
+  // Card GV9's block, keyed by card GV10: the categories as a set, a default
+  // by `<scope level>/<class>`, a clearance by its group (`member <scope>` or
+  // `reader <level>`) and purpose (`/<purpose>`, `/*` for reads declaring
+  // none), its reach by category, so a diff shows each clearance per group,
+  // purpose and category; the labellers as written (card GV11's to key).
+  if (p.sensitivity !== undefined) {
+    const s = p.sensitivity;
     tree.sensitivity = {
-      ...p.sensitivity,
-      ...(p.sensitivity.categories === undefined
+      ...s,
+      ...(s.categories === undefined ? {} : { categories: sortedSet(s.categories) }),
+      ...(s.defaults === undefined
         ? {}
-        : { categories: sortedSet(p.sensitivity.categories) }),
+        : {
+            defaults: Object.fromEntries(
+              s.defaults.map(({ scope, class: c, ...d }) => [`${scope}/${c}`, d]),
+            ),
+          }),
+      ...(s.clearance === undefined
+        ? {}
+        : {
+            clearance: Object.fromEntries(
+              s.clearance.map((c) => [clearanceKey(c), { reach: c.reach }]),
+            ),
+          }),
     };
+  }
   return JSON.parse(JSON.stringify(tree)) as Record<string, Json>;
 }
 
@@ -751,8 +778,107 @@ export function ceilingWidenings(candidate: Policy, ceiling: Policy): Widening[]
 
 /** WeClone's levels lowest first; a purpose with no reach entry reaches past the highest. */
 const REACH_RANK = [...SensitivityLevel.options, "unbounded"] as const;
-const reachOf = (p: Policy, purpose: string) =>
-  REACH_RANK.indexOf(p.purposes?.reach?.find((r) => r.purpose === purpose)?.level ?? "unbounded");
+/**
+ * The highest level a purpose's reach lets a read reach in `category` (`*`:
+ * a category no entry names), as REACH_RANK's index: the lowest entry that
+ * applies there, an entry with no category applying everywhere.
+ */
+const reachOf = (p: Policy, purpose: string, category = "*") =>
+  Math.min(
+    REACH_RANK.indexOf("unbounded"),
+    ...(p.purposes?.reach ?? [])
+      .filter((r) => r.purpose === purpose && (r.category === undefined || r.category === category))
+      .map((r) => REACH_RANK.indexOf(r.level)),
+  );
+
+/** A clearance entry's reach in `category`, as REACH_RANK's index; -1 for a category it does not name. */
+const entryReach = (reach: Record<string, string> | undefined, category: string) =>
+  reach?.[category] === undefined ? -1 : REACH_RANK.indexOf(reach[category] as never);
+
+/**
+ * Card GV10's clearance against a ceiling: where the candidate lets some
+ * group and purpose reach more, in some category, than the ceiling does.
+ * Conservative, as the rest of the check is: a group and purpose the ceiling
+ * names no entry for reaches nothing there, so a new entry, or a category
+ * added to one, widens; a group's entry dropped widens (its members fall
+ * back to their reader level's entry); a candidate with no clearance under a
+ * ceiling with one opens every category to every reader. A default lowered
+ * (or dropped, back to `normal`) widens, and so does a default moved to a
+ * category in which some clearance of the candidate admits the default level
+ * where it did not in the category before.
+ */
+function clearanceWidenings(
+  candidate: Policy,
+  ceiling: Policy,
+  widen: (path: string, ceil: unknown, cand: unknown, reason: string) => void,
+): void {
+  const ceilEntries = ceiling.sensitivity?.clearance;
+  const candEntries = candidate.sensitivity?.clearance;
+  if (ceilEntries !== undefined && candEntries === undefined)
+    widen(
+      "sensitivity.clearance",
+      Object.fromEntries(ceilEntries.map((c) => [clearanceKey(c), c.reach])),
+      undefined,
+      "the candidate sets no clearance, so every reader reaches every category at every level; the ceiling clears by group, purpose and category",
+    );
+  if (ceilEntries !== undefined && candEntries !== undefined) {
+    const ceilBy = new Map(ceilEntries.map((c) => [clearanceKey(c), c]));
+    const candBy = new Map(candEntries.map((c) => [clearanceKey(c), c]));
+    for (const [key, c] of candBy) {
+      const k = ceilBy.get(key);
+      for (const category of Object.keys(c.reach).sort()) {
+        const cr = entryReach(c.reach, category);
+        const kr = entryReach(k?.reach, category);
+        if (cr > kr)
+          widen(
+            `sensitivity.clearance.${key}.reach.${category}`,
+            kr < 0 ? undefined : REACH_RANK[kr],
+            REACH_RANK[cr],
+            `the candidate clears ${key.replace(/\/\*$/, "").replace("/", " for ")} to ${REACH_RANK[cr]} in ${category}; the ceiling ${kr < 0 ? "reaches nothing there" : `stops at ${REACH_RANK[kr]}`}`,
+          );
+      }
+    }
+    for (const [key, k] of ceilBy)
+      if (k.member !== undefined && !candBy.has(key))
+        widen(
+          `sensitivity.clearance.${key}`,
+          k.reach,
+          undefined,
+          `the candidate drops the clearance of ${key.replace(/\/\*$/, "").replace("/", " for ")}, so its members fall back to their reader level's entry`,
+        );
+  }
+  // Defaults: a lower level, or a category with a lower bar, opens items;
+  // under a candidate without the filter they decide nothing.
+  if (!clearanceOn(candidate)) return;
+  const levelRank = (l: string | undefined) => REACH_RANK.indexOf((l ?? "normal") as never);
+  const defaultsOf = (p: Policy) =>
+    new Map((p.sensitivity?.defaults ?? []).map((d) => [`${d.scope}/${d.class}`, d]));
+  const ceilDefaults = defaultsOf(ceiling);
+  const candDefaults = defaultsOf(candidate);
+  const admitsAt = (p: Policy, category: string, level: number) =>
+    (p.sensitivity?.clearance ?? []).some((e) => entryReach(e.reach, category) >= level);
+  for (const key of [...new Set([...ceilDefaults.keys(), ...candDefaults.keys()])].sort()) {
+    const k = ceilDefaults.get(key);
+    const c = candDefaults.get(key);
+    if (levelRank(c?.level) < levelRank(k?.level))
+      widen(
+        `sensitivity.defaults.${key}.level`,
+        k?.level ?? "normal",
+        c?.level ?? "normal",
+        `the candidate defaults ${key} items to ${c?.level ?? "normal"}; the ceiling to ${k?.level ?? "normal"}`,
+      );
+    const kc = k?.category ?? "general";
+    const cc = c?.category ?? "general";
+    const level = Math.max(levelRank(c?.level), levelRank(k?.level));
+    if (kc !== cc && admitsAt(candidate, cc, level) && !admitsAt(candidate, kc, level))
+      widen(
+        `sensitivity.defaults.${key}.category`,
+        kc,
+        cc,
+        `the candidate files ${key} items under ${cc}, where a clearance admits them at ${REACH_RANK[level]}; under ${kc} none does`,
+      );
+  }
+}
 /** Days a redirect answers: none without the block, 30 in a block that names none (TW28). */
 const redirectDays = (p: Policy) =>
   p.offboarding === undefined ? 0 : (p.offboarding.redirect_days ?? 30);
@@ -800,18 +926,30 @@ function twinWidenings(
         `the candidate lets a ${k.purpose} read reach ${sortedSet(lost).join(", ")} content, which the ceiling forbids it`,
       );
   }
+  // Card GV10: a reach is per category where an entry names one; the cap in
+  // a category is the lowest entry that applies there.
+  // The categories some reach entry names, and `*` for every other.
+  const reachCategories = sortedSet([
+    "*",
+    ...[...(candidate.purposes?.reach ?? []), ...(ceiling.purposes?.reach ?? [])].flatMap((r) =>
+      r.category === undefined ? [] : [r.category],
+    ),
+  ]) as string[];
   for (const purpose of candidate.purposes?.list ?? []) {
     if (!ceilList.includes(purpose)) continue;
-    const c = reachOf(candidate, purpose);
-    const k = reachOf(ceiling, purpose);
-    if (c > k)
-      widen(
-        `purposes.reach.${purpose}`,
-        REACH_RANK[k],
-        REACH_RANK[c],
-        `the candidate lets a ${purpose} read reach ${REACH_RANK[c]} content; the ceiling stops it at ${REACH_RANK[k]}`,
-      );
+    for (const category of reachCategories) {
+      const c = reachOf(candidate, purpose, category);
+      const k = reachOf(ceiling, purpose, category);
+      if (c > k)
+        widen(
+          category === "*" ? `purposes.reach.${purpose}` : `purposes.reach.${purpose}/${category}`,
+          REACH_RANK[k],
+          REACH_RANK[c],
+          `the candidate lets a ${purpose} read reach ${REACH_RANK[c]} content${category === "*" ? "" : ` in ${category}`}; the ceiling stops it at ${REACH_RANK[k]}`,
+        );
+    }
   }
+  clearanceWidenings(candidate, ceiling, widen);
 
   // Offboarding (TW28): a completer may finish another person's offboarding,
   // and the redirect window tells askers the successors.

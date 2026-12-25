@@ -580,7 +580,7 @@ export async function approvals(
     }
     // A withheld candidate is not listed to anyone but its owner (card TW11).
     const stored = itemById(deps.db, r.item_id);
-    const now = unlessHeld(deps.db, actor, stored, at);
+    const now = unlessHeld(deps.db, actor, stored, at, deps.policy);
     if (now === undefined && stored !== undefined) continue;
     const live = r.state === "pending" && !r.due && now?.version === r.version;
     const item = now && r.restore ? ({ ...now, status: "candidate" } as MemoryItem) : now;
@@ -755,7 +755,7 @@ export function refuse(
             policy_id: APPROVAL_OFF_ID,
           }),
         );
-      const held = unlessHeld(db, actor, itemById(db, itemId), at);
+      const held = unlessHeld(db, actor, itemById(db, itemId), at, policy);
       // A question is declined by its owner alone (card TW16): to anyone else
       // it is refused as an id the actor cannot access is, word for word.
       const opening = askOpening(db, held);

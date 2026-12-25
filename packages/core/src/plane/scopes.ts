@@ -75,7 +75,7 @@ export async function listScopes(deps: PlaneDeps, actor: Actor, requested: strin
     const granted = new Set<string>();
     // A scope reached only through grants on items a withhold keeps from the
     // actor (card TW11) is one a read would not show it.
-    const withheld = withholdLookup(db, at);
+    const withheld = withholdLookup(db, at, policy);
     for (const item of currentItems(db)) {
       if (readable.includes(item.scope)) continue;
       // As a read with no `valid_at` judges it: access at `at`, validity at the time asked for.

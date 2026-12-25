@@ -67,10 +67,12 @@ import {
 import { readableAt } from "../policy/evaluate.ts";
 import {
   Id,
+  itemVersion,
   type MemoryEvent,
   MemoryEvent as MemoryEventShape,
   type MemoryItem,
   MemoryItem as MemoryItemShape,
+  type Policy,
 } from "../schema.ts";
 import { factOf } from "../twin/facets.ts";
 import { FACT_REF, writeFact } from "../twin/slots.ts";
@@ -168,7 +170,7 @@ export type Confirmed = z.infer<typeof Confirmed>;
 
 /** Whether the log holds an item under `id` that `actor` may read at `at`. */
 function heldReadable(deps: PlaneDeps, actor: Actor, id: string, at: string): boolean {
-  const held = unlessHeld(deps.db, actor, itemById(deps.db, id), at);
+  const held = unlessHeld(deps.db, actor, itemById(deps.db, id), at, deps.policy);
   return (
     held !== undefined && readableAt(deps.policy, actor, held, viewAt(deps.db, deps.policy, at).at)
   );
@@ -196,9 +198,10 @@ function checkIds(itemId: unknown, options: ConfirmOptions): void {
 }
 
 /** The guess under `id` as the rules read it: the item and its content's portability class. */
-function subjectOf(db: Db, id: string, actor: Actor, at: string): ConfirmSubject {
-  // A withheld guess answers as an unknown id to anyone but its owner (card TW11).
-  const item = unlessHeld(db, actor, itemById(db, id), at);
+function subjectOf(db: Db, policy: Policy, id: string, actor: Actor, at: string): ConfirmSubject {
+  // A withheld guess, or one above the asker's clearance (card GV10), answers
+  // as an unknown id to anyone but its owner (card TW11).
+  const item = unlessHeld(db, actor, itemById(db, id), at, policy);
   const done = item === undefined ? undefined : confirmationOfGuess(db, id, item.owner);
   return {
     item,
@@ -275,7 +278,12 @@ function statementOf(actor: Actor, guess: MemoryItem, id: string): MemoryItem {
     lineage: [],
     status: "active",
     store_ref: null,
-    schema_version: 1,
+    // Card GV10 (card GV52's row 48, label laundering): the statement keeps
+    // the guess's label, its level and category, so confirming a guess never
+    // drops what held it from readers.
+    ...(guess.sensitivity === undefined ? {} : { sensitivity: guess.sensitivity }),
+    ...(guess.category === undefined ? {} : { category: guess.category }),
+    schema_version: itemVersion(guess),
   } as MemoryItem;
 }
 
@@ -329,7 +337,7 @@ export async function confirm(
   const first = itemById(db, itemId);
   const version = first?.version;
   const refuseNow = (): PlannedRefusal | null => {
-    const subject = subjectOf(db, itemId, actor, at);
+    const subject = subjectOf(db, policy, itemId, actor, at);
     const r = confirmRefusal(policy, actor, itemId, subject, delegated, options.plan);
     if (r !== null) return { item_id: itemId, ...r };
     if (subject.item?.version !== version)
@@ -362,7 +370,7 @@ export async function confirm(
     policy,
     actor,
     itemId,
-    subjectOf(db, itemId, actor, at),
+    subjectOf(db, policy, itemId, actor, at),
     delegated,
     options.plan,
   );
@@ -481,7 +489,7 @@ export function checkConfirm(
 ): WriteCheckResult {
   checkCall(actor, at, "checkConfirm");
   checkIds(itemId, options);
-  const subject = subjectOf(deps.db, itemId, actor, at);
+  const subject = subjectOf(deps.db, deps.policy, itemId, actor, at);
   const r = confirmRefusal(
     deps.policy,
     actor,

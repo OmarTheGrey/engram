@@ -52,6 +52,7 @@ import {
   planSupersession,
   policyDiff,
   procedureQueue,
+  purposeProblem,
   REPLAY_THRESHOLD,
   type ReviewTarget,
   readerCounts,
@@ -312,6 +313,15 @@ function afterCursor<T>(
   return list.slice(at + 1);
 }
 
+/**
+ * Refuses (400) a purpose the workspace's policy does not list (card GV10,
+ * core's purposeProblem), before a read's store sweep and adoption run.
+ */
+function refusePurpose(workspace: Workspace, call: string, purpose: string | undefined): void {
+  const wrong = purposeProblem(workspace.deps.policy, purpose);
+  if (wrong !== null) throw new InvalidCallError(`Plane.${call}: invalid purpose: ${wrong}`);
+}
+
 /** A key file's lookup by key id, read when asked (card TW62's review, finding 7). */
 function fileKeyLookup(path: string, now: () => string): KeyLookup {
   return (id) => {
@@ -542,6 +552,9 @@ export const ROUTES: readonly Route[] = [
     errors: [400],
     handler: async ({ workspace, body, now }) => {
       const at = now();
+      // Card GV10: a purpose the policy does not list is refused before the
+      // store's sweep and adoption run, so a refused read changes nothing.
+      refusePurpose(workspace, "read", body.purpose);
       // The sync report is the owner's own sweep and adoption (item ids,
       // reasons, a content hash); core gives it to the owner only (R3-3).
       const sync = await syncStore(workspace, body.actor, at);
@@ -549,6 +562,7 @@ export const ROUTES: readonly Route[] = [
         text: body.text,
         at,
         ...(body.at === undefined ? {} : { valid_at: body.at }),
+        ...(body.purpose === undefined ? {} : { purpose: body.purpose }),
       });
       return { ...result, sync, policy: policyLabel(workspace) };
     },
@@ -565,10 +579,12 @@ export const ROUTES: readonly Route[] = [
     errors: [400],
     handler: async ({ workspace, body, params, now }) => {
       const at = now();
+      refusePurpose(workspace, "readById", body.purpose);
       const sync = await syncStore(workspace, body.actor, at);
       const result = await workspace.plane.readById(body.actor, params.itemId ?? "", {
         at,
         ...(body.at === undefined ? {} : { valid_at: body.at }),
+        ...(body.purpose === undefined ? {} : { purpose: body.purpose }),
       });
       return { ...result, sync, policy: policyLabel(workspace) };
     },
@@ -716,6 +732,9 @@ export const ROUTES: readonly Route[] = [
           at: now(),
           ...(body.text === undefined ? {} : { text: body.text }),
           ...(body.at === undefined ? {} : { valid_at: body.at }),
+          // Card GV10's fix pass: the read asked about is the one made for this
+          // purpose (core refuses one the policy does not list, 400).
+          ...(body.purpose === undefined ? {} : { purpose: body.purpose }),
         },
         // Card GV7: the guard with the same question and cap, when asked.
         body.guard === undefined
@@ -1189,7 +1208,7 @@ export const ROUTES: readonly Route[] = [
       // Never before the log's head (card RV5, RV-CORE-3), as a read is judged.
       const at = accessTime(workspace.deps.db, now());
       // An item a withhold keeps from the viewer is not shown on its events (card TW11).
-      const withheld = withholdLookup(workspace.deps.db, at);
+      const withheld = withholdLookup(workspace.deps.db, at, workspace.deps.policy);
       const view = {
         policy: workspace.policy,
         at,

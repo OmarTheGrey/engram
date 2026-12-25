@@ -104,7 +104,12 @@ const TABLES: TableSpec[] = [
     keys: ["item_id", "pos"],
     columns: ["holder", "class", "expires"],
   },
-  { table: "item_counts", keys: ["scope", "class", "status"], columns: ["n"] },
+  // Keyed by stated level and category too since card GV10's fix pass.
+  {
+    table: "item_counts",
+    keys: ["scope", "class", "status", "sensitivity", "category"],
+    columns: ["n"],
+  },
   { table: "read_counts", keys: ["item_id"], columns: ["n"] },
   // The reach epoch (card GV4): an epoch edited by hand could make a handle
   // serve a principal snapshot an event has made stale.
@@ -174,7 +179,7 @@ function comparePostings(db: Db, copy: Db): { rows: number; first: ProjectionDif
     for (const r of rows) {
       const item = JSON.parse(String(r.body)) as MemoryItem;
       if (isSealedContent(item.content)) continue;
-      for (const p of postingsOf(item.scope, item.content)) {
+      for (const p of postingsOf(item, item.content)) {
         const ids = want.get(p) ?? new Set<string>();
         ids.add(item.id);
         want.set(p, ids);
