@@ -243,6 +243,48 @@ describe("steps", () => {
     expect(events[0]?.item?.store_ref?.adapter).toBe("simulation");
   });
 
+  test("card GV35: a guard step replays as the guard's read event, its cap and candidates kept, its deadline not", async () => {
+    const workload: Workload = {
+      id: "w",
+      actors: { omar },
+      steps: [
+        write(1, 1, "alpha tea"),
+        write(2, 2, "alpha coffee"),
+        { op: "guard", as: "omar", at: at(3), question: "alpha", k: 1, deadline_ms: 50 },
+        {
+          op: "guard",
+          as: "omar",
+          at: at(4),
+          question: "anything",
+          candidates: [id(2), id(9)],
+        },
+      ],
+    };
+    const { run, events } = await replayWorkload(workload, testPolicy());
+    const guards = events.filter((e) => e.op === "read");
+    expect(guards).toHaveLength(2);
+    expect(guards[0]?.reason).toMatch(/; guard; cut to 1 of 2$/);
+    expect(guards[1]?.reason).toMatch(/; guard; 2 ids proposed, 1 admitted$/);
+    // A guard is a read in the report: its outcome counts in the utility proxy.
+    expect(run.outcomes.slice(2).map((o) => [o.op, o.returned.length])).toEqual([
+      ["read", 1],
+      ["read", 1],
+    ]);
+    expect(run.outcomes[3]?.returned).toEqual([id(2)]);
+    expect(run.utility.reads).toBe(2);
+  });
+
+  test("card GV35: a guard step without a word or with a cap out of range is refused before anything runs", () => {
+    for (const step of [
+      { op: "guard", as: "omar", at: AT, question: "" },
+      { op: "guard", as: "omar", at: AT, question: "x", k: 0 },
+      { op: "guard", as: "omar", at: AT, question: "x", deadline_ms: -1 },
+    ])
+      expect(() => checkWorkload({ id: "w", actors: { omar }, steps: [step] })).toThrow(
+        /invalid workload/,
+      );
+  });
+
   test("a sweep by a non-member is denied as on the plane", async () => {
     const run = await runWorkload(
       { id: "w", actors: { omar }, steps: [{ op: "retain", as: "omar", at: AT, scope: "team:x" }] },

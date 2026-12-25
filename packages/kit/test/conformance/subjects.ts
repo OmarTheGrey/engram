@@ -191,6 +191,29 @@ export const BROKEN: Broken[] = [
     fails: "a credential that is not model-sourced makes no write and no read",
   },
   {
+    // Card GV35: drops the guard option, so every read is an unguarded POST /read.
+    subject: variant("ignores the guard option", ({ guard: _guard, ...options }: KitOptions) =>
+      reference.create(options),
+    ),
+    fails: "with the guard option a read is the guard's, one read event",
+  },
+  {
+    // Card GV35: on a guard its deadline cut, reads again without the guard.
+    subject: variant("falls back to a read on a cut", (options: KitOptions) => {
+      const inner = reference.create(options);
+      const { guard: _guard, ...unguarded } = options;
+      const plain = createKit(unguarded);
+      return {
+        write: inner.write,
+        async read(input) {
+          const shown = await inner.read(input);
+          return shown === "" ? (await plain.recall(String(input.query))).text : shown;
+        },
+      };
+    }),
+    fails: "with the guard option a deadline cut shows nothing and never falls back to a read",
+  },
+  {
     // Shows the model nothing it read.
     subject: variant("reads nothing", (options: KitOptions) => ({
       write: reference.create(options).write,

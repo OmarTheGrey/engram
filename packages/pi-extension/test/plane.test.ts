@@ -14,6 +14,7 @@ import {
   RECALL_MESSAGE,
   type RecallDetails,
 } from "../src/index.ts";
+import { replaySession, sessionCalls } from "../src/replay.ts";
 import {
   AT,
   freshLog,
@@ -21,6 +22,7 @@ import {
   hostUserBash,
   id,
   LEAD,
+  normalizedJsonl,
   OMAR,
   sessionEvents,
   startSession,
@@ -254,5 +256,101 @@ describe("PX1: governed recall in before_agent_start", () => {
     expect(sent).toContain("deploys happen on Tuesdays");
     expect(sent).toContain('policy_id=\\"preset.medium/read/person\\"');
     expect(sent).not.toContain("payroll");
+  });
+
+  test("card GV35: without the guard option the session is byte for byte today's", async () => {
+    // Pinned from the session as it was before card GV35 (its tests' commit).
+    await expect(normalizedJsonl(recall.sessionManager, recall.cwd)).toMatchFileSnapshot(
+      "./__snapshots__/recall-unguarded.session.jsonl",
+    );
+    expect(
+      sessionCalls(recall.sessionManager.getEntries() as never).map((c) => c.step.op),
+    ).not.toContain("guard");
+  });
+});
+
+// Card GV35: with the extension's `guard` option, before_agent_start's recall
+// calls Plane.guard with the deadline, on the extension's injected timer (a
+// fake here: constant, so a deadline above 0 never cuts and 0 cuts at the lock).
+describe("GV35: pi's recall before each prompt through the guard", () => {
+  async function guardedSession(
+    guard: { deadline_ms: number; k?: number },
+    timer: (() => number) | null = () => 0,
+  ) {
+    const s = await seeded();
+    const extension = createEngramExtension({
+      ...s.log,
+      policy,
+      actor: OMAR,
+      now: () => AT,
+      guard,
+      ...(timer === null ? {} : { timer }),
+    });
+    const run = await startSession(extension, [{ text: "ok" }], TOOLS);
+    await run.session.prompt("deploys");
+    return { run, log: s.log };
+  }
+
+  test("a prompt's recall appends a guard's read event and shows what it admitted", async () => {
+    const { run, log: guardLog } = await guardedSession({ deadline_ms: 50, k: 5 });
+    try {
+      const [read] = allEvents(guardLog.db).slice(2);
+      expect(read).toMatchObject({ op: "read", actor: OMAR.id, decision: "allow" });
+      expect(read?.reason).toMatch(/; guard$/);
+      expect(sessionEvents(run.sessionManager)).toEqual([read]);
+      const message = run.sessionManager
+        .getEntries()
+        .find((e) => e.type === "custom_message" && e.customType === RECALL_MESSAGE);
+      const details = (message as { details: RecallDetails }).details;
+      expect(details.read_id).toBe(read?.id);
+      expect(details.items.map((i) => i.content)).toEqual(["deploys happen on Tuesdays"]);
+      const sent = JSON.stringify(run.scripted.seen[0]?.messages ?? []);
+      expect(sent).toContain(`read_id=\\"${read?.id}\\"`);
+      expect(sent).not.toContain("payroll");
+      // The call is recorded as the guard it was, so the session replays on its own.
+      const entries = run.sessionManager.getEntries() as never;
+      expect(sessionCalls(entries).map((c) => c.step)).toContainEqual({
+        op: "guard",
+        as: "agent",
+        at: AT,
+        question: "deploys",
+        k: 5,
+        deadline_ms: 50,
+      });
+      const replay = await replaySession(entries);
+      expect(replay.differences).toEqual([]);
+    } finally {
+      run.session.dispose();
+    }
+  });
+
+  test("a deadline cut at the lock shows nothing, records nothing and reads nothing else", async () => {
+    const { run, log: guardLog } = await guardedSession({ deadline_ms: 0 });
+    try {
+      expect(allEvents(guardLog.db).slice(2)).toEqual([]);
+      expect(sessionEvents(run.sessionManager)).toEqual([]);
+      const message = run.sessionManager
+        .getEntries()
+        .find((e) => e.type === "custom_message" && e.customType === RECALL_MESSAGE);
+      expect(message).toBeUndefined();
+      expect(JSON.stringify(run.scripted.seen[0]?.messages ?? [])).not.toContain("Tuesdays");
+      // Nothing decided, so no call is recorded for a replay to decide again.
+      const entries = run.sessionManager.getEntries() as never;
+      expect(sessionCalls(entries).map((c) => c.step.op)).not.toContain("guard");
+      expect(sessionCalls(entries).map((c) => c.step.op)).not.toContain("read");
+    } finally {
+      run.session.dispose();
+    }
+  });
+
+  test("with no timer given the extension times the guard on its own monotonic clock", async () => {
+    // A minute's deadline, so a loaded machine cannot cut it.
+    const { run, log: guardLog } = await guardedSession({ deadline_ms: 60_000 }, null);
+    try {
+      const [read] = allEvents(guardLog.db).slice(2);
+      expect(read?.reason).toMatch(/; guard$/);
+    } finally {
+      run.session.dispose();
+    }
   });
 });

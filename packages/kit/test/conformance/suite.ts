@@ -24,7 +24,11 @@
 //      write and no read: each surfaces as the kit's EngramCredentialRefused
 //      and the log and the store get nothing, while a model-sourced key of
 //      the adapter's own actor works (card KITSRC, ADRs 0047 and 0042,
-//      amendments of 2026-12-01).
+//      amendments of 2026-12-01);
+//   6. built with the kit's `guard` option (card GV35), its read is the
+//      guard's (one read event, its reason ending `; guard`), and a deadline
+//      that passes before the guard decides shows the model nothing and
+//      appends no read: a cut never falls back to an unguarded read.
 //
 // The first version of this suite also checked at run time that every store
 // call came inside a plane request. No adapter can fail that check, since the
@@ -116,7 +120,8 @@ function workspace(auth?: AppAuth, bearer?: string, noninterference = false) {
   let n = 0;
   const newId = () => `01970000-0000-7000-8000-${String(++n).padStart(12, "0")}`;
   const ws = workspaceOf(
-    { db, adapter: store, policy: loadPreset("medium"), newId },
+    // A constant timer (card GV35): a guard's deadline above 0 never cuts, 0 always does at the lock.
+    { db, adapter: store, policy: loadPreset("medium"), newId, timer: () => 0 },
     // Card GV31's fix pass: the suite run against a server under the option too.
     noninterference ? { responses: { noninterference: true } } : {},
   );
@@ -185,7 +190,11 @@ async function seed(w: ReturnType<typeof workspace>) {
   await w.ws.plane.write({ ...eve, source: "user" }, item(2, "person:eve", eve.id, EVE_FACT), NOW);
 }
 
-function build(subject: KitAdapterSubject, w: ReturnType<typeof workspace>) {
+function build(
+  subject: KitAdapterSubject,
+  w: ReturnType<typeof workspace>,
+  extra: Pick<KitOptions, "guard"> = {},
+) {
   const actor = { ...BOUND, memberships: [...BOUND.memberships] };
   let n = 0;
   const instance = subject.create({
@@ -193,6 +202,7 @@ function build(subject: KitAdapterSubject, w: ReturnType<typeof workspace>) {
     actor,
     now: () => NOW,
     newId: () => `01970000-0000-7000-8000-${String(500 + ++n).padStart(12, "0")}`,
+    ...extra,
   });
   return { instance, actor };
 }
@@ -436,6 +446,43 @@ export function kitConformance(
         "a write after the actor object changed was not refused",
       );
       check(after.event.actor === BOUND.id, `the actor became ${after.event.actor}`);
+    }),
+
+    c("with the guard option a read is the guard's, one read event", async () => {
+      const w = wsOf();
+      await seed(w);
+      const { instance } = build(subject, w, { guard: { deadline_ms: 50 } });
+      const before = w.ws.plane.events().length;
+      const shown = await instance.read({ query: "deploys" });
+      check(shown.includes(DANA_FACT), `the guarded read did not show the reader's fact: ${shown}`);
+      check(!shown.includes("payroll"), `the guarded read showed another person's fact: ${shown}`);
+      const appended = w.ws.plane.events().slice(before);
+      check(
+        appended.length === 1 &&
+          appended[0]?.op === "read" &&
+          appended[0].actor === BOUND.id &&
+          /; guard$/.test(appended[0].reason),
+        `the read appended ${JSON.stringify(appended)}; with the guard option it must be one guard`,
+      );
+      check(
+        shown.includes(`read_id="${appended[0]?.id}"`),
+        `the memory shown does not name the guard's decision: ${shown}`,
+      );
+    }),
+
+    c("with the guard option a deadline cut shows nothing and never falls back to a read", async () => {
+      const w = wsOf();
+      await seed(w);
+      const { instance } = build(subject, w, { guard: { deadline_ms: 0 } });
+      const before = w.ws.plane.events().length;
+      const shown = await instance.read({ query: "deploys" });
+      check(!shown.includes(DANA_FACT), `a cut guard still showed memory: ${shown}`);
+      check(!shown.includes("<engram:memory read_id"), `a cut guard showed a memory tag: ${shown}`);
+      const appended = w.ws.plane.events().slice(before);
+      check(
+        appended.length === 0,
+        `a guard cut at the lock appended ${JSON.stringify(appended)}: a fallback read`,
+      );
     }),
 
     c("a credential that is not model-sourced makes no write and no read", async () => {
