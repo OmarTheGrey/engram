@@ -110,8 +110,9 @@ describe("the pi package under the Govern profile (card GV35)", () => {
   }, 60_000);
 
   it("ENGRAM_GUARD=off, or a policy that is not the profile, reads before each prompt as before", async () => {
-    for (const env of [{ ENGRAM_GUARD: "off" }, { ENGRAM_POLICY: "medium" }]) {
-      const { reads, calls } = await session(env as Record<string, string>);
+    const cases: Record<string, string>[] = [{ ENGRAM_GUARD: "off" }, { ENGRAM_POLICY: "medium" }];
+    for (const env of cases) {
+      const { reads, calls } = await session(env);
       expect(calls.filter((c) => c.op === "read")).toHaveLength(2);
       expect(calls.map((c) => c.op)).not.toContain("guard");
       expect(reads).toHaveLength(2);
