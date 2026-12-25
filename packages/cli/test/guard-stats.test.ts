@@ -166,10 +166,8 @@ describe("engram guard stats", () => {
       );
       expect(r.out).toMatch(/after a policy reload: none/);
       expect(r.out).toMatch(/after the reach epoch moves: none/);
-      // Deadline and overload are not measured yet: never printed as observed zeros.
-      expect(r.out).toMatch(
-        /released nothing: unavailable 0, deadline 0, overload not yet measured \(card GV22\)/,
-      );
+      // Card GV22: admission control's refusals are counted, none on this server.
+      expect(r.out).toMatch(/released nothing: unavailable 0, deadline 0, overload 0, rate 0/);
       expect(r.out).toMatch(
         /deadlines \(card GV7\): 0 guards with one, 0 cut short, 0 of 0 timed answered later than the deadline plus 5 ms, miss rate -/,
       );
@@ -183,7 +181,12 @@ describe("engram guard stats", () => {
       };
       expect(body.guards).toBe(4);
       expect(body.warm.guards).toBe(3);
-      expect(body.released_nothing).toEqual({ deadline: 0, overload: null, unavailable: 0 });
+      expect(body.released_nothing).toEqual({
+        deadline: 0,
+        overload: 0,
+        rate: 0,
+        unavailable: 0,
+      });
       expect(j.out).not.toMatch(/sum_ms|max_ms/);
       for (const needle of namesIn(db)) expect(j.out, needle).not.toContain(needle);
     } finally {
