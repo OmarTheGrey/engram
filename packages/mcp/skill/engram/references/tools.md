@@ -58,7 +58,7 @@ Why one of your reads returned what it did: per item its score components, rank,
 
 Why one item is not in the read a query would make now: the first stage that kept it out (match, status, ttl, validity, rank cut) and its rule, or that the read returns it. Nothing written.
 
-- Arguments: `item_id`: string; `query` (optional): string; `at` (optional): string.
+- Arguments: `item_id`: string; `query` (optional): string; `at` (optional): string; `guard` (optional): boolean; `k` (optional): integer.
 - Read-only, idempotent. Acts as: you, source model.
 - A minimal call: `{"item_id":"<an item id>","query":"release freeze"}`
 
@@ -68,7 +68,7 @@ Why one item is not in the read a query would make now: the first stage that kep
 
 Call before answering or acting from memory: what you may be told for a question: the first k (1-100, default 10) admitted items, ranked, in the memory tag, and the store's freshness. It never scans the store itself. candidates: ids your retriever found; you get those you may read, in order.
 
-- Arguments: `question`: string; `k` (optional): integer; `candidates` (optional): list of string.
+- Arguments: `question`: string; `k` (optional): integer; `candidates` (optional): list of string; `deadline_ms` (optional): number.
 - Read-only, idempotent. Acts as: you, source model.
 - A minimal call: `{"question":"release freeze"}`
 

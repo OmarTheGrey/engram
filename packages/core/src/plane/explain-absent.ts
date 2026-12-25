@@ -64,8 +64,10 @@ import type { PlaneDeps, ReadQuery } from "../plane.ts";
 import { evaluateRead, reachable, readableScope } from "../policy/evaluate.ts";
 import { Id, type MemoryItem, Timestamp } from "../schema.ts";
 import { idShownTo } from "../visible.ts";
-import { accessTime, matching } from "./read.ts";
+import { GUARD_CAP_ID, GUARD_FETCH_LIMIT_ID, GUARD_K_DEFAULT, GUARD_K_MAX } from "./guard.ts";
+import { accessTime, type DecisionView, decideUnrecorded, matching } from "./read.ts";
 import { matchesQuery, queryTerms, retrieve } from "./retrieve.ts";
+import { matchedTerms } from "./text-index.ts";
 import { withholdLookup } from "./withheld.ts";
 
 /** The rule of the match stage: the read's query text did not make the item a candidate. */
@@ -78,7 +80,15 @@ const coreLimitOf = (deps: Pick<PlaneDeps, "retrieval">): number | undefined =>
 export const ABSENT_RANK_CUT_ID = "engram/read/rank-cut";
 
 /** The stages an answer may name, in the read's order. */
-export const ABSENCE_STAGES = ["match", "status", "ttl", "validity", "rank-cut"] as const;
+export const ABSENCE_STAGES = [
+  "match",
+  "fetch-cut",
+  "status",
+  "ttl",
+  "validity",
+  "rank-cut",
+  "cap-cut",
+] as const;
 
 export const AbsenceExplanation = z
   .strictObject({
@@ -100,7 +110,7 @@ export const AbsenceExplanation = z
     }),
     stage: z.enum(ABSENCE_STAGES).nullable().meta({
       description:
-        "The first stage that kept the item out, in the read's order: match (the query text did not make it a candidate), status (not active), ttl (past its ttl), validity (outside its validity window at valid_at), rank-cut (admitted, but below the core pipeline's read limit). Null when it is returned, or on a refusal.",
+        "The first stage that kept the item out, in the read's order: match (the query text did not make it a candidate), fetch-cut (for a guard on the text index: matched and admissible, but past the fetch's limit; card GV7), status (not active), ttl (past its ttl), validity (outside its validity window at valid_at), rank-cut (admitted, but below the core pipeline's read limit), cap-cut (for a guard: admitted and ranked, but below its cap k; card GV7). Null when it is returned, or on a refusal.",
     }),
     policy_id: z.string().nullable().meta({
       description:
@@ -123,11 +133,13 @@ export type AbsenceExplanation = z.infer<typeof AbsenceExplanation>;
 export type ReadStage =
   | "reach"
   | "match"
+  | "fetch-cut"
   | "status"
   | "ttl"
   | "access"
   | "validity"
   | "rank-cut"
+  | "cap-cut"
   | "returned";
 
 /** Where the read stops `item`, and the rule there; computed for anyone, shown by explainAbsent only as allowed. */
@@ -225,9 +237,90 @@ export async function readOutcomes(
 export const absenceRefusal = (actor: Actor, itemId: string) =>
   `${actor.id} cannot ask why item ${itemId} is not in a read: the plane answers only for an item its asker may read by id, in a scope it may read as a member or admitted to it by the read filter`;
 
+/**
+ * Card GV7: explain a guard instead of the plain read. `guard.k` is its cap
+ * (GUARD_K_DEFAULT when absent); the guard explained has no deadline, since
+ * a deadline changes which admitted items are fetched and ranked, never
+ * whether an item is admitted.
+ */
+export interface AbsenceOptions {
+  guard?: { k?: number };
+}
+
+/**
+ * Where the guard with `question` and cap `k` stops the item under `itemId`
+ * (card GV7; card GV52's row 34), from the guard's own decision, run under
+ * the lock and recorded nowhere (plane/read.ts decideUnrecorded): returned;
+ * a candidate the read filter refuses, at its filter stage; admitted but
+ * below the cap, cap-cut; admitted but below the core pipeline's read limit,
+ * rank-cut (card GV7's review); not a candidate but held by the question's words
+ * on a plane built with the text index, at its filter stage when the filter
+ * would refuse it (the fetch offers live items first) and fetch-cut when it
+ * would not; else match.
+ */
+async function guardOutcome(
+  deps: PlaneDeps,
+  actor: Actor,
+  item: MemoryItem,
+  query: ReadQuery,
+  k: number,
+  at: string,
+  validAt: string,
+): Promise<ReadOutcome> {
+  let view: DecisionView | undefined;
+  await decideUnrecorded(
+    deps,
+    actor,
+    { ...query, text: query.text ?? "" },
+    {
+      cap: k,
+      observe: (v) => {
+        view = v;
+      },
+    },
+  );
+  if (view === undefined) throw new Error("explainAbsent: the guard's decision was not observed");
+  const seen = view.candidates.find((c) => c.item.id === item.id);
+  if (seen !== undefined) {
+    if (!seen.decision.admitted)
+      return {
+        stage: FILTER_STAGE[seen.decision.check as keyof typeof FILTER_STAGE],
+        policy_id: seen.decision.policy_id,
+      };
+    // Admitted: returned, ranked below the cap, or (under the core pipeline
+    // with a limit) ranked below its read limit before the cap is reached
+    // (the review's nit: rank-cut, never the cap's rule).
+    if (view.shown.includes(item.id))
+      return { stage: "returned", policy_id: seen.decision.policy_id };
+    return view.ranked.includes(item.id)
+      ? { stage: "cap-cut", policy_id: GUARD_CAP_ID }
+      : { stage: "rank-cut", policy_id: ABSENT_RANK_CUT_ID };
+  }
+  if (view.indexed && matchedTerms(item.content, view.words).length > 0) {
+    const decision = evaluateRead(deps.policy, actor, item, at, validAt);
+    return decision.admitted
+      ? { stage: "fetch-cut", policy_id: GUARD_FETCH_LIMIT_ID }
+      : {
+          stage: FILTER_STAGE[decision.check as keyof typeof FILTER_STAGE],
+          policy_id: decision.policy_id,
+        };
+  }
+  return { stage: "match", policy_id: ABSENT_MATCH_ID };
+}
+
 /** Each stage's words: the stage and its rule, never an instant of the item. */
-function stageReason(stage: (typeof ABSENCE_STAGES)[number], limit: number | undefined): string {
+function stageReason(
+  stage: (typeof ABSENCE_STAGES)[number],
+  limit: number | undefined,
+  guarded = false,
+): string {
+  if (stage === "match" && guarded)
+    return "not a candidate: the guard's question did not match it (on a plane built with the text index, by whole words, so a word inside a longer word is no match)";
   switch (stage) {
+    case "fetch-cut":
+      return "matched and admissible, but past the fetch's limit on the text index: the guard's fetch offers its first matches in its order (live first, then most words held, then the latest valid_from)";
+    case "cap-cut":
+      return "admitted, but ranked below the guard's cap";
     case "match":
       return "not a candidate: the read's query text did not match it";
     case "status":
@@ -253,11 +346,17 @@ export async function explainAbsent(
   actor: Actor,
   itemId: string,
   query: ReadQuery,
+  options: AbsenceOptions = {},
 ): Promise<AbsenceExplanation> {
   const { validAt } = readTimes(actor, query, "explainAbsent");
   if (!Id.safeParse(itemId).success)
     throw new InvalidCallError(
       `Plane.explainAbsent: invalid item id ${JSON.stringify(itemId)}; expected a UUIDv7`,
+    );
+  const k = options.guard === undefined ? undefined : (options.guard.k ?? GUARD_K_DEFAULT);
+  if (k !== undefined && (!Number.isInteger(k) || k < 1 || k > GUARD_K_MAX))
+    throw new InvalidCallError(
+      `Plane.explainAbsent: the guard's k must be an integer from 1 to ${GUARD_K_MAX}, not ${JSON.stringify(options.guard?.k)}`,
     );
   // The access time and the projection in one snapshot, under the log's lock (see the module comment).
   const { at, projected } = deps.db.transaction(() => ({
@@ -283,7 +382,11 @@ export async function explainAbsent(
       policy_id: null,
       reason: absenceRefusal(actor, itemId),
     };
-  const outcome = (await readOutcomes(deps, actor, query, at, validAt, projected)).get(itemId);
+  const asked = byId.get(itemId);
+  const outcome =
+    k !== undefined && asked !== undefined
+      ? await guardOutcome(deps, actor, asked, query, k, at, validAt)
+      : (await readOutcomes(deps, actor, query, at, validAt, projected)).get(itemId);
   if (outcome === undefined || outcome.stage === "reach" || outcome.stage === "access")
     // Unreachable for an entitled actor (see the module comment); kept a refusal, never a leak.
     return {
@@ -301,7 +404,7 @@ export async function explainAbsent(
       absent: false,
       stage: null,
       policy_id: outcome.policy_id,
-      reason: `not absent: the read returns it, admitted by ${outcome.policy_id}`,
+      reason: `not absent: the ${k === undefined ? "read" : "guard"} returns it, admitted by ${outcome.policy_id}`,
     };
   return {
     ...base,
@@ -309,6 +412,6 @@ export async function explainAbsent(
     absent: true,
     stage: outcome.stage,
     policy_id: outcome.policy_id,
-    reason: `absent at the ${outcome.stage} stage: ${stageReason(outcome.stage, coreLimitOf(deps))}`,
+    reason: `absent at the ${outcome.stage} stage: ${stageReason(outcome.stage, coreLimitOf(deps), k !== undefined)}`,
   };
 }

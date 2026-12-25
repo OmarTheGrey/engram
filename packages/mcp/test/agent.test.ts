@@ -400,6 +400,64 @@ describe("the agent profile's tools, each through an MCP client", () => {
     );
     expect(explained.text).not.toMatch(/rollup [0-9]|undefined/);
   });
+  // Card GV7: the deadline through the MCP, and why not for a guard.
+  it("memory_guard (card GV7) takes deadline_ms: in time it answers in full; a deadline of 0 decides and records nothing, no tag, cut at the lock", async () => {
+    const ws = await agentWorkspace(undefined, { timer: () => 0 });
+    const { call } = await agentClient(ws);
+    const full = await call("memory_guard", { question: "release freeze", deadline_ms: 2000 });
+    expect(full.isError).toBe(false);
+    expect(full.structured).toMatchObject({ complete: true, cut: null });
+    const before = ws.workspace.plane.events().length;
+    const none = await call("memory_guard", { question: "release freeze", deadline_ms: 0 });
+    expect(none.isError).toBe(false);
+    expect(none.text).not.toMatch(/<engram:memory/);
+    expect(none.text).toMatch(
+      /nothing decided: the deadline of 0 ms passed before the log's lock was taken \(engram\/guard\/deadline\)/,
+    );
+    expect(none.structured).toMatchObject({
+      decision_id: null,
+      policy_id: "engram/guard/deadline",
+      complete: false,
+      cut: { rule: "engram/guard/deadline", stage: "lock", fetched: 0, ranked: 0 },
+      count: 0,
+    });
+    expect(ws.workspace.plane.events().length).toBe(before);
+    // A deadline outside 0 to a minute is refused by the schema.
+    const bad = await call("memory_guard", { question: "release freeze", deadline_ms: 60_001 });
+    expect(bad.isError).toBe(true);
+  });
+
+  it("memory_why_not with guard (card GV7) explains the guard's answer: a returned item, and one below the cap", async () => {
+    const ws = await agentWorkspace();
+    const { call } = await agentClient(ws);
+    const g = await call("memory_guard", { question: "release freeze", k: 1 });
+    const kept = (g.structured.items as { item_id: string }[])[0]?.item_id;
+    const read = await call("memory_read", { query: "release freeze" });
+    const ids = (read.structured.items as { item_id: string }[]).map((i) => i.item_id);
+    const below = ids.find((i) => i !== kept);
+    expect(kept).toBeDefined();
+    const returned = await call("memory_why_not", {
+      item_id: kept,
+      query: "release freeze",
+      guard: true,
+      k: 1,
+    });
+    expect(returned.structured).toMatchObject({ answered: true, absent: false });
+    if (below !== undefined) {
+      const capped = await call("memory_why_not", {
+        item_id: below,
+        query: "release freeze",
+        guard: true,
+        k: 1,
+      });
+      expect(capped.structured).toMatchObject({
+        absent: true,
+        stage: "cap-cut",
+        policy_id: "engram/guard/cap",
+      });
+    }
+  });
+
   it("memory_guard (card GV1) tags the capped context with its decision id; its structured content holds ids, rules and timings, no content and no event", async () => {
     const ws = await agentWorkspace();
     const { call } = await agentClient(ws);
@@ -495,10 +553,12 @@ describe("the agent profile's tools, each through an MCP client", () => {
     expect(r.text).toMatch(/first after start 1/);
     // Card GV23's fix pass: counts not measured yet are said so, never zeros.
     expect(r.text).toMatch(
-      /released nothing: unavailable 0; deadline not yet measured \(card GV7\); overload not yet measured \(card GV22\)/,
+      /released nothing: unavailable 0; deadline 0; overload not yet measured \(card GV22\)/,
     );
+    // Card GV7: the deadline-miss rate, none timed yet.
+    expect(r.text).toMatch(/deadlines: 0 guards with one, 0 cut short, 0 of 0 timed/);
     expect(r.structured).toMatchObject({
-      released_nothing: { deadline: null, overload: null, unavailable: 0 },
+      released_nothing: { deadline: 0, overload: null, unavailable: 0 },
     });
     expect(r.structured).toMatchObject({ guards: 3, warm_guards: 2, first_after_start: 1 });
     expect(r.structured).not.toHaveProperty("slo");

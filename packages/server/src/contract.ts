@@ -61,6 +61,9 @@ import {
   FORMALITIES,
   Grant,
   GUARD_CANDIDATES_MAX,
+  GUARD_DEADLINE_ID,
+  GUARD_DEADLINE_MAX_MS,
+  GUARD_FETCH_LIMIT_ID,
   GUARD_K_DEFAULT,
   GUARD_K_MAX,
   InterviewAnswer,
@@ -272,9 +275,14 @@ export const GuardRequest = z.strictObject({
   audience: z.array(z.string()).optional().meta({
     description: "Who will see or hear the answer. Refused (501, card GV34) until card GV34 lands.",
   }),
-  deadline_ms: z.number().positive().optional().meta({
-    description: "The time the whole call may take. Refused (501, card GV7) until card GV7 lands.",
-  }),
+  deadline_ms: z
+    .number()
+    .min(0)
+    .max(GUARD_DEADLINE_MAX_MS)
+    .optional()
+    .meta({
+      description: `The time the whole call may take, in milliseconds from the guard's start (card GV7): 0 to ${GUARD_DEADLINE_MAX_MS}. It bounds the wait for the log's lock (a lock not taken in time answers an empty context with decision_id null and policy_id ${GUARD_DEADLINE_ID}, recorded nowhere), the fetch's size on a server built with the text index, and the rank, which stops with what it has scored; the read filter runs on every fetched candidate whatever the deadline. A cut call answers complete false and says where in cut. Not covered: the final sync of the read event's commit and a store's own fetch.`,
+    }),
   candidates: z
     .array(z.string().meta({ format: "uuid" }))
     .max(GUARD_CANDIDATES_MAX)
@@ -294,6 +302,28 @@ export const GuardAdoption = z
       "The store's adoption, which the guard never runs itself (card GV1): the server adopts the store's own memories in the background every interval_ms; age_ms is the time since its last pass ended, rounded down to whole seconds (so a multiple of 1000), null before the first; the same for every asker of the server at one moment. A record written into the store reaches a guard at most one interval and one pass later; POST /read adopts at once. The guard's adoption is null when the server runs no background adoption: engram serve and engram mcp run one whenever they hold a store, so there it means no store.",
   });
 
+/** Card GV7: where and why a guard did not run every stage in full. */
+export const GuardCut = z
+  .strictObject({
+    rule: z.enum([GUARD_DEADLINE_ID, GUARD_FETCH_LIMIT_ID]).meta({
+      description: `${GUARD_DEADLINE_ID}: the deadline cut it; ${GUARD_FETCH_LIMIT_ID}: the fetch on the text index left out a live match at the server's own limit.`,
+    }),
+    stage: z.enum(["lock", "fetch", "rank"]).meta({
+      description:
+        "lock: the deadline passed before the log's lock was taken; fetch: the fetch left out a live match; rank: the rank stopped at the deadline with admitted candidates unranked.",
+    }),
+    fetched: z.int().nonnegative().meta({
+      description: "The candidates the read filter judged: every one it fetched.",
+    }),
+    ranked: z.int().nonnegative().meta({
+      description: "Of those it admitted, how many were ranked before the cut.",
+    }),
+  })
+  .meta({
+    description:
+      "Card GV7: the admitted items a guard returns never depend on its deadline being met, only which of them are fetched, ranked and returned. The read event's reason records the same cut by counts alone.",
+  });
+
 // No stage timing (card GV1's fix pass, finding 1): a resolve and a fetch scan
 // the whole log, so their times grow with what the asker may not read; they
 // go to the operator's decision export (engram.guard.<stage>_ms) instead.
@@ -307,16 +337,19 @@ export const GuardResponse = z.strictObject({
     description:
       "The read's own count, not a count of what the guard returned: the items in the asker's reach (a scope it may read as a member, or a grant naming it) that match the question (with candidates, that the retriever proposed) and that the read filter removed: outside their validity window, not active, past their ttl, or reached through a grant whose class or expiry fails. Never an item outside the asker's reach, one a withhold keeps from it, or an admitted item the cap cut.",
   }),
-  decision_id: z.string().meta({
+  decision_id: z.string().nullable().meta({
     description:
-      "The id of the read event the guard appended, committed before this answer left; POST /explain/{readId} takes it.",
+      "The id of the read event the guard appended, committed before this answer left; POST /explain/{readId} takes it. Null when its deadline passed before the log's lock was taken (card GV7): nothing was decided or recorded.",
   }),
   policy_id: z.string().meta({
-    description: "The read rule the guard was decided under, as its read event records it.",
+    description: `The read rule the guard was decided under, as its read event records it; ${GUARD_DEADLINE_ID} when its deadline passed before anything was decided.`,
   }),
   complete: z.boolean().meta({
     description:
-      "Whether the guard ran every stage in full: a boolean, always true until card GV7's deadline can cut a call short.",
+      "Whether the guard ran every stage in full: false exactly when cut is not null (card GV7).",
+  }),
+  cut: GuardCut.nullable().meta({
+    description: "Where and why the guard did not run every stage in full, or null (card GV7).",
   }),
   adoption: GuardAdoption.nullable().meta({
     description:
@@ -461,7 +494,7 @@ export const GuardStatsResponse = z.strictObject({
     .strictObject({
       deadline: z.int().nonnegative().nullable().meta({
         description:
-          "A deadline that left nothing (card GV7); null: not yet measured, since no guard has a deadline until card GV7.",
+          "A deadline that left nothing (card GV7): a guard with a deadline whose cut was the deadline's and that returned no item, the log's lock not taken in time among them. Never null on this server.",
       }),
       overload: z.int().nonnegative().nullable().meta({
         description:
@@ -474,6 +507,31 @@ export const GuardStatsResponse = z.strictObject({
     .meta({
       description:
         "Guards that released nothing, by reason. None is held for a later append (plan rule 5). A null count is not measured on this server yet, never an observed zero.",
+    }),
+  deadlines: z
+    .strictObject({
+      guards: z.int().nonnegative().meta({ description: "Guards answered with a deadline." }),
+      cut: z.int().nonnegative().meta({
+        description: "Of those, the ones that did not run every stage in full (complete false).",
+      }),
+      late: z.int().nonnegative().meta({
+        description:
+          "Of those with a served time, the ones answered later than their deadline plus tolerance_ms, from the request reaching the app on the server's timer.",
+      }),
+      timed: z.int().nonnegative().meta({
+        description: "Of those, the ones with a served time (the server has a timer).",
+      }),
+      tolerance_ms: z.number().nonnegative().meta({
+        description:
+          "What the deadline does not cover and a guard may take beyond it before it counts as late: the read event's final sync and the work before and after the plane's call (card GV7, proposed: 5 ms).",
+      }),
+      miss_rate: z.number().min(0).max(1).nullable().meta({
+        description: "late divided by timed; null before any guard with a deadline was timed.",
+      }),
+    })
+    .meta({
+      description:
+        "The deadline-miss rate (card GV7; ADR 0073, decision 5): counts since this server started, never per actor, scope or item.",
     }),
   adoption: z
     .strictObject({
@@ -1013,6 +1071,20 @@ export const ExplainAbsentRequest = z.strictObject({
   item_id: z.string(),
   text: z.string().optional().meta({ description: "The read's query text, as for /read." }),
   at: validAt,
+  guard: z
+    .strictObject({
+      k: z
+        .int()
+        .min(1)
+        .max(GUARD_K_MAX)
+        .optional()
+        .meta({ description: `The guard's cap, as for /guard; default ${GUARD_K_DEFAULT}.` }),
+    })
+    .optional()
+    .meta({
+      description:
+        "Card GV7: explain the guard with the same question (text) and cap instead of /read: its own match (on a server built with the text index, by whole words, so a word inside a longer word is no match), the fetch's cut (fetch-cut) and the cap's (cap-cut), from the guard's own decision, recorded nowhere. The guard explained has no deadline: a deadline changes which admitted items are fetched and ranked, never whether one is admitted.",
+    }),
 });
 export const WhoCanReadScopeRequest = z.strictObject({ actor: Actor, scope: z.string() });
 

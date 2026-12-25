@@ -331,6 +331,10 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/grant/stale",
   "engram/grant/status",
   "engram/grant/unchanged",
+  // Card GV7: a guard's cuts (the deadline's, the fetch's limit) and a why-not's cap stage, never an event's rule.
+  "engram/guard/cap",
+  "engram/guard/deadline",
+  "engram/guard/fetch-limit",
   // Card TW62's review: an import as the person by anyone but that person.
   "engram/import/person",
   // Card TW62: a key that outranks the agent, recorded, or refused.

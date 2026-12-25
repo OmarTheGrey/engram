@@ -299,7 +299,7 @@ describe("engram guard", () => {
     expect(logEvents(db).map((e) => e.op)).toEqual(["read"]);
   });
 
-  it("refuses a missing question, a bad k, and a purpose or deadline naming their cards, exit 2", async () => {
+  it("refuses a missing question, a bad k, a deadline that is not a time, and a purpose naming its card, exit 2", async () => {
     const { db } = await adopted();
     const missing = await cli(guardArgs(db));
     expect(missing.code).toBe(2);
@@ -309,12 +309,39 @@ describe("engram guard", () => {
       expect(bad.code, k).toBe(2);
       expect(bad.err, k).toContain(`--k ${k}`);
     }
-    const deadline = await cli(guardArgs(db, "release", "--deadline-ms", "20"));
-    expect(deadline.code).toBe(2);
-    expect(deadline.err).toContain("card GV7");
+    for (const d of ["60001", "soon", "1e3"]) {
+      const bad = await cli(guardArgs(db, "release", "--deadline-ms", d));
+      expect(bad.code, d).toBe(2);
+      expect(bad.err, d).toContain(`--deadline-ms ${d} is not a number of milliseconds`);
+    }
+    // A negative one is no option argument at all: refused before it is read.
+    expect((await cli(guardArgs(db, "release", "--deadline-ms=-1"))).code).toBe(2);
     const purpose = await cli(guardArgs(db, "release", "--purpose", "audit"));
     expect(purpose.code).toBe(2);
     expect(purpose.err).toContain("card GV10");
+  });
+});
+
+/** Card GV7: the deadline through the CLI. */
+describe("engram guard --deadline-ms (card GV7)", () => {
+  it("in time answers in full; a deadline of 0 prints that nothing was decided or recorded, exit 0", async () => {
+    const { db } = await adopted();
+    const full = await cli(guardArgs(db, "release", "--deadline-ms", "2000"));
+    expect(full.code, full.err).toBe(0);
+    expect(full.out).not.toContain("cut short");
+    const before = logEvents(db).length;
+    const none = await cli(guardArgs(db, "release", "--deadline-ms", "0", "--json"));
+    expect(none.code, none.err).toBe(0);
+    expect(JSON.parse(none.out)).toMatchObject({
+      decision_id: null,
+      policy_id: "engram/guard/deadline",
+      complete: false,
+      cut: { rule: "engram/guard/deadline", stage: "lock" },
+    });
+    const text = await cli(guardArgs(db, "release", "--deadline-ms", "0"));
+    expect(text.out).toContain("nothing decided, rule engram/guard/deadline");
+    expect(text.out).toContain("the deadline of 0 ms passed before the log's lock was taken");
+    expect(logEvents(db).length).toBe(before);
   });
 });
 

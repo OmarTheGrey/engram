@@ -5,7 +5,7 @@
 // PRECISION); what a caller observes is the same, except the differences the
 // "documented differences" block pins per dialect (ADR 0024 amendments).
 import { afterEach, describe, expect, test } from "vitest";
-import { type Db, type Param, SnapshotUseError } from "../../src/db/db.ts";
+import { type Db, DbLockWaitError, type Param, SnapshotUseError } from "../../src/db/db.ts";
 import { MIGRATIONS, migrate } from "../../src/db/migrate.ts";
 import { STATEMENT_CACHE_SIZE, statementCacheStats } from "../../src/db/statement-cache.ts";
 import { type Backend, backendDb } from "./backends.ts";
@@ -272,6 +272,45 @@ export function dbContract(backend: Backend): void {
           .all()
           .map((r) => r.seq),
       ).toEqual([0, 1, 2, 3]);
+    });
+
+    // Card GV7: a guard's deadline bounds its wait for the log's lock. The
+    // bound is the outermost transaction's, at most the backend's own limit,
+    // and the backend's own wait comes back after it, taken or not.
+    test("card GV7: a bounded wait gives up when another connection holds the lock, and leaves the default wait as it was", () => {
+      const [a, b] = backend.pair();
+      open.push(a, b);
+      a.exec("CREATE TABLE t (a INTEGER)");
+      const insert = (db: Db, n: number) => db.prepare("INSERT INTO t VALUES (?)").run(n);
+      a.transaction(() => {
+        insert(a, 1);
+        expect(() => b.transaction(() => insert(b, 2), { waitMs: 20 })).toThrow(DbLockWaitError);
+        expect(() => b.transaction(() => insert(b, 3), { waitMs: 0 })).toThrow(DbLockWaitError);
+      });
+      // Free now: the bound takes the lock at once, and nothing of the refused bodies ran.
+      expect(b.transaction(() => insert(b, 4), { waitMs: 20 })).toMatchObject({});
+      expect(
+        b
+          .prepare("SELECT a FROM t ORDER BY a")
+          .all()
+          .map((r) => Number(r.a)),
+      ).toEqual([1, 4]);
+      // The backend's own wait is back: 5 s on SQLite, no lock timeout on Postgres.
+      if (b.dialect === "sqlite")
+        expect(Number(Object.values(b.prepare("PRAGMA busy_timeout").get() ?? {})[0])).toBe(5000);
+      else expect(String(b.prepare("SHOW lock_timeout").get()?.lock_timeout)).toBe("0");
+    });
+
+    test("card GV7: a nested transaction ignores a bound, and a bound that is not a time is refused before anything runs", () => {
+      const { db, insert, rows } = table();
+      db.transaction(() => {
+        insert(1);
+        db.transaction(() => insert(2), { waitMs: 0 });
+      });
+      expect(rows()).toEqual([1, 2]);
+      for (const waitMs of [-1, Number.NaN, Number.POSITIVE_INFINITY])
+        expect(() => db.transaction(() => insert(9), { waitMs })).toThrow(/waitMs/);
+      expect(rows()).toEqual([1, 2]);
     });
   });
 

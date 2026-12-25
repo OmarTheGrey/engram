@@ -41,6 +41,7 @@ import {
   type FactWritten,
   type Grant,
   GUARD_CANDIDATES_MAX,
+  GUARD_DEADLINE_MAX_MS,
   GUARD_K_MAX,
   type HeldAnswer,
   type HoldActResult,
@@ -658,10 +659,13 @@ interface GuardAnswer {
   items: MemoryItem[];
   explanations: ReadAnswer["explanations"];
   filtered: number;
-  decision_id: string;
+  /** Null when the deadline passed before the log's lock was taken (card GV7). */
+  decision_id: string | null;
   policy_id: string;
   timings?: Record<string, number> | null;
   complete: boolean;
+  /** Where and why the guard did not run every stage in full (card GV7). */
+  cut: { rule: string; stage: string; fetched: number; ranked: number } | null;
   adoption: { interval_ms: number; age_ms: number | null } | null;
   policy: string;
 }
@@ -698,8 +702,10 @@ function guardLines(g: GuardAnswer): string[] {
  * the first k (default 10) admitted items, ranked and explained, and the id
  * of the read event recorded. No sweep and no adoption run first: in process
  * no background adoption runs either, so a store folder's records not yet in
- * the log are not seen (engram read adopts them). A purpose or a deadline is
- * refused (exit 2) naming the card that builds it. `--timings`, in process
+ * the log are not seen (engram read adopts them). A purpose is refused (exit
+ * 2) naming the card that builds it. `--deadline-ms` (card GV7) bounds the
+ * call: a lock not taken in time prints that nothing was decided or
+ * recorded, and a cut call says where it was cut. `--timings`, in process
  * only, makes the one call to core's Plane.guard instead of the route, whose
  * answer carries no stage timing, and prints each stage's time on this
  * machine (the fix pass, finding 1); with --server it is refused.
@@ -719,8 +725,17 @@ export const GUARD = plane({
       throw new UsageError(`--k ${kText} is not a whole number from 1 to ${GUARD_K_MAX}`);
     const deadline = values["deadline-ms"];
     const deadlineMs = deadline === undefined ? undefined : Number(deadline);
-    if (deadline !== undefined && !(Number.isFinite(deadlineMs) && (deadlineMs as number) > 0))
-      throw new UsageError(`--deadline-ms ${deadline} is not a positive number of milliseconds`);
+    if (
+      deadline !== undefined &&
+      !(
+        /^\d+(\.\d+)?$/.test(deadline) &&
+        (deadlineMs as number) >= 0 &&
+        (deadlineMs as number) <= GUARD_DEADLINE_MAX_MS
+      )
+    )
+      throw new UsageError(
+        `--deadline-ms ${deadline} is not a number of milliseconds from 0 to ${GUARD_DEADLINE_MAX_MS}`,
+      );
     const clock = callClock(values, io);
     const timings = values.timings === true;
     // Card GV40: the ids an external retriever found, in its order; the plane checks each.
@@ -791,8 +806,9 @@ export const GUARD = plane({
       explanations: r.explanations as GuardAnswer["explanations"],
       filtered: r.filtered,
       decision_id: r.decision_id,
-      policy_id: r.event.policy_id,
+      policy_id: r.policy_id,
       complete: r.complete,
+      cut: r.cut,
       adoption: null,
       policy: ws.policyLabel,
       timings: r.timings,
@@ -805,9 +821,19 @@ export const GUARD = plane({
         code: 0,
         out: json({ actor: a, question: p.question, ...g, log: logLabel(conn) }),
       };
+    // Card GV7: a deadline missed at the lock decided and recorded nothing.
+    if (g.decision_id === null)
+      return {
+        code: 0,
+        out: text([
+          `guard as ${a.id} (${a.level}) under ${g.policy}: nothing decided, rule ${g.policy_id}`,
+          `the deadline of ${p.deadlineMs} ms passed before the log's lock was taken: an empty context, and nothing recorded`,
+          ...guardLines(g),
+        ]),
+      };
     const lines = [
       `guard ${g.decision_id} as ${a.id} (${a.level}) under ${g.policy}, rule ${g.policy_id}`,
-      `${plural(g.items.length, "item")} returned${p.k === undefined ? "" : ` (k ${p.k})`}${filteredText(g.filtered)}${g.complete ? "" : ", cut short"}`,
+      `${plural(g.items.length, "item")} returned${p.k === undefined ? "" : ` (k ${p.k})`}${filteredText(g.filtered)}${g.cut === null ? "" : `, cut short at the ${g.cut.stage} (${g.cut.rule}): ${g.cut.ranked} ranked of ${g.cut.fetched} fetched`}`,
       ...guardLines(g),
     ];
     const rows = g.items.map((item, i) => ({ item, explanation: g.explanations[i] }));
@@ -850,6 +876,15 @@ interface GuardStatsAnswer {
     after_reach_epoch: ColdPathAnswer;
   };
   released_nothing: { deadline: number | null; overload: number | null; unavailable: number };
+  /** Card GV7: the deadline-miss rate. */
+  deadlines?: {
+    guards: number;
+    cut: number;
+    late: number;
+    timed: number;
+    tolerance_ms: number;
+    miss_rate: number | null;
+  };
   adoption: {
     passes: number;
     failures: number;
@@ -943,6 +978,11 @@ function guardStatsLines(g: GuardStatsAnswer, where: string): string[] {
     cold("after the reach epoch moves", g.cold.after_reach_epoch, "no reach epoch until card GV4"),
     "",
     `released nothing: unavailable ${g.released_nothing.unavailable}, deadline ${count(g.released_nothing.deadline, "GV7")}, overload ${count(g.released_nothing.overload, "GV22")}`,
+    ...(g.deadlines === undefined
+      ? []
+      : [
+          `deadlines (card GV7): ${g.deadlines.guards} guards with one, ${g.deadlines.cut} cut short, ${g.deadlines.late} of ${g.deadlines.timed} timed answered later than the deadline plus ${g.deadlines.tolerance_ms} ms, miss rate ${g.deadlines.miss_rate === null ? "-" : g.deadlines.miss_rate.toFixed(3)}`,
+        ]),
   );
   const a = g.adoption;
   lines.push(
@@ -2469,6 +2509,22 @@ export const EXPLAIN = plane({
       );
     if (absent !== undefined && !Id.safeParse(absent).success)
       throw new UsageError(`--absent ${absent} is not an item id (a UUIDv7)`);
+    // Card GV7: the guard's why-not.
+    const guarded = values.guard === true;
+    if (
+      (guarded || values.k !== undefined || values.retrieval !== undefined) &&
+      absent === undefined
+    )
+      throw new UsageError("--guard, --k and --retrieval explain a guard: give them with --absent");
+    if (values.k !== undefined && !guarded)
+      throw new UsageError("--k is the guard's cap: give it with --guard");
+    const kText = values.k;
+    if (
+      kText !== undefined &&
+      (!/^\d+$/.test(kText) || Number(kText) < 1 || Number(kText) > GUARD_K_MAX)
+    )
+      throw new UsageError(`--k ${kText} is not a whole number from 1 to ${GUARD_K_MAX}`);
+    retrievalOf(values.retrieval, serverOf(io, values));
     const [readId, ...rest] = positionals;
     if (absent === undefined && (readId === undefined || rest.length > 0))
       throw new UsageError("give exactly one read id: engram explain <readId>");
@@ -2490,6 +2546,7 @@ export const EXPLAIN = plane({
               root: values.root,
               owner: values.owner,
               "import-valid-from": values["import-valid-from"],
+              ...(values.retrieval === undefined ? {} : { retrieval: values.retrieval }),
             }),
       },
       session: { requireStore: false, mustExist: true, readOnlyStore: true },
@@ -2499,6 +2556,7 @@ export const EXPLAIN = plane({
       absent,
       text: absent === undefined ? undefined : positionals.join(" ") || undefined,
       validAt,
+      guard: guarded ? (kText === undefined ? {} : { k: Number(kText) }) : undefined,
     };
   },
   request: (p, actor) =>
@@ -2511,6 +2569,7 @@ export const EXPLAIN = plane({
             item_id: p.absent,
             ...(p.text === undefined ? {} : { text: p.text }),
             ...(p.validAt === undefined ? {} : { at: p.validAt }),
+            ...(p.guard === undefined ? {} : { guard: p.guard }),
           },
         },
   call: async (conn, request) =>

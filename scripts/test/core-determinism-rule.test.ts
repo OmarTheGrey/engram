@@ -346,7 +346,8 @@ describe("the core determinism rule", () => {
     const lines = (file: string) =>
       findings(readFileSync(join(root, "packages", "core", file), "utf8")).map((f) => f.line);
     expect(lines("src/db/postgres-worker.ts")).toEqual([40, 47, 60]);
-    expect(lines("src/db/postgres.ts")).toEqual([250, 268]);
+    // Card GV7 added the bounded begin above them.
+    expect(lines("src/db/postgres.ts")).toEqual([269, 287]);
   });
 
   test("every core source blanks to balanced brackets, so no string, comment or regex was misread", () => {

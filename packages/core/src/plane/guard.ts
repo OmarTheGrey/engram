@@ -15,7 +15,9 @@
 //   filter, rank, record), from the timer the boundary injects
 //   (PlaneDeps.timer, as newId is injected; core reads no clock), or null
 //   when none is;
-// - `complete`, always true until card GV7 adds the deadline.
+// - `complete` and `cut` (card GV7): whether the call ran every stage in
+//   full, and where and why it did not (the deadline below, or a fetch on
+//   the text index that left out a live match at the plane's own limit).
 //
 // The resolve stage reads the asker's principal snapshot (card GV4,
 // plane/principal.ts): its reach, kept per actor and policy until an event
@@ -33,9 +35,38 @@
 // committed. The stage marks are then the batch's: resolve and fetch, filter
 // and rank as each guard's decision passed them, record at the commit.
 //
-// A purpose, an audience and a deadline are refused, naming the card that
-// builds each (GV10, GV34 and GV7), until those land: a caller never gets a
-// guard that silently ignores what it asked for.
+// A purpose and an audience are refused, naming the card that builds each
+// (GV10 and GV34), until those land: a caller never gets a guard that
+// silently ignores what it asked for.
+//
+// The deadline (card GV7; ADR 0073 decision 5): `deadline_ms`, on the
+// injected timer from the call's start (core reads no clock, so a plane with
+// no timer refuses one), bounds the whole call but the filter. Before the
+// lock: the time left bounds the wait for the log's lock (Db.transaction's
+// waitMs: a busy timeout on SQLite, a lock_timeout on Postgres, never longer
+// than the backend's own wait), and so does it bound the read of the
+// asker's reach under the lock that the principal snapshot and card GV3's
+// reach fall back to when their looks before it disagree under write churn
+// (the review's second finding: every outermost transaction of the call
+// waits at most the time left); none left, or the lock not taken in it,
+// returns an empty context with the rule GUARD_DEADLINE_ID, no event and no
+// decision id, counted by the server's statistics and recorded nowhere else
+// (ADR 0073 decision 9: no record held only in memory). Under the lock: on
+// the text index the fetch's limit is the time left's (deadlineFetchLimit,
+// the recall knob); the read filter runs on every fetched candidate, its
+// reach, grant, class, status, ttl and validity checks whatever the time;
+// the rank walks the admitted candidates in a fixed order (candidate id, or
+// a retriever's order) and stops when no time is left, with what it has
+// scored. So admission does not depend on the deadline (the thirteenth
+// invariant, test/property/deadline.test.ts); which admitted items are
+// fetched, ranked and returned may. A cut call answers `complete: false`,
+// says where in `cut` and its read event's reason ends its guard clauses
+// with `; cut at deadline after <n> of <m> fetched`, counts only. Not
+// covered: the final sync of the read event's commit (card GV6's durability
+// mode) and a store's own search on a plane without the text index; the
+// served route allows a stated tolerance (5 ms, proposed) for them. A guard
+// with a deadline takes the single path even under the batch option, whose
+// wait its deadline could not bound.
 //
 // On a plane built with `retrieval: { pipeline: "index" }` (card GV5) the
 // fetch stage asks the plane's text index (text-index.ts) instead of the
@@ -79,7 +110,13 @@ import type { PlaneDeps, ReadResult } from "../plane.ts";
 import { NotImplementedYet } from "../plane.ts";
 import { Id } from "../schema.ts";
 import { batchedRead } from "./batch.ts";
-import { filteredRead, READ_STAGES, type ReadStage } from "./read.ts";
+import {
+  DeadlineMissError,
+  filteredRead,
+  type RankReport,
+  READ_STAGES,
+  type ReadStage,
+} from "./read.ts";
 import { checkCall } from "./write.ts";
 
 /** The cap a guard applies when it names none (card GV1; proposed, ADR 0073 decision 6). */
@@ -93,6 +130,18 @@ export const GUARD_K_MAX = 100;
  * statement of key seeks.
  */
 export const GUARD_CANDIDATES_MAX = 200;
+/**
+ * The longest deadline a guard takes, in milliseconds (card GV7): a minute,
+ * longer than either backend waits for the log's lock by itself, so a
+ * deadline never lengthens that wait.
+ */
+export const GUARD_DEADLINE_MAX_MS = 60_000;
+/** The rule of a guard its deadline cut (card GV7): at the lock, the fetch or the rank. */
+export const GUARD_DEADLINE_ID = "engram/guard/deadline";
+/** The rule of a guard whose fetch on the text index left out a live match at the plane's own limit (card GV7). */
+export const GUARD_FETCH_LIMIT_ID = "engram/guard/fetch-limit";
+/** The rule of an admitted item a guard's cap left out (card GV7's why-not, explain-absent.ts). */
+export const GUARD_CAP_ID = "engram/guard/cap";
 /** The guard's five stages, in order (plan section 5). */
 export const GUARD_STAGES = READ_STAGES;
 export type GuardStage = ReadStage;
@@ -107,7 +156,12 @@ export interface GuardQuery {
   purpose?: string;
   /** Who will see or hear the answer; refused until card GV34 lands. */
   audience?: readonly string[];
-  /** The time the whole call may take, in milliseconds; refused until card GV7 lands. */
+  /**
+   * The time the whole call may take, in milliseconds from its start on the
+   * plane's injected timer (card GV7): 0 to GUARD_DEADLINE_MAX_MS. It bounds
+   * every wait for the log's lock, the fetch's limit on the text index and the
+   * rank; never the filter. Refused on a plane with no timer.
+   */
   deadline_ms?: number;
   /**
    * Item ids an external retriever proposes, in its order, at most
@@ -122,6 +176,23 @@ export interface GuardQuery {
 
 /** The time each stage took, in the injected timer's unit (milliseconds for performance.now). */
 export type GuardTimings = Record<GuardStage, number>;
+
+/**
+ * Where and why a guard did not run every stage in full (card GV7). `rule`
+ * is GUARD_DEADLINE_ID when its deadline cut it, GUARD_FETCH_LIMIT_ID when
+ * the fetch on the text index left out a live match at the plane's own
+ * limit. `stage`: `lock`, the deadline passed before the log's lock was
+ * taken (nothing decided or recorded); `fetch`, the fetch left out a live
+ * match; `rank`, the rank stopped at the deadline with admitted candidates
+ * unranked (it wins over a fetch's cut). `fetched` is the candidates the
+ * filter judged, every one of them; `ranked`, the admitted ones ranked.
+ */
+export interface GuardCut {
+  rule: typeof GUARD_DEADLINE_ID | typeof GUARD_FETCH_LIMIT_ID;
+  stage: "lock" | "fetch" | "rank";
+  fetched: number;
+  ranked: number;
+}
 
 /**
  * What a guard returns. `items` and `explanations` are the first k of a
@@ -158,25 +229,37 @@ export type GuardTimings = Record<GuardStage, number>;
  * parity in the number of hidden items, not in hidden activity during that
  * window. Returning any of these would be a disclosure change under card
  * GV31's classes, not this card's.
+ * A guard whose deadline passed before it took the log's lock (card GV7)
+ * decided and recorded nothing: no items, `event` and `decision_id` null,
+ * `policy_id` GUARD_DEADLINE_ID, `cut` its stage `lock`.
  */
 export interface GuardResult {
   items: ReadResult["items"];
   explanations: ReadResult["explanations"];
   filtered: number;
-  event: ReadResult["event"];
-  /** The id of the read event the guard appended. */
-  decision_id: string;
+  event: ReadResult["event"] | null;
+  /** The id of the read event the guard appended; null when it appended none (a deadline missed at the lock). */
+  decision_id: string | null;
+  /** The read rule the guard was decided under, as its event records it; GUARD_DEADLINE_ID when nothing was decided. */
+  policy_id: string;
   /** The time spent in each stage; null when the plane has no timer. */
   timings: GuardTimings | null;
-  /** Whether the guard ran every stage in full; a boolean, always true until card GV7's deadline. */
+  /** Whether the guard ran every stage in full: false exactly when `cut` is not null (card GV7). */
   complete: boolean;
+  /** Where and why it did not, or null (card GV7). */
+  cut: GuardCut | null;
+}
+
+/** A guard that decided (every guard without a deadline): its event and decision id are set. */
+export interface DecidedGuard extends GuardResult {
+  event: ReadResult["event"];
+  decision_id: string;
 }
 
 /** The parts of a guard not yet built, each with its card, in the order they are checked. */
-const NOT_YET: readonly { field: "purpose" | "audience" | "deadline_ms"; card: string }[] = [
+const NOT_YET: readonly { field: "purpose" | "audience"; card: string }[] = [
   { field: "purpose", card: "GV10" },
   { field: "audience", card: "GV34" },
-  { field: "deadline_ms", card: "GV7" },
 ];
 
 /**
@@ -213,11 +296,48 @@ function candidatesOf(value: unknown): string[] | undefined {
   });
 }
 
+/** A deadline as given, checked (card GV7): undefined for none. */
+function deadlineOf(value: unknown, timer: (() => number) | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  if (
+    typeof value !== "number" ||
+    !Number.isFinite(value) ||
+    value < 0 ||
+    value > GUARD_DEADLINE_MAX_MS
+  )
+    throw new InvalidCallError(
+      `Plane.guard: deadline_ms must be a time in milliseconds from 0 to ${GUARD_DEADLINE_MAX_MS}, not ${JSON.stringify(value)}`,
+    );
+  if (timer === undefined)
+    throw new InvalidCallError(
+      "Plane.guard: a deadline needs the plane's injected timer (PlaneDeps.timer), since core reads no clock",
+    );
+  return value;
+}
+
+/**
+ * Where a decided guard was cut (card GV7), from what its decision fetched
+ * and ranked: the rank's stop first, then the fetch's cut, by the deadline
+ * when it lowered the fetch's limit; null when it ran in full.
+ */
+function cutOf(r: RankReport | undefined): GuardCut | null {
+  if (r === undefined) return null;
+  const counts = { fetched: r.fetched, ranked: r.ranked };
+  if (r.ranked < r.admitted) return { rule: GUARD_DEADLINE_ID, stage: "rank", ...counts };
+  if (r.fetchCut)
+    return {
+      rule: r.byDeadline ? GUARD_DEADLINE_ID : GUARD_FETCH_LIMIT_ID,
+      stage: "fetch",
+      ...counts,
+    };
+  return null;
+}
+
 /**
  * Plane.guard (see the module comment). A malformed actor, time, question,
- * cap or candidate list is refused with InvalidCallError, and a purpose,
- * audience or deadline with NotImplementedYet naming its card, before the
- * log is touched.
+ * cap, candidate list or deadline is refused with InvalidCallError, and a
+ * purpose or audience with NotImplementedYet naming its card, before the log
+ * is touched.
  */
 export async function guard(
   deps: PlaneDeps,
@@ -238,6 +358,7 @@ export async function guard(
   const candidates = candidatesOf(query.candidates);
   for (const { field, card } of NOT_YET)
     if (query[field] !== undefined) throw new NotImplementedYet(`guard (${field})`, card);
+  const deadline = deadlineOf(query.deadline_ms, timer);
   const r = deps.retrieval;
   if (
     r?.pipeline === "index" &&
@@ -248,6 +369,12 @@ export async function guard(
       `Plane.guard: the text index's fetch limit must be a whole number of at least 1, not ${JSON.stringify(r.fetch)}`,
     );
   const marks: Partial<Record<GuardStage, number>> = {};
+  let report: RankReport | undefined;
+  // Card GV7: the time left, on the injected timer, from the call's start.
+  const left =
+    deadline === undefined || timer === undefined || start === undefined
+      ? undefined
+      : () => deadline - (timer() - start);
   const hooks = {
     cap: k,
     ...(candidates === undefined ? {} : { candidates }),
@@ -258,23 +385,54 @@ export async function guard(
             marks[stage] = timer();
           },
         }),
+    // What the decision fetched and ranked, for `complete` and `cut`.
+    report: (rr: RankReport) => {
+      report = rr;
+    },
+    ...(left === undefined ? {} : { left }),
   };
   const readQuery = { text: question, at: query.at };
-  // Card GV6: under the batch option the guard is decided with the others
-  // that arrive with it, on one read snapshot, and answered only once the
-  // batch's read events have committed (plane/batch.ts).
-  const read =
-    deps.commit?.batch !== undefined
-      ? await batchedRead(deps, actor, readQuery, hooks)
-      : await filteredRead(deps, actor, readQuery, undefined, hooks);
+  let read: ReadResult;
+  try {
+    // Card GV6: under the batch option the guard is decided with the others
+    // that arrive with it, on one read snapshot, and answered only once the
+    // batch's read events have committed (plane/batch.ts). Card GV7: a guard
+    // with a deadline takes the single path, whose wait for the lock its
+    // deadline bounds.
+    read =
+      deps.commit?.batch !== undefined && left === undefined
+        ? await batchedRead(deps, actor, readQuery, hooks)
+        : await filteredRead(deps, actor, readQuery, undefined, hooks);
+  } catch (e) {
+    if (!(e instanceof DeadlineMissError)) throw e;
+    // Card GV7: the deadline passed before the lock was taken, or the lock
+    // was not taken in the time left. An empty context with the deadline's
+    // rule; nothing decided, nothing recorded (ADR 0073, decision 9).
+    return {
+      items: [],
+      explanations: [],
+      filtered: 0,
+      event: null,
+      decision_id: null,
+      policy_id: GUARD_DEADLINE_ID,
+      timings: start === undefined ? null : timingsOf(start, marks),
+      complete: false,
+      cut: { rule: GUARD_DEADLINE_ID, stage: "lock", fetched: 0, ranked: 0 },
+    };
+  }
+  // A guard on the text index reports its fetch's cut with or without a
+  // deadline (card GV52's point for card GV7: `complete` says it too).
+  const cut = cutOf(report);
   return {
     items: read.items,
     explanations: read.explanations,
     filtered: read.filtered,
     event: read.event,
     decision_id: read.event.id,
+    policy_id: read.event.policy_id,
     timings: start === undefined ? null : timingsOf(start, marks),
-    complete: true,
+    complete: cut === null,
+    cut,
   };
 }
 

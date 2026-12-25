@@ -718,13 +718,21 @@ function readParts(
  * was built at the epoch the log stands at, else brought forward from its
  * shell by the events since (card GV51), else built now (and kept when the
  * key can be trusted). Off, or with card GV3's oracle reads registered on the
- * handle, the reach is read as reachOf reads it and nothing is kept.
+ * handle, the reach is read as reachOf reads it and nothing is kept. `left`,
+ * a guard's time left (card GV7's review, its second finding), bounds the
+ * wait for the log's lock when the looks before it fall back to reading under
+ * it; read only then, and its running out throws DbLockWaitError.
  */
-export function resolvePrincipal(db: Db, policy: Policy, actor: Actor): Resolved {
+export function resolvePrincipal(
+  db: Db,
+  policy: Policy,
+  actor: Actor,
+  left?: () => number,
+): Resolved {
   const c = cacheOf(db);
   const scopes = readableScopes(policy, actor);
   if (!c.on || projectionOverride(db)?.reach !== undefined)
-    return { reach: reachOf(db, policy, actor), scopes };
+    return { reach: reachOf(db, policy, actor, left), scopes };
   const key = principalKey(policy, actor);
   const now = readKey(db);
   settle(c, now);
@@ -768,10 +776,16 @@ export function resolvePrincipal(db: Db, policy: Policy, actor: Actor): Resolved
   }
   // Card GV51: on the handle's read snapshot where it has one, so no writer
   // is waited for (card GV6's finding on the lock's fallbacks).
-  read ??= consistently(db, () => {
-    const k = readKey(db);
-    return { key: k, ...readParts(db, policy, actor, scopes, c, k) };
-  });
+  // Card GV7's review: a guard's deadline bounds the wait for the lock when
+  // this falls back to it (`left`).
+  read ??= consistently(
+    db,
+    () => {
+      const k = readKey(db);
+      return { key: k, ...readParts(db, policy, actor, scopes, c, k) };
+    },
+    left,
+  );
   const snapshot = snapshotOf(key, read.key, scopes, read.columns, read.granted, 0, undefined);
   if (trusted(read.key)) {
     c.shared += read.shared;

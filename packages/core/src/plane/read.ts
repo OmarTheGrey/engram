@@ -52,6 +52,7 @@
 import { type Actor, ExplainDeniedError, InvalidCallError, UnknownReadError } from "../actor.ts";
 import { strictContentHash } from "../content-hash.ts";
 import { sealableOn } from "../crypto/sealed.ts";
+import { DbLockWaitError } from "../db/db.ts";
 import { appendEvent, headAfter, type ProjectionHead } from "../events.ts";
 import {
   byCode,
@@ -64,6 +65,7 @@ import {
 } from "../items.ts";
 import type { PlaneDeps, ReadQuery, ReadResult, ReadWithin } from "../plane.ts";
 import { evaluateRead, type ReadCheck, readableScope, readRuleId } from "../policy/evaluate.ts";
+import { retentionRule } from "../policy/retention.ts";
 import { inForce, withheldFrom } from "../policy/withhold.ts";
 import {
   type Match,
@@ -82,7 +84,7 @@ import {
   Scope,
   UNLABELLED_VERSION,
 } from "../schema.ts";
-import { compareTimestamps } from "../time.ts";
+import { addSeconds, compareTimestamps } from "../time.ts";
 import { disclosedGrantsUsed, disclosedItem } from "../visible.ts";
 import { isAsk } from "./ask-mark.ts";
 import { itemOrigins } from "./origins.ts";
@@ -91,6 +93,8 @@ import { formatReadReason, shownReadReason } from "./read-reason.ts";
 import { matchesQuery, queryTerms, retrieve, scoreComponents } from "./retrieve.ts";
 import {
   type Fetched,
+  type FetchedRow,
+  type FetchTimes,
   fetchIndexed,
   fetchOrder,
   matchedTerms,
@@ -258,30 +262,68 @@ function byIdCandidate(
   );
 }
 
-/** The fetch's limit M of a plane built with the text index (card GV5). */
+/** The fetch's limit M of a plane built with the text index (card GV5), before any deadline. */
 function fetchLimit(deps: PlaneDeps): number {
   const r = deps.retrieval;
   return r?.pipeline === "index" ? (r.fetch ?? TEXT_INDEX_FETCH_DEFAULT) : TEXT_INDEX_FETCH_DEFAULT;
 }
 
 /**
+ * Card GV7: the fetch's limit M under a deadline, from the time left when
+ * the fetch starts: DEADLINE_FETCH_PER_MS candidates for each millisecond
+ * left, whole, at most the plane's own limit, 0 when no time is left. The
+ * rate is proposed, for card GV2's cells to calibrate (a decision entry of
+ * card GV7): at the default limit of 1,000 a deadline of 20 ms left fetches
+ * in full, 10 ms half and 5 ms a quarter.
+ */
+export const DEADLINE_FETCH_PER_MS = 50;
+
+export function deadlineFetchLimit(limit: number, leftMs: number): number {
+  if (!(leftMs > 0)) return 0;
+  return Math.min(limit, Math.floor(leftMs * DEADLINE_FETCH_PER_MS));
+}
+
+/**
+ * Whether a rule's ttl (the policy's retention for the item's scope level
+ * and class, from its valid_from) has run out at `at` (card GV7): the one
+ * part of an item's liveness its columns do not hold. Its own ttl is a
+ * column (ttl_expires), which the fetch judges itself.
+ */
+function ruleTtlPassed(policy: PlaneDeps["policy"], row: FetchedRow, at: string): boolean {
+  const ttl = retentionRule(policy, row.scope, row.class as MemoryItem["class"])?.ttl ?? null;
+  if (ttl === null) return false;
+  const end = addSeconds(row.valid_from, ttl);
+  return end !== null && compareTimestamps(end, at) <= 0;
+}
+
+/**
  * A guard's candidates on a plane built with the text index (card GV5,
  * text-index.ts), under the log's lock, in id order: the items of `pool`
  * holding a word of the question, in the fetch's order (text-index.ts
- * fetchOrder: active first, then most words held, then the latest
- * valid_from, then id), the first `limit`; `cut` says whether an active
+ * fetchOrder: live first, then most words held, then the latest valid_from
+ * as an instant, then id), the first `limit`; `cut` says whether a live
  * matching item of the pool was left out, which the guard's reason states.
+ * Live is what the read filter admits (card GV7, card GV52's points): for an
+ * item of a readable scope, active, within its own and its rule's ttl at
+ * `times.at` and within its validity window at `times.validAt`, so an item
+ * the filter will refuse takes no place of the cut; for an item the plane
+ * matches (below), `admits`, the read filter itself, a grant's class and
+ * expiry included.
  * The index is asked about the reader's readable member `scopes` only, so no posting
  * of an item in another scope is read; an item of the pool reached through a
  * grant outside those scopes, and one whose stored content is sealed (so the
  * index holds no word of it), is matched by the plane over its content and
  * ordered with the rest. An item the index returns that the pool does not
  * hold (one withheld from the reader, card TW11) is dropped after the fetch,
- * and the fetch is asked again for as many more, so the candidates are the
- * first `limit` of the pool's own matches whatever another actor withholds.
- * The fetch asks for one more than `limit`, so a cut is known. No words (a
- * question of stopwords alone) asks for every item, as a read without terms
- * does.
+ * and so is the place a rule's ttl takes from an item the fetch's columns
+ * call live: the fetch is asked again for as many more, until it has one
+ * live item more than `limit`, has run out, or reaches an item its columns
+ * call not live (after which none is live), so the candidates are the first
+ * `limit` of the pool's own matches whatever another actor withholds. The
+ * fetch asks for one more than `limit`, so a cut is known; a limit of 0 (a
+ * deadline with no time left, card GV7) offers nothing and still knows. No
+ * words (a question of stopwords alone) asks for every item, as a read
+ * without terms does, whatever the limit.
  *
  * Card GV51: the pool is asked by id (`pool.get`) and for the items a grant
  * reaches (`pool.outside`), never listed unless there are no words, so with
@@ -292,13 +334,16 @@ function fetchLimit(deps: PlaneDeps): number {
  * plane's own for an item matched over its content), which the ranking adds.
  */
 function indexCandidates(
-  db: PlaneDeps["db"],
+  deps: Pick<PlaneDeps, "db" | "policy">,
   pool: Pool,
   scopes: readonly string[],
   words: readonly string[],
   limit: number,
+  times: FetchTimes,
   wholeOf: (items: readonly MemoryItem[]) => MemoryItem[],
+  admits: (item: MemoryItem) => boolean,
 ): { items: MemoryItem[]; cut: boolean; hits: ReadonlyMap<string, number> } {
+  const { db, policy } = deps;
   if (words.length === 0) return { items: [...pool.list()], cut: false, hits: new Map() };
   const readable = new Set(scopes);
   const sealed = sealedIn(db, scopes).flatMap((id) => {
@@ -308,31 +353,28 @@ function indexCandidates(
   const found = new Map<string, Fetched>();
   for (const i of wholeOf([...pool.outside(readable), ...sealed])) {
     const hits = matchedTerms(i.content, words).length;
-    if (hits > 0)
-      found.set(i.id, {
-        id: i.id,
-        hits,
-        active: i.status === "active",
-        valid_from: i.valid_from,
-      });
+    if (hits > 0) found.set(i.id, { id: i.id, hits, live: admits(i), valid_from: i.valid_from });
   }
   for (let m = limit + 1; ; ) {
-    const got = fetchIndexed(db, scopes, words, m);
-    const kept = got.filter((g) => pool.get(g.id) !== undefined);
-    if (got.length < m || kept.length > limit) {
-      for (const g of kept.slice(0, limit + 1)) found.set(g.id, g);
+    const got = fetchIndexed(db, scopes, words, m, times);
+    const kept = got
+      .filter((g) => pool.get(g.id) !== undefined)
+      .map((g) => ({ ...g, live: g.live && !ruleTtlPassed(policy, g, times.at) }));
+    const live = kept.filter((g) => g.live).length;
+    if (got.length < m || live > limit || got.at(-1)?.live !== true) {
+      for (const g of kept) found.set(g.id, g);
       break;
     }
-    m += got.length - kept.length;
+    m += got.length - live;
   }
   const ordered = [...found.values()].sort(fetchOrder);
   const chosen = ordered.slice(0, limit);
-  // Active items come first, so the first one left out is active exactly
-  // when a cut left out an item the read filter could admit; retired items
-  // beyond the limit are no cut (card GV5's final review, point 1).
+  // Live items come first, so the first one left out is live exactly when a
+  // cut left out an item the read filter would admit; items it would refuse
+  // beyond the limit are no cut (card GV5's final review, point 1; card GV7).
   return {
     items: pool.inOrder(chosen.map((f) => f.id)),
-    cut: ordered[limit]?.active === true,
+    cut: ordered[limit]?.live === true,
     hits: new Map(chosen.map((f) => [f.id, f.hits] as const)),
   };
 }
@@ -408,6 +450,59 @@ export interface ReadHooks {
   mark?: (stage: ReadStage) => void;
   cap?: number;
   candidates?: readonly string[];
+  /**
+   * Card GV7: a guard's deadline, as the milliseconds it has left on the
+   * plane's injected timer. Read before the lock (the wait's bound: none
+   * left, or the lock not taken in time, throws DeadlineMissError and
+   * records nothing), when the fetch starts (its limit on the text index,
+   * deadlineFetchLimit) and before each admitted candidate is ranked (the
+   * rank stops when none is left). The filter never reads it.
+   */
+  left?: () => number;
+  /** Card GV7: told what the decision fetched and ranked, once it has ranked. */
+  report?: (r: RankReport) => void;
+  /**
+   * Card GV7's why-not for a guard (explain-absent.ts): shown the decision's
+   * candidates, each with the read filter's decision, and the ids it would
+   * return, once it has ranked.
+   */
+  observe?: (o: DecisionView) => void;
+}
+
+/** What a decision decided, for an explanation of it (card GV7; ReadHooks.observe). */
+export interface DecisionView {
+  candidates: readonly { item: MemoryItem; decision: ReturnType<typeof evaluateRead> }[];
+  /** The admitted items ranked, in rank order, before the cap: under the core pipeline with a limit, those within it. */
+  ranked: readonly string[];
+  shown: readonly string[];
+  indexed: boolean;
+  words: readonly string[];
+}
+
+/**
+ * What a guard's decision fetched and ranked (card GV7): `fetched`, the
+ * candidates (the read event's count); `admitted`, those the read filter let
+ * through; `ranked`, those of them ranked before the deadline (all without
+ * one); `fetchCut`, whether the fetch on the text index left out a live
+ * match, at the limit `fetchLimit` it used, lower than the plane's own
+ * exactly when `byDeadline`.
+ */
+export interface RankReport {
+  fetched: number;
+  admitted: number;
+  ranked: number;
+  fetchCut: boolean;
+  fetchLimit: number | null;
+  byDeadline: boolean;
+}
+
+/**
+ * Card GV7: a guard's deadline passed before it took the log's lock, or the
+ * lock was not taken in the time left. Nothing was decided or recorded; the
+ * guard answers an empty context (plane/guard.ts).
+ */
+export class DeadlineMissError extends Error {
+  override readonly name = "DeadlineMissError";
 }
 
 export async function filteredRead(
@@ -440,10 +535,48 @@ async function readOnce(
   const prepared = await prepareRead(deps, actor, query, only, hooks, snapshots);
   // Everything from here runs in one synchronous transaction, which holds
   // the log's write lock (see decideRead): the decision, then its record.
-  const result = deps.db.transaction(() => decideRead(deps, prepared).record());
+  // Card GV7: under a deadline the wait for that lock is bounded by the time
+  // left; none left, or the lock not taken in it, decides and records nothing.
+  const left = hooks?.left?.();
+  if (left !== undefined && !(left > 0)) throw new DeadlineMissError();
+  let result: ReadResult;
+  try {
+    result = deps.db.transaction(
+      () => decideRead(deps, prepared).record(),
+      left === undefined ? undefined : { waitMs: left },
+    );
+  } catch (e) {
+    if (left !== undefined && e instanceof DbLockWaitError) throw new DeadlineMissError();
+    throw e;
+  }
   // The record stage ends when the transaction has committed (plan rule 5).
   hooks?.mark?.("record");
   return result;
+}
+
+/**
+ * Card GV7's why-not for a guard: the read's decision with `hooks` (a
+ * guard's cap, and `observe`), under the log's lock, never recorded, so no
+ * event is appended; a principal snapshot refused under the lock decides
+ * again from a fresh reach, as filteredRead does.
+ */
+export async function decideUnrecorded(
+  deps: PlaneDeps,
+  actor: Actor,
+  query: ReadQuery,
+  hooks: ReadHooks,
+): Promise<void> {
+  for (const snapshots of [true, false]) {
+    const prepared = await prepareRead(deps, actor, query, undefined, hooks, snapshots);
+    try {
+      deps.db.transaction(() => {
+        decideRead(deps, prepared);
+      });
+      return;
+    } catch (e) {
+      if (!(e instanceof StaleSnapshotError) || !snapshots) throw e;
+    }
+  }
 }
 
 /**
@@ -533,11 +666,23 @@ export async function prepareRead(
   // (plane/principal.ts) while no event that can change reach has appended
   // since it was built, and is read and kept otherwise; under the lock its
   // key is checked again.
-  const resolved = byIds
-    ? undefined
-    : snapshots
-      ? resolvePrincipal(db, policy, actor)
-      : { reach: reachOf(db, policy, actor), scopes: readableScopes(policy, actor) };
+  // Card GV7's review (its second finding): when the looks at reach taken
+  // before the lock disagree (writes landing between them) the reach is read
+  // under the log's lock, and a guard's deadline bounds that wait too; none
+  // left, or the lock not taken in it, decides and records nothing, as for
+  // the read's own lock below.
+  const left = hooks?.left;
+  let resolved: PreparedRead["resolved"];
+  try {
+    resolved = byIds
+      ? undefined
+      : snapshots
+        ? resolvePrincipal(db, policy, actor, left)
+        : { reach: reachOf(db, policy, actor, left), scopes: readableScopes(policy, actor) };
+  } catch (e) {
+    if (left !== undefined && e instanceof DbLockWaitError) throw new DeadlineMissError();
+    throw e;
+  }
   const reach = resolved?.reach;
   // The readable scopes the actor belongs to: the store is never asked about
   // any other scope, not even one a grant reaches into (finding N1).
@@ -725,16 +870,23 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
   // Card GV5: a guard on the text index, its candidates by the index. Card
   // GV51: over an unnarrowed reach with nothing withheld, by the reach's
   // lookup, so no list of the reach is built under the lock.
+  // Card GV7: under a deadline the fetch's limit is the time left's
+  // (deadlineFetchLimit), never more than the plane's own.
+  const planeLimit = fetchLimit(deps);
+  const left = hooks?.left;
+  const limit = indexed && left !== undefined ? deadlineFetchLimit(planeLimit, left()) : planeLimit;
   const fetched = indexed
     ? indexCandidates(
-        db,
+        deps,
         within === undefined && now.lookup !== undefined
           ? lookupPool(now, now.lookup)
           : listPool(pool()),
         scopes,
         words,
-        fetchLimit(deps),
+        limit,
+        { at, validAt },
         wholeOf,
+        (i) => evaluateRead(policy, actor, i, at, validAt).admitted,
       )
     : undefined;
   // A guard's proposals, each answered by one item at most (above): its
@@ -793,53 +945,78 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
     relevance.set(item.id, 1 - r / byHit.length);
   });
   const decisionOf = new Map(passed.map(({ item, decision }) => [item.id, decision]));
+  // Card GV7: under a deadline the rank stage stops when no time is left,
+  // with what it has scored. It walks the admitted candidates in a fixed
+  // order, candidate id (the order they arrive in, as the stable sort below
+  // keeps ties), or a retriever's own order for a guard over candidates,
+  // and reads the time before each. An item's score does not depend on the
+  // deadline: the store's relevance and a retriever's rank are taken among
+  // every admitted item, as without one. With no deadline every admitted
+  // item is ranked and no time is read, so a plain read runs as before.
+  const timeLeft = (): boolean => left === undefined || left() > 0;
   // A guard over candidates (card GV40): the retriever's order among the
   // admitted ids, each scored by its rank among them alone.
   const coreLimit = deps.retrieval?.pipeline === "core" ? deps.retrieval.limit : undefined;
-  const admitted =
-    proposed !== undefined
-      ? [...passed]
-          .sort((a, b) => (rankOf.get(a.item.id) ?? 0) - (rankOf.get(b.item.id) ?? 0))
-          .map(({ item, decision }, r, all) => {
-            const relevance = 1 - r / all.length;
-            return {
-              item,
-              decision,
-              parts: { relevance } as Record<string, number>,
-              total: relevance,
-            };
-          })
-      : core
-        ? // The core pipeline over what the filter admitted: ranked, then cut.
-          retrieve(
-            passed.map(({ item }) => item),
-            query.text,
-            at,
-            coreLimit,
-          ).map(({ item, components: parts, total }) => ({
-            item,
-            decision: decisionOf.get(item.id) as ReturnType<typeof evaluateRead>,
-            parts,
-            total,
-          }))
-        : passed.map(({ item, decision }) => {
-            if (indexed) {
-              // Card GV51: ranked by the hit counts, the total being the
-              // float additions the sum of its components makes (text-index.ts
-              // totalFromHits); the components are built for the items shown.
-              const rest = scoreComponents(item, at, undefined);
-              const hits = fetched?.hits.get(item.id) ?? 0;
-              return {
-                item,
-                decision,
-                parts: rest,
-                total: totalFromHits(hits, words.length, rest),
-              };
-            }
-            const parts = scoreComponents(item, at, match ? relevance.get(item.id) : undefined);
-            const total = Object.values(parts).reduce((a, b) => a + b, 0);
-            return { item, decision, parts, total };
-          });
+  type Ranked = {
+    item: MemoryItem;
+    decision: ReturnType<typeof evaluateRead>;
+    parts: Record<string, number>;
+    total: number;
+  };
+  let walked = 0;
+  let admitted: Ranked[];
+  if (proposed !== undefined) {
+    const inOrder = [...passed].sort(
+      (a, b) => (rankOf.get(a.item.id) ?? 0) - (rankOf.get(b.item.id) ?? 0),
+    );
+    admitted = [];
+    for (const [r, { item, decision }] of inOrder.entries()) {
+      if (!timeLeft()) break;
+      const relevance = 1 - r / inOrder.length;
+      admitted.push({ item, decision, parts: { relevance }, total: relevance });
+    }
+    walked = admitted.length;
+  } else if (core) {
+    // The core pipeline over what the filter admitted (and the deadline
+    // left): ranked, then cut.
+    const kept: MemoryItem[] = [];
+    for (const { item } of passed) {
+      if (!timeLeft()) break;
+      kept.push(item);
+    }
+    walked = kept.length;
+    admitted = retrieve(kept, query.text, at, coreLimit).map(
+      ({ item, components: parts, total }) => ({
+        item,
+        decision: decisionOf.get(item.id) as ReturnType<typeof evaluateRead>,
+        parts,
+        total,
+      }),
+    );
+  } else {
+    admitted = [];
+    for (const { item, decision } of passed) {
+      if (!timeLeft()) break;
+      if (indexed) {
+        // Card GV51: ranked by the hit counts, the total being the float
+        // additions the sum of its components makes (text-index.ts
+        // totalFromHits); the components are built for the items shown.
+        const rest = scoreComponents(item, at, undefined);
+        const hits = fetched?.hits.get(item.id) ?? 0;
+        admitted.push({
+          item,
+          decision,
+          parts: rest,
+          total: totalFromHits(hits, words.length, rest),
+        });
+        continue;
+      }
+      const parts = scoreComponents(item, at, match ? relevance.get(item.id) : undefined);
+      const total = Object.values(parts).reduce((a, b) => a + b, 0);
+      admitted.push({ item, decision, parts, total });
+    }
+    walked = admitted.length;
+  }
   // Candidates arrive ordered by id and the sort is stable, so ties keep id
   // order; the core pipeline's list, and a retriever's, is already in its order.
   if (!core && proposed === undefined) admitted.sort((a, b) => b.total - a.total);
@@ -866,6 +1043,25 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
         },
       }))
     : kept;
+  const rankCut = walked < passed.length;
+  hooks?.observe?.({
+    candidates: candidates.map((item) => ({
+      item,
+      decision: evaluateRead(policy, actor, item, at, validAt),
+    })),
+    ranked: admitted.map((a) => a.item.id),
+    shown: shown.map((a) => a.item.id),
+    indexed,
+    words,
+  });
+  hooks?.report?.({
+    fetched: candidates.length,
+    admitted: passed.length,
+    ranked: walked,
+    fetchCut: fetched?.cut === true,
+    fetchLimit: indexed ? limit : null,
+    byDeadline: indexed && limit < planeLimit,
+  });
   hooks?.mark?.("rank");
 
   // What the reader is shown of each item (card RD1, visible.ts): every
@@ -911,8 +1107,13 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
   // 0025), or reached through a grant whose class or expiry fails.
   const filtered =
     counts.excluded + counts["outside-validity"] + counts["not-active"] + counts.expired;
-  // Under the core pipeline with a limit, the admitted items ranked below it.
+  // Under the core pipeline with a limit, the admitted items ranked below it
+  // (of those the deadline left to rank).
   const limited = core && coreLimit !== undefined;
+  // Card GV7: the deadline cut the call when it left an admitted candidate
+  // unranked, or lowered the fetch's limit and the fetch then left out a live
+  // match; the reason then says so, by counts alone.
+  const deadlineCut = rankCut || (fetched?.cut === true && indexed && limit < planeLimit);
   const reason = formatReadReason(
     {
       returned: shown.length,
@@ -922,7 +1123,7 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
       not_active: counts["not-active"],
       expired: counts.expired,
       excluded: counts.excluded,
-      ...(limited ? { cut: passed.length - admitted.length } : {}),
+      ...(limited ? { cut: walked - admitted.length } : {}),
       out_of_reach: outOfReach,
     },
     compareTimestamps(validAt, at) === 0 ? undefined : validAt,
@@ -933,10 +1134,14 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
       ? undefined
       : {
           cut: shown.length < admitted.length ? { k: shown.length, of: admitted.length } : null,
+          // The read filter's count, never what the deadline left ranked (the
+          // review's first finding): admission does not depend on the deadline.
           ...(proposed === undefined
             ? {}
-            : { candidates: { proposed: proposed.length, admitted: admitted.length } }),
-          ...(fetched?.cut === true ? { fetch: { limit: fetchLimit(deps) } } : {}),
+            : { candidates: { proposed: proposed.length, admitted: passed.length } }),
+          // A limit of 0 (no time left at the fetch) names no fetch's limit.
+          ...(fetched?.cut === true && limit > 0 ? { fetch: { limit } } : {}),
+          ...(deadlineCut ? { deadline: { ranked: walked, fetched: candidates.length } } : {}),
         },
   );
   const record = (): ReadResult => {

@@ -37,7 +37,11 @@
 // the asker's own input, so the reader is shown it too. A guard on the text
 // index (card GV5) whose fetch left out a matching item in the asker's reach
 // names the fetch's limit before any cap clause (`; fetch cut at <m>`): what
-// it was offered is the first m in the fetch's order, not every match. A plain read's
+// it was offered is the first m in the fetch's order, not every match. A guard
+// its deadline cut (card GV7) names, after any fetch clause and before any
+// cap clause, how many admitted candidates it ranked of those it fetched
+// (`; cut at deadline after <n> of <m> fetched`), counts only, never an item;
+// its fetched count is the candidates'. A plain read's
 // reason has none of these clauses, byte for byte as before the cards.
 import { z } from "zod";
 import { shownStubReason } from "../log/chain.ts";
@@ -116,8 +120,10 @@ export function formatReadReason(
             ? ""
             : `; ${guard.candidates.proposed} ${guard.candidates.proposed === 1 ? "id" : "ids"} proposed, ${guard.candidates.admitted} admitted`
         }${guard.fetch === undefined ? "" : `${FETCH_CLAUSE}${guard.fetch.limit}`}${
-          guard.cut === null ? "" : `${CUT_CLAUSE}${guard.cut.k} of ${guard.cut.of}`
-        }`)
+          guard.deadline === undefined
+            ? ""
+            : `${DEADLINE_CLAUSE}${guard.deadline.ranked} of ${guard.deadline.fetched} fetched`
+        }${guard.cut === null ? "" : `${CUT_CLAUSE}${guard.cut.k} of ${guard.cut.of}`}`)
   );
 }
 
@@ -140,6 +146,13 @@ export interface GuardMark {
    * offers. Absent when the fetch offered every match, and on any other guard.
    */
   fetch?: { limit: number };
+  /**
+   * On a guard its deadline cut (card GV7): `ranked` of the `fetched`
+   * candidates were ranked before the time ran out, or the deadline lowered
+   * the fetch's limit and the fetch left out a live match. Counts only,
+   * never an item; absent on a guard the deadline did not cut.
+   */
+  deadline?: { ranked: number; fetched: number };
 }
 
 /**
@@ -152,11 +165,12 @@ export function readGuard(event: Pick<MemoryEvent, "op" | "reason">): GuardMark 
   const m = REASON.exec(withoutClause(event.reason));
   if (m?.[15] === undefined) return null;
   return {
-    cut: m[20] === undefined ? null : { k: Number(m[20]), of: Number(m[21]) },
+    cut: m[22] === undefined ? null : { k: Number(m[22]), of: Number(m[23]) },
     ...(m[16] === undefined
       ? {}
       : { candidates: { proposed: Number(m[16]), admitted: Number(m[18]) } }),
     ...(m[19] === undefined ? {} : { fetch: { limit: Number(m[19]) } }),
+    ...(m[20] === undefined ? {} : { deadline: { ranked: Number(m[20]), fetched: Number(m[21]) } }),
   };
 }
 
@@ -179,6 +193,7 @@ const ASKED_CLAUSE = "; asked of ";
 const GUARD_CLAUSE = "; guard";
 const CUT_CLAUSE = "; cut to ";
 const FETCH_CLAUSE = "; fetch cut at ";
+const DEADLINE_CLAUSE = "; cut at deadline after ";
 /** The asked-of clause at a reason's end, as formatReadReason writes it. */
 const ASKED_AT_END = /; asked of \S+$/;
 
@@ -190,7 +205,7 @@ const OUT_OF_REACH_COUNT =
   /\d+ projected (?:item|items) outside the reader's reach were not candidates/;
 
 const REASON =
-  /^returned (\d+) of (\d+) candidates; (\d+) filtered \((\d+) outside the validity window, (\d+) not active, (\d+) past their ttl, (\d+) by a grant's class or expiry\); (?:(\d+) cut by the read limit; )?(?:(\d+) projected (item|items) outside the reader's reach were not candidates|items outside the reader's reach are not counted for the reader)(?:; validity windows judged at (\S+))?(?:; narrowed by ((?:scope|owner|class)(?:(?:, | and )(?:owner|class|admitted))*))?(?:; read by id (\S+))?(?:; asked of (\S+))?(; guard(?:; (\d+) (id|ids) proposed, (\d+) admitted)?(?:; fetch cut at ([1-9]\d*))?(?:; cut to (\d+) of (\d+))?)?$/;
+  /^returned (\d+) of (\d+) candidates; (\d+) filtered \((\d+) outside the validity window, (\d+) not active, (\d+) past their ttl, (\d+) by a grant's class or expiry\); (?:(\d+) cut by the read limit; )?(?:(\d+) projected (item|items) outside the reader's reach were not candidates|items outside the reader's reach are not counted for the reader)(?:; validity windows judged at (\S+))?(?:; narrowed by ((?:scope|owner|class)(?:(?:, | and )(?:owner|class|admitted))*))?(?:; read by id (\S+))?(?:; asked of (\S+))?(; guard(?:; (\d+) (id|ids) proposed, (\d+) admitted)?(?:; fetch cut at ([1-9]\d*))?(?:; cut at deadline after (\d+) of (\d+) fetched)?(?:; cut to (\d+) of (\d+))?)?$/;
 
 /**
  * A read event's reason as its reader is shown it (card RD2): formatReadReason's
@@ -270,18 +285,27 @@ export function parseReadReason(reason: string): ReadCounts | null {
   if (filtered !== outside_validity + not_active + expired + excluded) return null;
   if (out !== undefined && m[10] !== (out === 1 ? "item" : "items")) return null;
   // A guard's cut (card GV1) is to what it returned, from more than that.
-  if (m[20] !== undefined && (Number(m[20]) !== returned || Number(m[21]) <= returned)) return null;
+  if (m[22] !== undefined && (Number(m[22]) !== returned || Number(m[23]) <= returned)) return null;
   // A fetch's cut (card GV5) is never a guard over a retriever's ids, and
   // offers no more candidates than its limit.
   if (m[19] !== undefined && (m[16] !== undefined || candidates > Number(m[19]))) return null;
   // A guard's candidates (card GV40): its noun agrees with its count, and it
   // admitted no more than were proposed and exactly what it returned or cut.
+  // Under a deadline's cut (card GV7) the admitted count is still the read
+  // filter's, and what it returned or cut is what the deadline left ranked,
+  // no more than it admitted.
   if (m[16] !== undefined) {
     const proposed = Number(m[16]);
     const admitted = Number(m[18]);
     if (m[17] !== (proposed === 1 ? "id" : "ids") || admitted > proposed) return null;
-    if (admitted !== (m[21] === undefined ? returned : Number(m[21]))) return null;
+    const ranked = m[23] === undefined ? returned : Number(m[23]);
+    if (m[20] === undefined ? admitted !== ranked : Number(m[20]) !== ranked || ranked > admitted)
+      return null;
   }
+  // A deadline's cut (card GV7) fetched exactly the candidates and ranked no
+  // more than it fetched.
+  if (m[20] !== undefined && (Number(m[21]) !== candidates || Number(m[20]) > candidates))
+    return null;
   return counts;
 }
 

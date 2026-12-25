@@ -50,11 +50,18 @@ export type Stage = (typeof STATS_STAGES)[number];
 export type ColdPath = "first_after_start" | "after_policy_reload" | "after_reach_epoch";
 /**
  * The reasons a guard released nothing that this server can observe today:
- * a log that could not answer. A deadline that left nothing (card GV7) and an
- * overloaded server's refusal (card GV22) are not measured until those cards
- * land, and their counts are answered as null, never as an observed zero.
+ * a log that could not answer, and a deadline that left nothing (card GV7).
+ * An overloaded server's refusal (card GV22) is not measured until that card
+ * lands, and its count is answered as null, never as an observed zero.
  */
-export type ReleasedNothing = "unavailable";
+export type ReleasedNothing = "unavailable" | "deadline";
+
+/**
+ * Card GV7 (proposed, ADR 0073 decision 5): how much later than its deadline
+ * a guard may answer before it counts as late. The deadline does not cover
+ * the read event's final sync or the work around the plane's call.
+ */
+export const DEADLINE_TOLERANCE_MS = 5;
 type Histogram = z.infer<typeof GuardHistogram>;
 type Bound = z.infer<typeof PercentileBound>;
 type Budget = z.infer<typeof GuardBudget>;
@@ -179,6 +186,17 @@ export interface GuardObservation {
   surface: Surface;
   timings: GuardTimings | null;
   served_ms: number | null;
+  /** Card GV7: the guard's deadline and what it did, when it had one. */
+  deadline?: GuardDeadlineReport;
+}
+
+/** Card GV7: a guard with a deadline, as the statistics count it. */
+export interface GuardDeadlineReport {
+  ms: number;
+  /** Whether it ran every stage in full. */
+  complete: boolean;
+  /** Whether the deadline cut it and it returned no item. */
+  nothing: boolean;
 }
 
 /**
@@ -188,6 +206,8 @@ export interface GuardObservation {
  */
 export interface GuardReport {
   timings: GuardTimings | null;
+  /** Card GV7: present on a guard with a deadline. */
+  deadline?: GuardDeadlineReport;
 }
 
 /** The notes every snapshot carries: what the numbers are, what a reader can infer, and what is not measured yet. */
@@ -199,7 +219,8 @@ export const STATS_NOTES = [
   "The first guard after start is kept apart (cold.first_after_start), bucketed like the rest: it pays what the process does once.",
   "after_policy_reload stays null: the server reads its policy once, at start, and never reloads it.",
   "after_reach_epoch stays null: there is no reach epoch until card GV4.",
-  "released_nothing.deadline and released_nothing.overload are null: not yet measured (cards GV7 and GV22); unavailable counts guards the log could not answer.",
+  "released_nothing.overload is null: not yet measured (card GV22); released_nothing.deadline counts guards whose deadline left nothing (card GV7); unavailable counts guards the log could not answer.",
+  "deadlines counts the guards with a deadline, the ones cut, and the ones answered later than their deadline plus tolerance_ms on the server's timer: the deadline-miss rate (card GV7).",
 ] as const;
 
 /** Per request, what the guard and the statistics routes need of the statistics (GuardStats.request). */
@@ -242,6 +263,8 @@ export class GuardStats {
   };
   private next: ColdPath | null = "first_after_start";
   private unavailable = 0;
+  /** Card GV7: the deadline counts. */
+  private readonly deadlines = { guards: 0, cut: 0, late: 0, timed: 0, nothing: 0 };
 
   /**
    * `bounds` are the buckets' upper bounds, GUARD_STATS_BUCKETS_MS unless a
@@ -283,6 +306,16 @@ export class GuardStats {
     }
     const served = timeOf(o.served_ms);
     if (served !== null) found[6] = bucketIndex(this.bounds, served);
+    if (o.deadline !== undefined) {
+      const d = this.deadlines;
+      d.guards++;
+      if (!o.deadline.complete) d.cut++;
+      if (o.deadline.nothing) d.nothing++;
+      if (served !== null) {
+        d.timed++;
+        if (served > o.deadline.ms + DEADLINE_TOLERANCE_MS) d.late++;
+      }
+    }
     const path = this.next;
     this.next = null;
     if (path === null) {
@@ -297,9 +330,9 @@ export class GuardStats {
     group.add(o.surface, found);
   }
 
-  /** One guard that released nothing because the log could not answer. */
-  releasedNothing(_reason: ReleasedNothing): void {
-    this.unavailable++;
+  /** One guard that released nothing because the log could not answer (a deadline that left nothing is counted by record). */
+  releasedNothing(reason: ReleasedNothing): void {
+    if (reason === "unavailable") this.unavailable++;
   }
 
   /**
@@ -335,6 +368,7 @@ export class GuardStats {
           }),
           timings: report.timings,
           served_ms: servedMs,
+          ...(report.deadline === undefined ? {} : { deadline: report.deadline }),
         });
       },
       failed: (status) => {
@@ -380,7 +414,19 @@ export class GuardStats {
         after_policy_reload: coldShown(this.cold.after_policy_reload),
         after_reach_epoch: coldShown(this.cold.after_reach_epoch),
       },
-      released_nothing: { deadline: null, overload: null, unavailable: this.unavailable },
+      released_nothing: {
+        deadline: this.deadlines.nothing,
+        overload: null,
+        unavailable: this.unavailable,
+      },
+      deadlines: {
+        guards: this.deadlines.guards,
+        cut: this.deadlines.cut,
+        late: this.deadlines.late,
+        timed: this.deadlines.timed,
+        tolerance_ms: DEADLINE_TOLERANCE_MS,
+        miss_rate: this.deadlines.timed === 0 ? null : this.deadlines.late / this.deadlines.timed,
+      },
       adoption:
         adoption === undefined
           ? null

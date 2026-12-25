@@ -65,9 +65,9 @@ export function countingDb(inner: Db): CountingDb {
         },
       };
     },
-    transaction(fn) {
+    transaction(fn, options) {
       c.transactions++;
-      return inner.transaction(fn);
+      return inner.transaction(fn, options);
     },
     close: () => inner.close(),
   };

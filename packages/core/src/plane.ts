@@ -66,7 +66,11 @@ import {
   seeConsent,
   withdrawConsent,
 } from "./plane/consent.ts";
-import { type AbsenceExplanation, explainAbsent } from "./plane/explain-absent.ts";
+import {
+  type AbsenceExplanation,
+  type AbsenceOptions,
+  explainAbsent,
+} from "./plane/explain-absent.ts";
 import { type ExportResult, exportBundle } from "./plane/export.ts";
 import { changeGrants, type GrantChangeOptions } from "./plane/grants.ts";
 
@@ -80,7 +84,7 @@ import type { BundleOptions } from "./portable.ts";
 export { accessTime } from "./plane/read.ts";
 
 import { type CommitBatch, checkBatch } from "./plane/batch.ts";
-import { type GuardQuery, type GuardResult, guard } from "./plane/guard.ts";
+import { type DecidedGuard, type GuardQuery, type GuardResult, guard } from "./plane/guard.ts";
 
 export {
   BATCH_SIZE_DEFAULT,
@@ -94,10 +98,16 @@ export {
 } from "./plane/batch.ts";
 
 export {
+  type DecidedGuard,
   GUARD_CANDIDATES_MAX,
+  GUARD_CAP_ID,
+  GUARD_DEADLINE_ID,
+  GUARD_DEADLINE_MAX_MS,
+  GUARD_FETCH_LIMIT_ID,
   GUARD_K_DEFAULT,
   GUARD_K_MAX,
   GUARD_STAGES,
+  type GuardCut,
   type GuardQuery,
   type GuardResult,
   type GuardStage,
@@ -657,15 +667,21 @@ export interface Plane {
    * ranked items a read with the same text and time returns, their
    * explanations (rows written for those only), the id of the one read event
    * it appended, the time spent in each of the five stages (null with no
-   * PlaneDeps.timer) and `complete`, always true until card GV7. Runs no
-   * adoption and no sweep. A malformed actor, time, question or cap is
-   * refused with InvalidCallError, and a purpose, audience or deadline with
-   * NotImplementedYet naming card GV10, GV34 or GV7, before the log is touched.
+   * PlaneDeps.timer), `complete` and `cut` (card GV7). Runs no adoption and
+   * no sweep. A malformed actor, time, question, cap or deadline is refused
+   * with InvalidCallError, and a purpose or audience with NotImplementedYet
+   * naming card GV10 or GV34, before the log is touched. With `deadline_ms`
+   * (card GV7) the call is bounded on the injected timer: the wait for the
+   * log's lock, the fetch's limit on the text index and the rank, never the
+   * filter; a deadline missed at the lock returns an empty context with no
+   * event. Without one the guard always decides, so its result names its
+   * event (the first signature).
    * With `candidates` (card GV40), item ids an external retriever proposed,
    * at most GUARD_CANDIDATES_MAX: the subset the read filter admits, in the
    * retriever's order, each explained with its rank among them as its
    * relevance; an id out of reach answers as one the log never held.
    */
+  guard(actor: Actor, query: GuardQuery & { deadline_ms?: undefined }): Promise<DecidedGuard>;
   guard(actor: Actor, query: GuardQuery): Promise<GuardResult>;
   /**
    * The scopes the actor can see at `at` (card E8.14): its member scopes the
@@ -1091,9 +1107,18 @@ export interface Plane {
    * else gets, word for word but for the id, the refusal an unknown id
    * gets. A new response type, never stored; appends no event; Plane.read
    * is unchanged. An invalid actor, time or id is refused with
-   * InvalidCallError before the log is touched.
+   * InvalidCallError before the log is touched. With `options.guard` (card
+   * GV7) it explains the guard with the same question and cap instead: its
+   * own match (the text index's word match on a plane built with it), the
+   * fetch's cut and the cap's, from the guard's own decision run under the
+   * lock and recorded nowhere.
    */
-  explainAbsent(actor: Actor, itemId: string, query: ReadQuery): Promise<AbsenceExplanation>;
+  explainAbsent(
+    actor: Actor,
+    itemId: string,
+    query: ReadQuery,
+    options?: AbsenceOptions,
+  ): Promise<AbsenceExplanation>;
   /**
    * The actor's memory bundle (card E9.8, docs/bundle.md): the rows core's
    * bundleRows picks, and one read event by the actor, naming no item and no
@@ -1261,10 +1286,12 @@ export function createPlane(deps: PlaneDeps): Plane {
     checkWrite: async (actor, item, at) => checkWrite(deps, actor, item, at),
     read: (actor, query) => filteredRead(deps, actor, query),
     readById: (actor, itemId, query) => readOne(deps, actor, itemId, query),
-    guard: (actor, query) => guard(deps, actor, query),
+    // A guard with no deadline always decides (Plane.guard's first signature).
+    guard: ((actor: Actor, query: GuardQuery) => guard(deps, actor, query)) as Plane["guard"],
     listScopes: (actor, at) => listScopes(deps, actor, at),
     explain: async (actor, readId) => storedExplanations(deps, actor, readId),
-    explainAbsent: (actor, itemId, query) => explainAbsent(deps, actor, itemId, query),
+    explainAbsent: (actor, itemId, query, options) =>
+      explainAbsent(deps, actor, itemId, query, options),
     recordBypass: async (actor, bypass, at) => recordBypass(deps, actor, bypass, at),
     retain: async (actor, scope, at) => retain(deps, actor, scope, at),
     promote: async (actor, itemId, toScope, at, options) =>

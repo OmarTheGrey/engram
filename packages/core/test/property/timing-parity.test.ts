@@ -398,6 +398,8 @@ async function measured<T>(log: Log, fn: () => Promise<T>): Promise<{ value: T; 
 
 /** What the asker is shown of a guard or a read: everything but the event's seq, which counts every event. */
 function shown(r: GuardResult | ReadResult) {
+  // A guard its deadline cut at the lock has no event (card GV7); these guards have none.
+  if (r.event === null) throw new Error("timing parity: a guard with no event");
   const { seq: _seq, ...event } = r.event;
   return {
     items: r.items,

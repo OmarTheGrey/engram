@@ -109,7 +109,7 @@ expect: ok
 
 ## Guard on the text index
 
-A server started with `engram serve --retrieval index` (or a session of `engram mcp --retrieval index`) finds memory_guard's candidates by the plane's own text index instead of the store: a word match over the scopes you read, case, accents and punctuation aside, common words such as "the" and "when" dropped, no stemming, so "start" does not find "starts" and a word inside a longer word is no match. Each item then names `matched`, the words of your question it holds, and the answer adds a line naming the text index and those words; items are offered active first, then by how many words they hold, then the latest. Ask with the words the memory would use. At most 1,000 matches are offered; when more active memories matched, memory_explain's reason says `fetch cut at 1000` (before any `cut to <k> of <n>`), so ask with more of the memory's own words. memory_why_not explains the plain read's match (a word inside a longer word counts there), so it can say a read returns an item a guard on the index did not offer. Without the option no item names `matched`. `engram_doctor` says whether the index exists and agrees with the log, and `engram_log_verify` with projection names the first item whose index rows differ from the events; `engram_log_rebuild` rebuilds them in place when the user asks.
+A server started with `engram serve --retrieval index` (or a session of `engram mcp --retrieval index`) finds memory_guard's candidates by the plane's own text index instead of the store: a word match over the scopes you read, case, accents and punctuation aside, common words such as "the" and "when" dropped, no stemming, so "start" does not find "starts" and a word inside a longer word is no match. Each item then names `matched`, the words of your question it holds, and the answer adds a line naming the text index and those words; items are offered active first, then by how many words they hold, then the latest. Ask with the words the memory would use. At most 1,000 matches are offered, those you may read now first (active, within their ttl and validity); when more of those matched, the structured content's complete is false and its cut names the fetch, and memory_explain's reason says `fetch cut at 1000` (before any `cut to <k> of <n>`), so ask with more of the memory's own words. memory_why_not explains the plain read's match (a word inside a longer word counts there); with `guard` it explains the guard's own answer instead, naming fetch-cut or cap-cut where the guard's limits left an item out. Without the option no item names `matched`. `engram_doctor` says whether the index exists and agrees with the log, and `engram_log_verify` with projection names the first item whose index rows differ from the events. `engram_log_rebuild` rebuilds them in place when the user asks.
 
 <!-- engram-call retrieval: "index" -->
 
@@ -117,18 +117,34 @@ A server started with `engram serve --retrieval index` (or a session of `engram 
 tool: memory_guard
 args: {"question": "When does the release freeze start?"}
 expect: ok
-save: decision=decision_id
+save: decision=decision_id, offered=items.0.item_id
 ```
 
 ```engram-call
-tool: memory_explain
-args: {"read_id": "$decision"}
+tool: memory_why_not
+args: {"item_id": "$offered", "query": "When does the release freeze start?", "guard": true}
+expect: ok
+```
+
+## Guard within a deadline
+
+When the answer must come quickly, give memory_guard `deadline_ms`, the most milliseconds the whole call may take. It bounds the wait for the log's lock, how many candidates are fetched on the text index and the ranking; never the check of what you may read, so a call cut short returns fewer items, never one you may not read. When it was cut, the structured content's complete is false and its cut says where (lock, fetch or rank) with how many candidates were fetched and ranked, and a line after the tag says so. When the lock was not taken in time nothing was decided or recorded: there is no memory tag and no decision_id, so answer without memory or ask again with a longer deadline; never fill the gap from what you recall.
+
+```engram-call
+tool: memory_guard
+args: {"question": "pull requests", "k": 3, "deadline_ms": 2000}
+expect: ok
+```
+
+```engram-call
+tool: memory_guard
+args: {"question": "pull requests", "deadline_ms": 0}
 expect: ok
 ```
 
 ## See how long the guard takes
 
-memory_guard_stats (the govern toolset) is the operator's view of this server's guards since it started: per stage, how many guards and the buckets that hold p50 and p99, the first guard after start kept apart, and the guards that released nothing. It holds bucketed times and counts only, never an exact time, an actor, a scope or an item. A server with credentials, and a credentialed HTTP transport of the MCP server, answer it only to the actors its operator named; when it is refused, the refusal is final for the session: carry on without it and tell the user the operator can read it. A count shown as not yet measured is not a zero. With `slo` it sets the served time's median and p99 against card GV2's proposed level and each stage's median against its share: observed service times, not the registered measurement, so never report a row as the level met.
+memory_guard_stats (the govern toolset) is the operator's view of this server's guards since it started: per stage, how many guards and the buckets that hold p50 and p99, the first guard after start kept apart, and the guards that released nothing. It holds bucketed times and counts only, never an exact time, an actor, a scope or an item. A server with credentials, and a credentialed HTTP transport of the MCP server, answer it only to the actors its operator named; when it is refused, the refusal is final for the session: carry on without it and tell the user the operator can read it. A count shown as not yet measured is not a zero. Its deadlines line counts the guards given a deadline, those cut short, and those answered later than their deadline plus a stated tolerance: the deadline-miss rate. With `slo` it sets the served time's median and p99 against card GV2's proposed level and each stage's median against its share: observed service times, not the registered measurement, so never report a row as the level met.
 
 ```engram-call
 tool: memory_guard

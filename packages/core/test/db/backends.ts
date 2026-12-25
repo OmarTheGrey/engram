@@ -41,7 +41,7 @@ function tracked(db: Db): Db {
     dialect: db.dialect,
     exec: (sql) => db.exec(sql),
     prepare: (sql) => db.prepare(sql),
-    transaction: (fn) => db.transaction(fn),
+    transaction: (fn, options) => db.transaction(fn, options),
     // Card GV6: the backend's read snapshot, through the tracking handle.
     ...forwardSnapshot(db),
     close() {
@@ -140,7 +140,7 @@ function pooled(url: string): Db {
             .all(...p),
       };
     },
-    transaction: (fn) => live().transaction(fn),
+    transaction: (fn, options) => live().transaction(fn, options),
     // Card GV6: the pooled connection's snapshot reads the schema this
     // handle's session SET names (postgres.ts copies the search path).
     snapshot: (fn) => {

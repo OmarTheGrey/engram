@@ -145,7 +145,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Why not this item (card E2.17): the first stage (match, status, ttl, validity, the rank cut) that keeps one item out of a read with the same text and validity time over the projection as it stands, before the sweep and adoption /read runs first with a store, from the read's own predicates; or that the read returns it. With a store, an item past its ttl answers ttl where /read, after its sweep, counts it not active, and a record not yet adopted answers as an unknown id. Answered only for an actor who may ask for the item by id (ADR 0047); anyone else gets the refusal an unknown id gets. Runs no sweep or adoption; appends no event. */
+        /** Why not this item (card E2.17): the first stage (match, status, ttl, validity, the rank cut; with guard, card GV7, the guard's own match, fetch-cut and cap-cut) that keeps one item out of a read (or a guard) with the same text and validity time over the projection as it stands, before the sweep and adoption /read runs first with a store, from the read's own predicates; or that the read returns it. With a store, an item past its ttl answers ttl where /read, after its sweep, counts it not active, and a record not yet adopted answers as an unknown id. Answered only for an actor who may ask for the item by id (ADR 0047); anyone else gets the refusal an unknown id gets. Runs no sweep or adoption; appends no event. */
         post: operations["explainAbsent"];
         delete?: never;
         options?: never;
@@ -1868,7 +1868,7 @@ export interface components {
             purpose?: string;
             /** @description Who will see or hear the answer. Refused (501, card GV34) until card GV34 lands. */
             audience?: string[];
-            /** @description The time the whole call may take. Refused (501, card GV7) until card GV7 lands. */
+            /** @description The time the whole call may take, in milliseconds from the guard's start (card GV7): 0 to 60000. It bounds the wait for the log's lock (a lock not taken in time answers an empty context with decision_id null and policy_id engram/guard/deadline, recorded nowhere), the fetch's size on a server built with the text index, and the rank, which stops with what it has scored; the read filter runs on every fetched candidate whatever the deadline. A cut call answers complete false and says where in cut. Not covered: the final sync of the read event's commit and a store's own fetch. */
             deadline_ms?: number;
             /** @description Bring your own retriever (card GV40): up to 200 item ids an external retriever proposes, in its order. The guard then matches the question against nothing and returns the subset the read filter admits for the actor, in that order, each explained with its rank among the admitted ids as its relevance, capped at k; an id the plane does not hold and one the actor may not read are dropped alike, without a sign. Each id brings one item at most: the one stored under its exact spelling, else under its hex digits in lower case, else in upper case; one id in two spellings counts once, at its first. Refused (400) for more ids or one that is not an item id. Timing parity and noninterference do not hold for the system the retriever is part of, since it has seen items the actor may not read: run it inside the organisation's trust boundary. */
             candidates?: string[];
@@ -1884,12 +1884,29 @@ export interface components {
             explanations: components["schemas"]["Explanation"][];
             /** @description The read's own count, not a count of what the guard returned: the items in the asker's reach (a scope it may read as a member, or a grant naming it) that match the question (with candidates, that the retriever proposed) and that the read filter removed: outside their validity window, not active, past their ttl, or reached through a grant whose class or expiry fails. Never an item outside the asker's reach, one a withhold keeps from it, or an admitted item the cap cut. */
             filtered: number;
-            /** @description The id of the read event the guard appended, committed before this answer left; POST /explain/{readId} takes it. */
-            decision_id: string;
-            /** @description The read rule the guard was decided under, as its read event records it. */
+            /** @description The id of the read event the guard appended, committed before this answer left; POST /explain/{readId} takes it. Null when its deadline passed before the log's lock was taken (card GV7): nothing was decided or recorded. */
+            decision_id: string | null;
+            /** @description The read rule the guard was decided under, as its read event records it; engram/guard/deadline when its deadline passed before anything was decided. */
             policy_id: string;
-            /** @description Whether the guard ran every stage in full: a boolean, always true until card GV7's deadline can cut a call short. */
+            /** @description Whether the guard ran every stage in full: false exactly when cut is not null (card GV7). */
             complete: boolean;
+            /** @description Where and why the guard did not run every stage in full, or null (card GV7). */
+            cut: {
+                /**
+                 * @description engram/guard/deadline: the deadline cut it; engram/guard/fetch-limit: the fetch on the text index left out a live match at the server's own limit.
+                 * @enum {string}
+                 */
+                rule: "engram/guard/deadline" | "engram/guard/fetch-limit";
+                /**
+                 * @description lock: the deadline passed before the log's lock was taken; fetch: the fetch left out a live match; rank: the rank stopped at the deadline with admitted candidates unranked.
+                 * @enum {string}
+                 */
+                stage: "lock" | "fetch" | "rank";
+                /** @description The candidates the read filter judged: every one it fetched. */
+                fetched: number;
+                /** @description Of those it admitted, how many were ranked before the cut. */
+                ranked: number;
+            } | null;
             /** @description The background adoption's interval and age; null when this server runs none (no store, or a one-shot command in process). */
             adoption: components["schemas"]["GuardAdoption"] | null;
             /** @description The policy the guard was decided under: <id> v<version>. */
@@ -2000,12 +2017,27 @@ export interface components {
             };
             /** @description Guards that released nothing, by reason. None is held for a later append (plan rule 5). A null count is not measured on this server yet, never an observed zero. */
             released_nothing: {
-                /** @description A deadline that left nothing (card GV7); null: not yet measured, since no guard has a deadline until card GV7. */
+                /** @description A deadline that left nothing (card GV7): a guard with a deadline whose cut was the deadline's and that returned no item, the log's lock not taken in time among them. Never null on this server. */
                 deadline: number | null;
                 /** @description An overloaded server's refusal (card GV22); null: not yet measured, since nothing sheds a guard until card GV22. */
                 overload: number | null;
                 /** @description A log that could not answer (a 500 or 503 from the guard route). */
                 unavailable: number;
+            };
+            /** @description The deadline-miss rate (card GV7; ADR 0073, decision 5): counts since this server started, never per actor, scope or item. */
+            deadlines: {
+                /** @description Guards answered with a deadline. */
+                guards: number;
+                /** @description Of those, the ones that did not run every stage in full (complete false). */
+                cut: number;
+                /** @description Of those with a served time, the ones answered later than their deadline plus tolerance_ms, from the request reaching the app on the server's timer. */
+                late: number;
+                /** @description Of those, the ones with a served time (the server has a timer). */
+                timed: number;
+                /** @description What the deadline does not cover and a guard may take beyond it before it counts as late: the read event's final sync and the work before and after the plane's call (card GV7, proposed: 5 ms). */
+                tolerance_ms: number;
+                /** @description late divided by timed; null before any guard with a deadline was timed. */
+                miss_rate: number | null;
             };
             adoption: {
                 passes: number;
@@ -3078,8 +3110,8 @@ export interface components {
             valid_at: string;
             /** @description True when the read would leave the item out, false when it would return it; null on a refusal. */
             absent: boolean | null;
-            /** @description The first stage that kept the item out, in the read's order: match (the query text did not make it a candidate), status (not active), ttl (past its ttl), validity (outside its validity window at valid_at), rank-cut (admitted, but below the core pipeline's read limit). Null when it is returned, or on a refusal. */
-            stage: ("match" | "status" | "ttl" | "validity" | "rank-cut") | null;
+            /** @description The first stage that kept the item out, in the read's order: match (the query text did not make it a candidate), fetch-cut (for a guard on the text index: matched and admissible, but past the fetch's limit; card GV7), status (not active), ttl (past its ttl), validity (outside its validity window at valid_at), rank-cut (admitted, but below the core pipeline's read limit), cap-cut (for a guard: admitted and ranked, but below its cap k; card GV7). Null when it is returned, or on a refusal. */
+            stage: ("match" | "fetch-cut" | "status" | "ttl" | "validity" | "rank-cut" | "cap-cut") | null;
             /** @description The rule of that stage, or the rule that admits a returned item; null on a refusal. */
             policy_id: string | null;
             /** @description Why, in words; or why the plane refused. */
@@ -3095,6 +3127,11 @@ export interface components {
              * @description The time validity windows are judged at, UTC ISO 8601, when the reader asks what was true at another time. The read itself happens at the server's clock: its event's ts, and the time status, ttl and grant expiry are judged at. It sweeps nothing, and the read event's reason records it.
              */
             at?: string;
+            /** @description Card GV7: explain the guard with the same question (text) and cap instead of /read: its own match (on a server built with the text index, by whole words, so a word inside a longer word is no match), the fetch's cut (fetch-cut) and the cap's (cap-cut), from the guard's own decision, recorded nowhere. The guard explained has no deadline: a deadline changes which admitted items are fetched and ranked, never whether one is admitted. */
+            guard?: {
+                /** @description The guard's cap, as for /guard; default 10. */
+                k?: number;
+            };
         };
         /** @description One profile fact: its record's facet, key and value, the guesses it corrected or confirmed, and how the read admitted it. */
         ProfileFactEntry: {
@@ -6125,12 +6162,29 @@ export interface components {
             explanations: components["schemas"]["NI_Explanation"][];
             /** @description The read's own count, not a count of what the guard returned: the items in the asker's reach (a scope it may read as a member, or a grant naming it) that match the question (with candidates, that the retriever proposed) and that the read filter removed: outside their validity window, not active, past their ttl, or reached through a grant whose class or expiry fails. Never an item outside the asker's reach, one a withhold keeps from it, or an admitted item the cap cut. */
             filtered?: number;
-            /** @description The id of the read event the guard appended, committed before this answer left; POST /explain/{readId} takes it. */
-            decision_id: string;
-            /** @description The read rule the guard was decided under, as its read event records it. */
+            /** @description The id of the read event the guard appended, committed before this answer left; POST /explain/{readId} takes it. Null when its deadline passed before the log's lock was taken (card GV7): nothing was decided or recorded. */
+            decision_id: string | null;
+            /** @description The read rule the guard was decided under, as its read event records it; engram/guard/deadline when its deadline passed before anything was decided. */
             policy_id: string;
-            /** @description Whether the guard ran every stage in full: a boolean, always true until card GV7's deadline can cut a call short. */
+            /** @description Whether the guard ran every stage in full: false exactly when cut is not null (card GV7). */
             complete: boolean;
+            /** @description Where and why the guard did not run every stage in full, or null (card GV7). */
+            cut: {
+                /**
+                 * @description engram/guard/deadline: the deadline cut it; engram/guard/fetch-limit: the fetch on the text index left out a live match at the server's own limit.
+                 * @enum {string}
+                 */
+                rule: "engram/guard/deadline" | "engram/guard/fetch-limit";
+                /**
+                 * @description lock: the deadline passed before the log's lock was taken; fetch: the fetch left out a live match; rank: the rank stopped at the deadline with admitted candidates unranked.
+                 * @enum {string}
+                 */
+                stage: "lock" | "fetch" | "rank";
+                /** @description The candidates the read filter judged: every one it fetched. */
+                fetched?: number;
+                /** @description Of those it admitted, how many were ranked before the cut. */
+                ranked?: number;
+            } | null;
             /** @description The background adoption's interval and age; null when this server runs none (no store, or a one-shot command in process). */
             adoption: components["schemas"]["GuardAdoption"] | null;
             /** @description The policy the guard was decided under: <id> v<version>. */

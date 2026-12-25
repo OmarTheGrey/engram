@@ -74,6 +74,8 @@ export async function agentWorkspace(
     keyProvider?: KeyProvider;
     /** Card GV6: as engram serve --guard-batch builds its plane. */
     guardBatch?: { max_wait_ms?: number; max_size?: number };
+    /** Card GV7: the plane's timer, as engram mcp's opener injects performance.now; a fixed one here. */
+    timer?: () => number;
   } = {},
 ) {
   const raw = openSqlite(":memory:");
@@ -93,6 +95,7 @@ export async function agentWorkspace(
       ...(options.keyProvider === undefined ? {} : { keyProvider: options.keyProvider }),
       // Card GV6: guards decided on one read snapshot and committed in a batch.
       ...(options.guardBatch === undefined ? {} : { commit: { batch: options.guardBatch } }),
+      ...(options.timer === undefined ? {} : { timer: options.timer }),
     },
     options.noninterference === true ? { responses: { noninterference: true } } : {},
   );

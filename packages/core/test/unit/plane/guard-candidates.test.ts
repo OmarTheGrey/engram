@@ -83,9 +83,9 @@ function view(g: GuardResult) {
     explanations: g.explanations,
     filtered: g.filtered,
     complete: g.complete,
-    reason: g.event.reason,
-    item_ids: g.event.item_ids,
-    policy_id: g.event.policy_id,
+    reason: g.event?.reason,
+    item_ids: g.event?.item_ids,
+    policy_id: g.event?.policy_id,
   };
 }
 

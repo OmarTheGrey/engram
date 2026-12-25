@@ -248,19 +248,34 @@ describe("what Plane.guard refuses, before the log is touched", () => {
     expect(env.plane.events().length).toBe(before);
   });
 
-  test("a purpose, an audience or a deadline, naming cards GV10, GV34 and GV7", async () => {
+  test("a purpose or an audience, naming cards GV10 and GV34", async () => {
     const env = await seeded(fresh());
     const before = env.plane.events().length;
     const cases: [Record<string, unknown>, string][] = [
       [{ purpose: "incident review" }, "GV10"],
       [{ audience: ["person:sara", "person:omar"] }, "GV34"],
-      [{ deadline_ms: 20 }, "GV7"],
     ];
     for (const [extra, card] of cases) {
       const call = env.plane.guard(sara, { question: "release freeze", at: AT, ...extra });
       await expect(call, card).rejects.toThrow(NotImplementedYet);
       await expect(call, card).rejects.toMatchObject({ card });
     }
+    expect(env.plane.events().length).toBe(before);
+  });
+
+  // Card GV7 lifted the deadline's refusal: a deadline outside 0 to a minute,
+  // or one on a plane with no timer (core reads no clock), is refused.
+  test("a deadline that is not a time, above a minute, or on a plane with no timer (card GV7)", async () => {
+    const env = await seeded(fresh());
+    const before = env.plane.events().length;
+    for (const deadline_ms of [-1, 60_001, Number.NaN, "20"])
+      await expect(
+        env.plane.guard(sara, { question: "release freeze", at: AT, deadline_ms } as never),
+        String(deadline_ms),
+      ).rejects.toThrow(/deadline_ms must be a time/);
+    await expect(
+      env.plane.guard(sara, { question: "release freeze", at: AT, deadline_ms: 20 }),
+    ).rejects.toThrow(/needs the plane's injected timer/);
     expect(env.plane.events().length).toBe(before);
   });
 

@@ -1272,6 +1272,8 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
         deadline_ms: 60_000,
       },
     },
+    // Card GV7: a deadline alone, a minute, never reached by the kit's guards.
+    { body: { actor: asker, question: "deploy", deadline_ms: 60_000 } },
   ],
   listScopes: ({ asker }) => [{ body: { actor: asker } }],
   explain: ({ asker, readId }) => [
@@ -1280,6 +1282,10 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
   ],
   explainAbsent: (ctx) => [
     ...byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id, text: "deploy" } })),
+    // Card GV7: why not in a guard's answer, its cap of 1.
+    ...byId(ctx, (id) => ({
+      body: { actor: ctx.asker, item_id: id, text: "deploy", guard: { k: 1 } },
+    })),
     {
       body: {
         actor: ctx.asker,
