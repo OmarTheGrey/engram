@@ -21,6 +21,7 @@ The benchmark harnesses: each pinned benchmark ported or wrapped so that its mem
 | `src/tau2/` | tau2-bench v1.0.1 (card B11) | the pinned harness in its own Python 3.12 environment, a memory-carrying agent registered with tau2's own registry under C2 and C5, the agent, user-simulator and judge calls through cassette proxies, tau2's own reward |
 | `src/faults/` | the seeded-fault set (card L2) | LongMemEval memory states with labelled faults (stale, contradictory, misplaced, unsupported) and near-misses, for H3's lint precision and recall |
 | `src/redteam/`, `src/amsb/` | the red-team harness (card X14) | a seeded, model-free attack suite against `Plane.write` and `Plane.read`: OWASP's AMSB scenarios (`fixtures/amsb`), the deepset and Lakera payload sets fetched at their pins, and benign controls, planted through the write route and adopted at read as each source kind; scored by `research/scripts/redteam.py` into `research/results/h1-redteam.json`, an engineering check of proposal P1 that enters no registered analysis |
+| `src/rls/` | the row-level-security baseline (card GV46) | experiment E4: the team-memory benchmark written through the plane into an embedded Postgres, and every probe asked of the plane's guard, of Postgres row-level security and of a metadata pre-filter over one text index, model-free; judged by `research/scripts/rls_baseline.py` into `research/results/gv-rls-baseline.json`, an estimate that decides nothing |
 
 Scripts in `scripts/`:
 
@@ -39,6 +40,7 @@ make bench BENCH=merit          # fetches MERIT at its pin and installs its envi
 make bench BENCH=tau2           # the same for tau2-bench
 make bench BENCH=gatemem DRY=1  # count the live GateMem run's calls and prompt size on the full set; no model called
 make redteam                    # card X14: fetches the pinned payload sets once (data only), then runs offline with no model
+make rls-baseline               # card GV46: experiment E4; LIMIT=<n> for a smoke run; no model, no network
 ```
 
 GateMem, MEM-INV-Bench and LongMemEval experiments run through `packages/runner` (`make run CONFIG=...`), which builds on these harnesses. MERIT and tau2-bench run through this package's own launchers (`src/merit/`, `src/tau2/`); their live runs are left to cards X7 (MERIT, for H2) and X11 (tau2-bench, for H5).

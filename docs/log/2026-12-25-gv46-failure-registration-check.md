@@ -1,0 +1,21 @@
+---
+date: 2026-12-25
+author: claude-orchestrator
+type: failure
+card: GV46
+chapter: evaluation
+pillar: govern
+hypothesis: none
+evidence:
+  - research/tests/test_prereg.py
+  - research/configs/rls-baseline.json
+supersedes: none
+---
+
+**What.** Two edits to the pre-registration test let through what it used to stop. The independent review found it (B2).
+
+**Why.** A `gv-` name alone excused a row from serving a hypothesis, so `gv-h1-table-second.json` made from `h1-table.json` passed. `harnessed` took any result of a card named anywhere in a Harness field.
+
+**Result.** Card PC17's `is_registered_table` (its text at b6426cf7a) replaces `harnessed`: one experiment must name the config's table, and its card as a builder of the harness. A `gv-` row is excused only by that rule or by its path in the registration or a proposal. The review's bad inputs are tests that must be refused.
+
+**Consequence.** Card PC17's branch holds the same helper, so the two merge as one.

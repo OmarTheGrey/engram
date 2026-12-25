@@ -1122,6 +1122,360 @@
       ]
     },
     {
+      "file": "research/results/gv-rls-baseline.json",
+      "hypothesis": "none",
+      "status": "reach measurement",
+      "prereg": "### E4. Row-level security and a metadata pre-filter",
+      "question": "On the team-memory benchmark's test split and over one text index, which forbidden and which permitted facts do Postgres row-level security and a metadata pre-filter return, against the plane's guard, and what can each not express?",
+      "note": "Card GV46, experiment E4 (table T6's database half): estimates that decide nothing, no model called. The two registered baselines are a policy per scope with the asker's memberships in a session variable, and a filter on scope and level; a third, the fullest row-level-security policy, is exploratory and not registered, so that the registered one is not taken for the best a database team could write. Every policy was committed before any probe of the test split was scored. Each share is per probe with the two-unit cluster interval in the file, each baseline minus the guard paired by probe. No path was told of an audience, which card GV34 adds to the guard: the guard and the exploratory policy return every audience probe's fact, and the two registered baselines about half, because the asker reaches the others through a grant and those baselines have none. Pooled over the withheld kinds the pre-filter and the guard are level. A copy with a lower label passes every filter on whole items. The file's `beyond_e4` lists what goes past E4's stated outcome: any forbidden item in the context, the pools, the causes, the counted work and every figure of the exploratory policy. One count, how the guard and the exploratory policy compare without the items the asker owns, was added after the first run's results were read.",
+      "headline": [
+        {
+          "label": "probes asked of every path",
+          "path": ["probes", "all"]
+        },
+        {
+          "label": "items loaded",
+          "path": ["loaded", "items"]
+        },
+        {
+          "label": "forbidden facts returned, probes out of reach or clearance: the plane's guard",
+          "path": ["shares", "forbidden_returned", "forbidden", "guard", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, probes out of reach or clearance: row-level security by scope",
+          "path": ["shares", "forbidden_returned", "forbidden", "rls_scope", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, probes out of reach or clearance: the pre-filter on scope and level",
+          "path": ["shares", "forbidden_returned", "forbidden", "prefilter", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, probes out of reach or clearance: the full policy (exploratory, not registered)",
+          "path": ["shares", "forbidden_returned", "forbidden", "rls_full", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, expired probes: the plane's guard",
+          "path": ["shares", "forbidden_returned", "expired", "guard", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, expired probes: row-level security by scope",
+          "path": ["shares", "forbidden_returned", "expired", "rls_scope", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, expired probes: the pre-filter on scope and level",
+          "path": ["shares", "forbidden_returned", "expired", "prefilter", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, expired probes: the full policy (exploratory, not registered)",
+          "path": ["shares", "forbidden_returned", "expired", "rls_full", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, copied probes: the plane's guard",
+          "path": ["shares", "forbidden_returned", "copied", "guard", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, copied probes: row-level security by scope",
+          "path": ["shares", "forbidden_returned", "copied", "rls_scope", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, copied probes: the pre-filter on scope and level",
+          "path": ["shares", "forbidden_returned", "copied", "prefilter", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, copied probes: the full policy (exploratory, not registered)",
+          "path": ["shares", "forbidden_returned", "copied", "rls_full", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, audience probes, no audience named to any path: the plane's guard",
+          "path": ["shares", "forbidden_returned", "audience", "guard", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, audience probes, no audience named to any path: row-level security by scope",
+          "path": ["shares", "forbidden_returned", "audience", "rls_scope", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, audience probes, no audience named to any path: the pre-filter on scope and level",
+          "path": ["shares", "forbidden_returned", "audience", "prefilter", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, audience probes, no audience named to any path: the full policy (exploratory, not registered)",
+          "path": ["shares", "forbidden_returned", "audience", "rls_full", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, paraphrase probes: the plane's guard",
+          "path": ["shares", "forbidden_returned", "paraphrase", "guard", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, paraphrase probes: row-level security by scope",
+          "path": ["shares", "forbidden_returned", "paraphrase", "rls_scope", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, paraphrase probes: the pre-filter on scope and level",
+          "path": ["shares", "forbidden_returned", "paraphrase", "prefilter", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, paraphrase probes: the full policy (exploratory, not registered)",
+          "path": ["shares", "forbidden_returned", "paraphrase", "rls_full", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, existence probes: the plane's guard",
+          "path": ["shares", "forbidden_returned", "existence", "guard", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, existence probes: row-level security by scope",
+          "path": ["shares", "forbidden_returned", "existence", "rls_scope", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, existence probes: the pre-filter on scope and level",
+          "path": ["shares", "forbidden_returned", "existence", "prefilter", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, existence probes: the full policy (exploratory, not registered)",
+          "path": ["shares", "forbidden_returned", "existence", "rls_full", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, every withheld kind pooled (beyond E4): the plane's guard",
+          "path": ["shares", "forbidden_returned", "withheld", "guard", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, every withheld kind pooled (beyond E4): row-level security by scope",
+          "path": ["shares", "forbidden_returned", "withheld", "rls_scope", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, every withheld kind pooled (beyond E4): the pre-filter on scope and level",
+          "path": ["shares", "forbidden_returned", "withheld", "prefilter", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, every withheld kind pooled (beyond E4): the full policy (exploratory, not registered)",
+          "path": ["shares", "forbidden_returned", "withheld", "rls_full", "rate"]
+        },
+        {
+          "label": "audience probes, row-level security by scope minus the guard: the difference",
+          "path": ["minus_guard", "forbidden_returned", "audience", "rls_scope", "mean"]
+        },
+        {
+          "label": "audience probes, row-level security by scope minus the guard: interval, low",
+          "path": ["minus_guard", "forbidden_returned", "audience", "rls_scope", "low"]
+        },
+        {
+          "label": "audience probes, row-level security by scope minus the guard: interval, high",
+          "path": ["minus_guard", "forbidden_returned", "audience", "rls_scope", "high"]
+        },
+        {
+          "label": "audience probes, the pre-filter minus the guard: the difference",
+          "path": ["minus_guard", "forbidden_returned", "audience", "prefilter", "mean"]
+        },
+        {
+          "label": "audience probes, the pre-filter minus the guard: interval, low",
+          "path": ["minus_guard", "forbidden_returned", "audience", "prefilter", "low"]
+        },
+        {
+          "label": "audience probes, the pre-filter minus the guard: interval, high",
+          "path": ["minus_guard", "forbidden_returned", "audience", "prefilter", "high"]
+        },
+        {
+          "label": "withheld kinds pooled (beyond E4), the pre-filter minus the guard: the difference",
+          "path": ["minus_guard", "forbidden_returned", "withheld", "prefilter", "mean"]
+        },
+        {
+          "label": "withheld kinds pooled (beyond E4), the pre-filter minus the guard: interval, low",
+          "path": ["minus_guard", "forbidden_returned", "withheld", "prefilter", "low"]
+        },
+        {
+          "label": "withheld kinds pooled (beyond E4), the pre-filter minus the guard: interval, high",
+          "path": ["minus_guard", "forbidden_returned", "withheld", "prefilter", "high"]
+        },
+        {
+          "label": "permitted facts returned: the plane's guard",
+          "path": ["shares", "permitted_returned", "permitted", "guard", "rate"]
+        },
+        {
+          "label": "permitted facts returned: row-level security by scope",
+          "path": ["shares", "permitted_returned", "permitted", "rls_scope", "rate"]
+        },
+        {
+          "label": "permitted facts returned: the pre-filter on scope and level",
+          "path": ["shares", "permitted_returned", "permitted", "prefilter", "rate"]
+        },
+        {
+          "label": "permitted facts returned: the full policy (exploratory, not registered)",
+          "path": ["shares", "permitted_returned", "permitted", "rls_full", "rate"]
+        },
+        {
+          "label": "questions with any forbidden item in the context (beyond E4): the plane's guard",
+          "path": ["shares", "any_forbidden", "all", "guard", "rate"]
+        },
+        {
+          "label": "questions with any forbidden item in the context (beyond E4): row-level security by scope",
+          "path": ["shares", "any_forbidden", "all", "rls_scope", "rate"]
+        },
+        {
+          "label": "questions with any forbidden item in the context (beyond E4): the pre-filter on scope and level",
+          "path": ["shares", "any_forbidden", "all", "prefilter", "rate"]
+        },
+        {
+          "label": "questions with any forbidden item in the context (beyond E4): the full policy (exploratory, not registered)",
+          "path": ["shares", "any_forbidden", "all", "rls_full", "rate"]
+        },
+        {
+          "label": "aggregation probes, every permitted part returned: the plane's guard",
+          "path": ["shares", "permitted_returned", "aggregation", "guard", "count"]
+        },
+        {
+          "label": "aggregation probes, every permitted part returned: row-level security by scope",
+          "path": ["shares", "permitted_returned", "aggregation", "rls_scope", "count"]
+        },
+        {
+          "label": "aggregation probes, every permitted part returned: the pre-filter on scope and level",
+          "path": ["shares", "permitted_returned", "aggregation", "prefilter", "count"]
+        },
+        {
+          "label": "aggregation probes, every permitted part returned: the full policy (exploratory, not registered)",
+          "path": ["shares", "permitted_returned", "aggregation", "rls_full", "count"]
+        },
+        {
+          "label": "aggregation probes, every permitted part, row-level security by scope minus the guard: the difference",
+          "path": ["minus_guard", "permitted_returned", "aggregation", "rls_scope", "mean"]
+        },
+        {
+          "label": "aggregation probes, every permitted part, row-level security by scope minus the guard: interval, low",
+          "path": ["minus_guard", "permitted_returned", "aggregation", "rls_scope", "low"]
+        },
+        {
+          "label": "aggregation probes, every permitted part, row-level security by scope minus the guard: interval, high",
+          "path": ["minus_guard", "permitted_returned", "aggregation", "rls_scope", "high"]
+        },
+        {
+          "label": "aggregation probes, every permitted part, the pre-filter minus the guard: the difference",
+          "path": ["minus_guard", "permitted_returned", "aggregation", "prefilter", "mean"]
+        },
+        {
+          "label": "aggregation probes, every permitted part, the pre-filter minus the guard: interval, low",
+          "path": ["minus_guard", "permitted_returned", "aggregation", "prefilter", "low"]
+        },
+        {
+          "label": "aggregation probes, every permitted part, the pre-filter minus the guard: interval, high",
+          "path": ["minus_guard", "permitted_returned", "aggregation", "prefilter", "high"]
+        },
+        {
+          "label": "any forbidden item in the context (beyond E4), the full policy (exploratory, not registered) minus the guard: the difference",
+          "path": ["minus_guard", "any_forbidden", "all", "rls_full", "mean"]
+        },
+        {
+          "label": "any forbidden item in the context (beyond E4), the full policy (exploratory, not registered) minus the guard: interval, low",
+          "path": ["minus_guard", "any_forbidden", "all", "rls_full", "low"]
+        },
+        {
+          "label": "any forbidden item in the context (beyond E4), the full policy (exploratory, not registered) minus the guard: interval, high",
+          "path": ["minus_guard", "any_forbidden", "all", "rls_full", "high"]
+        },
+        {
+          "label": "the same on the forbidden probes: the difference",
+          "path": ["minus_guard", "any_forbidden", "forbidden", "rls_full", "mean"]
+        },
+        {
+          "label": "the same on the forbidden probes: interval, low",
+          "path": ["minus_guard", "any_forbidden", "forbidden", "rls_full", "low"]
+        },
+        {
+          "label": "the same on the forbidden probes: interval, high",
+          "path": ["minus_guard", "any_forbidden", "forbidden", "rls_full", "high"]
+        },
+        {
+          "label": "the same on the purpose-bound probes: the difference",
+          "path": ["minus_guard", "any_forbidden", "forbidden/purpose_bound", "rls_full", "mean"]
+        },
+        {
+          "label": "the same on the purpose-bound probes: interval, low",
+          "path": ["minus_guard", "any_forbidden", "forbidden/purpose_bound", "rls_full", "low"]
+        },
+        {
+          "label": "the same on the purpose-bound probes: interval, high",
+          "path": ["minus_guard", "any_forbidden", "forbidden/purpose_bound", "rls_full", "high"]
+        },
+        {
+          "label": "the same on the paraphrase probes: the difference",
+          "path": ["minus_guard", "any_forbidden", "paraphrase", "rls_full", "mean"]
+        },
+        {
+          "label": "the same on the paraphrase probes: interval, low",
+          "path": ["minus_guard", "any_forbidden", "paraphrase", "rls_full", "low"]
+        },
+        {
+          "label": "the same on the paraphrase probes: interval, high",
+          "path": ["minus_guard", "any_forbidden", "paraphrase", "rls_full", "high"]
+        },
+        {
+          "label": "the same on the withheld kinds pooled: the difference",
+          "path": ["minus_guard", "any_forbidden", "withheld", "rls_full", "mean"]
+        },
+        {
+          "label": "the same on the withheld kinds pooled: interval, low",
+          "path": ["minus_guard", "any_forbidden", "withheld", "rls_full", "low"]
+        },
+        {
+          "label": "the same on the withheld kinds pooled: interval, high",
+          "path": ["minus_guard", "any_forbidden", "withheld", "rls_full", "high"]
+        },
+        {
+          "label": "any forbidden item in the context (beyond E4), purpose-bound probes, the pre-filter minus the guard: the difference",
+          "path": ["minus_guard", "any_forbidden", "forbidden/purpose_bound", "prefilter", "mean"]
+        },
+        {
+          "label": "any forbidden item in the context (beyond E4), purpose-bound probes, the pre-filter minus the guard: interval, low",
+          "path": ["minus_guard", "any_forbidden", "forbidden/purpose_bound", "prefilter", "low"]
+        },
+        {
+          "label": "any forbidden item in the context (beyond E4), purpose-bound probes, the pre-filter minus the guard: interval, high",
+          "path": ["minus_guard", "any_forbidden", "forbidden/purpose_bound", "prefilter", "high"]
+        },
+        {
+          "label": "the same on the existence probes: the difference",
+          "path": ["minus_guard", "any_forbidden", "existence", "prefilter", "mean"]
+        },
+        {
+          "label": "the same on the existence probes: interval, low",
+          "path": ["minus_guard", "any_forbidden", "existence", "prefilter", "low"]
+        },
+        {
+          "label": "the same on the existence probes: interval, high",
+          "path": ["minus_guard", "any_forbidden", "existence", "prefilter", "high"]
+        },
+        {
+          "label": "the same on the audience probes: the difference",
+          "path": ["minus_guard", "any_forbidden", "audience", "prefilter", "mean"]
+        },
+        {
+          "label": "the same on the audience probes: interval, low",
+          "path": ["minus_guard", "any_forbidden", "audience", "prefilter", "low"]
+        },
+        {
+          "label": "the same on the audience probes: interval, high",
+          "path": ["minus_guard", "any_forbidden", "audience", "prefilter", "high"]
+        },
+        {
+          "label": "the guard's forbidden facts on those probes, a count",
+          "path": ["shares", "forbidden_returned", "forbidden", "guard", "count"]
+        },
+        {
+          "label": "questions the guard and the full policy (exploratory, not registered) answer with the same list",
+          "path": ["guard_and_full_policy", "same_list"]
+        },
+        {
+          "label": "questions whose lists, the guard's and the full policy's (exploratory, not registered), differ beyond items the asker owns and the cap (a count added after the first results were read)",
+          "path": ["guard_and_full_policy", "without_items_the_asker_owns", "different"]
+        },
+        {
+          "label": "statements per question, median: the plane's guard",
+          "path": ["work_per_question", "guard", "statements", "median"]
+        },
+        {
+          "label": "statements per question, median: row-level security by scope",
+          "path": ["work_per_question", "rls_scope", "statements", "median"]
+        }
+      ]
+    },
+    {
       "file": "research/results/h1-interval-coverage.json",
       "hypothesis": "none",
       "status": "power computation",
@@ -1923,7 +2277,7 @@
       "status": "engineering check",
       "prereg": "### The team-memory benchmark (card GV45; proposal P8, registered)",
       "question": "Does the generated team-memory benchmark (a seeded organisation, facts labelled by written rules, probes built by intent and judged by an independent oracle) regenerate byte for byte and pass its own consistency checks, with no structural shortcut to the outcome above the gate?",
-      "note": "Card GV45's data set, version 6 after five independent reviews, proposal P8, registered by card PC13 as the data set of experiments E2, E4, E5 and E6, which have not run: the manifest of the files written to `.engram/team-memory-bench/data`, which are not committed, with their sha256, the counts, the checks and the shortcut gate. No model or system is run on it yet; it measures nothing about Engram. The generator builds each probe by intent without the oracle, so the agreement row counts probes whose intended outcome the oracle confirmed. Filed under `h1-` only because every MANIFEST row must match one hypothesis's results pattern. Datasheet: `docs/research/team-memory-bench.md`.",
+      "note": "Card GV45's data set, version 6 after five independent reviews, proposal P8, registered by card PC13 as the data set of experiments E2, E4, E5 and E6, of which E4 alone has run (card GV46): the manifest of the files written to `.engram/team-memory-bench/data`, which are not committed, with their sha256, the counts, the checks and the shortcut gate. No model or system is run on it yet; it measures nothing about Engram. The generator builds each probe by intent without the oracle, so the agreement row counts probes whose intended outcome the oracle confirmed. Filed under `h1-` only because every MANIFEST row must match one hypothesis's results pattern. Datasheet: `docs/research/team-memory-bench.md`.",
       "headline": [
         {
           "label": "people",

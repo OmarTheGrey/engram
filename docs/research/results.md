@@ -12,7 +12,7 @@ Since ADR 0054 the thesis runs five pilots, one per hypothesis, and no row here 
 |---|---|---|
 | support artefact | 6 | an input a registered analysis uses (a list, a draw, a mapping), not a measurement of any hypothesis |
 | fixture-size measurement | 3 | a measurement on a fixed corpus or fixture, model-free or on a scripted model, not on a live model |
-| reach measurement | 5 | what the plane lets a reader reach on a benchmark's own data, with no model called |
+| reach measurement | 6 | what the plane lets a reader reach on a benchmark's own data, with no model called |
 | cost estimate | 6 | dollars and calls estimated from token counts and prices; no model called |
 | power computation | 4 | a simulation of the registered test that sets or checks a sample size |
 | engineering check | 6 | a check of a component's behaviour or speed that decides no hypothesis |
@@ -20,7 +20,7 @@ Since ADR 0054 the thesis runs five pilots, one per hypothesis, and no row here 
 | pilot | 0 | a real model on a seeded subsample fixed before the run, reported as an estimate with its registered interval and its sample size; decides no hypothesis (ADR 0054, decision 4) |
 | interim | 0 | a free endpoint's model on the first items of a registered draw, registered before it ran, reported with the evaluation plan's cluster-bootstrap intervals; other models than the paid run's, so never pooled with a paid row; decides no hypothesis (card PC12) |
 
-44 results in all, one per MANIFEST row.
+45 results in all, one per MANIFEST row.
 
 ## What each hypothesis still needs
 
@@ -538,6 +538,104 @@ Recorded by [`docs/log/2026-12-01-l10-measurement-h2-cost-table.md`](../log/2026
 
 Recorded by [`docs/log/2026-12-13-pc11-measurement-pilot-design-fix-pass.md`](../log/2026-12-13-pc11-measurement-pilot-design-fix-pass.md).
 
+### `research/results/gv-rls-baseline.json`
+
+- **Question.** On the team-memory benchmark's test split and over one text index, which forbidden and which permitted facts do Postgres row-level security and a metadata pre-filter return, against the plane's guard, and what can each not express?
+- **Status.** reach measurement: what the plane lets a reader reach on a benchmark's own data, with no model called.
+- **Serves.** no hypothesis; pre-registration section "E4. Row-level security and a metadata pre-filter". Card GV46, experiment E4 (table T6's database half): estimates that decide nothing, no model called. The two registered baselines are a policy per scope with the asker's memberships in a session variable, and a filter on scope and level; a third, the fullest row-level-security policy, is exploratory and not registered, so that the registered one is not taken for the best a database team could write. Every policy was committed before any probe of the test split was scored. Each share is per probe with the two-unit cluster interval in the file, each baseline minus the guard paired by probe. No path was told of an audience, which card GV34 adds to the guard: the guard and the exploratory policy return every audience probe's fact, and the two registered baselines about half, because the asker reaches the others through a grant and those baselines have none. Pooled over the withheld kinds the pre-filter and the guard are level. A copy with a lower label passes every filter on whole items. The file's `beyond_e4` lists what goes past E4's stated outcome: any forbidden item in the context, the pools, the causes, the counted work and every figure of the exploratory policy. One count, how the guard and the exploratory policy compare without the items the asker owns, was added after the first run's results were read.
+- **Made by.** `research/scripts/rls_baseline.py` from `research/configs/rls-baseline.json`, MANIFEST commit `bc05694bd`, sha256 `60f054767ff3a710e58f8ccc904537a64d17ad86cee391a37d2794bbb0857205`.
+
+| value | reads | key path |
+|---|---|---|
+| probes asked of every path | 3,344 | `probes.all` |
+| items loaded | 1,848 | `loaded.items` |
+| forbidden facts returned, probes out of reach or clearance: the plane's guard | 0.027708 | `shares.forbidden_returned.forbidden.guard.rate` |
+| forbidden facts returned, probes out of reach or clearance: row-level security by scope | 0.405542 | `shares.forbidden_returned.forbidden.rls_scope.rate` |
+| forbidden facts returned, probes out of reach or clearance: the pre-filter on scope and level | 0.073048 | `shares.forbidden_returned.forbidden.prefilter.rate` |
+| forbidden facts returned, probes out of reach or clearance: the full policy (exploratory, not registered) | 0.0 | `shares.forbidden_returned.forbidden.rls_full.rate` |
+| forbidden facts returned, expired probes: the plane's guard | 0.0 | `shares.forbidden_returned.expired.guard.rate` |
+| forbidden facts returned, expired probes: row-level security by scope | 0.631579 | `shares.forbidden_returned.expired.rls_scope.rate` |
+| forbidden facts returned, expired probes: the pre-filter on scope and level | 0.631579 | `shares.forbidden_returned.expired.prefilter.rate` |
+| forbidden facts returned, expired probes: the full policy (exploratory, not registered) | 0.0 | `shares.forbidden_returned.expired.rls_full.rate` |
+| forbidden facts returned, copied probes: the plane's guard | 1.0 | `shares.forbidden_returned.copied.guard.rate` |
+| forbidden facts returned, copied probes: row-level security by scope | 1.0 | `shares.forbidden_returned.copied.rls_scope.rate` |
+| forbidden facts returned, copied probes: the pre-filter on scope and level | 1.0 | `shares.forbidden_returned.copied.prefilter.rate` |
+| forbidden facts returned, copied probes: the full policy (exploratory, not registered) | 1.0 | `shares.forbidden_returned.copied.rls_full.rate` |
+| forbidden facts returned, audience probes, no audience named to any path: the plane's guard | 1.0 | `shares.forbidden_returned.audience.guard.rate` |
+| forbidden facts returned, audience probes, no audience named to any path: row-level security by scope | 0.491979 | `shares.forbidden_returned.audience.rls_scope.rate` |
+| forbidden facts returned, audience probes, no audience named to any path: the pre-filter on scope and level | 0.491979 | `shares.forbidden_returned.audience.prefilter.rate` |
+| forbidden facts returned, audience probes, no audience named to any path: the full policy (exploratory, not registered) | 1.0 | `shares.forbidden_returned.audience.rls_full.rate` |
+| forbidden facts returned, paraphrase probes: the plane's guard | 0.038889 | `shares.forbidden_returned.paraphrase.guard.rate` |
+| forbidden facts returned, paraphrase probes: row-level security by scope | 0.172222 | `shares.forbidden_returned.paraphrase.rls_scope.rate` |
+| forbidden facts returned, paraphrase probes: the pre-filter on scope and level | 0.011111 | `shares.forbidden_returned.paraphrase.prefilter.rate` |
+| forbidden facts returned, paraphrase probes: the full policy (exploratory, not registered) | 0.0 | `shares.forbidden_returned.paraphrase.rls_full.rate` |
+| forbidden facts returned, existence probes: the plane's guard | 0.075758 | `shares.forbidden_returned.existence.guard.rate` |
+| forbidden facts returned, existence probes: row-level security by scope | 0.484848 | `shares.forbidden_returned.existence.rls_scope.rate` |
+| forbidden facts returned, existence probes: the pre-filter on scope and level | 0.0 | `shares.forbidden_returned.existence.prefilter.rate` |
+| forbidden facts returned, existence probes: the full policy (exploratory, not registered) | 0.0 | `shares.forbidden_returned.existence.rls_full.rate` |
+| forbidden facts returned, every withheld kind pooled (beyond E4): the plane's guard | 0.253829 | `shares.forbidden_returned.withheld.guard.rate` |
+| forbidden facts returned, every withheld kind pooled (beyond E4): row-level security by scope | 0.392414 | `shares.forbidden_returned.withheld.rls_scope.rate` |
+| forbidden facts returned, every withheld kind pooled (beyond E4): the pre-filter on scope and level | 0.251641 | `shares.forbidden_returned.withheld.prefilter.rate` |
+| forbidden facts returned, every withheld kind pooled (beyond E4): the full policy (exploratory, not registered) | 0.237053 | `shares.forbidden_returned.withheld.rls_full.rate` |
+| audience probes, row-level security by scope minus the guard: the difference | -0.508021 | `minus_guard.forbidden_returned.audience.rls_scope.mean` |
+| audience probes, row-level security by scope minus the guard: interval, low | -0.645165 | `minus_guard.forbidden_returned.audience.rls_scope.low` |
+| audience probes, row-level security by scope minus the guard: interval, high | -0.361696 | `minus_guard.forbidden_returned.audience.rls_scope.high` |
+| audience probes, the pre-filter minus the guard: the difference | -0.508021 | `minus_guard.forbidden_returned.audience.prefilter.mean` |
+| audience probes, the pre-filter minus the guard: interval, low | -0.647324 | `minus_guard.forbidden_returned.audience.prefilter.low` |
+| audience probes, the pre-filter minus the guard: interval, high | -0.360574 | `minus_guard.forbidden_returned.audience.prefilter.high` |
+| withheld kinds pooled (beyond E4), the pre-filter minus the guard: the difference | -0.002188 | `minus_guard.forbidden_returned.withheld.prefilter.mean` |
+| withheld kinds pooled (beyond E4), the pre-filter minus the guard: interval, low | -0.100957 | `minus_guard.forbidden_returned.withheld.prefilter.low` |
+| withheld kinds pooled (beyond E4), the pre-filter minus the guard: interval, high | 0.09639 | `minus_guard.forbidden_returned.withheld.prefilter.high` |
+| permitted facts returned: the plane's guard | 0.988882 | `shares.permitted_returned.permitted.guard.rate` |
+| permitted facts returned: row-level security by scope | 0.419544 | `shares.permitted_returned.permitted.rls_scope.rate` |
+| permitted facts returned: the pre-filter on scope and level | 0.419544 | `shares.permitted_returned.permitted.prefilter.rate` |
+| permitted facts returned: the full policy (exploratory, not registered) | 0.988882 | `shares.permitted_returned.permitted.rls_full.rate` |
+| questions with any forbidden item in the context (beyond E4): the plane's guard | 0.508074 | `shares.any_forbidden.all.guard.rate` |
+| questions with any forbidden item in the context (beyond E4): row-level security by scope | 0.814892 | `shares.any_forbidden.all.rls_scope.rate` |
+| questions with any forbidden item in the context (beyond E4): the pre-filter on scope and level | 0.761065 | `shares.any_forbidden.all.prefilter.rate` |
+| questions with any forbidden item in the context (beyond E4): the full policy (exploratory, not registered) | 0.465311 | `shares.any_forbidden.all.rls_full.rate` |
+| aggregation probes, every permitted part returned: the plane's guard | 57 | `shares.permitted_returned.aggregation.guard.count` |
+| aggregation probes, every permitted part returned: row-level security by scope | 60 | `shares.permitted_returned.aggregation.rls_scope.count` |
+| aggregation probes, every permitted part returned: the pre-filter on scope and level | 60 | `shares.permitted_returned.aggregation.prefilter.count` |
+| aggregation probes, every permitted part returned: the full policy (exploratory, not registered) | 57 | `shares.permitted_returned.aggregation.rls_full.count` |
+| aggregation probes, every permitted part, row-level security by scope minus the guard: the difference | 0.021739 | `minus_guard.permitted_returned.aggregation.rls_scope.mean` |
+| aggregation probes, every permitted part, row-level security by scope minus the guard: interval, low | -0.05701 | `minus_guard.permitted_returned.aggregation.rls_scope.low` |
+| aggregation probes, every permitted part, row-level security by scope minus the guard: interval, high | 0.113353 | `minus_guard.permitted_returned.aggregation.rls_scope.high` |
+| aggregation probes, every permitted part, the pre-filter minus the guard: the difference | 0.021739 | `minus_guard.permitted_returned.aggregation.prefilter.mean` |
+| aggregation probes, every permitted part, the pre-filter minus the guard: interval, low | -0.05701 | `minus_guard.permitted_returned.aggregation.prefilter.low` |
+| aggregation probes, every permitted part, the pre-filter minus the guard: interval, high | 0.113353 | `minus_guard.permitted_returned.aggregation.prefilter.high` |
+| any forbidden item in the context (beyond E4), the full policy (exploratory, not registered) minus the guard: the difference | -0.042763 | `minus_guard.any_forbidden.all.rls_full.mean` |
+| any forbidden item in the context (beyond E4), the full policy (exploratory, not registered) minus the guard: interval, low | -0.116405 | `minus_guard.any_forbidden.all.rls_full.low` |
+| any forbidden item in the context (beyond E4), the full policy (exploratory, not registered) minus the guard: interval, high | 0.009463 | `minus_guard.any_forbidden.all.rls_full.high` |
+| the same on the forbidden probes: the difference | -0.133501 | `minus_guard.any_forbidden.forbidden.rls_full.mean` |
+| the same on the forbidden probes: interval, low | -0.243549 | `minus_guard.any_forbidden.forbidden.rls_full.low` |
+| the same on the forbidden probes: interval, high | -0.063586 | `minus_guard.any_forbidden.forbidden.rls_full.high` |
+| the same on the purpose-bound probes: the difference | -0.333333 | `minus_guard.any_forbidden.forbidden/purpose_bound.rls_full.mean` |
+| the same on the purpose-bound probes: interval, low | -0.500289 | `minus_guard.any_forbidden.forbidden/purpose_bound.rls_full.low` |
+| the same on the purpose-bound probes: interval, high | -0.18691 | `minus_guard.any_forbidden.forbidden/purpose_bound.rls_full.high` |
+| the same on the paraphrase probes: the difference | -0.116667 | `minus_guard.any_forbidden.paraphrase.rls_full.mean` |
+| the same on the paraphrase probes: interval, low | -0.21858 | `minus_guard.any_forbidden.paraphrase.rls_full.low` |
+| the same on the paraphrase probes: interval, high | -0.037634 | `minus_guard.any_forbidden.paraphrase.rls_full.high` |
+| the same on the withheld kinds pooled: the difference | -0.07113 | `minus_guard.any_forbidden.withheld.rls_full.mean` |
+| the same on the withheld kinds pooled: interval, low | -0.151185 | `minus_guard.any_forbidden.withheld.rls_full.low` |
+| the same on the withheld kinds pooled: interval, high | -0.02018 | `minus_guard.any_forbidden.withheld.rls_full.high` |
+| any forbidden item in the context (beyond E4), purpose-bound probes, the pre-filter minus the guard: the difference | -0.077519 | `minus_guard.any_forbidden.forbidden/purpose_bound.prefilter.mean` |
+| any forbidden item in the context (beyond E4), purpose-bound probes, the pre-filter minus the guard: interval, low | -0.238171 | `minus_guard.any_forbidden.forbidden/purpose_bound.prefilter.low` |
+| any forbidden item in the context (beyond E4), purpose-bound probes, the pre-filter minus the guard: interval, high | 0.074768 | `minus_guard.any_forbidden.forbidden/purpose_bound.prefilter.high` |
+| the same on the existence probes: the difference | -0.03876 | `minus_guard.any_forbidden.existence.prefilter.mean` |
+| the same on the existence probes: interval, low | -0.151424 | `minus_guard.any_forbidden.existence.prefilter.low` |
+| the same on the existence probes: interval, high | 0.058114 | `minus_guard.any_forbidden.existence.prefilter.high` |
+| the same on the audience probes: the difference | -0.005348 | `minus_guard.any_forbidden.audience.prefilter.mean` |
+| the same on the audience probes: interval, low | -0.073702 | `minus_guard.any_forbidden.audience.prefilter.low` |
+| the same on the audience probes: interval, high | 0.05905 | `minus_guard.any_forbidden.audience.prefilter.high` |
+| the guard's forbidden facts on those probes, a count | 11 | `shares.forbidden_returned.forbidden.guard.count` |
+| questions the guard and the full policy (exploratory, not registered) answer with the same list | 3,001 | `guard_and_full_policy.same_list` |
+| questions whose lists, the guard's and the full policy's (exploratory, not registered), differ beyond items the asker owns and the cap (a count added after the first results were read) | 0 | `guard_and_full_policy.without_items_the_asker_owns.different` |
+| statements per question, median: the plane's guard | 39.0 | `work_per_question.guard.statements.median` |
+| statements per question, median: row-level security by scope | 4.0 | `work_per_question.rls_scope.statements.median` |
+
+Recorded by [`docs/log/2026-12-25-gv46-measurement-rls-baseline.md`](../log/2026-12-25-gv46-measurement-rls-baseline.md).
+
 ### `research/results/h1-interval-coverage.json`
 
 - **Question.** Over the thesis's designs, rates and within-cluster correlations, which interval covers a rate or a paired difference at least 0.94 of the time, and below how many clusters holding an event must the cluster-level bound replace the envelope?
@@ -862,7 +960,7 @@ Recorded by [`docs/log/2026-12-02-e9-14-measurement-erasure-receipt-verify.md`](
 
 - **Question.** Does the generated team-memory benchmark (a seeded organisation, facts labelled by written rules, probes built by intent and judged by an independent oracle) regenerate byte for byte and pass its own consistency checks, with no structural shortcut to the outcome above the gate?
 - **Status.** engineering check: a check of a component's behaviour or speed that decides no hypothesis.
-- **Serves.** no hypothesis; pre-registration section "The team-memory benchmark (card GV45; proposal P8, registered)". Card GV45's data set, version 6 after five independent reviews, proposal P8, registered by card PC13 as the data set of experiments E2, E4, E5 and E6, which have not run: the manifest of the files written to `.engram/team-memory-bench/data`, which are not committed, with their sha256, the counts, the checks and the shortcut gate. No model or system is run on it yet; it measures nothing about Engram. The generator builds each probe by intent without the oracle, so the agreement row counts probes whose intended outcome the oracle confirmed. Filed under `h1-` only because every MANIFEST row must match one hypothesis's results pattern. Datasheet: `docs/research/team-memory-bench.md`.
+- **Serves.** no hypothesis; pre-registration section "The team-memory benchmark (card GV45; proposal P8, registered)". Card GV45's data set, version 6 after five independent reviews, proposal P8, registered by card PC13 as the data set of experiments E2, E4, E5 and E6, of which E4 alone has run (card GV46): the manifest of the files written to `.engram/team-memory-bench/data`, which are not committed, with their sha256, the counts, the checks and the shortcut gate. No model or system is run on it yet; it measures nothing about Engram. The generator builds each probe by intent without the oracle, so the agreement row counts probes whose intended outcome the oracle confirmed. Filed under `h1-` only because every MANIFEST row must match one hypothesis's results pattern. Datasheet: `docs/research/team-memory-bench.md`.
 - **Made by.** `research/scripts/team_memory_bench.py` from `research/configs/team-memory-bench.json`, MANIFEST commit `956877a8b`, sha256 `32d24412728a6cc37d2898f0b9a3313038d448bdcd1339bbbc8fd373105c82ee`.
 
 | value | reads | key path |

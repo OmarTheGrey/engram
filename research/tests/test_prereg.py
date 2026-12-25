@@ -106,6 +106,16 @@ def test_three_model_slots_and_three_seeds_are_declared() -> None:
     assert len(seeds) == 3
 
 
+NO_HYPOTHESIS = "research/results/gv-"
+"""A Govern measurement that serves no hypothesis is filed under this prefix (card GV46's row is
+the first), and only when it is registered or proposed (`may_serve_no_hypothesis`)."""
+
+
+def made_by(file: str) -> dict[str, Any]:
+    """The config of a MANIFEST row."""
+    return dict(json.loads((REPO / manifest_configs()[file]).read_text(encoding="utf-8")))
+
+
 def test_every_manifest_result_maps_to_exactly_one_hypothesis() -> None:
     globs = {name: ids(found["Results"]) for name, found in hypotheses().items()}
     files = [
@@ -116,6 +126,8 @@ def test_every_manifest_result_maps_to_exactly_one_hypothesis() -> None:
     ]
     for file in files:
         owners = [h for h, patterns in globs.items() if any(fnmatch(file, p) for p in patterns)]
+        if owners == [] and may_serve_no_hypothesis(file, made_by(file)):
+            continue
         assert len(owners) == 1, f"{file} maps to {owners or 'no hypothesis'}"
 
 
@@ -556,6 +568,137 @@ def test_the_registered_text_is_unchanged() -> None:
     assert earlier == PROPOSED_BEFORE_GV29_SHA256, "an earlier proposal's bytes moved"
 
 
+def harness_cards(harness: str) -> list[str]:
+    """The cards an experiment's Harness field names as its builders: those before anything the
+    builders come after or were amended by, a card named inside brackets left out ("card PC16,
+    after cards GV2 and GV7" is card PC16's; "card GV14 (with cards GV7 and GV8)" card GV14's)."""
+    builders = re.split(r";|, (?:after|as amended by)\b", re.sub(r"\([^)]*\)", "", harness))[0]
+    return re.findall(r"\b[A-Z]+\d+\b", builders)
+
+
+def is_registered_table(config: dict[str, Any]) -> bool:
+    """Whether a results config makes a table the registration names: its `experiment` is a
+    registered one, whose Table field names its `table` and whose Harness field names its `card`
+    as a builder, not as a card the harness depends on.
+
+    An experiment registers its tables and the cards that build them, not their files' names
+    (card PC17's finding: E9 registers T11 and names card PC17, and no path).
+    """
+    experiment, table, card = (config.get(k) for k in ("experiment", "table", "card"))
+    if not isinstance(experiment, str) or experiment not in experiments():
+        return False
+    if not isinstance(table, str) or re.fullmatch(r"T\d+", table) is None:
+        return False
+    if not isinstance(card, str) or re.fullmatch(r"[A-Z]+\d+", card) is None:
+        return False
+    found = experiments()[experiment]
+    return table in re.findall(r"\bT\d+\b", found["Table"]) and card in harness_cards(
+        found["Harness"]
+    )
+
+
+def test_a_registered_table_is_one_its_experiment_names_with_its_card() -> None:
+    good = {"experiment": "E9", "table": "T11", "card": "PC17"}
+    assert is_registered_table(good)
+    assert is_registered_table({"experiment": "E4", "table": "T6", "card": "GV46"})
+    for wrong in (
+        {"experiment": "E8"},
+        {"experiment": "E10"},
+        {"experiment": None},
+        {"table": "T5"},
+        {"table": "T1"},
+        {"table": ""},
+        {"table": "the"},
+        {"table": "T11, T12"},
+        {"card": "PC16"},
+        {"card": None},
+        {"card": ""},
+        # Words and pieces of the Harness field that are no card's id.
+        {"card": "cards"},
+        {"card": "and"},
+        {"card": "PC"},
+        {"card": "17"},
+        {"card": "GV2, GV22"},
+        {"card": "cards GV2"},
+        {"card": "PC17 "},
+        {"card": "PC17\n"},
+    ):
+        assert not is_registered_table(good | wrong), wrong
+
+
+def test_a_card_a_harness_only_depends_on_registers_nothing() -> None:
+    """Each experiment's builders, and the cards its Harness field names beside them."""
+    found = {name: harness_cards(e["Harness"]) for name, e in experiments().items()}
+    assert found == {
+        "E1": ["PC14"],
+        "E2": ["GV14"],
+        "E3": ["PC15"],
+        "E4": ["GV46"],
+        "E5": ["PC16"],
+        "E6": ["GV12"],
+        "E7": ["GV47"],
+        "E8": ["PC18"],
+        "E9": ["GV2", "GV22", "GV8", "GV26", "GV18", "GV19", "PC17"],
+    }
+    for experiment, table, builder, beside in (
+        ("E1", "T3", "PC14", ("PC6",)),
+        ("E2", "T5", "GV14", ("GV7", "GV8", "GV10", "GV11")),
+        ("E5", "T9", "PC16", ("GV2", "GV5", "GV7")),
+    ):
+        named = {"experiment": experiment, "table": table}
+        assert is_registered_table(named | {"card": builder})
+        for card in beside:
+            assert card in experiments()[experiment]["Harness"]
+            assert not is_registered_table(named | {"card": card}), (experiment, card)
+
+
+def may_serve_no_hypothesis(file: str, made_by: dict[str, Any]) -> bool:
+    """Whether a MANIFEST row may be owned by no hypothesis: a `gv-` file named as its config is,
+    so one config makes one such file and no other config makes it, whose config makes a
+    registered experiment's table, or whose path the registration or a proposal names."""
+    head, body, _ = split_prereg()
+    name = str(made_by.get("name")).removeprefix("gv-")
+    return file == f"{NO_HYPOTHESIS}{name}.json" and (
+        is_registered_table(made_by)
+        or file in head
+        or any(file in text for text in proposal_bodies(body))
+    )
+
+
+def test_a_govern_row_serves_no_hypothesis_only_when_it_is_registered_or_proposed() -> None:
+    own = config("rls-baseline.json")
+    file = "research/results/gv-rls-baseline.json"
+    assert may_serve_no_hypothesis(file, own)
+    # A proposal names this file, and its own config alone may make it.
+    durability = "research/results/gv-durability.json"
+    assert may_serve_no_hypothesis(durability, config("durability.json"))
+    for other in ({}, own, config("h1-table.json"), config("guard-surfaces.json")):
+        assert not may_serve_no_hypothesis(durability, other), other.get("name")
+    # A second result of a registered config, under any other name.
+    for second in ("gv-rls-baseline-second", "gv-second", "gv-gv-rls-baseline"):
+        assert not may_serve_no_hypothesis(f"research/results/{second}.json", own), second
+    # A hypothesis's own table under a second name: the prefix alone is no way out.
+    second = "research/results/gv-h1-table-second.json"
+    assert not may_serve_no_hypothesis(second, config("h1-table.json"))
+    assert not may_serve_no_hypothesis("research/results/h1-rls-baseline.json", own)
+    for wrong in (
+        {"experiment": None},
+        {"table": None},
+        {"card": None},
+        # Another experiment, table or card than the one entry that names all three.
+        {"experiment": "E3"},
+        {"experiment": "E2"},
+        {"table": "T5"},
+        {"card": "PC15"},
+        # A card the harness only follows builds none of it (E5: "card PC16, after cards GV2 ...").
+        {"experiment": "E5", "table": "T9", "card": "GV2"},
+        # A card some Harness field names is no licence for whatever else that card makes.
+        {"experiment": None, "table": None, "card": "GV2"},
+        {"experiment": None, "table": None, "card": "PC18"},
+    ):
+        assert not may_serve_no_hypothesis(file, own | wrong), wrong
+
+
 def test_every_govern_result_the_claims_cite_is_registered_or_proposed() -> None:
     head, body, _ = split_prereg()
     proposals = proposal_bodies(body)
@@ -563,10 +706,12 @@ def test_every_govern_result_the_claims_cite_is_registered_or_proposed() -> None
     # Not vacuous: card GV2's and GV8's file, and card GV45's registered manifest, are among them.
     assert "research/results/h2-perf-budget.json" in found
     assert "research/results/h1-team-memory-bench.json" in found
+    configs = manifest_configs()
     for path in found:
-        assert path in head or any(path in text for text in proposals), (
-            f"{path} is cited by the claims ledger and neither registered nor proposed"
-        )
+        config = json.loads((REPO / configs[path]).read_text(encoding="utf-8"))
+        assert (
+            path in head or any(path in text for text in proposals) or is_registered_table(config)
+        ), f"{path} is cited by the claims ledger and neither registered nor proposed"
 
 
 def test_every_govern_config_that_writes_a_result_is_registered_or_proposed() -> None:
