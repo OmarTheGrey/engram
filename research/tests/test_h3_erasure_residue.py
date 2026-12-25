@@ -171,7 +171,7 @@ def test_the_mode_of_each_outcome_must_be_the_configs() -> None:
 # TW18 (migration 13) and others before it did not rerun them, and the rows
 # drifted unnoticed until make test-repro (docs/log/2026-12-21-residue-rows-
 # failure-drift-unnoticed.md). This pin fails in make test instead.
-ROWS_GENERATED_AT_MIGRATIONS = 20
+ROWS_GENERATED_AT_MIGRATIONS = 21
 MIGRATE = REPO / "packages" / "core" / "src" / "db" / "migrate.ts"
 RERUN = (
     "rerun both rows by their script, each alone: uv run python "
