@@ -568,37 +568,88 @@ def test_the_registered_text_is_unchanged() -> None:
     assert earlier == PROPOSED_BEFORE_GV29_SHA256, "an earlier proposal's bytes moved"
 
 
+def harness_cards(harness: str) -> list[str]:
+    """The cards an experiment's Harness field names as its builders: those before anything the
+    builders come after or were amended by, a card named inside brackets left out ("card PC16,
+    after cards GV2 and GV7" is card PC16's; "card GV14 (with cards GV7 and GV8)" card GV14's)."""
+    builders = re.split(r";|, (?:after|as amended by)\b", re.sub(r"\([^)]*\)", "", harness))[0]
+    return re.findall(r"\b[A-Z]+\d+\b", builders)
+
+
 def is_registered_table(config: dict[str, Any]) -> bool:
     """Whether a results config makes a table the registration names: its `experiment` is a
-    registered one, whose Table field names its `table` and whose Harness field its `card`.
+    registered one, whose Table field names its `table` and whose Harness field names its `card`
+    as a builder, not as a card the harness depends on.
 
     An experiment registers its tables and the cards that build them, not their files' names
     (card PC17's finding: E9 registers T11 and names card PC17, and no path).
     """
-    names = [config.get(k) for k in ("experiment", "table", "card")]
-    if not all(isinstance(n, str) and n for n in names):
+    experiment, table, card = (config.get(k) for k in ("experiment", "table", "card"))
+    if not isinstance(experiment, str) or experiment not in experiments():
         return False
-    experiment, table, card = (str(n) for n in names)
-    found = experiments().get(experiment)
-    return found is not None and all(
-        re.search(rf"\b{re.escape(name)}\b", found[field]) is not None
-        for name, field in ((table, "Table"), (card, "Harness"))
+    if not isinstance(table, str) or re.fullmatch(r"T\d+", table) is None:
+        return False
+    if not isinstance(card, str) or re.fullmatch(r"[A-Z]+\d+", card) is None:
+        return False
+    found = experiments()[experiment]
+    return table in re.findall(r"\bT\d+\b", found["Table"]) and card in harness_cards(
+        found["Harness"]
     )
 
 
 def test_a_registered_table_is_one_its_experiment_names_with_its_card() -> None:
     good = {"experiment": "E9", "table": "T11", "card": "PC17"}
     assert is_registered_table(good)
+    assert is_registered_table({"experiment": "E4", "table": "T6", "card": "GV46"})
     for wrong in (
         {"experiment": "E8"},
         {"experiment": "E10"},
+        {"experiment": None},
         {"table": "T5"},
         {"table": "T1"},
+        {"table": ""},
+        {"table": "the"},
+        {"table": "T11, T12"},
         {"card": "PC16"},
         {"card": None},
-        {"table": ""},
+        {"card": ""},
+        # Words and pieces of the Harness field that are no card's id.
+        {"card": "cards"},
+        {"card": "and"},
+        {"card": "PC"},
+        {"card": "17"},
+        {"card": "GV2, GV22"},
+        {"card": "cards GV2"},
+        {"card": "PC17 "},
+        {"card": "PC17\n"},
     ):
         assert not is_registered_table(good | wrong), wrong
+
+
+def test_a_card_a_harness_only_depends_on_registers_nothing() -> None:
+    """Each experiment's builders, and the cards its Harness field names beside them."""
+    found = {name: harness_cards(e["Harness"]) for name, e in experiments().items()}
+    assert found == {
+        "E1": ["PC14"],
+        "E2": ["GV14"],
+        "E3": ["PC15"],
+        "E4": ["GV46"],
+        "E5": ["PC16"],
+        "E6": ["GV12"],
+        "E7": ["GV47"],
+        "E8": ["PC18"],
+        "E9": ["GV2", "GV22", "GV8", "GV26", "GV18", "GV19", "PC17"],
+    }
+    for experiment, table, builder, beside in (
+        ("E1", "T3", "PC14", ("PC6",)),
+        ("E2", "T5", "GV14", ("GV7", "GV8", "GV10", "GV11")),
+        ("E5", "T9", "PC16", ("GV2", "GV5", "GV7")),
+    ):
+        named = {"experiment": experiment, "table": table}
+        assert is_registered_table(named | {"card": builder})
+        for card in beside:
+            assert card in experiments()[experiment]["Harness"]
+            assert not is_registered_table(named | {"card": card}), (experiment, card)
 
 
 def may_serve_no_hypothesis(file: str, made_by: dict[str, Any]) -> bool:
@@ -632,6 +683,8 @@ def test_a_govern_row_serves_no_hypothesis_only_when_it_is_registered_or_propose
         {"experiment": "E2"},
         {"table": "T5"},
         {"card": "PC15"},
+        # A card the harness only follows builds none of it (E5: "card PC16, after cards GV2 ...").
+        {"experiment": "E5", "table": "T9", "card": "GV2"},
         # A card some Harness field names is no licence for whatever else that card makes.
         {"experiment": None, "table": None, "card": "GV2"},
         {"experiment": None, "table": None, "card": "PC18"},
