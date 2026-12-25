@@ -6,6 +6,8 @@
 //     [--pg-url postgres://...] [--append] [--durability full|normal]
 //   node packages/core/bench/guard.ts --config research/configs/perf-budget.json --parity --out <parity.jsonl>
 //     [--sizes 1000] [--hidden 1000,100000] [--backends sqlite] [--probe-calls 200] [--allow-loaded]
+//   node packages/core/bench/guard.ts --config research/configs/perf-budget.json --deadlines 5,10,20 --out <deadlines.jsonl>
+//     [--retrieval index|plane] [--sizes 1000] [--backends sqlite] [--probe-calls 200] [--allow-loaded]
 //
 // It reads the config's guard block and the workload file it names (checking
 // the file's sha256), and for each backend and size:
@@ -50,6 +52,13 @@
 // parity block's fixed reach, the same guards one at a time with each count
 // of hidden items added (teams no asker is a member of), into their own
 // samples file, which perf_budget.py judges against the block's band.
+//
+// With --deadlines (card GV7's cells, built by card GV53) it measures what a
+// deadline costs instead: each asked guard once without a deadline and once
+// with each one named, the order rotated, and per deadline the recall
+// against the answer without one, how many a deadline cut, and how many
+// answered later than the deadline and the statistics' tolerance. On the
+// text index unless --retrieval plane, since only its fetch takes a limit.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -76,6 +85,7 @@ import { parseArgs, promisify } from "node:util";
 import { createFakeAdapter } from "@engram/adapters";
 import { attestingDb } from "../../server/src/attest.ts";
 import { type DecisionExport, type DecisionSink, startExport } from "../../server/src/export.ts";
+import { DEADLINE_TOLERANCE_MS } from "../../server/src/guard-stats.ts";
 import { listen } from "../../server/src/listen.ts";
 import {
   type AdoptionClock,
@@ -92,7 +102,13 @@ import { migrate } from "../src/db/migrate.ts";
 import { openPostgres } from "../src/db/postgres.ts";
 import { openSqlite } from "../src/db/sqlite.ts";
 import { verifyChain } from "../src/log/verify.ts";
-import { GUARD_STAGES, type GuardStage } from "../src/plane/guard.ts";
+import {
+  GUARD_DEADLINE_ID,
+  GUARD_DEADLINE_MAX_MS,
+  GUARD_STAGES,
+  type GuardResult,
+  type GuardStage,
+} from "../src/plane/guard.ts";
 import type { Plane, PlaneDeps } from "../src/plane.ts";
 import { loadPreset } from "../src/policy/load.ts";
 import type { MemoryItem } from "../src/schema.ts";
@@ -203,7 +219,14 @@ export interface Overrides {
   durability?: Durability;
   /** Card GV8: the hidden counts a parity run measures, for a smoke run. */
   hidden?: number[];
+  /** Card GV7's cells (card GV53): the deadlines, in milliseconds, a deadline run measures. */
+  deadlines?: number[];
+  /** How a deadline run's guards find their candidates; absent, the text index. */
+  retrieval?: DeadlineRetrieval;
 }
+
+/** The plane's text index (card GV5), whose fetch a deadline limits, or its own match, which reads the reach whole. */
+export type DeadlineRetrieval = "index" | "plane";
 
 export const REPO = resolve(import.meta.dirname, "../../..");
 
@@ -494,6 +517,8 @@ interface Served {
   calls: Map<string, CallRecord>;
   stages: Map<string, Record<GuardStage, number>>;
   errors: string[];
+  /** The last guard's answer, for the deadline cells, whose calls go one at a time. */
+  last(): Answer;
   /** Each background adoption pass: when it began and ended (absolute ms), and the events it appended. */
   passes: { start: number; end: number }[];
   firstPass: { ms: number; events: number };
@@ -517,6 +542,9 @@ function storeRecords(workload: GuardWorkload): MemoryItem[] {
   });
 }
 
+/** A guard's answer as the deadline cells read it; undefined before the first, or when a call was not answered. */
+type Answer = Pick<GuardResult, "items" | "cut"> | undefined;
+
 /** Serves the workspace over `db` and `adapter` on loopback, instrumented as the module comment says. */
 async function serve(
   raw: Db,
@@ -525,6 +553,7 @@ async function serve(
   firstId: number,
   /** Whether the client stopped the run as overloaded: then every call not yet begun is refused. */
   stopped: () => boolean,
+  retrieval: DeadlineRetrieval,
 ): Promise<Served> {
   const { db, deps } = openedLog(raw);
   let ids = firstId;
@@ -550,6 +579,7 @@ async function serve(
       policy: loadPreset(workload.policy),
       newId: () => itemId(GUARD_EVENT_RANGE, ++ids),
       timer: () => performance.now(),
+      ...(retrieval === "index" ? { retrieval: { pipeline: "index" as const } } : {}),
     },
     {
       store: {
@@ -564,6 +594,7 @@ async function serve(
   );
   adoption = ws.adoption;
   const calls = new Map<string, CallRecord>();
+  let last: Answer;
   const timed = async <T>(fn: () => Promise<T>, idOf: (r: T) => string): Promise<T> => {
     if (stopped()) throw new Error("the harness stopped this run as overloaded");
     const counts: CallCounts = { statements: 0, rows: 0 };
@@ -578,7 +609,10 @@ async function serve(
         return (actor: Actor, q: Parameters<Plane["guard"]>[1]) =>
           timed(
             () => target.guard(actor, q),
-            (r) => r.decision_id ?? "",
+            (r) => {
+              last = r;
+              return r.decision_id ?? "";
+            },
           );
       if (prop === "write")
         return (actor: Actor, it: MemoryItem, at: string) =>
@@ -659,6 +693,7 @@ async function serve(
     calls,
     stages,
     errors,
+    last: () => last,
     passes,
     firstPass: { ms: firstMs, events: after - before },
     exporting: (value) => {
@@ -902,7 +937,12 @@ async function postgresHost(
 
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
 
-function guardRequest(workload: GuardWorkload, askers: Actor[], asked: Asked): Request {
+function guardRequest(
+  workload: GuardWorkload,
+  askers: Actor[],
+  asked: Asked,
+  deadline?: number,
+): Request {
   return {
     kind: "guard",
     path: "/guard",
@@ -910,6 +950,7 @@ function guardRequest(workload: GuardWorkload, askers: Actor[], asked: Asked): R
       actor: askers[asked.asker],
       question: topicWord(workload, asked.topic),
       k: workload.questions.k,
+      ...(deadline === undefined ? {} : { deadline_ms: deadline }),
     }),
   };
 }
@@ -952,13 +993,21 @@ async function session(
   workload: GuardWorkload,
   lastId: number,
   timeoutMs: number,
+  retrieval: DeadlineRetrieval = "plane",
 ): Promise<Session> {
   const copy = await template.open();
   const adapter = createFakeAdapter({ search: false });
   for (const record of template.records) await adapter.write(record);
   for (const record of storeRecords(workload)) await adapter.write(record);
   const client = new OpenLoopClient(timeoutMs);
-  const served = await serve(copy.raw, adapter, workload, lastId, () => client.stopped());
+  const served = await serve(
+    copy.raw,
+    adapter,
+    workload,
+    lastId,
+    () => client.stopped(),
+    retrieval,
+  );
   return {
     served,
     client,
@@ -1660,6 +1709,230 @@ async function* parityCell(
   }
 }
 
+/** One guard under a deadline, beside the same call without one. */
+export interface DeadlineCall {
+  /** From sent to answered; null when it was not answered. */
+  route_ms: number | null;
+  /** Whether the deadline cut it (the guard's `cut` under GUARD_DEADLINE_ID). */
+  cut: boolean;
+  /** The items the call without a deadline returned. */
+  reference: number;
+  /** How many of those the guard under the deadline returned too. */
+  kept: number;
+}
+
+/**
+ * A deadline cell's figures. `recall` is the mean, over the answered calls
+ * whose reference holds an item (`judged`), of the share of the reference's
+ * items the guard under the deadline returned. `late` counts the calls
+ * answered later than the deadline and the tolerance, and `miss_rate` is its
+ * share of the answered ones, as POST /guard/stats counts them (card GV7)
+ * but on the client's clock. A rate over no call is null, never zero.
+ */
+export function deadlineFigures(
+  calls: readonly DeadlineCall[],
+  deadline: number,
+  tolerance: number,
+) {
+  const answered = calls.filter((c) => c.route_ms !== null);
+  const judged = answered.filter((c) => c.reference > 0);
+  const late = answered.filter((c) => (c.route_ms as number) > deadline + tolerance).length;
+  return {
+    calls: calls.length,
+    answered: answered.length,
+    judged: judged.length,
+    recall:
+      judged.length === 0
+        ? null
+        : judged.reduce((sum, c) => sum + c.kept / c.reference, 0) / judged.length,
+    cut: answered.filter((c) => c.cut).length,
+    late,
+    tolerance_ms: tolerance,
+    miss_rate: answered.length === 0 ? null : late / answered.length,
+  };
+}
+
+/** The deadlines of a run, ascending and once each, or an error naming what is wrong. */
+function deadlinesOf(given: readonly number[] | undefined): number[] {
+  const bad = (given ?? []).find((d) => !(d >= 0 && d <= GUARD_DEADLINE_MAX_MS));
+  if (given === undefined || given.length === 0 || bad !== undefined)
+    throw new Error(
+      `the deadlines must be one or more times in milliseconds from 0 to ${GUARD_DEADLINE_MAX_MS}${bad === undefined ? "" : `, not ${bad}`}`,
+    );
+  return [...new Set(given)].sort((a, b) => a - b);
+}
+
+/**
+ * Card GV7's deadline cells (built by card GV53). Per backend and size, one
+ * fresh copy of a template: each asked guard is sent once without a deadline
+ * and once with each deadline, one at a time, which goes first rotating so
+ * no arm always meets a cold or a warm cache. Every arm runs the same
+ * retrieval; the reference is the same call's answer without a deadline, on
+ * the same log (a guard appends a read event, which no arm's match or rank
+ * reads). No verdict: card PC16's curve judges, and the milliseconds are a
+ * measurement only on a quiet machine, which each cell states.
+ */
+export async function* runDeadlineBench(options: BenchOptions): AsyncGenerator<GuardRecord> {
+  const say = options.say ?? (() => {});
+  const { block, workload } = loadGuard(options.configPath);
+  const o = options.overrides ?? {};
+  const deadlines = deadlinesOf(o.deadlines);
+  const retrieval = o.retrieval ?? "index";
+  const calls = o.probeCalls ?? block.protocol.probe.calls;
+  const warm = Math.min(calls, o.warmupCalls ?? block.protocol.warmup.calls);
+  watchGc();
+  const hosts: BackendHost[] = [];
+  try {
+    for (const b of o.backends ?? block.protocol.backends)
+      hosts.push(
+        b === "sqlite"
+          ? await sqliteHost(o.durability)
+          : await postgresHost(options.pgUrl, o.durability),
+      );
+    const backends = Object.fromEntries(hosts.map((h) => [h.name, h.info]));
+    yield {
+      record: "guard-deadline-header",
+      card: "GV7",
+      identity: identityNow(block, backends),
+      workload_sha256: block.workload.sha256,
+      deadlines,
+      retrieval,
+      calls,
+      warmup_calls: warm,
+      overrides: Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)),
+      node: process.version,
+      machine: machine(),
+      backends,
+    };
+    for (const host of hosts)
+      for (const size of o.sizes ?? workload.items) {
+        say(`${host.name} ${size}: seeding the deadline template`);
+        const template = await host.template(workload, size, block.protocol.seed_batch, say);
+        try {
+          yield* deadlineCells(host.name, size, template, workload, block, {
+            deadlines,
+            retrieval,
+            calls,
+            warm,
+            allowLoaded: o.allowLoaded === true,
+            say,
+          });
+        } finally {
+          await template.drop();
+        }
+      }
+  } finally {
+    for (const h of hosts) await h.close();
+  }
+}
+
+/** One backend and size: every deadline's cell, from one paired sequence on one copy. */
+async function* deadlineCells(
+  backend: Backend,
+  size: number,
+  template: Template & { seed: Record<string, unknown> },
+  workload: GuardWorkload,
+  block: GuardBlock,
+  run: {
+    deadlines: readonly number[];
+    retrieval: DeadlineRetrieval;
+    calls: number;
+    warm: number;
+    allowLoaded: boolean;
+    say: (s: string) => void;
+  },
+): AsyncGenerator<GuardRecord> {
+  const timeout = block.protocol.request_timeout_ms;
+  const lastId = Number(template.seed.events);
+  const s = await session(template, workload, lastId, timeout, run.retrieval);
+  try {
+    const quiet = await waitQuiet(s.client, workload.quiet, run.allowLoaded, run.say);
+    const askers = guardAskers(workload);
+    const choose = askerChooser(workload);
+    const next = generator([workload.seed, 14, size]);
+    await s.client.sequential(
+      s.transport,
+      askedBy(workload, choose, next, run.warm).map((a) => guardRequest(workload, askers, a)),
+      block.protocol.warmup.seconds * 1000,
+    );
+    // One call, alone: its sample, and its answer when it was answered (the last one served).
+    const samples: Sample[] = [];
+    const ask = async (asked: Asked, deadline: number | undefined) => {
+      const request = guardRequest(workload, askers, asked, deadline);
+      const [sample] = await s.client.sequential(s.transport, [request], timeout);
+      if (sample === undefined) throw new Error("the client returned no sample for a request");
+      samples.push(sample);
+      const ms =
+        sample.outcome !== "completed" || sample.arrived === null || sample.sent === null
+          ? null
+          : r3(sample.arrived - sample.sent);
+      return { sample, ms, answer: ms === null ? undefined : s.served.last() };
+    };
+    // The arms: no deadline (undefined), then each deadline.
+    const arms: (number | undefined)[] = [undefined, ...run.deadlines];
+    const cells = run.deadlines.map((deadline) => ({
+      deadline,
+      rows: [] as { sample: Sample; answer: Answer; call: DeadlineCall }[],
+    }));
+    const from = abs();
+    for (const [i, asked] of askedBy(workload, choose, next, run.calls).entries()) {
+      const got = new Map<number | undefined, Awaited<ReturnType<typeof ask>>>();
+      for (let j = 0; j < arms.length; j++) {
+        const arm = arms[(i + j) % arms.length];
+        got.set(arm, await ask(asked, arm));
+      }
+      const reference = got.get(undefined)?.answer?.items.map((it) => it.id);
+      // A question never answered without a deadline pairs with nothing; its error is recorded.
+      if (reference === undefined) continue;
+      for (const cell of cells) {
+        const { sample, ms, answer } = got.get(cell.deadline) as Awaited<ReturnType<typeof ask>>;
+        const returned = new Set(answer?.items.map((it) => it.id));
+        cell.rows.push({
+          sample,
+          answer,
+          call: {
+            route_ms: ms,
+            cut: answer?.cut?.rule === GUARD_DEADLINE_ID,
+            reference: reference.length,
+            kept: reference.filter((id) => returned.has(id)).length,
+          },
+        });
+      }
+    }
+    const load = loadFigures(await s.client.loadStop(), from, abs());
+    for (const { deadline, rows } of cells) {
+      const calls = rows.map((r) => r.call);
+      const figures = deadlineFigures(calls, deadline, DEADLINE_TOLERANCE_MS);
+      yield {
+        record: "guard-deadline",
+        backend,
+        size,
+        deadline_ms: deadline,
+        calls: rows.length,
+        quiet: { ok: quiet.ok && quietBy(workload.quiet, load), before: quiet, during: load },
+        guards: {
+          route_ms: calls.map((c) => c.route_ms),
+          outcome: rows.map((r) => r.sample.outcome),
+          rule: rows.map((r) => r.answer?.cut?.rule ?? null),
+          stage: rows.map((r) => r.answer?.cut?.stage ?? null),
+          fetched: rows.map((r) => r.answer?.cut?.fetched ?? null),
+          ranked: rows.map((r) => r.answer?.cut?.ranked ?? null),
+          returned: rows.map((r) => r.answer?.items.length ?? null),
+          reference: calls.map((c) => c.reference),
+          kept: calls.map((c) => c.kept),
+        },
+        figures,
+        errors: firstErrors(samples, s.served),
+      };
+      run.say(
+        `${backend} ${size} at ${deadline} ms: recall ${figures.recall?.toFixed(3) ?? "none"}, ${figures.cut} cut and ${figures.late} late of ${figures.answered}`,
+      );
+    }
+  } finally {
+    await s.done();
+  }
+}
+
 function triedSoFar(
   backend: Backend,
   size: number,
@@ -2128,6 +2401,13 @@ export function partRecord(earlier: readonly GuardRecord[], header: GuardRecord)
     backends: header.backends,
   };
 }
+/** --retrieval as given: the text index, or the plane's own match. */
+function retrievalOf(value: string): DeadlineRetrieval {
+  if (value !== "index" && value !== "plane")
+    throw new Error(`--retrieval must be index or plane, not ${value}`);
+  return value;
+}
+
 /** The command line (see the module comment). */
 async function main() {
   const { values } = parseArgs({
@@ -2149,6 +2429,8 @@ async function main() {
       durability: { type: "string" },
       parity: { type: "boolean" },
       hidden: { type: "string" },
+      deadlines: { type: "string" },
+      retrieval: { type: "string" },
     },
   });
   if (!values.config || !values.out) {
@@ -2190,26 +2472,34 @@ async function main() {
     ...(values["allow-loaded"] ? { allowLoaded: true } : {}),
     ...(values.durability === undefined ? {} : { durability: checkDurability(values.durability) }),
     ...(values.hidden === undefined ? {} : { hidden: list(values.hidden) }),
+    ...(values.deadlines === undefined ? {} : { deadlines: list(values.deadlines) }),
+    ...(values.retrieval === undefined ? {} : { retrieval: retrievalOf(values.retrieval) }),
   };
+  if (values.parity && values.deadlines !== undefined)
+    throw new Error("--parity and --deadlines measure different cells: give one of them");
+  if (values.retrieval !== undefined && values.deadlines === undefined)
+    throw new Error("--retrieval chooses how the deadline cells fetch: give it with --deadlines");
   const started = Date.now();
-  if (values.parity) {
-    // Card GV8: the parity cells alone, to their own samples file.
+  if (values.parity || values.deadlines !== undefined) {
+    // Card GV8's parity cells or card GV7's deadline cells alone, to their own samples file.
+    const card = values.parity ? "gv8" : "gv7";
+    const bench = values.parity ? runParityBench : runDeadlineBench;
     mkdirSync(dirname(resolve(values.out)), { recursive: true });
     const partial = `${values.out}.partial`;
     writeFileSync(partial, "", "utf8");
     let records = 0;
-    for await (const record of runParityBench({
+    for await (const record of bench({
       configPath: values.config,
       overrides,
       ...(values["pg-url"] === undefined ? {} : { pgUrl: values["pg-url"] }),
-      say: (line) => console.error(`gv8: ${line}`),
+      say: (line) => console.error(`${card}: ${line}`),
     })) {
       syncedAppend(partial, `${JSON.stringify(record)}\n`);
       records++;
     }
     renameSync(partial, values.out);
     console.error(
-      `gv8: wrote ${records} records to ${values.out} in ${Math.round((Date.now() - started) / 1000)} s`,
+      `${card}: wrote ${records} records to ${values.out} in ${Math.round((Date.now() - started) / 1000)} s`,
     );
     return;
   }

@@ -263,6 +263,8 @@ describe("engram serve", () => {
       delegate: false,
       // Card TW62's second review: no credential, so no key an agent made.
       minted: false,
+      // Card GV53: the mode serve opened its log under, full unless --durability normal.
+      durability: "full",
     });
   });
 

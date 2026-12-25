@@ -17,10 +17,11 @@ evidence:
   - packages/server/src/routes.ts
   - packages/cli/src/tools/local.ts
   - packages/core/test/property/deadline.test.ts
+  - packages/core/bench/guard.ts
 supersedes: none
 ---
 
-**What.** Timing parity (card GV8's property and route test) joins `make test-invariants`. Of 45 review points, 22 fixed: durability on GET /viewer, read by doctor, its verdict recomputed; RecordFailed's cause kept and counted; rank-cut named on every why-not surface; a read limit in the thirteenth property; the oracle reach filtered whole; `snapshotChars` an upper bound; a pairwise merge for a build's scopes; the GV18-layout label named; `h2-table/2`; documents reworded. Seven were done, sixteen left by name (GV53.md's triage).
+**What.** Timing parity (card GV8's property and route test) joins `make test-invariants`. Of 45 review points, 23 fixed: durability on GET /viewer, read by doctor, its verdict recomputed; RecordFailed's cause kept and counted; rank-cut named on every why-not surface; a read limit in the thirteenth property; the oracle reach filtered whole; `snapshotChars` an upper bound; a pairwise merge for a build's scopes; the GV18-layout label named; `h2-table/2`; deadline cells in GV2's harness; documents reworded. Seven were done, fifteen left by name (GV53.md's triage).
 
 **Why.** Gate C; the round's final reviews.
 
