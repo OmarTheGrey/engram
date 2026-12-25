@@ -11725,7 +11725,7 @@
             }
           },
           "deadline_ms": {
-            "description": "The time the whole call may take, in milliseconds from the guard's start (card GV7): 0 to 60000. It bounds the wait for the log's lock (a lock not taken in time answers an empty context with decision_id null and policy_id engram/guard/deadline, recorded nowhere), the fetch's size on a server built with the text index, and the rank, which stops with what it has scored; the read filter runs on every fetched candidate whatever the deadline. A cut call answers complete false and says where in cut. Not covered: the final sync of the read event's commit and a store's own fetch.",
+            "description": "The time the whole call may take, in milliseconds from the guard's start (card GV7): 0 to 60000. It bounds the wait for the log's lock (a lock not taken in time answers an empty context with decision_id null and policy_id engram/guard/deadline, recorded nowhere), the fetch's size on a server built with the text index, and the rank, which stops with what it has scored; the read filter runs on every fetched candidate whatever the deadline. A cut call answers complete false and says where in cut. On a server with admission control (card GV22) the time the guard waited for its turn counts against it. Not covered: the final sync of the read event's commit and a store's own fetch.",
             "type": "number",
             "minimum": 0,
             "maximum": 60000
