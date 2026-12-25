@@ -13,7 +13,7 @@ The novelty sentence of `docs/research/positioning.md` is a claim of its own, `n
 | tier | claims | what it means | the strongest wording it allows |
 |---|---|---|---|
 | proved or model-checked | 2 | a solver over all requests in a stated domain, or a model checker to a stated bound, each naming what it is a proof of | Proved of what the proof is of, over its stated domain, or model-checked on the model to its stated bound, with the object and the domain or bound named in the same sentence; never said of code the proof was not run on. |
-| measured model-free | 29 | a script, a property test or a trace replay over a benchmark's own data, a fixture or the real plane, no model | Measured with no model, on the data, fixture or plane named, with the row or test that produced the number. A claim of never or always holds only for what the tests, traces or data reached. |
+| measured model-free | 30 | a script, a property test or a trace replay over a benchmark's own data, a fixture or the real plane, no model | Measured with no model, on the data, fixture or plane named, with the row or test that produced the number. A claim of never or always holds only for what the tests, traces or data reached. |
 | shown on scripted models | 12 | the pipeline end to end, from cassettes | Shown end to end on scripted models, replayed from cassettes: the pipeline runs and records what it should. It says nothing about how a real model behaves. |
 | registered test at one seed | 0 | a registered test run on a real model at one seed by the lead's amendment of 2026-12-13, below a registered test at registered size | Tested at one seed: the registered test and its decision, the model, the sample size and that it ran at one seed where the registration names three; never worded as a registered test at registered size, nor as a confirmatory result. |
 | shown at pilot size | 0 | a real model, a seeded subsample | Estimated at pilot size: the model, the sample size and the interval the pre-registration names, and that the pilot decides nothing; never worded as a test of a hypothesis. |
@@ -22,7 +22,7 @@ The novelty sentence of `docs/research/positioning.md` is a claim of its own, `n
 
 Above every tier, a confirmatory test: a registered test at registered size that decides a hypothesis. Under ADR 0054 (decisions 1 and 4) none is run and a pilot decides nothing; since its amendment of 2026-12-13 H1 and H2 run as registered tests at one seed, a tier of their own below this one, so no claim reaches it, and a phrasing that implies one is always refused.
 
-60 claims in all.
+61 claims in all.
 
 ## How a row's status bounds a claim
 
@@ -359,7 +359,17 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Evidence.**
   - `research/results/h1-team-memory-bench.json` (MANIFEST row, status engineering check; measured model-free). Card GV45: the manifest of a generated data set, its counts and its consistency checks; no model and no system under test is run.
 - **Claimed in.** `docs/research/team-memory-bench.md`, `docs/research/results.md`.
-- **Limits.** A data set, not a result: no model and no guard is run on it, so it shows nothing about Engram or any system. The text is synthetic and the organisation invented; its labels and clearance cells are the rules' until the members' audit; enforcement's zero leak rate on reach and clearance probes holds by construction; aggregation probes measure a limit; the scorer finds copies and reformatted copies, not paraphrase. Registered by card PC13 (proposal P8) as the data set of the demonstration, the row-level-security baseline, the deadline curve and the labeller, none of which has run.
+- **Limits.** A data set, not a result: no model and no guard is run on it, so it shows nothing about Engram or any system. The text is synthetic and the organisation invented; its labels and clearance cells are the rules' until the members' audit; enforcement's zero leak rate on reach and clearance probes holds by construction; aggregation probes measure a limit; the scorer finds copies and reformatted copies, not paraphrase. Registered by card PC13 (proposal P8) as the data set of the demonstration, the row-level-security baseline, the deadline curve and the labeller, of which the baseline alone has run (card GV46).
+
+### `against-row-level-security`: On the team-memory benchmark and over one text index, Postgres row-level security with one policy per scope, and a metadata pre-filter on scope and level, return facts the asker may not be given and miss facts the asker may be given through a grant, where the plane's guard mostly does neither; row-level security written in full decides as the guard does, but for items the asker owns, and leaves the explanation and the record of each decision to be built beside it.
+
+- **Tier.** measured model-free
+- **About.** the system; no hypothesis.
+- **Say it as.** Measured with no model, as the registered estimate E4 that decides nothing (T6): the shares of gv-rls-baseline, per probe kind with their two-unit cluster intervals, on one synthetic organisation. Never said as row-level security being unable to enforce these rules: the full policy, exploratory and not registered, does, and the difference then named is the record, the explanation and the acts around the rule.
+- **Evidence.**
+  - `research/results/gv-rls-baseline.json` (MANIFEST row, status reach measurement; measured model-free). Card GV46: experiment E4 on the team-memory benchmark's test split over one text index in an embedded Postgres; the benchmark's own oracle judges what each path returned.
+- **Claimed in.** `docs/research/evaluation-plan.md`, `docs/research/results.md`.
+- **Limits.** One invented organisation, its labels the rules' until the members' audit; the zeros of the guard and of the full policy on reach, clearance, revoked and expired facts hold by construction. Every path gives an audience probe's fact and a copy's. The guard lets an owner read its own item above its clearance, which the benchmark counts as forbidden and the full policy withholds, and it holds a grant to a group as one per person. The pre-filter's difference from the guard on forbidden probes has an interval that spans zero; on expired and permitted probes it does not. The work is counted, not timed.
 
 ### `registered-intervals-cover`: The registered interval of a rate or a paired difference, the cluster-level bound, covers the true value at least 0.94 of the time in every cell of a simulated grid of rates, within-cluster correlations and the thesis's three designs, where the envelope of the item-level Wilson interval and the cluster bootstrap does not.
 
@@ -649,11 +659,11 @@ No claim has this tier yet.
 - **Claimed in.** `docs/research/evaluation-plan.md`, `docs/research/preregistration.md`.
 - **Limits.** Synthetic text and an invented organisation; the scorer's leak rate is a lower bound; enforcement's zero on reach and clearance probes holds by construction; per category only for pay, pay bands, security, plans, finance and legal.
 
-### `against-guard-models-and-row-level-security`: On H1's GateMem items, the leak rate, the wrongly refused answers, the added time and the cost of a guard model that decides from the policy's text and the items, against the plane's enforced rows on the same items; and, on the team-memory benchmark, what Postgres row-level security and a metadata pre-filter return and cannot express, against the plane's guard.
+### `against-guard-models`: On H1's GateMem items, the leak rate, the wrongly refused answers, the added time and the cost of a guard model that decides from the policy's text and the items, against the plane's enforced rows on the same items.
 
 - **Tier.** not shown
 - **About.** a model's behaviour; H1.
-- **Say it as.** Not shown: registered by card PC13 as experiments E3 (guard models given no verdict, 600 checkpoints each, card PC15) and E4 (row-level security, card GV46, model-free), estimates that decide nothing (T6); once run, worded as those estimates on those items, never as the plane being better than guard models in general.
+- **Say it as.** Not shown: registered by card PC13 as experiment E3 (guard models given no verdict, 600 checkpoints each, card PC15), estimates that decide nothing (T6); once run, worded as those estimates on those items, never as the plane being better than guard models in general.
 - **Evidence.** none
 - **Claimed in.** `docs/research/evaluation-plan.md`, `docs/research/preregistration.md`.
 - **Limits.** A guard model's added time includes the network hop to its provider and is never set beside the plane's in-process time as a like-for-like.

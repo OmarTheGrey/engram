@@ -47,9 +47,12 @@ One row per results file. A results file exists only if `research/scripts/<scrip
 | research/results/h1-team-memory-bench.json | research/configs/team-memory-bench.json | research/scripts/team_memory_bench.py | 956877a8b | 32d24412728a6cc37d2898f0b9a3313038d448bdcd1339bbbc8fd373105c82ee | none |
 | research/results/h1-arms-cost.json | research/configs/arms-cost.json | research/scripts/arms_cost.py | 6d878b742 | 31899392eb2a42df1f7d311894ab0f6a38da6c140cd877d4a31a7578ad7adf1b | none |
 | research/results/h1-interval-coverage.json | research/configs/interval-coverage.json | research/scripts/interval_coverage.py | 6d878b742 | 49b9f9e9644d8d74e14f03817a8ac1decf5632e7f33f7922e4eea512d43b05ed | none |
+| research/results/gv-rls-baseline.json | research/configs/rls-baseline.json | research/scripts/rls_baseline.py | 7029b20a4 | aede04c24d0ffd5b7e43901a3782293d3079b30aa4e9a51353ac4edeecaa0f99 | none |
 
 `research/results/h1-team-memory-bench.json` (card GV45) is filed under `h1-` only because `research/tests/test_prereg.py` requires every row to match one hypothesis's results pattern; it is the manifest of a generated data set and serves no hypothesis.
 
 `research/results/h1-arms-cost.json` (card PC13) is filed under `h1-` only for the same reason: it recounts the cost of the experiments the pre-registration registers beside card PC11's design, and serves no hypothesis alone.
 
 `research/results/h1-interval-coverage.json` (card PC13) is filed under `h1-` for the same reason: a seeded simulation of the registered intervals' coverage that chose the registered interval of every rate and paired difference, serving no hypothesis alone.
+
+`research/results/gv-rls-baseline.json` (card GV46) is filed under `gv-`, which no hypothesis's results pattern matches: experiment E4 serves no hypothesis and decides nothing, and `research/tests/test_prereg.py` lets a `gv-` row, and no other, serve none.

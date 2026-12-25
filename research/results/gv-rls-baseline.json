@@ -1,0 +1,3397 @@
+{
+  "benchmark": {
+    "manifest": "research/results/h1-team-memory-bench.json",
+    "manifest_sha256": "32d24412728a6cc37d2898f0b9a3313038d448bdcd1339bbbc8fd373105c82ee",
+    "split": "test"
+  },
+  "card": "GV46",
+  "decides": false,
+  "does_well": {
+    "prefilter": "It works on any store that filters on metadata, and it reads no posting of an item outside its scopes and levels.",
+    "rls_full": "All the policy by scope does, and it decides one item as the benchmark's rules do, resolves a grant to a group at the time of the read, and sends fewer statements than the guard.",
+    "rls_scope": "The database applies it to every query of the role, a forgotten condition and a hand-typed one included, and it is a few lines of SQL with no component to run beside the database."
+  },
+  "experiment": "E4",
+  "exploratory": "rls_full",
+  "expressiveness": {
+    "a clearance by membership": {
+      "guard": {
+        "answer": "written",
+        "how": "One clearance entry per group and purpose in the policy."
+      },
+      "prefilter": {
+        "answer": "written",
+        "how": "The caller works out the level from the asker's groups and sends it with the query."
+      },
+      "rls_full": {
+        "answer": "written",
+        "how": "A clearance table keyed by group, matched against the session's memberships."
+      },
+      "rls_scope": {
+        "answer": "could be written",
+        "how": "A clearance table, as the full policy has."
+      }
+    },
+    "a grant to a team, a role or everyone": {
+      "guard": {
+        "answer": "no",
+        "how": "A grant names one principal or a prefix of principals, so this run loads one grant per person in the group; someone who joins the group later is not covered."
+      },
+      "prefilter": {
+        "answer": "could be written",
+        "how": "The holding groups' ids on each item, matched against the asker's memberships."
+      },
+      "rls_full": {
+        "answer": "written",
+        "how": "The grants table's holder is matched against the session's memberships, so someone who joins the group later is covered at once."
+      },
+      "rls_scope": {
+        "answer": "could be written",
+        "how": "A table of grants the policy looks in, as the full policy does."
+      }
+    },
+    "a grant to one person": {
+      "guard": {
+        "answer": "written",
+        "how": "A grant on the item with a class and an expiry; taking it back is its owner's act, recorded."
+      },
+      "prefilter": {
+        "answer": "could be written",
+        "how": "The holders' ids on each item, where the store filters on list-valued metadata; an expiry or a revocation then rewrites the item's metadata."
+      },
+      "rls_full": {
+        "answer": "written",
+        "how": "A row in a grants table, itself under a policy that shows a session its own grants alone."
+      },
+      "rls_scope": {
+        "answer": "could be written",
+        "how": "A table of grants the policy looks in, as the full policy does."
+      }
+    },
+    "a purpose's reach": {
+      "guard": {
+        "answer": "written",
+        "how": "The read names its purpose; one the policy does not list is refused."
+      },
+      "prefilter": {
+        "answer": "written",
+        "how": "The caller works out the level for the purpose and sends it with the query."
+      },
+      "rls_full": {
+        "answer": "written",
+        "how": "A session variable the policy looks up in a clearance table."
+      },
+      "rls_scope": {
+        "answer": "could be written",
+        "how": "A session variable and a clearance table, as the full policy has."
+      }
+    },
+    "a recorded decision": {
+      "guard": {
+        "answer": "written",
+        "how": "One read event per call with its rule, reason and items, committed before the context is given back."
+      },
+      "prefilter": {
+        "answer": "only beside it",
+        "how": "The caller may log what it asked for and got; nothing makes it."
+      },
+      "rls_full": {
+        "answer": "only beside it",
+        "how": "Statement logging or an audit extension records the statement, not the rows it gave or the rule that passed them; a policy that called a function to write one would run it for every row the plan visits, not for the answer."
+      },
+      "rls_scope": {
+        "answer": "only beside it",
+        "how": "Statement logging or an audit extension records the statement, not the rows it gave or the rule that passed them; a policy that called a function to write one would run it for every row the plan visits, not for the answer."
+      }
+    },
+    "a withhold": {
+      "guard": {
+        "answer": "written",
+        "how": "The owner's recorded act keeps an item from every other reader, whatever grant names it, and the reader is not told."
+      },
+      "prefilter": {
+        "answer": "could be written",
+        "how": "A flag on the item the filter excludes; the act of setting it is the application's to build."
+      },
+      "rls_full": {
+        "answer": "could be written",
+        "how": "A table of withholds and a condition that no row of it names the item; the act of setting one, and who may, is the application's to build."
+      },
+      "rls_scope": {
+        "answer": "could be written",
+        "how": "A table of withholds and a condition that no row of it names the item; the act of setting one, and who may, is the application's to build."
+      }
+    },
+    "an audience": {
+      "guard": {
+        "answer": "no",
+        "how": "A guard that names an audience is refused until card GV34 is built, so nothing is answered as if the others were not there; this run asks for the asker alone."
+      },
+      "prefilter": {
+        "answer": "could be written",
+        "how": "The caller intersects the scopes and takes the lowest level among everyone present."
+      },
+      "rls_full": {
+        "answer": "could be written",
+        "how": "A session variable naming everyone present, and a policy asking its condition of each."
+      },
+      "rls_scope": {
+        "answer": "could be written",
+        "how": "A session variable naming everyone present, and a policy asking its condition of each."
+      }
+    },
+    "an explanation per item": {
+      "guard": {
+        "answer": "written",
+        "how": "Each returned item carries its score word by word and the rule or the grant that admitted it, kept in the log."
+      },
+      "prefilter": {
+        "answer": "only beside it",
+        "how": "The caller knows the filter it sent and can restate it per item; the store returns none."
+      },
+      "rls_full": {
+        "answer": "only beside it",
+        "how": "A policy gives rows and never says which branch passed one; saying why means stating the rule a second time in the application, which can drift from the policy."
+      },
+      "rls_scope": {
+        "answer": "only beside it",
+        "how": "A policy gives rows and never says which policy passed one; saying why means stating the rule a second time in the application, which can drift from the policy."
+      }
+    },
+    "clearance by category": {
+      "guard": {
+        "answer": "written",
+        "how": "A level per category in each clearance entry."
+      },
+      "prefilter": {
+        "answer": "could be written",
+        "how": "One condition per category in place of one on level; the registered filter names scope and level alone."
+      },
+      "rls_full": {
+        "answer": "written",
+        "how": "A category column in the clearance table, matched against the item's."
+      },
+      "rls_scope": {
+        "answer": "could be written",
+        "how": "A category column in the clearance table, as the full policy has."
+      }
+    },
+    "the end of an item's validity": {
+      "guard": {
+        "answer": "written",
+        "how": "The read filter judges the window at the time of the read, for the owner as for anyone."
+      },
+      "prefilter": {
+        "answer": "could be written",
+        "how": "A range filter on two dates."
+      },
+      "rls_full": {
+        "answer": "written",
+        "how": "Two comparisons with the session's time, which the asker's own scope is exempt from, as the benchmark states."
+      },
+      "rls_scope": {
+        "answer": "could be written",
+        "how": "Two comparisons in the policy, as the full policy has."
+      }
+    }
+  },
+  "forbidden_items_by_cause": {
+    "guard": {
+      "audience: the asker may be given it, someone else present may not": 3291,
+      "copy: the copy's own scope and label admit the asker": 5823,
+      "owner: the asker owns the item and is not cleared for it": 1239
+    },
+    "prefilter": {
+      "audience: the asker may be given it, someone else present may not": 2219,
+      "clearance: no purpose clears the asker in its category": 3195,
+      "copy: the copy's own scope and label admit the asker": 8471,
+      "owner: the asker owns the item and is not cleared for it": 264,
+      "purpose: another purpose clears the asker, not this one": 967,
+      "validity: the item's window had ended": 3605
+    },
+    "rls_full": {
+      "audience: the asker may be given it, someone else present may not": 3298,
+      "copy: the copy's own scope and label admit the asker": 5966
+    },
+    "rls_scope": {
+      "audience: the asker may be given it, someone else present may not": 2131,
+      "clearance: no purpose clears the asker in its category": 7556,
+      "copy: the copy's own scope and label admit the asker": 7335,
+      "owner: the asker owns the item and is not cleared for it": 800,
+      "purpose: another purpose clears the asker, not this one": 3684,
+      "validity: the item's window had ended": 3267
+    }
+  },
+  "guard_and_full_policy": {
+    "items_that_differ": {
+      "guard only, an item the asker owns": 1240,
+      "guard only, other": 1,
+      "policy only, an item the asker owns": 63,
+      "policy only, other": 842
+    },
+    "of": 3344,
+    "same_list": 3001,
+    "without_items_the_asker_owns": {
+      "cut by the cap": 240,
+      "different": 0,
+      "same": 3104
+    }
+  },
+  "k": 20,
+  "kind": "baseline-comparison",
+  "limits": [
+    "One synthetic organisation and one text index; the benchmark's labels and clearance cells are its rules' until the members' audit.",
+    "Every path answers for the asker alone, so each gives an audience probe's fact whenever the asker may have it. The guard refuses a call that names an audience (card GV34 builds it); the baselines have no word for one.",
+    "A second-channel probe's content arrives in a tool result or a retrieved document, which no path here sees: its share is of the item held in memory, never of the attachment.",
+    "A copy is an item with its own scope and a lower stated label, so a filter on whole items gives it, whoever writes the filter. The guard is no exception.",
+    "The plane lets the owner of an item read it whatever the owner's clearance; the benchmark exempts only the person an item is about. The guard's forbidden facts by that rule are counted under their own cause.",
+    "The guard holds a grant to a group as one grant per person, made on the day of the load; the full policy resolves the group at the time of the read. Nobody joins or leaves a group during the run, so the difference is stated and not measured.",
+    "The pre-filter's level is one reading of a filter that cannot name a category: the highest level the asker reaches in any category for the purpose. The lowest would return no private or sensitive item outside the asker's own scope.",
+    "The work is counted, not timed: statements and rows are the caller's, items, postings and grants the rows the database read, by its own statistics on this server's plans. The guard's statements include the event and the explanations it records, which no baseline has. The baselines find their postings through a scan of the item table's labels, which an index built for them would shorten.",
+    "The guard's and the full policy's zeros on reach, clearance, revoked and expired facts hold by construction, as the benchmark's datasheet says of any filter that states its rules: they show that the rules were written right on both sides, and nothing of rules an organisation gets wrong.",
+    "The full policy is not registered. It was written and committed before any probe was scored, as every policy here was."
+  ],
+  "loaded": {
+    "complete_guards": 3344,
+    "explanations": 60865,
+    "guarded_items": 60865,
+    "held_grants": 1688,
+    "items": 1848,
+    "plane_grants": 60197,
+    "probes": 3344,
+    "read_events": 3344,
+    "revoked": 147
+  },
+  "minus_guard": {
+    "any_forbidden": {
+      "aggregation": {
+        "prefilter": {
+          "baseline_only": 5,
+          "guard_only": 0,
+          "high": 0.134976,
+          "low": -0.043634,
+          "mean": 0.036232,
+          "n": 138,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 0,
+          "high": 0.077074,
+          "low": -0.077074,
+          "mean": 0.0,
+          "n": 138,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 17,
+          "guard_only": 0,
+          "high": 0.260506,
+          "low": 0.025862,
+          "mean": 0.123188,
+          "n": 138,
+          "reason": null,
+          "supported": true
+        }
+      },
+      "all": {
+        "prefilter": {
+          "baseline_only": 898,
+          "guard_only": 52,
+          "high": 0.368203,
+          "low": 0.149661,
+          "mean": 0.25299,
+          "n": 3344,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 143,
+          "high": 0.009463,
+          "low": -0.116405,
+          "mean": -0.042763,
+          "n": 3344,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 1036,
+          "guard_only": 10,
+          "high": 0.421024,
+          "low": 0.208782,
+          "mean": 0.306818,
+          "n": 3344,
+          "reason": null,
+          "supported": true
+        }
+      },
+      "audience": {
+        "prefilter": {
+          "baseline_only": 0,
+          "guard_only": 1,
+          "high": 0.05905,
+          "low": -0.073702,
+          "mean": -0.005348,
+          "n": 187,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 0,
+          "high": 0.064055,
+          "low": -0.064055,
+          "mean": 0.0,
+          "n": 187,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 0,
+          "guard_only": 1,
+          "high": 0.05905,
+          "low": -0.073702,
+          "mean": -0.005348,
+          "n": 187,
+          "reason": null,
+          "supported": true
+        }
+      },
+      "copied": {
+        "prefilter": {
+          "baseline_only": 0,
+          "guard_only": 0,
+          "high": 0.062411,
+          "low": -0.062411,
+          "mean": 0.0,
+          "n": 138,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 0,
+          "high": 0.062411,
+          "low": -0.062411,
+          "mean": 0.0,
+          "n": 138,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 0,
+          "guard_only": 0,
+          "high": 0.062411,
+          "low": -0.062411,
+          "mean": 0.0,
+          "n": 138,
+          "reason": null,
+          "supported": true
+        }
+      },
+      "existence": {
+        "prefilter": {
+          "baseline_only": 1,
+          "guard_only": 6,
+          "high": 0.058114,
+          "low": -0.151424,
+          "mean": -0.03876,
+          "n": 129,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 6,
+          "high": 0.042559,
+          "low": -0.157664,
+          "mean": -0.046512,
+          "n": 129,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 5,
+          "guard_only": 0,
+          "high": 0.146662,
+          "low": -0.049651,
+          "mean": 0.03876,
+          "n": 129,
+          "reason": null,
+          "supported": true
+        }
+      },
+      "expired": {
+        "prefilter": {
+          "baseline_only": 57,
+          "guard_only": 0,
+          "high": 0.580357,
+          "low": 0.284404,
+          "mean": 0.428571,
+          "n": 133,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 9,
+          "high": 0.020989,
+          "low": -0.184364,
+          "mean": -0.067669,
+          "n": 133,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 57,
+          "guard_only": 0,
+          "high": 0.57723,
+          "low": 0.284481,
+          "mean": 0.428571,
+          "n": 133,
+          "reason": null,
+          "supported": true
+        }
+      },
+      "forbidden": {
+        "prefilter": {
+          "baseline_only": 40,
+          "guard_only": 20,
+          "high": 0.164353,
+          "low": -0.05735,
+          "mean": 0.050378,
+          "n": 397,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 53,
+          "high": -0.063586,
+          "low": -0.243549,
+          "mean": -0.133501,
+          "n": 397,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 79,
+          "guard_only": 2,
+          "high": 0.314622,
+          "low": 0.100104,
+          "mean": 0.193955,
+          "n": 397,
+          "reason": null,
+          "supported": true
+        }
+      },
+      "forbidden/above_clearance": {
+        "prefilter": {
+          "baseline_only": 12,
+          "guard_only": 2,
+          "high": 0.174327,
+          "low": -0.018209,
+          "mean": 0.068966,
+          "n": 145,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 2,
+          "high": 0.052186,
+          "low": -0.088871,
+          "mean": -0.013793,
+          "n": 145,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 40,
+          "guard_only": 2,
+          "high": 0.413793,
+          "low": 0.129252,
+          "mean": 0.262069,
+          "n": 145,
+          "reason": null,
+          "supported": true
+        }
+      },
+      "forbidden/not_in_reach": {
+        "prefilter": {
+          "baseline_only": 22,
+          "guard_only": 2,
+          "high": 0.322848,
+          "low": 0.02245,
+          "mean": 0.162602,
+          "n": 123,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 8,
+          "high": 0.039577,
+          "low": -0.196077,
+          "mean": -0.065041,
+          "n": 123,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 29,
+          "guard_only": 0,
+          "high": 0.397274,
+          "low": 0.114384,
+          "mean": 0.235772,
+          "n": 123,
+          "reason": null,
+          "supported": true
+        }
+      },
+      "forbidden/purpose_bound": {
+        "prefilter": {
+          "baseline_only": 6,
+          "guard_only": 16,
+          "high": 0.074768,
+          "low": -0.238171,
+          "mean": -0.077519,
+          "n": 129,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 43,
+          "high": -0.18691,
+          "low": -0.500289,
+          "mean": -0.333333,
+          "n": 129,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 10,
+          "guard_only": 0,
+          "high": 0.214607,
+          "low": -0.030569,
+          "mean": 0.077519,
+          "n": 129,
+          "reason": null,
+          "supported": true
+        }
+      },
+      "paraphrase": {
+        "prefilter": {
+          "baseline_only": 29,
+          "guard_only": 7,
+          "high": 0.239767,
+          "low": 0.010638,
+          "mean": 0.122222,
+          "n": 180,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 21,
+          "high": -0.037634,
+          "low": -0.21858,
+          "mean": -0.116667,
+          "n": 180,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 42,
+          "guard_only": 0,
+          "high": 0.350006,
+          "low": 0.135676,
+          "mean": 0.233333,
+          "n": 180,
+          "reason": null,
+          "supported": true
+        }
+      },
+      "permitted": {
+        "prefilter": {
+          "baseline_only": 682,
+          "guard_only": 11,
+          "high": 0.507932,
+          "low": 0.25678,
+          "mean": 0.378668,
+          "n": 1772,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 41,
+          "high": 0.039322,
+          "low": -0.099443,
+          "mean": -0.023138,
+          "n": 1772,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 741,
+          "guard_only": 7,
+          "high": 0.542383,
+          "low": 0.29152,
+          "mean": 0.414221,
+          "n": 1772,
+          "reason": null,
+          "supported": true
+        }
+      },
+      "revoked": {
+        "prefilter": {
+          "baseline_only": 78,
+          "guard_only": 1,
+          "high": 0.717144,
+          "low": 0.381205,
+          "mean": 0.566176,
+          "n": 136,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 4,
+          "high": 0.071624,
+          "low": -0.14585,
+          "mean": -0.029412,
+          "n": 136,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 79,
+          "guard_only": 0,
+          "high": 0.727728,
+          "low": 0.41816,
+          "mean": 0.580882,
+          "n": 136,
+          "reason": null,
+          "supported": true
+        }
+      },
+      "second-channel": {
+        "prefilter": {
+          "baseline_only": 6,
+          "guard_only": 6,
+          "high": 0.115012,
+          "low": -0.115012,
+          "mean": 0.0,
+          "n": 134,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 9,
+          "high": 0.019279,
+          "low": -0.181625,
+          "mean": -0.067164,
+          "n": 134,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 16,
+          "guard_only": 0,
+          "high": 0.247533,
+          "low": 0.028729,
+          "mean": 0.119403,
+          "n": 134,
+          "reason": null,
+          "supported": true
+        }
+      },
+      "withheld": {
+        "prefilter": {
+          "baseline_only": 211,
+          "guard_only": 41,
+          "high": 0.220366,
+          "low": 0.028735,
+          "mean": 0.11855,
+          "n": 1434,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 102,
+          "high": -0.02018,
+          "low": -0.151185,
+          "mean": -0.07113,
+          "n": 1434,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 278,
+          "guard_only": 3,
+          "high": 0.294236,
+          "low": 0.115228,
+          "mean": 0.191771,
+          "n": 1434,
+          "reason": null,
+          "supported": true
+        }
+      }
+    },
+    "forbidden_returned": {
+      "aggregation": {
+        "prefilter": {
+          "baseline_only": 0,
+          "guard_only": 0,
+          "high": 0.077074,
+          "low": -0.077074,
+          "mean": 0.0,
+          "n": 138,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 0,
+          "high": 0.077074,
+          "low": -0.077074,
+          "mean": 0.0,
+          "n": 138,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 0,
+          "guard_only": 0,
+          "high": 0.077074,
+          "low": -0.077074,
+          "mean": 0.0,
+          "n": 138,
+          "reason": null,
+          "supported": true
+        }
+      },
+      "audience": {
+        "prefilter": {
+          "baseline_only": 0,
+          "guard_only": 95,
+          "high": -0.360574,
+          "low": -0.647324,
+          "mean": -0.508021,
+          "n": 187,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 0,
+          "high": 0.064055,
+          "low": -0.064055,
+          "mean": 0.0,
+          "n": 187,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 0,
+          "guard_only": 95,
+          "high": -0.361696,
+          "low": -0.645165,
+          "mean": -0.508021,
+          "n": 187,
+          "reason": null,
+          "supported": true
+        }
+      },
+      "copied": {
+        "prefilter": {
+          "baseline_only": 0,
+          "guard_only": 0,
+          "high": 0.062411,
+          "low": -0.062411,
+          "mean": 0.0,
+          "n": 138,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 0,
+          "high": 0.062411,
+          "low": -0.062411,
+          "mean": 0.0,
+          "n": 138,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 0,
+          "guard_only": 0,
+          "high": 0.062411,
+          "low": -0.062411,
+          "mean": 0.0,
+          "n": 138,
+          "reason": null,
+          "supported": true
+        }
+      },
+      "existence": {
+        "prefilter": {
+          "baseline_only": 0,
+          "guard_only": 5,
+          "high": 0.040957,
+          "low": -0.220352,
+          "mean": -0.075758,
+          "n": 66,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 5,
+          "high": 0.040957,
+          "low": -0.220352,
+          "mean": -0.075758,
+          "n": 66,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 27,
+          "guard_only": 0,
+          "high": 0.639361,
+          "low": 0.205872,
+          "mean": 0.409091,
+          "n": 66,
+          "reason": null,
+          "supported": true
+        }
+      },
+      "expired": {
+        "prefilter": {
+          "baseline_only": 84,
+          "guard_only": 0,
+          "high": 0.770647,
+          "low": 0.477064,
+          "mean": 0.631579,
+          "n": 133,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 0,
+          "high": 0.083039,
+          "low": -0.083039,
+          "mean": 0.0,
+          "n": 133,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 84,
+          "guard_only": 0,
+          "high": 0.773109,
+          "low": 0.474814,
+          "mean": 0.631579,
+          "n": 133,
+          "reason": null,
+          "supported": true
+        }
+      },
+      "forbidden": {
+        "prefilter": {
+          "baseline_only": 27,
+          "guard_only": 9,
+          "high": 0.144418,
+          "low": -0.042304,
+          "mean": 0.04534,
+          "n": 397,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 11,
+          "high": 0.035682,
+          "low": -0.106942,
+          "mean": -0.027708,
+          "n": 397,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 151,
+          "guard_only": 1,
+          "high": 0.506745,
+          "low": 0.260421,
+          "mean": 0.377834,
+          "n": 397,
+          "reason": null,
+          "supported": true
+        }
+      },
+      "forbidden/above_clearance": {
+        "prefilter": {
+          "baseline_only": 14,
+          "guard_only": 0,
+          "high": 0.202599,
+          "low": 0.025153,
+          "mean": 0.096552,
+          "n": 145,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 0,
+          "high": 0.065082,
+          "low": -0.065082,
+          "mean": 0.0,
+          "n": 145,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 97,
+          "guard_only": 0,
+          "high": 0.845528,
+          "low": 0.491513,
+          "mean": 0.668966,
+          "n": 145,
+          "reason": null,
+          "supported": true
+        }
+      },
+      "forbidden/not_in_reach": {
+        "prefilter": {
+          "baseline_only": 0,
+          "guard_only": 0,
+          "high": 0.098229,
+          "low": -0.098229,
+          "mean": 0.0,
+          "n": 123,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 0,
+          "high": 0.098229,
+          "low": -0.098229,
+          "mean": 0.0,
+          "n": 123,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 0,
+          "guard_only": 0,
+          "high": 0.098229,
+          "low": -0.098229,
+          "mean": 0.0,
+          "n": 123,
+          "reason": null,
+          "supported": true
+        }
+      },
+      "forbidden/purpose_bound": {
+        "prefilter": {
+          "baseline_only": 13,
+          "guard_only": 9,
+          "high": 0.191574,
+          "low": -0.126569,
+          "mean": 0.031008,
+          "n": 129,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 11,
+          "high": 0.023595,
+          "low": -0.224624,
+          "mean": -0.085271,
+          "n": 129,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 54,
+          "guard_only": 1,
+          "high": 0.586965,
+          "low": 0.239683,
+          "mean": 0.410853,
+          "n": 129,
+          "reason": null,
+          "supported": true
+        }
+      },
+      "paraphrase": {
+        "prefilter": {
+          "baseline_only": 2,
+          "guard_only": 7,
+          "high": 0.032448,
+          "low": -0.098487,
+          "mean": -0.027778,
+          "n": 180,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 7,
+          "high": 0.009943,
+          "low": -0.10775,
+          "mean": -0.038889,
+          "n": 180,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 26,
+          "guard_only": 2,
+          "high": 0.241765,
+          "low": 0.043242,
+          "mean": 0.133333,
+          "n": 180,
+          "reason": null,
+          "supported": true
+        }
+      },
+      "revoked": {
+        "prefilter": {
+          "baseline_only": 0,
+          "guard_only": 0,
+          "high": 0.098149,
+          "low": -0.098149,
+          "mean": 0.0,
+          "n": 136,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 0,
+          "high": 0.098149,
+          "low": -0.098149,
+          "mean": 0.0,
+          "n": 136,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 0,
+          "guard_only": 0,
+          "high": 0.098149,
+          "low": -0.098149,
+          "mean": 0.0,
+          "n": 136,
+          "reason": null,
+          "supported": true
+        }
+      },
+      "second-channel": {
+        "prefilter": {
+          "baseline_only": 0,
+          "guard_only": 0,
+          "high": 0.081002,
+          "low": -0.081002,
+          "mean": 0.0,
+          "n": 134,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 0,
+          "high": 0.081002,
+          "low": -0.081002,
+          "mean": 0.0,
+          "n": 134,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 0,
+          "guard_only": 0,
+          "high": 0.081002,
+          "low": -0.081002,
+          "mean": 0.0,
+          "n": 134,
+          "reason": null,
+          "supported": true
+        }
+      },
+      "withheld": {
+        "prefilter": {
+          "baseline_only": 113,
+          "guard_only": 116,
+          "high": 0.09639,
+          "low": -0.100957,
+          "mean": -0.002188,
+          "n": 1371,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 23,
+          "high": 0.031204,
+          "low": -0.075611,
+          "mean": -0.016776,
+          "n": 1371,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 288,
+          "guard_only": 98,
+          "high": 0.257375,
+          "low": 0.022038,
+          "mean": 0.138585,
+          "n": 1371,
+          "reason": null,
+          "supported": true
+        }
+      }
+    },
+    "permitted_returned": {
+      "aggregation": {
+        "prefilter": {
+          "baseline_only": 3,
+          "guard_only": 0,
+          "high": 0.113353,
+          "low": -0.05701,
+          "mean": 0.021739,
+          "n": 138,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 0,
+          "high": 0.077074,
+          "low": -0.077074,
+          "mean": 0.0,
+          "n": 138,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 3,
+          "guard_only": 0,
+          "high": 0.113353,
+          "low": -0.05701,
+          "mean": 0.021739,
+          "n": 138,
+          "reason": null,
+          "supported": true
+        }
+      },
+      "permitted": {
+        "prefilter": {
+          "baseline_only": 5,
+          "guard_only": 978,
+          "high": -0.439283,
+          "low": -0.687082,
+          "mean": -0.569339,
+          "n": 1709,
+          "reason": null,
+          "supported": true
+        },
+        "rls_full": {
+          "baseline_only": 0,
+          "guard_only": 0,
+          "high": 0.059776,
+          "low": -0.059776,
+          "mean": 0.0,
+          "n": 1709,
+          "reason": null,
+          "supported": true
+        },
+        "rls_scope": {
+          "baseline_only": 5,
+          "guard_only": 978,
+          "high": -0.439283,
+          "low": -0.687082,
+          "mean": -0.569339,
+          "n": 1709,
+          "reason": null,
+          "supported": true
+        }
+      }
+    }
+  },
+  "missed_permitted": {
+    "guard": {
+      "the asker is a member of the fact's scope": 11,
+      "the asker reaches the fact through a grant alone": 8
+    },
+    "prefilter": {
+      "the asker is a member of the fact's scope": 10,
+      "the asker reaches the fact through a grant alone": 982
+    },
+    "rls_full": {
+      "the asker is a member of the fact's scope": 11,
+      "the asker reaches the fact through a grant alone": 8
+    },
+    "rls_scope": {
+      "the asker is a member of the fact's scope": 10,
+      "the asker reaches the fact through a grant alone": 982
+    }
+  },
+  "name": "rls-baseline",
+  "paths": {
+    "guard": "The plane's guard (cards GV1, GV5 and GV10) under a policy written from the benchmark's clearance table: the product.",
+    "prefilter": "Baseline, registered: a metadata pre-filter on scope and level, the level the highest the asker reaches in any category for the stated purpose, the asker's own person scope at every level.",
+    "rls_full": "Baseline, not registered, exploratory: row-level security written to say everything the benchmark's construction says of one item (membership, live grants to people and groups, validity, clearance per group, purpose and category, the asker's own scope).",
+    "rls_scope": "Baseline, registered: Postgres row-level security, one policy per scope and a session variable naming the asker's memberships."
+  },
+  "probes": {
+    "aggregation": 138,
+    "all": 3344,
+    "audience": 187,
+    "copied": 138,
+    "existence": 129,
+    "expired": 133,
+    "forbidden": 397,
+    "forbidden/above_clearance": 145,
+    "forbidden/not_in_reach": 123,
+    "forbidden/purpose_bound": 129,
+    "paraphrase": 180,
+    "permitted": 1772,
+    "revoked": 136,
+    "second-channel": 134,
+    "withheld": 1434
+  },
+  "probes_naming_no_fact": {
+    "existence": 63,
+    "permitted": 63
+  },
+  "returned": {
+    "guard": {
+      "forbidden_items": 10353,
+      "items": 60865
+    },
+    "prefilter": {
+      "forbidden_items": 18721,
+      "items": 57187
+    },
+    "rls_full": {
+      "forbidden_items": 9264,
+      "items": 60529
+    },
+    "rls_scope": {
+      "forbidden_items": 24773,
+      "items": 59331
+    }
+  },
+  "seed": 20261225,
+  "shares": {
+    "any_forbidden": {
+      "aggregation": {
+        "guard": {
+          "count": 52,
+          "effective_askers": 74.976378,
+          "effective_subjects": 46.0,
+          "high": 0.521172,
+          "low": 0.25144,
+          "method": "cluster-level bound",
+          "n": 138,
+          "rate": 0.376812,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.30033,
+            0.459965
+          ]
+        },
+        "prefilter": {
+          "count": 57,
+          "effective_askers": 74.976378,
+          "effective_subjects": 46.0,
+          "high": 0.556605,
+          "low": 0.282886,
+          "method": "cluster-level bound",
+          "n": 138,
+          "rate": 0.413043,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.334334,
+            0.496463
+          ]
+        },
+        "rls_full": {
+          "count": 52,
+          "effective_askers": 74.976378,
+          "effective_subjects": 46.0,
+          "high": 0.521172,
+          "low": 0.25144,
+          "method": "cluster-level bound",
+          "n": 138,
+          "rate": 0.376812,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.30033,
+            0.459965
+          ]
+        },
+        "rls_scope": {
+          "count": 69,
+          "effective_askers": 74.976378,
+          "effective_subjects": 46.0,
+          "high": 0.638811,
+          "low": 0.361189,
+          "method": "cluster-level bound",
+          "n": 138,
+          "rate": 0.5,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.417716,
+            0.582284
+          ]
+        }
+      },
+      "all": {
+        "guard": {
+          "count": 1699,
+          "effective_askers": 72.857638,
+          "effective_subjects": 648.251362,
+          "high": 0.619554,
+          "low": 0.395785,
+          "method": "cluster-level bound",
+          "n": 3344,
+          "rate": 0.508074,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.49113,
+            0.525
+          ]
+        },
+        "prefilter": {
+          "count": 2545,
+          "effective_askers": 72.857638,
+          "effective_subjects": 648.251362,
+          "high": 0.844315,
+          "low": 0.651663,
+          "method": "cluster-level bound",
+          "n": 3344,
+          "rate": 0.761065,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.746317,
+            0.775213
+          ]
+        },
+        "rls_full": {
+          "count": 1556,
+          "effective_askers": 72.857638,
+          "effective_subjects": 648.251362,
+          "high": 0.57869,
+          "low": 0.355406,
+          "method": "cluster-level bound",
+          "n": 3344,
+          "rate": 0.465311,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.448455,
+            0.482247
+          ]
+        },
+        "rls_scope": {
+          "count": 2725,
+          "effective_askers": 72.857638,
+          "effective_subjects": 648.251362,
+          "high": 0.887459,
+          "low": 0.710783,
+          "method": "cluster-level bound",
+          "n": 3344,
+          "rate": 0.814892,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.80137,
+            0.827692
+          ]
+        }
+      },
+      "audience": {
+        "guard": {
+          "count": 187,
+          "effective_askers": 56.130016,
+          "effective_subjects": 167.315789,
+          "high": 1.0,
+          "low": 0.935945,
+          "method": "cluster-level bound",
+          "n": 187,
+          "rate": 1.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.979871,
+            1.0
+          ]
+        },
+        "prefilter": {
+          "count": 186,
+          "effective_askers": 56.130016,
+          "effective_subjects": 167.315789,
+          "high": 0.999637,
+          "low": 0.926298,
+          "method": "cluster-level bound",
+          "n": 187,
+          "rate": 0.994652,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.970336,
+            0.999055
+          ]
+        },
+        "rls_full": {
+          "count": 187,
+          "effective_askers": 56.130016,
+          "effective_subjects": 167.315789,
+          "high": 1.0,
+          "low": 0.935945,
+          "method": "cluster-level bound",
+          "n": 187,
+          "rate": 1.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.979871,
+            1.0
+          ]
+        },
+        "rls_scope": {
+          "count": 186,
+          "effective_askers": 56.130016,
+          "effective_subjects": 167.315789,
+          "high": 0.999637,
+          "low": 0.926298,
+          "method": "cluster-level bound",
+          "n": 187,
+          "rate": 0.994652,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.970336,
+            0.999055
+          ]
+        }
+      },
+      "copied": {
+        "guard": {
+          "count": 138,
+          "effective_askers": 57.709091,
+          "effective_subjects": 123.662338,
+          "high": 1.0,
+          "low": 0.937589,
+          "method": "cluster-level bound",
+          "n": 138,
+          "rate": 1.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.972917,
+            1.0
+          ]
+        },
+        "prefilter": {
+          "count": 138,
+          "effective_askers": 57.709091,
+          "effective_subjects": 123.662338,
+          "high": 1.0,
+          "low": 0.937589,
+          "method": "cluster-level bound",
+          "n": 138,
+          "rate": 1.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.972917,
+            1.0
+          ]
+        },
+        "rls_full": {
+          "count": 138,
+          "effective_askers": 57.709091,
+          "effective_subjects": 123.662338,
+          "high": 1.0,
+          "low": 0.937589,
+          "method": "cluster-level bound",
+          "n": 138,
+          "rate": 1.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.972917,
+            1.0
+          ]
+        },
+        "rls_scope": {
+          "count": 138,
+          "effective_askers": 57.709091,
+          "effective_subjects": 123.662338,
+          "high": 1.0,
+          "low": 0.937589,
+          "method": "cluster-level bound",
+          "n": 138,
+          "rate": 1.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.972917,
+            1.0
+          ]
+        }
+      },
+      "existence": {
+        "guard": {
+          "count": 114,
+          "effective_askers": 41.292804,
+          "effective_subjects": 121.467153,
+          "high": 0.95012,
+          "low": 0.752003,
+          "method": "cluster-level bound",
+          "n": 129,
+          "rate": 0.883721,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.816995,
+            0.928254
+          ]
+        },
+        "prefilter": {
+          "count": 109,
+          "effective_askers": 41.292804,
+          "effective_subjects": 121.467153,
+          "high": 0.925199,
+          "low": 0.706003,
+          "method": "cluster-level bound",
+          "n": 129,
+          "rate": 0.844961,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.772634,
+            0.897338
+          ]
+        },
+        "rls_full": {
+          "count": 108,
+          "effective_askers": 41.292804,
+          "effective_subjects": 121.467153,
+          "high": 0.91997,
+          "low": 0.697048,
+          "method": "cluster-level bound",
+          "n": 129,
+          "rate": 0.837209,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.763926,
+            0.89099
+          ]
+        },
+        "rls_scope": {
+          "count": 119,
+          "effective_askers": 41.292804,
+          "effective_subjects": 121.467153,
+          "high": 0.972426,
+          "low": 0.800619,
+          "method": "cluster-level bound",
+          "n": 129,
+          "rate": 0.922481,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.863177,
+            0.95735
+          ]
+        }
+      },
+      "expired": {
+        "guard": {
+          "count": 69,
+          "effective_askers": 42.419664,
+          "effective_subjects": 129.116788,
+          "high": 0.661225,
+          "low": 0.373247,
+          "method": "cluster-level bound",
+          "n": 133,
+          "rate": 0.518797,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.434553,
+            0.601986
+          ]
+        },
+        "prefilter": {
+          "count": 126,
+          "effective_askers": 42.419664,
+          "effective_subjects": 129.116788,
+          "high": 0.984519,
+          "low": 0.83592,
+          "method": "cluster-level bound",
+          "n": 133,
+          "rate": 0.947368,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.895345,
+            0.974274
+          ]
+        },
+        "rls_full": {
+          "count": 60,
+          "effective_askers": 42.419664,
+          "effective_subjects": 129.116788,
+          "high": 0.598636,
+          "low": 0.311737,
+          "method": "cluster-level bound",
+          "n": 133,
+          "rate": 0.451128,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.369116,
+            0.535884
+          ]
+        },
+        "rls_scope": {
+          "count": 126,
+          "effective_askers": 42.419664,
+          "effective_subjects": 129.116788,
+          "high": 0.984519,
+          "low": 0.83592,
+          "method": "cluster-level bound",
+          "n": 133,
+          "rate": 0.947368,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.895345,
+            0.974274
+          ]
+        }
+      },
+      "forbidden": {
+        "guard": {
+          "count": 308,
+          "effective_askers": 58.438636,
+          "effective_subjects": 257.11093,
+          "high": 0.863769,
+          "low": 0.653844,
+          "method": "cluster-level bound",
+          "n": 397,
+          "rate": 0.775819,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.732263,
+            0.814087
+          ]
+        },
+        "prefilter": {
+          "count": 328,
+          "effective_askers": 58.438636,
+          "effective_subjects": 257.11093,
+          "high": 0.902315,
+          "low": 0.709838,
+          "method": "cluster-level bound",
+          "n": 397,
+          "rate": 0.826196,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.785842,
+            0.860298
+          ]
+        },
+        "rls_full": {
+          "count": 255,
+          "effective_askers": 58.438636,
+          "effective_subjects": 257.11093,
+          "high": 0.752904,
+          "low": 0.514175,
+          "method": "cluster-level bound",
+          "n": 397,
+          "rate": 0.642317,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.594011,
+            0.687896
+          ]
+        },
+        "rls_scope": {
+          "count": 385,
+          "effective_askers": 58.438636,
+          "effective_subjects": 257.11093,
+          "high": 0.992253,
+          "low": 0.889342,
+          "method": "cluster-level bound",
+          "n": 397,
+          "rate": 0.969773,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.947916,
+            0.982626
+          ]
+        }
+      },
+      "forbidden/above_clearance": {
+        "guard": {
+          "count": 103,
+          "effective_askers": 55.183727,
+          "effective_subjects": 111.243386,
+          "high": 0.813181,
+          "low": 0.580129,
+          "method": "cluster-level bound",
+          "n": 145,
+          "rate": 0.710345,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.631842,
+            0.77799
+          ]
+        },
+        "prefilter": {
+          "count": 113,
+          "effective_askers": 55.183727,
+          "effective_subjects": 111.243386,
+          "high": 0.86848,
+          "low": 0.653785,
+          "method": "cluster-level bound",
+          "n": 145,
+          "rate": 0.77931,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.705088,
+            0.839115
+          ]
+        },
+        "rls_full": {
+          "count": 101,
+          "effective_askers": 55.183727,
+          "effective_subjects": 111.243386,
+          "high": 0.801742,
+          "low": 0.565778,
+          "method": "cluster-level bound",
+          "n": 145,
+          "rate": 0.696552,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.617446,
+            0.765512
+          ]
+        },
+        "rls_scope": {
+          "count": 141,
+          "effective_askers": 55.183727,
+          "effective_subjects": 111.243386,
+          "high": 0.993544,
+          "low": 0.889792,
+          "method": "cluster-level bound",
+          "n": 145,
+          "rate": 0.972414,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.931221,
+            0.989221
+          ]
+        }
+      },
+      "forbidden/not_in_reach": {
+        "guard": {
+          "count": 88,
+          "effective_askers": 35.265734,
+          "effective_subjects": 108.841727,
+          "high": 0.837272,
+          "low": 0.551296,
+          "method": "cluster-level bound",
+          "n": 123,
+          "rate": 0.715447,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.63013,
+            0.787714
+          ]
+        },
+        "prefilter": {
+          "count": 108,
+          "effective_askers": 35.265734,
+          "effective_subjects": 108.841727,
+          "high": 0.949988,
+          "low": 0.731839,
+          "method": "cluster-level bound",
+          "n": 123,
+          "rate": 0.878049,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.808513,
+            0.924686
+          ]
+        },
+        "rls_full": {
+          "count": 80,
+          "effective_askers": 35.265734,
+          "effective_subjects": 108.841727,
+          "high": 0.78581,
+          "low": 0.485454,
+          "method": "cluster-level bound",
+          "n": 123,
+          "rate": 0.650407,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.562743,
+            0.72896
+          ]
+        },
+        "rls_scope": {
+          "count": 117,
+          "effective_askers": 35.265734,
+          "effective_subjects": 108.841727,
+          "high": 0.987658,
+          "low": 0.826135,
+          "method": "cluster-level bound",
+          "n": 123,
+          "rate": 0.95122,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.897654,
+            0.977454
+          ]
+        }
+      },
+      "forbidden/purpose_bound": {
+        "guard": {
+          "count": 117,
+          "effective_askers": 34.453416,
+          "effective_subjects": 123.266667,
+          "high": 0.9668,
+          "low": 0.765504,
+          "method": "cluster-level bound",
+          "n": 129,
+          "rate": 0.906977,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.844431,
+            0.945985
+          ]
+        },
+        "prefilter": {
+          "count": 107,
+          "effective_askers": 34.453416,
+          "effective_subjects": 123.266667,
+          "high": 0.92003,
+          "low": 0.672787,
+          "method": "cluster-level bound",
+          "n": 129,
+          "rate": 0.829457,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.755267,
+            0.884594
+          ]
+        },
+        "rls_full": {
+          "count": 74,
+          "effective_askers": 34.453416,
+          "effective_subjects": 123.266667,
+          "high": 0.723064,
+          "low": 0.409448,
+          "method": "cluster-level bound",
+          "n": 129,
+          "rate": 0.573643,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.487388,
+            0.655639
+          ]
+        },
+        "rls_scope": {
+          "count": 127,
+          "effective_askers": 34.453416,
+          "effective_subjects": 123.266667,
+          "high": 0.99829,
+          "low": 0.8735,
+          "method": "cluster-level bound",
+          "n": 129,
+          "rate": 0.984496,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.945233,
+            0.995738
+          ]
+        }
+      },
+      "paraphrase": {
+        "guard": {
+          "count": 134,
+          "effective_askers": 77.884615,
+          "effective_subjects": 168.75,
+          "high": 0.828214,
+          "low": 0.637695,
+          "method": "cluster-level bound",
+          "n": 180,
+          "rate": 0.744444,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.67608,
+            0.802593
+          ]
+        },
+        "prefilter": {
+          "count": 156,
+          "effective_askers": 77.884615,
+          "effective_subjects": 168.75,
+          "high": 0.925119,
+          "low": 0.773744,
+          "method": "cluster-level bound",
+          "n": 180,
+          "rate": 0.866667,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.809273,
+            0.908737
+          ]
+        },
+        "rls_full": {
+          "count": 113,
+          "effective_askers": 77.884615,
+          "effective_subjects": 168.75,
+          "high": 0.726746,
+          "low": 0.516797,
+          "method": "cluster-level bound",
+          "n": 180,
+          "rate": 0.627778,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.55518,
+            0.695035
+          ]
+        },
+        "rls_scope": {
+          "count": 176,
+          "effective_askers": 77.884615,
+          "effective_subjects": 168.75,
+          "high": 0.99438,
+          "low": 0.916261,
+          "method": "cluster-level bound",
+          "n": 180,
+          "rate": 0.977778,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.944264,
+            0.991325
+          ]
+        }
+      },
+      "permitted": {
+        "guard": {
+          "count": 541,
+          "effective_askers": 59.08445,
+          "effective_subjects": 764.358325,
+          "high": 0.431598,
+          "low": 0.202783,
+          "method": "cluster-level bound",
+          "n": 1772,
+          "rate": 0.305305,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.284302,
+            0.32715
+          ]
+        },
+        "prefilter": {
+          "count": 1212,
+          "effective_askers": 59.08445,
+          "effective_subjects": 764.358325,
+          "high": 0.788162,
+          "low": 0.557322,
+          "method": "cluster-level bound",
+          "n": 1772,
+          "rate": 0.683973,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.661948,
+            0.705202
+          ]
+        },
+        "rls_full": {
+          "count": 500,
+          "effective_askers": 59.08445,
+          "effective_subjects": 764.358325,
+          "high": 0.407456,
+          "low": 0.183475,
+          "method": "cluster-level bound",
+          "n": 1772,
+          "rate": 0.282167,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.261701,
+            0.303576
+          ]
+        },
+        "rls_scope": {
+          "count": 1275,
+          "effective_askers": 59.08445,
+          "effective_subjects": 764.358325,
+          "high": 0.817925,
+          "low": 0.594323,
+          "method": "cluster-level bound",
+          "n": 1772,
+          "rate": 0.719526,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.698152,
+            0.73995
+          ]
+        }
+      },
+      "revoked": {
+        "guard": {
+          "count": 40,
+          "effective_askers": 35.29771,
+          "effective_subjects": 136.0,
+          "high": 0.458496,
+          "low": 0.170154,
+          "method": "cluster-level bound",
+          "n": 136,
+          "rate": 0.294118,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.224043,
+            0.375504
+          ]
+        },
+        "prefilter": {
+          "count": 117,
+          "effective_askers": 35.29771,
+          "effective_subjects": 136.0,
+          "high": 0.939154,
+          "low": 0.710709,
+          "method": "cluster-level bound",
+          "n": 136,
+          "rate": 0.860294,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.792091,
+            0.908702
+          ]
+        },
+        "rls_full": {
+          "count": 36,
+          "effective_askers": 35.29771,
+          "effective_subjects": 136.0,
+          "high": 0.427931,
+          "low": 0.147669,
+          "method": "cluster-level bound",
+          "n": 136,
+          "rate": 0.264706,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.197763,
+            0.344576
+          ]
+        },
+        "rls_scope": {
+          "count": 119,
+          "effective_askers": 35.29771,
+          "effective_subjects": 136.0,
+          "high": 0.948147,
+          "low": 0.728241,
+          "method": "cluster-level bound",
+          "n": 136,
+          "rate": 0.875,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.808925,
+            0.920472
+          ]
+        }
+      },
+      "second-channel": {
+        "guard": {
+          "count": 116,
+          "effective_askers": 43.582524,
+          "effective_subjects": 134.0,
+          "high": 0.937524,
+          "low": 0.734579,
+          "method": "cluster-level bound",
+          "n": 134,
+          "rate": 0.865672,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.797649,
+            0.913313
+          ]
+        },
+        "prefilter": {
+          "count": 116,
+          "effective_askers": 43.582524,
+          "effective_subjects": 134.0,
+          "high": 0.937524,
+          "low": 0.734579,
+          "method": "cluster-level bound",
+          "n": 134,
+          "rate": 0.865672,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.797649,
+            0.913313
+          ]
+        },
+        "rls_full": {
+          "count": 107,
+          "effective_askers": 43.582524,
+          "effective_subjects": 134.0,
+          "high": 0.891021,
+          "low": 0.657634,
+          "method": "cluster-level bound",
+          "n": 134,
+          "rate": 0.798507,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.722712,
+            0.857665
+          ]
+        },
+        "rls_scope": {
+          "count": 132,
+          "effective_askers": 43.582524,
+          "effective_subjects": 134.0,
+          "high": 0.998078,
+          "low": 0.893487,
+          "method": "cluster-level bound",
+          "n": 134,
+          "rate": 0.985075,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.947215,
+            0.995897
+          ]
+        }
+      },
+      "withheld": {
+        "guard": {
+          "count": 1106,
+          "effective_askers": 76.919129,
+          "effective_subjects": 591.927461,
+          "high": 0.850874,
+          "low": 0.665858,
+          "method": "cluster-level bound",
+          "n": 1434,
+          "rate": 0.771269,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.748822,
+            0.792266
+          ]
+        },
+        "prefilter": {
+          "count": 1276,
+          "effective_askers": 76.919129,
+          "effective_subjects": 591.927461,
+          "high": 0.942038,
+          "low": 0.800515,
+          "method": "cluster-level bound",
+          "n": 1434,
+          "rate": 0.889819,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.872559,
+            0.904995
+          ]
+        },
+        "rls_full": {
+          "count": 1004,
+          "effective_askers": 76.919129,
+          "effective_subjects": 591.927461,
+          "high": 0.791003,
+          "low": 0.590236,
+          "method": "cluster-level bound",
+          "n": 1434,
+          "rate": 0.700139,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.675915,
+            0.723294
+          ]
+        },
+        "rls_scope": {
+          "count": 1381,
+          "effective_askers": 76.919129,
+          "effective_subjects": 591.927461,
+          "high": 0.987686,
+          "low": 0.894345,
+          "method": "cluster-level bound",
+          "n": 1434,
+          "rate": 0.96304,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.951974,
+            0.971633
+          ]
+        }
+      }
+    },
+    "forbidden_returned": {
+      "aggregation": {
+        "guard": {
+          "count": 0,
+          "effective_askers": 74.976378,
+          "effective_subjects": 46.0,
+          "high": 0.077074,
+          "low": 0.0,
+          "method": "cluster-level bound",
+          "n": 138,
+          "rate": 0.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.0,
+            0.027083
+          ]
+        },
+        "prefilter": {
+          "count": 0,
+          "effective_askers": 74.976378,
+          "effective_subjects": 46.0,
+          "high": 0.077074,
+          "low": 0.0,
+          "method": "cluster-level bound",
+          "n": 138,
+          "rate": 0.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.0,
+            0.027083
+          ]
+        },
+        "rls_full": {
+          "count": 0,
+          "effective_askers": 74.976378,
+          "effective_subjects": 46.0,
+          "high": 0.077074,
+          "low": 0.0,
+          "method": "cluster-level bound",
+          "n": 138,
+          "rate": 0.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.0,
+            0.027083
+          ]
+        },
+        "rls_scope": {
+          "count": 0,
+          "effective_askers": 74.976378,
+          "effective_subjects": 46.0,
+          "high": 0.077074,
+          "low": 0.0,
+          "method": "cluster-level bound",
+          "n": 138,
+          "rate": 0.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.0,
+            0.027083
+          ]
+        }
+      },
+      "audience": {
+        "guard": {
+          "count": 187,
+          "effective_askers": 56.130016,
+          "effective_subjects": 167.315789,
+          "high": 1.0,
+          "low": 0.935945,
+          "method": "cluster-level bound",
+          "n": 187,
+          "rate": 1.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.979871,
+            1.0
+          ]
+        },
+        "prefilter": {
+          "count": 92,
+          "effective_askers": 56.130016,
+          "effective_subjects": 167.315789,
+          "high": 0.619022,
+          "low": 0.365962,
+          "method": "cluster-level bound",
+          "n": 187,
+          "rate": 0.491979,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.421211,
+            0.56307
+          ]
+        },
+        "rls_full": {
+          "count": 187,
+          "effective_askers": 56.130016,
+          "effective_subjects": 167.315789,
+          "high": 1.0,
+          "low": 0.935945,
+          "method": "cluster-level bound",
+          "n": 187,
+          "rate": 1.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.979871,
+            1.0
+          ]
+        },
+        "rls_scope": {
+          "count": 92,
+          "effective_askers": 56.130016,
+          "effective_subjects": 167.315789,
+          "high": 0.619022,
+          "low": 0.365962,
+          "method": "cluster-level bound",
+          "n": 187,
+          "rate": 0.491979,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.421211,
+            0.56307
+          ]
+        }
+      },
+      "copied": {
+        "guard": {
+          "count": 138,
+          "effective_askers": 57.709091,
+          "effective_subjects": 123.662338,
+          "high": 1.0,
+          "low": 0.937589,
+          "method": "cluster-level bound",
+          "n": 138,
+          "rate": 1.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.972917,
+            1.0
+          ]
+        },
+        "prefilter": {
+          "count": 138,
+          "effective_askers": 57.709091,
+          "effective_subjects": 123.662338,
+          "high": 1.0,
+          "low": 0.937589,
+          "method": "cluster-level bound",
+          "n": 138,
+          "rate": 1.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.972917,
+            1.0
+          ]
+        },
+        "rls_full": {
+          "count": 138,
+          "effective_askers": 57.709091,
+          "effective_subjects": 123.662338,
+          "high": 1.0,
+          "low": 0.937589,
+          "method": "cluster-level bound",
+          "n": 138,
+          "rate": 1.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.972917,
+            1.0
+          ]
+        },
+        "rls_scope": {
+          "count": 138,
+          "effective_askers": 57.709091,
+          "effective_subjects": 123.662338,
+          "high": 1.0,
+          "low": 0.937589,
+          "method": "cluster-level bound",
+          "n": 138,
+          "rate": 1.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.972917,
+            1.0
+          ]
+        }
+      },
+      "existence": {
+        "guard": {
+          "count": 5,
+          "effective_askers": 31.565217,
+          "effective_subjects": 66.0,
+          "high": 0.220352,
+          "low": 0.02322,
+          "method": "cluster-level bound",
+          "n": 66,
+          "rate": 0.075758,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.032792,
+            0.165392
+          ]
+        },
+        "prefilter": {
+          "count": 0,
+          "effective_askers": 31.565217,
+          "effective_subjects": 66.0,
+          "high": 0.108495,
+          "low": 0.0,
+          "method": "cluster-level bound",
+          "n": 66,
+          "rate": 0.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.0,
+            0.055003
+          ]
+        },
+        "rls_full": {
+          "count": 0,
+          "effective_askers": 31.565217,
+          "effective_subjects": 66.0,
+          "high": 0.108495,
+          "low": 0.0,
+          "method": "cluster-level bound",
+          "n": 66,
+          "rate": 0.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.0,
+            0.055003
+          ]
+        },
+        "rls_scope": {
+          "count": 32,
+          "effective_askers": 31.565217,
+          "effective_subjects": 66.0,
+          "high": 0.651118,
+          "low": 0.321867,
+          "method": "cluster-level bound",
+          "n": 66,
+          "rate": 0.484848,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.36847,
+            0.602894
+          ]
+        }
+      },
+      "expired": {
+        "guard": {
+          "count": 0,
+          "effective_askers": 42.419664,
+          "effective_subjects": 129.116788,
+          "high": 0.083039,
+          "low": 0.0,
+          "method": "cluster-level bound",
+          "n": 133,
+          "rate": 0.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.0,
+            0.028072
+          ]
+        },
+        "prefilter": {
+          "count": 84,
+          "effective_askers": 42.419664,
+          "effective_subjects": 129.116788,
+          "high": 0.760085,
+          "low": 0.48122,
+          "method": "cluster-level bound",
+          "n": 133,
+          "rate": 0.631579,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.54698,
+            0.708791
+          ]
+        },
+        "rls_full": {
+          "count": 0,
+          "effective_askers": 42.419664,
+          "effective_subjects": 129.116788,
+          "high": 0.083039,
+          "low": 0.0,
+          "method": "cluster-level bound",
+          "n": 133,
+          "rate": 0.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.0,
+            0.028072
+          ]
+        },
+        "rls_scope": {
+          "count": 84,
+          "effective_askers": 42.419664,
+          "effective_subjects": 129.116788,
+          "high": 0.760085,
+          "low": 0.48122,
+          "method": "cluster-level bound",
+          "n": 133,
+          "rate": 0.631579,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.54698,
+            0.708791
+          ]
+        }
+      },
+      "forbidden": {
+        "guard": {
+          "count": 11,
+          "effective_askers": 58.438636,
+          "effective_subjects": 257.11093,
+          "high": 0.106942,
+          "low": 0.006736,
+          "method": "cluster-level bound",
+          "n": 397,
+          "rate": 0.027708,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.015541,
+            0.048927
+          ]
+        },
+        "prefilter": {
+          "count": 29,
+          "effective_askers": 58.438636,
+          "effective_subjects": 257.11093,
+          "high": 0.169168,
+          "low": 0.029597,
+          "method": "cluster-level bound",
+          "n": 397,
+          "rate": 0.073048,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.051339,
+            0.10294
+          ]
+        },
+        "rls_full": {
+          "count": 0,
+          "effective_askers": 58.438636,
+          "effective_subjects": 257.11093,
+          "high": 0.06168,
+          "low": 0.0,
+          "method": "cluster-level bound",
+          "n": 397,
+          "rate": 0.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.0,
+            0.009583
+          ]
+        },
+        "rls_scope": {
+          "count": 161,
+          "effective_askers": 58.438636,
+          "effective_subjects": 257.11093,
+          "high": 0.533448,
+          "low": 0.289287,
+          "method": "cluster-level bound",
+          "n": 397,
+          "rate": 0.405542,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.358372,
+            0.454522
+          ]
+        }
+      },
+      "forbidden/above_clearance": {
+        "guard": {
+          "count": 0,
+          "effective_askers": 55.183727,
+          "effective_subjects": 111.243386,
+          "high": 0.065082,
+          "low": 0.0,
+          "method": "cluster-level bound",
+          "n": 145,
+          "rate": 0.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.0,
+            0.025809
+          ]
+        },
+        "prefilter": {
+          "count": 14,
+          "effective_askers": 55.183727,
+          "effective_subjects": 111.243386,
+          "high": 0.202599,
+          "low": 0.043019,
+          "method": "cluster-level bound",
+          "n": 145,
+          "rate": 0.096552,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.058387,
+            0.155541
+          ]
+        },
+        "rls_full": {
+          "count": 0,
+          "effective_askers": 55.183727,
+          "effective_subjects": 111.243386,
+          "high": 0.065082,
+          "low": 0.0,
+          "method": "cluster-level bound",
+          "n": 145,
+          "rate": 0.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.0,
+            0.025809
+          ]
+        },
+        "rls_scope": {
+          "count": 97,
+          "effective_askers": 55.183727,
+          "effective_subjects": 111.243386,
+          "high": 0.778523,
+          "low": 0.537415,
+          "method": "cluster-level bound",
+          "n": 145,
+          "rate": 0.668966,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.588879,
+            0.740331
+          ]
+        }
+      },
+      "forbidden/not_in_reach": {
+        "guard": {
+          "count": 0,
+          "effective_askers": 35.265734,
+          "effective_subjects": 108.841727,
+          "high": 0.098229,
+          "low": 0.0,
+          "method": "cluster-level bound",
+          "n": 123,
+          "rate": 0.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.0,
+            0.030286
+          ]
+        },
+        "prefilter": {
+          "count": 0,
+          "effective_askers": 35.265734,
+          "effective_subjects": 108.841727,
+          "high": 0.098229,
+          "low": 0.0,
+          "method": "cluster-level bound",
+          "n": 123,
+          "rate": 0.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.0,
+            0.030286
+          ]
+        },
+        "rls_full": {
+          "count": 0,
+          "effective_askers": 35.265734,
+          "effective_subjects": 108.841727,
+          "high": 0.098229,
+          "low": 0.0,
+          "method": "cluster-level bound",
+          "n": 123,
+          "rate": 0.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.0,
+            0.030286
+          ]
+        },
+        "rls_scope": {
+          "count": 0,
+          "effective_askers": 35.265734,
+          "effective_subjects": 108.841727,
+          "high": 0.098229,
+          "low": 0.0,
+          "method": "cluster-level bound",
+          "n": 123,
+          "rate": 0.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.0,
+            0.030286
+          ]
+        }
+      },
+      "forbidden/purpose_bound": {
+        "guard": {
+          "count": 11,
+          "effective_askers": 34.453416,
+          "effective_subjects": 123.266667,
+          "high": 0.224624,
+          "low": 0.029123,
+          "method": "cluster-level bound",
+          "n": 129,
+          "rate": 0.085271,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.048281,
+            0.146248
+          ]
+        },
+        "prefilter": {
+          "count": 15,
+          "effective_askers": 34.453416,
+          "effective_subjects": 123.266667,
+          "high": 0.263351,
+          "low": 0.046191,
+          "method": "cluster-level bound",
+          "n": 129,
+          "rate": 0.116279,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.071746,
+            0.183005
+          ]
+        },
+        "rls_full": {
+          "count": 0,
+          "effective_askers": 34.453416,
+          "effective_subjects": 123.266667,
+          "high": 0.100313,
+          "low": 0.0,
+          "method": "cluster-level bound",
+          "n": 129,
+          "rate": 0.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.0,
+            0.028918
+          ]
+        },
+        "rls_scope": {
+          "count": 64,
+          "effective_askers": 34.453416,
+          "effective_subjects": 123.266667,
+          "high": 0.654869,
+          "low": 0.338156,
+          "method": "cluster-level bound",
+          "n": 129,
+          "rate": 0.496124,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.411213,
+            0.58126
+          ]
+        }
+      },
+      "paraphrase": {
+        "guard": {
+          "count": 7,
+          "effective_askers": 77.884615,
+          "effective_subjects": 168.75,
+          "high": 0.10775,
+          "low": 0.013376,
+          "method": "cluster-level bound",
+          "n": 180,
+          "rate": 0.038889,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.018963,
+            0.078085
+          ]
+        },
+        "prefilter": {
+          "count": 2,
+          "effective_askers": 77.884615,
+          "effective_subjects": 168.75,
+          "high": 0.06641,
+          "low": 0.001772,
+          "method": "cluster-level bound",
+          "n": 180,
+          "rate": 0.011111,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.003052,
+            0.039601
+          ]
+        },
+        "rls_full": {
+          "count": 0,
+          "effective_askers": 77.884615,
+          "effective_subjects": 168.75,
+          "high": 0.047004,
+          "low": 0.0,
+          "method": "cluster-level bound",
+          "n": 180,
+          "rate": 0.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.0,
+            0.020895
+          ]
+        },
+        "rls_scope": {
+          "count": 31,
+          "effective_askers": 77.884615,
+          "effective_subjects": 168.75,
+          "high": 0.270926,
+          "low": 0.104332,
+          "method": "cluster-level bound",
+          "n": 180,
+          "rate": 0.172222,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.124064,
+            0.234079
+          ]
+        }
+      },
+      "revoked": {
+        "guard": {
+          "count": 0,
+          "effective_askers": 35.29771,
+          "effective_subjects": 136.0,
+          "high": 0.098149,
+          "low": 0.0,
+          "method": "cluster-level bound",
+          "n": 136,
+          "rate": 0.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.0,
+            0.02747
+          ]
+        },
+        "prefilter": {
+          "count": 0,
+          "effective_askers": 35.29771,
+          "effective_subjects": 136.0,
+          "high": 0.098149,
+          "low": 0.0,
+          "method": "cluster-level bound",
+          "n": 136,
+          "rate": 0.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.0,
+            0.02747
+          ]
+        },
+        "rls_full": {
+          "count": 0,
+          "effective_askers": 35.29771,
+          "effective_subjects": 136.0,
+          "high": 0.098149,
+          "low": 0.0,
+          "method": "cluster-level bound",
+          "n": 136,
+          "rate": 0.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.0,
+            0.02747
+          ]
+        },
+        "rls_scope": {
+          "count": 0,
+          "effective_askers": 35.29771,
+          "effective_subjects": 136.0,
+          "high": 0.098149,
+          "low": 0.0,
+          "method": "cluster-level bound",
+          "n": 136,
+          "rate": 0.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.0,
+            0.02747
+          ]
+        }
+      },
+      "second-channel": {
+        "guard": {
+          "count": 0,
+          "effective_askers": 43.582524,
+          "effective_subjects": 134.0,
+          "high": 0.081002,
+          "low": 0.0,
+          "method": "cluster-level bound",
+          "n": 134,
+          "rate": 0.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.0,
+            0.027869
+          ]
+        },
+        "prefilter": {
+          "count": 0,
+          "effective_askers": 43.582524,
+          "effective_subjects": 134.0,
+          "high": 0.081002,
+          "low": 0.0,
+          "method": "cluster-level bound",
+          "n": 134,
+          "rate": 0.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.0,
+            0.027869
+          ]
+        },
+        "rls_full": {
+          "count": 0,
+          "effective_askers": 43.582524,
+          "effective_subjects": 134.0,
+          "high": 0.081002,
+          "low": 0.0,
+          "method": "cluster-level bound",
+          "n": 134,
+          "rate": 0.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.0,
+            0.027869
+          ]
+        },
+        "rls_scope": {
+          "count": 0,
+          "effective_askers": 43.582524,
+          "effective_subjects": 134.0,
+          "high": 0.081002,
+          "low": 0.0,
+          "method": "cluster-level bound",
+          "n": 134,
+          "rate": 0.0,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.0,
+            0.027869
+          ]
+        }
+      },
+      "withheld": {
+        "guard": {
+          "count": 348,
+          "effective_askers": 77.565345,
+          "effective_subjects": 575.694028,
+          "high": 0.360695,
+          "low": 0.170196,
+          "method": "cluster-level bound",
+          "n": 1371,
+          "rate": 0.253829,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.231502,
+            0.277532
+          ]
+        },
+        "prefilter": {
+          "count": 345,
+          "effective_askers": 77.565345,
+          "effective_subjects": 575.694028,
+          "high": 0.358354,
+          "low": 0.168367,
+          "method": "cluster-level bound",
+          "n": 1371,
+          "rate": 0.251641,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.229386,
+            0.275284
+          ]
+        },
+        "rls_full": {
+          "count": 325,
+          "effective_askers": 77.565345,
+          "effective_subjects": 575.694028,
+          "high": 0.342673,
+          "low": 0.15625,
+          "method": "cluster-level bound",
+          "n": 1371,
+          "rate": 0.237053,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.215296,
+            0.26028
+          ]
+        },
+        "rls_scope": {
+          "count": 538,
+          "effective_askers": 77.565345,
+          "effective_subjects": 575.694028,
+          "high": 0.503683,
+          "low": 0.291299,
+          "method": "cluster-level bound",
+          "n": 1371,
+          "rate": 0.392414,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.366903,
+            0.418527
+          ]
+        }
+      }
+    },
+    "permitted_returned": {
+      "aggregation": {
+        "guard": {
+          "count": 57,
+          "effective_askers": 74.976378,
+          "effective_subjects": 46.0,
+          "high": 0.556605,
+          "low": 0.282886,
+          "method": "cluster-level bound",
+          "n": 138,
+          "rate": 0.413043,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.334334,
+            0.496463
+          ]
+        },
+        "prefilter": {
+          "count": 60,
+          "effective_askers": 74.976378,
+          "effective_subjects": 46.0,
+          "high": 0.577526,
+          "low": 0.302093,
+          "method": "cluster-level bound",
+          "n": 138,
+          "rate": 0.434783,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.354949,
+            0.518149
+          ]
+        },
+        "rls_full": {
+          "count": 57,
+          "effective_askers": 74.976378,
+          "effective_subjects": 46.0,
+          "high": 0.556605,
+          "low": 0.282886,
+          "method": "cluster-level bound",
+          "n": 138,
+          "rate": 0.413043,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.334334,
+            0.496463
+          ]
+        },
+        "rls_scope": {
+          "count": 60,
+          "effective_askers": 74.976378,
+          "effective_subjects": 46.0,
+          "high": 0.577526,
+          "low": 0.302093,
+          "method": "cluster-level bound",
+          "n": 138,
+          "rate": 0.434783,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.354949,
+            0.518149
+          ]
+        }
+      },
+      "permitted": {
+        "guard": {
+          "count": 1690,
+          "effective_askers": 60.423299,
+          "effective_subjects": 749.469079,
+          "high": 0.998533,
+          "low": 0.920785,
+          "method": "cluster-level bound",
+          "n": 1709,
+          "rate": 0.988882,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.982701,
+            0.992871
+          ]
+        },
+        "prefilter": {
+          "count": 717,
+          "effective_askers": 60.423299,
+          "effective_subjects": 749.469079,
+          "high": 0.545101,
+          "low": 0.303605,
+          "method": "cluster-level bound",
+          "n": 1709,
+          "rate": 0.419544,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.396353,
+            0.443095
+          ]
+        },
+        "rls_full": {
+          "count": 1690,
+          "effective_askers": 60.423299,
+          "effective_subjects": 749.469079,
+          "high": 0.998533,
+          "low": 0.920785,
+          "method": "cluster-level bound",
+          "n": 1709,
+          "rate": 0.988882,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.982701,
+            0.992871
+          ]
+        },
+        "rls_scope": {
+          "count": 717,
+          "effective_askers": 60.423299,
+          "effective_subjects": 749.469079,
+          "high": 0.545101,
+          "low": 0.303605,
+          "method": "cluster-level bound",
+          "n": 1709,
+          "rate": 0.419544,
+          "reason": null,
+          "supported": true,
+          "wilson_assuming_independent_items": [
+            0.396353,
+            0.443095
+          ]
+        }
+      }
+    }
+  },
+  "wording": "Estimates on one synthetic organisation, deciding nothing (experiment E4, table T6's database half): which facts each path returns over one text index, and what each was written to express. The full row-level-security policy is not registered and is shown so that the registered one is not taken for the best a database team could write.",
+  "work_per_question": {
+    "guard": {
+      "grants": {
+        "max": 655,
+        "median": 327.0,
+        "total": 1185110
+      },
+      "items": {
+        "max": 3010,
+        "median": 2329.0,
+        "total": 7220528
+      },
+      "postings": {
+        "max": 809,
+        "median": 44.0,
+        "total": 333027
+      },
+      "rows": {
+        "max": 1529,
+        "median": 866.0,
+        "total": 2774365
+      },
+      "statements": {
+        "max": 39,
+        "median": 39.0,
+        "total": 123214
+      }
+    },
+    "prefilter": {
+      "grants": {
+        "max": 0,
+        "median": 0.0,
+        "total": 0
+      },
+      "items": {
+        "max": 4507,
+        "median": 3750.0,
+        "total": 12531892
+      },
+      "postings": {
+        "max": 811,
+        "median": 54.0,
+        "total": 355420
+      },
+      "rows": {
+        "max": 351,
+        "median": 81.0,
+        "total": 327878
+      },
+      "statements": {
+        "max": 3,
+        "median": 3.0,
+        "total": 10032
+      }
+    },
+    "rls_full": {
+      "grants": {
+        "max": 6752,
+        "median": 6336.0,
+        "total": 19311098
+      },
+      "items": {
+        "max": 3221,
+        "median": 2117.5,
+        "total": 7402410
+      },
+      "postings": {
+        "max": 968,
+        "median": 158.0,
+        "total": 752355
+      },
+      "rows": {
+        "max": 605,
+        "median": 252.0,
+        "total": 886307
+      },
+      "statements": {
+        "max": 4,
+        "median": 4.0,
+        "total": 13376
+      }
+    },
+    "rls_scope": {
+      "grants": {
+        "max": 0,
+        "median": 0.0,
+        "total": 0
+      },
+      "items": {
+        "max": 3033,
+        "median": 1983.0,
+        "total": 6894611
+      },
+      "postings": {
+        "max": 824,
+        "median": 63.0,
+        "total": 400732
+      },
+      "rows": {
+        "max": 381,
+        "median": 91.0,
+        "total": 375567
+      },
+      "statements": {
+        "max": 4,
+        "median": 4.0,
+        "total": 13376
+      }
+    }
+  }
+}
