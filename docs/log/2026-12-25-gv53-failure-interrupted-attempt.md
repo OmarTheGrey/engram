@@ -18,4 +18,4 @@ supersedes: none
 
 **Result.** Nothing was lost; every reused change was reread and its tests rerun.
 
-**Consequence.** The resume file is written first in the attempt, before any change. A second interruption, during `make test-invariants` after the commit, cost only gates: the third attempt reread the diff and ran every gate again.
+**Consequence.** The resume file is written first in the attempt, before any change. A second interruption, during `make test-invariants` after the commit, cost only gates: the third attempt reread the diff and ran every gate again. A third, at the usage limit with the third attempt's edits uncommitted, was picked up by the fourth, which committed them before any gate.

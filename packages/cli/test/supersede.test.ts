@@ -280,7 +280,8 @@ describe("engram mcp --http with credentials and --supersede (L6-8)", () => {
     const keys = join(await tempDir(), "keys.json");
     const made = await cli([
       ...["key", "create", "--keys", keys, "--as", "person:dana", "--member", "person:dana"],
-      ...["--source", "user", "--expires", "2026-12-25T12:00:00.000Z"],
+      // The MCP transport judges a key at the wall clock, so its expiry is far off.
+      ...["--source", "user", "--expires", "2099-12-25T12:00:00.000Z"],
     ]);
     expect(made.code).toBe(0);
     const key = made.out.split("\n")[0] ?? "";
