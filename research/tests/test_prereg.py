@@ -564,6 +564,29 @@ def test_the_registered_text_is_unchanged() -> None:
     assert earlier == PROPOSED_BEFORE_GV29_SHA256, "an earlier proposal's bytes moved"
 
 
+def harnessed(path: str) -> bool:
+    """The result of a registered experiment that names its harness by card and no file (E4).
+
+    The MANIFEST gives the result's config, the config its card, and the experiment's Harness
+    field must name that card: the rule the config test below applies.
+    """
+    config = manifest_configs().get(path)
+    if config is None:
+        return False
+    card = json.loads((REPO / config).read_text(encoding="utf-8")).get("card")
+    if not isinstance(card, str):
+        return False
+    named = re.compile(rf"\b{re.escape(card)}\b")
+    return any(named.search(found["Harness"]) for found in experiments().values())
+
+
+def test_a_result_is_harnessed_only_by_a_card_a_registered_experiment_names() -> None:
+    assert harnessed("research/results/gv-rls-baseline.json")
+    # Card X14's row has a config and a card, and no experiment names it; the other has no row.
+    assert not harnessed("research/results/h1-redteam.json")
+    assert not harnessed("research/results/gv-nothing.json")
+
+
 def test_every_govern_result_the_claims_cite_is_registered_or_proposed() -> None:
     head, body, _ = split_prereg()
     proposals = proposal_bodies(body)
@@ -572,7 +595,7 @@ def test_every_govern_result_the_claims_cite_is_registered_or_proposed() -> None
     assert "research/results/h2-perf-budget.json" in found
     assert "research/results/h1-team-memory-bench.json" in found
     for path in found:
-        assert path in head or any(path in text for text in proposals), (
+        assert path in head or harnessed(path) or any(path in text for text in proposals), (
             f"{path} is cited by the claims ledger and neither registered nor proposed"
         )
 
