@@ -14,10 +14,10 @@ evidence:
 supersedes: none
 ---
 
-**What.** Four choices. The item's owner never lowers its clearance, as card GV10's owner exception says. A member with the asker's id is the asker and is left out, so an empty audience or one naming only the asker is card GV1's guard byte for byte (no clause, no digest). An excluded item is out of reach, as a withheld one is: not a candidate, not in `filtered`, no place in the text index's fetch. At most 1,000 members (`GUARD_AUDIENCE_MAX`), a large channel.
+**What.** Four choices. The item's owner never lowers its clearance, as card GV10's owner exception says. A member with the asker's id is the asker and is left out, so an empty audience or one naming only the asker is card GV1's guard byte for byte (no clause, no digest). An excluded item is out of reach, as a withheld one is: not a candidate, not in `filtered`, no place in the text index's fetch. At most 1,000 members (`GUARD_AUDIENCE_MAX`).
 
-**Why.** The owner reads its own item whatever the audience; counting excluded items in `filtered` would tell the asker that a hidden item exists (pair R18's reasoning). The bound keeps the check, one judgement per member, bounded.
+**Why.** The owner reads its own item whatever the audience; counting excluded items in `filtered` would tell the asker that a hidden item exists (pair R18's reasoning). The bound keeps the check bounded.
 
-**Result.** The audience is a predicate in the withhold's shape, so the reach's statements are unchanged: no new `GUARD_PATH` entry.
+**Result.** Excluded as a withheld item is, in every count and answer. This entry first said that no statement was added, which was wrong (gv34-finding-audience-work).
 
 **Consequence.** Status, ttl and validity stay the asker's read filter's.

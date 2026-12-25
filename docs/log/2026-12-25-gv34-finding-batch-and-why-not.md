@@ -18,4 +18,4 @@ supersedes: none
 
 **Result.** The batch test passes without a source change. The why-not is unchanged.
 
-**Consequence.** A follow-up card may give the why-not an audience, answered to an asker who may already read the item.
+**Consequence.** Card GV34b gives the why-not an audience, answered to an asker who may already read the item.

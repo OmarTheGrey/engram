@@ -8,7 +8,7 @@ pillar: plane
 hypothesis: none
 evidence:
   - packages/core/src/plane/guard.ts
-  - packages/core/src/policy/clearance.ts
+  - packages/core/src/policy/audience.ts
   - packages/core/src/oracle.ts
   - packages/core/test/unit/plane/audience.test.ts
   - packages/core/test/property/clearance.test.ts
@@ -19,7 +19,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** `Plane.guard(actor, { audience: Actor[] })`: an item is admitted only when the asker and every member may read it (scope or live grant, no withhold on that member) and is cleared for it at the lowest clearance among them, in its category, the owner apart (`audienceFilter`, composed with the withhold predicate). The reason ends `; audience <n> <digest>`. `resolveAudience` in `auth.ts` from held credentials; `audience` on `POST /guard`, `engram guard --audience`, `--audience-keys` (guard, serve, mcp, mcp install), `memory_guard`; a skill loop; the oracle's `audienceAdmits` in the twelfth invariant; a timing-parity arm.
+**What.** `Plane.guard(actor, { audience: Actor[] })`: an item is admitted only when the asker and every member may read it (scope or live grant, no withhold on that member) and is cleared for it at the lowest clearance among them, in its category, the owner apart (`audienceFilter`, replaced in the review's fix by `policy/audience.ts`). The reason ends `; audience <n> <digest>`. `resolveAudience` in `auth.ts` from held credentials; `audience` on `POST /guard`, `engram guard --audience`, `--audience-keys` (guard, serve, mcp, mcp install), `memory_guard`; a skill loop; the oracle's `audienceAdmits` in the twelfth invariant; a timing-parity arm.
 
 **Why.** Card GV34; ADR 0073 decisions 13, 17 and 30.
 
