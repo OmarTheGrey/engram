@@ -35,6 +35,7 @@
 // `onError` (the server's own log, or the CLI's stderr in process).
 import {
   clause,
+  GUARD_RATE_ID,
   InvalidCallError,
   inReasonContext,
   type KeyLookup,
@@ -46,7 +47,7 @@ import {
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { z } from "zod";
-import { type Admission, type Refusal, retryAfterSeconds } from "./admission.ts";
+import { type Admission, clientOf, type Refusal, retryAfterSeconds } from "./admission.ts";
 import { type Attestation, attested, DELEGATION_HEADER, type Surface } from "./attest.ts";
 import {
   authenticate,
@@ -232,7 +233,11 @@ export function credentialGuard(
     const outcome = await authenticate(credentials, c.req.header("authorization"), {
       now: now(),
       audience: resource,
-      from: clientAddress(c.env),
+      from: clientOf(
+        clientAddress(c.env),
+        c.req.header("x-forwarded-for"),
+        credentials.trustedProxy,
+      ),
     });
     if (!outcome.ok) {
       const response = failure(
@@ -257,7 +262,7 @@ export function credentialGuard(
 }
 
 /**
- * The client's address as @hono/node-server hands it (env.incoming, the
+ * The socket's peer as @hono/node-server hands it (env.incoming, the
  * Node request); undefined in process, where there is no socket.
  */
 export function clientAddress(env: unknown): string | undefined {
@@ -529,7 +534,7 @@ function admissionRefusal(
   stats: GuardStats,
   refusal: Refusal,
 ): Response {
-  stats.releasedNothing(refusal.limit === "rate" ? "rate" : "overload");
+  stats.releasedNothing(refusal.rule === GUARD_RATE_ID ? "rate" : "overload");
   const answer = admissionAnswer(workspace, refusal.rule);
   const shown =
     workspace.responses?.noninterference === true ? noninterferent("guard", answer) : answer;

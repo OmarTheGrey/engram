@@ -129,19 +129,22 @@ describe("card GV22: admission control of the guard", () => {
   it("states its defaults", () => {
     expect(DEFAULT_ADMISSION).toEqual({
       queue: 64,
+      share: 8,
       rate: { per_second: 10, burst: 20 },
       wait_ms: 1000,
     });
     expect(DEFAULT_KEY_LIMITS).toEqual({
       per_id: { max: 10, window_ms: 60_000 },
       per_address: { max: 30, window_ms: 60_000 },
+      hashes: 2,
+      waiting: 256,
     });
   });
 
   it("past the queue's depth a guard is refused at once with its reason, nothing appended, counted as an overload", async () => {
     const g = await gated();
     const t = 0;
-    const admission = new Admission({ queue: 2, rate: null, wait_ms: null }, () => t);
+    const admission = new Admission({ queue: 2, share: 100, rate: null, wait_ms: null }, () => t);
     const { guard, stats } = appOver(g.served, admission);
     g.close();
     const held = [guard(dana), guard(dana)];
@@ -183,7 +186,7 @@ describe("card GV22: admission control of the guard", () => {
     const g = await gated();
     let t = 0;
     const admission = new Admission(
-      { queue: 8, rate: { per_second: 1, burst: 2 }, wait_ms: null },
+      { queue: 8, share: 100, rate: { per_second: 1, burst: 2 }, wait_ms: null },
       () => t,
     );
     const { guard, stats } = appOver(g.served, admission);
@@ -217,7 +220,7 @@ describe("card GV22: admission control of the guard", () => {
     // Each read of the clock moves it by 150: the guard enters at one reading
     // and is checked at the next, so it has waited 150 against a bound of 100.
     let t = 0;
-    const admission = new Admission({ queue: 8, rate: null, wait_ms: 100 }, () => {
+    const admission = new Admission({ queue: 8, share: 100, rate: null, wait_ms: 100 }, () => {
       t += 150;
       return t;
     });
@@ -228,7 +231,10 @@ describe("card GV22: admission control of the guard", () => {
     expect(allEvents(g.db).length).toBe(before);
     expect(admission.counts()).toMatchObject({ admitted: 0, stale: 1, overloaded: 1 });
     // Within the bound it runs.
-    const fine = new Admission({ queue: 8, rate: null, wait_ms: 1000 }, () => (t += 150));
+    const fine = new Admission(
+      { queue: 8, share: 100, rate: null, wait_ms: 1000 },
+      () => (t += 150),
+    );
     const ok = GuardResponse.parse(await (await appOver(g.served, fine).guard(dana)).json());
     expect(ok.decision_id).not.toBeNull();
   });
@@ -247,7 +253,7 @@ describe("card GV22: admission control of the guard", () => {
         };
       },
     });
-    const admission = new Admission({ queue: 4, rate: null, wait_ms: null }, () => 0);
+    const admission = new Admission({ queue: 4, share: 100, rate: null, wait_ms: null }, () => 0);
     const server = await listen(
       { ...g.served, plane },
       { port: 0, auth: { insecureLoopback: true }, now: () => NOW, ui: null, admission },
@@ -278,7 +284,10 @@ describe("card GV22: admission control of the guard", () => {
     const g = await gated();
     // Each read moves the clock by 30: every guard waits 30 for its turn.
     let t = 0;
-    const admission = new Admission({ queue: 8, rate: null, wait_ms: null }, () => (t += 30));
+    const admission = new Admission(
+      { queue: 8, share: 100, rate: null, wait_ms: null },
+      () => (t += 30),
+    );
     const { guard } = appOver(g.served, admission);
     const before = allEvents(g.db).length;
     const late = GuardResponse.parse(
@@ -308,7 +317,7 @@ describe("card GV22: admission control of the guard", () => {
   it("the actors' buckets are bounded: idle full buckets are dropped first", () => {
     let t = 0;
     const admission = new Admission(
-      { queue: 8, rate: { per_second: 1, burst: 1 }, wait_ms: null },
+      { queue: 8, share: 100, rate: { per_second: 1, burst: 1 }, wait_ms: null },
       () => t,
       { maxActors: 4 },
     );
@@ -327,7 +336,7 @@ describe("card GV22: admission control of the guard", () => {
   it("an actor past its rate takes no place in the queue, and a full queue takes none of an actor's tokens", () => {
     let t = 0;
     const admission = new Admission(
-      { queue: 2, rate: { per_second: 1, burst: 1 }, wait_ms: null },
+      { queue: 2, share: 100, rate: { per_second: 1, burst: 1 }, wait_ms: null },
       () => t,
     );
     const first = admission.enter("person:noisy");
@@ -346,8 +355,23 @@ describe("card GV22: admission control of the guard", () => {
     t += 1;
   });
 
+  it("an actor holds at most its share of the queue: neither a few actors' bursts nor one actor's hung guards fill it", () => {
+    const admission = new Admission(DEFAULT_ADMISSION, () => 0);
+    // Four actors send their whole burst of 20 at once, and none ends.
+    const got = Array.from({ length: 80 }, (_, i) => admission.enter(`person:burst-${i % 4}`));
+    expect(got.filter((e) => e.ok).length).toBe(32);
+    expect(got.filter((e) => !e.ok)[0]).toMatchObject({ rule: GUARD_RATE_ID, limit: "share" });
+    expect(admission.counts()).toMatchObject({ in_flight: 32, rate: 48, overloaded: 0 });
+    // Everyone else still enters, and a place given back is the actor's again.
+    expect(admission.enter("person:dana").ok).toBe(true);
+    const first = got[0];
+    if (first?.ok) first.release();
+    expect(admission.enter("person:burst-0").ok).toBe(true);
+    expect(admission.enter("person:burst-0")).toMatchObject({ ok: false, limit: "share" });
+  });
+
   it("turns come in arrival order, one a pass of the event loop", async () => {
-    const admission = new Admission({ queue: 8, rate: null, wait_ms: null }, () => 0);
+    const admission = new Admission({ queue: 8, share: 100, rate: null, wait_ms: null }, () => 0);
     const order: string[] = [];
     let passes = 0;
     let counting = true;
@@ -433,8 +457,8 @@ describe("card GV22: the wrong-key limit, before scrypt", () => {
     const unknown = "0123456789ab";
     // Below the limit each wrong key pays one hash, known id or not.
     for (let i = 0; i < 10; i++) {
-      const a = await k.call(k.wrong(k.known, i), `198.51.100.${i}`);
-      const b = await k.call(k.wrong(unknown, i), `198.51.100.${i + 20}`);
+      const a = await k.call(k.wrong(k.known, i), "192.0.2.1");
+      const b = await k.call(k.wrong(unknown, i), "192.0.2.2");
       expect(a.status).toBe(401);
       expect(b.status).toBe(401);
     }
@@ -449,7 +473,7 @@ describe("card GV22: the wrong-key limit, before scrypt", () => {
     expect(Number(a.retry)).toBeGreaterThan(0);
     // The window passes: the id may try again (and pays its hash).
     k.advance(60_000);
-    expect((await k.call(k.wrong(k.known, 100), "192.0.2.3")).status).toBe(401);
+    expect((await k.call(k.wrong(k.known, 100), "192.0.2.1")).status).toBe(401);
     expect(k.hashes()).toBe(21);
   });
 
@@ -457,16 +481,16 @@ describe("card GV22: the wrong-key limit, before scrypt", () => {
     const k = await keyed();
     expect((await k.call(k.key, "192.0.2.10")).status).toBe(200);
     const paid = k.hashes();
-    for (let i = 0; i < 12; i++) await k.call(k.wrong(k.known, i), `198.51.100.${i}`);
+    for (let i = 0; i < 12; i++) await k.call(k.wrong(k.known, i), "192.0.2.10");
     expect(k.hashes()).toBe(paid + 10);
     // The right key, remembered for the process, is not refused and pays nothing.
-    expect((await k.call(k.key, "192.0.2.11")).status).toBe(200);
+    expect((await k.call(k.key, "192.0.2.10")).status).toBe(200);
     expect(k.hashes()).toBe(paid + 10);
   });
 
   it("a right key this process never verified waits out the window while its id is limited", async () => {
     const k = await keyed();
-    for (let i = 0; i < 10; i++) await k.call(k.wrong(k.known, i), `198.51.100.${i}`);
+    for (let i = 0; i < 10; i++) await k.call(k.wrong(k.known, i), "192.0.2.12");
     expect((await k.call(k.key, "192.0.2.12")).status).toBe(429);
     k.advance(6_000);
     expect((await k.call(k.key, "192.0.2.12")).status).toBe(200);
@@ -475,7 +499,7 @@ describe("card GV22: the wrong-key limit, before scrypt", () => {
   it("wrong keys sent all at once cannot pass the limits: an attempt is counted before its hash, not after", async () => {
     const k = await keyed();
     const byId = await Promise.all(
-      Array.from({ length: 40 }, (_, i) => k.call(k.wrong(k.known, i), `198.51.100.${i}`)),
+      Array.from({ length: 40 }, (_, i) => k.call(k.wrong(k.known, i), "203.0.113.8")),
     );
     expect(byId.filter((r) => r.status === 401).length).toBe(10);
     expect(byId.filter((r) => r.status === 429).length).toBe(30);
@@ -544,9 +568,9 @@ describe("card GV22: the wrong-key limit, before scrypt", () => {
     expect(await call(await token("sub-dana", resource))).toBe(200);
   });
 
-  it("the ids and addresses kept are bounded", () => {
+  it("the ids and clients kept are bounded", async () => {
     const limits = new KeyLimits(DEFAULT_KEY_LIMITS, () => 0, 4);
-    for (let i = 0; i < 50; i++) limits.take(`id-${i}`, `10.0.0.${i}`);
-    expect(limits.tracked()).toEqual({ ids: 4, addresses: 4 });
+    for (let i = 0; i < 50; i++) await limits.attempt(`id-${i}`, `10.0.0.${i}`, async () => false);
+    expect(limits.tracked()).toEqual({ ids: 4, clients: 4 });
   });
 });

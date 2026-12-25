@@ -28,7 +28,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSyn
 import { dirname } from "node:path";
 import { ActorShape, ProvenanceKind, Scope, Timestamp } from "@engram/core";
 import { z } from "zod";
-import { KEY_LIMIT_MESSAGE, type KeyLimits } from "./admission.ts";
+import { KEY_LIMIT_MESSAGE, type KeyAttempt, type KeyLimits } from "./admission.ts";
 
 /** The fixed prefix of every Engram API key, so a scanner can find a leaked one. */
 export const KEY_PREFIX = "egk_";
@@ -322,8 +322,9 @@ export interface KeyStore {
   readonly path: string;
   /**
    * The key's record when it is well formed, known, matches its hash,
-   * unrevoked and unexpired at `now`. `from` is the client's address, when
-   * the transport knows it, for the wrong-key limits (card GV22).
+   * unrevoked and unexpired at `now`. `from` names the client its wrong
+   * keys are counted against (admission.ts clientOf); undefined when no
+   * client can be told apart (card GV22).
    */
   verify(key: string, now: string, from?: string): Promise<KeyCheck>;
   /** How many keys are active at `now`; doctor reports it. */
@@ -354,13 +355,12 @@ const digest = (text: string) => createHash("sha256").update(text).digest("hex")
  * every time. A key whose id is unknown is still run through scrypt once, so
  * the time of a refusal does not tell a known id from an unknown one.
  *
- * Card GV22: with `limits`, an attempt with a key this process has not yet
- * verified is counted against its key id (known or not) and the client's
- * address before its record is looked up and before scrypt runs, and given
- * back when the key was right; past either limit it is refused, the same for
- * a known id and an unknown one. Requests that arrive together with one key
- * share one hash, so a client's first burst is one attempt. A key already
- * verified passes the limits.
+ * Card GV22: with `limits`, a key this process has not yet verified is
+ * hashed within the wrong-key limits (admission.ts KeyLimits): refused before
+ * its record is looked up, the same for a known id and an unknown one, when
+ * keys that failed have spent them; waiting, never refused, for hashes still
+ * running. Requests that arrive together with one key from one client share
+ * one hash. A key already verified passes the limits.
  * `verifyHash` is the hash check, injected only by tests that count it.
  */
 export function openKeyStore(
@@ -374,8 +374,8 @@ export function openKeyStore(
   let seen = stamp(path);
   /** The stored hash each verified key matched, by the key's digest. */
   const verified = new Map<string, string>();
-  /** The hash checks now running, by the key's digest. */
-  const running = new Map<string, Promise<boolean>>();
+  /** The hash checks now running or waiting, by the key's digest and the client. */
+  const running = new Map<string, Promise<KeyAttempt>>();
   const check = options.verifyHash ?? verifyKeyHash;
   const current = () => {
     const now = stamp(path);
@@ -408,24 +408,24 @@ export function openKeyStore(
       if (parsed === undefined) return { ok: false, reason: "not an Engram API key" };
       const d = digest(key);
       if (matched(d, parsed.id) === undefined) {
-        let run = running.get(d);
+        const name = `${d} ${from ?? ""}`;
+        let run = running.get(name);
         if (run === undefined) {
-          const attempt = options.limits?.take(parsed.id, from);
-          if (attempt?.ok === false)
-            return {
-              ok: false,
-              reason: KEY_LIMIT_MESSAGE,
-              limited: { retry_after_ms: attempt.retry_after_ms },
-            };
-          run = hashed(key, d, parsed.id)
-            .then((ok) => {
-              if (ok) attempt?.refund();
-              return ok;
-            })
-            .finally(() => running.delete(d));
-          running.set(d, run);
+          const hash = () => hashed(key, d, parsed.id);
+          run = (
+            options.limits?.attempt(parsed.id, from, hash) ??
+            hash().then((right): KeyAttempt => ({ ok: true, right }))
+          ).finally(() => running.delete(name));
+          running.set(name, run);
         }
-        if (!(await run)) return { ok: false, reason: "unknown API key" };
+        const attempt = await run;
+        if (!attempt.ok)
+          return {
+            ok: false,
+            reason: KEY_LIMIT_MESSAGE,
+            limited: { retry_after_ms: attempt.retry_after_ms },
+          };
+        if (!attempt.right) return { ok: false, reason: "unknown API key" };
       }
       // Read again: the key file may have changed while the hash ran.
       const record = matched(d, parsed.id);

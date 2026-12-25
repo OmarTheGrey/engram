@@ -272,9 +272,10 @@ export function durabilityFlagOf(
 
 /**
  * Card GV22: the served guard's admission control `--guard-admission` names
- * (packages/server/src/admission.ts): `off`, none; `<queue>,<rate>[/<burst>],<wait>`,
+ * (packages/server/src/admission.ts): `off`, none; `<queue>[/<share>],<rate>[/<burst>],<wait>`,
  * `<rate>` `off` for no per-actor rate and `<wait>` `off` for no wait bound
- * (the burst twice the rate, rounded up, unless given); absent, the
+ * (the share an eighth of the queue and the burst twice the rate, both
+ * rounded up, unless given); absent, the
  * defaults. The clock is performance.now, as the server's timer.
  */
 export function guardAdmissionOf(value: string | undefined): Admission | undefined {
@@ -283,7 +284,7 @@ export function guardAdmissionOf(value: string | undefined): Admission | undefin
   if (value !== undefined) {
     const usage = (why: string) =>
       new UsageError(
-        `--guard-admission ${value}: give off, or <queue>,<rate a second>[/<burst>],<wait ms>, such as 64,10/20,1000 (${why})`,
+        `--guard-admission ${value}: give off, or <queue>[/<share>],<rate a second>[/<burst>],<wait ms>, such as 64/8,10/20,1000 (${why})`,
       );
     const parts = value.split(",").map((p) => p.trim());
     if (parts.length !== 3) throw usage("three parts");
@@ -299,7 +300,15 @@ export function guardAdmissionOf(value: string | undefined): Admission | undefin
         burst: b === undefined ? Math.ceil(perSecond * 2) : num(b),
       };
     }
-    limits = { queue: num(queue), rate: pace, wait_ms: wait === "off" ? null : num(wait) };
+    const [q, s, ...rest] = queue.split("/");
+    if (rest.length > 0) throw usage("one share");
+    const places = num(q ?? "");
+    limits = {
+      queue: places,
+      share: s === undefined ? Math.ceil(places / 8) : num(s),
+      rate: pace,
+      wait_ms: wait === "off" ? null : num(wait),
+    };
     try {
       checkAdmission(limits);
     } catch (e) {
@@ -879,7 +888,7 @@ export const GUARD = plane({
         out: text([
           `guard as ${a.id} (${a.level}) under ${g.policy}: nothing decided, rule ${g.policy_id}`,
           g.cut?.stage === "admission"
-            ? `the server's admission control refused it (${g.policy_id === "engram/guard/rate" ? "this actor is past its rate" : "its queue of guards is full, or the guard waited past its bound"}): an empty context, and nothing recorded; ask again in a moment`
+            ? `the server's admission control refused it (${g.policy_id === "engram/guard/rate" ? "this actor is past its rate, or its share of the server's queue" : "its queue of guards is full, or the guard waited past its bound"}): an empty context, and nothing recorded; ask again in a moment`
             : `the deadline of ${p.deadlineMs} ms passed before the log's lock was taken: an empty context, and nothing recorded`,
           ...guardLines(g),
         ]),

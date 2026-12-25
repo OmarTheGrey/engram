@@ -8,6 +8,7 @@ export {
   type AdmissionCounts,
   type AdmissionLimits,
   checkAdmission,
+  clientOf,
   DEFAULT_ADMISSION,
   DEFAULT_KEY_LIMITS,
   type KeyLimitOptions,
@@ -149,6 +150,7 @@ export {
   listen,
   notLoopbackBound,
   type ServeAuth,
+  unnamedProxyNotice,
 } from "./listen.ts";
 export { openApiDocument } from "./openapi.ts";
 export * from "./operator-key.ts";

@@ -46,7 +46,10 @@ describe("memory_guard under the server's admission control (card GV22)", () => 
   it("an actor past its rate gets an empty context and the reason, nothing recorded", async () => {
     const t = 0;
     const { ws, client } = await served(
-      new Admission({ queue: 8, rate: { per_second: 1, burst: 1 }, wait_ms: null }, () => t),
+      new Admission(
+        { queue: 8, share: 100, rate: { per_second: 1, burst: 1 }, wait_ms: null },
+        () => t,
+      ),
     );
     const mcp = await agentClient(ws, DANA_X, { client });
     const first = await mcp.call("memory_guard", {
@@ -77,7 +80,7 @@ describe("memory_guard under the server's admission control (card GV22)", () => 
 
   it("a full queue is an overload, worded as the server at capacity", async () => {
     // A queue of one, held by a guard the test keeps waiting on a slow plane.
-    const admission = new Admission({ queue: 1, rate: null, wait_ms: null }, () => 0);
+    const admission = new Admission({ queue: 1, share: 100, rate: null, wait_ms: null }, () => 0);
     const { ws, client } = await served(admission);
     const plane = ws.workspace.plane;
     let release!: () => void;

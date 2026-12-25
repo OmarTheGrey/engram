@@ -42,6 +42,7 @@ export interface AuthFlags {
   subjects?: string | undefined;
   audience?: string | undefined;
   resource?: string | undefined;
+  "trusted-proxy"?: string | undefined;
 }
 
 /** The credential flags as the server reads them. */
@@ -51,6 +52,7 @@ export const credentialFlags = (values: AuthFlags) => ({
   ...(values.jwks === undefined ? {} : { jwks: values.jwks }),
   ...(values.subjects === undefined ? {} : { subjects: values.subjects }),
   ...(values.audience === undefined ? {} : { audience: values.audience }),
+  ...(values["trusted-proxy"] === undefined ? {} : { trustedProxy: values["trusted-proxy"] }),
 });
 
 /**
@@ -64,6 +66,8 @@ export function serveAuth(values: AuthFlags, host: string, io: Pick<Io, "cwd">):
     insecureLoopback: values["insecure-loopback"] === true,
     credentials: hasCredentialFlags(flags),
     resource: values.resource,
+    trustedProxy: flags.trustedProxy,
+    keys: flags.keys !== undefined,
   });
   if (refusal !== undefined) throw new UsageError(refusal);
   if (values["insecure-loopback"] === true) {
@@ -83,8 +87,8 @@ export function serveAuth(values: AuthFlags, host: string, io: Pick<Io, "cwd">):
 /** Card GV22: the start line's words for the guard's admission control. */
 export function admissionWords(admission: Admission | undefined): string {
   if (admission === undefined) return ", guard admission off";
-  const { queue, rate, wait_ms } = admission.limits;
-  return `, guard admission ${queue} held${rate === null ? "" : `, ${rate.per_second}/s per actor (burst ${rate.burst})`}${wait_ms === null ? "" : `, wait ${wait_ms} ms`}`;
+  const { queue, share, rate, wait_ms } = admission.limits;
+  return `, guard admission ${queue} held (${share} an actor)${rate === null ? "" : `, ${rate.per_second}/s per actor (burst ${rate.burst})`}${wait_ms === null ? "" : `, wait ${wait_ms} ms`}`;
 }
 
 export async function serveCommand(args: string[], io: Io): Promise<number> {

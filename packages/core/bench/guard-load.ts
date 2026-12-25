@@ -101,6 +101,7 @@ export interface LoadConfig {
   deadline: { share: number; ms: number };
   admission: {
     queue: number;
+    share: number;
     rate: { per_second: number; burst: number } | null;
     wait_ms: number | null;
   };

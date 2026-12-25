@@ -515,7 +515,7 @@ function cutWords(g: GuardAnswer, deadlineMs: number | undefined): string | null
   // Card GV22: the server's admission control refused the call before the plane ran.
   if (c.stage === "admission")
     return c.rule === "engram/guard/rate"
-      ? `engram: nothing decided: this actor is past its rate of guards on this server (${c.rule}), and nothing was recorded; answer without memory, or ask again in a moment`
+      ? `engram: nothing decided: this actor is past its rate of guards on this server, or its share of the server's queue (${c.rule}), and nothing was recorded; answer without memory, or ask again in a moment`
       : `engram: nothing decided: the server is at capacity, its queue of guards full or this guard's wait past its bound (${c.rule}), and nothing was recorded; answer without memory, or ask again in a moment`;
   if (c.stage === "lock")
     return `engram: nothing decided: the deadline${deadlineMs === undefined ? "" : ` of ${deadlineMs} ms`} passed before the log's lock was taken (${c.rule}), and nothing was recorded; answer without memory, or ask again with a longer deadline`;

@@ -339,7 +339,7 @@ const GUARD_ADMISSION = (help: string) =>
     label: "Guard admission",
     help,
     control: "text" as const,
-    defaultText: "64,10/20,1000",
+    defaultText: "64/8,10/20,1000",
     advanced: true,
     card: "GV22",
   });
@@ -464,6 +464,14 @@ export const AUTH_OPTIONS = {
     defaultText: "the resource URL",
     advanced: true,
     card: "E8.12",
+  }),
+  "trusted-proxy": flag({
+    type: "string",
+    label: "Trusted proxy",
+    help: "with --keys behind a TLS proxy: the address it connects from; a wrong key is then counted against the client the proxy names (the last hop of X-Forwarded-For), never against everyone behind it",
+    control: "text",
+    advanced: true,
+    card: "GV22",
   }),
   resource: flag({
     type: "string",
@@ -1670,7 +1678,7 @@ export const OPTIONS = {
       "on, <max_wait_ms> or <max_wait_ms>,<max_size> (defaults 2 and 32): guards that arrive together are decided on one read snapshot outside the log's lock and committed in one transaction, each answered only once its read event has committed; reads are unchanged",
     ),
     "guard-admission": GUARD_ADMISSION(
-      "off, or <queue>,<rate a second>[/<burst>],<wait ms>: at most <queue> guards held at once, each actor's guards paced by a token bucket, a guard that waited past <wait ms> refused; a refusal is an empty context with engram/guard/overloaded or engram/guard/rate, nothing recorded, counted by engram guard stats",
+      "off, or <queue>[/<share>],<rate a second>[/<burst>],<wait ms>: at most <queue> guards held at once and <share> of them one actor's, each actor's guards paced by a token bucket, a guard that waited past <wait ms> refused; a refusal is an empty context with engram/guard/overloaded or engram/guard/rate, nothing recorded, counted by engram guard stats",
     ),
   },
   mcp: {
@@ -1707,7 +1715,7 @@ export const OPTIONS = {
       "on, <max_wait_ms> or <max_wait_ms>,<max_size>: memory_guard calls that arrive together are decided on one read snapshot and committed together; other tools are unchanged; with --server give it to engram serve",
     ),
     "guard-admission": GUARD_ADMISSION(
-      "with --http: off, or <queue>,<rate a second>[/<burst>],<wait ms>, admission control of memory_guard across the sessions, as engram serve's; over stdio no guard is refused",
+      "with --http: off, or <queue>[/<share>],<rate a second>[/<burst>],<wait ms>, admission control of memory_guard across the sessions, as engram serve's; over stdio no guard is refused",
     ),
     ...MCP_OFFERS,
   },

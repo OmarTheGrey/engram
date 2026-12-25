@@ -16,6 +16,9 @@
 //   dropped first, then the oldest), so self-asserted ids under the waiver
 //   cannot grow memory without bound; under the waiver the per-actor limit
 //   only paces honest callers, since any caller can name another id;
+// - the share: at most `share` of the queue's places for one actor, so a few
+//   actors' bursts, or one actor's guards that hang, cannot fill it; one more
+//   of its own is refused with GUARD_RATE_ID too;
 // - the queue: at most `queue` guards held at once, from the request read and
 //   its actor bound to the answer built, whether waiting for their turn or
 //   at the plane; one more is refused with GUARD_OVERLOADED_ID. A guard
@@ -35,23 +38,38 @@
 // refused at once. A turn starts a guard and does not wait for it to end, so
 // guards that wait for each other (card GV6's batch) still meet.
 //
-// And on API keys (KeyLimits): a wrong key is counted per key id, known or
-// not, and per client address, each a token bucket; past either limit a key
-// is refused (429) before its record is looked up and before scrypt runs, so
-// the refusal costs the same for a known id and an unknown one. An attempt
-// takes its token before the hash and gets it back when the key was right, so
-// a burst sent at once cannot pass a count that only moves once a hash ends.
-// A key the process already verified passes (keys.ts), so wrong secrets sent
-// for a live key's id do not lock its holder out. Tokens (JWT) are not
-// limited: checking a signature is cheap, and behind a TLS proxy every client
-// has the proxy's address, so one client's bad tokens would lock out every
-// other's good ones. For the same reason a right key this process has not yet
-// verified can be made to wait by wrong keys sent from its address or for its
-// id: stated, not closed (a forwarded address header is not trusted).
+// And on API keys (KeyLimits), which stop guessing and bound what it costs
+// without keeping a right key out:
+//
+// - only a key that failed its hash counts, per key id and client, and per
+//   client, each a token bucket; past either a key is refused (429) before
+//   its record is looked up and before scrypt runs, so the refusal is the
+//   same for a known id and an unknown one;
+// - a hash still running is not yet a wrong key: when the limit would be
+//   spent only by hashes still running, the next key waits for one to end
+//   rather than being refused, so a burst of wrong keys passes no limit and a
+//   burst of right ones loses none;
+// - at most `hashes` keys are hashed at once, in arrival order, and at most
+//   `waiting` wait; one more is refused. This bounds the cost where no client
+//   can be told apart;
+// - a key the process already verified passes (keys.ts).
+//
+// Who the client is (clientOf): beyond loopback a TLS proxy stands in front
+// (ADR 0042 decision 7), so every client shares the proxy's socket address,
+// and counting by it let a trickle of wrong keys keep every right key out.
+// With `--trusted-proxy <address>` the client is the last hop of
+// X-Forwarded-For, the one that proxy wrote, and only when the socket's peer
+// is that proxy. Without it a loopback peer may be a proxy, so it has no
+// limit as a client; any other peer is its own client. An IPv6 client is its
+// /64, the least a network hands one host. What remains: behind a proxy
+// nobody named, wrong keys for a known key id make that id's holder wait if
+// this process has not verified its key yet. Tokens (JWT) are not limited:
+// checking a signature is cheap.
 //
 // Every limit reads an injected monotonic clock in milliseconds
 // (performance.now on a server), so the tests count admitted, refused and
 // held calls on a clock they move, never on the wall.
+import { isIP } from "node:net";
 import { GUARD_OVERLOADED_ID, GUARD_RATE_ID } from "@engram/core";
 
 /** A monotonic clock in milliseconds. */
@@ -61,6 +79,8 @@ export type Clock = () => number;
 export interface AdmissionLimits {
   /** Guards held at once, decided or waiting; one more is refused as an overload. */
   queue: number;
+  /** The most of them one actor may hold; one more of its own is refused as past its rate. */
+  share: number;
   /** Each actor's guards: a sustained rate a second and a burst; null for none. */
   rate: { per_second: number; burst: number } | null;
   /** The longest a guard may wait from entering the queue to its turn, in ms; null for no bound. */
@@ -69,14 +89,16 @@ export interface AdmissionLimits {
 
 /**
  * The limits `engram serve` and `engram mcp --http` start with (card GV22's
- * decision entry, proposed): 64 guards held at once, 10 guards a second per
- * actor with a burst of 20, and a second's wait at most. The service level
+ * decision entries, proposed): 64 guards held at once, at most 8 of them one
+ * actor's, 10 guards a second per actor with a burst of 20, and a second's
+ * wait at most. The service level
  * is 20 guards a second across every asker (card GV2), so one actor may use
  * half of it and burst past it; 64 held guards are about three seconds of
  * arrivals at the level.
  */
 export const DEFAULT_ADMISSION: AdmissionLimits = {
   queue: 64,
+  share: 8,
   rate: { per_second: 10, burst: 20 },
   wait_ms: 1000,
 };
@@ -88,8 +110,8 @@ export const MAX_ACTORS = 10_000;
 export interface Refusal {
   ok: false;
   rule: typeof GUARD_OVERLOADED_ID | typeof GUARD_RATE_ID;
-  /** Whether it was the queue, the wait or the rate. */
-  limit: "queue" | "wait" | "rate";
+  /** Whether it was the queue, the wait, or the actor's rate or share of the queue. */
+  limit: "queue" | "wait" | "rate" | "share";
   retry_after_ms: number;
 }
 
@@ -110,7 +132,7 @@ export interface AdmissionCounts {
   overloaded: number;
   /** Of those, refused for the wait. */
   stale: number;
-  /** Refused for the actor's rate. */
+  /** Refused for the actor's rate or its share of the queue. */
   rate: number;
   /** Guards held now, and the most held at once. */
   in_flight: number;
@@ -140,6 +162,7 @@ export function checkAdmission(limits: AdmissionLimits): AdmissionLimits {
       throw new RangeError(`${name} must be a whole number of at least 1, not ${v}`);
   };
   whole(limits.queue, "the guard queue");
+  whole(limits.share, "an actor's share of the queue");
   if (limits.rate !== null) {
     if (!(limits.rate.per_second > 0) || !Number.isFinite(limits.rate.per_second))
       throw new RangeError(
@@ -164,6 +187,8 @@ export class Admission {
   private readonly maxActors: number;
   private readonly buckets = new Map<string, Bucket>();
   private held = 0;
+  /** The guards held, by actor. */
+  private readonly heldBy = new Map<string, number>();
   /** The held guards waiting for their turn, in arrival order. */
   private readonly line: (() => void)[] = [];
   private serving = false;
@@ -177,8 +202,8 @@ export class Admission {
 
   /**
    * One guard of `actor` asks to enter: refused when the actor's bucket is
-   * empty, then when `queue` guards are held; else a ticket, and one of the
-   * actor's tokens taken. Reads the clock once.
+   * empty or it holds its share, then when `queue` guards are held; else a
+   * ticket, and one of the actor's tokens taken. Reads the clock once.
    */
   enter(actor: string): Ticket | Refusal {
     const now = this.clock();
@@ -193,9 +218,15 @@ export class Admission {
         retry_after_ms: Math.ceil((1 - bucket.tokens) / (rate.per_second / 1000)),
       };
     }
+    const mine = this.heldBy.get(actor) ?? 0;
+    if (mine >= this.limits.share) {
+      this.c.rate++;
+      return { ok: false, rule: GUARD_RATE_ID, limit: "share", retry_after_ms: QUEUE_RETRY_MS };
+    }
     if (this.held >= this.limits.queue) return this.overload("queue");
     if (bucket !== undefined) bucket.tokens -= 1;
     this.held++;
+    this.heldBy.set(actor, mine + 1);
     if (this.held > this.c.peak) this.c.peak = this.held;
     let released = false;
     return {
@@ -212,6 +243,9 @@ export class Admission {
         if (released) return;
         released = true;
         this.held--;
+        const left = (this.heldBy.get(actor) ?? 1) - 1;
+        if (left > 0) this.heldBy.set(actor, left);
+        else this.heldBy.delete(actor);
       },
     };
   }
@@ -271,27 +305,36 @@ export class Admission {
   }
 }
 
-/** The wrong-key limits (card GV22): failed API keys per key id and per client address, each over a window. */
+/** The wrong-key limits (card GV22); see the module comment. */
 export interface KeyLimitOptions {
+  /** Wrong keys for one key id from one client, over a window. */
   per_id: { max: number; window_ms: number };
+  /** Wrong keys from one client, over a window. */
   per_address: { max: number; window_ms: number };
+  /** Keys hashed at once. */
+  hashes: number;
+  /** Keys that may wait for their hash; one more is refused. */
+  waiting: number;
 }
 
 /**
- * The limits a served surface starts with (card GV22's decision entry,
- * proposed): 10 wrong keys for one key id and 30 from one address a minute,
- * each refilled evenly over the minute. A key's scrypt costs about 16 MiB and
- * tens of milliseconds, so past its burst one address can make the server
- * hash one wrong key every two seconds.
+ * The limits a served surface starts with (card GV22's decision entries,
+ * proposed): 10 wrong keys for one id and 30 in all from one client a
+ * minute, each refilled evenly; 2 hashes at once, half of Node's thread pool,
+ * so key checks never take the threads file reads need; and 256 waiting, some
+ * seconds of hashing. A hash costs about 16 MiB and tens of milliseconds.
  */
 export const DEFAULT_KEY_LIMITS: KeyLimitOptions = {
   per_id: { max: 10, window_ms: 60_000 },
   per_address: { max: 30, window_ms: 60_000 },
+  hashes: 2,
+  waiting: 256,
 };
 
-/** A token bucket per name, bounded in how many names it keeps (full buckets dropped first, then the oldest). */
-class Attempts {
+/** A name's wrong keys: tokens left, and hashes still running for it. */
+class WrongKeys {
   private readonly buckets = new Map<string, Bucket>();
+  private readonly running = new Map<string, number>();
   private readonly max: number;
   private readonly perMs: number;
   private readonly keep: number;
@@ -309,15 +352,28 @@ class Attempts {
     return b === undefined ? this.max : refill(b, now, this.perMs, this.max);
   }
 
-  /** Milliseconds until `name` may try again: 0 when it may now. */
+  /** Milliseconds until `name` may try again: 0 when its wrong keys leave it a token. */
   wait(name: string, now: number): number {
     const tokens = this.tokens(name, now);
     return tokens >= 1 ? 0 : Math.ceil((1 - tokens) / this.perMs);
   }
 
-  /** Moves `name`'s tokens by `by`: -1 takes an attempt, 1 gives it back. */
-  move(name: string, now: number, by: number): void {
-    const tokens = Math.min(this.max, Math.max(0, this.tokens(name, now) + by));
+  /** Whether one more hash for `name` stays within the limit even if every running one fails. */
+  room(name: string, now: number): boolean {
+    return this.tokens(name, now) - (this.running.get(name) ?? 0) >= 1;
+  }
+
+  begin(name: string): void {
+    this.running.set(name, (this.running.get(name) ?? 0) + 1);
+  }
+
+  /** A hash for `name` ended; a wrong key takes a token. */
+  end(name: string, now: number, failed: boolean): void {
+    const left = (this.running.get(name) ?? 1) - 1;
+    if (left > 0) this.running.set(name, left);
+    else this.running.delete(name);
+    if (!failed) return;
+    const tokens = Math.max(0, this.tokens(name, now) - 1);
     this.buckets.delete(name);
     if (this.buckets.size >= this.keep) {
       for (const [k, b] of this.buckets)
@@ -335,52 +391,149 @@ class Attempts {
   }
 }
 
+/** How a key's attempt ended: hashed, right or wrong, or refused with the time to wait. */
+export type KeyAttempt = { ok: true; right: boolean } | { ok: false; retry_after_ms: number };
+
 /** The wrong-key limits of one key store (see the module comment). */
 export class KeyLimits {
+  private readonly options: KeyLimitOptions;
   private readonly clock: Clock;
-  private readonly byId: Attempts;
-  private readonly byAddress: Attempts;
+  private readonly byId: WrongKeys;
+  private readonly byClient: WrongKeys;
+  private hashing = 0;
+  /** The keys waiting to be looked at again, in arrival order. */
+  private readonly line: (() => void)[] = [];
+  /** Keys refused by a limit since the start; `engram serve` prints it. */
+  refused = 0;
 
   constructor(options: KeyLimitOptions, clock: Clock, keep = MAX_ACTORS) {
+    for (const [name, v] of [
+      ["hashes", options.hashes],
+      ["waiting", options.waiting],
+    ] as const)
+      if (!Number.isInteger(v) || v < 1)
+        throw new RangeError(`${name} must be a whole number of at least 1, not ${v}`);
+    this.options = options;
     this.clock = clock;
-    this.byId = new Attempts(options.per_id, keep);
-    this.byAddress = new Attempts(options.per_address, keep);
+    this.byId = new WrongKeys(options.per_id, keep);
+    this.byClient = new WrongKeys(options.per_address, keep);
   }
 
   /**
-   * One attempt with a key of `keyId` from `address` (undefined in process),
-   * taken before its hash runs: refused with the wait when either limit is
-   * spent, else counted against both until `refund` gives it back, which its
-   * caller does when the key was right.
+   * Runs `hash` for a key of `keyId` from `client` (undefined when no client
+   * can be told apart: in process, or a loopback peer that may be a proxy),
+   * within the limits: refused when either is spent by keys that failed,
+   * else waiting while it would be spent only by hashes still running or
+   * while `hashes` run already.
    */
-  take(
+  async attempt(
     keyId: string,
-    address: string | undefined,
-  ): { ok: true; refund(): void } | { ok: false; retry_after_ms: number } {
-    const now = this.clock();
-    const wait = Math.max(
-      this.byId.wait(keyId, now),
-      address === undefined ? 0 : this.byAddress.wait(address, now),
-    );
-    if (wait > 0) return { ok: false, retry_after_ms: wait };
-    const move = (by: number) => {
-      const at = this.clock();
-      this.byId.move(keyId, at, by);
-      if (address !== undefined) this.byAddress.move(address, at, by);
-    };
-    move(-1);
-    return { ok: true, refund: () => move(1) };
+    client: string | undefined,
+    hash: () => Promise<boolean>,
+  ): Promise<KeyAttempt> {
+    const id = `${keyId} ${client ?? ""}`;
+    for (;;) {
+      const now = this.clock();
+      const wait = Math.max(
+        this.byId.wait(id, now),
+        client === undefined ? 0 : this.byClient.wait(client, now),
+      );
+      if (wait > 0) return this.refuse(wait);
+      if (
+        this.hashing < this.options.hashes &&
+        this.byId.room(id, now) &&
+        (client === undefined || this.byClient.room(client, now))
+      )
+        break;
+      if (this.line.length >= this.options.waiting) return this.refuse(QUEUE_RETRY_MS);
+      await new Promise<void>((look) => this.line.push(look));
+    }
+    this.hashing++;
+    this.byId.begin(id);
+    if (client !== undefined) this.byClient.begin(client);
+    let failed = false;
+    try {
+      const right = await hash();
+      failed = !right;
+      return { ok: true, right };
+    } finally {
+      const now = this.clock();
+      this.hashing--;
+      this.byId.end(id, now, failed);
+      if (client !== undefined) this.byClient.end(client, now, failed);
+      // Every waiting key looks again, the first to arrive first.
+      for (const look of this.line.splice(0)) look();
+    }
   }
 
-  /** How many ids and addresses are kept (at most `keep` each). */
-  tracked(): { ids: number; addresses: number } {
-    return { ids: this.byId.size(), addresses: this.byAddress.size() };
+  private refuse(retry_after_ms: number): KeyAttempt {
+    this.refused++;
+    return { ok: false, retry_after_ms };
   }
+
+  /** How many ids and clients are kept (at most `keep` each). */
+  tracked(): { ids: number; clients: number } {
+    return { ids: this.byId.size(), clients: this.byClient.size() };
+  }
+}
+
+/** An IP address as one client's name: IPv4 (mapped into IPv6 too) whole, IPv6 its /64; undefined when it is none. */
+export function clientName(address: string): string | undefined {
+  const bare = address.trim().replace(/%.*$/, "");
+  if (isIP(bare) === 4) return bare;
+  if (isIP(bare) !== 6) return undefined;
+  // The URL parser gives the canonical form: lower case, zeros compressed, a mapped IPv4 in hex.
+  const [head = "", tail] = new URL(`http://[${bare}]`).hostname.slice(1, -1).split("::");
+  const groups = (s: string | undefined) => (s === undefined || s === "" ? [] : s.split(":"));
+  const [a, b] = [groups(head), groups(tail)];
+  const all = [...a, ...Array<string>(8 - a.length - b.length).fill("0"), ...b];
+  if (all.slice(0, 5).every((g) => g === "0") && all[5] === "ffff") {
+    const [hi, lo] = [all[6], all[7]].map((g) => Number.parseInt(g as string, 16));
+    return [hi, lo].flatMap((n) => [(n as number) >> 8, (n as number) & 255]).join(".");
+  }
+  return `${all.slice(0, 4).join(":")}::/64`;
+}
+
+/** Whether a client's name is loopback, so its socket may be a proxy's. */
+const isLoopbackName = (name: string) => name.startsWith("127.") || name === "0:0:0:0::/64";
+
+/** X-Forwarded-For's last hop, the one the nearest proxy wrote, without a port. */
+function lastHop(header: string): string {
+  const hop = (header.split(",").at(-1) ?? "").trim();
+  return /^\[([^\]]+)\](?::\d+)?$/.exec(hop)?.[1] ?? /^([\d.]+):\d+$/.exec(hop)?.[1] ?? hop;
+}
+
+/**
+ * The client a request's wrong keys are counted against (see the module
+ * comment), from its socket's peer: behind the named proxy the last hop of
+ * X-Forwarded-For; else the peer itself, but no client for a loopback peer.
+ * A header from any other peer is never read, and a named proxy that sent no
+ * address leaves the client unknown.
+ */
+export function clientOf(
+  peer: string | undefined,
+  forwarded: string | undefined,
+  trustedProxy: string | undefined,
+): string | undefined {
+  const name = peer === undefined ? undefined : clientName(peer);
+  if (name === undefined || peer === undefined) return undefined;
+  if (trustedProxy !== undefined && sameAddress(peer, trustedProxy))
+    return forwarded === undefined ? undefined : clientName(lastHop(forwarded));
+  return isLoopbackName(name) ? undefined : name;
+}
+
+/** Whether two addresses are one, however written; an IPv6 one compared whole, not by its /64. */
+function sameAddress(a: string, b: string): boolean {
+  const whole = (x: string) => {
+    const name = clientName(x);
+    return name?.includes(":") ? new URL(`http://[${x.replace(/%.*$/, "")}]`).hostname : name;
+  };
+  return whole(a) === whole(b);
 }
 
 /** The message of a key refused by a limit: the same words for a known key id and an unknown one. */
 export const KEY_LIMIT_MESSAGE =
-  "too many wrong API keys for this key id or from this address; wait and try again (card GV22)";
+  "too many wrong API keys for this key id or from this address, or too many keys being checked; wait and try again (card GV22)";
 
 /** Seconds for a Retry-After header: whole, at least one. */
 export const retryAfterSeconds = (ms: number) => String(Math.max(1, Math.ceil(ms / 1000)));

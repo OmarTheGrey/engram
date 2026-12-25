@@ -79,6 +79,13 @@ export interface JwtSetup {
 export interface Credentials {
   keys?: KeyStore;
   jwt?: JwtSetup;
+  /** Card GV22: the wrong-key limits the key store runs under, for their count of refusals. */
+  limits?: KeyLimits;
+  /**
+   * Card GV22: the TLS proxy in front (`--trusted-proxy`), whose own hop of
+   * X-Forwarded-For names the client a wrong key is counted against.
+   */
+  trustedProxy?: string;
 }
 
 /** Who a request was authenticated as. */
@@ -236,6 +243,8 @@ export interface CredentialFlags {
   jwks?: string;
   subjects?: string;
   audience?: string;
+  /** Card GV22: the address the TLS proxy in front connects from; with keys only. */
+  trustedProxy?: string;
 }
 
 /** Whether any credential flag is given. */
@@ -262,9 +271,10 @@ export function openCredentials(
   const credentials: Credentials = {};
   if (flags.keys !== undefined) {
     try {
-      credentials.keys = openKeyStore(resolvePath(flags.keys), {
-        limits: new KeyLimits(DEFAULT_KEY_LIMITS, clock),
-      });
+      const limits = new KeyLimits(DEFAULT_KEY_LIMITS, clock);
+      credentials.keys = openKeyStore(resolvePath(flags.keys), { limits });
+      credentials.limits = limits;
+      if (flags.trustedProxy !== undefined) credentials.trustedProxy = flags.trustedProxy;
     } catch (e) {
       throw new UsageError(`--keys: ${(e as Error).message}`);
     }
@@ -304,7 +314,7 @@ export async function authenticate(
   context: {
     now: string;
     audience: string;
-    /** Card GV22: the client's address, when the transport knows it, for the wrong-key limits. */
+    /** Card GV22: the client a wrong key is counted against (admission.ts clientOf); undefined for none. */
     from?: string | undefined;
   },
 ): Promise<AuthOutcome> {

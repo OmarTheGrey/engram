@@ -79,6 +79,7 @@ import {
   OPERATOR_KEY_ENV,
   openCredentials,
   operatorKeyPath,
+  unnamedProxyNotice,
 } from "@engram/server";
 import { durabilityFlagOf, parse } from "./commands.ts";
 import {
@@ -945,6 +946,8 @@ export function checkServe(
     insecureLoopback: values["insecure-loopback"] === true,
     credentials: hasCredentialFlags(flags),
     resource: values.resource,
+    trustedProxy: flags.trustedProxy,
+    keys: flags.keys !== undefined,
   });
   if (refusal !== undefined)
     return ["fail", `engram serve --host ${host} would refuse: ${refusal}`];
@@ -962,7 +965,17 @@ export function checkServe(
     parts.push(
       `issuer ${credentials.jwt.issuer} with ${plural(credentials.jwt.subjects.size, "mapped subject")}`,
     );
-  return ["ok", `${host}: authenticated, ${parts.join("; ")}`];
+  if (credentials?.trustedProxy !== undefined)
+    parts.push(`clients told apart by the proxy at ${credentials.trustedProxy}`);
+  const said = `${host}: authenticated, ${parts.join("; ")}`;
+  // Card GV22: behind a proxy nobody named, wrong keys are counted against everyone.
+  const notice = unnamedProxyNotice({
+    host,
+    keys: flags.keys !== undefined,
+    resource: values.resource,
+    trustedProxy: flags.trustedProxy,
+  });
+  return notice === undefined ? ["ok", said] : ["warn", `${said}; ${notice}`];
 }
 
 /**
