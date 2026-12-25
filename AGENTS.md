@@ -21,11 +21,11 @@ pyproject.toml            uv workspace: research only
 packages/core/            the plane: schema, events, policy, lints, explain, distill. TypeScript. No store I/O, no model calls
 packages/adapters/        one adapter per store: files, mem0, letta. Each implements the Adapter contract
 packages/pi-extension/    the Engram pi extension: tools, tool_call and context handlers, commands, custom entries
-packages/pi-package/      the distributable pi package (extension, skills, prompt templates)
+packages/pi-package/      the distributable pi package (extension, skills, prompt templates); under the Govern profile the recall before each prompt is a guard with a 50 ms deadline (profiles/session.json; ENGRAM_GUARD=off|on|<ms> and ENGRAM_GUARD_K override it, card GV35)
 packages/mcp/             MCP server exposing governed read, write, explain, simulate to Claude Code and Codex; the Claude Code hook
 packages/tag/             the memory tag and the memory_write and memory_read definitions every surface shows a model, and beside them the twin answer contract (the evidence block, the citation instruction, the refusal, the AI label and the stamp, card TW15); pure, no pi; its only workspace dependency is core, for types
 packages/kit/             what every agent-framework adapter repeats: an actor fixed at construction, a namespace to scope mapper, a typed rejection carrying the event; calls only the generated client; no pi in its dependency closure; its conformance suite (@engram/kit/conformance)
-packages/ai-sdk/          @engram/ai-sdk, the Vercel AI SDK adapter on the kit: a middleware adding governed recall to the prompt, remember and recall tools; @ai-sdk/provider is a peer dependency; no pi in its dependency closure
+packages/ai-sdk/          @engram/ai-sdk, the Vercel AI SDK adapter on the kit: a middleware adding governed recall to the prompt (with the kit's guard option, a guard with a deadline before every model call, card GV35), remember and recall tools; @ai-sdk/provider is a peer dependency; no pi in its dependency closure
 packages/ingest/          @engram/ingest (card TW21): readers of a person's own agent sessions and chat exports (Claude Code, Codex, pi, ChatGPT and Claude exports), each versioned and failing closed, the per-person source cache, the scan counts and the stage plan; whose a record is and the span check are core's (packages/core/src/ingest.ts); no policy, no model, no pi in its dependency closure
 packages/cli/             `engram` command; calls core and adapters, holds no policy logic
 packages/server/          HTTP API over core (route table, loopback only), the workspace opener; OpenAPI generated from it; the declared list of noninterference (src/disclosure.ts, card GV31)
