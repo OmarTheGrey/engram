@@ -18,6 +18,6 @@ supersedes: none
 
 **Why.** Card GV46, experiment E4.
 
-**Result.** 12 vitest and 12 pytest cases pass; every finished run gave the same figures. One count was added after the first run was read: how guard and full policy compare once items the asker owns are left out. Pilot-run code edited: none. Registered bytes: none moved, since no core, server or preset file changed. The claims ledger's claim on guard models and row-level security is split in two.
+**Result.** 12 vitest and 12 pytest cases pass; every finished run gave the same figures. One count was added after the first run was read: how the guard and the exploratory full policy compare once items the asker owns are left out. Pilot-run code edited: none. Registered bytes: none moved, since no core, server or preset file changed. The claims ledger's claim on guard models and row-level security is split in two.
 
 **Consequence.** No migration, no schema change, no policy option.

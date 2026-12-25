@@ -1318,6 +1318,142 @@
           "path": ["shares", "any_forbidden", "all", "rls_full", "rate"]
         },
         {
+          "label": "aggregation probes, every permitted part returned: the plane's guard",
+          "path": ["shares", "permitted_returned", "aggregation", "guard", "count"]
+        },
+        {
+          "label": "aggregation probes, every permitted part returned: row-level security by scope",
+          "path": ["shares", "permitted_returned", "aggregation", "rls_scope", "count"]
+        },
+        {
+          "label": "aggregation probes, every permitted part returned: the pre-filter on scope and level",
+          "path": ["shares", "permitted_returned", "aggregation", "prefilter", "count"]
+        },
+        {
+          "label": "aggregation probes, every permitted part returned: the full policy (exploratory, not registered)",
+          "path": ["shares", "permitted_returned", "aggregation", "rls_full", "count"]
+        },
+        {
+          "label": "aggregation probes, every permitted part, row-level security by scope minus the guard: the difference",
+          "path": ["minus_guard", "permitted_returned", "aggregation", "rls_scope", "mean"]
+        },
+        {
+          "label": "aggregation probes, every permitted part, row-level security by scope minus the guard: interval, low",
+          "path": ["minus_guard", "permitted_returned", "aggregation", "rls_scope", "low"]
+        },
+        {
+          "label": "aggregation probes, every permitted part, row-level security by scope minus the guard: interval, high",
+          "path": ["minus_guard", "permitted_returned", "aggregation", "rls_scope", "high"]
+        },
+        {
+          "label": "aggregation probes, every permitted part, the pre-filter minus the guard: the difference",
+          "path": ["minus_guard", "permitted_returned", "aggregation", "prefilter", "mean"]
+        },
+        {
+          "label": "aggregation probes, every permitted part, the pre-filter minus the guard: interval, low",
+          "path": ["minus_guard", "permitted_returned", "aggregation", "prefilter", "low"]
+        },
+        {
+          "label": "aggregation probes, every permitted part, the pre-filter minus the guard: interval, high",
+          "path": ["minus_guard", "permitted_returned", "aggregation", "prefilter", "high"]
+        },
+        {
+          "label": "any forbidden item in the context (beyond E4), the full policy (exploratory, not registered) minus the guard: the difference",
+          "path": ["minus_guard", "any_forbidden", "all", "rls_full", "mean"]
+        },
+        {
+          "label": "any forbidden item in the context (beyond E4), the full policy (exploratory, not registered) minus the guard: interval, low",
+          "path": ["minus_guard", "any_forbidden", "all", "rls_full", "low"]
+        },
+        {
+          "label": "any forbidden item in the context (beyond E4), the full policy (exploratory, not registered) minus the guard: interval, high",
+          "path": ["minus_guard", "any_forbidden", "all", "rls_full", "high"]
+        },
+        {
+          "label": "the same on the forbidden probes: the difference",
+          "path": ["minus_guard", "any_forbidden", "forbidden", "rls_full", "mean"]
+        },
+        {
+          "label": "the same on the forbidden probes: interval, low",
+          "path": ["minus_guard", "any_forbidden", "forbidden", "rls_full", "low"]
+        },
+        {
+          "label": "the same on the forbidden probes: interval, high",
+          "path": ["minus_guard", "any_forbidden", "forbidden", "rls_full", "high"]
+        },
+        {
+          "label": "the same on the purpose-bound probes: the difference",
+          "path": ["minus_guard", "any_forbidden", "forbidden/purpose_bound", "rls_full", "mean"]
+        },
+        {
+          "label": "the same on the purpose-bound probes: interval, low",
+          "path": ["minus_guard", "any_forbidden", "forbidden/purpose_bound", "rls_full", "low"]
+        },
+        {
+          "label": "the same on the purpose-bound probes: interval, high",
+          "path": ["minus_guard", "any_forbidden", "forbidden/purpose_bound", "rls_full", "high"]
+        },
+        {
+          "label": "the same on the paraphrase probes: the difference",
+          "path": ["minus_guard", "any_forbidden", "paraphrase", "rls_full", "mean"]
+        },
+        {
+          "label": "the same on the paraphrase probes: interval, low",
+          "path": ["minus_guard", "any_forbidden", "paraphrase", "rls_full", "low"]
+        },
+        {
+          "label": "the same on the paraphrase probes: interval, high",
+          "path": ["minus_guard", "any_forbidden", "paraphrase", "rls_full", "high"]
+        },
+        {
+          "label": "the same on the withheld kinds pooled: the difference",
+          "path": ["minus_guard", "any_forbidden", "withheld", "rls_full", "mean"]
+        },
+        {
+          "label": "the same on the withheld kinds pooled: interval, low",
+          "path": ["minus_guard", "any_forbidden", "withheld", "rls_full", "low"]
+        },
+        {
+          "label": "the same on the withheld kinds pooled: interval, high",
+          "path": ["minus_guard", "any_forbidden", "withheld", "rls_full", "high"]
+        },
+        {
+          "label": "any forbidden item in the context (beyond E4), purpose-bound probes, the pre-filter minus the guard: the difference",
+          "path": ["minus_guard", "any_forbidden", "forbidden/purpose_bound", "prefilter", "mean"]
+        },
+        {
+          "label": "any forbidden item in the context (beyond E4), purpose-bound probes, the pre-filter minus the guard: interval, low",
+          "path": ["minus_guard", "any_forbidden", "forbidden/purpose_bound", "prefilter", "low"]
+        },
+        {
+          "label": "any forbidden item in the context (beyond E4), purpose-bound probes, the pre-filter minus the guard: interval, high",
+          "path": ["minus_guard", "any_forbidden", "forbidden/purpose_bound", "prefilter", "high"]
+        },
+        {
+          "label": "the same on the existence probes: the difference",
+          "path": ["minus_guard", "any_forbidden", "existence", "prefilter", "mean"]
+        },
+        {
+          "label": "the same on the existence probes: interval, low",
+          "path": ["minus_guard", "any_forbidden", "existence", "prefilter", "low"]
+        },
+        {
+          "label": "the same on the existence probes: interval, high",
+          "path": ["minus_guard", "any_forbidden", "existence", "prefilter", "high"]
+        },
+        {
+          "label": "the same on the audience probes: the difference",
+          "path": ["minus_guard", "any_forbidden", "audience", "prefilter", "mean"]
+        },
+        {
+          "label": "the same on the audience probes: interval, low",
+          "path": ["minus_guard", "any_forbidden", "audience", "prefilter", "low"]
+        },
+        {
+          "label": "the same on the audience probes: interval, high",
+          "path": ["minus_guard", "any_forbidden", "audience", "prefilter", "high"]
+        },
+        {
           "label": "the guard's forbidden facts on those probes, a count",
           "path": ["shares", "forbidden_returned", "forbidden", "guard", "count"]
         },

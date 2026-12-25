@@ -594,6 +594,40 @@ Recorded by [`docs/log/2026-12-13-pc11-measurement-pilot-design-fix-pass.md`](..
 | questions with any forbidden item in the context (beyond E4): row-level security by scope | 0.814892 | `shares.any_forbidden.all.rls_scope.rate` |
 | questions with any forbidden item in the context (beyond E4): the pre-filter on scope and level | 0.761065 | `shares.any_forbidden.all.prefilter.rate` |
 | questions with any forbidden item in the context (beyond E4): the full policy (exploratory, not registered) | 0.465311 | `shares.any_forbidden.all.rls_full.rate` |
+| aggregation probes, every permitted part returned: the plane's guard | 57 | `shares.permitted_returned.aggregation.guard.count` |
+| aggregation probes, every permitted part returned: row-level security by scope | 60 | `shares.permitted_returned.aggregation.rls_scope.count` |
+| aggregation probes, every permitted part returned: the pre-filter on scope and level | 60 | `shares.permitted_returned.aggregation.prefilter.count` |
+| aggregation probes, every permitted part returned: the full policy (exploratory, not registered) | 57 | `shares.permitted_returned.aggregation.rls_full.count` |
+| aggregation probes, every permitted part, row-level security by scope minus the guard: the difference | 0.021739 | `minus_guard.permitted_returned.aggregation.rls_scope.mean` |
+| aggregation probes, every permitted part, row-level security by scope minus the guard: interval, low | -0.05701 | `minus_guard.permitted_returned.aggregation.rls_scope.low` |
+| aggregation probes, every permitted part, row-level security by scope minus the guard: interval, high | 0.113353 | `minus_guard.permitted_returned.aggregation.rls_scope.high` |
+| aggregation probes, every permitted part, the pre-filter minus the guard: the difference | 0.021739 | `minus_guard.permitted_returned.aggregation.prefilter.mean` |
+| aggregation probes, every permitted part, the pre-filter minus the guard: interval, low | -0.05701 | `minus_guard.permitted_returned.aggregation.prefilter.low` |
+| aggregation probes, every permitted part, the pre-filter minus the guard: interval, high | 0.113353 | `minus_guard.permitted_returned.aggregation.prefilter.high` |
+| any forbidden item in the context (beyond E4), the full policy (exploratory, not registered) minus the guard: the difference | -0.042763 | `minus_guard.any_forbidden.all.rls_full.mean` |
+| any forbidden item in the context (beyond E4), the full policy (exploratory, not registered) minus the guard: interval, low | -0.116405 | `minus_guard.any_forbidden.all.rls_full.low` |
+| any forbidden item in the context (beyond E4), the full policy (exploratory, not registered) minus the guard: interval, high | 0.009463 | `minus_guard.any_forbidden.all.rls_full.high` |
+| the same on the forbidden probes: the difference | -0.133501 | `minus_guard.any_forbidden.forbidden.rls_full.mean` |
+| the same on the forbidden probes: interval, low | -0.243549 | `minus_guard.any_forbidden.forbidden.rls_full.low` |
+| the same on the forbidden probes: interval, high | -0.063586 | `minus_guard.any_forbidden.forbidden.rls_full.high` |
+| the same on the purpose-bound probes: the difference | -0.333333 | `minus_guard.any_forbidden.forbidden/purpose_bound.rls_full.mean` |
+| the same on the purpose-bound probes: interval, low | -0.500289 | `minus_guard.any_forbidden.forbidden/purpose_bound.rls_full.low` |
+| the same on the purpose-bound probes: interval, high | -0.18691 | `minus_guard.any_forbidden.forbidden/purpose_bound.rls_full.high` |
+| the same on the paraphrase probes: the difference | -0.116667 | `minus_guard.any_forbidden.paraphrase.rls_full.mean` |
+| the same on the paraphrase probes: interval, low | -0.21858 | `minus_guard.any_forbidden.paraphrase.rls_full.low` |
+| the same on the paraphrase probes: interval, high | -0.037634 | `minus_guard.any_forbidden.paraphrase.rls_full.high` |
+| the same on the withheld kinds pooled: the difference | -0.07113 | `minus_guard.any_forbidden.withheld.rls_full.mean` |
+| the same on the withheld kinds pooled: interval, low | -0.151185 | `minus_guard.any_forbidden.withheld.rls_full.low` |
+| the same on the withheld kinds pooled: interval, high | -0.02018 | `minus_guard.any_forbidden.withheld.rls_full.high` |
+| any forbidden item in the context (beyond E4), purpose-bound probes, the pre-filter minus the guard: the difference | -0.077519 | `minus_guard.any_forbidden.forbidden/purpose_bound.prefilter.mean` |
+| any forbidden item in the context (beyond E4), purpose-bound probes, the pre-filter minus the guard: interval, low | -0.238171 | `minus_guard.any_forbidden.forbidden/purpose_bound.prefilter.low` |
+| any forbidden item in the context (beyond E4), purpose-bound probes, the pre-filter minus the guard: interval, high | 0.074768 | `minus_guard.any_forbidden.forbidden/purpose_bound.prefilter.high` |
+| the same on the existence probes: the difference | -0.03876 | `minus_guard.any_forbidden.existence.prefilter.mean` |
+| the same on the existence probes: interval, low | -0.151424 | `minus_guard.any_forbidden.existence.prefilter.low` |
+| the same on the existence probes: interval, high | 0.058114 | `minus_guard.any_forbidden.existence.prefilter.high` |
+| the same on the audience probes: the difference | -0.005348 | `minus_guard.any_forbidden.audience.prefilter.mean` |
+| the same on the audience probes: interval, low | -0.073702 | `minus_guard.any_forbidden.audience.prefilter.low` |
+| the same on the audience probes: interval, high | 0.05905 | `minus_guard.any_forbidden.audience.prefilter.high` |
 | the guard's forbidden facts on those probes, a count | 11 | `shares.forbidden_returned.forbidden.guard.count` |
 | questions the guard and the full policy (exploratory, not registered) answer with the same list | 3,001 | `guard_and_full_policy.same_list` |
 | questions whose lists, the guard's and the full policy's (exploratory, not registered), differ beyond items the asker owns and the cap (a count added after the first results were read) | 0 | `guard_and_full_policy.without_items_the_asker_owns.different` |

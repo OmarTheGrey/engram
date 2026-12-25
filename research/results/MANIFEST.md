@@ -55,4 +55,4 @@ One row per results file. A results file exists only if `research/scripts/<scrip
 
 `research/results/h1-interval-coverage.json` (card PC13) is filed under `h1-` for the same reason: a seeded simulation of the registered intervals' coverage that chose the registered interval of every rate and paired difference, serving no hypothesis alone.
 
-`research/results/gv-rls-baseline.json` (card GV46) is filed under `gv-`, which no hypothesis's results pattern matches: experiment E4 serves no hypothesis and decides nothing, and `research/tests/test_prereg.py` lets a `gv-` row serve none only when its config makes a table a registered experiment names with its card, or the pre-registration or a proposal names the file.
+`research/results/gv-rls-baseline.json` (card GV46) is filed under `gv-`, which no hypothesis's results pattern matches: experiment E4 serves no hypothesis and decides nothing, and `research/tests/test_prereg.py` lets a `gv-` row serve none only when it is named as its config is and that config makes a table a registered experiment names with its card, or the pre-registration or a proposal names the file.

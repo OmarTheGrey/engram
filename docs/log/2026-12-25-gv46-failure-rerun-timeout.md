@@ -15,8 +15,8 @@ supersedes: none
 
 **What.** Two reruns of `make rls-baseline` after the review stopped, past 750 and past 3,000 probes: no answer within `openPostgres`'s 35 seconds to one insert of an explanation row.
 
-**Why.** Not known. The server cancels a statement at 30 seconds and ends an idle transaction at 30, and neither answer came. The disk was quiet. Load is not shown to be the cause: the second stall was inside a queue slot, and two runs on as busy a machine, watched by a second process, finished with no statement active for two seconds. A reply lost between Node and its worker thread would fit.
+**Why.** Not known. The server cancels a statement, and ends an idle transaction, at 30 seconds; neither answer came. Load is not shown to be the cause: the second stall was inside a queue slot. Two later runs, each with a watcher started beside it, finished. The watcher writes only what it finds and has no heartbeat; the first run's log has no line of it, so it cannot show the watcher was running. A reply lost between Node and its worker thread would fit.
 
-**Result.** No limit was changed. A failed run writes nothing. The first watched run gave the first run's rows byte for byte, and the second, the committed one, the same figures.
+**Result.** No limit was changed. A failed run writes nothing. The first of those runs gave the earlier rows byte for byte; the second is committed.
 
-**Consequence.** The transport deserves its own look; card GV8 logged such a stall as load.
+**Consequence.** The transport deserves its own look.

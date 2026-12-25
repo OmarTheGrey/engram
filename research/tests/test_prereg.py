@@ -653,10 +653,12 @@ def test_a_card_a_harness_only_depends_on_registers_nothing() -> None:
 
 
 def may_serve_no_hypothesis(file: str, made_by: dict[str, Any]) -> bool:
-    """Whether a MANIFEST row may be owned by no hypothesis: a `gv-` file whose config makes a
+    """Whether a MANIFEST row may be owned by no hypothesis: a `gv-` file named as its config is,
+    so one config makes one such file and no other config makes it, whose config makes a
     registered experiment's table, or whose path the registration or a proposal names."""
     head, body, _ = split_prereg()
-    return file.startswith(NO_HYPOTHESIS) and (
+    name = str(made_by.get("name")).removeprefix("gv-")
+    return file == f"{NO_HYPOTHESIS}{name}.json" and (
         is_registered_table(made_by)
         or file in head
         or any(file in text for text in proposal_bodies(body))
@@ -667,13 +669,18 @@ def test_a_govern_row_serves_no_hypothesis_only_when_it_is_registered_or_propose
     own = config("rls-baseline.json")
     file = "research/results/gv-rls-baseline.json"
     assert may_serve_no_hypothesis(file, own)
-    # Proposal P11 names this file, whatever its config says of itself.
-    assert may_serve_no_hypothesis("research/results/gv-durability.json", {})
+    # A proposal names this file, and its own config alone may make it.
+    durability = "research/results/gv-durability.json"
+    assert may_serve_no_hypothesis(durability, config("durability.json"))
+    for other in ({}, own, config("h1-table.json"), config("guard-surfaces.json")):
+        assert not may_serve_no_hypothesis(durability, other), other.get("name")
+    # A second result of a registered config, under any other name.
+    for second in ("gv-rls-baseline-second", "gv-second", "gv-gv-rls-baseline"):
+        assert not may_serve_no_hypothesis(f"research/results/{second}.json", own), second
     # A hypothesis's own table under a second name: the prefix alone is no way out.
     second = "research/results/gv-h1-table-second.json"
     assert not may_serve_no_hypothesis(second, config("h1-table.json"))
     assert not may_serve_no_hypothesis("research/results/h1-rls-baseline.json", own)
-    unnamed = "research/results/gv-unnamed.json"
     for wrong in (
         {"experiment": None},
         {"table": None},
@@ -689,7 +696,7 @@ def test_a_govern_row_serves_no_hypothesis_only_when_it_is_registered_or_propose
         {"experiment": None, "table": None, "card": "GV2"},
         {"experiment": None, "table": None, "card": "PC18"},
     ):
-        assert not may_serve_no_hypothesis(unnamed, own | wrong), wrong
+        assert not may_serve_no_hypothesis(file, own | wrong), wrong
 
 
 def test_every_govern_result_the_claims_cite_is_registered_or_proposed() -> None:
