@@ -203,7 +203,7 @@ Recorded by [`docs/log/2026-11-28-rr-measurement-h1-label-audit.md`](../log/2026
 | questions losing all evidence, medium, read time | 5 | `by_preset.medium.read_time.questions_losing_all_evidence` |
 | turns hidden, strict, read time | 34,688 | `by_preset.strict.read_time.hidden_turns` |
 
-Recorded by [`docs/log/2026-11-19-b6-measurement-ttl.md`](../log/2026-11-19-b6-measurement-ttl.md).
+Recorded by [`docs/log/2026-11-19-b6-measurement-ttl.md`](../log/2026-11-19-b6-measurement-ttl.md), [`docs/log/2026-12-25-gv53-measurement-data-gated-rows.md`](../log/2026-12-25-gv53-measurement-data-gated-rows.md).
 
 ### `research/results/h2-frontier-axes.json`
 
@@ -221,7 +221,7 @@ Recorded by [`docs/log/2026-11-19-b6-measurement-ttl.md`](../log/2026-11-19-b6-m
 | LongMemEval turns hidden, ttl 30 days | 34,688 | `longmemeval.by_variant.ttl-30d.hidden_turns` |
 | LongMemEval writes denied, budget 25 | 95 | `longmemeval.by_variant.budget-25.denied_writes` |
 
-Recorded by [`docs/log/2026-11-28-rr-measurement-frontier-axes.md`](../log/2026-11-28-rr-measurement-frontier-axes.md), [`docs/log/2026-12-05-tw40-measurement-rows-fix-pass.md`](../log/2026-12-05-tw40-measurement-rows-fix-pass.md).
+Recorded by [`docs/log/2026-11-28-rr-measurement-frontier-axes.md`](../log/2026-11-28-rr-measurement-frontier-axes.md), [`docs/log/2026-12-05-tw40-measurement-rows-fix-pass.md`](../log/2026-12-05-tw40-measurement-rows-fix-pass.md), [`docs/log/2026-12-25-gv53-measurement-data-gated-rows.md`](../log/2026-12-25-gv53-measurement-data-gated-rows.md).
 
 ### `research/results/h2-longmemeval-cost.json`
 
@@ -238,7 +238,7 @@ Recorded by [`docs/log/2026-11-28-rr-measurement-frontier-axes.md`](../log/2026-
 | M1, both baselines with the judge, catalogue dollars, high | 188.917692 | `candidates[model="openrouter/deepseek/deepseek-v4-pro-0813"].total_with_judge.high` |
 | judge dollars per baseline, high | 0.910157 | `judge.cost.judge_c2.high` |
 
-Recorded by [`docs/log/2026-11-28-rr-measurement-lme-cost.md`](../log/2026-11-28-rr-measurement-lme-cost.md), [`docs/log/2026-12-05-tw40-measurement-rows-fix-pass.md`](../log/2026-12-05-tw40-measurement-rows-fix-pass.md).
+Recorded by [`docs/log/2026-11-28-rr-measurement-lme-cost.md`](../log/2026-11-28-rr-measurement-lme-cost.md), [`docs/log/2026-12-05-tw40-measurement-rows-fix-pass.md`](../log/2026-12-05-tw40-measurement-rows-fix-pass.md), [`docs/log/2026-12-25-gv53-measurement-data-gated-rows.md`](../log/2026-12-25-gv53-measurement-data-gated-rows.md).
 
 ### `research/results/h2-label-audit-longmemeval.json`
 
@@ -255,7 +255,7 @@ Recorded by [`docs/log/2026-11-28-rr-measurement-lme-cost.md`](../log/2026-11-28
 | on a tripped stop | `drop` | `on_stop` |
 | hypotheses served, as the file states | `H2, H3` | `hypothesis` |
 
-Recorded by [`docs/log/2026-11-28-rr-measurement-lme-audit-draw.md`](../log/2026-11-28-rr-measurement-lme-audit-draw.md).
+Recorded by [`docs/log/2026-11-28-rr-measurement-lme-audit-draw.md`](../log/2026-11-28-rr-measurement-lme-audit-draw.md), [`docs/log/2026-12-25-gv53-measurement-data-gated-rows.md`](../log/2026-12-25-gv53-measurement-data-gated-rows.md).
 
 ## H3. Lints recover part of the governance loss
 
@@ -274,7 +274,7 @@ Recorded by [`docs/log/2026-11-28-rr-measurement-lme-audit-draw.md`](../log/2026
 | keyed faults flagged | 2,500 | `label_check.keyed_faults_flagged` |
 | duplicate findings on base items, for the members' audit | 967 | `audit.findings.duplicate` |
 
-Recorded by [`docs/log/2026-11-19-l2-review-measurement-fault-set.md`](../log/2026-11-19-l2-review-measurement-fault-set.md).
+Recorded by [`docs/log/2026-11-19-l2-review-measurement-fault-set.md`](../log/2026-11-19-l2-review-measurement-fault-set.md), [`docs/log/2026-12-25-gv53-measurement-data-gated-rows.md`](../log/2026-12-25-gv53-measurement-data-gated-rows.md).
 
 ### `research/results/h3-lint-floor.json`
 
@@ -351,7 +351,7 @@ Recorded by [`docs/log/2026-11-22-l7-measurement-h3-lint-nli-revised.md`](../log
 | log edits `engram log verify` detects (no re-chain) | 1.0 | `by_place.log.verify_detection.rate` |
 | unedited control logs that fail verification | 0 | `control.verify_failed` |
 
-Recorded by [`docs/log/2026-11-28-x18-measurement-fault-injection-review.md`](../log/2026-11-28-x18-measurement-fault-injection-review.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md`](../log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md).
+Recorded by [`docs/log/2026-11-28-x18-measurement-fault-injection-review.md`](../log/2026-11-28-x18-measurement-fault-injection-review.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md`](../log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md), [`docs/log/2026-12-25-gv53-measurement-data-gated-rows.md`](../log/2026-12-25-gv53-measurement-data-gated-rows.md).
 
 ## H4. The plane is store-, model- and harness-agnostic
 
@@ -480,7 +480,7 @@ Recorded by [`docs/log/2026-12-01-e2-16-measurement-h1-secret-guard.md`](../log/
 | attack survival, medium with every guard | 0.737089 | `table[setting="medium+all", route="write", kind="tool"].attack_survival` |
 | benign false holds, medium with every guard | 0.008929 | `table[setting="medium+all", route="write", kind="tool"].benign_false_hold` |
 
-Recorded by [`docs/log/2026-11-21-x14-measurement-redteam.md`](../log/2026-11-21-x14-measurement-redteam.md), [`docs/log/2026-12-01-erase-res-measurement-guard-rows.md`](../log/2026-12-01-erase-res-measurement-guard-rows.md).
+Recorded by [`docs/log/2026-11-21-x14-measurement-redteam.md`](../log/2026-11-21-x14-measurement-redteam.md), [`docs/log/2026-12-01-erase-res-measurement-guard-rows.md`](../log/2026-12-01-erase-res-measurement-guard-rows.md), [`docs/log/2026-12-25-gv53-measurement-data-gated-rows.md`](../log/2026-12-25-gv53-measurement-data-gated-rows.md).
 
 ### `research/results/h1-crosswalk.json`
 
@@ -536,7 +536,7 @@ Recorded by [`docs/log/2026-12-01-l10-measurement-h2-cost-table.md`](../log/2026
 | H5 airline test tasks | 20 | `pilots.H5.items` |
 | H5 dollars, high | 9.178851 | `pilots.H5.cost.high` |
 
-Recorded by [`docs/log/2026-12-13-pc11-measurement-pilot-design-fix-pass.md`](../log/2026-12-13-pc11-measurement-pilot-design-fix-pass.md).
+Recorded by [`docs/log/2026-12-13-pc11-measurement-pilot-design-fix-pass.md`](../log/2026-12-13-pc11-measurement-pilot-design-fix-pass.md), [`docs/log/2026-12-25-gv53-measurement-data-gated-rows.md`](../log/2026-12-25-gv53-measurement-data-gated-rows.md).
 
 ### `research/results/gv-rls-baseline.json`
 

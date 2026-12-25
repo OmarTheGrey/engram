@@ -272,6 +272,19 @@ forEachBackend((backend) => {
         const r2 = verifyCutFiles(plainRef, opts);
         expect(r2.ok).toBe(false);
         expect(r2.first_break?.detail).toMatch(/provenance\.ref/);
+        // Card GV53 (card GV52's final review): a part sealed on its own, as card
+        // GV18's layout sealed the level and the category apart, is named so, not
+        // called plain.
+        const apart = faulty((it, e) => {
+          it.sensitivity = it[SEALED_LABEL];
+          delete it[SEALED_LABEL];
+          e.sealed = [...(e.sealed ?? []).filter((p) => p !== SEALED_LABEL), "sensitivity"];
+        });
+        const r3 = verifyCutFiles(apart, opts);
+        expect(r3.ok).toBe(false);
+        expect(r3.first_break?.detail).toMatch(
+          /\(sensitivity\) .* is sealed on its own, in card GV18's layout/,
+        );
         // The control: the file as sealed verifies.
         expect(verifyCutFiles(files, opts).ok).toBe(true);
       } finally {

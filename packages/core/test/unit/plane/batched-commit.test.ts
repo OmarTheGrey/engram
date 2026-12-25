@@ -357,7 +357,14 @@ forEachBackend((backend: Backend) => {
       "fulfilled",
     ]);
     expect((settled[2] as PromiseRejectedResult).reason).toBe(refused);
-    expect(batchStats(a.batchedDeps)).toMatchObject({ committed: 0, redecided: 4, failed: 1 });
+    expect(batchStats(a.batchedDeps)).toMatchObject({
+      committed: 0,
+      redecided: 4,
+      failed: 1,
+      // Card GV53: the batch's record failure counted, its cause kept.
+      recordFailures: 1,
+      lastRecordFailure: "lena's read event refused",
+    });
     // The others: the single path's answers, run serially in the batch's order, lena's skipped.
     const serial: (GuardResult | undefined)[] = [];
     for (const i of SERIAL) {
@@ -375,6 +382,56 @@ forEachBackend((backend: Backend) => {
       );
     expect(allEvents(db)).toHaveLength(events + 3);
     expect(sansIds(allEvents(db))).toEqual(sansIds(allEvents(b.deps.db)));
+  });
+
+  test("a record failing only in the batch's commit is counted with its cause, though the single path then records it", async () => {
+    // Card GV53 (card GV6's review): lena's read event is refused once, inside
+    // the batch's transaction; decided again by the single path, it lands, so
+    // no guard fails, yet the batch-only failure is not lost.
+    const inner = backend.open();
+    let refusals = 0;
+    const db: Db = {
+      dialect: inner.dialect,
+      exec: (sql) => inner.exec(sql),
+      prepare: (sql) => {
+        const st = inner.prepare(sql);
+        if (!sql.startsWith("INSERT INTO events")) return st;
+        return {
+          get: (...p) => st.get(...p),
+          all: (...p) => st.all(...p),
+          run: (...p) => {
+            if (p[2] === "read" && p[4] === lena.id && refusals === 0) {
+              refusals++;
+              throw new Error("lena's read event refused once");
+            }
+            return st.run(...p);
+          },
+        };
+      },
+      transaction: (fn) => inner.transaction(fn),
+      ...(inner.snapshot === undefined
+        ? {}
+        : { snapshot: (fn) => (inner as Required<Pick<Db, "snapshot">>).snapshot(fn) }),
+      close: () => inner.close(),
+    };
+    const a = await log(db);
+    const events = allEvents(db).length;
+    const settled = await Promise.allSettled(GUARDS.map(([actor, q]) => a.batched.guard(actor, q)));
+    expect(settled.map((s) => s.status)).toEqual(GUARDS.map(() => "fulfilled"));
+    expect(allEvents(db)).toHaveLength(events + GUARDS.length);
+    const stats = batchStats(a.batchedDeps);
+    if (inner.snapshot === undefined) {
+      // No read snapshot: every guard took the single path, no batch commit was tried.
+      expect(stats).toMatchObject({ committed: 0, failed: 0, recordFailures: 0 });
+      return;
+    }
+    expect(stats).toMatchObject({
+      committed: 0,
+      redecided: GUARDS.length,
+      failed: 0,
+      recordFailures: 1,
+      lastRecordFailure: "lena's read event refused once",
+    });
   });
 });
 

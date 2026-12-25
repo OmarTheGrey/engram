@@ -783,6 +783,13 @@ export interface Workspace {
   adoption?: BackgroundAdoption;
   /** How the served answers are shaped (card GV31); absent, every route answers as its table says. */
   responses?: ResponseOptions;
+  /**
+   * The durability mode the opener opened the log under (card GV6; stated
+   * on GET /viewer since card GV53): `full` unless `--durability normal`
+   * named it. Absent for a workspace over deps a caller opened
+   * (`workspaceOf`), whose mode is its caller's.
+   */
+  durability?: Durability;
 }
 
 /**
@@ -1286,6 +1293,8 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
     viewer: options.viewer ?? null,
     ...(adoption === undefined ? {} : { adoption }),
     ...(options.responses === undefined ? {} : { responses: options.responses }),
+    // Card GV53: the mode the log was opened under, which GET /viewer states.
+    durability: options.durability ?? "full",
     // Card TW21: the source cache sits in the log's .engram folder (or the
     // home's), so the offboarding that erases the log's person erases it too.
     ingestRoot: ingestRoot(

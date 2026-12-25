@@ -1200,7 +1200,7 @@ UNFROZEN: dict[str, Any] = {
 
 def partner(tmp_path: Path, p: float, freeze: dict[str, Any] | None = UNFROZEN) -> tuple[Path, str]:
     path = tmp_path / "h2-table.json"
-    data: dict[str, Any] = {"schema": "h2-table/1", "statistics": "thesis", "primary_p": p}
+    data: dict[str, Any] = {"schema": "h2-table/2", "statistics": "thesis", "primary_p": p}
     if freeze is not None:
         data["freeze"] = freeze
     path.write_text(json.dumps(data) + "\n", encoding="utf-8")

@@ -44,7 +44,7 @@ import {
   type ToolAnswer,
   type ToolContext,
 } from "../src/tools/index.ts";
-import { keepSecret } from "../src/tools/local.ts";
+import { keepSecret, serversDurability } from "../src/tools/local.ts";
 import { cli, logEvents, NOW, tempDir } from "./helpers.ts";
 
 const SECRET = "Dana's locker code is 4417";
@@ -811,12 +811,49 @@ describe("the machine tools", () => {
     ).find((c) => c.name === "durability");
     expect(normalCheck?.status).toBe("warn");
     expect(normalCheck?.detail ?? "").toMatch(/^normal \(synchronous=NORMAL/);
-    const served = await (await launched({ server: "http://127.0.0.1:9" })).call("engram_doctor");
-    const servedCheck = (
-      served.structured.checks as { name: string; status: string; detail: string }[]
+    // Card GV53: over --server, the mode the server states on GET /viewer (the
+    // session's client here is the in-process workspace's, opened under the
+    // launch's mode, as engram serve --durability opens its own).
+    for (const mode of ["full", "normal"] as const) {
+      const served = await (
+        await launched({ server: "http://127.0.0.1:9", durability: mode })
+      ).call("engram_doctor");
+      const servedCheck = (
+        served.structured.checks as { name: string; status: string; detail: string }[]
+      ).find((c) => c.name === "durability");
+      expect(servedCheck?.status).toBe("ok");
+      expect(servedCheck?.detail ?? "").toContain(
+        `which states on GET /viewer that it commits under durability ${mode}`,
+      );
+    }
+    // A server that states no mode (older than the field) leaves it the server's to state;
+    // the verdict is recomputed, so the durability check failing here says no check failed.
+    const answer = {
+      ok: true,
+      text: "engram_doctor: a check failed",
+      structured: {
+        verdict: "a check failed",
+        exit: 1,
+        failed: 1,
+        warned: 0,
+        checks: [
+          { name: "log", status: "ok", detail: "sqlite" },
+          { name: "durability", status: "fail", detail: "no log here" },
+        ],
+      },
+    };
+    const unstated = serversDurability(answer, "http://127.0.0.1:9", undefined);
+    expect(unstated.text).toBe("engram_doctor: every check passed");
+    expect(unstated.structured).toMatchObject({
+      verdict: "every check passed",
+      exit: 0,
+      failed: 0,
+    });
+    const unstatedCheck = (
+      unstated.structured.checks as { name: string; status: string; detail: string }[]
     ).find((c) => c.name === "durability");
-    expect(servedCheck?.status).toBe("skip");
-    expect(servedCheck?.detail ?? "").toMatch(/the server's to state/);
+    expect(unstatedCheck?.status).toBe("skip");
+    expect(unstatedCheck?.detail ?? "").toMatch(/the server's to state/);
     // Card GV31: with disclosure, the declared list, as engram doctor --disclosure gives it.
     const declared = await call("engram_doctor", { disclosure: true });
     expect(declared.ok, declared.text).toBe(true);

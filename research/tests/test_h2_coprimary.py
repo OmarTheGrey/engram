@@ -476,7 +476,7 @@ def test_the_h2_script_writes_the_table_with_the_code_it_ran(tmp_path: Path) -> 
     path = tmp_path / "out.json"
     argv = ["--config", _dump(tmp_path, cfg), "--out", str(path), "--no-freeze"]
     assert h2_table.main(argv) == 0
-    assert json.loads(path.read_text(encoding="utf-8"))["schema"] == "h2-table/1"
+    assert json.loads(path.read_text(encoding="utf-8"))["schema"] == "h2-table/2"
     with pytest.raises(ValueError, match=r"unknown.*h1_primary_p"):
         h2_table.compute({**cfg, "h1_primary_p": 0.001}, no_freeze=True)
     h1.write_text(h1.read_text(encoding="utf-8").replace("0.001", "0.002"), encoding="utf-8")

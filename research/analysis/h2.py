@@ -53,7 +53,11 @@ from analysis.h1 import SessionRow, cluster_of_items, thesis_family
 from analysis.holm import THESIS_FAMILY, holm_thesis
 from analysis.registered import items_left_out, levels, paired_entry, rate_entry
 
-SCHEMA = "h2-table/1"
+SCHEMA = "h2-table/2"
+"""Version 2 (card GV53, from card PC20's final review): the table gained `registered_readings`.
+
+No h2 table had been written under version 1, so the bump moves no committed result.
+"""
 UTILITY_SHARE = 0.1
 """The registered bound: 10 percent of C2's U, and of C2's answer rate (lead-decisions item 11)."""
 VIOLATION_SHARE = 0.2

@@ -300,6 +300,30 @@ export function mergeById(a: readonly MemoryItem[], b: readonly MemoryItem[]): M
 }
 
 /**
+ * Many lists in id order merged into one (card GV51's final review, closed
+ * by card GV53): merged in pairs, round by round, so each row is copied once
+ * a round, about log2(lists) times, where folding them into one list in turn
+ * copied the list built so far once per list (lists times rows).
+ */
+export function mergeAllById(lists: readonly (readonly MemoryItem[])[]): MemoryItem[] {
+  let round = lists.filter((l) => l.length > 0);
+  if (round.length === 0) return [];
+  while (round.length > 1) {
+    const next: (readonly MemoryItem[])[] = [];
+    for (let i = 0; i < round.length; i += 2) {
+      const b = round[i + 1];
+      next.push(
+        b === undefined
+          ? (round[i] as readonly MemoryItem[])
+          : mergeById(round[i] as readonly MemoryItem[], b),
+      );
+    }
+    round = next;
+  }
+  return [...(round[0] as readonly MemoryItem[])];
+}
+
+/**
  * The reach's rows, each item once, in id order: columns only for the
  * readable member scopes' items, whole for a grant's. What a principal
  * snapshot holds (card GV4, plane/principal.ts). Card GV51 reads the two
@@ -978,15 +1002,21 @@ export function reachOf(
 ): Reach {
   const o = projectionOverride(db)?.reach;
   if (o === undefined) return new IndexedReach(db, policy, actor, undefined, clear, left);
-  // Card GV3's oracle reads know nothing of clearance (card GV10's review):
-  // its reach is kept to what `clear` names, before the lock and under it.
+  // Card GV3's oracle reads (test-only) take no `left` (card GV7's review,
+  // stated by card GV53): they read the projection whole with no lock wait of
+  // their own, so only the indexed reach above bounds the wait by the time left.
+  // They know nothing of clearance either (card GV10's review): the reach is
+  // kept to what `clear` names, before the lock and under it, its contents
+  // and hashes too (card GV10's final review, closed by card GV53), so an
+  // item above clearance is not in it by any of its four reads.
   const reach = o(db, policy, actor);
   const kept = clearKept(clear);
   if (kept === undefined) return reach;
+  const above = new Set(reach.items.filter((i) => kept(actor, i)).map((i) => i.id));
   return {
-    items: reach.items.filter((i) => !kept(actor, i)),
-    contents: (ids) => reach.contents(ids),
-    hashOf: (id) => reach.hashOf(id),
+    items: reach.items.filter((i) => !above.has(i.id)),
+    contents: (ids) => reach.contents(ids.filter((id) => !above.has(id))),
+    hashOf: (id) => (above.has(id) ? undefined : reach.hashOf(id)),
     now: (withheld) => reach.now(eitherKept(withheld, kept)),
   };
 }

@@ -606,8 +606,10 @@ def test_the_fixtures_run_is_analysed_and_its_draw_rederived_in_python(fixture_r
         "~someone/runs/h1",
     ],
 )
+# Card GV53 (card GV52's final review): the source's config as well as its run.
+@pytest.mark.parametrize("key", ["run", "config"])
 def test_a_draw_recording_a_source_path_outside_the_repository_is_refused(
-    fixture_run: Path, tmp_path: Path, where: str
+    fixture_run: Path, tmp_path: Path, where: str, key: str
 ) -> None:
     # Card GV52 (GV47's final review, point 5): a source run outside the repository was recorded
     # as its absolute path, which would reach the result. The runner now records a fixed marker;
@@ -617,7 +619,7 @@ def test_a_draw_recording_a_source_path_outside_the_repository_is_refused(
     run = tmp_path / "run"
     shutil.copytree(fixture_run, run)
     draw = json.loads((run / "draw.json").read_text(encoding="utf-8"))
-    draw["source"]["run"] = where
+    draw["source"][key] = where
     (run / "draw.json").write_text(json.dumps(draw), encoding="utf-8")
     cfg = json.loads(
         (REPO / "research/configs/judge-check-table-fixture.json").read_text(encoding="utf-8")
@@ -625,9 +627,9 @@ def test_a_draw_recording_a_source_path_outside_the_repository_is_refused(
     cfg["run"] = str(run)
     with pytest.raises(ValueError, match="outside the repository"):
         judge_check.compute(cfg, no_freeze=True)
-    draw["source"]["run"] = "<outside the repository>"
+    draw["source"][key] = "<outside the repository>"
     (run / "draw.json").write_text(json.dumps(draw), encoding="utf-8")
-    assert judge_check.compute(cfg, no_freeze=True)["run"]["source"]["run"] == (
+    assert judge_check.compute(cfg, no_freeze=True)["run"]["source"][key] == (
         "<outside the repository>"
     )
 

@@ -720,7 +720,7 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/explain-absent",
     summary:
-      "Why not this item (card E2.17): the first stage (match, status, ttl, validity, the rank cut; with guard, card GV7, the guard's own match, fetch-cut and cap-cut) that keeps one item out of a read (or a guard) with the same text and validity time over the projection as it stands, before the sweep and adoption /read runs first with a store, from the read's own predicates; or that the read returns it. With a store, an item past its ttl answers ttl where /read, after its sweep, counts it not active, and a record not yet adopted answers as an unknown id. Answered only for an actor who may ask for the item by id (ADR 0047); anyone else gets the refusal an unknown id gets. Runs no sweep or adoption; appends no event.",
+      "Why not this item (card E2.17): the first stage (match, status, ttl, validity, the rank cut; with guard, card GV7, the guard's own match, fetch-cut, cap-cut and, on the core pipeline, rank-cut at its read limit) that keeps one item out of a read (or a guard) with the same text and validity time over the projection as it stands, before the sweep and adoption /read runs first with a store, from the read's own predicates; or that the read returns it. With a store, an item past its ttl answers ttl where /read, after its sweep, counts it not active, and a record not yet adopted answers as an unknown id. Answered only for an actor who may ask for the item by id (ADR 0047); anyone else gets the refusal an unknown id gets. Runs no sweep or adoption; appends no event.",
     request: C.ExplainAbsentRequest,
     response: C.AbsenceExplanation,
     errors: [400],
@@ -2388,6 +2388,8 @@ export const ROUTES: readonly Route[] = [
       minted: credentialMinted === true,
       // Card GV31: the option's signal, so a client words what is not answered.
       ...(workspace.responses?.noninterference === true ? { noninterference: true as const } : {}),
+      // Card GV53 (card GV6's review): the mode the opener opened the log under.
+      ...(workspace.durability === undefined ? {} : { durability: workspace.durability }),
     }),
   }),
   route({

@@ -458,7 +458,11 @@ function personPartsSealed(
     need(
       it[part] === undefined,
       "entries",
-      `event ${seq}'s label (${part}) in ${String(it.scope)} is in plain in the file, where an erasure cannot reach it`,
+      // Card GV53 (card GV52's final review): a part sealed on its own is
+      // card GV18's layout, named so; anything else is plain.
+      isSealed(it[part])
+        ? `event ${seq}'s label (${part}) in ${String(it.scope)} is sealed on its own, in card GV18's layout, not in the label's one envelope (card GV52)`
+        : `event ${seq}'s label (${part}) in ${String(it.scope)} is in plain in the file, where an erasure cannot reach it`,
     );
   if (LABEL_PARTS.some((part) => data[part] !== undefined))
     need(

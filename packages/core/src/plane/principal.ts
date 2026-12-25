@@ -120,6 +120,7 @@ import {
   consistently,
   grantedRows,
   itemsById,
+  mergeAllById,
   mergeById,
   namedAfterWithin,
   primeRows,
@@ -712,15 +713,15 @@ function readParts(
   const missing = scopes.filter((s) => usable(s) === undefined);
   const fresh = new Map<string, MemoryItem[]>(missing.map((s) => [s, []]));
   for (const row of columnRows(db, missing, clear)) fresh.get(row.scope)?.push(row);
-  let columns: MemoryItem[] = [];
   let shared = 0;
-  for (const scope of scopes) {
+  const lists = scopes.map((scope) => {
     const slice = usable(scope);
     if (slice !== undefined) shared++;
-    columns = mergeById(columns, slice?.rows ?? fresh.get(scope) ?? []);
-  }
+    return slice?.rows ?? fresh.get(scope) ?? [];
+  });
   return {
-    columns,
+    // Card GV53 (card GV51's final review): one merge of every scope's list.
+    columns: mergeAllById(lists),
     granted: grantedRows(db, policy, actor, scopes, undefined, clear),
     fresh,
     shared,

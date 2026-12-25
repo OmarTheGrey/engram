@@ -380,6 +380,9 @@ const SETTINGS: Record<string, readonly (Setup | "option")[] | string> = {
   adoption: ["plain"],
   ingestRoot: ["files"],
   responses: ["option"],
+  // Card GV53 (card GV6's review): the mode the opener opened the log under.
+  durability:
+    "the server's own --durability (card GV6), stated on GET /viewer: a setting of the server, the same for every asker and for both logs of a pair, which no log's content sets; no setup opens a log under normal, since what a crash keeps is not an answer",
   // What the plane's deps hold, as the server reads them.
   db: ["plain", "keys", "waiver"],
   adapter: ["plain", "files"],
