@@ -16,6 +16,7 @@ import { migrate } from "../../../src/db/migrate.ts";
 import { openSqlite } from "../../../src/db/sqlite.ts";
 import { appendEvent } from "../../../src/events.ts";
 import { audienceAdmits } from "../../../src/oracle.ts";
+import { batchStats } from "../../../src/plane/batch.ts";
 import { GUARD_AUDIENCE_MAX, type GuardResult } from "../../../src/plane/guard.ts";
 import { readCounts, readGuard } from "../../../src/plane/read-reason.ts";
 import { type Actor, createPlane, InvalidCallError, type PlaneDeps } from "../../../src/plane.ts";
@@ -252,6 +253,33 @@ describe("the audience narrows a guard to what every recipient may read (card GV
     });
     expect(ids(proposed)).toEqual([id(4), id(1)]);
     expect(proposed.filtered).toBe(0);
+  });
+
+  test("guards batched together (card GV6) are each held to their own audience", async () => {
+    // The same asker and question, so nothing but the audience tells them apart.
+    const env = await planted(seedItems());
+    const deps: PlaneDeps = { ...env.deps, commit: { batch: { max_wait_ms: 5, max_size: 4 } } };
+    const batched = createPlane(deps);
+    const ask = { question: "release freeze", at: AT };
+    const answers = await Promise.all([
+      batched.guard(omar, ask),
+      batched.guard(omar, { ...ask, audience: [sara] }),
+      batched.guard(omar, { ...ask, audience: [dana] }),
+      batched.guard(omar, { ...ask, audience: [sara, dana] }),
+    ]);
+    expect(batchStats(deps)).toMatchObject({ batches: 1, committed: 4 });
+    expect(answers.map((g) => ids(g).sort())).toEqual([
+      [id(1), id(2), id(3), id(4), id(5)],
+      [id(1), id(4)],
+      [id(1), id(2)],
+      [id(1)],
+    ]);
+    expect(answers.map((g) => readGuard(g.event as never)?.audience?.size)).toEqual([
+      undefined,
+      1,
+      1,
+      2,
+    ]);
   });
 
   test("an empty audience, or one naming only the asker, is the guard without one, byte for byte", async () => {
