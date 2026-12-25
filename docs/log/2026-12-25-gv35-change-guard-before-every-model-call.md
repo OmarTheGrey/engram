@@ -25,4 +25,4 @@ supersedes: none
 
 **Result.** No policy option, no schema change; absent from every runner config. Pilot-run code edited: packages/pi-extension/src/extension.ts, packages/core/src/plane/simulate.ts. Registered bytes: the unguarded pi session pinned before the change; nineteen fixture replays and the GateMem bench, each exit 0, no cassette miss, no new call.
 
-**Consequence.** The Knowledge dogfood moves to the guard's path at merge (ADR 0073 decision 28).
+**Consequence.** The Knowledge dogfood takes the guard's path (ADR 0073 decision 28; docs/dogfood.md).
