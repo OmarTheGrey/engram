@@ -19,4 +19,4 @@ supersedes: none
 
 **Result.** The third point, `snapshotChars` undercounting, is fixed: it now counts the payload's frame and is never under the JSON's length.
 
-**Consequence.** The keep-alive and the per-posting statements are left to the next follow-up card (GV53.md, rows 15 and 17).
+**Consequence.** The keep-alive and the per-posting statements are left to card GV54, items 1 and 2.

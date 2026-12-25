@@ -16,8 +16,8 @@ supersedes: none
 
 **What.** `engram serve` states its durability mode on GET /viewer, an optional field, rather than on POST /guard/stats.
 
-**Why.** Card GV6's final review offered either. The statistics route is refused under `--noninterference` because it counts every asker's guards; the mode is a setting of the server, the same for every asker and for both logs of a pair, so it belongs where any client may read it, and GV31's selector test classes it as a setting no log's content sets. Doctor over `--server` passes the check naming the mode, or leaves it skipped for an older server. Under the lead's delegation of 2026-12-03: "Take any decisions necessary to close open items to the best of your judgement and leave nothing to me".
+**Why.** Card GV6's final review offered either. The statistics route is refused under `--noninterference` because it counts every asker's guards; the mode is a setting of the server, the same for every asker and both logs of a pair, so any client may read it. Under the lead's delegation of 2026-12-03: "Take any decisions necessary to close open items to the best of your judgement and leave nothing to me".
 
-**Result.** Absent from a workspace over a log its caller opened.
+**Result.** Read back from the log's connection, not from the flag. Doctor over `--server` judges it as it judges a local log (normal a warning) and skips it for an older server. As first built it passed normal as ok (gv53-failure-served-normal-ok).
 
 **Consequence.** An agent can check the mode before relying on a commit.

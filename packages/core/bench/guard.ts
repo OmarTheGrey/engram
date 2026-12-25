@@ -1752,6 +1752,53 @@ export function deadlineFigures(
   };
 }
 
+/** One request of a deadline cell: its sample, its time when it was answered, and its answer. */
+export interface DeadlineAsk {
+  sample: Sample;
+  ms: number | null;
+  answer: Answer;
+}
+
+/**
+ * Each question's guards under a deadline paired with the same question's
+ * answer without one (the key `undefined`), a cell per deadline. A question
+ * whose call without a deadline was not answered pairs with nothing: it is
+ * left out of every cell and counted in `unpaired`, so each cell's calls and
+ * the unpaired ones add up to the questions asked.
+ */
+export function pairDeadlines(
+  asked: readonly ReadonlyMap<number | undefined, DeadlineAsk>[],
+  deadlines: readonly number[],
+) {
+  const cells = deadlines.map((deadline) => ({
+    deadline,
+    rows: [] as { sample: Sample; answer: Answer; call: DeadlineCall }[],
+  }));
+  let unpaired = 0;
+  for (const got of asked) {
+    const reference = got.get(undefined)?.answer?.items.map((it) => it.id);
+    if (reference === undefined) {
+      unpaired++;
+      continue;
+    }
+    for (const cell of cells) {
+      const { sample, ms, answer } = got.get(cell.deadline) as DeadlineAsk;
+      const returned = new Set(answer?.items.map((it) => it.id));
+      cell.rows.push({
+        sample,
+        answer,
+        call: {
+          route_ms: ms,
+          cut: answer?.cut?.rule === GUARD_DEADLINE_ID,
+          reference: reference.length,
+          kept: reference.filter((id) => returned.has(id)).length,
+        },
+      });
+    }
+  }
+  return { cells, unpaired };
+}
+
 /** The deadlines of a run, ascending and once each, or an error naming what is wrong. */
 function deadlinesOf(given: readonly number[] | undefined): number[] {
   const bad = (given ?? []).find((d) => !(d >= 0 && d <= GUARD_DEADLINE_MAX_MS));
@@ -1857,7 +1904,7 @@ async function* deadlineCells(
     );
     // One call, alone: its sample, and its answer when it was answered (the last one served).
     const samples: Sample[] = [];
-    const ask = async (asked: Asked, deadline: number | undefined) => {
+    const ask = async (asked: Asked, deadline: number | undefined): Promise<DeadlineAsk> => {
       const request = guardRequest(workload, askers, asked, deadline);
       const [sample] = await s.client.sequential(s.transport, [request], timeout);
       if (sample === undefined) throw new Error("the client returned no sample for a request");
@@ -1870,36 +1917,18 @@ async function* deadlineCells(
     };
     // The arms: no deadline (undefined), then each deadline.
     const arms: (number | undefined)[] = [undefined, ...run.deadlines];
-    const cells = run.deadlines.map((deadline) => ({
-      deadline,
-      rows: [] as { sample: Sample; answer: Answer; call: DeadlineCall }[],
-    }));
+    const answered: Map<number | undefined, DeadlineAsk>[] = [];
     const from = abs();
     for (const [i, asked] of askedBy(workload, choose, next, run.calls).entries()) {
-      const got = new Map<number | undefined, Awaited<ReturnType<typeof ask>>>();
+      const got = new Map<number | undefined, DeadlineAsk>();
       for (let j = 0; j < arms.length; j++) {
         const arm = arms[(i + j) % arms.length];
         got.set(arm, await ask(asked, arm));
       }
-      const reference = got.get(undefined)?.answer?.items.map((it) => it.id);
-      // A question never answered without a deadline pairs with nothing; its error is recorded.
-      if (reference === undefined) continue;
-      for (const cell of cells) {
-        const { sample, ms, answer } = got.get(cell.deadline) as Awaited<ReturnType<typeof ask>>;
-        const returned = new Set(answer?.items.map((it) => it.id));
-        cell.rows.push({
-          sample,
-          answer,
-          call: {
-            route_ms: ms,
-            cut: answer?.cut?.rule === GUARD_DEADLINE_ID,
-            reference: reference.length,
-            kept: reference.filter((id) => returned.has(id)).length,
-          },
-        });
-      }
+      answered.push(got);
     }
     const load = loadFigures(await s.client.loadStop(), from, abs());
+    const { cells, unpaired } = pairDeadlines(answered, run.deadlines);
     for (const { deadline, rows } of cells) {
       const calls = rows.map((r) => r.call);
       const figures = deadlineFigures(calls, deadline, DEADLINE_TOLERANCE_MS);
@@ -1909,6 +1938,8 @@ async function* deadlineCells(
         size,
         deadline_ms: deadline,
         calls: rows.length,
+        // The questions asked whose call without a deadline was not answered, in no figure below.
+        unpaired,
         quiet: { ok: quiet.ok && quietBy(workload.quiet, load), before: quiet, during: load },
         guards: {
           route_ms: calls.map((c) => c.route_ms),
@@ -1925,7 +1956,7 @@ async function* deadlineCells(
         errors: firstErrors(samples, s.served),
       };
       run.say(
-        `${backend} ${size} at ${deadline} ms: recall ${figures.recall?.toFixed(3) ?? "none"}, ${figures.cut} cut and ${figures.late} late of ${figures.answered}`,
+        `${backend} ${size} at ${deadline} ms: recall ${figures.recall?.toFixed(3) ?? "none"}, ${figures.cut} cut and ${figures.late} late of ${figures.answered}${unpaired === 0 ? "" : `, ${unpaired} questions unpaired`}`,
       );
     }
   } finally {

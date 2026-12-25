@@ -109,7 +109,12 @@ export function checkBatch(batch: unknown): Required<CommitBatch> {
   };
 }
 
-/** What one plane's batches did since it was built (tests and engram doctor; never served per actor). */
+/**
+ * What one plane's batches did since it was built: read in process only
+ * (batchStats), by tests today. No surface serves it; card GV54 states it on
+ * one, with card GV31's disclosure class, since the counts are other actors'
+ * acts and the record error's message may quote one.
+ */
 export interface BatchStats {
   /** Batches run. */
   batches: number;

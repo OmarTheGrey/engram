@@ -57,6 +57,7 @@ import {
   adoptStoreItems,
   createPlane,
   type Durability,
+  type DurabilityReported,
   loadPreset,
   type MemoryItem,
   migrate,
@@ -175,6 +176,38 @@ export function checkDigestKey(target: DbTarget): CheckResult {
 }
 
 /**
+ * A reported durability mode's status and what a commit under it survives:
+ * the one wording of doctor's check and of engram_doctor's over a server
+ * (card GV53). Normal is a warning, never a failure: a surface or the
+ * database asked for it.
+ */
+export function durabilityWords(mode: DurabilityReported): {
+  status: "ok" | "warn";
+  survives: string;
+} {
+  switch (mode) {
+    case "full":
+      return {
+        status: "ok",
+        survives: "a committed decision survives an application crash and a power loss",
+      };
+    case "normal":
+      return {
+        status: "warn",
+        survives:
+          "a committed decision survives an application crash, not a power loss or an operating system crash (on Postgres, nor the server's crash): the last commits can be lost",
+      };
+    case "memory":
+      return { status: "ok", survives: "nothing survives the process" };
+    case "other":
+      return {
+        status: "warn",
+        survives: "neither full nor normal; what a commit survives is not stated",
+      };
+  }
+}
+
+/**
  * Card GV6: the durability mode the log commits under (db/durability.ts),
  * read back from a connection opened as a surface given `--durability`
  * opens it, creating nothing: the backend's own setting and what a committed
@@ -184,20 +217,10 @@ export function checkDigestKey(target: DbTarget): CheckResult {
 export function checkDurabilityMode(target: DbTarget, mode: Durability | undefined): CheckResult {
   const report = inspectDurability(target, mode);
   if (report === undefined) return ["skip", "no log yet; the first open by a surface creates it"];
-  if (report.mode === "memory")
-    return ["ok", `in memory (${report.setting}): nothing survives the process`];
-  if (report.mode === "other" || report.survives === null)
-    return [
-      "warn",
-      `${report.setting}: neither full nor normal; what a commit survives is not stated`,
-    ];
-  const survives = report.survives.power_loss
-    ? "a committed decision survives an application crash and a power loss"
-    : "a committed decision survives an application crash, not a power loss or an operating system crash (on Postgres, nor the server's crash): the last commits can be lost";
-  return [
-    report.mode === "full" ? "ok" : "warn",
-    `${report.mode} (${report.setting}): ${survives}`,
-  ];
+  const { status, survives } = durabilityWords(report.mode);
+  if (report.mode === "memory") return [status, `in memory (${report.setting}): ${survives}`];
+  if (report.mode === "other") return [status, `${report.setting}: ${survives}`];
+  return [status, `${report.mode} (${report.setting}): ${survives}`];
 }
 
 /**

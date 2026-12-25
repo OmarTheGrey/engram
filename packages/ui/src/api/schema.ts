@@ -5505,10 +5505,10 @@ export interface components {
              */
             noninterference?: true;
             /**
-             * @description Card GV6's review, closed by card GV53: the durability mode the server's log commits under (`engram serve --durability`, db/durability.ts): `full`, the default, or `normal` (SQLite's synchronous NORMAL, Postgres's synchronous_commit off, so a crash can lose the last commits). A server setting, the same for every viewer; `engram_doctor` over --server reads it. Absent from a workspace over a log its caller opened, and from a server older than this field.
+             * @description Card GV6's review, closed by card GV53: the durability mode the server's log commits under, read back from its connection when it opened the log (db/durability.ts), not taken from `engram serve --durability`: `full` (a commit survives a power loss), `normal` (SQLite's synchronous NORMAL, Postgres's synchronous_commit off, whether the flag or the database set it, so a power loss can lose the last commits), `memory` (an in-memory log: nothing survives the process) or `other` (a setting neither mode names). A setting of the server and its database, the same for every viewer; `engram_doctor` over --server reads it. Absent from a workspace over a log its caller opened, and from a server older than this field.
              * @enum {string}
              */
-            durability?: "full" | "normal";
+            durability?: "full" | "normal" | "memory" | "other";
         };
         HealthResponse: {
             /** @constant */

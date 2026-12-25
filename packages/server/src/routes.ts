@@ -2388,7 +2388,7 @@ export const ROUTES: readonly Route[] = [
       minted: credentialMinted === true,
       // Card GV31: the option's signal, so a client words what is not answered.
       ...(workspace.responses?.noninterference === true ? { noninterference: true as const } : {}),
-      // Card GV53 (card GV6's review): the mode the opener opened the log under.
+      // Card GV53 (card GV6's review): the mode the log's connection reports.
       ...(workspace.durability === undefined ? {} : { durability: workspace.durability }),
     }),
   }),
