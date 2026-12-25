@@ -136,8 +136,10 @@ import {
   noticeLine,
   noticesLines,
   optOutWords,
+  type PolicyHistory,
   plural,
   policyDiffLines,
+  policyHistoryLines,
   policyLines,
   preview,
   printableLines,
@@ -246,6 +248,8 @@ export interface WorkspaceFlags {
   durability?: string | undefined;
   /** Card GV6: engram guard --guard-batch on|<ms>[,<size>], in process only. */
   "guard-batch"?: string | undefined;
+  /** Card GV32b: engram policy history --audit-scope, in process only. */
+  "audit-scope"?: string | undefined;
 }
 
 /**
@@ -414,7 +418,18 @@ export function session(
   makeActor: () => Actor,
 ): { conn: Connection; actor: Actor } {
   let actor: Actor | undefined;
-  const ws = workspaceOf(flags, options.requireStore, options.readOnlyStore === true);
+  const base = workspaceOf(flags, options.requireStore, options.readOnlyStore === true);
+  // Card GV32b: every plane command's workspace is governed: its open records
+  // a policy change against the log's head, named for the command's actor,
+  // and every event it appends names the policy's sha256.
+  const ws = () => ({
+    ...base(),
+    governance: {
+      actor: () => actor?.id,
+      now: () => io.now(),
+      ...(flags["audit-scope"] === undefined ? {} : { auditScope: flags["audit-scope"] }),
+    },
+  });
   const conn = connect(io, flags, ws, (ws) => {
     actor = makeActor();
     ws.open(options.mustExist === true);
@@ -3019,6 +3034,62 @@ export const POLICY_DIFF = plane({
 });
 
 /**
+ * --audit-scope as given (card GV32b): a scope, and this process's own, so
+ * refused over a server, which names its own.
+ */
+export function auditScopeOf(
+  given: string | undefined,
+  server: string | undefined,
+): string | undefined {
+  if (given === undefined) return undefined;
+  if (server !== undefined)
+    throw new UsageError(
+      "--audit-scope names this process's audit scope; over --server give it to engram serve",
+    );
+  if (!Scope.safeParse(given).success)
+    throw new UsageError(`--audit-scope ${given} is not a scope`);
+  return given;
+}
+
+/**
+ * `engram policy history [--audit-scope <scope>]` (card GV32b): POST
+ * /policy/history, the policy and membership changes the log recorded, as
+ * the actor may see them (every one to a member of the audit scope, its own
+ * membership changes to anyone else). Opens a governed workspace like every
+ * plane command, so an open under a changed policy is recorded first and
+ * then listed. Appends nothing of its own. Exit 0.
+ */
+export const POLICY_HISTORY = plane({
+  options: OPTIONS["policy history"],
+  allowPositionals: false,
+  prepare(values, _positionals, io) {
+    auditScopeOf(values["audit-scope"], serverOf(io, values));
+    const actor = buildActor(values, values.owner);
+    return {
+      io,
+      flags: {
+        db: values.db,
+        policy: values.policy,
+        server: values.server,
+        "audit-scope": values["audit-scope"],
+      },
+      session: { requireStore: false, mustExist: true, readOnlyStore: true },
+      actor: () => actor,
+      json: values.json === true,
+    };
+  },
+  request: (_p, actor) => ({ actor: must(actor) }),
+  call: async (conn, body) =>
+    result(await conn.client.POST("/api/v1/policy/history", { body })) as unknown as PolicyHistory,
+  print: (p, actor, history, conn) => ({
+    code: 0,
+    out: p.json
+      ? json(history)
+      : text([...policyHistoryLines(history, must(actor).id), logHint(conn)]),
+  }),
+});
+
+/**
  * `engram scopes` (card E8.15a, over card E8.14's route): the scopes the
  * actor can see, by membership or through a live grant, POST /scopes. It is
  * a read: one read event, and with a store the same sweep and adoption as
@@ -4445,6 +4516,7 @@ export function policyCommand(args: string[], io: Io): Promise<number> {
   const [sub, ...rest] = args;
   if (sub === "test") return runPlane(POLICY_TEST, rest, io);
   if (sub === "diff") return runPlane(POLICY_DIFF, rest, io);
+  if (sub === "history") return runPlane(POLICY_HISTORY, rest, io);
   return runPlane(POLICY, args, io);
 }
 export function scopesCommand(args: string[], io: Io): Promise<number> {

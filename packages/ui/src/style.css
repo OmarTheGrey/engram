@@ -311,6 +311,15 @@ tbody tr[data-testid$="timeline-row"] {
   padding: 0;
 }
 
+/* Card GV32b: a governance change marked, the policy's sha256 shortened. */
+.event-table .governance-mark {
+  font-weight: 600;
+}
+
+.event-table .policy-sha {
+  color: var(--muted, inherit);
+}
+
 .event-table .col-seq {
   width: 48px;
 }

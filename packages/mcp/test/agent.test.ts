@@ -7,7 +7,13 @@
 // delegated authority, and the plane still decides.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { keepChain, rollupReads } from "@engram/core";
+import {
+  keepChain,
+  loadPreset,
+  recordMembershipsNow,
+  recordPolicyNow,
+  rollupReads,
+} from "@engram/core";
 import { attestations, attested, ROUTE_ACTS, ROUTES } from "@engram/server";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -52,6 +58,8 @@ const AGENT = [
   "memory_events",
   "memory_who_can_read",
   "memory_diff",
+  // Card GV32b, in the audit toolset.
+  "memory_policy_history",
   "memory_export",
   "memory_approvals",
   "memory_approve",
@@ -120,9 +128,11 @@ const N = (outcome: Outcome) => nextLine(outcome, {}, FULL, true);
 /**
  * The most characters the agent profile's descriptions take together, the
  * twin toolset apart (ADR 0060). Raised from 6,500 to 6,800 by card TW24,
- * whose batch tool did not fit (ADR 0060's amendment of 2026-12-08).
+ * whose batch tool did not fit (ADR 0060's amendment of 2026-12-08). Raised
+ * to 7,050 by card GV32b, whose memory_policy_history is in the audit toolset
+ * (ADR 0060's amendment of card GV32b).
  */
-const DESCRIPTION_BUDGET = 6_800;
+const DESCRIPTION_BUDGET = 7_050;
 /**
  * The twin toolset's own budget (card TW6, ADR 0060's amendment of
  * 2026-12-05): every twin tool of the plan's cards, TW6's twin_profile first.
@@ -846,6 +856,59 @@ describe("the agent profile's tools, each through an MCP client", () => {
     const bad = await call("memory_policy_test", { suite: { nope: true } });
     expect(bad.isError).toBe(true);
     expect(nextOf(bad.text)[0]).toContain("a minimal valid call");
+  });
+
+  // Card GV32b: the recorded policy and membership changes, and a receipt's
+  // policy_sha256 compared with the log's as a plain string.
+  it("memory_policy_history: every change to an auditor, its own to anyone else, a sha256 checked", async () => {
+    const ws = await agentWorkspace();
+    let n = 0;
+    const newId = () => id(9_000 + ++n);
+    const medium = loadPreset("medium");
+    const strict = recordPolicyNow(ws.db, {
+      policy: loadPreset("strict"),
+      recorder: "process:engram",
+      at: NOW,
+      newId,
+    });
+    const now = recordPolicyNow(ws.db, {
+      policy: medium,
+      recorder: "process:engram",
+      at: NOW,
+      newId,
+    });
+    const reread = (memberships: string[]) =>
+      recordMembershipsNow(ws.db, {
+        configured: new Map([["person:dana", [{ level: "person", memberships, source: "user" }]]]),
+        recorder: "process:engram",
+        policy: medium,
+        files: ["key file"],
+        at: NOW,
+        newId,
+      });
+    reread(["person:dana"]);
+    reread(["person:dana", "team:x"]);
+    const auditor = { ...SAM, memberships: [...SAM.memberships, "role:audit"] };
+    const { call: audit } = await agentClient(ws, auditor);
+    const all = await audit("memory_policy_history", { sha256: strict.sha256 });
+    expect(all.isError).toBe(false);
+    expect(all.structured).toMatchObject({ auditor: true, audit_scope: "role:audit" });
+    const changes = all.structured.changes as { change: { kind: string } }[];
+    expect(changes.map((c) => c.change.kind)).toEqual(["policy", "membership"]);
+    // The old policy is not in force, and the policy change names it.
+    expect(all.structured.sha256_check).toMatchObject({
+      sha256: strict.sha256,
+      in_force: false,
+      named_by: [now.event?.seq],
+    });
+    const { call: dana } = await agentClient(ws, DANA_X);
+    const own = await dana("memory_policy_history", { sha256: now.sha256 });
+    expect(own.structured).toMatchObject({ auditor: false, policy: null });
+    expect((own.structured.changes as unknown[]).length).toBe(1);
+    // Not shown the head, so whether it is in force is not said.
+    expect(own.structured.sha256_check).toMatchObject({ in_force: null });
+    const bad = await dana("memory_policy_history", { sha256: "NOT-HEX" });
+    expect(bad.isError).toBe(true);
   });
 
   // Card TW47's review: the identifier packs are reachable over the MCP. A

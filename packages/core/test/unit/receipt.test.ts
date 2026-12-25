@@ -115,6 +115,8 @@ interface Setup {
   twice?: true;
   /** Issue without a store identity. */
   noIdentity?: true;
+  /** The policy, when not the mode's own. */
+  policy?: Policy;
   /** Writes before the chain begins (card GV50, item 10): unchained events, then keepChain. */
   preChain?: (plane: ReturnType<typeof createPlane>, deps: PlaneDeps) => Promise<void>;
 }
@@ -124,7 +126,7 @@ async function receipted(db: Db, setup: Setup = {}): Promise<Fixture> {
   migrate(db);
   if (setup.preChain === undefined) keepChain(db, seededKeeper(914));
   const digest = keepDigestKey(db, { newKey: () => seededBytes("digest 914")(32) });
-  const policy = setup.mode === "shred" ? shredPolicy() : testPolicy();
+  const policy = setup.policy ?? (setup.mode === "shred" ? shredPolicy() : testPolicy());
   const provider = setup.mode === "shred" ? fakeKeyProvider({ seed: "keys 914" }) : undefined;
   const adapter = setup.adapter ?? createFakeAdapter({ history: false });
   let n = 0;
@@ -281,6 +283,32 @@ function failingFor(key: string): Adapter {
 
 forEachBackend((backend) => {
   describe("the acceptance: every tamper case is detected", () => {
+    // Found by card GV32b's gates: a question the leaver asked another person
+    // (card TW16) is erased with the leaver from the asked person's scope, and
+    // the receipt counted erase events of the person scope only, so an
+    // offboarding that erased one had no receipt at all, after the erasure.
+    test("an offboarding that erases a question the leaver asked another person has its receipt, which counts it", async () => {
+      const policy = {
+        ...testPolicy(),
+        approval: { routes: [{ scope: "person", approvers: ["owner"], expires_after: 604_800 }] },
+      } as Policy;
+      const f = await receipted(backend.open(), {
+        policy,
+        before: async (plane) => {
+          const ask = await plane.askPerson(alice, BOB, `${CANARY} when is the freeze?`, at(5));
+          expect(ask.decision, ask.event.reason).toBe("allow");
+        },
+      });
+      const plain = await receipted(sqliteBackend.open(), { policy });
+      expect(f.statement.predicate.results.items_erased).toBe(
+        plain.statement.predicate.results.items_erased + 1,
+      );
+      expect(f.statement.predicate.manifest.erase).toBe(f.statement.predicate.results.items_erased);
+      expect(f.statement.predicate.results.store.no_record).toBe(1);
+      expect(f.text).not.toContain(CANARY);
+      const v = await verifyErasureReceipt(f.db, reparse(f.text), f.options);
+      expect(apartFromBytes(v), JSON.stringify(v.checks)).toBe("valid");
+    });
     test("the receipt as issued: every check agrees, and only the log's bytes are left unread", async () => {
       const f = await receipted(backend.open());
       const v = await verifyErasureReceipt(f.db, reparse(f.text), f.options);

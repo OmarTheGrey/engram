@@ -304,6 +304,9 @@ export async function eraseCommand(args: string[], io: Io): Promise<number> {
     home: io.home,
     env: io.env,
     newId: io.newId,
+    // Card GV32b: an offboarding's events name the policy's sha256, and a
+    // changed policy is recorded before it, as for every plane command.
+    governance: { actor: () => actor.id, now: () => io.now() },
   });
   try {
     // Checked before the log is opened and anything erased: the receipt can be put in place.

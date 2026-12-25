@@ -14,12 +14,17 @@
 // person's or an agent's by the source its write states, each badge's
 // sentence in its title; a row of chips above the table, each with the
 // badge's own word and count, filters by it (review of card TW4, finding 4).
+//
+// The policy that decided it (card GV32b): beside the policy id, an event
+// that names its policy's sha256 shows it shortened (in full in its title
+// and the detail), and a policy or membership change is marked as one.
 
 import {
   attestationBadge,
   attestationChips,
   filterEvents,
   filterOptions,
+  policyShaText,
   scopeText,
   type TimelineFilter,
 } from "@engram/view";
@@ -35,6 +40,7 @@ import {
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useMemo, useRef, useState } from "react";
 import type { EventAttestation, MemoryEvent } from "./api/index.ts";
+import { governanceMark } from "./governance-mark.ts";
 
 const features = tableFeatures({
   rowSortingFeature,
@@ -279,6 +285,26 @@ export function EventTable({
                   <td>{scopeText(e)}</td>
                   <td>
                     <code>{e.policy_id}</code>
+                    {governanceMark(e) !== null && (
+                      <span
+                        className="governance-mark"
+                        data-testid={`${prefix}governance-mark`}
+                        data-mark={governanceMark(e) ?? undefined}
+                      >
+                        {" "}
+                        {governanceMark(e)}
+                      </span>
+                    )}
+                    {policyShaText(e) !== null && (
+                      <code
+                        className="policy-sha"
+                        data-testid={`${prefix}policy-sha`}
+                        title={`policy sha256 ${e.policy_sha256}`}
+                      >
+                        {" "}
+                        {policyShaText(e)}
+                      </code>
+                    )}
                   </td>
                   <td className="reason" title={e.reason}>
                     {e.reason}

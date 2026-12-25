@@ -98,6 +98,8 @@ export * from "./plane/confirm.ts";
 export * from "./plane/disclosures.ts";
 export { classText, type ExportResult, exportReason, isExportEvent } from "./plane/export.ts";
 export * from "./plane/findings.ts";
+// Card GV32b: policy and membership changes recorded, and their history.
+export * from "./plane/governance.ts";
 export * from "./plane/hold.ts";
 export * from "./plane/knowledge.ts";
 export * from "./plane/notices.ts";
@@ -187,6 +189,8 @@ export {
   type Tier,
 } from "./policy/secrets.ts";
 export * from "./policy/withhold.ts";
+// Card GV32b: a governed workspace's handle, stamped with its policy's sha256.
+export { stampHandle } from "./policy-stamp.ts";
 export * from "./portable.ts";
 export { inReasonContext } from "./reason-context.ts";
 export * from "./receipt.ts";

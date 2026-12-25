@@ -504,6 +504,24 @@ args: {"candidate": "strict"}
 expect: ok
 ```
 
+## Who changed the policy or the memberships
+
+Every governed workspace records an open under another policy (`engram/policy/change`, the old and new sha256) and a served surface each actor whose configured memberships changed (`engram/membership/change`). A member of the audit scope sees every change and the policy in force; anyone else only their own membership changes.
+
+```engram-call
+tool: memory_policy_history
+args: {}
+expect: ok
+```
+
+To check an erasure receipt's or an audit report's `policy_sha256` against the log, pass it as `sha256`: the receipt, the report and the log write the same bare lowercase hex, so they compare as plain strings. `sha256_check.in_force` says whether it is the policy in force (null when you are not shown it), `named_by` the seqs of the changes that name it (their event ids where the server answers no seq).
+
+```engram-call
+tool: memory_policy_history
+args: {"sha256": "0f3c9e2a7b5d4e6f8a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6071"}
+expect: ok
+```
+
 ## A policy check: national identifiers held by their check digits
 
 <!-- engram-call policy: {"content_guards": {"pii": "block", "identifier_packs": ["br"]}} -->

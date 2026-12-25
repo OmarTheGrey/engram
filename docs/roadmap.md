@@ -780,7 +780,7 @@ Amended on 2026-12-13: GV1, GV2, GV5 to GV8, GV10 to GV14, GV16 to GV19, GV21 to
 |------|------|--------|---------|
 | GV31 | Noninterference stated and tested on every route, outside a declared list of fields | merged into post-dogfood as #342 (2026-12-21) | GV1 |
 | GV32 | The governors governed: policy and membership changes in the hash chain, each decision naming the policy's sha256; its pull request 1, the schema change alone (schema version 3, migration 19) | merged into post-dogfood as #360 (2026-12-24), pull request 1 (the schema change); pull request 2 is card GV32b | GV9, GV1 |
-| GV32b | The governors governed, the behaviour: card GV32's pull request 2 (policy and membership changes recorded, each decision naming the policy's sha256, the history on every surface) | not started (written 2026-12-24) | GV32, GV4, GV23, GV31 |
+| GV32b | The governors governed, the behaviour: card GV32's pull request 2 (policy and membership changes recorded, each decision naming the policy's sha256, the history on every surface) | done on branch gv32b-round6 (2026-12-25), not yet reviewed | GV32, GV4, GV23, GV31 |
 | GV33 | The directory: group claims and a CSV or SCIM import mapped to memberships | not started | GV32, GV32b |
 | GV34 | The audience: an answer cleared for everyone who will see or hear it | not started | GV10 |
 | GV35 | The guard before every model call: the AI SDK middleware, the kit and pi's recall | not started | GV1, GV7 |

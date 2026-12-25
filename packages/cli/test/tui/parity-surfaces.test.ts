@@ -329,7 +329,7 @@ describe("E8.15d parity: this part's commands", () => {
     await h.quit();
   });
 
-  it("reaches the policy's test and diff from the policy screen (card E2.20)", async () => {
+  it("reaches the policy's test, diff and recorded changes from the policy screen (cards E2.20 and GV32b)", async () => {
     const cwd = await tempDir();
     const h = await startHarness({ cwd, home: cwd, given: {} });
     h.app.openCommand(command("policy") as CommandSpec);
@@ -342,6 +342,7 @@ describe("E8.15d parity: this part's commands", () => {
     for (const [id, name, title] of [
       ["button:policy-test", "policy test", "Test a policy"],
       ["button:policy-diff", "policy diff", "Diff a policy against a ceiling"],
+      ["button:policy-history", "policy history", "Policy and membership changes"],
     ] as const) {
       expect(screen.focusOn(id), id).toBe(true);
       await screen.action("accept", h.app);

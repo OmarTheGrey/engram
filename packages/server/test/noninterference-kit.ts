@@ -63,6 +63,8 @@ import {
   planSupersession,
   REPLAY_THRESHOLD,
   readableScope,
+  recordMembershipsNow,
+  recordPolicyNow,
   releaseHeldAnswer,
   strictContentHash,
   twinEvidence,
@@ -359,7 +361,11 @@ export type HiddenOp =
  * index (`retrieval: { pipeline: "index" }`, engram serve --retrieval index),
  * so every guard finds its candidates by it. `batch` (card GV6), in process
  * with guards decided on one read snapshot and committed in a batch
- * (`commit: { batch }`, engram serve --guard-batch).
+ * (`commit: { batch }`, engram serve --guard-batch). `governed` (card GV32b),
+ * in process with the plane option `governance: { record: true }` (every
+ * served or CLI workspace), so every event names the policy's sha256 at
+ * schema version 3, after a policy change and a membership baseline the
+ * shared history records.
  */
 export type Setup =
   | "plain"
@@ -372,7 +378,8 @@ export type Setup =
   | "delegate"
   | "minted"
   | "index"
-  | "batch";
+  | "batch"
+  | "governed";
 export const SETUPS: readonly Setup[] = [
   "plain",
   "keyed",
@@ -385,6 +392,7 @@ export const SETUPS: readonly Setup[] = [
   "minted",
   "index",
   "batch",
+  "governed",
 ];
 /** The operator's checkpoint signer in the keyed setup: a fixed test key, never a real one. */
 const OPERATOR = fixedSigner("gv31 operator");
@@ -678,7 +686,44 @@ async function servedLog(
     ...(setup === "index" ? { retrieval: { pipeline: "index" as const } } : {}),
     // Card GV6: guards decided on one read snapshot and committed in a batch.
     ...(setup === "batch" ? { commit: { batch: { max_wait_ms: 0 } } } : {}),
+    // Card GV32b: every event names the policy's sha256.
+    ...(setup === "governed" ? { governance: { record: true as const } } : {}),
   };
+  // Card GV32b: the shared history opens under the preset after another
+  // policy, so the log holds a policy change and a membership baseline.
+  if (setup === "governed") {
+    recordPolicyNow(db, {
+      policy: loadPreset(policy.id === "strict" ? "permissive" : "strict"),
+      recorder: "process:engram",
+      at: T_SHARED,
+      newId,
+    });
+    recordPolicyNow(db, { policy, recorder: "process:engram", at: T_SHARED, newId });
+    recordMembershipsNow(db, {
+      configured: new Map([
+        ["person:ann", [{ level: "person", memberships: ["person:ann"], source: "user" }]],
+      ]),
+      recorder: "process:engram",
+      policy,
+      files: ["key file"],
+      at: T_SHARED,
+      newId,
+    });
+    // A second reread changes A's memberships, so its own history holds one change.
+    recordMembershipsNow(db, {
+      configured: new Map([
+        [
+          "person:ann",
+          [{ level: "person", memberships: ["person:ann", "team:x"], source: "user" }],
+        ],
+      ]),
+      recorder: "process:engram",
+      policy,
+      files: ["key file"],
+      at: T_SHARED,
+      newId,
+    });
+  }
   const plane = createPlane(deps);
   let clock = T_SHARED;
   // The background adoption (card GV1) on the kit's own monotonic clock: its
@@ -697,6 +742,17 @@ async function servedLog(
     ...(folder === undefined ? {} : { ingestRoot: join(folder, "ingest") }),
     adoption: { clock: { now: () => monotonic, every: () => () => {} }, now: () => clock },
     ...(noninterference ? { responses: { noninterference: true } } : {}),
+    // Card GV32b: the governance a served workspace records.
+    ...(setup === "governed"
+      ? {
+          governance: {
+            auditScope: "role:audit",
+            recorder: "process:engram",
+            policy: () => undefined,
+            takePolicyChange: () => false,
+          },
+        }
+      : {}),
   });
   const errors: unknown[] = [];
   const credentials = isKeySetup(setup)
@@ -1636,6 +1692,9 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
     },
   ],
   policy: () => [{}],
+  // Card GV32b: the recorded policy and membership changes as A may see them
+  // (its own membership changes; A is no member of the audit scope).
+  policyHistory: ({ asker }) => [{ body: { actor: asker } }],
   policyTest: ({ asker }) => [
     {
       body: {
@@ -2686,6 +2745,16 @@ export async function runCase(
         }),
       );
     }
+    // Card GV32b: whatever route or hidden act appended it, every event of a
+    // governed workspace names the policy it was decided under.
+    if (setup === "governed")
+      for (const l of [l1, l2]) {
+        const unnamed = l.plane.events().filter((e) => e.policy_sha256 === undefined);
+        must(
+          `every governed event names its policy (${unnamed.map((e) => `${e.op} ${e.policy_id}`).join(", ")})`,
+          unnamed.length === 0 ? "allow" : "deny",
+        );
+      }
     return { diffs, calls: plan.length, ran, reached };
   } finally {
     l1.close();

@@ -7,6 +7,7 @@ import type {
   BatchPlan,
   BatchPlanEntry,
   CaseReport,
+  PolicyHistory as CorePolicyHistory,
   Explanation,
   FacetGrantDone,
   FacetGrantPlan,
@@ -432,6 +433,60 @@ export function policyDiffLines(diff: PolicyDiff): string[] {
     );
   return out;
 }
+
+const setText = (xs: readonly string[]) => (xs.length === 0 ? "nothing" : xs.join(", "));
+
+// A server under --noninterference answers no seq (card GV31): a change is
+// then named by its event's id, and where the head was recorded is not said.
+const changeName = (c: { seq?: number; id: string }) =>
+  c.seq === undefined ? `event ${c.id}` : `seq ${c.seq}`;
+const headAt = (seq: number | null | undefined) =>
+  seq === undefined
+    ? ""
+    : seq === null
+      ? ", the log's baseline (no event)"
+      : `, recorded at seq ${seq}`;
+
+/**
+ * The recorded policy and membership changes as `engram policy history`
+ * prints them (card GV32b): the head to an auditor, then each change, oldest
+ * first, with its seq, time, recorder and the policy's sha256 then, and the
+ * answer's notes.
+ */
+export function policyHistoryLines(h: PolicyHistory, viewer: string): string[] {
+  const out = [
+    h.auditor
+      ? `engram policy history: ${plural(h.changes.length, "change")}, shown to ${viewer} as an auditor (a member of ${h.audit_scope})`
+      : `engram policy history: ${plural(h.changes.length, "change")} of ${viewer}'s own memberships (${viewer} is no member of the audit scope ${h.audit_scope})`,
+  ];
+  if (h.policy !== null)
+    out.push(`  policy in force: sha256 ${h.policy.sha256}${headAt(h.policy.seq)}`);
+  for (const c of h.changes) {
+    const at = `${changeName(c)} at ${c.ts}, recorded by ${c.recorded_by}`;
+    if (c.change.kind === "policy")
+      out.push(
+        `  ${at}: policy ${c.change.policy_id} v${c.change.policy_version}`,
+        `    sha256 ${c.change.from} -> ${c.change.to}`,
+      );
+    else {
+      const m = c.change;
+      const moved = (s: { from: string[]; to: string[] }, name: string) =>
+        s.from.join(",") === s.to.join(",")
+          ? []
+          : [`${name} ${setText(s.from)} -> ${setText(s.to)}`];
+      out.push(
+        `  ${at}: memberships of ${m.subject} (${setText(m.files)})`,
+        `    added ${setText(m.added)}; removed ${setText(m.removed)}${[...moved(m.levels, "level"), ...moved(m.sources, "source")].map((x) => `; ${x}`).join("")}`,
+      );
+    }
+    if (c.policy_sha256 !== null) out.push(`    under policy sha256 ${c.policy_sha256}`);
+  }
+  for (const n of h.notes) out.push(`note: ${n}`);
+  return out;
+}
+
+/** What POST /policy/history answers (card GV32b; core's policyHistory and the route's notes). */
+export type PolicyHistory = CorePolicyHistory & { notes: string[] };
 
 /** The supersede route's answer as engram supersede prints it (card L6). */
 export interface SupersedeAnswer {

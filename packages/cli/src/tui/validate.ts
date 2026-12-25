@@ -16,6 +16,7 @@ import {
   LINT,
   POLICY,
   POLICY_DIFF,
+  POLICY_HISTORY,
   POLICY_TEST,
   PROMOTE,
   type Prepared,
@@ -78,6 +79,8 @@ const PLANE: Readonly<Record<string, Preparing>> = {
 const SUBCOMMANDS: Readonly<Record<string, Preparing>> = {
   "policy test": POLICY_TEST,
   "policy diff": POLICY_DIFF,
+  // Card GV32b: policyCommand dispatches on history too.
+  "policy history": POLICY_HISTORY,
   // Card TW6: twinCommand dispatches on profile.
   "twin profile": TWIN_PROFILE,
   // Card TW16: reviewCommand dispatches on answer, twinCommand on ask-person and asks.

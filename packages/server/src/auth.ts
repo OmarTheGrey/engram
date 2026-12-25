@@ -22,7 +22,7 @@
 // actingSource). The
 // binding is identity, not policy: the Plane still makes every decision with
 // the actor it is given (AGENTS.md rule 1).
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { type Actor, type ActRole, actingSource } from "@engram/core";
 import {
   createLocalJWKSet,
@@ -73,6 +73,16 @@ export interface JwtSetup {
   keys: JWTVerifyGetKey;
   /** Each subject of the issuer the operator mapped, and the actor it acts as. */
   subjects: ReadonlyMap<string, HeldActor>;
+  /**
+   * Card GV32b: rereads the subjects file when its size or modification time
+   * changed, replacing `subjects` in place, and tells each listener; a file
+   * that no longer loads empties `subjects` (every token refused until it is
+   * mended) and throws its usage error. Returns whether it reread. Absent on a
+   * setup a caller built by hand.
+   */
+  reload?: () => boolean;
+  /** Registers what runs after a reread (card GV32b). */
+  onReload?: (fn: () => void) => void;
 }
 
 /** The credentials a served surface accepts; at least one is set. */
@@ -213,6 +223,16 @@ export function loadSubjects(path: string, issuer: string): Map<string, HeldActo
   return subjects;
 }
 
+/** A file's size and modification time, or `missing` (card GV32b: the subjects file's reread). */
+function fileStamp(path: string): string {
+  try {
+    const s = statSync(path);
+    return `${s.size}:${s.mtimeMs}`;
+  } catch {
+    return "missing";
+  }
+}
+
 const LOOPBACK_URL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 /**
@@ -284,11 +304,50 @@ export function openCredentials(
       throw new UsageError(
         "--issuer needs --jwks (the issuer's keys) and --subjects (who its subjects act as)",
       );
+    const path = resolvePath(flags.subjects);
+    const issuer = flags.issuer;
+    const subjects = loadSubjects(path, issuer);
+    let seen = fileStamp(path);
+    let failed: unknown;
+    const listeners: (() => void)[] = [];
     credentials.jwt = {
-      issuer: flags.issuer,
+      issuer,
       ...(flags.audience === undefined ? {} : { audience: flags.audience }),
       keys: openJwks(flags.jwks, resolvePath),
-      subjects: loadSubjects(resolvePath(flags.subjects), flags.issuer),
+      subjects,
+      // Card GV32b: reread when the file changed, as the key file is.
+      // A file that failed to load keeps failing every reread until it
+      // changes, so the membership watch never takes the emptied map for a
+      // file that configures no one.
+      reload: () => {
+        const now = fileStamp(path);
+        if (now === seen) {
+          if (failed !== undefined) throw failed;
+          return false;
+        }
+        seen = now;
+        try {
+          const next = loadSubjects(path, issuer);
+          subjects.clear();
+          for (const [k, v] of next) subjects.set(k, v);
+          failed = undefined;
+        } catch (e) {
+          subjects.clear();
+          failed = e;
+          throw e;
+        }
+        for (const fn of listeners) {
+          try {
+            fn();
+          } catch {
+            // a listener's failure is its own
+          }
+        }
+        return true;
+      },
+      onReload: (fn) => {
+        listeners.push(fn);
+      },
     };
   }
   return credentials;
@@ -345,6 +404,12 @@ export async function authenticate(
   }
   const jwt = credentials.jwt;
   if (jwt === undefined) return unauthorized("this server accepts no tokens", true);
+  // Card GV32b: the subjects file as it stands; one that no longer loads maps no subject.
+  try {
+    jwt.reload?.();
+  } catch {
+    // emptied: the subject is refused below
+  }
   let sub: unknown;
   let act: string | undefined;
   try {

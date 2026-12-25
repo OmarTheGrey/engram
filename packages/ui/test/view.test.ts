@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import type { ExplainResponse, MemoryEvent, MemoryItem, ReadResponse } from "../src/api/index.ts";
 import { eventDetail } from "../src/detail.ts";
+import { governanceMark } from "../src/governance-mark.ts";
 import {
   buildLanes,
   explainTarget,
@@ -17,6 +18,7 @@ import {
   otherReaderLine,
   parseMemberships,
   parseRoute,
+  policyShaText,
   reachText,
   scopeText,
   validityText,
@@ -237,6 +239,22 @@ describe("the timeline", () => {
     expect(detail.get("policy id")).toBe("p/write/person");
     expect(detail.get("reason")).toBe("ok");
     expect(detail.size).toBe(11);
+  });
+
+  it("shows each event's policy sha256 shortened and marks a governance change (card GV32b)", () => {
+    const sha = "ab".repeat(32);
+    const stamped = event(7, { policy_sha256: sha, schema_version: 3 } as Partial<MemoryEvent>);
+    expect(policyShaText(stamped)).toBe("abababababab");
+    expect(policyShaText(events[3] as MemoryEvent)).toBeNull();
+    // The full sha256 is a detail row only on an event that names one.
+    expect(new Map(eventDetail(stamped)).get("policy sha256")).toBe(sha);
+    expect(new Map(eventDetail(events[3] as MemoryEvent)).has("policy sha256")).toBe(false);
+    const gate = (policy_id: string) => event(8, { op: "gate", policy_id, item_id: null });
+    expect(governanceMark(gate("engram/policy/change"))).toBe("policy change");
+    expect(governanceMark(gate("engram/membership/change"))).toBe("membership change");
+    expect(governanceMark(gate("p/write/person"))).toBeNull();
+    // By op and rule, never by words: a write under the rule's id is not marked.
+    expect(governanceMark(event(9, { policy_id: "engram/policy/change" }))).toBeNull();
   });
 });
 

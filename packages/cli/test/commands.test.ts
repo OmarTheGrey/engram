@@ -33,6 +33,7 @@ commands:
   policy            the policy the workspace decides with, and its label
   policy test       run a YAML suite of cases against a policy, each failure explained
   policy diff       a structural diff of a candidate policy; fails when it widens the ceiling
+  policy history    the policy and membership changes the log recorded, each with its sha256s
   export            write the actor's memories as a bundle (docs/bundle.md), optionally encrypted
   export --subject <person>  a person's own bundle, and a report of what was derived from it
   import <bundle>   bring a bundle, or a pasted Claude memory list, in as candidates
@@ -548,6 +549,20 @@ policy diff options (card E2.20):
   weaker guard, trust option or drift, an opt-out or approval route dropped or opened.
   The other lints and erasure are listed, never a widening
 
+policy history options (card GV32b):
+  --as <id> --member <scope>  the viewer: a member of the audit scope sees every change, and
+                              the policy head; anyone else its own membership changes
+  --audit-scope <scope>       the audit scope (default role:audit; engram serve and engram mcp
+                              take it too, and over --server the server's own applies)
+  each change names who started the process that recorded it and the policy's sha256 then: a
+  policy change (engram/policy/change) the old and new sha256, the policy's id and version; a
+  membership change (engram/membership/change) the actor, what was added and removed.
+  A governed workspace (every plane command, engram serve, engram mcp) records a policy change
+  when it opens the log under a policy other than the last recorded; engram serve records a
+  membership change when it rereads its key or subjects file (at each request presenting a
+  credential, and every 60 seconds); a change made and undone between two rereads leaves no
+  event. The first governed open, and the first reread, are the baseline. Appends no event
+
 engram export options (the bundle format: docs/bundle.md in the repository):
   --db <path|url>  --policy <preset|path>  and --as or --owner: who exports
   --out <file>                write the bundle there (default stdout)
@@ -644,6 +659,10 @@ serve options:
                               credentials and an https --resource (a TLS proxy in front)
   --port <n>                  the port (default 7313)
   --as <principal>  --member <scope>  the viewer the inspector shows (default none)
+  --audit-scope <scope>       who is shown every policy and membership change (default role:audit)
+  the open records a policy change against the log's head; the key and subjects files are
+  reread at each request presenting a credential and every 60 seconds, and each actor whose
+  memberships, level or source changed is recorded (engram policy history, card GV32b)
   the workspace flags above; runs until stopped
 
 mcp options:
@@ -667,6 +686,9 @@ mcp options:
   --allow-path <folder>       agent profile: a folder the CLI tools (import, erase, keys, log and
                               audit checks, doctor, installs) may also use, beside the project, the
                               workspace's .engram folder and ~/.engram-keys; repeatable
+  --audit-scope <scope>       who memory_policy_history shows every policy and membership change
+                              (default role:audit); over --http with credentials the key and
+                              subjects files are reread and recorded as engram serve does
   --server <url> or the workspace flags above, as for the other commands
 
 mcp install options (card E8.19): engram mcp install <harness>, one of claude-code, codex,

@@ -398,6 +398,9 @@ const SETTINGS: Record<string, readonly (Setup | "option")[] | string> = {
   retrieval: ["index"],
   // Card GV6: engram serve --guard-batch builds the plane with the batch option.
   commit: ["batch"],
+  // Card GV32b: a governed workspace (the plane option, and the workspace's
+  // audit scope and recorder), as every served and CLI workspace is.
+  governance: ["governed"],
   lintModel:
     "the model-based lints' model (card L3), injected by the runner; no served workspace sets it, and the plane never calls a model on a served route",
   lintNli: "the NLI tier's scorer (card L7), injected by the runner; no served workspace sets it",

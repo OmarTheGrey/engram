@@ -29,6 +29,7 @@ import {
   checkProcedure,
   clearReviewFirst,
   currentItems,
+  DEFAULT_AUDIT_SCOPE,
   type Delegation,
   disclosures,
   type ExportResult,
@@ -54,6 +55,7 @@ import {
   planFacetGrant,
   planSupersession,
   policyDiff,
+  policyHistory,
   procedureQueue,
   purposeProblem,
   REPLAY_THRESHOLD,
@@ -105,6 +107,7 @@ import type { z } from "zod";
 import * as C from "./contract.ts";
 import { auditNotesUnderOption, subjectNotesUnderOption } from "./disclosure.ts";
 import { eraseWorkspace, shownReport } from "./erase.ts";
+import { REREAD_NOTE } from "./governance.ts";
 import { type GuardReport, type GuardStats, StatsRefusedError, sloReport } from "./guard-stats.ts";
 import { activeKeyRecord } from "./keys.ts";
 import { signatureCheck } from "./signature.ts";
@@ -382,6 +385,17 @@ export const API_PREFIX = "/api/v1";
 const route = <Req>(r: Route<Req>): Route => r as unknown as Route;
 
 const policyLabel = (w: Workspace) => `${w.policy.id} v${w.policy.version}`;
+
+/** What a policy history answer says beside its changes (card GV32b). */
+function historyNotes(w: Workspace): string[] {
+  return [
+    w.governance === undefined
+      ? "this workspace records no governance: its opener was not asked to (a library or research handle), so it adds no change; the changes listed were recorded by earlier governed openers"
+      : `this workspace records governance: an open under another policy appends one engram/policy/change event, and a served surface records each membership change it finds; changes are named for the actor who started the process (${w.governance.recorder})`,
+    `a policy change is recorded when a governed opener opens the log, never while a process runs (the policy is read once, at start); ${REREAD_NOTE}`,
+    "a log's first governed open, and its first membership reread, take what they find as the baseline with no event; every later difference is a change",
+  ];
+}
 
 /**
  * The background adoption's age as an asker receives it (card GV1's
@@ -1475,6 +1489,24 @@ export const ROUTES: readonly Route[] = [
     errors: [400],
     handler: async ({ workspace, body }) =>
       policyDiff(workspace.policy, body.candidate, body.ceiling ?? workspace.policy),
+  }),
+  // Card GV32b: who governs is governed. The changes the log recorded, read
+  // from its events (core's policyHistory); appends nothing.
+  route<z.infer<typeof C.PolicyHistoryRequest>>({
+    id: "policyHistory",
+    acts: "content",
+    method: "post",
+    path: "/policy/history",
+    summary: `The policy and membership changes the log recorded (card GV32b): each engram/policy/change event (the log opened under a policy other than the one it last recorded: old and new sha256, the policy's id and version) and engram/membership/change event (an actor's configured memberships, level or source changed at a reread of the key or subjects file: what was added and removed), with the actor who started the process that recorded it. Every change, and the policy head, to an auditor (a member of the audit scope the server names, --audit-scope, default ${DEFAULT_AUDIT_SCOPE}); each actor's own membership changes to that actor; nothing else. Notes: ${REREAD_NOTE}. Appends no event.`,
+    request: C.PolicyHistoryRequest,
+    response: C.PolicyHistoryResponse,
+    errors: [400],
+    handler: async ({ workspace, body }) => ({
+      ...policyHistory(workspace.deps.db, body.actor, {
+        auditScope: workspace.governance?.auditScope ?? DEFAULT_AUDIT_SCOPE,
+      }),
+      notes: historyNotes(workspace),
+    }),
   }),
   route<z.infer<typeof C.LintRequest>>({
     id: "lint",

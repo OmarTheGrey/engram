@@ -105,6 +105,15 @@ export {
   otlpSink,
   startExport,
 } from "./export.ts";
+// Card GV32b: the memberships the credential files configure, recorded.
+export {
+  configuredMemberships,
+  GOVERNANCE_REREAD_MS,
+  type MembershipWatch,
+  REREAD_NOTE,
+  type WatchOptions,
+  watchMemberships,
+} from "./governance.ts";
 // Card GV23: the guard's statistics, the operator's surface.
 export {
   BudgetFileError,

@@ -384,6 +384,14 @@ const PATHS: Readonly<
       await pressOn(h, "button:policy-diff");
     },
   },
+  // Card GV32b.
+  "policy history": {
+    from: "the policy screen, Changes recorded",
+    drive: async (h) => {
+      await h.press("y");
+      await pressOn(h, "button:policy-history");
+    },
+  },
   "export --subject": {
     from: "the export screen, Subject access export",
     drive: async (h) => {

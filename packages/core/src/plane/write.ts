@@ -68,7 +68,17 @@ import { leastTrusted } from "../policy/promotion.ts";
 import { ITEM_TTL_ID } from "../policy/retention.ts";
 import { unattestedFloor } from "../policy/trust.ts";
 import { projectionOverride } from "../projection-seam.ts";
-import { Id, type MemoryEvent, MemoryItem, type Policy, ProvenanceKind, Scope } from "../schema.ts";
+import {
+  Id,
+  itemVersion,
+  LABELLED_VERSION,
+  type MemoryEvent,
+  MemoryItem,
+  POLICY_HASH_VERSION,
+  type Policy,
+  ProvenanceKind,
+  Scope,
+} from "../schema.ts";
 import { compareTimestamps } from "../time.ts";
 import { HOLD_WRITE_ID, isHeldAnswer } from "./answer-record.ts";
 import { ASK_WRITE_ID, isAsk } from "./ask-mark.ts";
@@ -1349,7 +1359,21 @@ export function gatedWrite(
   input: MemoryItem,
   at: string,
 ): Promise<WriteResult> {
-  return inWriteQueue(deps.db, () => decideAndWrite(deps, actor, input, at));
+  return inWriteQueue(deps.db, () => decideAndWrite(deps, actor, atItemVersion(input), at));
+}
+
+/**
+ * Card GV32b (card GV32's final review): no item field is of schema version
+ * 3, so an item a caller gives above version 2 is written, to the store and
+ * the log, at the lowest version that holds it (itemVersion); at 1 or 2 the
+ * caller's version is kept (card GV9). A value the schema refuses is left for
+ * the gate's schema rule to refuse.
+ */
+function atItemVersion(input: MemoryItem): MemoryItem {
+  const given = (input as { schema_version?: unknown } | null)?.schema_version;
+  if (typeof given !== "number" || given <= LABELLED_VERSION || given > POLICY_HASH_VERSION)
+    return input;
+  return { ...input, schema_version: itemVersion(input) };
 }
 
 /**

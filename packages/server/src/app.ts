@@ -497,6 +497,10 @@ function register(
         // A timer that answers no number (NaN) gives no served time, never a
         // poisoned histogram (the collector also leaves any non-finite time out).
         const served = timer === undefined || arrived === undefined ? null : timer() - arrived;
+        // Card GV32b (card GV23's finding): the first guard after an open that
+        // recorded a policy change is kept apart, as after_policy_reload.
+        if (r.id === "guard" && workspace.governance?.takePolicyChange() === true)
+          stats.coldNext("after_policy_reload");
         plumbing.answered(served !== null && Number.isFinite(served) ? served : null);
         // Card GV7 counts here a deadline that left nothing; card GV22's
         // refusals were counted before the route ran (admissionRefusal).

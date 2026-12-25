@@ -331,6 +331,13 @@ export interface KeyStore {
   active(now: string): number;
   /** The record of the active key `id` at `now`, or undefined (card TW62: a key's record names an existing key). */
   record(id: string, now: string): KeyRecord | undefined;
+  /**
+   * Every record of the file as it stands, reread first when its size or
+   * modification time changed (card GV32b: the memberships it configures).
+   */
+  records?(): readonly KeyRecord[];
+  /** Registers what runs after a reread found the file changed (card GV32b); a listener's throw is its own. */
+  onReload?(fn: () => void): void;
 }
 
 /** The record of the active key `id` in the key file at `path`, or undefined; a missing file holds none. */
@@ -387,12 +394,21 @@ export function openKeyStore(
   /** The digests of the keys that failed since the key file last changed, oldest first. */
   const failed = new Set<string>();
   const check = options.verifyHash ?? verifyKeyHash;
+  // Card GV32b: what runs after a reread found the file changed.
+  const listeners: (() => void)[] = [];
   const current = () => {
     const now = stamp(path);
     if (now !== seen) {
       file = readKeyFile(path);
       seen = now;
       failed.clear();
+      for (const fn of listeners) {
+        try {
+          fn();
+        } catch {
+          // a listener's failure is its own; the request goes on
+        }
+      }
     }
     return file;
   };
@@ -462,6 +478,10 @@ export function openKeyStore(
     record(id, now) {
       const k = current().keys.find((r) => r.id === id);
       return k !== undefined && keyStatus(k, now) === "active" ? k : undefined;
+    },
+    records: () => current().keys,
+    onReload(fn) {
+      listeners.push(fn);
     },
   };
 }

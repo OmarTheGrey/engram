@@ -3,19 +3,19 @@
 | 1 +- Commands -----------------------------------------------------------+   |
 | > | > prom                                                               |   |
 |   |                                                                      |ry |
-|   | > Promote an item             engram promote <itemId>                |   |
-|   |   Stage your own prompts      engram ingest stage                    |   |
-|   |   Doctor                      engram doctor                          |ts |
-|   |   Harness memory              engram discover                        |.  |
-|   |   Scan sessions and exports   engram ingest scan                     |   |
-|   |   Verify the log              engram log verify                      |   |
-|   |   Export an audit report      engram audit export                    |   |
-|   |   Check a write               engram check                           |   |
-|   |   Ask a twin                  engram twin ask <person> <question>    |t, |
-| 2 |   Write a memory              engram write                           |   |
-|   |   Your voice                  engram twin voice [act]                |   |
-|   |   Guard a question            engram guard <question>                |   |
-|   |   Resume your twin            engram resume                          |   |
+|   | > Promote an item               engram promote <itemId>              |   |
+|   |   Stage your own prompts        engram ingest stage                  |   |
+|   |   Doctor                        engram doctor                        |ts |
+|   |   Harness memory                engram discover                      |.  |
+|   |   Scan sessions and exports     engram ingest scan                   |   |
+|   |   Verify the log                engram log verify                    |   |
+|   |   Export an audit report        engram audit export                  |   |
+|   |   Check a write                 engram check                         |   |
+|   |   Ask a twin                    engram twin ask <person> <question>  |t, |
+| 2 |   Write a memory                engram write                         |   |
+|   |   Your voice                    engram twin voice [act]              |   |
+|   |   Guard a question              engram guard <question>              |   |
+|   |   Resume your twin              engram resume                        |   |
 |   |                                                                      |   |
 |   | enter open   tab fill   esc close                                    |   |
 +---+----------------------------------------------------------------------+---+

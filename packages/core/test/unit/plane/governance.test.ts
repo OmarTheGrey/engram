@@ -217,9 +217,8 @@ forEachBackend((backend) => {
   });
 
   describe("memberships recorded at a reread", () => {
-    const configured = (
-      entries: Record<string, CredentialGrant[]>,
-    ): ConfiguredMemberships => new Map(Object.entries(entries));
+    const configured = (entries: Record<string, CredentialGrant[]>): ConfiguredMemberships =>
+      new Map(Object.entries(entries));
 
     test("the first reread is the baseline; one event per changed actor after; none when unchanged", async () => {
       const db = logOn(backend.open());
@@ -338,6 +337,55 @@ forEachBackend((backend) => {
       expect(r3.events).toHaveLength(1);
       expect(r3.events[0]?.reason).toContain("source user to model, user");
       expect(verifyChain(db).first_break).toBeNull();
+    });
+
+    test("a baseline of no one is taken once: the first actor added after it is recorded", () => {
+      const db = logOn(backend.open());
+      const policy = testPolicy();
+      const reread = (who: Record<string, CredentialGrant[]>, seed: number) =>
+        recordMembershipsNow(db, {
+          configured: configured(who),
+          recorder: PROCESS_PRINCIPAL,
+          policy,
+          files: ["key file"],
+          at: AT,
+          newId: ids(seed),
+        });
+      expect(reread({}, 360)).toEqual({ events: [], baseline: true });
+      expect(reread({}, 365)).toEqual({ events: [], baseline: false });
+      const added = reread({ [omar.id]: [grant(["person:omar"])] }, 370);
+      expect(added.baseline).toBe(false);
+      expect(added.events.map((e) => parseGovernanceRecord(e.reason))).toEqual([
+        expect.objectContaining({ subject: omar.id, added: ["person:omar"], removed: [] }),
+      ]);
+    });
+
+    test("each head is found by its primary key, never a scan of the table", () => {
+      const db = logOn(backend.open());
+      // Planned as on a large table: Postgres reads a table of one page whole otherwise.
+      if (db.dialect === "postgres") db.exec("SET enable_seqscan = off");
+      const plan = (sql: string, params: string[]) =>
+        db
+          .prepare(`${db.dialect === "sqlite" ? "EXPLAIN QUERY PLAN" : "EXPLAIN"} ${sql}`)
+          .all(...params)
+          .map((r) => String(r.detail ?? r["QUERY PLAN"]))
+          .join("\n");
+      const one = plan(
+        "SELECT digest, state, seq FROM governance_heads WHERE kind = ? AND subject = ?",
+        ["policy", "policy"],
+      );
+      const range = plan("SELECT subject, digest, state FROM governance_heads WHERE kind = ?", [
+        "membership",
+      ]);
+      const sqlite = db.dialect === "sqlite";
+      expect(one).toMatch(
+        sqlite
+          ? /SEARCH governance_heads .*\(kind=\? AND subject=\?\)/
+          : /Index Cond: .*kind.*subject/,
+      );
+      expect(range).toMatch(
+        sqlite ? /SEARCH governance_heads .*\(kind=\?\)/ : /Index Cond: .*kind/,
+      );
     });
 
     test("a membership change moves the reach epoch: a snapshot taken before it is not served again (card GV4)", async () => {
@@ -487,7 +535,12 @@ forEachBackend((backend) => {
         newId: ids(910),
       });
       const next = testPolicy({ id: "next" });
-      const p = recordPolicyNow(db, { policy: next, recorder: omar.id, at: LATER, newId: ids(920) });
+      const p = recordPolicyNow(db, {
+        policy: next,
+        recorder: omar.id,
+        at: LATER,
+        newId: ids(920),
+      });
       const m = recordMembershipsNow(db, {
         configured: new Map([
           [omar.id, [grant(["person:omar", "team:platform"])]],

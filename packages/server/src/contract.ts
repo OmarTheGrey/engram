@@ -2346,6 +2346,66 @@ export const EventAttestationsResponse = z.strictObject({
 
 export const PolicyResponse = z.strictObject({ policy: Policy, label: z.string() });
 
+/**
+ * The policy and membership changes the log recorded (card GV32b, core's
+ * policyHistory): every change to an auditor, a member of the audit scope
+ * the server names (--audit-scope, default role:audit); each actor's own
+ * membership changes to that actor; nothing else.
+ */
+export const PolicyHistoryRequest = z.strictObject({ actor: Actor });
+const Sha256Hex = z.string().regex(/^[0-9a-f]{64}$/);
+const ChangedSet = z.strictObject({ from: z.array(z.string()), to: z.array(z.string()) });
+export const PolicyChangeRecord = z
+  .strictObject({
+    kind: z.literal("policy"),
+    from: Sha256Hex.meta({ description: "The sha256 of the policy the log last recorded." }),
+    to: Sha256Hex.meta({ description: "The sha256 of the policy the log was opened under." }),
+    policy_id: z.string(),
+    policy_version: z.int(),
+  })
+  .meta({ title: "PolicyChangeRecord" });
+export const MembershipChangeRecord = z
+  .strictObject({
+    kind: z.literal("membership"),
+    subject: z.string().meta({ description: "The actor whose configured memberships changed." }),
+    added: z.array(z.string()),
+    removed: z.array(z.string()),
+    levels: ChangedSet,
+    sources: ChangedSet,
+    files: z.array(z.string()).meta({
+      description: "Which files the reread read (key file, subjects file): labels, never paths.",
+    }),
+  })
+  .meta({ title: "MembershipChangeRecord" });
+export const GovernanceChange = z.strictObject({
+  seq: z.int().nonnegative(),
+  id: z.string(),
+  ts: z.string(),
+  recorded_by: z.string().meta({
+    description:
+      "The actor who started the process that recorded it (its --as), else process:engram; never a key or a file.",
+  }),
+  policy_sha256: Sha256Hex.nullable().meta({
+    description: "The sha256 of the policy in force when it was recorded, as receipts write it.",
+  }),
+  change: z.discriminatedUnion("kind", [PolicyChangeRecord, MembershipChangeRecord]),
+});
+export const PolicyHistoryResponse = z.strictObject({
+  auditor: z.boolean(),
+  audit_scope: z.string(),
+  policy: z
+    .strictObject({
+      sha256: Sha256Hex,
+      seq: z.int().nonnegative().nullable().meta({
+        description: "The seq of the event that recorded it; null for the log's baseline.",
+      }),
+    })
+    .nullable()
+    .meta({ description: "The policy head, to an auditor only." }),
+  changes: z.array(GovernanceChange),
+  notes: z.array(z.string()),
+});
+
 export { PortabilityClass };
 
 /**
@@ -3132,6 +3192,12 @@ export const COMPONENTS = {
   Widening,
   PolicyDiff,
   PolicyDiffRequest,
+  // Card GV32b: the recorded policy and membership changes.
+  PolicyHistoryRequest,
+  PolicyChangeRecord,
+  MembershipChangeRecord,
+  GovernanceChange,
+  PolicyHistoryResponse,
   DistillRequest,
   OpenReport,
   BypassRequest,

@@ -628,6 +628,17 @@ const MCP_INSTALL_OWN = {
   json: JSON_OUT,
 };
 
+/** Card GV32b: the scope whose members are shown every recorded policy and membership change. */
+const AUDIT_SCOPE = flag({
+  type: "string",
+  label: "Audit scope",
+  help: "the scope whose members are shown every policy and membership change (engram policy history)",
+  control: "text",
+  defaultText: "role:audit",
+  advanced: true,
+  card: "GV32b",
+});
+
 /** The parse config of each command's handler (keyed by its first word for key and hook). */
 export const OPTIONS = {
   read: READ_OPTIONS,
@@ -1158,6 +1169,18 @@ export const OPTIONS = {
     json: JSON_OUT,
     ...CLIENT_OPTIONS,
   },
+  // Card GV32b: who governs is governed.
+  "policy history": {
+    db: DB,
+    policy: POLICY,
+    json: JSON_OUT,
+    owner: { ...OWNER, help: "names the actor person:<id> when --as is absent" },
+    as: AS,
+    level: LEVEL,
+    member: MEMBER,
+    "audit-scope": AUDIT_SCOPE,
+    ...CLIENT_OPTIONS,
+  },
   // Card E2.20: policy as code.
   "policy test": {
     policy: {
@@ -1680,6 +1703,8 @@ export const OPTIONS = {
     "guard-admission": GUARD_ADMISSION(
       "off, or <queue>[/<share>],<rate a second>[/<burst>],<wait ms>: at most <queue> guards held at once and <share> of them one actor's, each actor's guards paced by a token bucket, a guard that waited past <wait ms> refused; a refusal is an empty context with engram/guard/overloaded or engram/guard/rate, nothing recorded, counted by engram guard stats",
     ),
+    // Card GV32b: who is shown every recorded policy and membership change.
+    "audit-scope": AUDIT_SCOPE,
   },
   mcp: {
     ...STORE_OPTIONS,
@@ -1717,6 +1742,8 @@ export const OPTIONS = {
     "guard-admission": GUARD_ADMISSION(
       "with --http: off, or <queue>[/<share>],<rate a second>[/<burst>],<wait ms>, admission control of memory_guard across the sessions, as engram serve's; over stdio no guard is refused",
     ),
+    // Card GV32b: who memory_policy_history shows every recorded change.
+    "audit-scope": AUDIT_SCOPE,
     ...MCP_OFFERS,
   },
   // Card E8.19: every flag of `engram mcp` but its transport and credentials, each carried
@@ -1752,6 +1779,8 @@ export const OPTIONS = {
     "guard-batch": GUARD_BATCH(
       "the entry launches engram mcp --guard-batch with this value: memory_guard calls decided on one read snapshot and committed together",
     ),
+    // Card GV32b: carried into the harness's entry, as engram mcp takes it.
+    "audit-scope": AUDIT_SCOPE,
     ...MCP_INSTALL_OWN,
   },
   hook: {
@@ -3633,6 +3662,43 @@ export const REGISTRY: readonly CommandSpec[] = [
     handler: H.policy,
   },
   {
+    name: "policy history",
+    title: "Policy and membership changes",
+    usage: "policy history",
+    summary: "the policy and membership changes the log recorded, each with its sha256s",
+    listed: true,
+    home: false,
+    group: "policy",
+    positionals: [],
+    options: OPTIONS["policy history"],
+    allowPositionals: false,
+    helpSection: [
+      "policy history options (card GV32b):",
+      "  --as <id> --member <scope>  the viewer: a member of the audit scope sees every change, and",
+      "                              the policy head; anyone else its own membership changes",
+      "  --audit-scope <scope>       the audit scope (default role:audit; engram serve and engram mcp",
+      "                              take it too, and over --server the server's own applies)",
+      "  each change names who started the process that recorded it and the policy's sha256 then: a",
+      "  policy change (engram/policy/change) the old and new sha256, the policy's id and version; a",
+      "  membership change (engram/membership/change) the actor, what was added and removed.",
+      "  A governed workspace (every plane command, engram serve, engram mcp) records a policy change",
+      "  when it opens the log under a policy other than the last recorded; engram serve records a",
+      "  membership change when it rereads its key or subjects file (at each request presenting a",
+      "  credential, and every 60 seconds); a change made and undone between two rereads leaves no",
+      "  event. The first governed open, and the first reread, are the baseline. Appends no event",
+    ],
+    helpAfter: "policy diff",
+    listedIn: [],
+    exitCodes: [
+      { code: 0, when: "listed" },
+      { code: 1, when: "an error, or a server that refuses the call" },
+      { code: 2, when: "usage" },
+    ],
+    writes: () => "none",
+    env: PLANE_ENV,
+    handler: H.policy,
+  },
+  {
     name: "export",
     title: "Export a bundle",
     usage: "export",
@@ -4448,6 +4514,10 @@ export const REGISTRY: readonly CommandSpec[] = [
       "                              credentials and an https --resource (a TLS proxy in front)",
       "  --port <n>                  the port (default 7313)",
       "  --as <principal>  --member <scope>  the viewer the inspector shows (default none)",
+      "  --audit-scope <scope>       who is shown every policy and membership change (default role:audit)",
+      "  the open records a policy change against the log's head; the key and subjects files are",
+      "  reread at each request presenting a credential and every 60 seconds, and each actor whose",
+      "  memberships, level or source changed is recorded (engram policy history, card GV32b)",
       "  the workspace flags above; runs until stopped",
     ],
     listedIn: ["store", "export"],
@@ -4492,6 +4562,9 @@ export const REGISTRY: readonly CommandSpec[] = [
       "  --allow-path <folder>       agent profile: a folder the CLI tools (import, erase, keys, log and",
       "                              audit checks, doctor, installs) may also use, beside the project, the",
       "                              workspace's .engram folder and ~/.engram-keys; repeatable",
+      "  --audit-scope <scope>       who memory_policy_history shows every policy and membership change",
+      "                              (default role:audit); over --http with credentials the key and",
+      "                              subjects files are reread and recorded as engram serve does",
       "  --server <url> or the workspace flags above, as for the other commands",
     ],
     listedIn: ["store", "export"],
