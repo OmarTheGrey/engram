@@ -31,7 +31,7 @@
 import type { Actor } from "@engram/core";
 import { type Authority, createMcpServer, serveHttp, serveStdio, toolsetsOf } from "@engram/mcp";
 import { createEngramClient, type EngramClient } from "@engram/sdk";
-import { adoptionFailureReporter, type LocalWorkspace } from "@engram/server";
+import { adoptionFailureReporter, type LocalWorkspace, unnamedProxyNotice } from "@engram/server";
 import {
   durabilityFlagOf,
   guardAdmissionOf,
@@ -43,7 +43,7 @@ import { connect, serverOf, withToken } from "./connect.ts";
 import { mcpExtraTools } from "./mcp-tools.ts";
 import { AUTH_OPTIONS, OPTIONS } from "./registry.ts";
 import type { Io } from "./run.ts";
-import { serveAuth } from "./serve.ts";
+import { everyMinute, refusalReport, serveAuth } from "./serve.ts";
 import { buildActor, checkTime, UsageError } from "./setup.ts";
 
 const MODEL_KEY =
@@ -404,12 +404,22 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
         ? `engram mcp: streamable HTTP on ${server.url}, authenticated, resource ${server.resource}; each session as its credential's actor\n`
         : `engram mcp: streamable HTTP on ${server.url} as ${actor.id} (insecure loopback: the actor is self-asserted)\n`,
     );
+    const limits = auth.insecureLoopback === true ? undefined : auth.credentials.limits;
+    const stopReport = everyMinute(refusalReport("engram mcp", io.err, admission, limits));
+    const notice = unnamedProxyNotice({
+      host: "127.0.0.1",
+      keys: values.keys !== undefined,
+      resource: values.resource,
+      trustedProxy: values["trusted-proxy"],
+    });
+    if (notice !== undefined) io.err(`engram mcp: ${notice}\n`);
     await new Promise<void>((done) => {
       if (io.stop === undefined) return;
       if (io.stop.aborted) done();
       else io.stop.addEventListener("abort", () => done(), { once: true });
     });
     await server.close();
+    stopReport();
     return 0;
   } finally {
     conn.close();

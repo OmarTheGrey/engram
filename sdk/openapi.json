@@ -108,6 +108,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -222,6 +241,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -328,6 +366,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -452,6 +509,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -558,6 +634,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -676,6 +771,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -782,6 +896,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -906,6 +1039,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -1006,6 +1158,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -1116,6 +1287,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -1234,6 +1424,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -1340,6 +1549,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -1464,6 +1692,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -1580,6 +1827,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -1704,6 +1970,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -1818,6 +2103,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -1918,6 +2222,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -2028,6 +2351,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -2152,6 +2494,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -2272,6 +2633,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -2378,6 +2758,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -2492,6 +2891,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -2598,6 +3016,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -2712,6 +3149,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -2818,6 +3274,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -2932,6 +3407,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -3038,6 +3532,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -3152,6 +3665,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -3256,6 +3788,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -3356,6 +3907,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -3470,6 +4040,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -3576,6 +4165,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -3690,6 +4298,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -3796,6 +4423,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -3910,6 +4556,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -4020,6 +4685,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -4126,6 +4810,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -4250,6 +4953,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -4310,6 +5032,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -4418,6 +5159,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -4518,6 +5278,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -4632,6 +5411,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -4742,6 +5540,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -4848,6 +5665,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -4966,6 +5802,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -5072,6 +5927,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -5186,6 +6060,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -5292,6 +6185,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -5410,6 +6322,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -5510,6 +6441,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -5634,6 +6584,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -5754,6 +6723,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -5864,6 +6852,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -5968,6 +6975,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -6068,6 +7094,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -6192,6 +7237,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -6298,6 +7362,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -6422,6 +7505,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -6536,6 +7638,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -6642,6 +7763,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -6766,6 +7906,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -6880,6 +8039,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -6980,6 +8158,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -7094,6 +8291,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -7194,6 +8410,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -7308,6 +8543,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -7414,6 +8668,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -7538,6 +8811,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -7654,6 +8946,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -7778,6 +9089,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -7892,6 +9222,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -7992,6 +9341,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -8102,6 +9470,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -8226,6 +9613,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -8336,6 +9742,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -8436,6 +9861,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -8550,6 +9994,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -8660,6 +10123,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -8760,6 +10242,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -8874,6 +10375,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -8984,6 +10504,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -9090,6 +10629,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -9214,6 +10772,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -9324,6 +10901,25 @@
               }
             }
           },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
           "500": {
             "description": "an unexpected error; the body carries no internals",
             "content": {
@@ -9384,6 +10980,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }

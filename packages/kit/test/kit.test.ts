@@ -133,6 +133,48 @@ describe("createKit", () => {
     expect(recall.event).toMatchObject({ op: "read", actor: dana.id });
   });
 
+  test("card GV22: a guard the server refused is thrown as what it was, never as a deadline", async () => {
+    for (const [rule, said] of [
+      ["engram/guard/rate", /past its rate/],
+      ["engram/guard/overloaded", /at capacity/],
+      ["engram/guard/deadline", /deadline passed/],
+    ] as const) {
+      const { ws } = setup();
+      const app = createApp(ws, { port: 7313, now: () => NOW });
+      const kit = createKit({
+        actor: dana,
+        now: () => NOW,
+        newId: () => "x",
+        client: createEngramClient({
+          baseUrl: "http://127.0.0.1:7313",
+          fetch: async (request) =>
+            new URL(request.url).pathname.endsWith("/guard")
+              ? Response.json({
+                  items: [],
+                  explanations: [],
+                  filtered: 0,
+                  decision_id: null,
+                  policy_id: rule,
+                  complete: false,
+                  cut: {
+                    rule,
+                    stage: rule.endsWith("deadline") ? "lock" : "admission",
+                    fetched: 0,
+                    ranked: 0,
+                  },
+                  adoption: null,
+                  policy: "medium v1",
+                })
+              : app.fetch(request),
+        }),
+      });
+      const e = await kit.recall("deploys", { k: 1 }).catch((x: unknown) => x);
+      expect(e).toBeInstanceOf(EngramCallError);
+      expect((e as Error).message).toMatch(/the guard decided nothing/);
+      expect((e as Error).message).toMatch(said);
+    }
+  });
+
   test("card GV40: recall with candidates goes through the guard, admits the subset dana may read in the retriever's order, tagged with its decision id", async () => {
     const { kit, ws, client } = setup();
     const a = await kit.remember({

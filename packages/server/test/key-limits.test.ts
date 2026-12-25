@@ -12,6 +12,7 @@ import { clientOf, DEFAULT_KEY_LIMITS, KeyLimits } from "../src/admission.ts";
 import { createApp } from "../src/app.ts";
 import { openKeyStore, writeKeyFile } from "../src/keys.ts";
 import { bindRefusal, unnamedProxyNotice } from "../src/listen.ts";
+import { openApiDocument } from "../src/openapi.ts";
 import { DANA, tempDir } from "./auth-helpers.ts";
 import { NOW, PORT, testWorkspace } from "./helpers.ts";
 
@@ -269,6 +270,22 @@ describe("card GV22, N5: who a client is", () => {
     expect(of("203.0.113.9", "2001:db8::5", "2001:0db8:0:0::5")).toBe("203.0.113.9");
     // A neighbour in the proxy's /64 is not the proxy.
     expect(of("203.0.113.9", "2001:db8::6", "2001:db8::5")).toBe("2001:db8:0:0::/64");
+  });
+});
+
+describe("card GV22, N6: the document names the 429", () => {
+  it("on every route that takes a credential, with its Retry-After; not on the health check", () => {
+    const doc = openApiDocument() as {
+      paths: Record<
+        string,
+        Record<string, { operationId: string; responses: Record<string, { headers?: object }> }>
+      >;
+    };
+    const operations = Object.values(doc.paths).flatMap((p) => Object.values(p));
+    expect(operations.length).toBeGreaterThan(50);
+    for (const o of operations)
+      if (o.operationId === "health") expect(o.responses).not.toHaveProperty("429");
+      else expect(o.responses["429"]?.headers, o.operationId).toHaveProperty("Retry-After");
   });
 });
 

@@ -131,10 +131,14 @@ def test_the_config_states_what_the_card_needs() -> None:
     assert config["card"] == "GV22"
     assert config["admission"] == {
         "queue": 64,
+        "share": 8,
         "rate": {"per_second": 10, "burst": 20},
         "wait_ms": 1000,
     }
     assert min(config["rates"]) > config["level_guards_per_second"] == 20
+    # The smoke run also overloads, so the refusals' path is run each time.
+    assert min(config["smoke"]["rates"]) == 40
+    assert max(config["smoke"]["rates"]) >= 600
     assert config["result"] == "research/results/gv-guard-load.json"
     assert config["loaded"].startswith(".engram/")
     # The workload is card GV2's, named by its sha256.

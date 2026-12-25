@@ -4,10 +4,12 @@
 // guard stats` as its count; engram mcp takes it with --http only; the
 // installer never carries it. Temporary homes only.
 import { join } from "node:path";
+import { Admission, DEFAULT_KEY_LIMITS, KeyLimits } from "@engram/server";
 import { describe, expect, it } from "vitest";
 import { guardAdmissionOf } from "../src/commands.ts";
 import { CARRIED } from "../src/mcp-install.ts";
 import { run } from "../src/run.ts";
+import { refusalReport } from "../src/serve.ts";
 import { cli, NOW, tempDir, testId } from "./helpers.ts";
 
 describe("--guard-admission (card GV22)", () => {
@@ -15,16 +17,19 @@ describe("--guard-admission (card GV22)", () => {
     expect(guardAdmissionOf("off")).toBeUndefined();
     expect(guardAdmissionOf(undefined)?.limits).toEqual({
       queue: 64,
+      share: 8,
       rate: { per_second: 10, burst: 20 },
       wait_ms: 1000,
     });
-    expect(guardAdmissionOf("8,2.5/3,250")?.limits).toEqual({
+    expect(guardAdmissionOf("8/3,2.5/3,250")?.limits).toEqual({
       queue: 8,
+      share: 3,
       rate: { per_second: 2.5, burst: 3 },
       wait_ms: 250,
     });
-    expect(guardAdmissionOf("8,2.5,off")?.limits).toEqual({
-      queue: 8,
+    expect(guardAdmissionOf("20,2.5,off")?.limits).toEqual({
+      queue: 20,
+      share: 3,
       rate: { per_second: 2.5, burst: 5 },
       wait_ms: null,
     });
@@ -39,6 +44,8 @@ describe("--guard-admission (card GV22)", () => {
       "64,0,1000",
       "64,10/0,1000",
       "64,10/20/30,1000",
+      "64/8/8,10,1000",
+      "64/0,10,1000",
       "64,10,0",
       "-1,10,1000",
       "64,10,1000,1",
@@ -82,7 +89,9 @@ describe("--guard-admission (card GV22)", () => {
       url = /listening on (\S+)/.exec(lines.join(""))?.[1];
     }
     try {
-      expect(lines.join("")).toMatch(/guard admission 4 held, 0\.0001\/s per actor \(burst 1\)/);
+      expect(lines.join("")).toMatch(
+        /guard admission 4 held \(1 an actor\), 0\.0001\/s per actor \(burst 1\)/,
+      );
       const guard = ["guard", "release freeze", "--as", "person:dana", "--server", url];
       const first = await cli(guard);
       expect(first.code, first.err).toBe(0);
@@ -97,6 +106,32 @@ describe("--guard-admission (card GV22)", () => {
       stop.abort();
       expect(await running).toBe(0);
     }
+    // Said at the stop too, so a server under --noninterference, which answers no statistics, still says it.
+    expect(lines.join("")).toMatch(/refused since it started: 0 guards as an overload, 1 past/);
+  });
+
+  it("counts what was refused on stderr, only when it moved, and never whose", () => {
+    const said: string[] = [];
+    const admission = new Admission(
+      { queue: 1, share: 1, rate: { per_second: 1, burst: 1 }, wait_ms: null },
+      () => 0,
+    );
+    const limits = new KeyLimits(DEFAULT_KEY_LIMITS, () => 0);
+    const report = refusalReport("engram serve", (s) => said.push(s), admission, limits);
+    report();
+    expect(said).toEqual([]);
+    admission.enter("person:dana");
+    admission.enter("person:dana");
+    admission.enter("person:eve");
+    report();
+    report();
+    limits.refused = 4;
+    report();
+    expect(said).toEqual([
+      "engram serve: refused since it started: 1 guard as an overload, 1 past an actor's rate or share\n",
+      "engram serve: refused since it started: 1 guard as an overload, 1 past an actor's rate or share, 4 API keys past a wrong-key limit\n",
+    ]);
+    expect(said.join("")).not.toMatch(/dana|eve/);
   });
 
   it("engram mcp takes it with --http only, and not over --server; an installed entry never carries it", async () => {

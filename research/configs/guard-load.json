@@ -21,6 +21,7 @@
   "deadline": { "share": 0.25, "ms": 50 },
   "admission": {
     "queue": 64,
+    "share": 8,
     "rate": { "per_second": 10, "burst": 20 },
     "wait_ms": 1000
   },
@@ -31,8 +32,8 @@
   "smoke": {
     "size": 1000,
     "history": 1000,
-    "rates": [40],
-    "seconds": 5
+    "rates": [40, 600],
+    "seconds": 4
   },
   "bootstrap": { "resamples": 2000, "seed": 20261225, "level": 0.95 },
   "capacity": {

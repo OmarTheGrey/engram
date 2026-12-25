@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
 import {
+  guardError,
   loadSurfaces,
   measureSurfaces,
   REPO,
@@ -50,6 +51,40 @@ describe("the order", () => {
     const orders = new Set([1, 2, 3, 4, 5, 6, 7, 8].map((s) => surfaceOrder(SURFACES, s).join()));
     expect(orders.size).toBeGreaterThan(1);
   });
+});
+
+describe("a guard that decided nothing is no timing (card GV22's review, B3)", () => {
+  test("a refusal answered 200 is an error, as another status is", () => {
+    expect(guardError(3, 200, { decision_id: "0193", policy_id: "medium/read/person" })).toBeNull();
+    expect(guardError(3, 200, { decision_id: null, policy_id: "engram/guard/rate" })).toBe(
+      "guard 3: nothing decided (engram/guard/rate)",
+    );
+    expect(guardError(0, 200, undefined)).toBe("guard 0: nothing decided (no answer read)");
+    expect(guardError(1, 429, {})).toBe("guard 1: status 429");
+  });
+
+  test("served as one actor past admission control's burst, every guard is still decided", async () => {
+    const dir = temp();
+    const { config } = loadSurfaces(CONFIG);
+    const many = join(dir, "config.json");
+    const surfaces = ["http", "http_key"];
+    writeFileSync(many, JSON.stringify({ ...config, surfaces, warm_calls: 30 }));
+    const out = join(dir, "samples.jsonl");
+    await measureSurfaces({ configPath: many, out, allowLoaded: true, say: () => undefined });
+    const records = readFileSync(out, "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l) as Record<string, unknown>)
+      .filter((r) => r.record === "surface");
+    expect(records).toHaveLength(2);
+    for (const r of records) {
+      expect(r.errors, String(r.surface)).toEqual([]);
+      expect(r.server, String(r.surface)).toMatchObject({
+        guards: 31,
+        released_nothing: { overload: 0, rate: 0 },
+      });
+    }
+  }, 600_000);
 });
 
 describe("the harness, run tiny", () => {
