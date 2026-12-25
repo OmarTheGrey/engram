@@ -46,8 +46,8 @@
 // actors). The guard then admits an item only when the asker and every
 // member may read it: by a readable scope or a live grant, with no withhold
 // keeping it from that member, and cleared for it, in its category, at the
-// lowest clearance among them for the guard's purpose (policy/clearance.ts
-// audienceFilter). An item the audience excludes is out of the guard's reach
+// lowest clearance among them for the guard's purpose (policy/audience.ts).
+// An item the audience excludes is out of the guard's reach
 // as a withheld one is: not a candidate, not counted in `filtered`, taking no
 // place of the text index's fetch, its id not shown in a lineage; so the
 // answer is the same whether it exists or not. The audience only narrows:
@@ -58,10 +58,28 @@
 // HMAC-SHA256 under the log's digest key, `hmac-sha256:<key id>:<hex>`, or
 // the plain `sha256:<hex>` on a plane with none), never an id, so a reader
 // of the log learns the audience's size and can tell two guards' audiences
-// apart, and, under the key, cannot confirm a guessed one. Its work grows
-// with the items in the asker's reach times the audience's size, never with
-// an item outside the asker's reach (card GV8's claim holds of it), and it
-// runs no statement a guard without an audience does not.
+// apart, and, under the key, cannot confirm a guessed one.
+//
+// What an audience costs. The members are judged once per call, before the
+// log's lock: the scopes every one of them reads and the lowest clearance
+// among the recipients. The text index is then asked only about those scopes
+// and the partitions every recipient is cleared for, and what the asker's
+// reach holds elsewhere is never read: of it only the items a member is
+// granted are, sought by the grant index (items.ts grantedToAudience), each
+// judged against the members who do not read its scope. Two more statements
+// run, that seek and a sum of the projection's counts for what is reached
+// (heardCount), with a count of the asker's grants where every member reads a
+// scope the asker does not, and a seek of a recipient's own items where its
+// clearance alone lowers the audience's: each an index seek
+// (guard-plans.test.ts). So a guard over one candidate reads as many rows
+// whatever the asker's reach holds, and one on the text index as many
+// whatever a scope a member does not read holds (audience-work.test.ts). A
+// withhold in force costs what it costs any read. The statements, rows
+// returned, bodies parsed and hashes do not move with an item outside the
+// asker's reach (card GV8's claim, the timing-parity arm); the index entries
+// the database visits do, with the grants held on such items by the few
+// members the seek is made for (policy/audience.ts witnesses), stated and
+// not closed, as for an item above clearance.
 //
 // The deadline (card GV7; ADR 0073 decision 5): `deadline_ms`, on the
 // injected timer from the call's start (core reads no clock, so a plane with
@@ -162,8 +180,9 @@ export const GUARD_K_MAX = 100;
 export const GUARD_CANDIDATES_MAX = 200;
 /**
  * The most actors an audience may name (card GV34): a large channel's
- * members. The check costs one pure judgement per member for each item in
- * the asker's reach, so the bound keeps a guard's work bounded.
+ * members. Each is judged once per call, and again only on an item a member
+ * is granted outside the scopes every one of them reads, so the bound keeps
+ * a guard's work bounded.
  */
 export const GUARD_AUDIENCE_MAX = 1000;
 /**

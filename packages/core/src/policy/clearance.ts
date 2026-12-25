@@ -41,12 +41,12 @@
 // when the asker and every member may read it, its clearance judged, in the
 // item's category, at the lowest clearance among them for the guard's
 // purpose (lowestClearance, clearedForAudience). The owner of an item never
-// lowers it, as above. audienceFilter is that check in the withhold's shape,
-// composed with the others, so an item the audience excludes is out of the
-// guard's reach as a withheld one is.
+// lowers it, as above. policy/audience.ts works that out once per guard, and
+// an item the audience excludes is out of the guard's reach as a withheld
+// one is.
 import type { Actor } from "../actor.ts";
 import type { MemoryItem, Policy, SensitivityLevel } from "../schema.ts";
-import { readableAt, readableScope, scopeLevel } from "./evaluate.ts";
+import { scopeLevel } from "./evaluate.ts";
 import type { Withheld } from "./withhold.ts";
 
 /** WeClone's four levels, lowest first (schema.ts SensitivityLevel). */
@@ -256,7 +256,9 @@ export function lowestClearance(clearances: readonly ClearanceMap[]): ClearanceM
  * `item` (card GV34): the item is judged, in its effective category, at the
  * lowest clearance among the recipients other than its owner (who always
  * reads its own item, so never lowers it); an item only its owner receives
- * is cleared. True when the filter is off.
+ * is cleared. True when the filter is off. The rule for one item, read
+ * plainly; a guard applies audience.ts audienceReach, which works the lowest
+ * clearance out once.
  */
 export function clearedForAudience(
   policy: Policy,
@@ -269,55 +271,6 @@ export function clearedForAudience(
   if (others.length === 0) return true;
   const low = lowestClearance(others.map((r) => clearanceOf(policy, r, purpose)));
   return clearedWith(policy, { id: " " }, low, item);
-}
-
-/**
- * The audience's check (card GV34) as a predicate of the withhold's shape
- * (true: kept from the guard), bound to the asker, its `audience` (the
- * actors who will see or hear the answer, the asker left out) and the
- * guard's time and purpose: an item is kept unless every member of the
- * audience may read it at `at`: by a readable scope or a live grant
- * (evaluate.ts readableAt), with no withhold in force keeping it from that
- * member (`held`, the read's own withhold predicate, policy/withhold.ts
- * withheldFrom), and cleared for it, the asker included, at the lowest
- * clearance among them (clearedForAudience). Status, ttl and validity are
- * the item's alone, judged once by the read filter for the asker. Undefined
- * for an empty audience, so a guard without one runs exactly what it ran
- * before the card. It needs an item whole (its grants, or its content for a
- * facet withhold) only where a member does not reach the item's scope or a
- * member's withhold could cover it; it names no persons.
- */
-export function audienceFilter(
-  policy: Policy,
-  asker: Pick<Actor, "id" | "level" | "memberships">,
-  audience: readonly Actor[],
-  at: string,
-  held: Withheld | undefined,
-  purpose?: string,
-): Withheld | undefined {
-  if (audience.length === 0) return undefined;
-  const on = clearanceOn(policy);
-  const recipients = [asker, ...audience];
-  const clearances = on ? recipients.map((r) => clearanceOf(policy, r, purpose)) : [];
-  const cleared = (item: Labelled): boolean => {
-    if (!on) return true;
-    const others = clearances.filter((_, n) => recipients[n]?.id !== item.owner);
-    return others.length === 0 || clearedWith(policy, { id: " " }, lowestClearance(others), item);
-  };
-  const kept: Withheld = (_reader, item) =>
-    !audience.every(
-      (m) => readableAt(policy, m, item, at) && (held === undefined || !held(m, item)),
-    ) || !cleared(item);
-  // An item held by its columns alone carries no grants: a member who does
-  // not reach its scope is judged on the item read whole, and so is one a
-  // facet withhold of its person could cover.
-  kept.needsContent = (_reader, item) =>
-    audience.some(
-      (m) =>
-        !readableScope(policy, m, item.scope) ||
-        (held !== undefined && (held.needsContent === undefined || held.needsContent(m, item))),
-    );
-  return kept;
 }
 
 /**
@@ -350,7 +303,14 @@ export function clearSqlOf(
   purpose?: string,
 ): ClearSql | undefined {
   if (!clearanceOn(policy)) return undefined;
-  const clearance = clearanceOf(policy, actor, purpose);
+  return {
+    owner: actor.id,
+    partitions: clearedPartitions(policy, clearanceOf(policy, actor, purpose)),
+  };
+}
+
+/** Every partition a reader holding `clearance` is cleared for as another's reader (ClearSql). */
+export function clearedPartitions(policy: Policy, clearance: ClearanceMap): string[] {
   const partitions: string[] = [];
   for (const level of SCOPE_LEVELS)
     for (const cls of CLASSES)
@@ -366,7 +326,7 @@ export function clearSqlOf(
           if (clearedWith(policy, { id: " " }, clearance, item))
             partitions.push(clearPartition(item));
         }
-  return { owner: actor.id, partitions };
+  return partitions;
 }
 
 /** Whether ClearSql reaches `item`: its owner's, or in a partition it is cleared for. */

@@ -31,7 +31,8 @@ import { itemsByIdsSql, valueList } from "./db/values.ts";
 import { CHANGES_ITEM, erases } from "./events.ts";
 import { isRedactedContent } from "./log/redact.ts";
 import type { Partitioned } from "./plane/text-index.ts";
-import { type ClearSql, clearMatches, eitherKept } from "./policy/clearance.ts";
+import type { AudienceReach, Heard } from "./policy/audience.ts";
+import { type ClearSql, clearMatches, clearPartition, eitherKept } from "./policy/clearance.ts";
 import { reachable, readableScope } from "./policy/evaluate.ts";
 import type { RetentionUsage } from "./policy/retention.ts";
 import type { Withheld } from "./policy/withhold.ts";
@@ -406,10 +407,13 @@ function found(rows: readonly MemoryItem[], id: string): MemoryItem | undefined 
 /**
  * Work a handle's reaches did under the log's lock (card GV51), counted:
  * `materialised`, the rows copied into a reach's id-ordered `live` list,
- * which a read builds only when it asks for it. In process only.
+ * which a read builds only when it asks for it; and `judged`, the members a
+ * guard's audience looked at (card GV34, policy/audience.ts audienceReach).
+ * In process only.
  */
 export interface ReachWork {
   materialised: number;
+  judged: number;
 }
 
 const WORK = new WeakMap<Db, ReachWork>();
@@ -418,7 +422,7 @@ const WORK = new WeakMap<Db, ReachWork>();
 export function reachWork(db: Db): ReachWork {
   let w = WORK.get(db);
   if (w === undefined) {
-    w = { materialised: 0 };
+    w = { materialised: 0, judged: 0 };
     WORK.set(db, w);
   }
   return w;
@@ -540,6 +544,247 @@ export function reachableCount(db: Db, policy: Policy, actor: Actor, clear?: Cle
       ...(holders.length > 0 ? [...scopes, ...viaGrant.params] : []),
     );
   return Number(row?.n ?? 0);
+}
+
+/**
+ * Whether a grant on the item `id` names (a column) names one of the holders
+ * a JSON array lists, as a condition (card GV34). On Postgres each holder is a
+ * lateral seek of the grant index kept apart, so the planner never hashes the
+ * grants, whatever the statistics say (as plane/withhold-table.ts).
+ */
+function grantNames(db: Db, id: string): string {
+  return db.dialect === "postgres"
+    ? `EXISTS (SELECT 1 FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS x(holder)
+        CROSS JOIN LATERAL (SELECT 1 FROM item_grants WHERE holder = x.holder COLLATE "C" AND item_id = ${id} OFFSET 0) y)`
+    : `EXISTS (SELECT 1 FROM item_grants x WHERE x.item_id = ${id} AND x.holder IN ${valueList(db)})`;
+}
+
+/**
+ * The items outside the scopes every member of `audience` reads that a guard
+ * naming it could return for `actor` (card GV34), whole, each once, in id
+ * order: those the actor reaches (a scope it reads, or a grant on it) that a
+ * witness of the audience is granted (policy/audience.ts), since an item there
+ * needs a grant for every member who does not read its scope. The grant index
+ * sought by the witnesses' holders, then each item by its key, the actor's
+ * reach and clearance judged in the statement: no other item of those scopes
+ * is read, and an item out of the actor's reach returns no row, though the
+ * index entries of the witnesses' grants on such items are visited (stated in
+ * plane/guard.ts). Whether every member is granted it is judged on its body.
+ */
+function grantedToAudience(
+  db: Db,
+  policy: Policy,
+  actor: Actor,
+  audience: AudienceReach,
+  clear: ClearSql | undefined,
+): MemoryItem[] {
+  if (audience.witnesses.length === 0) return [];
+  const holders = [...new Set(audience.witnesses.flatMap((w) => grantHolders(policy, w)))];
+  const list = valueList(db);
+  // Holders are one parameter: a witness has one for each prefix of its id.
+  // Both backends drive the join from them, whatever the statistics say.
+  const from =
+    db.dialect === "postgres"
+      ? `jsonb_array_elements_text(CAST(? AS text)::jsonb) AS h(holder)
+      CROSS JOIN LATERAL (SELECT item_id FROM item_grants WHERE holder = h.holder COLLATE "C" OFFSET 0) g
+      CROSS JOIN LATERAL (SELECT * FROM items WHERE id = g.item_id OFFSET 0) i`
+      : `json_each(?) AS h CROSS JOIN item_grants AS g ON g.holder = h.value
+      CROSS JOIN items AS i ON i.id = g.item_id`;
+  const own = clearCond(db, "i", clear);
+  const out: MemoryItem[] = [];
+  let last: string | undefined;
+  for (const r of db
+    .prepare(
+      `SELECT i.id, i.body FROM ${from}
+       WHERE i.scope NOT IN ${list} AND (i.scope IN ${list} OR ${grantNames(db, "i.id")})${own.sql} ORDER BY i.id`,
+    )
+    .all(
+      JSON.stringify(holders),
+      JSON.stringify(audience.everyone),
+      JSON.stringify(readableScopes(policy, actor)),
+      JSON.stringify(grantHolders(policy, actor)),
+      ...own.params,
+    )) {
+    const id = String(r.id);
+    if (id === last) continue;
+    last = id;
+    out.push(parseItem(db, r.body));
+  }
+  return out;
+}
+
+/**
+ * The items `actor` reaches in the scopes every member of `audience` reads
+ * that a recipient owns and only its owning them admits (card GV34): above
+ * the lowest clearance among the recipients, within the lowest among the
+ * others (AudienceReach.clear). Columns only: a seek of the owner index for
+ * each such recipient, at most one a category, none without the filter.
+ */
+function ownedAbove(
+  db: Db,
+  policy: Policy,
+  actor: Actor,
+  audience: AudienceReach,
+  clear: ClearSql | undefined,
+): MemoryItem[] {
+  const low = audience.clear;
+  if (low === undefined || low.owners.length === 0 || audience.everyone.length === 0) return [];
+  const list = valueList(db);
+  const own = clearCond(db, "", clear);
+  return db
+    .prepare(
+      `SELECT id, scope, owner, class, status, sensitivity, category FROM items WHERE owner IN (${marks(low.owners.length)}) AND scope IN ${list} AND NOT ${clearedKey(db, "")} AND (scope IN ${list} OR ${grantNames(db, "items.id")})${own.sql} ORDER BY id`,
+    )
+    .all(
+      ...low.owners,
+      JSON.stringify(audience.everyone),
+      JSON.stringify(low.partitions),
+      JSON.stringify(readableScopes(policy, actor)),
+      JSON.stringify(grantHolders(policy, actor)),
+      ...own.params,
+    )
+    .map(columnsOnly)
+    .filter((i) => audience.clears(i));
+}
+
+/**
+ * How many items a guard by `actor` naming an audience reaches (card GV34),
+ * for the read event's out-of-reach count: in the scopes every recipient
+ * reads, the projection's counts of the partitions all are cleared for; in
+ * the scopes every member reads and the actor does not, those a grant to the
+ * actor names, counted by the grant index; `own`, the items only their owner
+ * among the recipients is admitted by (ownedAbove); `outside`, those outside
+ * the scopes every member reads (grantedToAudience, as judged); less what a
+ * withhold keeps, read among its persons' items there alone, as
+ * reachedUnwithheld reads them. No item is read for the first two.
+ */
+function heardCount(
+  db: Db,
+  policy: Policy,
+  actor: Actor,
+  heard: Heard,
+  outside: number,
+  own: readonly MemoryItem[],
+  clear: ClearSql | undefined,
+): number {
+  const { audience, held } = heard;
+  const reads = new Set(readableScopes(policy, actor));
+  const both = audience.everyone.filter((s) => reads.has(s));
+  const apart = audience.everyone.filter((s) => !reads.has(s));
+  const low = audience.clear;
+  const key = low === undefined ? [] : [JSON.stringify(low.partitions)];
+  const within = (alias: string) => (low === undefined ? "" : ` AND ${clearedKey(db, alias)}`);
+  let n = outside + own.length;
+  if (both.length > 0)
+    n += Number(
+      db
+        .prepare(
+          `SELECT coalesce(sum(n), 0) AS n FROM item_counts WHERE scope IN (${marks(both.length)})${within("")}`,
+        )
+        .get(...both, ...key)?.n ?? 0,
+    );
+  const holders = grantHolders(policy, actor);
+  if (apart.length > 0 && holders.length > 0)
+    n += Number(
+      db
+        .prepare(
+          `SELECT count(DISTINCT i.id) AS n FROM ${granted(db, holders.length)} WHERE i.scope IN (${marks(apart.length)})${within("i.")}`,
+        )
+        .get(...holders, ...apart, ...key)?.n ?? 0,
+    );
+  const persons = held?.persons;
+  const scopes = persons === undefined ? [] : audience.everyone.filter((s) => persons.has(s));
+  if (held === undefined || scopes.length === 0) return n;
+  const rows = reachRows(db, policy, actor, scopes, clear);
+  const whole = itemsById(db, wantedWhole(rows, actor, held));
+  return n - rows.filter((i) => audience.clears(i) && held(actor, whole.get(i.id) ?? i)).length;
+}
+
+/**
+ * What a guard naming an audience reaches (card GV34): `now`, the actor's
+ * own, less what `heard` keeps. An item in a scope every member reads is
+ * decided by its columns (a facet withhold could cover it: whole, as card
+ * GV49); any other only when grantedToAudience found it, so no item a member
+ * does not reach is read, and nothing is judged item by item over the reach.
+ * On the lookup (nothing withheld, no clearance filter) no list is built and
+ * the count is the projection's; where `now` is a list already, the list is
+ * narrowed.
+ */
+function heardNow(
+  db: Db,
+  policy: Policy,
+  actor: Actor,
+  now: ReachNow,
+  heard: Heard,
+  clear: ClearSql | undefined,
+): ReachNow {
+  const { audience, held, kept } = heard;
+  const outside = new Map(
+    grantedToAudience(db, policy, actor, audience, clear)
+      .filter((i) => !kept(actor, i))
+      .map((i) => [i.id, i] as const),
+  );
+  const reads = readableScopes(policy, actor);
+  const scopes = reads.filter((s) => audience.readsAll(s));
+  const low =
+    audience.clear === undefined
+      ? undefined
+      : { owner: actor.id, partitions: [...audience.clear.partitions] };
+  const rest = {
+    whole: (ids: readonly string[]) => now.whole(ids),
+    current: (id: string) => now.current(id),
+    restate: (searched: Match | undefined, text: string | undefined) => now.restate(searched, text),
+  };
+  const base = now.lookup;
+  if (base === undefined) {
+    const listed = now.live;
+    const wide = listed.filter((i) => audience.readsAll(i.scope));
+    const whole = held === undefined ? undefined : now.whole(wantedWhole(wide, actor, held));
+    const live = listed.filter((i) =>
+      audience.readsAll(i.scope) ? !kept(actor, whole?.get(i.id) ?? i) : outside.has(i.id),
+    );
+    const cleared = new Set(low?.partitions);
+    const owners = new Set(audience.clear?.owners);
+    return {
+      ...rest,
+      live,
+      outOfReach: now.outOfReach + listed.length - live.length,
+      index: {
+        scopes,
+        clear: low,
+        own:
+          owners.size === 0
+            ? []
+            : live.filter((i) => owners.has(i.owner) && !cleared.has(clearPartition(i))),
+      },
+    };
+  }
+  const readSet = new Set(reads);
+  const admitted = (i: MemoryItem | undefined): MemoryItem | undefined =>
+    i !== undefined && (audience.readsAll(i.scope) ? !kept(actor, i) : outside.has(i.id))
+      ? i
+      : undefined;
+  const own = ownedAbove(db, policy, actor, audience, clear);
+  const size = heardCount(db, policy, actor, heard, outside.size, own, clear);
+  return {
+    ...rest,
+    get live() {
+      return now.live.filter((i) => admitted(i) !== undefined);
+    },
+    outOfReach: now.outOfReach + base.size - size,
+    lookup: {
+      get: (id) => admitted(base.get(id)),
+      size,
+      // Reached by a grant to the actor in a scope every member reads, and
+      // the items of any other scope the audience is granted.
+      outside: (within) =>
+        [
+          ...base.outside(readSet).filter((i) => audience.readsAll(i.scope) && !kept(actor, i)),
+          ...outside.values(),
+        ].filter((i) => !within.has(i.scope)),
+    },
+    index: { scopes, clear: low, own },
+  };
 }
 
 /** The projected items in all, from the projection's head (card GV3). */
@@ -805,9 +1050,17 @@ class IndexedReach implements Reach {
    * search (they are in id order), and its granted rows, computed once per
    * row list, are reused. The id-ordered `live` list is built only when the
    * read asks for it (a plain read, a narrowed read), and at once under a
-   * withhold in force, whose filter runs over every item as before.
+   * withhold in force, whose filter runs over every item as before. A guard
+   * naming an audience (card GV34) narrows what this gives (heardNow).
    */
-  now(withheld: Withheld | undefined): ReachNow {
+  now(withheld: Withheld | undefined, heard?: Heard): ReachNow {
+    const now = this.#now(withheld);
+    return heard === undefined
+      ? now
+      : heardNow(this.#db, this.#policy, this.#actor, now, heard, this.#clear);
+  }
+
+  #now(withheld: Withheld | undefined): ReachNow {
     const db = this.#db;
     const named = namedAfter(db, this.#seq);
     const changed = new Set(named);
@@ -1010,14 +1263,16 @@ export function reachOf(
   // and hashes too (card GV10's final review, closed by card GV53), so an
   // item above clearance is not in it by any of its four reads.
   const reach = o(db, policy, actor);
+  // Nor do they of an audience (card GV34), judged item by item over them.
   const kept = clearKept(clear);
-  if (kept === undefined) return reach;
-  const above = new Set(reach.items.filter((i) => kept(actor, i)).map((i) => i.id));
+  const above = new Set(
+    kept === undefined ? [] : reach.items.filter((i) => kept(actor, i)).map((i) => i.id),
+  );
   return {
     items: reach.items.filter((i) => !above.has(i.id)),
     contents: (ids) => reach.contents(ids.filter((id) => !above.has(id))),
     hashOf: (id) => (above.has(id) ? undefined : reach.hashOf(id)),
-    now: (withheld) => reach.now(eitherKept(withheld, kept)),
+    now: (withheld, heard) => reach.now(eitherKept(eitherKept(withheld, kept), heard?.kept)),
   };
 }
 
@@ -1129,7 +1384,8 @@ const NO_ID = "00000000-0000-0000-0000-000000000000";
  * and opened before its reach is judged, so the guard's time on this path
  * depends on items outside the asker's reach (the card's stated limit).
  * Under card GV3's oracle (projection-seam.ts) it is the oracle's one-item
- * read once per id.
+ * read once per id. For a guard naming an audience (card GV34) an item
+ * `heard` keeps is not in `live` either, and the count is heardCount's.
  */
 export function reachSome(
   db: Db,
@@ -1138,10 +1394,11 @@ export function reachSome(
   ids: readonly string[],
   withheld: Withheld | undefined,
   clear?: ClearSql,
+  heard?: Heard,
 ): ReachNow {
   const o = projectionOverride(db)?.one;
   if (o) {
-    const held = eitherKept(withheld, clearKept(clear));
+    const held = eitherKept(eitherKept(withheld, clearKept(clear)), heard?.kept);
     const each = ids.map((id) => o(db, policy, actor, id, held));
     const base = each[0] ?? o(db, policy, actor, NO_ID, held);
     // The oracle's one-item read may give more than its item (a by-id read
@@ -1158,12 +1415,25 @@ export function reachSome(
   const found = itemsById(db, ids);
   const kept = (i: MemoryItem) =>
     (withheld === undefined || !withheld(actor, i)) &&
-    (clear === undefined || clearMatches(clear, i));
+    (clear === undefined || clearMatches(clear, i)) &&
+    (heard === undefined || !heard.kept(actor, i));
   const live = [...found.values()].filter((i) => reachable(policy, actor, i) && kept(i)).sort(byId);
   const reached =
-    withheld === undefined
-      ? reachableCount(db, policy, actor, clear)
-      : reachedUnwithheld(db, policy, actor, withheld, clear);
+    heard !== undefined
+      ? heardCount(
+          db,
+          policy,
+          actor,
+          heard,
+          grantedToAudience(db, policy, actor, heard.audience, clear).filter(
+            (i) => !heard.kept(actor, i),
+          ).length,
+          ownedAbove(db, policy, actor, heard.audience, clear),
+          clear,
+        )
+      : withheld === undefined
+        ? reachableCount(db, policy, actor, clear)
+        : reachedUnwithheld(db, policy, actor, withheld, clear);
   return {
     live,
     outOfReach: projectedTotal(db) - reached,

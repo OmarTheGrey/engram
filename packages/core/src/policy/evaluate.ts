@@ -603,6 +603,14 @@ export function reachable(policy: Policy, actor: Actor, item: MemoryItem): boole
   );
 }
 
+/** Whether `grant` on `item` admits its holders at `at`: its class is absent or the item's, and its expiry is absent or after `at`. */
+export function grantLive(grant: Grant, item: Pick<MemoryItem, "class">, at: string): boolean {
+  return (
+    (grant.class === undefined || grant.class === item.class) &&
+    (grant.expires === undefined || compareTimestamps(grant.expires, at) > 0)
+  );
+}
+
 /**
  * The grants on `item` that let the actor read it at `at`, as
  * `grants[<index>]:<to>`: the policy honours grants, the grant's `to` matches
@@ -612,11 +620,7 @@ export function reachable(policy: Policy, actor: Actor, item: MemoryItem): boole
 export function liveGrants(policy: Policy, actor: Actor, item: MemoryItem, at: string): string[] {
   if (!policy.read.honour_grants) return [];
   return item.grants.flatMap((g, i) =>
-    grantMatches(g.to, actor.id) &&
-    (g.class === undefined || g.class === item.class) &&
-    (g.expires === undefined || compareTimestamps(g.expires, at) > 0)
-      ? [`grants[${i}]:${g.to}`]
-      : [],
+    grantMatches(g.to, actor.id) && grantLive(g, item, at) ? [`grants[${i}]:${g.to}`] : [],
   );
 }
 

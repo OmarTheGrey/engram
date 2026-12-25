@@ -809,9 +809,10 @@ export interface Workspace {
    */
   governance?: WorkspaceGovernance;
   /**
-   * Card GV34: where a guard's audience ids resolve on a workspace with no
-   * credentials of its own (WorkspaceOptions.audienceKeys); absent, an
-   * audience resolves only on a server with credentials.
+   * Card GV34: where a guard's audience ids resolve when this workspace's
+   * app holds no credentials of its own (WorkspaceOptions.audienceKeys, or
+   * audienceDirectory where a transport before the app holds them); absent,
+   * an audience resolves only on a server with credentials.
    */
   audienceDirectory?: AudienceDirectory;
 }
@@ -1150,6 +1151,13 @@ export interface WorkspaceOptions extends StoreFlags {
    */
   audienceKeys?: string;
   /**
+   * Card GV34: the directory itself, for a caller that authenticates its
+   * sessions outside this workspace's app and holds the credentials there
+   * (engram mcp --http, auth.ts audienceDirectory). Used in place of
+   * `audienceKeys`, which such a caller refuses.
+   */
+  audienceDirectory?: AudienceDirectory;
+  /**
    * Card GV19: false leaves the projection as it is at open, where the
    * opener otherwise rebuilds a cut log's lost or behind projection from its
    * snapshot (openProjection). `engram log rebuild` gives it, so its own
@@ -1258,8 +1266,8 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
   const opened = wantsStore ? openStore(options, (p) => resolve(options.cwd, p)) : null;
   // Card GV34: the key file an audience resolves from, opened now, so a bad
   // file is a usage error before the log is touched.
-  let audienceDirectory: AudienceDirectory | undefined;
-  if (options.audienceKeys !== undefined)
+  let audienceDirectory = options.audienceDirectory;
+  if (audienceDirectory === undefined && options.audienceKeys !== undefined)
     try {
       const keys = openKeyStore(resolve(options.cwd, options.audienceKeys));
       audienceDirectory = { actorsOf: (id, now) => keys.actors(id, now) };

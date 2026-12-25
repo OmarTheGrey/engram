@@ -9,6 +9,8 @@
 // nothing outside core's own tests can register a read.
 import type { Actor } from "./actor.ts";
 import type { Db } from "./db/db.ts";
+import type { Heard } from "./policy/audience.ts";
+import type { ClearSql } from "./policy/clearance.ts";
 import type { RetentionUsage } from "./policy/retention.ts";
 import type { Withheld } from "./policy/withhold.ts";
 import type { MemoryItem, Policy } from "./schema.ts";
@@ -40,8 +42,12 @@ export interface Reach {
   contents(ids: readonly string[]): ReadonlyMap<string, MemoryItem["content"]>;
   /** The strict content hash (content-hash.ts) of a reached item at the snapshot. */
   hashOf(id: string): string | undefined;
-  /** Under the log's lock: what the reader reaches now, with `withheld` (card TW11) out of it. */
-  now(withheld: Withheld | undefined): ReachNow;
+  /**
+   * Under the log's lock: what the reader reaches now, with `withheld` (card
+   * TW11) out of it, and, for a guard naming an audience (card GV34), with
+   * what `heard` keeps out of it.
+   */
+  now(withheld: Withheld | undefined, heard?: Heard): ReachNow;
 }
 
 /**
@@ -58,6 +64,19 @@ export interface ReachLookup {
   outside(scopes: ReadonlySet<string>): readonly MemoryItem[];
 }
 
+/**
+ * What a guard on the text index asks the index about when it names an
+ * audience (card GV34): the readable scopes every recipient reads, the
+ * clearance every one of them holds, and the items in those scopes that a
+ * recipient owns, above that clearance and admitted all the same, which are
+ * matched over their content (their partitions hold others' items too).
+ */
+export interface HeardIndex {
+  scopes: readonly string[];
+  clear: ClearSql | undefined;
+  own: readonly MemoryItem[];
+}
+
 /** What a read reaches under the log's lock. */
 export interface ReachNow {
   /**
@@ -72,6 +91,8 @@ export interface ReachNow {
    * reader; a caller that has it need never ask for `live`.
    */
   lookup?: ReachLookup;
+  /** For a guard naming an audience (card GV34), on the projection's indexes: what the text index is asked about. */
+  index?: HeardIndex;
   /** The items under `ids` whole, as the projection holds them now. */
   whole(ids: readonly string[]): ReadonlyMap<string, MemoryItem>;
   /** The item under `id` whole as the projection holds it now, reached or not (a lineage may name one). */

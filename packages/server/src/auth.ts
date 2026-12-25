@@ -531,7 +531,7 @@ export function audienceDirectory(credentials: Credentials): AudienceDirectory {
  * GV36 and GV41) fill the audience from a channel's members instead.
  */
 export const UNRESOLVED_AUDIENCE =
-  "the audience names an actor this server holds no credential for, so the guard is refused whole and nothing was decided; a server resolves an audience only from its key file and subjects file (engram serve --keys, --subjects, or --audience-keys under --insecure-loopback and in process)";
+  "the audience names an actor this server holds no credential for, so the guard is refused whole and nothing was decided; a server resolves an audience only from its key file and subjects file (--keys, --subjects of engram serve and engram mcp --http, or --audience-keys under --insecure-loopback, over stdio and in process)";
 
 /**
  * The actors an audience given by `ids` resolves to (card GV34), or

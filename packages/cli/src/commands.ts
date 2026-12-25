@@ -261,12 +261,18 @@ export interface WorkspaceFlags {
 /**
  * Card GV34: the key file `--audience-keys` names, for a workspace this
  * process opens. With a server named it is refused, since the server
- * resolves an audience from its own credentials.
+ * resolves an audience from its own credentials, and under `engram mcp
+ * --tools c7`, whose four tools have no guard.
  */
 export function audienceKeysOf(
   value: string | undefined,
   server: string | undefined,
+  tools?: string,
 ): string | undefined {
+  if (value !== undefined && tools === "c7")
+    throw new UsageError(
+      "--audience-keys names where memory_guard's audience resolves; condition C7's tools (--tools c7) are a registered condition and have no memory_guard",
+    );
   if (value !== undefined && server !== undefined)
     throw new UsageError(
       "--audience-keys names the key file an audience resolves from in the workspace this process opens; over --server the server resolves it from its own credentials (engram serve --keys, or --audience-keys under --insecure-loopback)",

@@ -62,12 +62,13 @@ import {
   reachOf,
   reachOne,
   reachSome,
+  reachWork,
   readableScopes,
   termShare,
 } from "../items.ts";
 import type { PlaneDeps, ReadQuery, ReadResult, ReadWithin } from "../plane.ts";
+import { type AudienceReach, audienceReach, heardAt } from "../policy/audience.ts";
 import {
-  audienceFilter,
   type ClearSql,
   clearanceFilter,
   clearSqlOf,
@@ -380,6 +381,7 @@ function indexCandidates(
   wholeOf: (items: readonly MemoryItem[]) => MemoryItem[],
   admits: (item: MemoryItem) => boolean,
   clear?: ClearSql,
+  own?: readonly MemoryItem[],
 ): IndexedCandidates {
   const { db, policy } = deps;
   const readable = new Set(scopes);
@@ -396,15 +398,15 @@ function indexCandidates(
   // and no row read tells of one. The asker's own items in a partition it is
   // not cleared for (sought by the owner index, the condition again in the
   // statement) are matched over their content instead, since that partition
-  // holds others' items too.
+  // holds others' items too. A guard naming an audience (card GV34) gives
+  // them as `own`, every recipient's, with `scopes` and `clear` its own.
   const partitions = partitionsIn(db, scopes, clear).map(partitionOf).sort();
-  const ownBelow =
-    clear === undefined
-      ? []
-      : ownUncleared(db, clear, scopes).flatMap((o) => {
-          const i = pool.get(o.id);
-          return i === undefined ? [] : [i];
-        });
+  const ownBelow = (own ?? (clear === undefined ? [] : ownUncleared(db, clear, scopes))).flatMap(
+    (o) => {
+      const i = pool.get(o.id);
+      return i === undefined ? [] : [i];
+    },
+  );
   const byContent = new Map<string, MemoryItem>();
   for (const i of [...pool.outside(readable), ...sealed, ...ownBelow]) byContent.set(i.id, i);
   const found = new Map<string, Fetched>();
@@ -515,10 +517,10 @@ export interface ReadHooks {
   /** Card GV7: told what the decision fetched and ranked, once it has ranked. */
   report?: (r: RankReport) => void;
   /**
-   * Card GV34: a guard's audience (plane/guard.ts): its members' check,
-   * composed with the withhold's and the clearance filter's under the lock
-   * (policy/clearance.ts audienceFilter), and its size and digest, which the
-   * read event's reason records.
+   * Card GV34: a guard's audience (plane/guard.ts): its members, resolved
+   * once before the lock (policy/audience.ts audienceReach) and applied to
+   * the reach under it (items.ts), and its size and digest, which the read
+   * event's reason records.
    */
   audience?: { actors: readonly Actor[]; size: number; digest: string };
   /**
@@ -664,6 +666,8 @@ export interface PreparedRead {
   readonly searched: Awaited<ReturnType<typeof matching>> | undefined;
   /** The reader's clearance as the reach's statements apply it (card GV10); undefined without the filter. */
   readonly clear: ClearSql | undefined;
+  /** A guard's audience, resolved (card GV34); undefined without one. */
+  readonly audience: AudienceReach | undefined;
 }
 
 /**
@@ -739,6 +743,14 @@ export async function prepareRead(
   // reader is cleared for, for the read's purpose (policy/clearance.ts
   // ClearSql), so its rows never move with items above that clearance.
   const clear = clearSqlOf(policy, actor, query.purpose);
+  // Card GV34: what the audience's members read, and the lowest clearance
+  // among the recipients, once per call and before the lock.
+  const audience =
+    hooks?.audience === undefined
+      ? undefined
+      : audienceReach(policy, actor, hooks.audience.actors, query.purpose, (n) => {
+          reachWork(db).judged += n;
+        });
   // Card GV7's review (its second finding): when the looks at reach taken
   // before the lock disagree (writes landing between them) the reach is read
   // under the log's lock, and a guard's deadline bounds that wait too; none
@@ -797,6 +809,7 @@ export async function prepareRead(
     words,
     searched,
     clear,
+    audience,
   };
 }
 
@@ -825,6 +838,7 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
     words,
     searched,
     clear,
+    audience,
   } = prepared;
   // Everything from here runs in one synchronous transaction, which holds
   // the log's write lock (BEGIN IMMEDIATE on SQLite, the advisory lock on
@@ -889,21 +903,19 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
   // predicate composed with the withhold's; under a policy without the
   // filter it is undefined and `withheld` is what it was.
   const ownersHold = rows.length === 0 ? undefined : withheldFrom(rows, at);
+  const own = eitherKept(ownersHold, clearanceFilter(policy, actor, query.purpose));
   // Card GV34: a guard's audience keeps every item one of its members may
   // not read (by reach or a live grant, a withhold in force on that member,
   // or a clearance at the lowest among the recipients), as a withhold keeps
-  // an item: out of the guard's reach. Its rows are the read's own: a
+  // an item: out of the guard's reach. The reach applies it (items.ts
+  // heardNow, reachSome) by the scopes every member reads and the grant
+  // index, never item by item. Its withholds are the read's own rows: a
   // withhold covers an item of its person's own scope, so the rows of every
   // person whose items the asker reaches are already read. Undefined without
-  // an audience, and `withheld` is what it was.
-  const heard =
-    hooks?.audience === undefined
-      ? undefined
-      : audienceFilter(policy, actor, hooks.audience.actors, at, ownersHold, query.purpose);
-  const withheld = eitherKept(
-    eitherKept(ownersHold, clearanceFilter(policy, actor, query.purpose)),
-    heard,
-  );
+  // an audience, and the read is what it was.
+  const heard = audience === undefined ? undefined : heardAt(audience, at, ownersHold);
+  // What the read filter's callers below apply to an id a lineage names.
+  const withheld = eitherKept(own, heard?.kept);
   // A narrowed read naming an owner (the twin's profile and its ask, cards
   // TW6 and TW13) is that person's twin answering: while the person's pause
   // is in force it gives any other reader nothing the person owns, in any
@@ -916,9 +928,9 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
     rows.some((r) => r.target === "pause" && r.person === within.owner && inForce(r, at));
   const now =
     reach !== undefined
-      ? reach.now(withheld)
+      ? reach.now(own, heard)
       : proposed !== undefined
-        ? reachSome(db, policy, actor, spellings, eitherKept(ownersHold, heard), clear)
+        ? reachSome(db, policy, actor, spellings, ownersHold, clear, heard)
         : reachOne(db, policy, actor, only as string, ownersHold, clear);
   // Card GV51: `live` is asked for only where the read needs it listed; a
   // guard on the text index over an unnarrowed reach asks its lookup.
@@ -986,13 +998,16 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
           within === undefined && now.lookup !== undefined
             ? lookupPool(now.lookup)
             : listPool(pool()),
-          scopes,
+          // Card GV34: with an audience, only the scopes every recipient reads
+          // and the partitions every one is cleared for.
+          now.index?.scopes ?? scopes,
           words,
           limit,
           { at, validAt },
           wholeOf,
           (i) => evaluateRead(policy, actor, i, at, validAt).admitted,
-          clear,
+          now.index === undefined ? clear : now.index.clear,
+          now.index?.own,
         );
   // A guard's proposals, each answered by one item at most (above): its
   // exact spelling, else lower case, else upper case, among the items this

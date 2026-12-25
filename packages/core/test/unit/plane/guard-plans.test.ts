@@ -318,6 +318,24 @@ const GUARD_PATH: readonly string[] = [
   "postgres: SELECT id, scope, owner, class, status, sensitivity, category FROM items WHERE owner = ? AND scope IN (?) AND NOT (split_part(scope, ':', 1) || '|' || class || '|' || coalesce(sensitivity, '') || '|' || coalesce(category, '')) COLLATE \"C\" IN (SELECT value FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)) ORDER BY id",
   "sqlite: SELECT ((SELECT coalesce(sum(n), 0) FROM item_counts WHERE scope IN (?) AND (CASE WHEN instr(scope, ':') = 0 THEN scope ELSE substr(scope, 1, instr(scope, ':') - 1) END || '|' || class || '|' || coalesce(sensitivity, '') || '|' || coalesce(category, '')) IN (SELECT value FROM json_each(?))) + (SELECT count(*) FROM items WHERE owner = ? AND scope IN (?) AND NOT (CASE WHEN instr(scope, ':') = 0 THEN scope ELSE substr(scope, 1, instr(scope, ':') - 1) END || '|' || class || '|' || coalesce(sensitivity, '') || '|' || coalesce(category, '')) IN (SELECT value FROM json_each(?)))) + (SELECT count(DISTINCT i.id) FROM item_grants g JOIN items i ON i.id = g.item_id AND g.holder IN (?) WHERE i.scope NOT IN (?) AND (i.owner = ? OR (CASE WHEN instr(i.scope, ':') = 0 THEN i.scope ELSE substr(i.scope, 1, instr(i.scope, ':') - 1) END || '|' || i.class || '|' || coalesce(i.sensitivity, '') || '|' || coalesce(i.category, '')) IN (SELECT value FROM json_each(?)))) AS n",
   "postgres: SELECT ((SELECT coalesce(sum(n), 0) FROM item_counts WHERE scope IN (?) AND (split_part(scope, ':', 1) || '|' || class || '|' || coalesce(sensitivity, '') || '|' || coalesce(category, '')) COLLATE \"C\" IN (SELECT value FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value))) + (SELECT count(*) FROM items WHERE owner = ? AND scope IN (?) AND NOT (split_part(scope, ':', 1) || '|' || class || '|' || coalesce(sensitivity, '') || '|' || coalesce(category, '')) COLLATE \"C\" IN (SELECT value FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)))) + (SELECT count(DISTINCT i.id) FROM (VALUES (?)) AS h(holder) CROSS JOIN LATERAL (SELECT item_id FROM item_grants WHERE holder = h.holder OFFSET 0) g CROSS JOIN LATERAL (SELECT * FROM items WHERE id = g.item_id OFFSET 0) i WHERE i.scope NOT IN (?) AND (i.owner = ? OR (split_part(i.scope, ':', 1) || '|' || i.class || '|' || coalesce(i.sensitivity, '') || '|' || coalesce(i.category, '')) COLLATE \"C\" IN (SELECT value FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)))) AS n",
+  // Card GV34: a guard naming an audience: the items outside the scopes every
+  // member reads that a witness is granted and the asker reaches; the count
+  // of what is reached, from item_counts over the scopes all read and from
+  // the grant index where only the asker does not; and a recipient's own
+  // items above the lowest clearance, by the owner index.
+  "sqlite: SELECT i.id, i.body FROM json_each(?) AS h CROSS JOIN item_grants AS g ON g.holder = h.value CROSS JOIN items AS i ON i.id = g.item_id WHERE i.scope NOT IN (SELECT value FROM json_each(?)) AND (i.scope IN (SELECT value FROM json_each(?)) OR EXISTS (SELECT 1 FROM item_grants x WHERE x.item_id = i.id AND x.holder IN (SELECT value FROM json_each(?)))) ORDER BY i.id",
+  "SELECT coalesce(sum(n), 0) AS n FROM item_counts WHERE scope IN (?)",
+  "sqlite: SELECT count(DISTINCT i.id) AS n FROM item_grants g JOIN items i ON i.id = g.item_id AND g.holder IN (?) WHERE i.scope IN (?)",
+  "sqlite: SELECT i.id, i.body FROM json_each(?) AS h CROSS JOIN item_grants AS g ON g.holder = h.value CROSS JOIN items AS i ON i.id = g.item_id WHERE i.scope NOT IN (SELECT value FROM json_each(?)) AND (i.scope IN (SELECT value FROM json_each(?)) OR EXISTS (SELECT 1 FROM item_grants x WHERE x.item_id = i.id AND x.holder IN (SELECT value FROM json_each(?)))) AND (i.owner = ? OR (CASE WHEN instr(i.scope, ':') = 0 THEN i.scope ELSE substr(i.scope, 1, instr(i.scope, ':') - 1) END || '|' || i.class || '|' || coalesce(i.sensitivity, '') || '|' || coalesce(i.category, '')) IN (SELECT value FROM json_each(?))) ORDER BY i.id",
+  "sqlite: SELECT id, scope, owner, class, status, sensitivity, category FROM items WHERE owner IN (?) AND scope IN (SELECT value FROM json_each(?)) AND NOT (CASE WHEN instr(scope, ':') = 0 THEN scope ELSE substr(scope, 1, instr(scope, ':') - 1) END || '|' || class || '|' || coalesce(sensitivity, '') || '|' || coalesce(category, '')) IN (SELECT value FROM json_each(?)) AND (scope IN (SELECT value FROM json_each(?)) OR EXISTS (SELECT 1 FROM item_grants x WHERE x.item_id = items.id AND x.holder IN (SELECT value FROM json_each(?)))) AND (owner = ? OR (CASE WHEN instr(scope, ':') = 0 THEN scope ELSE substr(scope, 1, instr(scope, ':') - 1) END || '|' || class || '|' || coalesce(sensitivity, '') || '|' || coalesce(category, '')) IN (SELECT value FROM json_each(?))) ORDER BY id",
+  "sqlite: SELECT coalesce(sum(n), 0) AS n FROM item_counts WHERE scope IN (?) AND (CASE WHEN instr(scope, ':') = 0 THEN scope ELSE substr(scope, 1, instr(scope, ':') - 1) END || '|' || class || '|' || coalesce(sensitivity, '') || '|' || coalesce(category, '')) IN (SELECT value FROM json_each(?))",
+  "sqlite: SELECT count(DISTINCT i.id) AS n FROM item_grants g JOIN items i ON i.id = g.item_id AND g.holder IN (?) WHERE i.scope IN (?) AND (CASE WHEN instr(i.scope, ':') = 0 THEN i.scope ELSE substr(i.scope, 1, instr(i.scope, ':') - 1) END || '|' || i.class || '|' || coalesce(i.sensitivity, '') || '|' || coalesce(i.category, '')) IN (SELECT value FROM json_each(?))",
+  'postgres: SELECT i.id, i.body FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS h(holder) CROSS JOIN LATERAL (SELECT item_id FROM item_grants WHERE holder = h.holder COLLATE "C" OFFSET 0) g CROSS JOIN LATERAL (SELECT * FROM items WHERE id = g.item_id OFFSET 0) i WHERE i.scope NOT IN (SELECT value FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)) AND (i.scope IN (SELECT value FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)) OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS x(holder) CROSS JOIN LATERAL (SELECT 1 FROM item_grants WHERE holder = x.holder COLLATE "C" AND item_id = i.id OFFSET 0) y)) ORDER BY i.id',
+  "postgres: SELECT count(DISTINCT i.id) AS n FROM (VALUES (?)) AS h(holder) CROSS JOIN LATERAL (SELECT item_id FROM item_grants WHERE holder = h.holder OFFSET 0) g CROSS JOIN LATERAL (SELECT * FROM items WHERE id = g.item_id OFFSET 0) i WHERE i.scope IN (?)",
+  "postgres: SELECT i.id, i.body FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS h(holder) CROSS JOIN LATERAL (SELECT item_id FROM item_grants WHERE holder = h.holder COLLATE \"C\" OFFSET 0) g CROSS JOIN LATERAL (SELECT * FROM items WHERE id = g.item_id OFFSET 0) i WHERE i.scope NOT IN (SELECT value FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)) AND (i.scope IN (SELECT value FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)) OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS x(holder) CROSS JOIN LATERAL (SELECT 1 FROM item_grants WHERE holder = x.holder COLLATE \"C\" AND item_id = i.id OFFSET 0) y)) AND (i.owner = ? OR (split_part(i.scope, ':', 1) || '|' || i.class || '|' || coalesce(i.sensitivity, '') || '|' || coalesce(i.category, '')) COLLATE \"C\" IN (SELECT value FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value))) ORDER BY i.id",
+  "postgres: SELECT id, scope, owner, class, status, sensitivity, category FROM items WHERE owner IN (?) AND scope IN (SELECT value FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)) AND NOT (split_part(scope, ':', 1) || '|' || class || '|' || coalesce(sensitivity, '') || '|' || coalesce(category, '')) COLLATE \"C\" IN (SELECT value FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)) AND (scope IN (SELECT value FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)) OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS x(holder) CROSS JOIN LATERAL (SELECT 1 FROM item_grants WHERE holder = x.holder COLLATE \"C\" AND item_id = items.id OFFSET 0) y)) AND (owner = ? OR (split_part(scope, ':', 1) || '|' || class || '|' || coalesce(sensitivity, '') || '|' || coalesce(category, '')) COLLATE \"C\" IN (SELECT value FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value))) ORDER BY id",
+  "postgres: SELECT coalesce(sum(n), 0) AS n FROM item_counts WHERE scope IN (?) AND (split_part(scope, ':', 1) || '|' || class || '|' || coalesce(sensitivity, '') || '|' || coalesce(category, '')) COLLATE \"C\" IN (SELECT value FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value))",
+  "postgres: SELECT count(DISTINCT i.id) AS n FROM (VALUES (?)) AS h(holder) CROSS JOIN LATERAL (SELECT item_id FROM item_grants WHERE holder = h.holder OFFSET 0) g CROSS JOIN LATERAL (SELECT * FROM items WHERE id = g.item_id OFFSET 0) i WHERE i.scope IN (?) AND (split_part(i.scope, ':', 1) || '|' || i.class || '|' || coalesce(i.sensitivity, '') || '|' || coalesce(i.category, '')) COLLATE \"C\" IN (SELECT value FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value))",
   // Under clearance a reach's count sums the counts of the cleared partitions and adds a
   // count of its own items by the owner index (card GV10's fix pass).
 ];
@@ -537,18 +555,29 @@ forEachBackend((backend: Backend) => {
       at: AT,
     });
     // Card GV34: guards naming an audience under the withholds in force, on
-    // the store's search, the text index and over a retriever's ids: the
-    // audience is a predicate over the reach's rows, so it adds no statement.
+    // the store's search, the text index and over a retriever's ids. They add
+    // the items outside the scopes every member reads that a witness of the
+    // audience is granted, by the grant index, and the count of what is
+    // reached, from item_counts and the grant index: with a member who reads
+    // the asker's team, and with members who all read a team the asker does
+    // not (a grantee's items there are counted by its grants).
+    const mate: Actor = { ...READER, id: "person:p6", memberships: ["person:p6", "team:t3"] };
     for (const p of [plane, indexed]) {
       await p.guard(READER, { question: "release", at: AT, audience: [g0, owner] });
+      await p.guard(READER, { question: "release", at: AT, audience: [mate] });
       await p.guard(g0, { question: "release", at: AT, audience: [READER] });
     }
-    await plane.guard(READER, {
-      question: "release",
-      candidates: [uuid(TEAMS * PER_TEAM), uuid(10), uuid(301)],
-      at: AT,
-      audience: [g0],
-    });
+    for (const [asker, audience] of [
+      [READER, [g0]],
+      [READER, [mate, owner]],
+      [g0, [mate]],
+    ] as const)
+      await plane.guard(asker, {
+        question: "release",
+        candidates: [uuid(TEAMS * PER_TEAM), uuid(10), uuid(301)],
+        at: AT,
+        audience,
+      });
     const heir = item(9_000_005, READER.id, READER.id, { grants: [], lineage: [uuid(301)] });
     expect((await plane.write(READER, heir, AT)).event.decision).toBe("allow");
     await plane.readById(READER, heir.id, { at: AT });
@@ -588,6 +617,7 @@ forEachBackend((backend: Backend) => {
         clearance: [
           { reader: "person" as const, reach: { general: "private" as const } },
           { reader: "person" as const, purpose: "payroll", reach: { pay: "sensitive" as const } },
+          { member: "team:low", reach: { pay: "public" as const } },
         ],
       },
     };
@@ -603,7 +633,19 @@ forEachBackend((backend: Backend) => {
       await cleared.readById(READER, uuid(301), { at: AT });
       await cleared.guard(READER, { question: "release 5", at: AT });
       await cleared.guard(GRANTEE, { question: "release", at: AT, purpose: "payroll" });
-      // Card GV34: an audience judged at the lowest clearance among them.
+      // Card GV34: an audience judged at the lowest clearance among them,
+      // found and counted by the partitions every recipient is cleared for,
+      // with the items of a recipient who alone lowers it by the owner index
+      // (person:low, whose group entry clears it for nothing).
+      const low: Actor = { ...READER, id: "person:low", memberships: ["team:t3", "team:low"] };
+      for (const asker of [READER, GRANTEE])
+        for (const candidates of [undefined, [uuid(301), uuid(10)]])
+          await cleared.guard(asker, {
+            question: "release",
+            at: AT,
+            ...(candidates === undefined ? {} : { candidates }),
+            audience: [low],
+          });
       await cleared.guard(READER, {
         question: "release",
         at: AT,
