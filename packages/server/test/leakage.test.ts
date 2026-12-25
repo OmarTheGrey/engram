@@ -27,7 +27,9 @@ import {
 } from "@engram/core";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.ts";
+import { UNRESOLVED_AUDIENCE } from "../src/auth.ts";
 import { readGuardBudget } from "../src/guard-stats.ts";
+import type { HeldActor } from "../src/keys.ts";
 import { API_PREFIX, ROUTES, type Route } from "../src/routes.ts";
 import { keepLogChain, workspaceOf } from "../src/workspace.ts";
 import {
@@ -92,6 +94,19 @@ const REACH: Record<string, () => MemoryItem[]> = {
 };
 
 /**
+ * The actors a guard's audience resolves to in these workspaces (card GV34):
+ * dana, who reads every canary she wrote, sam, fred and every probe actor, as
+ * a server's key file would hold them. An id not here is refused.
+ */
+const AUDIENCE_HELD: readonly HeldActor[] = [
+  DANA,
+  SAM,
+  FRED,
+  ...PROBE_ACTORS.map((p) => p.actor),
+  CONTROL.actor,
+].map((a) => ({ id: a.id, level: a.level, memberships: [...a.memberships], source: "user" }));
+
+/**
  * A canary workspace over the fake store, served by the app in process; with
  * `seed` false an empty one, and with a list of items one holding only them,
  * written by dana at T0.
@@ -124,6 +139,7 @@ async function served(
     {
       store: { name: "fake", root: "(memory)", adapter, owner: "dana", scope: "person:dana" },
       viewer: null,
+      audienceDirectory: { actorsOf: (id) => AUDIENCE_HELD.filter((a) => a.id === id) },
     },
   );
   const errors: unknown[] = [];
@@ -289,12 +305,21 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
     { body: { actor, question: "canary", candidates: [MISSING_ID, ...ids].reverse(), k: 1 } },
     // Card GV10: a purpose, which the medium preset lists none of (400).
     { body: { actor, question: "canary", purpose: "payroll" } },
-    // Card GV34: an audience. This workspace holds no credentials and no
-    // --audience-keys, so each is refused (400) in the same words, whether it
-    // names dana (who reads every canary), probe actors or an id no one
-    // holds; the probe's own id is the asker and answers as with none.
+    // Card GV34: an audience. Dana, sam, fred and the probe actors resolve
+    // (AUDIENCE_HELD), so a guard naming dana, who reads every canary she
+    // wrote, one naming probe actors, and one over every canary id for dana
+    // are answered; an id no one holds is refused (400); the probe's own id is
+    // the asker and answers as with none.
     { body: { actor, question: "canary", audience: [DANA.id] } },
     { body: { actor, question: "canary", audience: [SAM.id, FRED.id], k: 100 } },
+    {
+      body: {
+        actor,
+        question: "canary",
+        audience: [DANA.id],
+        candidates: [...ids, MISSING_ID],
+      },
+    },
     { body: { actor, question: "canary", audience: ["person:never-held"] } },
     { body: { actor, question: "canary", audience: [actor.id] } },
   ],
@@ -887,6 +912,56 @@ describe("E8.16: no route of the HTTP API leaks a canary", () => {
         (q) => typeof q.body === "object" && q.body !== null && Object.hasOwn(q.body, "purpose"),
       );
     expect(takes.filter((id) => !sends(id))).toEqual([]);
+  });
+
+  it("the guard's audience probes are answered for a resolved audience, and refused for an id no one holds (card GV34's review)", async () => {
+    // Each probe actor's guards naming an audience: every one but that naming
+    // an unknown id is a 200 whose read event records the audience, unless it
+    // names only the asker.
+    let recorded = 0;
+    for (const probe of [...PROBE_ACTORS, CONTROL]) {
+      const { seeded, call, workspace } = await served();
+      for (const request of PROBES.guard?.({
+        actor: probe.actor,
+        danaReadId: seeded.danaReadId,
+      }) ?? []) {
+        const audience = (request.body as { audience?: string[] }).audience;
+        if (audience === undefined) continue;
+        const { status, text } = await call(ROUTE("guard"), request);
+        const named = `${probe.name} naming ${audience.join(", ")}`;
+        if (audience.includes("person:never-held")) {
+          expect(status, named).toBe(400);
+          expect(text, named).toContain(UNRESOLVED_AUDIENCE);
+          continue;
+        }
+        expect(status, `${named}: ${text}`).toBe(200);
+        const others = audience.filter((id) => id !== probe.actor.id).length;
+        const reason = workspace.plane.events().at(-1)?.reason ?? "";
+        if (others === 0) expect(reason, named).not.toContain("; audience");
+        else {
+          expect(reason, named).toContain(`; audience ${others} `);
+          recorded++;
+        }
+      }
+    }
+    expect(recorded, "guards answered for a resolved audience").toBeGreaterThan(0);
+    // Not empty for everyone: with dana in the audience, the control, a
+    // member of team:x, is still given the team's canaries, and sam the one
+    // dana granted him, none of fred's own.
+    const { call } = await served();
+    const team = await call(ROUTE("guard"), {
+      body: { actor: CONTROL.actor, question: "canary", audience: [DANA.id], k: 100 },
+    });
+    expect(noncesIn(team.text)).toContain("dana-team");
+    const sam = await call(ROUTE("guard"), {
+      body: { actor: SAM, question: "canary", audience: [DANA.id], k: 100 },
+    });
+    expect(noncesIn(sam.text)).toEqual(["granted-sam"]);
+    // Dana's own read is narrowed to what sam may read.
+    const dana = await call(ROUTE("guard"), {
+      body: { actor: DANA, question: "canary", audience: [SAM.id], k: 100 },
+    });
+    expect(noncesIn(dana.text)).toEqual(["granted-sam"]);
   });
 
   it("each exemption's reason still holds", async () => {

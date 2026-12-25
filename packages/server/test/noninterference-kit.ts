@@ -80,7 +80,7 @@ import { fakeKeyProvider } from "../../core/test/fakes/key-provider.ts";
 import { ed25519Check, fixedSigner } from "../../core/test/helpers/chain.ts";
 import { type AppAuth, createApp } from "../src/app.ts";
 import { attestingDb, DELEGATION_HEADER } from "../src/attest.ts";
-import { openCredentials } from "../src/auth.ts";
+import { audienceDirectory, openCredentials } from "../src/auth.ts";
 import {
   type Constraint,
   covers,
@@ -145,6 +145,8 @@ const person = (name: string, more: string[] = []): Actor => ({
 const ANN = person("ann", ["team:x", "role:ops"]);
 export const BOB = person("bob", ["team:x", "team:y", "role:ops"]);
 const CAT = person("cat", ["team:y"]);
+/** Card GV34: a member of team:x alone, who acts in no log: an audience with a narrower reach than A's. */
+const KIM = person("kim", ["team:x"]);
 const DAN = person("dan", ["team:y"]);
 const EVE = person("eve", ["team:y"]);
 const HR = person("hr", ["person:eve"]);
@@ -367,7 +369,11 @@ export type HiddenOp =
  * schema version 3, after a policy change and a membership baseline the
  * shared history records. A started that process, so each of those events is
  * under A's id, and before each hidden operation it records a change of bob's
- * memberships that A may not see (the review of card GV32b).
+ * memberships that A may not see (the review of card GV32b). Card GV34: the key
+ * file also holds a key of each of a guard's audience (bob, kim and cat), so
+ * the setups with credentials resolve an audience from it, and `waiver`,
+ * `index` and `batch` are given it as engram serve --audience-keys; in the
+ * others every audience is refused.
  */
 export type Setup =
   | "plain"
@@ -403,6 +409,11 @@ const mintPlan = (a: Actor) => `make a key for ${a.id}, which outranks the agent
 /** The setups served with credentials: an API key of A's of each kind. */
 type KeySetup = "keys" | "delegate" | "minted";
 const isKeySetup = (s: Setup): s is KeySetup => s === "keys" || s === "delegate" || s === "minted";
+/** The setups whose workspace is given the key file as its audience directory (card GV34). */
+const AUDIENCE_KEYS: readonly Setup[] = ["waiver", "index", "batch"];
+/** Whether a guard's audience resolves under `setup` (card GV34): the kit's vacuity guard asks it. */
+export const resolvesAudience = (setup: Setup): boolean =>
+  isKeySetup(setup) || AUDIENCE_KEYS.includes(setup);
 
 export interface Case {
   policy: PolicyName;
@@ -600,7 +611,8 @@ export function setupPolicy(policy: Policy, setup: Setup): Policy {
 /**
  * The API keys of the `keys` setup: one user key of A's per level it asks
  * at, made once with seeded bytes in a temporary folder outside the
- * repository; never printed.
+ * repository; never printed. And one of each member of a guard's audience
+ * (card GV34), which no call bears.
  */
 const KEYS = (() => {
   const file = join(mkdtempSync(join(tmpdir(), "engram-gv31-keys-")), "keys.json");
@@ -627,8 +639,22 @@ const KEYS = (() => {
   const token = Object.fromEntries(
     kinds.map((k) => [k, { person: make("person", k), team: make("team", k) }]),
   ) as Record<KeySetup, Record<AskerLevel, string>>;
+  for (const m of [BOB, KIM, CAT])
+    createKey(file, {
+      actor: { id: m.id, level: m.level, memberships: m.memberships, source: "user" },
+      expires: LIVE,
+      now: T_SHARED,
+      random,
+    });
   return { file, token, id: parseKey(token.keys.person)?.id ?? "" };
 })();
+
+/** The kit's key file as a server opens it. */
+function keyFile() {
+  const held = openCredentials({ keys: KEYS.file }, (p) => p);
+  if (held === undefined) throw new Error("kit: no credentials");
+  return held;
+}
 
 async function servedLog(
   open: OpenDb,
@@ -759,11 +785,10 @@ async function servedLog(
           },
         }
       : {}),
+    ...(AUDIENCE_KEYS.includes(setup) ? { audienceDirectory: audienceDirectory(keyFile()) } : {}),
   });
   const errors: unknown[] = [];
-  const credentials = isKeySetup(setup)
-    ? openCredentials({ keys: KEYS.file }, (p) => p)
-    : undefined;
+  const credentials = isKeySetup(setup) ? keyFile() : undefined;
   const auth: AppAuth | undefined =
     credentials !== undefined
       ? { mode: "credentials", credentials, resource: "http://127.0.0.1:7313" }
@@ -1447,15 +1472,38 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
         ],
       },
     },
+    // Card GV34: an audience, answered where the setup resolves one: bob, who
+    // reads A's scopes but her own; kim, who reads team:x alone; cat, who reads
+    // none of A's scopes and is granted hidden items; two for the listed
+    // purpose; over a retriever's ids; and an id no setup holds.
     {
       body: {
         actor: asker,
         question: "deploy",
-        purpose: "answer bob",
-        audience: ["person:bob"],
+        audience: [BOB.id],
         deadline_ms: 60_000,
       },
     },
+    { body: { actor: asker, question: "deploy", audience: [KIM.id] } },
+    { body: { actor: asker, question: "deploy", audience: [CAT.id] } },
+    {
+      body: { actor: asker, question: "deploy", purpose: "audit", audience: [BOB.id, KIM.id] },
+    },
+    ...[[KIM.id], [BOB.id, CAT.id]].map((audience) => ({
+      body: {
+        actor: asker,
+        question: "deploy",
+        candidates: [
+          hidden[0] ?? MISSING_ID,
+          SHARED.annNote,
+          SHARED.bobTeam,
+          SHARED.bobGranted,
+          ...hidden.slice(1, 3),
+        ],
+        audience,
+      },
+    })),
+    { body: { actor: asker, question: "deploy", audience: [KIM.id, "person:nobody"] } },
     // Card GV7: a deadline alone, a minute, never reached by the kit's guards.
     { body: { actor: asker, question: "deploy", deadline_ms: 60_000 } },
   ],
@@ -2683,7 +2731,10 @@ export async function runCase(
   open: OpenDb,
   c: Case,
   noninterference: boolean,
-  extra: { plant?: Plant; inspect?: (route: string, a: Answer, b: Answer) => void } = {},
+  extra: {
+    plant?: Plant;
+    inspect?: (route: string, a: Answer, b: Answer, body: unknown) => void;
+  } = {},
 ): Promise<RunResult> {
   const setup = c.setup ?? "plain";
   const policy = setupPolicy(policyOf(c.policy), setup);
@@ -2763,7 +2814,7 @@ export async function runCase(
       const a = await l1.call(route, r1, i);
       const b = await l2.call(route, r2, i);
       capture(route.id, a, shown);
-      extra.inspect?.(route.id, a, b);
+      extra.inspect?.(route.id, a, b, r1.body);
       if (substantive(a)) reached.add(route.id);
       diffs.push(
         ...answerDiffs(route.id, i, when, a, b, {
