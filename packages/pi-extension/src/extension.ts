@@ -87,6 +87,7 @@ import {
   ENGRAM_FILES,
   eventById,
   eventsAfter,
+  GUARD_DEADLINE_ID,
   type KeyProvider,
   keepChain,
   keepsChain,
@@ -442,9 +443,11 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
      * option. Recorded as a guard step only when it decided, inside the call
      * so the entry precedes its event; a guard whose deadline passed before
      * the lock decided and recorded nothing (ADR 0073, decision 9), so
-     * nothing is shown and nothing is read in its place. Either cut is told
-     * to the person through `notify` (pi's own notice; a mode with no
-     * interface drops it): a cut at the lock leaves no other sign.
+     * nothing is shown and nothing is read in its place. A cut by the
+     * deadline is told to the person through `notify` (pi's own notice; a
+     * mode with no interface drops it): one at the lock leaves no other sign.
+     * A fetch the text index ended at its own limit is not: on a large store
+     * that is every prompt, and its read event says so.
      */
     const guardRecall = async (
       question: string,
@@ -478,7 +481,7 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
         );
         return undefined;
       }
-      if (result.cut !== null)
+      if (result.cut?.rule === GUARD_DEADLINE_ID)
         notify(`engram: this prompt's memory may be incomplete: ${cutShortText(result.cut)}`);
       const { event, filtered, items, explanations } = result;
       return recallDetails(event.id, event.policy_id, filtered, items, explanations);

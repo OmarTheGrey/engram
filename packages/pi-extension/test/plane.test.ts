@@ -6,7 +6,14 @@
 // with its explanation; memory_explain answers for a read id; store commands
 // are blocked as bypass_blocked events in the bash tool and in user_bash.
 import type { ToolCall } from "@earendil-works/pi-ai";
-import { allEvents, createPlane, loadPreset, type MemoryEvent } from "@engram/core";
+import {
+  allEvents,
+  createPlane,
+  GUARD_FETCH_LIMIT_ID,
+  loadPreset,
+  type MemoryEvent,
+  type Plane,
+} from "@engram/core";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
   createEngramExtension,
@@ -584,6 +591,39 @@ describe("GV35: pi's recall before each prompt through the guard", () => {
       await run.session.prompt("deploys");
       expect(shown).toHaveLength(said);
       expect(allEvents(s.log.db).at(-1)?.item_ids).toHaveLength(3);
+    } finally {
+      run.session.dispose();
+    }
+  });
+
+  test("a fetch the text index ends at its own limit is no notice: on a large store it would come with every prompt", async () => {
+    const s = await seeded();
+    const shown: string[] = [];
+    const extension = createEngramExtension({
+      ...s.log,
+      policy,
+      actor: OMAR,
+      now: () => AT,
+      guard: { deadline_ms: 50, retrieval: "index" },
+      timer: () => 0,
+      // The real guard, its cut the one a store of over a thousand matches gives.
+      wrapPlane: (plane) => ({
+        ...plane,
+        guard: (async (...args: Parameters<Plane["guard"]>) => ({
+          ...(await plane.guard(...args)),
+          complete: false,
+          cut: { rule: GUARD_FETCH_LIMIT_ID, stage: "fetch", fetched: 1000, ranked: 1000 },
+        })) as Plane["guard"],
+      }),
+    });
+    const run = await startSession(extension, [{ text: "ok" }], TOOLS);
+    try {
+      run.session.extensionRunner.setUIContext({
+        notify: (text: string) => shown.push(text),
+      } as never);
+      await run.session.prompt("deploys");
+      expect(allEvents(s.log.db).at(-1)?.item_ids).toHaveLength(1);
+      expect(shown).toEqual([]);
     } finally {
       run.session.dispose();
     }
