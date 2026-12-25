@@ -229,8 +229,8 @@ describe.skipIf(process.env.ENGRAM_PG === "skip")("the paths on one Postgres", (
       if (finance === undefined) throw new Error("nobody is in finance");
       const id = l.ids.get("F0075") as string;
       const { event } = await l.plane.withhold(
-        { ...actorOf(person(c.owner)), source: "user" },
-        { item: id, sensitivity: "private" },
+        actorOf(person(c.owner)),
+        { item_id: id },
         dayStart("2028-01-02"),
       );
       expect(event.decision).toBe("allow");

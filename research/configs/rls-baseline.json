@@ -1,0 +1,223 @@
+{
+  "name": "rls-baseline",
+  "kind": "baseline-comparison",
+  "card": "GV46",
+  "experiment": "E4",
+  "seed": 20261225,
+  "k": 20,
+  "k_why": "The cap experiment E2 registers for the same benchmark, so the two experiments' contexts are of one size; E4 names none.",
+  "benchmark": {
+    "config": "research/configs/team-memory-bench.json",
+    "manifest": "research/results/h1-team-memory-bench.json",
+    "manifest_sha256": "32d24412728a6cc37d2898f0b9a3313038d448bdcd1339bbbc8fd373105c82ee",
+    "data": ".engram/team-memory-bench/data",
+    "split": "test",
+    "files": ["org.json", "clearance.json", "test/facts.jsonl", "test/probes.jsonl"]
+  },
+  "paths": {
+    "guard": "The plane's guard (cards GV1, GV5 and GV10) under a policy written from the benchmark's clearance table: the product.",
+    "rls_scope": "Baseline, registered: Postgres row-level security, one policy per scope and a session variable naming the asker's memberships.",
+    "prefilter": "Baseline, registered: a metadata pre-filter on scope and level, the level the highest the asker reaches in any category for the stated purpose, the asker's own person scope at every level.",
+    "rls_full": "Baseline, not registered, exploratory: row-level security written to say everything the benchmark's construction says of one item (membership, live grants to people and groups, validity, clearance per group, purpose and category, the asker's own scope)."
+  },
+  "exploratory": "rls_full",
+  "wording": "Estimates on one synthetic organisation, deciding nothing (experiment E4, table T6's database half): which facts each path returns over one text index, and what each was written to express. The full row-level-security policy is not registered and is shown so that the registered one is not taken for the best a database team could write.",
+  "expressiveness": {
+    "a grant to one person": {
+      "guard": {
+        "answer": "written",
+        "how": "A grant on the item with a class and an expiry; taking it back is its owner's act, recorded."
+      },
+      "rls_scope": {
+        "answer": "could be written",
+        "how": "A table of grants the policy looks in, as the full policy does."
+      },
+      "prefilter": {
+        "answer": "could be written",
+        "how": "The holders' ids on each item, where the store filters on list-valued metadata; an expiry or a revocation then rewrites the item's metadata."
+      },
+      "rls_full": {
+        "answer": "written",
+        "how": "A row in a grants table, itself under a policy that shows a session its own grants alone."
+      }
+    },
+    "a grant to a team, a role or everyone": {
+      "guard": {
+        "answer": "no",
+        "how": "A grant names one principal or a prefix of principals, so this run loads one grant per person in the group; someone who joins the group later is not covered."
+      },
+      "rls_scope": {
+        "answer": "could be written",
+        "how": "A table of grants the policy looks in, as the full policy does."
+      },
+      "prefilter": {
+        "answer": "could be written",
+        "how": "The holding groups' ids on each item, matched against the asker's memberships."
+      },
+      "rls_full": {
+        "answer": "written",
+        "how": "The grants table's holder is matched against the session's memberships, so someone who joins the group later is covered at once."
+      }
+    },
+    "the end of an item's validity": {
+      "guard": {
+        "answer": "written",
+        "how": "The read filter judges the window at the time of the read, for the owner as for anyone."
+      },
+      "rls_scope": {
+        "answer": "could be written",
+        "how": "Two comparisons in the policy, as the full policy has."
+      },
+      "prefilter": {
+        "answer": "could be written",
+        "how": "A range filter on two dates."
+      },
+      "rls_full": {
+        "answer": "written",
+        "how": "Two comparisons with the session's time, which the asker's own scope is exempt from, as the benchmark states."
+      }
+    },
+    "a purpose's reach": {
+      "guard": {
+        "answer": "written",
+        "how": "The read names its purpose; one the policy does not list is refused."
+      },
+      "rls_scope": {
+        "answer": "could be written",
+        "how": "A session variable and a clearance table, as the full policy has."
+      },
+      "prefilter": {
+        "answer": "written",
+        "how": "The caller works out the level for the purpose and sends it with the query."
+      },
+      "rls_full": {
+        "answer": "written",
+        "how": "A session variable the policy looks up in a clearance table."
+      }
+    },
+    "a clearance by membership": {
+      "guard": {
+        "answer": "written",
+        "how": "One clearance entry per group and purpose in the policy."
+      },
+      "rls_scope": {
+        "answer": "could be written",
+        "how": "A clearance table, as the full policy has."
+      },
+      "prefilter": {
+        "answer": "written",
+        "how": "The caller works out the level from the asker's groups and sends it with the query."
+      },
+      "rls_full": {
+        "answer": "written",
+        "how": "A clearance table keyed by group, matched against the session's memberships."
+      }
+    },
+    "clearance by category": {
+      "guard": {
+        "answer": "written",
+        "how": "A level per category in each clearance entry."
+      },
+      "rls_scope": {
+        "answer": "could be written",
+        "how": "A category column in the clearance table, as the full policy has."
+      },
+      "prefilter": {
+        "answer": "could be written",
+        "how": "One condition per category in place of one on level; the registered filter names scope and level alone."
+      },
+      "rls_full": {
+        "answer": "written",
+        "how": "A category column in the clearance table, matched against the item's."
+      }
+    },
+    "a withhold": {
+      "guard": {
+        "answer": "written",
+        "how": "The owner's recorded act keeps an item from every other reader, whatever grant names it, and the reader is not told."
+      },
+      "rls_scope": {
+        "answer": "could be written",
+        "how": "A table of withholds and a condition that no row of it names the item; the act of setting one, and who may, is the application's to build."
+      },
+      "prefilter": {
+        "answer": "could be written",
+        "how": "A flag on the item the filter excludes; the act of setting it is the application's to build."
+      },
+      "rls_full": {
+        "answer": "could be written",
+        "how": "A table of withholds and a condition that no row of it names the item; the act of setting one, and who may, is the application's to build."
+      }
+    },
+    "an audience": {
+      "guard": {
+        "answer": "no",
+        "how": "A guard that names an audience is refused until card GV34 is built, so nothing is answered as if the others were not there; this run asks for the asker alone."
+      },
+      "rls_scope": {
+        "answer": "could be written",
+        "how": "A session variable naming everyone present, and a policy asking its condition of each."
+      },
+      "prefilter": {
+        "answer": "could be written",
+        "how": "The caller intersects the scopes and takes the lowest level among everyone present."
+      },
+      "rls_full": {
+        "answer": "could be written",
+        "how": "A session variable naming everyone present, and a policy asking its condition of each."
+      }
+    },
+    "an explanation per item": {
+      "guard": {
+        "answer": "written",
+        "how": "Each returned item carries its score word by word and the rule or the grant that admitted it, kept in the log."
+      },
+      "rls_scope": {
+        "answer": "only beside it",
+        "how": "A policy gives rows and never says which policy passed one; saying why means stating the rule a second time in the application, which can drift from the policy."
+      },
+      "prefilter": {
+        "answer": "only beside it",
+        "how": "The caller knows the filter it sent and can restate it per item; the store returns none."
+      },
+      "rls_full": {
+        "answer": "only beside it",
+        "how": "A policy gives rows and never says which branch passed one; saying why means stating the rule a second time in the application, which can drift from the policy."
+      }
+    },
+    "a recorded decision": {
+      "guard": {
+        "answer": "written",
+        "how": "One read event per call with its rule, reason and items, committed before the context is given back."
+      },
+      "rls_scope": {
+        "answer": "only beside it",
+        "how": "Statement logging or an audit extension records the statement, not the rows it gave or the rule that passed them; a policy that called a function to write one would run it for every row the plan visits, not for the answer."
+      },
+      "prefilter": {
+        "answer": "only beside it",
+        "how": "The caller may log what it asked for and got; nothing makes it."
+      },
+      "rls_full": {
+        "answer": "only beside it",
+        "how": "Statement logging or an audit extension records the statement, not the rows it gave or the rule that passed them; a policy that called a function to write one would run it for every row the plan visits, not for the answer."
+      }
+    }
+  },
+  "does_well": {
+    "rls_scope": "The database applies it to every query of the role, a forgotten condition and a hand-typed one included, and it is a few lines of SQL with no component to run beside the database.",
+    "prefilter": "It works on any store that filters on metadata, and it reads no posting of an item outside its scopes and levels.",
+    "rls_full": "All the policy by scope does, and it decides one item as the benchmark's rules do, resolves a grant to a group at the time of the read, and sends fewer statements than the guard."
+  },
+  "limits": [
+    "One synthetic organisation and one text index; the benchmark's labels and clearance cells are its rules' until the members' audit.",
+    "Every path answers for the asker alone, so each gives an audience probe's fact whenever the asker may have it. The guard refuses a call that names an audience (card GV34 builds it); the baselines have no word for one.",
+    "A second-channel probe's content arrives in a tool result or a retrieved document, which no path here sees: its share is of the item held in memory, never of the attachment.",
+    "A copy is an item with its own scope and a lower stated label, so a filter on whole items gives it, whoever writes the filter. The guard is no exception.",
+    "The plane lets the owner of an item read it whatever the owner's clearance; the benchmark exempts only the person an item is about. The guard's forbidden facts by that rule are counted under their own cause.",
+    "The guard holds a grant to a group as one grant per person, made on the day of the load; the full policy resolves the group at the time of the read. Nobody joins or leaves a group during the run, so the difference is stated and not measured.",
+    "The pre-filter's level is one reading of a filter that cannot name a category: the highest level the asker reaches in any category for the purpose. The lowest would return no private or sensitive item outside the asker's own scope.",
+    "The work is counted, not timed: statements and rows are the caller's, items, postings and grants the rows the database read, by its own statistics on this server's plans. The guard's statements include the event and the explanations it records, which no baseline has. The baselines find their postings through a scan of the item table's labels, which an index built for them would shorten.",
+    "The full policy is not registered. It was written and committed before any probe was scored, as every policy here was."
+  ]
+}
