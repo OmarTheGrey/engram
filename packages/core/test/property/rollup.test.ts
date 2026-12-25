@@ -288,7 +288,7 @@ async function runPair(dbA: Db, dbB: Db, c: Case, seen: Seen) {
     // After every operation: the counters and the projection agree.
     for (const t of [
       "SELECT item_id, n FROM read_counts ORDER BY item_id",
-      "SELECT scope, class, status, n FROM item_counts ORDER BY scope, class, status",
+      "SELECT scope, class, status, sensitivity, category, n FROM item_counts ORDER BY scope, class, status, sensitivity, category",
       "SELECT id, status, seq FROM items ORDER BY id",
     ])
       expect(rows(dbA, t), t).toBe(rows(dbB, t));

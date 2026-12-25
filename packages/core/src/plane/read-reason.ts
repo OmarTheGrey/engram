@@ -41,7 +41,10 @@
 // its deadline cut (card GV7) names, after any fetch clause and before any
 // cap clause, how many admitted candidates it ranked of those it fetched
 // (`; cut at deadline after <n> of <m> fetched`), counts only, never an item;
-// its fetched count is the candidates'. A plain read's
+// its fetched count is the candidates'. A read or guard declaring a purpose
+// (card GV10) ends its reason with `; purpose <p>`, the reader's own input,
+// shown to it too; its counts never count an item above the reader's
+// clearance, which is out of its reach. A plain read's
 // reason has none of these clauses, byte for byte as before the cards.
 import { z } from "zod";
 import { shownStubReason } from "../log/chain.ts";
@@ -97,6 +100,7 @@ export function formatReadReason(
   narrowedBy?: string,
   askedOf?: string,
   guard?: GuardMark,
+  purpose?: string,
 ): string {
   const c = counts;
   return (
@@ -123,7 +127,8 @@ export function formatReadReason(
           guard.deadline === undefined
             ? ""
             : `${DEADLINE_CLAUSE}${guard.deadline.ranked} of ${guard.deadline.fetched} fetched`
-        }${guard.cut === null ? "" : `${CUT_CLAUSE}${guard.cut.k} of ${guard.cut.of}`}`)
+        }${guard.cut === null ? "" : `${CUT_CLAUSE}${guard.cut.k} of ${guard.cut.of}`}`) +
+    (purpose === undefined ? "" : `${PURPOSE_CLAUSE}${purpose}`)
   );
 }
 
@@ -194,8 +199,9 @@ const GUARD_CLAUSE = "; guard";
 const CUT_CLAUSE = "; cut to ";
 const FETCH_CLAUSE = "; fetch cut at ";
 const DEADLINE_CLAUSE = "; cut at deadline after ";
+const PURPOSE_CLAUSE = "; purpose ";
 /** The asked-of clause at a reason's end, as formatReadReason writes it. */
-const ASKED_AT_END = /; asked of \S+$/;
+const ASKED_AT_END = /; asked of \S+?(?=; guard|; purpose [a-z][a-z0-9-]*$|$)/;
 
 /** What a reader is shown in place of the out-of-reach count (card RD2). */
 export const OUT_OF_REACH_WITHHELD =
@@ -205,7 +211,7 @@ const OUT_OF_REACH_COUNT =
   /\d+ projected (?:item|items) outside the reader's reach were not candidates/;
 
 const REASON =
-  /^returned (\d+) of (\d+) candidates; (\d+) filtered \((\d+) outside the validity window, (\d+) not active, (\d+) past their ttl, (\d+) by a grant's class or expiry\); (?:(\d+) cut by the read limit; )?(?:(\d+) projected (item|items) outside the reader's reach were not candidates|items outside the reader's reach are not counted for the reader)(?:; validity windows judged at (\S+))?(?:; narrowed by ((?:scope|owner|class)(?:(?:, | and )(?:owner|class|admitted))*))?(?:; read by id (\S+))?(?:; asked of (\S+))?(; guard(?:; (\d+) (id|ids) proposed, (\d+) admitted)?(?:; fetch cut at ([1-9]\d*))?(?:; cut at deadline after (\d+) of (\d+) fetched)?(?:; cut to (\d+) of (\d+))?)?$/;
+  /^returned (\d+) of (\d+) candidates; (\d+) filtered \((\d+) outside the validity window, (\d+) not active, (\d+) past their ttl, (\d+) by a grant's class or expiry\); (?:(\d+) cut by the read limit; )?(?:(\d+) projected (item|items) outside the reader's reach were not candidates|items outside the reader's reach are not counted for the reader)(?:; validity windows judged at (\S+))?(?:; narrowed by ((?:scope|owner|class)(?:(?:, | and )(?:owner|class|admitted))*))?(?:; read by id (\S+))?(?:; asked of (\S+))?(; guard(?:; (\d+) (id|ids) proposed, (\d+) admitted)?(?:; fetch cut at ([1-9]\d*))?(?:; cut at deadline after (\d+) of (\d+) fetched)?(?:; cut to (\d+) of (\d+))?)?(?:; purpose ([a-z][a-z0-9]*(?:-[a-z0-9]+)*))?$/;
 
 /**
  * A read event's reason as its reader is shown it (card RD2): formatReadReason's
@@ -247,6 +253,16 @@ export function readAskedOf(event: Pick<MemoryEvent, "op" | "reason">): string |
 export function readValidAt(event: Pick<MemoryEvent, "op" | "reason">): string | null {
   if (event.op !== "read" || parseReadReason(event.reason) === null) return null;
   return REASON.exec(withoutClause(event.reason))?.[11] ?? null;
+}
+
+/**
+ * The purpose a read declared (formatReadReason's `purpose`, card GV10),
+ * else null: for a read declaring none, any other event, and a reason the
+ * plane did not write.
+ */
+export function readPurpose(event: Pick<MemoryEvent, "op" | "reason">): string | null {
+  if (event.op !== "read" || parseReadReason(event.reason) === null) return null;
+  return REASON.exec(withoutClause(event.reason))?.[24] ?? null;
 }
 
 /**

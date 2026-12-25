@@ -380,7 +380,7 @@ async function decideAndCommit(
   // The head before the projection is read (commit.ts).
   const basis = basisNow(db, [itemId], []);
   // An item a withhold keeps from the actor answers as an unknown id (card TW11).
-  const held = unlessHeld(db, actor, itemById(db, itemId), at);
+  const held = unlessHeld(db, actor, itemById(db, itemId), at, policy);
   // A restore is judged as the candidate it was before its admission (card D4).
   const item =
     restore !== undefined && held !== undefined
@@ -598,7 +598,7 @@ async function decideAndCommit(
   // owner sees no grant naming anyone else, and no lineage id it may not ask for.
   const projected = new Map(currentItems(db).map((i) => [i.id, i]));
   const when = accessTime(db, at);
-  const withheld = withholdLookup(db, when);
+  const withheld = withholdLookup(db, when, policy);
   const view = {
     policy,
     at: when,

@@ -1020,7 +1020,9 @@ function decideWrite(
   // free id is not an answer here, since a write under it would land over
   // the person's item.
   const heldBack =
-    !adopting && existing !== undefined && unlessHeld(deps.db, actor, existing, at) === undefined;
+    !adopting &&
+    existing !== undefined &&
+    unlessHeld(deps.db, actor, existing, at, deps.policy) === undefined;
   const judgeAs: Actor =
     heldBack && existing !== undefined
       ? { ...actor, memberships: actor.memberships.filter((m) => m !== existing.scope) }

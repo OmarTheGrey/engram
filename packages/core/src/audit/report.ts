@@ -68,6 +68,7 @@ import {
 } from "../log/verify.ts";
 import { OFFBOARD_REPORT_ID } from "../plane/commit.ts";
 import { withholdRowsAt } from "../plane/withheld.ts";
+import { clearanceOn, cleared } from "../policy/clearance.ts";
 import {
   covers,
   inForce,
@@ -117,10 +118,14 @@ export const AUDIT_PREDICATE_TYPE = "urn:engram:audit-report:v1";
  * event (log/facet-commit.ts), so the report can still be recounted. The
  * report itself names nothing of it (the review of card GV49's fix pass: its
  * viewer holds it, and a list of what is kept from the viewer told it how
- * many items were and let it test any id it knew).
+ * many items were and let it test any id it knew). 4, card GV10's fix pass:
+ * version 3, with an item above the viewer's clearance (policy/clearance.ts,
+ * the item's labels as they stood at the head, for a read declaring no
+ * purpose) kept from the viewer as a withheld one is, so its events are
+ * counted by neither; under a policy without clearance it counts as 3 does.
  */
-export type AuditCounting = 1 | 2 | 3;
-export const AUDIT_COUNTING: AuditCounting = 3;
+export type AuditCounting = 1 | 2 | 3 | 4;
+export const AUDIT_COUNTING: AuditCounting = 4;
 
 /** The checkpoint a report names: the latest stored one at export. */
 export interface AuditCheckpoint {
@@ -289,6 +294,7 @@ function viewAtHead(
   policy: Policy,
   at: string,
   rule3?: { facets?: FacetRecount },
+  rule4 = false,
 ): EventView {
   const items = new Map<string, MemoryItem>();
   // Each item's copies so far (log/facet-commit.ts isCopy, numbered from 1 in
@@ -346,6 +352,13 @@ function viewAtHead(
     withheld = (reader, item) =>
       !ownRead(reader, item) && live.some((r) => r.person === item.owner && covered(r, item));
   }
+  // Counting rule 4 (card GV10's fix pass): an item above the viewer's
+  // clearance, by its labels at the head, is kept as a withheld one is.
+  if (rule4 && clearanceOn(policy)) {
+    const rows = withheld;
+    withheld = (reader, item) =>
+      !ownRead(reader, item) && (!cleared(policy, reader, item) || rows?.(reader, item) === true);
+  }
   return {
     policy,
     at,
@@ -392,6 +405,7 @@ export function auditPredicate(input: AuditInput): AuditPredicate {
           policy,
           at,
           counting >= 3 ? (input.facets === undefined ? {} : { facets: input.facets }) : undefined,
+          counting >= 4,
         ),
       );
   }
@@ -786,7 +800,7 @@ export function verifyAuditReport(
   // The counting rule the report names (card GV31's seventh fix pass): none
   // is version 1, every viewer's report signed before the field was.
   const counting = p.counting === undefined ? 1 : p.counting;
-  if (counting !== 1 && counting !== 2 && counting !== 3)
+  if (counting !== 1 && counting !== 2 && counting !== 3 && counting !== 4)
     return fail(
       "statement",
       `the statement names counting rule ${String(p.counting)}, which this plane does not know (it counts by 1 to ${AUDIT_COUNTING})`,

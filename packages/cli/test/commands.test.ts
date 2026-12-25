@@ -106,6 +106,9 @@ read --item options:
                               the item and its explanation if the actor may read it,
                               nothing otherwise; one read event, after the same sweep and
                               adoption as a read, with read's options and output
+  --purpose <purpose>         one of the policy's purposes.list (card GV10), on a read or a
+                              read by id: your clearance for it, which its reach caps; an
+                              item above it is out of your reach, never counted
 
 guard options:
   --k <1..100>                the most admitted items returned (default 10): the first k of
@@ -129,7 +132,8 @@ guard options:
                               taken in time prints that nothing was decided or recorded, and
                               a call cut short says where, with how many it ranked of those
                               it fetched
-  --purpose <words>           refused (exit 2) until card GV10 lands
+  --purpose <purpose>         one of the policy's purposes.list (card GV10): your clearance
+                              for it, which its reach caps; refused (exit 1) when not listed
 
 guard stats options (card GV23):
   --server <url>              the running server whose statistics to print (engram serve

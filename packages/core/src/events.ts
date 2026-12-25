@@ -166,7 +166,8 @@ export function applyEvent(
 // class, validity, the expiry of its own ttl), the keyed digest of its
 // content (crypto/digest-key.ts) and the rule of the retire or evict event
 // that last changed it; `item_grants` holds one row per grant; `item_counts`
-// the items per scope, class and status; `read_counts` how many read events
+// the items per scope, class and status (and, since card GV10's fix pass,
+// stated level and category); `read_counts` how many read events
 // returned each item; and `projection_head` the log's last event, its
 // highest ts, whether it ever held an allowed withhold or pause, the items in
 // all and the digest key. `project` keeps every one in appendEvent's
@@ -425,16 +426,21 @@ function writeHead(db: Db, head: ProjectionHead): void {
   );
 }
 
-/** Adds `delta` to the count of `scope`, `cls` and `status`; a count reaching zero is deleted. */
-function count(db: Db, scope: string, cls: string, status: string, delta: number): void {
+/**
+ * Adds `delta` to the count of `item`'s scope, class, status, stated level and
+ * stated category ('' for a label absent; the last two since card GV10's fix
+ * pass, migration 21); a count reaching zero is deleted.
+ */
+function count(db: Db, item: MemoryItem, delta: number): void {
+  const key = [item.scope, item.class, item.status, item.sensitivity ?? "", item.category ?? ""];
   db.prepare(
-    `INSERT INTO item_counts (scope, class, status, n) VALUES (?, ?, ?, ?)
-     ON CONFLICT (scope, class, status) DO UPDATE SET n = item_counts.n + excluded.n`,
-  ).run(scope, cls, status, delta);
+    `INSERT INTO item_counts (scope, class, status, sensitivity, category, n) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT (scope, class, status, sensitivity, category) DO UPDATE SET n = item_counts.n + excluded.n`,
+  ).run(...key, delta);
   if (delta < 0)
     db.prepare(
-      "DELETE FROM item_counts WHERE scope = ? AND class = ? AND status = ? AND n <= 0",
-    ).run(scope, cls, status);
+      "DELETE FROM item_counts WHERE scope = ? AND class = ? AND status = ? AND sensitivity = ? AND category = ? AND n <= 0",
+    ).run(...key);
 }
 
 /** The expiry of the item's own ttl (valid_from plus ttl), or null; the rule's ttl is the policy's. */
@@ -490,7 +496,7 @@ function projectItem(
     unindex(db, before);
     if (before.grants.length > 0)
       db.prepare("DELETE FROM item_grants WHERE item_id = ?").run(event.item_id);
-    count(db, before.scope, before.class, before.status, -1);
+    count(db, before, -1);
     return { items: -1, unkeyed: -was };
   }
   const after = applyEvent(before, event);
@@ -557,10 +563,12 @@ function projectItem(
     before !== undefined &&
     before.scope === after.scope &&
     before.class === after.class &&
-    before.status === after.status;
+    before.status === after.status &&
+    (before.sensitivity ?? "") === (after.sensitivity ?? "") &&
+    (before.category ?? "") === (after.category ?? "");
   if (!same) {
-    if (before) count(db, before.scope, before.class, before.status, -1);
-    count(db, after.scope, after.class, after.status, 1);
+    if (before) count(db, before, -1);
+    count(db, after, 1);
   }
   return { items: before ? 0 : 1, unkeyed };
 }

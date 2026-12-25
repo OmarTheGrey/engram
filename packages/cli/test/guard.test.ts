@@ -5,15 +5,26 @@
 // read over the same workspace does: by the store's search with a store
 // named, by the plane's own match without one, so a guard with no store may
 // order differently from `engram read --store` (card GV1's follow-up). A
-// purpose or a deadline is refused, exit 2, naming the card that builds it.
+// deadline is refused, exit 2, naming the card that builds it; a purpose
+// the policy does not list is refused, exit 1 (card GV10).
+import { readFileSync, writeFileSync } from "node:fs";
 import { cp } from "node:fs/promises";
 import { createServer } from "node:net";
 import { dirname, join } from "node:path";
-import { readGuard } from "@engram/core";
+import { createFakeAdapter } from "@engram/adapters";
+import {
+  createPlane,
+  loadPreset,
+  type MemoryItem,
+  migrate,
+  openSqlite,
+  parsePolicy,
+  readGuard,
+} from "@engram/core";
 import { type Listening, listen, openWorkspace } from "@engram/server";
 import { describe, expect, it } from "vitest";
 import type { Fetch } from "../src/connect.ts";
-import { cli, FIXTURE, logEvents, readArgs, tempDir, testId, VALID_FROM } from "./helpers.ts";
+import { cli, FIXTURE, logEvents, NOW, readArgs, tempDir, testId, VALID_FROM } from "./helpers.ts";
 
 /** A log holding the Claude Code memory fixture, adopted by dana's read. */
 async function adopted() {
@@ -299,7 +310,7 @@ describe("engram guard", () => {
     expect(logEvents(db).map((e) => e.op)).toEqual(["read"]);
   });
 
-  it("refuses a missing question, a bad k, a deadline that is not a time, and a purpose naming its card, exit 2", async () => {
+  it("refuses a missing question, a bad k and a deadline that is not a time, exit 2, and a purpose the policy does not list, exit 1", async () => {
     const { db } = await adopted();
     const missing = await cli(guardArgs(db));
     expect(missing.code).toBe(2);
@@ -317,8 +328,161 @@ describe("engram guard", () => {
     // A negative one is no option argument at all: refused before it is read.
     expect((await cli(guardArgs(db, "release", "--deadline-ms=-1"))).code).toBe(2);
     const purpose = await cli(guardArgs(db, "release", "--purpose", "audit"));
-    expect(purpose.code).toBe(2);
-    expect(purpose.err).toContain("card GV10");
+    expect(purpose.code).toBe(1);
+    expect(purpose.err).toContain("lists no purposes");
+  });
+
+  // Card GV10's demonstration (its fix pass): a workspace under a policy
+  // that sets clearance, three notes of omar's in team:platform (a sensitive
+  // pay note, a normal health note and a plain one), and pat, of
+  // team:payroll, asking for payroll: the pay note and not the health note,
+  // by engram guard and engram read alike; without the purpose, neither.
+  it("card GV10's demonstration: pat's guard and read for payroll return the pay note and never the health note", async () => {
+    const dir = await tempDir();
+    const db = join(dir, "engram.db");
+    const policyFile = join(dir, "clearance.json");
+    writeFileSync(
+      policyFile,
+      JSON.stringify({
+        ...loadPreset("medium"),
+        id: "demo.payroll",
+        purposes: { list: ["payroll"] },
+        sensitivity: {
+          categories: ["general", "pay", "health"],
+          clearance: [
+            { reader: "person", reach: { general: "private" } },
+            { member: "team:payroll", purpose: "payroll", reach: { pay: "sensitive" } },
+          ],
+        },
+      }),
+    );
+    let n = 0;
+
+    const omar = {
+      id: "person:omar",
+      level: "person" as const,
+      memberships: ["person:omar", "team:platform"],
+      source: "user" as const,
+    };
+    const note = (k: number, content: string, label: Record<string, string>) =>
+      ({
+        id: testId(810_000 + k),
+        class: "semantic",
+        scope: "team:platform",
+        owner: omar.id,
+        content,
+        provenance: { kind: "user", ref: "demo", hash: `sha256:${"0".repeat(64)}`, actor: omar.id },
+        confidence: 0.9,
+        valid_from: VALID_FROM,
+        valid_to: null,
+        ttl: null,
+        grants: [],
+        version: 1,
+        lineage: [],
+        status: "active",
+        store_ref: null,
+        schema_version: Object.keys(label).length > 0 ? 2 : 1,
+        ...label,
+      }) as unknown as MemoryItem;
+    const pay = note(1, "The payroll run closes on the 25th.", {
+      sensitivity: "sensitive",
+      category: "pay",
+    });
+    const health = note(2, "The payroll lead is on sick leave this week.", {
+      sensitivity: "normal",
+      category: "health",
+    });
+    const plain = note(3, "The payroll channel is #payroll.", {});
+    // Written through a plane over the fake store (engram write has no label
+    // flags), then served from the log with no store.
+    const raw = openSqlite(db);
+    migrate(raw);
+    const writer = createPlane({
+      db: raw,
+      adapter: createFakeAdapter(),
+      policy: parsePolicy(readFileSync(policyFile, "utf8"), "demo.payroll"),
+      newId: () => testId(820_000 + ++n),
+    });
+    for (const it of [pay, health, plain]) {
+      const w = await writer.write(omar, it, NOW);
+      expect(w.event.decision, w.event.reason).toBe("allow");
+    }
+    raw.close();
+    const workspace = openWorkspace({
+      db,
+      policy: policyFile,
+      cwd: dir,
+      home: dir,
+      env: {},
+      newId: () => testId(800_000 + ++n),
+    });
+    workspace.open();
+    const server: Listening = await listen(workspace, {
+      port: 0,
+      now: () => NOW,
+      auth: { insecureLoopback: true },
+    });
+    const pat = ["--as", "person:pat", "--member", "person:pat", "--member", "team:platform"];
+    const payrollPat = [...pat, "--member", "team:payroll"];
+    try {
+      const ids = (out: string, key: "items") =>
+        (JSON.parse(out) as Record<typeof key, ({ id: string } | { item: { id: string } })[]>)[
+          key
+        ].map((i) => ("id" in i ? i.id : i.item.id));
+      const g = await cli([
+        "guard",
+        "payroll",
+        ...payrollPat,
+        "--purpose",
+        "payroll",
+        "--server",
+        server.url,
+        "--json",
+      ]);
+      expect(g.code, g.err).toBe(0);
+      expect(ids(g.out, "items")).toContain(pay.id);
+      expect(ids(g.out, "items")).not.toContain(health.id);
+      const r = await cli([
+        "read",
+        "payroll",
+        ...payrollPat,
+        "--purpose",
+        "payroll",
+        "--server",
+        server.url,
+        "--json",
+      ]);
+      expect(r.code, r.err).toBe(0);
+      expect(ids(r.out, "items")).toContain(pay.id);
+      expect(ids(r.out, "items")).not.toContain(health.id);
+      // The same reader without the purpose reaches neither labelled note;
+      // a reader outside team:payroll reaches no pay note for payroll.
+      const without = await cli([
+        "guard",
+        "payroll",
+        ...payrollPat,
+        "--server",
+        server.url,
+        "--json",
+      ]);
+      expect(without.code, without.err).toBe(0);
+      expect(ids(without.out, "items")).toEqual([plain.id]);
+      const outsider = await cli([
+        "guard",
+        "payroll",
+        ...pat,
+        "--purpose",
+        "payroll",
+        "--server",
+        server.url,
+        "--json",
+      ]);
+      expect(outsider.code, outsider.err).toBe(0);
+      expect(ids(outsider.out, "items")).not.toContain(pay.id);
+    } finally {
+      await server.close();
+      workspace.close();
+    }
   });
 });
 

@@ -1807,3 +1807,59 @@ export function agentActProblem(
     return `event ${e.seq} is attested ${method ?? "by nothing"}, not delegated (card TW62)`;
   return undefined;
 }
+
+// Card GV10 (ADR 0073, decisions 2 and 30; a `decision` log entry records
+// the change): the oracle's reading of clearance, written apart from
+// policy/clearance.ts. Under a policy that sets `sensitivity.clearance` or
+// `purposes.reach`, a reader other than an item's owner may be returned it
+// only when, for the read's purpose, its clearance in the item's category
+// is at least the item's level. The item's level is the higher of its label
+// and the default for its scope's level and class (`normal` when none); its
+// category is its label's, else the default's, else `general`, and must be
+// one the policy declares (`general` alone when it declares none). The
+// clearance in a category is the highest any entry for the purpose reaches
+// there, the entries naming a group the reader belongs to when one does, else
+// the entry for its level; every category at the top when the policy sets no
+// clearance; and a purpose's reach caps it. It is not read by `readable`, so
+// invariant 1's own draws are unchanged; the twelfth invariant
+// (test/property/clearance.test.ts) judges the Plane by both.
+
+const ORACLE_LEVELS = ["public", "normal", "private", "sensitive"];
+
+/** Whether `reader`, reading for `purpose`, may be returned `item` under `policy`'s clearance. */
+export function clearedFor(
+  policy: Policy,
+  reader: Pick<Actor, "id" | "level" | "memberships">,
+  item: MemoryItem,
+  purpose?: string,
+): boolean {
+  if (policy.sensitivity?.clearance === undefined && policy.purposes?.reach === undefined)
+    return true;
+  if (reader.id === item.owner) return true;
+  const rank = (l: string | undefined) => (l === undefined ? -1 : ORACLE_LEVELS.indexOf(l));
+  const fallback = (policy.sensitivity?.defaults ?? []).filter(
+    (d) => d.scope === level(item.scope) && d.class === item.class,
+  )[0];
+  const stated = item.sensitivity;
+  const floor = fallback?.level ?? "normal";
+  const itemLevel = rank(stated) > rank(floor) ? (stated as string) : floor;
+  const category = item.category ?? fallback?.category ?? "general";
+  const declared = policy.sensitivity?.categories ?? ["general"];
+  if (declared.indexOf(category) === -1) return false;
+  let reach = -1;
+  const entries = policy.sensitivity?.clearance;
+  if (entries === undefined) reach = rank("sensitive");
+  else {
+    const mine = entries.filter((e) => e.purpose === purpose);
+    let groups = mine.filter(
+      (e) => e.member !== undefined && reader.memberships.indexOf(e.member) !== -1,
+    );
+    if (groups.length === 0) groups = mine.filter((e) => e.reader === reader.level);
+    for (const e of groups) reach = Math.max(reach, rank(e.reach[category]));
+  }
+  if (purpose !== undefined)
+    for (const r of policy.purposes?.reach ?? [])
+      if (r.purpose === purpose && (r.category === undefined || r.category === category))
+        reach = Math.min(reach, rank(r.level));
+  return reach >= rank(itemLevel);
+}

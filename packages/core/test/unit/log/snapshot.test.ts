@@ -30,6 +30,7 @@ import { verifyChain } from "../../../src/log/verify.ts";
 import {
   clearTextIndex,
   fetchIndexed,
+  partitionOf,
   postingOf,
   wordTerms,
 } from "../../../src/plane/text-index.ts";
@@ -298,11 +299,13 @@ forEachBackend((backend) => {
       expect(wordTerms("ΟΔΟΣ1")).toEqual(wordTerms("οδοσ1"));
 
       const db = backend.open();
+      // Every migration but 20 (card GV10's fix pass: this code's projection
+      // writes item_counts as migration 21 keys it, so 21 is applied first).
       migrate(
         db,
-        MIGRATIONS.filter((m) => m.id < 20),
+        MIGRATIONS.filter((m) => m.id !== 20),
       );
-      // Appended as the log stood at migration 19, without a plane over it.
+      // Appended as the log stood before migration 20, without a plane over it.
       const it = dana(40, { scope: "role:lead", content: "ΟΔΟΣ" });
       appendEvent(db, {
         id: id(950_001),
@@ -319,7 +322,7 @@ forEachBackend((backend) => {
         schema_version: 1,
       });
       // The posting as the tokeniser before the fold wrote it: the final form.
-      const old = postingOf("role:lead", "οδος");
+      const old = postingOf(partitionOf(it), "οδος");
       if (db.dialect === "postgres") db.exec(`UPDATE item_text SET posting = '${old}'`);
       else {
         const n = Number(db.prepare("SELECT n FROM item_text_rows").get()?.n);
@@ -327,11 +330,11 @@ forEachBackend((backend) => {
         db.prepare("INSERT INTO item_text (rowid, terms) VALUES (?, ?)").run(n, old);
       }
       expect(
-        fetchIndexed(db, ["role:lead"], wordTerms("οδος"), 10, { at: AT, validAt: AT }),
+        fetchIndexed(db, [partitionOf(it)], wordTerms("οδος"), 10, { at: AT, validAt: AT }),
       ).toEqual([]);
       expect(migrate(db)).toEqual([20]);
       expect(
-        fetchIndexed(db, ["role:lead"], wordTerms("οδος"), 10, { at: AT, validAt: AT }).map(
+        fetchIndexed(db, [partitionOf(it)], wordTerms("οδος"), 10, { at: AT, validAt: AT }).map(
           (f) => f.id,
         ),
       ).toEqual([item(40).id]);

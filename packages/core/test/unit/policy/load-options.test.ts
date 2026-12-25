@@ -391,8 +391,10 @@ describe("erasure.mode, built by card E9.13", () => {
 // holds options already built (D4, D5). Card TW8 built confirmation and
 // lifted its row (the describe after the next); card TW42 built
 // procedures.person_content and lifted its row (distill/person-content.ts).
+// Card GV10 built purposes.list and purposes.reach (policy/clearance.ts):
+// the purposes row names the forbid entries alone, which stay card TW20's.
 const TW39_NOT_BUILT = [
-  { path: ["purposes"], card: "TW20" },
+  { path: ["purposes", "forbid"], card: "TW20" },
   { path: ["offboarding"], card: "TW28" },
 ];
 
@@ -402,6 +404,11 @@ const TW39_VALUES: Record<string, string[]> = {
     "confirmation: {}\n",
     'confirmation:\n  delegated: "off"\n',
     'confirmation:\n  delegated: "on"\n',
+  ],
+  "purposes.forbid": [
+    "purposes:\n  list: [support, evaluation]\n  forbid: []\n",
+    "purposes:\n  list: [support, evaluation]\n  forbid:\n    - { purpose: evaluation, levels: [person] }\n",
+    "purposes:\n  list: [support, evaluation]\n  forbid:\n    - { purpose: evaluation, levels: [person, role] }\n  reach:\n    - { purpose: support, level: normal }\n    - { purpose: evaluation, level: public }\n",
   ],
   purposes: [
     "purposes:\n  list: [evaluation]\n",
@@ -467,8 +474,26 @@ describe("the Twin plan's options (card TW39): absent by default, refused until 
         TW39_VALUES["procedures.person_content"]?.[0],
       ].join(""),
     );
-    expect(problemsOf(text).map((p) => p.path.join("."))).toEqual(["purposes", "offboarding"]);
+    expect(problemsOf(text).map((p) => p.path.join("."))).toEqual([
+      "purposes.forbid",
+      "offboarding",
+    ]);
   });
+
+  // Card GV10: purposes.list and purposes.reach are built; a block without
+  // forbid entries loads, and the Cedar export refuses a reach (clearance)
+  // and exports a list alone as absent.
+  test.each([(TW39_VALUES.purposes ?? [])[0] as string, (TW39_VALUES.purposes ?? [])[3] as string])(
+    "purposes without forbid loads since card GV10 built it: %j",
+    (block) => {
+      const policy = parsePolicy(withBlocks(block), "policy");
+      expect(notBuiltOptions(policy)).toEqual([]);
+      const { purposes: _, ...plain } = policy;
+      if (policy.purposes?.reach === undefined)
+        expect(exportCedar(policy)).toEqual(exportCedar(plain as Policy));
+      else expect(() => exportCedar(policy)).toThrow(/does not translate clearance/);
+    },
+  );
 
   // Card TW42: procedures.person_content is built (distill/person-content.ts);
   // every value the schema admits loads, and the Cedar export, which models
@@ -602,7 +627,7 @@ describe("the Twin plan's options (card TW39): absent by default, refused until 
     expect(Policy.safeParse(parseYaml(text)).success).toBe(true);
     const problems = problemsOf(text);
     expect(problems.map((p) => p.path.join("."))).toEqual([
-      "purposes",
+      "purposes.forbid",
       "purposes.forbid.0.purpose",
     ]);
     expect(problems[1]?.message).toBe(
@@ -656,8 +681,8 @@ describe("the Twin plan's options (card TW39): absent by default, refused until 
         "purposes:\n  list: [support]\n  reach:\n    - { purpose: training, level: normal }\n",
       ),
     );
+    // Card GV10 built the reach: no not-built refusal beside it.
     expect(outside.map((p) => [p.path.join("."), p.message])).toEqual([
-      ["purposes", expect.stringContaining("card TW20 builds it")],
       [
         "purposes.reach.0.purpose",
         'purpose "training" has a reach but is not in purposes.list; a read can declare only a listed purpose, so this entry would never apply',
@@ -683,10 +708,10 @@ describe("the Twin plan's options (card TW39): absent by default, refused until 
 
 describe("readers of an already-parsed policy refuse the Twin plan's options (card TW39)", () => {
   const medium = loadPreset("medium");
+  // Card GV10 built purposes.list and purposes.reach; the forbid entries stay TW20's.
   const SET: [string, string, Policy][] = [
-    ["purposes", "TW20", { ...medium, purposes: { list: ["evaluation"] } }],
     [
-      "purposes",
+      "purposes.forbid",
       "TW20",
       {
         ...medium,
@@ -967,13 +992,9 @@ describe("the widening check over the Twin plan's options (card TW39)", () => {
 // ADR 0002's amendment of card GV9). Absent by default and from every
 // registered preset; every option refused by the loader, at its key, naming
 // the card that builds it: GV10 the categories, the defaults and the
-// clearances; GV11 the labellers. Each of those cards deletes its rows.
-const GV9_NOT_BUILT = [
-  { path: ["sensitivity", "categories"], card: "GV10" },
-  { path: ["sensitivity", "defaults"], card: "GV10" },
-  { path: ["sensitivity", "clearance"], card: "GV10" },
-  { path: ["sensitivity", "labellers"], card: "GV11" },
-];
+// clearances; GV11 the labellers. Each of those cards deletes its rows; card
+// GV10 deleted its three (policy/clearance.ts).
+const GV9_NOT_BUILT = [{ path: ["sensitivity", "labellers"], card: "GV11" }];
 
 /** Values the schema admits for each option, as YAML blocks before schema_version. */
 const GV9_VALUES: Record<string, string[]> = {
@@ -1023,22 +1044,33 @@ describe("the sensitivity block (card GV9): absent by default, refused until car
     expect([p?.line, p?.col]).toEqual([line + 1, (lines[line] ?? "").indexOf(key) + 1]);
   });
 
-  test("a block setting every option is refused once per option, in the table's order", () => {
+  test("a block setting every option is refused once, for the labellers alone (card GV10 built the rest)", () => {
     const text = withBlocks(
       [
         "sensitivity:\n",
-        "  categories: [general, pay]\n",
+        "  categories: [general, pay, security]\n",
         "  defaults:\n    - { scope: person, class: semantic, level: private, category: general }\n",
         "  clearance:\n    - { member: role:payroll, reach: { pay: sensitive } }\n",
         "  labellers:\n    secrets: { level: sensitive, category: security }\n",
       ].join(""),
     );
     expect(problemsOf(text).map((p) => [p.path.join("."), p.message.split(":")[0]])).toEqual([
-      ["sensitivity.categories", "sensitivity.categories is not built yet"],
-      ["sensitivity.defaults", "sensitivity.defaults is not built yet"],
-      ["sensitivity.clearance", "sensitivity.clearance is not built yet"],
       ["sensitivity.labellers", "sensitivity.labellers is not built yet"],
     ]);
+  });
+
+  // Card GV10: the categories, defaults and clearances load, each category a
+  // declared one (the schema's values above, with their categories declared).
+  test.each([
+    ...(GV9_VALUES["sensitivity.categories"] ?? []),
+    "sensitivity:\n  categories: [general]\n  defaults:\n    - { scope: person, class: semantic, level: private, category: general }\n",
+    "sensitivity:\n  defaults:\n    - { scope: team, class: episodic, level: normal }\n    - { scope: org, class: semantic, category: general }\n",
+    "sensitivity:\n  categories: [general, pay]\n  clearance:\n    - { member: role:payroll, reach: { pay: sensitive } }\n",
+    "sensitivity:\n  categories: [general, health]\n  clearance:\n    - { reader: team, reach: { general: normal, health: public } }\n    - { member: team:legal, reach: {} }\n",
+  ])("loads since card GV10 built it: %j", (block) => {
+    const policy = parsePolicy(withBlocks(block), "policy");
+    expect(notBuiltOptions(policy)).toEqual([]);
+    expect(policy.sensitivity).toBeDefined();
   });
 
   test("an empty block holds every option absent and loads as written", () => {
@@ -1117,21 +1149,19 @@ describe("the sensitivity block (card GV9): absent by default, refused until car
       clearance: [{ member: "role:payroll", reach: { pay: "sensitive" } }],
     },
   };
-  test("readers of an already-parsed policy refuse it: notBuiltOptions, exportCedar, Plane.simulate, policyDiff", async () => {
-    expect(notBuiltOptions(set).map((o) => [o.path.join("."), o.card])).toEqual([
-      ["sensitivity.categories", "GV10"],
-      ["sensitivity.clearance", "GV10"],
-    ]);
+  test("readers of an already-parsed policy take it since card GV10; the Cedar export refuses clearance", async () => {
+    expect(notBuiltOptions(set)).toEqual([]);
     expect(() => exportCedar(set)).toThrow(CedarExportError);
-    expect(() => exportCedar(set)).toThrow("sensitivity.categories is not built yet: card GV10");
+    expect(() => exportCedar(set)).toThrow("does not translate clearance");
     const { plane, db } = fresh(medium);
-    await expect(plane.simulate({ id: "w", actors: {}, steps: [] }, set)).rejects.toThrow(
-      "sensitivity.categories is not built yet: card GV10",
-    );
+    await expect(plane.simulate({ id: "w", actors: {}, steps: [] }, set)).resolves.toBeDefined();
     expect(allEvents(db)).toEqual([]);
-    expect(() => policyDiff(medium, set)).toThrow("card GV10 builds it");
-    // An empty block is no option: every reader takes it as absent.
+    expect(policyDiff(medium, set).changes.map((c) => c.path)).toEqual(["sensitivity"]);
+    // An empty block, and categories without clearance, decide nothing: exported as absent.
     expect(exportCedar({ ...medium, sensitivity: {} })).toEqual(exportCedar(medium));
+    expect(exportCedar({ ...medium, sensitivity: { categories: ["general", "pay"] } })).toEqual(
+      exportCedar(medium),
+    );
   });
 
   test("the diff lists the block, and the widening check classifies it as widening", () => {

@@ -332,7 +332,7 @@ export function openFindings(
 export function viewAt(db: Db, policy: Policy, at: string): EventView {
   const items = new Map(currentItems(db).map((i) => [i.id, i]));
   const when = accessTime(db, at);
-  const withheld = withholdLookup(db, when);
+  const withheld = withholdLookup(db, when, policy);
   return {
     policy,
     at: when,

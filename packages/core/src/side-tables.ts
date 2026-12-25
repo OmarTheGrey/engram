@@ -105,7 +105,7 @@ export const TABLES_NOT_PERSON_KEYED: Readonly<Record<string, string>> = {
   item_grants:
     "the projection's grant index (card GV3): one row per grant on a projected item, deleted with the item when an offboarding erases it",
   item_counts:
-    "the projection's counts of items per scope, class and status (card GV3): numbers, a count reaching zero deleted",
+    "the projection's counts of items per scope, class and status (card GV3), and stated level and category (card GV10): numbers, a count reaching zero deleted",
   read_counts:
     "how many read events returned each item (card GV3): an id and a number, as the read events themselves keep the id",
   projection_head:

@@ -69,6 +69,9 @@
 //     modulo grants), so it is refused rather than flattened, as content
 //     guards and trust options are. Off is exported, since off is the gate
 //     without it;
+//   - clearance (card GV10): `sensitivity.clearance` and `purposes.reach`
+//     are refused; categories, defaults and `purposes.list` without either
+//     decide nothing and export as if absent (its decision entry);
 //   - `procedures.drift` (card D4): a lifecycle outside the gate, like
 //     promotion and retention sweeps. Plane.revalidate's events set an
 //     item's status, which the exported status rule judges, so a policy that
@@ -100,6 +103,7 @@ import type { Actor } from "../actor.ts";
 import { contentHash } from "../content-hash.ts";
 import { canonicalJson } from "../model.ts";
 import { type MemoryItem, type Policy, type ScopeLevel, Timestamp } from "../schema.ts";
+import { clearanceOn } from "./clearance.ts";
 import {
   GRANT_OWNER_ID,
   GRANT_SOURCE_ID,
@@ -334,6 +338,24 @@ function refuseUntranslatable(policy: Policy): void {
   if (policy.confirmation?.delegated !== undefined)
     throw new CedarExportError(
       `policy ${policy.id} sets confirmation.delegated ${policy.confirmation.delegated}; the Cedar export does not translate confirmation, which turns on whether an act was delegated, a fact the surface attests below the actor the export decides for, and refuses rather than export a policy that drops the option`,
+    );
+  // Card GV10 (its decision entry, pair C9 of ADR 0041's decision 5): the
+  // clearance filter is refused, not translated. It keys a read on its
+  // purpose, which no request of the export carries, and on a clearance
+  // looked up by the item's category, a record key only known per item,
+  // which Cedar's language reads by literal names only; and make
+  // verify-policy's properties are proved of the presets, which set none.
+  // Categories, defaults and a purpose list without clearance or a purpose
+  // reach decide nothing (policy/clearance.ts clearanceOn), and export as if
+  // absent.
+  if (clearanceOn(policy))
+    throw new CedarExportError(
+      `policy ${policy.id} sets ${[
+        ...(policy.sensitivity?.clearance === undefined ? [] : ["sensitivity.clearance"]),
+        ...(policy.purposes?.reach === undefined ? [] : ["purposes.reach"]),
+      ].join(
+        " and ",
+      )}; the Cedar export does not translate clearance, which keys a read on its declared purpose and on the item's category, neither of which a Cedar request of the export carries, and refuses rather than export a read gate that disagrees with the evaluator (card GV10's decision)`,
     );
   // Card E2.14: an option nothing builds yet is refused as the loader refuses
   // it; the card that builds one decides whether the export translates it

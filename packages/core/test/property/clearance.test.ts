@@ -95,7 +95,9 @@ const arbPolicy: fc.Arbitrary<Policy> = fc
       const who = g.group.startsWith("reader:")
         ? { reader: g.group.slice("reader:".length) as "person" | "team" }
         : { member: g.group };
-      return [{ ...who, ...(g.purpose === undefined ? {} : { purpose: g.purpose }), reach: g.reach }];
+      return [
+        { ...who, ...(g.purpose === undefined ? {} : { purpose: g.purpose }), reach: g.reach },
+      ];
     });
     const seenReach = new Set<string>();
     const reaches = reach.filter((r) => {
@@ -247,16 +249,30 @@ async function answers(
   const question = c.question.join(" ");
   const purpose = c.purpose === undefined ? {} : { purpose: c.purpose };
   const out: { call: string; result: ReturnType<typeof shown> }[] = [];
-  out.push({ call: "read", result: shown(await env.plane.read(reader, { text: question, at: AT, ...purpose })) });
-  out.push({ call: "read all", result: shown(await env.plane.read(reader, { at: AT, ...purpose })) });
+  out.push({
+    call: "read",
+    result: shown(await env.plane.read(reader, { text: question, at: AT, ...purpose })),
+  });
+  out.push({
+    call: "read all",
+    result: shown(await env.plane.read(reader, { at: AT, ...purpose })),
+  });
   out.push({
     call: "narrowed",
     result: shown(
-      await env.plane.read(reader, { text: question, at: AT, within: { scopes: [...TEAMS] }, ...purpose }),
+      await env.plane.read(reader, {
+        text: question,
+        at: AT,
+        within: { scopes: [...TEAMS] },
+        ...purpose,
+      }),
     ),
   });
   for (const id of ids)
-    out.push({ call: `by id ${id}`, result: shown(await env.plane.readById(reader, id, { at: AT, ...purpose })) });
+    out.push({
+      call: `by id ${id}`,
+      result: shown(await env.plane.readById(reader, id, { at: AT, ...purpose })),
+    });
   for (const [name, p] of [
     ["guard", env.plane],
     ["guard on the index", env.indexed],
@@ -264,7 +280,12 @@ async function answers(
     const g = await p.guard(reader, { question, k: 100, at: AT, ...purpose });
     out.push({
       call: name,
-      result: shown({ items: g.items, explanations: g.explanations, filtered: g.filtered, event: g.event }),
+      result: shown({
+        items: g.items,
+        explanations: g.explanations,
+        filtered: g.filtered,
+        event: g.event,
+      }),
     });
   }
   return out;
@@ -272,7 +293,8 @@ async function answers(
 
 describe("the twelfth invariant: clearance (card GV10)", () => {
   forEachBackend((backend) => {
-    const name = "no read or guard returns an item above its reader's clearance, and the answer is the same without such items";
+    const name =
+      "no read or guard returns an item above its reader's clearance, and the answer is the same without such items";
     test(name, async () => {
       let aboveByScope = 0;
       let aboveByGrant = 0;
@@ -292,7 +314,9 @@ describe("the twelfth invariant: clearance (card GV10)", () => {
           for (const { call, result } of got)
             for (const id of result.items) {
               const it = items.find((i) => i.id === id) as MemoryItem;
-              expect(clearedFor(c.policy, reader, it, c.purpose), `${call} returned ${id}`).toBe(true);
+              expect(clearedFor(c.policy, reader, it, c.purpose), `${call} returned ${id}`).toBe(
+                true,
+              );
               expect(readable(c.policy, reader, it, AT), `${call} returned ${id}`).toBe(true);
               admitted++;
             }
@@ -305,8 +329,13 @@ describe("the twelfth invariant: clearance (card GV10)", () => {
         { numRuns: backend.runs(RUNS), seed: seedFor(`${backend.name} ${name}`) },
       );
       const floor = Math.max(1, Math.floor(backend.runs(RUNS) / 10));
-      expect(aboveByScope, "items above clearance in a scope the reader may read").toBeGreaterThanOrEqual(floor);
-      expect(aboveByGrant, "items above clearance granted to the reader").toBeGreaterThanOrEqual(floor);
+      expect(
+        aboveByScope,
+        "items above clearance in a scope the reader may read",
+      ).toBeGreaterThanOrEqual(floor);
+      expect(aboveByGrant, "items above clearance granted to the reader").toBeGreaterThanOrEqual(
+        floor,
+      );
       expect(admitted, "items returned").toBeGreaterThanOrEqual(floor);
     }, 600_000);
   });

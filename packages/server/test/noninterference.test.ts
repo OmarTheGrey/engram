@@ -231,6 +231,36 @@ const WITNESSES: Case[] = [
     setup: "keys",
     hidden: [{ at: 0, op: { kind: "fill" } }],
   },
+  // Card GV10's fix pass: a colleague's lint of an item built on A's own,
+  // whose evidence A's offboarding redacts (the erase count the option removes).
+  {
+    policy: "medium",
+    level: "person",
+    hidden: [
+      { at: 1, op: { kind: "derive" } },
+      { at: 5, op: { kind: "lint" } },
+    ],
+  },
+  // Card GV10's fix pass: items above A's clearance (a labelled item in team:x,
+  // one granted to A, one in an undeclared category) as the first hidden ids
+  // A's requests name, and again spread through A's calls, at both levels and
+  // on the text index, where a guard reads only its cleared partitions.
+  ...(["person", "team"] as const).flatMap((level): Case[] =>
+    (["plain", "index"] as const).map((setup) => ({
+      policy: "clearance",
+      level,
+      setup,
+      hidden: [
+        { at: 0, op: { kind: "above-clearance" } },
+        {
+          at: 1,
+          op: { kind: "write", who: "bob", scope: "team:y", episodic: false, grantTo: "none" },
+        },
+        { at: Math.floor(CALLS / 3), op: { kind: "above-clearance" } },
+        { at: Math.floor((2 * CALLS) / 3), op: { kind: "read", who: "bob" } },
+      ],
+    })),
+  ),
 ];
 
 /** Every property name a JSON Schema declares, at any depth. */
@@ -1250,6 +1280,7 @@ describe("GV31: noninterference over the served app", () => {
         "adopt",
         "fill",
         "matrix",
+        "above-clearance",
       ] as const)
         expect(t.ran.get(k) ?? 0, `${k} never ran`).toBeGreaterThan(0);
       // And on every workspace setup (card GV31's third fix pass).

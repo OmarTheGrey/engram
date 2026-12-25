@@ -61,8 +61,9 @@ import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import { currentItems } from "../events.ts";
 import { wholeReach } from "../items.ts";
 import type { PlaneDeps, ReadQuery } from "../plane.ts";
+import { purposeProblem } from "../policy/clearance.ts";
 import { evaluateRead, reachable, readableScope } from "../policy/evaluate.ts";
-import { Id, type MemoryItem, Timestamp } from "../schema.ts";
+import { Id, type MemoryItem, type Policy, Timestamp } from "../schema.ts";
 import { idShownTo } from "../visible.ts";
 import { GUARD_CAP_ID, GUARD_FETCH_LIMIT_ID, GUARD_K_DEFAULT, GUARD_K_MAX } from "./guard.ts";
 import { accessTime, type DecisionView, decideUnrecorded, matching } from "./read.ts";
@@ -156,9 +157,12 @@ const FILTER_STAGE = {
 } as const;
 
 /** The read's validity time for `query`, as filteredRead takes it, the call checked. */
-function readTimes(actor: Actor, query: ReadQuery, method: string) {
+function readTimes(actor: Actor, query: ReadQuery, method: string, policy?: Policy) {
   checkCall(actor, query?.at, method);
   if (query.valid_at !== undefined) checkCall(actor, query.valid_at, `${method} (valid_at)`);
+  // Card GV10: a purpose is one the policy lists, as a read's is.
+  const wrong = policy === undefined ? null : purposeProblem(policy, query.purpose);
+  if (wrong !== null) throw new InvalidCallError(`Plane.${method}: invalid purpose: ${wrong}`);
   return { validAt: query.valid_at ?? query.at };
 }
 
@@ -171,7 +175,7 @@ function readTimes(actor: Actor, query: ReadQuery, method: string) {
 export async function readOutcomes(
   deps: PlaneDeps,
   actor: Actor,
-  query: Pick<ReadQuery, "text">,
+  query: Pick<ReadQuery, "text" | "purpose">,
   at: string,
   validAt: string,
   projected: readonly MemoryItem[] = currentItems(deps.db),
@@ -179,7 +183,7 @@ export async function readOutcomes(
   const { policy } = deps;
   // An item a withhold in force keeps from the actor (card TW11) is out of
   // its reach, as Plane.read takes it.
-  const withheld = withholdLookup(deps.db, at);
+  const withheld = withholdLookup(deps.db, at, deps.policy, query.purpose);
   const live = projected.filter(
     (i) => reachable(policy, actor, i) && (withheld === undefined || !withheld(actor, i)),
   );
@@ -348,7 +352,7 @@ export async function explainAbsent(
   query: ReadQuery,
   options: AbsenceOptions = {},
 ): Promise<AbsenceExplanation> {
-  const { validAt } = readTimes(actor, query, "explainAbsent");
+  const { validAt } = readTimes(actor, query, "explainAbsent", deps.policy);
   if (!Id.safeParse(itemId).success)
     throw new InvalidCallError(
       `Plane.explainAbsent: invalid item id ${JSON.stringify(itemId)}; expected a UUIDv7`,
@@ -364,7 +368,7 @@ export async function explainAbsent(
     projected: currentItems(deps.db),
   }));
   const byId = new Map(projected.map((i) => [i.id, i]));
-  const withheld = withholdLookup(deps.db, at);
+  const withheld = withholdLookup(deps.db, at, deps.policy, query.purpose);
   const view = {
     policy: deps.policy,
     at,

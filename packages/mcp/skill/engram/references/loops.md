@@ -142,6 +142,64 @@ args: {"question": "pull requests", "deadline_ms": 0}
 expect: ok
 ```
 
+## Guard for a purpose
+
+Under a policy that sets clearance, every item has a level and a category, and what you may be told depends on your groups and on why you ask. Pass `purpose` to memory_guard (or memory_read, memory_get and memory_why_not) when the task has one the policy lists, such as `payroll` or `support`: it selects your clearance for that purpose, which can only lower what you reach. An item above your clearance is out of your reach, as one never shared with you: it is not counted, and its id answers as unknown, so never tell the user something was held back. A purpose the policy does not list is refused (`invalid`); leave it out when the task names none. memory_who_can_read shows the clearance an item needs, and memory_policy_test runs a case with a label, a category and a purpose.
+
+<!-- engram-call policy: {"purposes": {"list": ["payroll", "support"], "reach": [{"purpose": "support", "level": "normal"}]}, "sensitivity": {"categories": ["general", "pay", "health"], "clearance": [{"reader": "person", "reach": {"general": "private", "pay": "private"}}, {"reader": "person", "purpose": "payroll", "reach": {"general": "normal", "pay": "sensitive"}}, {"reader": "person", "purpose": "support", "reach": {"general": "sensitive"}}]}} -->
+
+```engram-call
+tool: memory_guard
+args: {"question": "release freeze", "purpose": "payroll"}
+expect: ok
+save: decision=decision_id
+```
+
+```engram-call
+tool: memory_explain
+args: {"read_id": "$decision"}
+expect: ok
+```
+
+```engram-call
+tool: memory_read
+args: {"query": "release freeze", "purpose": "support"}
+expect: ok
+```
+
+The same purpose goes to memory_get for one id and to memory_why_not, whose answer is about the read made for that purpose:
+
+```engram-call
+tool: memory_write
+args: {"scope": "person:dana", "content": "The payroll run closes on the 25th.", "class": "semantic", "confidence": 0.9, "ref": "user:said"}
+expect: allow
+save: pay=item_id
+```
+
+```engram-call
+tool: memory_get
+args: {"item_id": "$pay", "purpose": "payroll"}
+expect: ok
+```
+
+```engram-call
+tool: memory_why_not
+args: {"item_id": "$pay", "query": "payroll run", "purpose": "payroll"}
+expect: ok
+```
+
+```engram-call
+tool: memory_why_not
+args: {"item_id": "$pay", "query": "payroll run", "purpose": "marketing"}
+expect: invalid
+```
+
+```engram-call
+tool: memory_guard
+args: {"question": "release freeze", "purpose": "marketing"}
+expect: invalid
+```
+
 ## See how long the guard takes
 
 memory_guard_stats (the govern toolset) is the operator's view of this server's guards since it started: per stage, how many guards and the buckets that hold p50 and p99, the first guard after start kept apart, and the guards that released nothing. It holds bucketed times and counts only, never an exact time, an actor, a scope or an item. A server with credentials, and a credentialed HTTP transport of the MCP server, answer it only to the actors its operator named; when it is refused, the refusal is final for the session: carry on without it and tell the user the operator can read it. A count shown as not yet measured is not a zero. Its deadlines line counts the guards given a deadline, those cut short, and those answered later than their deadline plus a stated tolerance: the deadline-miss rate. With `slo` it sets the served time's median and p99 against card GV2's proposed level and each stage's median against its share: observed service times, not the registered measurement, so never report a row as the level met.

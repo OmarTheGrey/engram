@@ -140,6 +140,7 @@ class ForbidItem(TypedDict, closed=True):
 class ReachItem(TypedDict, closed=True):
     purpose: str
     level: Literal["public", "normal", "private", "sensitive"]
+    category: NotRequired[str]
 
 
 class Purposes(TypedDict, closed=True):

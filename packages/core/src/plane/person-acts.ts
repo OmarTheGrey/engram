@@ -167,7 +167,7 @@ export function planPersonAct(
       return { plan: plans.resume(row, seqs), reason: `the plan of pause ${row.id} as it stands` };
     }
     case "confirm": {
-      const item = unlessHeld(db, actor, itemById(db, id), at);
+      const item = unlessHeld(db, actor, itemById(db, id), at, policy);
       if (
         item === undefined ||
         item.owner !== actor.id ||
@@ -178,7 +178,7 @@ export function planPersonAct(
     }
     case "ask-answer":
     case "ask-decline": {
-      const item = unlessHeld(db, actor, itemById(db, id), at);
+      const item = unlessHeld(db, actor, itemById(db, id), at, policy);
       const opening = askOpening(db, item);
       if (item === undefined || opening === undefined || !personOf(actor, item.scope))
         return unknown();
@@ -189,7 +189,7 @@ export function planPersonAct(
           plan: plans.answerNote(item, opening.actor, request.note, request.expires),
           reason: "the plan of an answer with a note",
         };
-      const granted = unlessHeld(db, actor, itemById(db, request.item_id ?? ""), at);
+      const granted = unlessHeld(db, actor, itemById(db, request.item_id ?? ""), at, policy);
       if (granted === undefined || granted.owner !== actor.id)
         return none(`${actor.id} holds no item ${request.item_id ?? ""} to grant`);
       return {
@@ -232,7 +232,7 @@ export function planPersonAct(
       const level = (request.level ?? DEFAULT_WITHHOLD_LEVEL) as WithholdLevel;
       if (request.act === "withhold-set") {
         if (request.facet === undefined) {
-          const item = unlessHeld(db, actor, itemById(db, request.item_id ?? ""), at);
+          const item = unlessHeld(db, actor, itemById(db, request.item_id ?? ""), at, policy);
           if (item === undefined || item.owner !== actor.id || item.scope !== actor.id)
             return none(`${actor.id} has no item ${request.item_id ?? ""} in its own person scope`);
         }

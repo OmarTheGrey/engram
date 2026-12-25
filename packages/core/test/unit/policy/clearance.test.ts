@@ -7,22 +7,24 @@
 // the rule through the real Plane: a read, a read by id, a narrowed read, a
 // guard (and its text index), who-can-read and explain-absent.
 import { describe, expect, test } from "vitest";
+import { countingDb } from "../../../bench/count.ts";
 import type { Actor } from "../../../src/actor.ts";
 import { InvalidCallError } from "../../../src/actor.ts";
-import { createPlane } from "../../../src/plane.ts";
+import type { Db, Param } from "../../../src/db/db.ts";
 import { readPurpose } from "../../../src/plane/read-reason.ts";
+import { createPlane } from "../../../src/plane.ts";
+import { parseCaseSuite, runCaseSuite } from "../../../src/policy/cases.ts";
+import { CedarExportError, exportCedar } from "../../../src/policy/cedar.ts";
 import {
   CLEARANCE_ID,
-  cleared,
   clearanceOf,
   clearanceOn,
   clearanceReaders,
+  cleared,
   effectiveCategory,
   effectiveLevel,
   purposeProblem,
 } from "../../../src/policy/clearance.ts";
-import { parseCaseSuite, runCaseSuite } from "../../../src/policy/cases.ts";
-import { CedarExportError, exportCedar } from "../../../src/policy/cedar.ts";
 import { ceilingWidenings, structuralChanges } from "../../../src/policy/diff.ts";
 import { PolicyError, parsePolicy } from "../../../src/policy/load.ts";
 import { importedWrite } from "../../../src/portable.ts";
@@ -47,13 +49,20 @@ function clearancePolicy(over: Partial<Policy> = {}): Policy {
         { scope: "team", class: "procedural", level: "private", category: "pay" },
       ],
       clearance: [
-        { member: "team:legal", reach: { general: "sensitive", pay: "sensitive", health: "sensitive" } },
+        {
+          member: "team:legal",
+          reach: { general: "sensitive", pay: "sensitive", health: "sensitive" },
+        },
         { member: "team:hr", reach: { general: "private", health: "private" } },
         { reader: "person", reach: { general: "private", pay: "private" } },
         { member: "team:payroll", purpose: "payroll", reach: { pay: "sensitive" } },
         { reader: "person", purpose: "payroll", reach: { general: "normal" } },
         { reader: "person", purpose: "support", reach: { general: "sensitive", pay: "sensitive" } },
-        { reader: "person", purpose: "planning", reach: { general: "sensitive", pay: "sensitive" } },
+        {
+          reader: "person",
+          purpose: "planning",
+          reach: { general: "sensitive", pay: "sensitive" },
+        },
       ],
     },
     ...over,
@@ -290,10 +299,14 @@ sensitivity:
 
   test("without categories, general alone is declared", () => {
     expect(
-      problems(`${BASE}sensitivity:\n  clearance:\n    - { reader: person, reach: { general: private } }\n`),
+      problems(
+        `${BASE}sensitivity:\n  clearance:\n    - { reader: person, reach: { general: private } }\n`,
+      ),
     ).toEqual([]);
     expect(
-      problems(`${BASE}sensitivity:\n  clearance:\n    - { reader: person, reach: { pay: private } }\n`),
+      problems(
+        `${BASE}sensitivity:\n  clearance:\n    - { reader: person, reach: { pay: private } }\n`,
+      ),
     ).toEqual([
       'sensitivity.clearance.0.reach.pay: category "pay" is not one the policy declares (sensitivity.categories: general)',
     ]);
@@ -327,12 +340,16 @@ sensitivity:
     - { purpose: support, level: private }
     - { purpose: support, level: normal, category: general }
 `;
-    expect(problems(text)).toEqual(["purposes.reach.1.purpose: a second reach entry for purpose support"]);
+    expect(problems(text)).toEqual([
+      "purposes.reach.1.purpose: a second reach entry for purpose support",
+    ]);
   });
 
   test("purposes.forbid stays card TW20's and sensitivity.labellers card GV11's", () => {
     expect(
-      problems(`${BASE}purposes:\n  list: [audit]\n  forbid:\n    - { purpose: audit, levels: [person] }\n`),
+      problems(
+        `${BASE}purposes:\n  list: [audit]\n  forbid:\n    - { purpose: audit, levels: [person] }\n`,
+      ),
     ).toEqual([
       "purposes.forbid: purposes.forbid is not built yet: card TW20 builds it; until then leave it out (absent is today's behaviour)",
     ]);
@@ -392,7 +409,11 @@ describe("through the real Plane", () => {
 
   test("payroll's guard for payroll returns the pay item and no health item, on the text index too", async () => {
     const env = await seeded(p, items());
-    const g = await env.plane.guard(payroll, { question: "payroll note", purpose: "payroll", at: AT });
+    const g = await env.plane.guard(payroll, {
+      question: "payroll note",
+      purpose: "payroll",
+      at: AT,
+    });
     expect(g.items.map((i) => i.id)).toEqual([id(1)]);
     expect(readPurpose(g.event)).toBe("payroll");
     expect(g.event.reason).toMatch(/; guard; purpose payroll$/);
@@ -445,12 +466,125 @@ describe("through the real Plane", () => {
     expect(await shown(true)).toEqual(await shown(false));
   });
 
+  test("a confirmation of an item above clearance answers as for a missing id (the fix pass's probe P1)", async () => {
+    // Item 2 (normal health, team:platform, person:omar's) is above eve's
+    // clearance; id 99 was never written. Each refusal, the check's and the
+    // act's deny event, must be word for word the same once the id is masked.
+    const env = await seeded(p, items());
+    const answer = async (n: number) => {
+      const check = await env.plane.checkConfirm(eng, id(n), AT);
+      const act = await env.plane.confirm(eng, id(n), AT);
+      const mask = (s: string) => s.replaceAll(id(n), "<id>");
+      return {
+        check: { ...check, reason: mask(check.reason) },
+        outcome: act.outcome,
+        message: mask(act.message),
+        policy_id: act.event?.policy_id,
+        scope_to: act.event?.scope_to,
+        reason: mask(act.event?.reason ?? ""),
+      };
+    };
+    const hidden = await answer(2);
+    expect(hidden.policy_id).toBe("engram/confirm/unknown");
+    expect(hidden.scope_to).toBeNull();
+    expect(hidden).toEqual(await answer(99));
+  });
+
+  test("a write under the id of an item above clearance answers as one by a writer the item is out of reach of (card TW11's F3)", async () => {
+    // The fix pass's kit run met this case: eve is a member of the item's
+    // scope, so the refusal names that scope's membership rule, worded as
+    // for a writer who is no member of it, as a withheld item's is.
+    const env = await seeded(p, items());
+    const mine = labelled(2, undefined, undefined, { owner: eng.id, content: "eve's own words" });
+    const outsider: Actor = { ...eng, memberships: [eng.id], source: "user" };
+    const judged = async (who: Actor) => {
+      const checked = await env.plane.checkWrite(who, mine, AT);
+      const written = await env.plane.write(who, mine, AT);
+      const { decision, reason, policy_id } = written.event;
+      return { check: [checked.decision, checked.reason], event: [decision, reason, policy_id] };
+    };
+    const member = await judged({ ...eng, source: "user" });
+    expect(member.event[2]).toBe("engram/write/membership");
+    expect(member).toEqual(await judged(outsider));
+    expect(JSON.stringify(member)).not.toContain("eve's own words");
+  });
+
+  test("a read by id and a guard over candidates do no more work for a scope holding more items above clearance (counted work)", async () => {
+    // The fix pass's review: the out-of-reach count under clearance counted
+    // a scope's items. Measured as GV8 measures work: statements, rows
+    // returned, and, from each statement's plan, how the items table is
+    // reached: by its key or the owner index only, never by the scope index
+    // (which visits every item of the scope) nor whole.
+    const work = async (hidden: number) => {
+      const env = await seeded(p, [
+        labelled(1, undefined, undefined),
+        ...Array.from({ length: hidden }, (_, k) => labelled(100 + k, "sensitive", "general")),
+      ]);
+      const seen: [string, Param[]][] = [];
+      const raw = env.db;
+      const recorded: Db = {
+        ...raw,
+        dialect: raw.dialect,
+        exec: (sql) => raw.exec(sql),
+        transaction: (fn) => raw.transaction(fn),
+        close: () => raw.close(),
+        prepare: (sql) => {
+          const s = raw.prepare(sql);
+          const noted =
+            <T>(f: (...q: Param[]) => T) =>
+            (...q: Param[]): T => {
+              seen.push([sql, q]);
+              return f(...q);
+            };
+          return {
+            run: noted((...q) => s.run(...q)),
+            get: noted((...q) => s.get(...q)),
+            all: noted((...q) => s.all(...q)),
+          };
+        },
+      };
+      const counter = countingDb(recorded);
+      const plane = createPlane({ ...env.deps, db: counter.db });
+      const byId = await plane.readById(eng, id(1), { at: AT });
+      const guarded = await plane.guard(eng, {
+        question: "payroll note",
+        candidates: [id(1), id(100), id(99)],
+        at: AT,
+      });
+      expect(byId.items.map((i) => i.id)).toEqual([id(1)]);
+      expect(guarded.items.map((i) => i.id)).toEqual([id(1)]);
+      const { statements, rows } = counter.counts();
+      const reachedBy = new Set<string>();
+      for (const [sql, params] of seen) {
+        if (!/\bitems\b/.test(sql)) continue;
+        for (const line of raw
+          .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+          .all(...params)
+          .map((r) => String(r.detail)))
+          if (/^(SCAN|SEARCH) (items|i)\b/.test(line.trim()))
+            reachedBy.add(line.trim().replace(/\(.*$/, "").trim());
+      }
+      return { statements, rows, reachedBy: [...reachedBy].sort() };
+    };
+    const small = await work(3);
+    const large = await work(120);
+    expect(large).toEqual(small);
+    for (const how of large.reachedBy) {
+      expect(how).not.toMatch(/^SCAN/);
+      expect(how).not.toMatch(/items_scope|items_label|items_digest/);
+    }
+  });
+
   test("who-can-read refuses an uncleared asker and shows a cleared one the clearance by category", async () => {
     const env = await seeded(p, items());
     expect((await env.plane.whoCanReadItem(eng, id(1), AT)).answered).toBe(false);
     const asLegal = await env.plane.whoCanReadItem(legal, id(1), AT);
     expect(asLegal.answered).toBe(true);
-    expect(asLegal.clearance).toMatchObject({ level: "sensitive", category: "pay", declared: true });
+    expect(asLegal.clearance).toMatchObject({
+      level: "sensitive",
+      category: "pay",
+      declared: true,
+    });
   });
 
   test("a narrowed read keeps only what clearance admits", async () => {
@@ -532,9 +666,9 @@ describe("the diff, the ceiling, the Cedar export and the policy test", () => {
     ]);
     // No clearance at all under a ceiling with one (its defaults dropped too:
     // team procedural items back to normal).
-    expect(paths(clearancePolicy({ sensitivity: { categories: ["general", "pay", "health"] } }))).toEqual(
-      ["sensitivity.clearance", "sensitivity.defaults.team/procedural.level"],
-    );
+    expect(
+      paths(clearancePolicy({ sensitivity: { categories: ["general", "pay", "health"] } })),
+    ).toEqual(["sensitivity.clearance", "sensitivity.defaults.team/procedural.level"]);
   });
 
   test("lowering a default level, or moving a default to a category with a lower bar, widens", () => {

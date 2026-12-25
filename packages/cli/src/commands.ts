@@ -568,6 +568,8 @@ export const READ = plane({
       validAt,
       item,
       text: positionals.join(" ") || undefined,
+      // Card GV10: why the read is made, one of the policy's purposes.list.
+      purpose: values.purpose,
     };
   },
   request: (p, actor) => ({
@@ -576,6 +578,7 @@ export const READ = plane({
       actor: must(actor),
       ...(p.item === undefined ? { text: p.text } : {}),
       ...(p.validAt === undefined ? {} : { at: p.validAt }),
+      ...(p.purpose === undefined ? {} : { purpose: p.purpose }),
     },
   }),
   // One call: the server's read route sweeps and adopts the store as its
@@ -702,8 +705,9 @@ function guardLines(g: GuardAnswer): string[] {
  * the first k (default 10) admitted items, ranked and explained, and the id
  * of the read event recorded. No sweep and no adoption run first: in process
  * no background adoption runs either, so a store folder's records not yet in
- * the log are not seen (engram read adopts them). A purpose is refused (exit
- * 2) naming the card that builds it. `--deadline-ms` (card GV7) bounds the
+ * the log are not seen (engram read adopts them). A purpose (card GV10) is one
+ * of the policy's purposes.list, selecting the actor's clearance for it.
+ * `--deadline-ms` (card GV7) bounds the
  * call: a lock not taken in time prints that nothing was decided or
  * recorded, and a cut call says where it was cut. `--timings`, in process
  * only, makes the one call to core's Plane.guard instead of the route, whose

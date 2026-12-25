@@ -454,7 +454,7 @@ function answerProblem(
       reason:
         "the policy sets no approval block, so no question waits for an answer: approval is ADR 0026's review, as before",
     };
-  const item = unlessHeld(db, actor, itemById(db, askId), at);
+  const item = unlessHeld(db, actor, itemById(db, askId), at, policy);
   const opening = askOpening(db, item);
   if (
     item === undefined ||

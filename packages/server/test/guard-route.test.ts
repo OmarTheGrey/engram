@@ -379,8 +379,10 @@ describe("POST /guard", () => {
     });
     expect(answered.status).toBe(200);
     expect(answered.body).toMatchObject({ complete: true, cut: null });
+    // Card GV10: a purpose the policy does not list (it lists none) is refused, 400.
     const purpose = await post("/guard", { actor: sam, question: "freeze", purpose: "audit" });
-    expect(purpose.body).toMatchObject({ error: { card: "GV10" } });
+    expect(purpose.status).toBe(400);
+    expect(JSON.stringify(purpose.body)).toContain("lists no purposes");
     const audience = await post("/guard", { actor: sam, question: "freeze", audience: [dana.id] });
     expect(audience.body).toMatchObject({ error: { card: "GV34" } });
     // A request names no time of its own, as every route's.

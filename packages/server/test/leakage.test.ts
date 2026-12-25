@@ -269,8 +269,14 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
     { body: { actor, text: "canary" } },
     { body: { actor } },
     ...CANARIES.map((c) => ({ body: { actor, text: c.nonce } })),
+    // Card GV10: a purpose, which the medium preset lists none of (400).
+    { body: { actor, text: "canary", purpose: "payroll" } },
   ],
-  readById: ({ actor }) => byId((id) => ({ params: { itemId: id }, body: { actor }, asks: [id] })),
+  readById: ({ actor }) => [
+    ...byId((id) => ({ params: { itemId: id }, body: { actor }, asks: [id] })),
+    // Card GV10: a purpose on a read by id, refused alike for every id.
+    ...byId((id) => ({ params: { itemId: id }, body: { actor, purpose: "payroll" }, asks: [id] })),
+  ],
   // Card GV1: the guard, by the words of every canary, capped and not.
   guard: ({ actor }) => [
     { body: { actor, question: "canary" } },
@@ -281,6 +287,8 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
     // never-held one; no `asks`, so an echo of a hidden id counts as a leak.
     { body: { actor, question: "canary", candidates: [...ids, MISSING_ID] } },
     { body: { actor, question: "canary", candidates: [MISSING_ID, ...ids].reverse(), k: 1 } },
+    // Card GV10: a purpose, which the medium preset lists none of (400).
+    { body: { actor, question: "canary", purpose: "payroll" } },
   ],
   listScopes: ({ actor }) => [{ body: { actor } }],
   explain: ({ actor, danaReadId }) =>

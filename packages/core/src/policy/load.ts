@@ -23,6 +23,7 @@ import { driftThresholdProblem } from "../distill/drift.ts";
 import { NLI_LINT_ID, nliThresholdProblems } from "../lint/nli.ts";
 import { LIFECYCLE_TRIGGERS, LINT_IDS, LINT_THRESHOLD_KEYS } from "../lint.ts";
 import { Policy, ScopeLevel } from "../schema.ts";
+import { declaredCategories, GENERAL_CATEGORY } from "./clearance.ts";
 import { consentProblems } from "./consent.ts";
 import { notBuiltOptions } from "./options.ts";
 
@@ -343,27 +344,90 @@ function semanticProblems(policy: Policy): Located[] {
       if (values.indexOf(v) < i)
         out.push({ path: [...path, i], message: `a second entry for ${what} ${v}` });
     });
+  // Card GV10: the categories a policy declares (policy/clearance.ts): its
+  // `sensitivity.categories`, else `general` alone.
+  const categories = declaredCategories(policy);
+  const undeclared = (category: string, path: PolicyPath) => {
+    if (!categories.includes(category))
+      out.push({
+        path,
+        message: `category "${category}" is not one the policy declares (sensitivity.categories: ${categories.join(", ")})`,
+      });
+  };
   if (policy.purposes !== undefined) {
     const { list, forbid = [], reach = [] } = policy.purposes;
     twice(list, ["purposes", "list"], "purpose");
-    for (const [rows, block, verb, what] of [
-      [forbid, "forbid", "is forbidden but not", "rule"],
-      [reach, "reach", "has a reach but is not", "entry"],
-    ] as const)
-      rows.forEach(({ purpose }, i) => {
-        const path = ["purposes", block, i, "purpose"];
-        if (rows.findIndex((r) => r.purpose === purpose) < i)
-          out.push({ path, message: `a second ${block} entry for purpose ${purpose}` });
-        if (!list.includes(purpose))
-          out.push({
-            path,
-            message: `purpose "${purpose}" ${verb} in purposes.list; a read can declare only a listed purpose, so this ${what} would never apply`,
-          });
-      });
+    forbid.forEach(({ purpose }, i) => {
+      const path = ["purposes", "forbid", i, "purpose"];
+      if (forbid.findIndex((r) => r.purpose === purpose) < i)
+        out.push({ path, message: `a second forbid entry for purpose ${purpose}` });
+      if (!list.includes(purpose))
+        out.push({
+          path,
+          message: `purpose "${purpose}" is forbidden but not in purposes.list; a read can declare only a listed purpose, so this rule would never apply`,
+        });
+    });
+    // Card GV10: one reach entry per purpose and category (none naming a
+    // category stands for every category), each a declared category.
+    reach.forEach(({ purpose, category }, i) => {
+      const path = ["purposes", "reach", i, "purpose"];
+      if (reach.findIndex((r) => r.purpose === purpose && r.category === category) < i)
+        out.push({
+          path,
+          message: `a second reach entry for purpose ${purpose}${category === undefined ? "" : ` in category ${category}`}`,
+        });
+      if (!list.includes(purpose))
+        out.push({
+          path,
+          message: `purpose "${purpose}" has a reach but is not in purposes.list; a read can declare only a listed purpose, so this entry would never apply`,
+        });
+      if (category !== undefined) undeclared(category, ["purposes", "reach", i, "category"]);
+    });
     forbid.forEach(({ levels }, i) => {
       twice(levels, ["purposes", "forbid", i, "levels"], "level");
     });
   }
+  // Card GV10: the sensitivity block's own checks. Every policy that sets
+  // categories declares `general` (an item no default names takes it), each
+  // once; a default per scope level and class at most, in a declared
+  // category; a clearance per group (or reader level) and purpose at most,
+  // reaching only declared categories, for a listed purpose.
+  const sens = policy.sensitivity;
+  if (sens?.categories !== undefined) {
+    twice(sens.categories, ["sensitivity", "categories"], "category");
+    if (!sens.categories.includes(GENERAL_CATEGORY))
+      out.push({
+        path: ["sensitivity", "categories"],
+        message: `the categories do not declare ${GENERAL_CATEGORY}, which an item takes when neither its label nor a default names a category`,
+      });
+  }
+  (sens?.defaults ?? []).forEach((d, i) => {
+    if ((sens?.defaults ?? []).findIndex((e) => e.scope === d.scope && e.class === d.class) < i)
+      out.push({
+        path: ["sensitivity", "defaults", i, "scope"],
+        message: `a second default for ${d.scope} ${d.class}`,
+      });
+    if (d.category !== undefined)
+      undeclared(d.category, ["sensitivity", "defaults", i, "category"]);
+  });
+  const groupOf = (c: { member?: string; reader?: string }) =>
+    c.member !== undefined ? `member ${c.member}` : `reader ${c.reader}`;
+  (sens?.clearance ?? []).forEach((c, i) => {
+    const key = `${groupOf(c)}${c.purpose === undefined ? "" : ` for purpose ${c.purpose}`}`;
+    if (
+      (sens?.clearance ?? []).findIndex(
+        (e) => groupOf(e) === groupOf(c) && e.purpose === c.purpose,
+      ) < i
+    )
+      out.push({ path: ["sensitivity", "clearance", i], message: `a second clearance for ${key}` });
+    if (c.purpose !== undefined && !(policy.purposes?.list ?? []).includes(c.purpose))
+      out.push({
+        path: ["sensitivity", "clearance", i, "purpose"],
+        message: `purpose "${c.purpose}" is not in purposes.list; a read can declare only a listed purpose, so this clearance would never apply`,
+      });
+    for (const category of Object.keys(c.reach))
+      undeclared(category, ["sensitivity", "clearance", i, "reach", category]);
+  });
   if (policy.offboarding?.completers !== undefined)
     twice(policy.offboarding.completers, ["offboarding", "completers"], "completer");
   // Card E9.12: an opt-out that could never cover a write.

@@ -35,8 +35,11 @@
 // committed. The stage marks are then the batch's: resolve and fetch, filter
 // and rank as each guard's decision passed them, record at the commit.
 //
-// A purpose and an audience are refused, naming the card that builds each
-// (GV10 and GV34), until those land: a caller never gets a guard that
+// A purpose (card GV10) selects the asker's clearance for it, which the
+// purpose's reach caps (policy/clearance.ts); an item above it is out of the
+// asker's reach, its partition of the text index never read. A purpose the
+// policy does not list is refused. An audience is refused, naming the card
+// that builds it (GV34), until it lands: a caller never gets a guard that
 // silently ignores what it asked for.
 //
 // The deadline (card GV7; ADR 0073 decision 5): `deadline_ms`, on the
@@ -152,7 +155,7 @@ export interface GuardQuery {
   question: string;
   /** How many of the admitted, ranked items to return: 1 to 100, default 10. */
   k?: number;
-  /** Why the context is wanted; refused until card GV10 lands. */
+  /** Why the context is wanted: one of the policy's purposes.list (card GV10), selecting the asker's clearance for it. */
   purpose?: string;
   /** Who will see or hear the answer; refused until card GV34 lands. */
   audience?: readonly string[];
@@ -257,8 +260,7 @@ export interface DecidedGuard extends GuardResult {
 }
 
 /** The parts of a guard not yet built, each with its card, in the order they are checked. */
-const NOT_YET: readonly { field: "purpose" | "audience"; card: string }[] = [
-  { field: "purpose", card: "GV10" },
+const NOT_YET: readonly { field: "audience"; card: string }[] = [
   { field: "audience", card: "GV34" },
 ];
 
@@ -335,9 +337,9 @@ function cutOf(r: RankReport | undefined): GuardCut | null {
 
 /**
  * Plane.guard (see the module comment). A malformed actor, time, question,
- * cap, candidate list or deadline is refused with InvalidCallError, and a
- * purpose or audience with NotImplementedYet naming its card, before the log
- * is touched.
+ * cap, candidate list or deadline, or a purpose the policy does not list, is
+ * refused with InvalidCallError, and an audience with NotImplementedYet naming
+ * its card, before the log is touched.
  */
 export async function guard(
   deps: PlaneDeps,
@@ -391,7 +393,11 @@ export async function guard(
     },
     ...(left === undefined ? {} : { left }),
   };
-  const readQuery = { text: question, at: query.at };
+  const readQuery = {
+    text: question,
+    at: query.at,
+    ...(query.purpose === undefined ? {} : { purpose: query.purpose }),
+  };
   let read: ReadResult;
   try {
     // Card GV6: under the batch option the guard is decided with the others

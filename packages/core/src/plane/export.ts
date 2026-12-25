@@ -120,7 +120,7 @@ export async function exportBundle(
     // for by id (ADR 0047).
     const projected = new Map(items.map((i) => [i.id, i]));
     const when = accessTime(db, at);
-    const withheld = withholdLookup(db, when);
+    const withheld = withholdLookup(db, when, policy);
     const view = {
       policy,
       at: when,

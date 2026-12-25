@@ -485,6 +485,14 @@ const READ_OPTIONS = {
     control: "text",
     card: "E8.15a",
   }),
+  purpose: flag({
+    type: "string",
+    label: "Purpose",
+    help: "why the read is made: one of the policy's purposes.list, selecting your clearance for it (it can only lower what you reach)",
+    control: "text",
+    advanced: true,
+    card: "GV10",
+  }),
 };
 
 const ITEM_ACTOR_OPTIONS = { ...STORE_OPTIONS, ...ACTOR_OPTIONS, ...CLIENT_OPTIONS };
@@ -627,10 +635,10 @@ export const OPTIONS = {
     purpose: flag({
       type: "string",
       label: "Purpose",
-      help: "why the context is wanted; refused until card GV10 lands",
+      help: "why the context is wanted: one of the policy's purposes.list, selecting your clearance for it (it can only lower what you reach)",
       control: "text",
       advanced: true,
-      card: "GV1",
+      card: "GV10",
     }),
     "deadline-ms": flag({
       type: "string",
@@ -2554,6 +2562,9 @@ export const REGISTRY: readonly CommandSpec[] = [
       "                              the item and its explanation if the actor may read it,",
       "                              nothing otherwise; one read event, after the same sweep and",
       "                              adoption as a read, with read's options and output",
+      "  --purpose <purpose>         one of the policy's purposes.list (card GV10), on a read or a",
+      "                              read by id: your clearance for it, which its reach caps; an",
+      "                              item above it is out of your reach, never counted",
     ],
     listedIn: [],
     exitCodes: [{ code: 0, when: "done" }, PLANE_EXITS.error, PLANE_EXITS.usage],
@@ -2596,7 +2607,8 @@ export const REGISTRY: readonly CommandSpec[] = [
       "                              taken in time prints that nothing was decided or recorded, and",
       "                              a call cut short says where, with how many it ranked of those",
       "                              it fetched",
-      "  --purpose <words>           refused (exit 2) until card GV10 lands",
+      "  --purpose <purpose>         one of the policy's purposes.list (card GV10): your clearance",
+      "                              for it, which its reach caps; refused (exit 1) when not listed",
     ],
     // The shared headings keep main's lists (the registry test); the options block names them.
     listedIn: [],

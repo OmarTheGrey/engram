@@ -395,6 +395,8 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/promote/safety-scan",
   "engram/promote/validation-source",
   "engram/promote/widening-source",
+  // Card GV10: a policy test case's clearance or purpose refusal, never an event's rule.
+  "engram/read/clearance",
   "engram/read/default-deny",
   // Card E2.17: the match and rank-cut stages of a why-not answer, never an event's rule.
   "engram/read/match",
