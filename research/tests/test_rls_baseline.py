@@ -341,6 +341,19 @@ def test_the_config_pins_the_committed_manifest_and_the_test_split() -> None:
     assert {"test/facts.jsonl", "test/probes.jsonl"} <= set(bench["files"])
 
 
+def test_the_config_says_what_is_exploratory_what_goes_beyond_e4_and_what_came_late() -> None:
+    config = load_config(CONFIG)
+    assert (config["experiment"], config["table"], config["card"]) == ("E4", "T6", "GV46")
+    assert "not registered, exploratory" in config["paths"][config["exploratory"]]
+    beyond = " ".join(config["beyond_e4"])
+    for named in ("any_forbidden", "withheld", "work_per_question", "guard_and_full_policy"):
+        assert named in beyond, named
+    limits = " ".join(config["limits"])
+    assert "added after the first run's results were read" in limits
+    assert "through a grant, which neither has" in limits, "the audience result has its cause"
+    assert "before any probe of the test split was scored" in limits
+
+
 def test_a_smoke_run_is_never_written_where_a_result_is() -> None:
     with pytest.raises(SystemExit, match="smoke run"):
         main(["--config", str(CONFIG), "--out", "research/results/x.json", "--limit", "5"])

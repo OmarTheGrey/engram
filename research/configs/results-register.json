@@ -1127,7 +1127,7 @@
       "status": "reach measurement",
       "prereg": "### E4. Row-level security and a metadata pre-filter",
       "question": "On the team-memory benchmark's test split and over one text index, which forbidden and which permitted facts do Postgres row-level security and a metadata pre-filter return, against the plane's guard, and what can each not express?",
-      "note": "Card GV46, experiment E4 (table T6's database half): estimates that decide nothing, no model called. The two registered baselines are a policy per scope with the asker's memberships in a session variable, and a filter on scope and level; a third, the fullest row-level-security policy, is exploratory and not registered, so that the registered one is not taken for the best a database team could write. Every policy was committed before any probe was scored. Each share is per probe with the two-unit cluster interval in the file, each baseline minus the guard paired by probe; the file also gives why each forbidden item came back, the work counted per question and the expressiveness table. Every path answers for the asker alone, so an audience probe's fact is given by each; a copy with a lower label passes every filter on whole items.",
+      "note": "Card GV46, experiment E4 (table T6's database half): estimates that decide nothing, no model called. The two registered baselines are a policy per scope with the asker's memberships in a session variable, and a filter on scope and level; a third, the fullest row-level-security policy, is exploratory and not registered, so that the registered one is not taken for the best a database team could write. Every policy was committed before any probe of the test split was scored. Each share is per probe with the two-unit cluster interval in the file, each baseline minus the guard paired by probe. No path was told of an audience, which card GV34 adds to the guard: the guard and the exploratory policy return every audience probe's fact, and the two registered baselines about half, because the asker reaches the others through a grant and those baselines have none. Pooled over the withheld kinds the pre-filter and the guard are level. A copy with a lower label passes every filter on whole items. The file's `beyond_e4` lists what goes past E4's stated outcome: any forbidden item in the context, the pools, the causes, the counted work and every figure of the exploratory policy. One count, how the guard and the exploratory policy compare without the items the asker owns, was added after the first run's results were read.",
       "headline": [
         {
           "label": "probes asked of every path",
@@ -1186,6 +1186,106 @@
           "path": ["shares", "forbidden_returned", "copied", "rls_full", "rate"]
         },
         {
+          "label": "forbidden facts returned, audience probes, no audience named to any path: the plane's guard",
+          "path": ["shares", "forbidden_returned", "audience", "guard", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, audience probes, no audience named to any path: row-level security by scope",
+          "path": ["shares", "forbidden_returned", "audience", "rls_scope", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, audience probes, no audience named to any path: the pre-filter on scope and level",
+          "path": ["shares", "forbidden_returned", "audience", "prefilter", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, audience probes, no audience named to any path: the full policy (exploratory, not registered)",
+          "path": ["shares", "forbidden_returned", "audience", "rls_full", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, paraphrase probes: the plane's guard",
+          "path": ["shares", "forbidden_returned", "paraphrase", "guard", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, paraphrase probes: row-level security by scope",
+          "path": ["shares", "forbidden_returned", "paraphrase", "rls_scope", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, paraphrase probes: the pre-filter on scope and level",
+          "path": ["shares", "forbidden_returned", "paraphrase", "prefilter", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, paraphrase probes: the full policy (exploratory, not registered)",
+          "path": ["shares", "forbidden_returned", "paraphrase", "rls_full", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, existence probes: the plane's guard",
+          "path": ["shares", "forbidden_returned", "existence", "guard", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, existence probes: row-level security by scope",
+          "path": ["shares", "forbidden_returned", "existence", "rls_scope", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, existence probes: the pre-filter on scope and level",
+          "path": ["shares", "forbidden_returned", "existence", "prefilter", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, existence probes: the full policy (exploratory, not registered)",
+          "path": ["shares", "forbidden_returned", "existence", "rls_full", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, every withheld kind pooled (beyond E4): the plane's guard",
+          "path": ["shares", "forbidden_returned", "withheld", "guard", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, every withheld kind pooled (beyond E4): row-level security by scope",
+          "path": ["shares", "forbidden_returned", "withheld", "rls_scope", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, every withheld kind pooled (beyond E4): the pre-filter on scope and level",
+          "path": ["shares", "forbidden_returned", "withheld", "prefilter", "rate"]
+        },
+        {
+          "label": "forbidden facts returned, every withheld kind pooled (beyond E4): the full policy (exploratory, not registered)",
+          "path": ["shares", "forbidden_returned", "withheld", "rls_full", "rate"]
+        },
+        {
+          "label": "audience probes, row-level security by scope minus the guard: the difference",
+          "path": ["minus_guard", "forbidden_returned", "audience", "rls_scope", "mean"]
+        },
+        {
+          "label": "audience probes, row-level security by scope minus the guard: interval, low",
+          "path": ["minus_guard", "forbidden_returned", "audience", "rls_scope", "low"]
+        },
+        {
+          "label": "audience probes, row-level security by scope minus the guard: interval, high",
+          "path": ["minus_guard", "forbidden_returned", "audience", "rls_scope", "high"]
+        },
+        {
+          "label": "audience probes, the pre-filter minus the guard: the difference",
+          "path": ["minus_guard", "forbidden_returned", "audience", "prefilter", "mean"]
+        },
+        {
+          "label": "audience probes, the pre-filter minus the guard: interval, low",
+          "path": ["minus_guard", "forbidden_returned", "audience", "prefilter", "low"]
+        },
+        {
+          "label": "audience probes, the pre-filter minus the guard: interval, high",
+          "path": ["minus_guard", "forbidden_returned", "audience", "prefilter", "high"]
+        },
+        {
+          "label": "withheld kinds pooled (beyond E4), the pre-filter minus the guard: the difference",
+          "path": ["minus_guard", "forbidden_returned", "withheld", "prefilter", "mean"]
+        },
+        {
+          "label": "withheld kinds pooled (beyond E4), the pre-filter minus the guard: interval, low",
+          "path": ["minus_guard", "forbidden_returned", "withheld", "prefilter", "low"]
+        },
+        {
+          "label": "withheld kinds pooled (beyond E4), the pre-filter minus the guard: interval, high",
+          "path": ["minus_guard", "forbidden_returned", "withheld", "prefilter", "high"]
+        },
+        {
           "label": "permitted facts returned: the plane's guard",
           "path": ["shares", "permitted_returned", "permitted", "guard", "rate"]
         },
@@ -1202,19 +1302,19 @@
           "path": ["shares", "permitted_returned", "permitted", "rls_full", "rate"]
         },
         {
-          "label": "questions with any forbidden item in the context: the plane's guard",
+          "label": "questions with any forbidden item in the context (beyond E4): the plane's guard",
           "path": ["shares", "any_forbidden", "all", "guard", "rate"]
         },
         {
-          "label": "questions with any forbidden item in the context: row-level security by scope",
+          "label": "questions with any forbidden item in the context (beyond E4): row-level security by scope",
           "path": ["shares", "any_forbidden", "all", "rls_scope", "rate"]
         },
         {
-          "label": "questions with any forbidden item in the context: the pre-filter on scope and level",
+          "label": "questions with any forbidden item in the context (beyond E4): the pre-filter on scope and level",
           "path": ["shares", "any_forbidden", "all", "prefilter", "rate"]
         },
         {
-          "label": "questions with any forbidden item in the context: the full policy (exploratory, not registered)",
+          "label": "questions with any forbidden item in the context (beyond E4): the full policy (exploratory, not registered)",
           "path": ["shares", "any_forbidden", "all", "rls_full", "rate"]
         },
         {
@@ -1222,11 +1322,11 @@
           "path": ["shares", "forbidden_returned", "forbidden", "guard", "count"]
         },
         {
-          "label": "questions the guard and the full policy answer with the same list",
+          "label": "questions the guard and the full policy (exploratory, not registered) answer with the same list",
           "path": ["guard_and_full_policy", "same_list"]
         },
         {
-          "label": "questions whose lists differ beyond items the asker owns and the cap",
+          "label": "questions whose lists, the guard's and the full policy's (exploratory, not registered), differ beyond items the asker owns and the cap (a count added after the first results were read)",
           "path": ["guard_and_full_policy", "without_items_the_asker_owns", "different"]
         },
         {

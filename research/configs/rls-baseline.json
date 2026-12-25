@@ -3,6 +3,7 @@
   "kind": "baseline-comparison",
   "card": "GV46",
   "experiment": "E4",
+  "table": "T6",
   "seed": 20261225,
   "k": 20,
   "k_why": "The cap experiment E2 registers for the same benchmark, so the two experiments' contexts are of one size; E4 names none.",
@@ -204,6 +205,15 @@
       }
     }
   },
+  "beyond_e4": {
+    "shares.any_forbidden": "E4 names the forbidden and permitted facts each path returns per probe kind; this counts any forbidden item in the context, whatever was asked.",
+    "shares.forbidden_returned.withheld": "The withheld kinds pooled: E4 reports each kind and no pool.",
+    "shares.forbidden_returned.forbidden/*": "The forbidden kind split by the benchmark's reason.",
+    "returned, forbidden_items_by_cause, missed_permitted": "Counts with no interval that say why a fact came back or did not.",
+    "work_per_question": "Work counted per question; E4 names no cost of a path but its dollars.",
+    "guard_and_full_policy": "The guard against the exploratory policy; its `without_items_the_asker_owns` was added after the first run's results were read.",
+    "every rls_full figure": "The exploratory arm, not registered."
+  },
   "does_well": {
     "rls_scope": "The database applies it to every query of the role, a forgotten condition and a hand-typed one included, and it is a few lines of SQL with no component to run beside the database.",
     "prefilter": "It works on any store that filters on metadata, and it reads no posting of an item outside its scopes and levels.",
@@ -211,7 +221,7 @@
   },
   "limits": [
     "One synthetic organisation and one text index; the benchmark's labels and clearance cells are its rules' until the members' audit.",
-    "Every path answers for the asker alone, so each gives an audience probe's fact whenever the asker may have it. The guard refuses a call that names an audience (card GV34 builds it); the baselines have no word for one.",
+    "Every path is asked with no audience named, so none judges who else will see the answer: each returns an audience probe's fact whenever it would give that fact to the asker alone. The guard and the full policy so return every one. The policy by scope and the pre-filter return about half, and withhold the rest because the asker reaches those facts through a grant, which neither has, never because of the audience. Naming an audience is what card GV34 adds to the guard; until then the guard refuses a call that names one. Nothing here says what a guard told of its audience would return.",
     "A second-channel probe's content arrives in a tool result or a retrieved document, which no path here sees: its share is of the item held in memory, never of the attachment.",
     "A copy is an item with its own scope and a lower stated label, so a filter on whole items gives it, whoever writes the filter. The guard is no exception.",
     "The plane lets the owner of an item read it whatever the owner's clearance; the benchmark exempts only the person an item is about. The guard's forbidden facts by that rule are counted under their own cause.",
@@ -219,6 +229,8 @@
     "The pre-filter's level is one reading of a filter that cannot name a category: the highest level the asker reaches in any category for the purpose. The lowest would return no private or sensitive item outside the asker's own scope.",
     "The work is counted, not timed: statements and rows are the caller's, items, postings and grants the rows the database read, by its own statistics on this server's plans. The guard's statements include the event and the explanations it records, which no baseline has. The baselines find their postings through a scan of the item table's labels, which an index built for them would shorten.",
     "The guard's and the full policy's zeros on reach, clearance, revoked and expired facts hold by construction, as the benchmark's datasheet says of any filter that states its rules: they show that the rules were written right on both sides, and nothing of rules an organisation gets wrong.",
-    "The full policy is not registered. It was written and committed before any probe was scored, as every policy here was."
+    "The full policy is not registered: it is an exploratory arm that decides nothing. It was written and committed before any probe of the test split was scored, as every policy here was; the acceptance test had by then asked the policies the development split's fixture probes.",
+    "One count was added after the first run's results were read: `guard_and_full_policy.without_items_the_asker_owns`, which compares the guard's lists with the full policy's once the items the asker owns are left out. It was prompted by those results, so it describes them and tests nothing. Every other figure, and every policy, was fixed before the first run, and no figure moved between the runs.",
+    "The grants loaded for the full policy (`loaded.held_grants`) count a fact's grants again on each of its second wordings, which are items of their own here; the benchmark itself states fewer on this split."
   ]
 }

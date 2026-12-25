@@ -794,7 +794,7 @@ Amended on 2026-12-13: GV1, GV2, GV5 to GV8, GV10 to GV14, GV16 to GV19, GV21 to
 | GV43 | Tenant keys: an envelope key per tenant and a KMS interface, after gate D | not started | GV21 |
 | GV44 | The backup, restore and failover drill on the embedded server, after gate D | not started | GV21, GV22 |
 | GV45 | The team-memory benchmark with sensitivity labels | in build, on its own branch (`gv45-team-memory-benchmark`) | its own card |
-| GV46 | The row-level-security baseline, model-free | done on branch gv46-round6, awaiting review | GV45, GV5, GV10 |
+| GV46 | The row-level-security baseline, model-free | done on branch gv46-round6, review findings fixed | GV45, GV5, GV10 |
 | GV47 | Judge validity, automatic: the rule scorer, a second judge on 200 replies, disagreements counted | not started | PC13 |
 | GV48 | The live run on a managed cloud database | backlog, optional | GV21, GV2 |
 | PC12 | The gates re-arranged (C on 3 January, D on 24 January, E on 14 February 2027), the paid runs last, and interim results on free endpoints registered before them | built on its branch, awaiting review | PC11 |

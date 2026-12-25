@@ -8,8 +8,8 @@
 // (item_text, card GV5), with the same tokeniser and stopwords, the same score
 // and the same cap, so the paths differ only in what admits a row. Every
 // policy below is written from the benchmark's construction (its clearance
-// table and "The oracle's rules") and was committed before any probe was
-// scored.
+// table and "The oracle's rules") and was committed before any probe of the
+// test split was scored.
 //
 // - `rls_scope`, registered (docs/research/preregistration.md, E4): Postgres
 //   row-level security, one policy per scope, and a session variable naming

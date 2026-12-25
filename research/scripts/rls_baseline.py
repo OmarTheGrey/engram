@@ -30,6 +30,8 @@ Per path and probe kind:
 Each share carries the registered two-unit cluster interval (by subject and by asker,
 `two_way_cluster_rate`), and each baseline minus the guard, paired by probe, the paired one
 (`two_way_cluster_paired`). Estimation only: the library's one-sided p-value is not written.
+What goes beyond E4's stated outcome (`any_forbidden`, the pools, the reasons, the counts below
+and every figure of the exploratory policy) is listed in the result's `beyond_e4`.
 Beside them, counts with no interval: why each forbidden item came back, what each path's
 missed permitted facts needed, where the exploratory policy and the guard differ, and the
 work counted per question. The expressiveness table is the config's, checked for its shape.
@@ -470,6 +472,7 @@ def compute(config: Mapping[str, Any], limit: int | None = None) -> dict[str, An
         "kind": config["kind"],
         "card": config["card"],
         "experiment": config["experiment"],
+        "table": config["table"],
         "decides": False,
         "wording": config["wording"],
         "seed": config["seed"],
@@ -484,6 +487,7 @@ def compute(config: Mapping[str, Any], limit: int | None = None) -> dict[str, An
         "loaded": meta,
         **summarise(judge, rows, config),
         "expressiveness": config["expressiveness"],
+        "beyond_e4": config["beyond_e4"],
         "does_well": config["does_well"],
         "limits": list(config["limits"]),
     }
