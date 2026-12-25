@@ -291,7 +291,8 @@ export function guardAdmissionOf(value: string | undefined): Admission | undefin
     const num = (p: string) => (/^\d+(\.\d+)?$/.test(p) ? Number(p) : Number.NaN);
     let pace: AdmissionLimits["rate"] = null;
     if (rate !== "off") {
-      const [r, b] = rate.split("/");
+      const [r, b, ...more] = rate.split("/");
+      if (more.length > 0) throw usage("one burst");
       const perSecond = num(r ?? "");
       pace = {
         per_second: perSecond,

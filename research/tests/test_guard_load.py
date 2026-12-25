@@ -77,7 +77,9 @@ def rate_record() -> dict[str, Any]:
             "rule": rules,
             "decided": [True] * 6 + [False] * 4,
             "complete": [True] * 5 + [False] + [False] * 3 + [False],
+            "returned": [2] * 6 + [0] * 4,
         },
+        "load": {"seconds": 1, "other_mean": 0.2, "other_worst": 0.4, "harness_mean": 1.0},
     }
 
 
@@ -139,16 +141,45 @@ def test_the_config_states_what_the_card_needs() -> None:
     assert config["workload"]["path"] == "research/configs/guard-workload.json"
 
 
-def test_a_smoke_run_is_never_a_result(tmp_path: Path) -> None:
+def test_only_the_configs_full_run_is_a_result() -> None:
     config = load_config(CONFIG)
-    header = {"record": "guard-load-header", "smoke": True, "allow_loaded": True}
-    assert guard_load.is_result(header, config) is False
-    full = {"record": "guard-load-header", "smoke": False, "allow_loaded": False}
+    full = {"smoke": False, "allow_loaded": False} | {k: config[k] for k in guard_load.SHAPE}
     assert guard_load.is_result(full, config) is True
+    for change in (
+        {"smoke": True},
+        {"allow_loaded": True},
+        {"rates": [40]},
+        {"seconds": 5},
+        {"size": 1000},
+        {"admission": None},
+    ):
+        assert guard_load.is_result(full | change, config) is False
 
 
-def test_the_script_fails_on_an_admission_violation(tmp_path: Path) -> None:
+def test_quiet_is_judged_from_other_processes_cores() -> None:
+    limits = {"other_cores_mean_max": 1.0, "other_cores_worst_second_max": 2.5}
+    load = {"seconds": 60, "other_mean": 1.0, "other_worst": 2.5}
+    assert guard_load.quiet(load, limits) is True
+    assert guard_load.quiet(load | {"other_mean": 1.1}, limits) is False
+    assert guard_load.quiet(load | {"other_worst": 2.6}, limits) is False
+    assert guard_load.quiet(load | {"seconds": 0}, limits) is False
+
+
+@pytest.mark.parametrize(
+    ("change", "holds"),
+    [
+        ({}, True),
+        ({"answers": answers([(["a", "x"], ["a"])])}, False),
+        ({"admitted_whole": 0}, False),
+        ({"reach_moves": 3}, False),
+        ({"rate": 80}, False),
+    ],
+)
+def test_the_admission_check_holds_only_when_every_answer_was_replayed_and_admitted(
+    tmp_path: Path, change: dict[str, Any], holds: bool
+) -> None:
     samples = tmp_path / "samples.jsonl"
+    out = tmp_path / "result.json"
     header = {
         "record": "guard-load-header",
         "smoke": True,
@@ -156,7 +187,14 @@ def test_the_script_fails_on_an_admission_violation(tmp_path: Path) -> None:
         "rates": [40],
         "machine": {"cores": 8},
     }
-    check = {"record": "check", "rate": 40, "answers": answers([(["a", "x"], ["a"])])}
+    check = {
+        "record": "check",
+        "rate": 40,
+        "reach_moves": 2,
+        "new_item_writes": 2,
+        "admitted_whole": 6,
+        "answers": [],
+    } | change
     capacity = {
         "record": "capacity",
         "rate": 40,
@@ -171,5 +209,8 @@ def test_the_script_fails_on_an_admission_violation(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     result = guard_load.result_of(load_config(CONFIG), samples)
-    assert result["admission_check"]["violations"] == 1
-    assert result["admission_check"]["holds"] is False
+    assert result["admission_check"]["holds"] is holds
+    assert result["admission_check"]["violations"] == (1 if change.get("answers") else 0)
+    assert result["is_result"] is False
+    args = ["--config", str(CONFIG), "--samples", str(samples), "--out", str(out)]
+    assert guard_load.main(args) == (0 if holds else 1)

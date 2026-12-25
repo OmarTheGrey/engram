@@ -46,7 +46,7 @@ import {
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { z } from "zod";
-import { type Admission, type Refusal, retryAfterSeconds, type Ticket } from "./admission.ts";
+import { type Admission, type Refusal, retryAfterSeconds } from "./admission.ts";
 import { type Attestation, attested, DELEGATION_HEADER, type Surface } from "./attest.ts";
 import {
   authenticate,
@@ -266,9 +266,6 @@ export function clientAddress(env: unknown): string | undefined {
   return typeof a === "string" && a !== "" ? a : undefined;
 }
 
-/** The context variable holding a guard's admission ticket (card GV22). */
-const TICKET = "engramTicket" as never;
-
 /** Serves the protected-resource metadata (RFC 9728) at its well-known paths. */
 export function serveMetadata(app: Hono, credentials: Credentials, resource: string): void {
   const document = protectedResourceMetadata(resource, credentials);
@@ -318,25 +315,6 @@ export function createApp(workspace: Workspace, options: AppOptions): Hono {
       ),
     );
   }
-  // Card GV22: a guard enters the admission queue once its credential is
-  // checked and before its body is read, so a backlog behind the event loop
-  // is counted; one past the queue's depth is refused here, before the route.
-  const admission = options.admission;
-  if (admission !== undefined)
-    app.use(GUARD_PATH, async (c, next) => {
-      if (c.req.method !== "POST") return next();
-      const ticket = admission.enter();
-      if (!ticket.ok) {
-        stats.releasedNothing("overload");
-        return admissionRefusal(c, workspace, ticket);
-      }
-      c.set(TICKET, ticket);
-      try {
-        await next();
-      } finally {
-        ticket.release();
-      }
-    });
 
   for (const r of ROUTES) register(app, r, workspace, options, principals, stats);
 
@@ -416,16 +394,6 @@ function register(
     const noninterference = workspace.responses?.noninterference === true;
     const refused = noninterference ? noninterferenceRefusal(r.id, body) : undefined;
     if (refused !== undefined) return failure(400, "invalid_call", refused);
-    // Card GV22: a held guard's turn, its actor bound: refused when it waited
-    // past the bound or its actor is past its rate, before the plane is called.
-    const ticket = r.observed === "guard" ? (c.get(TICKET) as Ticket | undefined) : undefined;
-    if (ticket !== undefined && options.admission !== undefined) {
-      const turn = options.admission.check(ticket, bodyActor(body)?.id ?? "unattributed");
-      if (!turn.ok) {
-        stats.releasedNothing(turn.limit === "rate" ? "rate" : "overload");
-        return admissionRefusal(c, workspace, turn);
-      }
-    }
     const attestation = attestationOf(
       options.auth,
       principal,
@@ -447,8 +415,10 @@ function register(
             inProcess: options.surface,
             guard: r.observed === "guard",
           });
+    let waitedMs: number | undefined;
     const call = () =>
       r.handler({
+        ...(waitedMs === undefined ? {} : { waitedMs }),
         workspace,
         body,
         params: c.req.param() as Record<string, string>,
@@ -496,7 +466,20 @@ function register(
         ? () => inReasonContext(call)
         : () =>
             withReasonTail(clause(personOf(principal.actor.id), principal.minted as string), call);
+    // Card GV22: a guard whose request is read and whose actor is bound enters
+    // the admission queue and waits for its turn; refused, the plane is never
+    // called (admission.ts).
+    const ticket =
+      r.observed === "guard"
+        ? options.admission?.enter(bodyActor(body)?.id ?? "unattributed")
+        : undefined;
+    if (ticket?.ok === false) return admissionRefusal(c, workspace, stats, ticket);
     try {
+      if (ticket !== undefined) {
+        const turn = await ticket.turn();
+        if (!turn.ok) return admissionRefusal(c, workspace, stats, turn);
+        waitedMs = turn.waited_ms;
+      }
       const result = await (attestation === undefined ? run() : attested(attestation, run));
       // Card GV31: the declared fields the option removes or redacts; without
       // it the answer is the route's, byte for byte.
@@ -519,6 +502,7 @@ function register(
       plumbing?.failed(response.status);
       return response;
     } finally {
+      ticket?.release();
       // Card GV23's fix pass: the decision export is flushed after the
       // response, off its path, in one ordered task for every request answered
       // in the same turn (export.ts, later), never before the answer leaves.
@@ -539,7 +523,13 @@ function register(
  * responses.noninterference the declared fields are taken out as from any
  * guard's answer.
  */
-function admissionRefusal(c: Context, workspace: Workspace, refusal: Refusal): Response {
+function admissionRefusal(
+  c: Context,
+  workspace: Workspace,
+  stats: GuardStats,
+  refusal: Refusal,
+): Response {
+  stats.releasedNothing(refusal.limit === "rate" ? "rate" : "overload");
   const answer = admissionAnswer(workspace, refusal.rule);
   const shown =
     workspace.responses?.noninterference === true ? noninterferent("guard", answer) : answer;

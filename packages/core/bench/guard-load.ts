@@ -63,6 +63,7 @@ import { REACH_KEY_SQL } from "../src/plane/principal.ts";
 import type { GuardQuery, Plane } from "../src/plane.ts";
 import { loadPreset } from "../src/policy/load.ts";
 import type { MemoryItem } from "../src/schema.ts";
+import { loadFigures } from "./guard.ts";
 import { OpenLoopClient, type Planned, poissonSchedule } from "./open-loop.ts";
 import { seedItems, seedReads } from "./seed-loader.ts";
 import {
@@ -394,7 +395,9 @@ async function runRate(
     );
     const guards = result.samples.filter((s) => s.kind === "guard");
     const latency = (s: (typeof guards)[number]) =>
-      s.arrived === null || s.status === 0 ? null : s.arrived - s.intended;
+      s.arrived === null || s.status === 0
+        ? null
+        : Math.round((s.arrived - s.intended) * 1000) / 1000;
     emit({
       record: "rate",
       rate,
@@ -418,17 +421,14 @@ async function runRate(
       admission: admission.counts(),
       released_nothing: stats.snapshot().released_nothing,
       events_by_kind: kinds,
-      load: {
-        seconds: load.length,
-        others_mean:
-          load.length === 0 ? null : load.reduce((a, l) => a + l.others, 0) / load.length,
-        harness_mean:
-          load.length === 0 ? null : load.reduce((a, l) => a + l.harness, 0) / load.length,
-      },
+      load: loadFigures(load, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY),
     });
     // The unloaded replay: each answer's own ids, one guard at a time.
     const replayEpoch = epochOf(raw);
+    // An answer the replay admits whole is only counted; one it does not is
+    // kept with both lists, so the samples of a full run stay small.
     const answers = [];
+    let admittedWhole = 0;
     for (const a of answered) {
       const r = await ws.plane.guard(a.actor, {
         question: a.question,
@@ -436,12 +436,9 @@ async function runRate(
         candidates: a.returned,
         k: 100,
       });
-      answers.push({
-        asker: a.actor.id,
-        returned: a.returned,
-        admitted: r.items.map((i) => i.id),
-        epoch: a.epoch,
-      });
+      const admitted = r.items.map((i) => i.id);
+      if (a.returned.every((id) => admitted.includes(id))) admittedWhole++;
+      else answers.push({ asker: a.actor.id, returned: a.returned, admitted, epoch: a.epoch });
     }
     const reachMoves = kinds
       .filter((k) => k.decision === "allow" && k.op !== "read")
@@ -452,6 +449,7 @@ async function runRate(
       replay_epoch: replayEpoch,
       reach_moves: reachMoves,
       new_item_writes: newWrites,
+      admitted_whole: admittedWhole,
       answers,
     });
     emit({

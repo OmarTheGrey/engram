@@ -9,22 +9,31 @@
 // by card GV23's statistics and recorded nowhere else (a record held only in
 // memory is lost on a crash; plan rule 5):
 //
-// - the queue: at most `queue` guards held at once, from the moment the
-//   credential check passed to the answer built, whether being decided or
-//   waiting for the log (the plane's write queue, a batch, or the event
-//   loop behind other requests); one more is refused with
-//   GUARD_OVERLOADED_ID. Today's write queue (core's plane/queue.ts) is an
-//   unbounded promise chain, so this is what bounds it on a server;
-// - the wait: a guard that waited longer than `wait_ms` between entering the
-//   queue and its turn at the plane is refused with GUARD_OVERLOADED_ID
-//   too, since its asker has very likely given up and an answer would only
-//   lengthen the queue behind it;
 // - the rate: each actor's guards through a token bucket of `burst` tokens
-//   refilled at `per_second`; an empty bucket refuses with GUARD_RATE_ID.
-//   The buckets are kept for at most `maxActors` actors (idle full buckets
+//   refilled at `per_second`; an empty bucket refuses with GUARD_RATE_ID. It
+//   is read first, so an actor past its rate takes no place in the queue.
+//   The buckets are kept for at most `maxActors` actors (full buckets
 //   dropped first, then the oldest), so self-asserted ids under the waiver
 //   cannot grow memory without bound; under the waiver the per-actor limit
-//   only paces honest callers, since any caller can name another id.
+//   only paces honest callers, since any caller can name another id;
+// - the queue: at most `queue` guards held at once, from the request read and
+//   its actor bound to the answer built, whether waiting for their turn or
+//   at the plane; one more is refused with GUARD_OVERLOADED_ID. A guard
+//   enters once its body is read, so a slow upload holds no place;
+// - the wait: a guard that waited longer than `wait_ms` between entering the
+//   queue and its turn is refused with GUARD_OVERLOADED_ID too, since its
+//   asker has very likely given up and an answer would only lengthen the
+//   queue behind it. The wait also counts against a guard's own deadline
+//   (card GV7): the plane is given what is left of it.
+//
+// Turns. A guard on SQLite runs from start to finish without letting the
+// event loop go, so without turns a backlog waits unread in the sockets,
+// where nothing counts it: a queue of any depth held one guard at 600
+// guards a second (card GV22's finding). So a held guard waits for its turn,
+// in arrival order, one turn a pass of the event loop (setImmediate): between
+// two guards the loop reads what has arrived, which enters the queue or is
+// refused at once. A turn starts a guard and does not wait for it to end, so
+// guards that wait for each other (card GV6's batch) still meet.
 //
 // And on API keys (KeyLimits): a wrong key is counted per key id, known or
 // not, and per client address, each a token bucket; past either limit a key
@@ -54,7 +63,7 @@ export interface AdmissionLimits {
   queue: number;
   /** Each actor's guards: a sustained rate a second and a burst; null for none. */
   rate: { per_second: number; burst: number } | null;
-  /** The longest a guard may wait from entering the queue to its turn at the plane, in ms; null for no bound. */
+  /** The longest a guard may wait from entering the queue to its turn, in ms; null for no bound. */
   wait_ms: number | null;
 }
 
@@ -84,16 +93,18 @@ export interface Refusal {
   retry_after_ms: number;
 }
 
-/** A guard let into the queue: its entry time, released when its answer is built. */
+/** A guard let into the queue. */
 export interface Ticket {
   ok: true;
-  entered: number;
+  /** Resolves at the guard's turn: go on to the plane, with the time waited, or refused for having waited too long. */
+  turn(): Promise<{ ok: true; waited_ms: number } | Refusal>;
+  /** Gives the place back, once the answer is built; called once or more. */
   release(): void;
 }
 
 /** What admission has done since it was made. */
 export interface AdmissionCounts {
-  /** Guards that passed every limit and went to the plane. */
+  /** Guards that had their turn and went to the plane. */
   admitted: number;
   /** Refused as an overload: a full queue or a stale wait. */
   overloaded: number;
@@ -143,6 +154,9 @@ export function checkAdmission(limits: AdmissionLimits): AdmissionLimits {
   return limits;
 }
 
+/** Lets the event loop go round once. */
+const nextPass = () => new Promise<void>((done) => setImmediate(done));
+
 /** The guard's admission control (see the module comment). One per served app. */
 export class Admission {
   readonly limits: AdmissionLimits;
@@ -150,6 +164,9 @@ export class Admission {
   private readonly maxActors: number;
   private readonly buckets = new Map<string, Bucket>();
   private held = 0;
+  /** The held guards waiting for their turn, in arrival order. */
+  private readonly line: (() => void)[] = [];
+  private serving = false;
   private readonly c = { admitted: 0, overloaded: 0, stale: 0, rate: 0, peak: 0 };
 
   constructor(limits: AdmissionLimits, clock: Clock, options: { maxActors?: number } = {}) {
@@ -159,26 +176,38 @@ export class Admission {
   }
 
   /**
-   * One guard enters the queue (after its credential check, before its body
-   * is read): a ticket, or a refusal when `queue` guards are held. Reads the
-   * clock once.
+   * One guard of `actor` asks to enter: refused when the actor's bucket is
+   * empty, then when `queue` guards are held; else a ticket, and one of the
+   * actor's tokens taken. Reads the clock once.
    */
-  enter(): Ticket | Refusal {
-    if (this.held >= this.limits.queue) {
-      this.c.overloaded++;
+  enter(actor: string): Ticket | Refusal {
+    const now = this.clock();
+    const rate = this.limits.rate;
+    const bucket = rate === null ? undefined : this.bucket(actor, now, rate);
+    if (rate !== null && bucket !== undefined && bucket.tokens < 1) {
+      this.c.rate++;
       return {
         ok: false,
-        rule: GUARD_OVERLOADED_ID,
-        limit: "queue",
-        retry_after_ms: QUEUE_RETRY_MS,
+        rule: GUARD_RATE_ID,
+        limit: "rate",
+        retry_after_ms: Math.ceil((1 - bucket.tokens) / (rate.per_second / 1000)),
       };
     }
+    if (this.held >= this.limits.queue) return this.overload("queue");
+    if (bucket !== undefined) bucket.tokens -= 1;
     this.held++;
     if (this.held > this.c.peak) this.c.peak = this.held;
     let released = false;
     return {
       ok: true,
-      entered: this.clock(),
+      turn: async () => {
+        await this.inLine();
+        const waited = Math.max(0, this.clock() - now);
+        const limit = this.limits.wait_ms;
+        if (limit !== null && waited > limit) return this.overload("wait");
+        this.c.admitted++;
+        return { ok: true, waited_ms: waited };
+      },
       release: () => {
         if (released) return;
         released = true;
@@ -187,62 +216,44 @@ export class Admission {
     };
   }
 
-  /**
-   * A held guard's turn at the plane, its actor known: refused when it
-   * waited past `wait_ms` since entering, or its actor's bucket is empty;
-   * else admitted, one token taken. Reads the clock once. The ticket is
-   * still released by its holder either way.
-   */
-  check(ticket: Ticket, actor: string): { ok: true } | Refusal {
-    const now = this.clock();
-    if (this.limits.wait_ms !== null && now - ticket.entered > this.limits.wait_ms) {
-      this.c.overloaded++;
-      this.c.stale++;
-      return {
-        ok: false,
-        rule: GUARD_OVERLOADED_ID,
-        limit: "wait",
-        retry_after_ms: QUEUE_RETRY_MS,
-      };
+  private overload(limit: "queue" | "wait"): Refusal {
+    this.c.overloaded++;
+    if (limit === "wait") this.c.stale++;
+    return { ok: false, rule: GUARD_OVERLOADED_ID, limit, retry_after_ms: QUEUE_RETRY_MS };
+  }
+
+  /** Resolves when every guard in line before this one has had its turn, a pass of the event loop later. */
+  private inLine(): Promise<void> {
+    const turn = new Promise<void>((go) => this.line.push(go));
+    if (!this.serving) void this.serve();
+    return turn;
+  }
+
+  /** Gives the line its turns, one a pass of the event loop. */
+  private async serve(): Promise<void> {
+    this.serving = true;
+    for (;;) {
+      await nextPass();
+      const go = this.line.shift();
+      if (go === undefined) break;
+      go();
     }
-    const rate = this.limits.rate;
-    if (rate !== null) {
-      const perMs = rate.per_second / 1000;
-      const b = this.bucket(actor, now, rate.burst);
-      const tokens = refill(b, now, perMs, rate.burst);
-      if (tokens < 1) {
-        b.tokens = tokens;
-        b.at = now;
-        this.c.rate++;
-        return {
-          ok: false,
-          rule: GUARD_RATE_ID,
-          limit: "rate",
-          retry_after_ms: Math.ceil((1 - tokens) / perMs),
-        };
-      }
-      b.tokens = tokens - 1;
-      b.at = now;
-    }
-    this.c.admitted++;
-    return { ok: true };
+    this.serving = false;
   }
 
   counts(): AdmissionCounts {
     return { ...this.c, in_flight: this.held, actors: this.buckets.size };
   }
 
-  /** The actor's bucket, made full when new; the map kept under maxActors. */
-  private bucket(actor: string, now: number, burst: number): Bucket {
-    let b = this.buckets.get(actor);
-    if (b !== undefined) {
-      // Most recently used last, so the oldest is the first dropped.
-      this.buckets.delete(actor);
-      this.buckets.set(actor, b);
-      return b;
-    }
-    if (this.buckets.size >= this.maxActors) this.prune(now, burst);
-    b = { tokens: burst, at: now };
+  /** The actor's bucket refilled to `now`, made full when new; the map kept under maxActors. */
+  private bucket(actor: string, now: number, rate: { per_second: number; burst: number }): Bucket {
+    const known = this.buckets.get(actor);
+    if (known === undefined && this.buckets.size >= this.maxActors) this.prune(now, rate.burst);
+    const tokens =
+      known === undefined ? rate.burst : refill(known, now, rate.per_second / 1000, rate.burst);
+    const b = { tokens, at: now };
+    // Most recently used last, so the oldest is the first dropped.
+    this.buckets.delete(actor);
     this.buckets.set(actor, b);
     return b;
   }

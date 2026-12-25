@@ -11,6 +11,7 @@
 import { createFakeAdapter } from "@engram/adapters";
 import {
   allEvents,
+  GUARD_DEADLINE_ID,
   GUARD_OVERLOADED_ID,
   GUARD_RATE_ID,
   loadPreset,
@@ -24,6 +25,7 @@ import { createApp } from "../src/app.ts";
 import { openCredentials } from "../src/auth.ts";
 import { GuardResponse, GuardStatsResponse } from "../src/contract.ts";
 import { createKey, openKeyStore, verifyKeyHash } from "../src/keys.ts";
+import { listen } from "../src/listen.ts";
 import { type Workspace, workspaceOf } from "../src/workspace.ts";
 import { DANA, EVE, ISSUER, issuer, tempDir } from "./auth-helpers.ts";
 import { id, itemFor, NOW, PORT } from "./helpers.ts";
@@ -43,6 +45,7 @@ async function gated() {
     adapter: createFakeAdapter(),
     policy: loadPreset("medium"),
     newId: () => id(++n),
+    timer: () => 0,
   });
   await workspace.plane.write(
     dana,
@@ -97,12 +100,12 @@ function appOver(ws: Workspace, admission: Admission | undefined) {
     now: () => NOW,
     ...(admission === undefined ? {} : { admission }),
   });
-  const guard = (actor: object, question = "release freeze") =>
+  const guard = (actor: object, question = "release freeze", more: object = {}) =>
     app.fetch(
       new Request(`${URL_BASE}/guard`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ actor, question }),
+        body: JSON.stringify({ actor, question, ...more }),
       }),
     );
   const stats = async () =>
@@ -142,7 +145,7 @@ describe("card GV22: admission control of the guard", () => {
     const { guard, stats } = appOver(g.served, admission);
     g.close();
     const held = [guard(dana), guard(dana)];
-    await tick();
+    while (admission.counts().admitted < 2) await tick();
     expect(admission.counts()).toMatchObject({ admitted: 2, in_flight: 2 });
     const before = allEvents(g.db).length;
     const refused = await guard(dana);
@@ -230,6 +233,70 @@ describe("card GV22: admission control of the guard", () => {
     expect(ok.decision_id).not.toBeNull();
   });
 
+  it("over real sockets a backlog fills the queue: each guard waits its turn, so what has arrived is counted and refused", async () => {
+    const g = await gated();
+    // A guard that blocks the event loop, as a guard on SQLite does.
+    const cell = new Int32Array(new SharedArrayBuffer(4));
+    const inner = g.served.plane;
+    const plane = new Proxy(inner, {
+      get(target, prop, receiver) {
+        if (prop !== "guard") return Reflect.get(target, prop, receiver);
+        return (...args: Parameters<Plane["guard"]>) => {
+          Atomics.wait(cell, 0, 0, 5);
+          return target.guard(...args);
+        };
+      },
+    });
+    const admission = new Admission({ queue: 4, rate: null, wait_ms: null }, () => 0);
+    const server = await listen(
+      { ...g.served, plane },
+      { port: 0, auth: { insecureLoopback: true }, now: () => NOW, ui: null, admission },
+    );
+    try {
+      const answers = await Promise.all(
+        Array.from({ length: 80 }, async () => {
+          const r = await fetch(`${server.url}/api/v1/guard`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ actor: dana, question: "release freeze" }),
+          });
+          return GuardResponse.parse(await r.json());
+        }),
+      );
+      const c = admission.counts();
+      expect(c.peak).toBe(4);
+      expect(c.overloaded).toBeGreaterThan(0);
+      expect(c.admitted + c.overloaded).toBe(80);
+      expect(answers.filter((a) => a.decision_id !== null).length).toBe(c.admitted);
+      expect(c.in_flight).toBe(0);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("the time a guard waits for its turn counts against its deadline", async () => {
+    const g = await gated();
+    // Each read moves the clock by 30: every guard waits 30 for its turn.
+    let t = 0;
+    const admission = new Admission({ queue: 8, rate: null, wait_ms: null }, () => (t += 30));
+    const { guard } = appOver(g.served, admission);
+    const before = allEvents(g.db).length;
+    const late = GuardResponse.parse(
+      await (await guard(dana, "release freeze", { deadline_ms: 20 })).json(),
+    );
+    expect(late).toMatchObject({
+      items: [],
+      decision_id: null,
+      policy_id: GUARD_DEADLINE_ID,
+      cut: { rule: GUARD_DEADLINE_ID, stage: "lock" },
+    });
+    expect(allEvents(g.db).length).toBe(before);
+    const inTime = GuardResponse.parse(
+      await (await guard(dana, "release freeze", { deadline_ms: 40 })).json(),
+    );
+    expect(inTime.items.map((i) => i.id)).toEqual([id(501)]);
+  });
+
   it("without admission the app is as before: no refusal, whatever the load", async () => {
     const g = await gated();
     const { guard, stats } = appOver(g.served, undefined);
@@ -246,19 +313,63 @@ describe("card GV22: admission control of the guard", () => {
       { maxActors: 4 },
     );
     for (let a = 0; a < 10; a++) {
-      const e = admission.enter();
-      expect(e.ok).toBe(true);
-      if (e.ok) {
-        expect(admission.check(e, `person:a${a}`)).toEqual({ ok: true });
-        e.release();
-      }
+      const e = admission.enter(`person:a${a}`);
+      if (!e.ok) throw new Error("refused");
+      e.release();
     }
     expect(admission.counts().actors).toBeLessThanOrEqual(4);
-    t += 10_000;
-    const e = admission.enter();
-    if (!e.ok) throw new Error("refused");
-    expect(admission.check(e, "person:a0")).toEqual({ ok: true });
-    e.release();
+    // One still kept is refused; its second back, it enters.
+    expect(admission.enter("person:a9").ok).toBe(false);
+    t += 1000;
+    expect(admission.enter("person:a9").ok).toBe(true);
+  });
+
+  it("an actor past its rate takes no place in the queue, and a full queue takes none of an actor's tokens", () => {
+    let t = 0;
+    const admission = new Admission(
+      { queue: 2, rate: { per_second: 1, burst: 1 }, wait_ms: null },
+      () => t,
+    );
+    const first = admission.enter("person:noisy");
+    for (let i = 0; i < 5; i++)
+      expect(admission.enter("person:noisy")).toMatchObject({ ok: false, limit: "rate" });
+    expect(admission.counts().in_flight).toBe(1);
+    expect(admission.enter("person:dana").ok).toBe(true);
+    expect(admission.enter("person:eve")).toMatchObject({ ok: false, limit: "queue" });
+    if (first.ok) {
+      first.release();
+      first.release();
+    }
+    expect(admission.counts().in_flight).toBe(1);
+    // eve's token was not taken by the refusal: with a place free she enters at the same time.
+    expect(admission.enter("person:eve").ok).toBe(true);
+    t += 1;
+  });
+
+  it("turns come in arrival order, one a pass of the event loop", async () => {
+    const admission = new Admission({ queue: 8, rate: null, wait_ms: null }, () => 0);
+    const order: string[] = [];
+    let passes = 0;
+    let counting = true;
+    const count = () => {
+      passes++;
+      if (counting) setImmediate(count);
+    };
+    setImmediate(count);
+    const at: number[] = [];
+    await Promise.all(
+      ["a", "b", "c", "d"].map(async (name) => {
+        const e = admission.enter(name);
+        if (!e.ok) throw new Error("refused");
+        await e.turn();
+        order.push(name);
+        at.push(passes);
+        e.release();
+      }),
+    );
+    counting = false;
+    expect(order).toEqual(["a", "b", "c", "d"]);
+    expect(new Set(at).size).toBe(4);
   });
 });
 

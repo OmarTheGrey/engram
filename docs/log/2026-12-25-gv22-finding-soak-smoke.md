@@ -13,10 +13,10 @@ evidence:
 supersedes: none
 ---
 
-**What.** `make guard-load SMOKE=1 ALLOW_LOADED=1` on this loaded machine (1,000 items, 1,000 reads, 40 guards a second for 5 s, admission at its defaults): 200 arrivals, 180 guards all decided, 20 writes; no guard refused or cut; the admission check replayed 180 answers unloaded with no violation, every epoch move an allowed write of a new item; decided guards p50 12.9 ms and p99 110 ms; about 4,300 bytes and 1.1 events appended a guard, 12.6 ms of main-thread time a guard.
+**What.** Smoke soaks on a loaded machine (1,000 items, 1,000 reads; other processes at about ten cores). At 40 guards a second for 5 s: 180 guards, all decided, p50 5.7 ms, p99 33 ms, about 4,300 bytes and 1.1 events a guard. At 600 a second for 4 s, after the queue's fix: 2,160 guards all answered, 204 decided, 1,956 refused as an overload (101 for their wait), a peak of 64 held, the decided ones at a median of 764 ms. No admission violation in either; every event that moved the reach epoch was an allowed write of a new item.
 
-**Why.** The harness and the script work end to end; the figures are a smoke run's, not a result.
+**Why.** To see the harness, the script and both refusal paths work end to end. Smoke figures, not a result.
 
-**Result.** The table went to `.engram/guard-load/table.json`, marked not a result; research/results is unchanged.
+**Result.** Both tables are marked not a result; research/results is unchanged.
 
-**Consequence.** The full run (Backlog) gives the rates past the level and the capacity model.
+**Consequence.** A queue of 64 holds a guard for most of a second under overload; the full run (Backlog) says whether it should be shorter.

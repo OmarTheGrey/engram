@@ -211,6 +211,11 @@ export interface RouteContext<Req> {
    * Given only to the guard route.
    */
   observeGuard?: (o: GuardReport) => void;
+  /**
+   * Card GV22: how long the guard waited for its turn under admission
+   * control, in milliseconds, taken off its deadline; absent without it.
+   */
+  waitedMs?: number;
 }
 
 /**
@@ -641,14 +646,16 @@ export const ROUTES: readonly Route[] = [
     observed: "guard",
     // Card GV22: on a served app with admission control the app may refuse a
     // guard before this handler runs (app.ts), answering admissionAnswer.
-    handler: async ({ workspace, body, now, annotate, observeGuard }) => {
+    handler: async ({ workspace, body, now, annotate, observeGuard, waitedMs }) => {
       const r = await workspace.plane.guard(body.actor, {
         question: body.question,
         at: now(),
         ...(body.k === undefined ? {} : { k: body.k }),
         ...(body.purpose === undefined ? {} : { purpose: body.purpose }),
         ...(body.audience === undefined ? {} : { audience: body.audience }),
-        ...(body.deadline_ms === undefined ? {} : { deadline_ms: body.deadline_ms }),
+        ...(body.deadline_ms === undefined
+          ? {}
+          : { deadline_ms: Math.max(0, body.deadline_ms - (waitedMs ?? 0)) }),
         ...(body.candidates === undefined ? {} : { candidates: body.candidates }),
       });
       const { adoption } = workspace;

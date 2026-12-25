@@ -53,13 +53,17 @@
       "why": "card PC15's guard on the path (E3), priced at OpenRouter's model-list price of 2026-12-13, with card PC13's low token estimate of a guard call; the cost of a model call beside the plane's own cost per decision, no model called"
     }
   },
+  "quiet_limits": {
+    "path": "research/configs/guard-quiet-limits.json",
+    "sha256": "506b2c4a0a1e4d8ae8b20cc264d56dd688fc1918e3a770c9481db013ede713bd"
+  },
   "samples": "research/results/gv-guard-load-samples.jsonl",
   "result": "research/results/gv-guard-load.json",
   "loaded": ".engram/guard-load",
-  "rule": "A result is written into research/results, with its samples beside it, only from a full run (the config's size, history, rates and seconds, not --smoke) made without --allow-loaded whose admission check found no violation. A smoke run, a run made with --allow-loaded, or a run with a violation writes its table under .engram/guard-load, marked not a result, and research/results is left as it was; the script exits 1 on a violation either way.",
+  "rule": "A result is written into research/results, with its samples beside it, only from a full run (the config's size, history, rates and seconds, not --smoke) made without --allow-loaded, quiet at every rate under research/configs/guard-quiet-limits.json, whose admission check holds. Any other run writes its table under .engram/guard-load, marked not a result, and research/results is left as it was; the script exits 1 when the check does not hold either way. The harness does not wait for quiet: start it on an idle machine.",
   "limits": [
     "One machine: the open-loop client runs on its own thread in the server's process, so it competes with the server for cores; the result states the cores and the harness's and others' load.",
     "The unloaded replay runs after each rate's run, on the same log at its end: the soak's events are guards (reads) and writes of new items into team scopes, none of which changes any asker's reach, so an item admitted at the moment of the answer is admitted at the end and an item refused then is refused at the end. Each answer carries the reach epoch (card GV4) it was given at, and the run's appended events are counted by kind: the check holds only when every event that moved the epoch is an allowed write of a new item (version 1), which adds an item and changes no existing item's reach.",
-    "The capacity model's dollars are arithmetic on stated inputs: the server's main-thread busy time per decided guard at the reference machine's stated core-hour price, beside a guard model's listed price per call at a stated token count; neither is a bill."
+    "The capacity model's dollars are arithmetic on stated inputs: the server's main-thread busy time per decided guard at the reference machine's stated core-hour price, beside a guard model's listed price per call at a stated token count; neither is a bill. Bytes and events a guard include the mix's writes (one call in ten), and no rollup is counted, so the disk a month is an upper figure."
   ]
 }

@@ -296,7 +296,7 @@ export const GuardRequest = z.strictObject({
     .max(GUARD_DEADLINE_MAX_MS)
     .optional()
     .meta({
-      description: `The time the whole call may take, in milliseconds from the guard's start (card GV7): 0 to ${GUARD_DEADLINE_MAX_MS}. It bounds the wait for the log's lock (a lock not taken in time answers an empty context with decision_id null and policy_id ${GUARD_DEADLINE_ID}, recorded nowhere), the fetch's size on a server built with the text index, and the rank, which stops with what it has scored; the read filter runs on every fetched candidate whatever the deadline. A cut call answers complete false and says where in cut. Not covered: the final sync of the read event's commit and a store's own fetch.`,
+      description: `The time the whole call may take, in milliseconds from the guard's start (card GV7): 0 to ${GUARD_DEADLINE_MAX_MS}. It bounds the wait for the log's lock (a lock not taken in time answers an empty context with decision_id null and policy_id ${GUARD_DEADLINE_ID}, recorded nowhere), the fetch's size on a server built with the text index, and the rank, which stops with what it has scored; the read filter runs on every fetched candidate whatever the deadline. A cut call answers complete false and says where in cut. On a server with admission control (card GV22) the time the guard waited for its turn counts against it. Not covered: the final sync of the read event's commit and a store's own fetch.`,
     }),
   candidates: z
     .array(z.string().meta({ format: "uuid" }))

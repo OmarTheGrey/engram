@@ -9,11 +9,11 @@ Usage:
 Without --measure it writes the result from the committed samples (the
 config's `samples`). With --measure it first runs packages/core/bench/guard-load.ts
 into the config's `loaded` folder: only a full run (not --smoke) made without
---allow-loaded and with no admission violation is a result, and only then are
-its samples copied to the config's `samples` and the result written to
-research/results; any other run's table goes to the `loaded` folder, marked
-not a result. Either way the script exits 1 when the admission check found a
-violation.
+--allow-loaded, quiet at every rate under card GV2's limits, whose admission
+check holds is a result, and only then are its samples copied to the config's
+`samples` and the result written to research/results; any other run's table
+goes to the `loaded` folder, marked not a result. Either way the script exits
+1 when the admission check does not hold.
 
 Per rate the result gives the decided guards' p50, p99 and p99.9 (numpy's
 linear percentile) with seeded bootstrap intervals, the share cut by deadline
@@ -40,6 +40,7 @@ from typing import Any
 
 import numpy as np
 
+from scripts.guard_surfaces import quiet_limits
 from scripts.results_io import REPO, load_config, sha256_file, write_result
 
 BENCH = "packages/core/bench/guard-load.ts"
@@ -62,8 +63,10 @@ def interval(
         return (None, None)
     data = np.asarray(values, dtype=float)
     rng = np.random.default_rng(seed)
-    draws = rng.integers(0, len(data), size=(resamples, len(data)))
-    stats = np.percentile(data[draws], q, axis=1)
+    # One resample at a time: a full run's rate holds some 86,000 guards.
+    stats = [
+        np.percentile(data[rng.integers(0, len(data), size=len(data))], q) for _ in range(resamples)
+    ]
     tail = (1 - level) / 2 * 100
     return (float(np.percentile(stats, tail)), float(np.percentile(stats, 100 - tail)))
 
@@ -185,10 +188,25 @@ def guard_model_inputs(config: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+SHAPE = ("size", "history", "rates", "seconds", "admission", "deadline")
+
+
 def is_result(header: Mapping[str, Any], config: Mapping[str, Any]) -> bool:
     """Whether a run may be a result: its config's full run, made without --allow-loaded."""
-    del config
-    return header.get("smoke") is False and header.get("allow_loaded") is False
+    return (
+        header.get("smoke") is False
+        and header.get("allow_loaded") is False
+        and all(header.get(k) == config[k] for k in SHAPE)
+    )
+
+
+def quiet(load: Mapping[str, Any], limits: Mapping[str, Any]) -> bool:
+    """Whether a rate's run was quiet: other processes' cores under card GV2's limits."""
+    return (
+        int(load["seconds"]) > 0
+        and float(load["other_mean"]) <= float(limits["other_cores_mean_max"])
+        and float(load["other_worst"]) <= float(limits["other_cores_worst_second_max"])
+    )
 
 
 def read_samples(path: Path) -> list[dict[str, Any]]:
@@ -220,14 +238,22 @@ def result_of(config: Mapping[str, Any], samples: Path) -> dict[str, Any]:
     examples: list[dict[str, str]] = []
     answers = 0
     not_comparable = 0
+    runs = [r for r in lines if r["record"] == "rate"]
+    # An answer that decided nothing (refused, or cut at the lock) returns nothing.
+    undecided = sum(
+        1
+        for r in runs
+        for n, d in zip(r["guards"]["returned"], r["guards"]["decided"], strict=True)
+        if not d and n > 0
+    )
     for c in checks:
         v, e = admission_violations(c["answers"])
         violations += v
         examples.extend(e)
-        answers += len(c["answers"])
+        answers += len(c["answers"]) + int(c["admitted_whole"])
         # The replay stands for the answer's projection only when every event
         # that moved the reach epoch was an allowed write of a new item.
-        if "reach_moves" in c and int(c["reach_moves"]) != int(c.get("new_item_writes", 0)):
+        if int(c["reach_moves"]) != int(c["new_item_writes"]):
             not_comparable += 1
     model = dict(config["capacity"])
     model["guard_model"] = guard_model_inputs(config)
@@ -236,8 +262,12 @@ def result_of(config: Mapping[str, Any], samples: Path) -> dict[str, Any]:
         for r in lines
         if r["record"] == "capacity" and int(r["decided"]) > 0
     ]
-    holds = violations == 0 and not_comparable == 0
-    full = is_result(header, config)
+    # Every rate checked, and something checked: an empty check holds nothing.
+    checked = answers > 0 and [c["rate"] for c in checks] == [r["rate"] for r in runs]
+    holds = violations == 0 and undecided == 0 and not_comparable == 0 and checked
+    limits = quiet_limits(config)
+    all_quiet = all(quiet(r["load"], limits) for r in runs)
+    full = is_result(header, config) and all_quiet
     return {
         "name": config["name"],
         "card": config["card"],
@@ -253,13 +283,17 @@ def result_of(config: Mapping[str, Any], samples: Path) -> dict[str, Any]:
         "seconds": header.get("seconds"),
         "admission": header.get("admission"),
         "deadline": header.get("deadline"),
+        "quiet": all_quiet,
+        "load_by_rate": [{"rate": r["rate"], **r["load"]} for r in runs],
         "level_guards_per_second": config["level_guards_per_second"],
         "rates": rates,
         "admission_check": {
             "answers": answers,
             "violations": violations,
             "examples": examples[:20],
+            "undecided_with_items": undecided,
             "not_comparable_runs": not_comparable,
+            "every_rate_checked": checked,
             "holds": holds,
         },
         "capacity": {
@@ -296,7 +330,7 @@ def measure(config_path: Path, config: Mapping[str, Any], smoke: bool, allow_loa
         args.append("--allow-loaded")
     subprocess.run(args, cwd=REPO, check=True)
     result = result_of(config, samples)
-    violated = result["admission_check"]["violations"] > 0
+    violated = not result["admission_check"]["holds"]
     if not result["is_result"]:
         table = loaded / "table.json"
         write_result(table, result)
@@ -338,7 +372,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
     result = result_of(config, samples)
     write_result(args.out, result)
-    return 1 if result["admission_check"]["violations"] > 0 else 0
+    return 0 if result["admission_check"]["holds"] else 1
 
 
 if __name__ == "__main__":
