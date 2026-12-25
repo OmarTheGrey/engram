@@ -20,6 +20,6 @@ supersedes: none
 
 **Why.** Load; no assertion failed first. `b3.test.ts` writes 474 Letta commits, each a git process.
 
-**Result.** At unchanged limits the first three pass alone and the server files in a later whole run. `b3.test.ts` failed alone twice more while the machine stayed loaded; the config it replays took 448 seconds on 12bc04320 and 278 to 563 here, so the base also needs more than 300 here, and the two outputs are equal.
+**Result.** At unchanged limits the first three pass alone and the server files in a later whole run. `b3.test.ts` failed alone three times while the machine stayed loaded and passes alone once it eased (13 tests, 282 seconds). The config it replays took 448 seconds on 12bc04320 and 278 to 563 here, with equal output: load, not this card.
 
-**Consequence.** The merge step runs `b3.test.ts` once the machine is quiet.
+**Consequence.** Its limit leaves little room on Windows; it is worth running first on a quiet machine.
