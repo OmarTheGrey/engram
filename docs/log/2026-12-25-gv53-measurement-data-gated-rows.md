@@ -39,6 +39,6 @@ supersedes: none
 
 **Why.** The lead, 2026-12-25: "i approve downloading the benchmark data, also do the next 8 cards and then report back when youre done with next steps". Cards GV6 and GV8 could not rerun two of these.
 
-**Result.** Eight of eight match; no committed result moved. No executable, weights or listing fetched.
+**Result.** Eight of eight match, and match again on the card's final code; no committed result moved. No executable, weights or listing fetched.
 
 **Consequence.** These rows rejoin every later card's registered-bytes check.

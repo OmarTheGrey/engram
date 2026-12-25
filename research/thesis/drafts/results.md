@@ -162,9 +162,9 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 
 **2026-12-25, GV10, measurement, supersedes 2026-12-24-gv10-measurement-leakage.** h1-leakage rerun by its script after the second fix pass added the explain-absent probe with a purpose, under every canary id and the never-held one, refused alike (400) under the medium preset. HTTP probes 4,562 to 4,622 for the four probe actors (15 more each) and 1,183 to 1,198 for the others; totals 9,862 to 9,922; leaks 0 on every surface. New sha256 e9e3d449. The card's leak-suite probe per new parameter; the row is a proof of concept, not a hypothesis result. No leak; the counts move by the probes added and nothing else. The MANIFEST row's hash, the register and the results page carry the new hash; its commit cell still names 2e3aa68fe, which holds the unchanged script.[^268][^269][^270][^271]
 
-**2026-12-25, GV53, finding.** The registered bytes after card GV53. The 19 runner fixtures replayed, each exit 0 with no new call, and `make bench BENCH=gatemem` gave predictions sha256 9f24b09c as before. Beside the eight data-gated rows (gv53-measurement-data-gated-rows), h1-crosswalk and h1-label-audit reran byte for byte; neither needs fetched data. The plan's rule 7: the read path's build now merges its scopes' columns in pairs (same rows, same order), and the oracle reach and the snapshot's size count are test-only or cut-time paths. No registered result moved; GUARD_PATH unchanged. No measurement entry beyond the data-gated rows' reproduction.[^272][^273][^274]
+**2026-12-25, GV53, finding.** The registered bytes after card GV53. The 19 runner fixtures replayed, each exit 0 with no new call, and `make bench BENCH=gatemem` gave predictions sha256 9f24b09c as before. Beside the eight data-gated rows (gv53-measurement-data-gated-rows), h1-crosswalk, h1-label-audit and h2-perf-budget (from its committed samples, since the harness gained the deadline cells) reran byte for byte; none needs fetched data. The plan's rule 7: the read path's build now merges its scopes' columns in pairs (same rows, same order), and the oracle reach and the snapshot's size count are test-only or cut-time paths. No registered result moved; GUARD_PATH unchanged. The rows were first rerun before the last edits to core, so all eleven were rerun on the final code. No measurement entry beyond the data-gated rows' reproduction.[^272][^273][^274][^275]
 
-**2026-12-25, GV53, measurement.** The data-gated rows reproduced. The pinned data was fetched by the repository's own steps, ENGRAM_OFFLINE unset for the fetch alone: LongMemEval's cleaned S split (`h2_longmemeval_ttl.py --fetch-only`), the deepset and Lakera payloads (`redteam.ts --fetch-only`) and tau2-bench's airline split (`pilot_design.py`'s pinned file). Each row was then rerun by its script with ENGRAM_OFFLINE=1: h1-redteam, h2-longmemeval-ttl, h3-fault-injection, h3-fault-set, h2-longmemeval-cost, h2-label-audit-longmemeval, h2-frontier-axes and h1-pilot-design, each byte for byte its MANIFEST sha256. The lead, 2026-12-25: "i approve downloading the benchmark data, also do the next 8 cards and then report back when youre done with next steps". Cards GV6 and GV8 could not rerun two of these. Eight of eight match; no committed result moved. No executable, weights or listing fetched. These rows rejoin every later card's registered-bytes check.[^275][^276][^277][^278][^279][^280][^281][^282][^283][^284][^285][^286][^287][^288][^289][^290][^291][^292][^293][^294][^295][^296][^297][^298][^299]
+**2026-12-25, GV53, measurement.** The data-gated rows reproduced. The pinned data was fetched by the repository's own steps, ENGRAM_OFFLINE unset for the fetch alone: LongMemEval's cleaned S split (`h2_longmemeval_ttl.py --fetch-only`), the deepset and Lakera payloads (`redteam.ts --fetch-only`) and tau2-bench's airline split (`pilot_design.py`'s pinned file). Each row was then rerun by its script with ENGRAM_OFFLINE=1: h1-redteam, h2-longmemeval-ttl, h3-fault-injection, h3-fault-set, h2-longmemeval-cost, h2-label-audit-longmemeval, h2-frontier-axes and h1-pilot-design, each byte for byte its MANIFEST sha256. The lead, 2026-12-25: "i approve downloading the benchmark data, also do the next 8 cards and then report back when youre done with next steps". Cards GV6 and GV8 could not rerun two of these. Eight of eight match, and match again on the card's final code; no committed result moved. No executable, weights or listing fetched. These rows rejoin every later card's registered-bytes check.[^276][^277][^278][^279][^280][^281][^282][^283][^284][^285][^286][^287][^288][^289][^290][^291][^292][^293][^294][^295][^296][^297][^298][^299][^300]
 
 [^1]: `research/configs/policy-cases.json`
 [^2]: `research/results/h1-policy-cases.json`
@@ -440,28 +440,29 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 [^272]: `research/results/MANIFEST.md`
 [^273]: `research/results/h1-crosswalk.json`
 [^274]: `research/results/h1-label-audit.json`
-[^275]: `research/results/MANIFEST.md`
-[^276]: `research/results/h1-redteam.json`
-[^277]: `research/results/h2-longmemeval-ttl.json`
-[^278]: `research/results/h3-fault-injection.json`
-[^279]: `research/results/h3-fault-set.json`
-[^280]: `research/results/h2-longmemeval-cost.json`
-[^281]: `research/results/h2-label-audit-longmemeval.json`
-[^282]: `research/results/h2-frontier-axes.json`
-[^283]: `research/results/h1-pilot-design.json`
-[^284]: `research/configs/redteam.json`
-[^285]: `research/configs/h2-longmemeval-ttl.json`
-[^286]: `research/configs/h3-fault-injection.json`
-[^287]: `research/configs/h3-fault-set.json`
-[^288]: `research/configs/h2-longmemeval-cost.json`
-[^289]: `research/configs/label-audit-longmemeval.json`
-[^290]: `research/configs/frontier-axes.json`
-[^291]: `research/configs/pilot-design.json`
-[^292]: `research/scripts/redteam.py`
-[^293]: `research/scripts/h2_longmemeval_ttl.py`
-[^294]: `research/scripts/h3_fault_injection.py`
-[^295]: `research/scripts/h3_fault_set.py`
-[^296]: `research/scripts/h2_longmemeval_cost.py`
-[^297]: `research/scripts/label_audit_draw.py`
-[^298]: `research/scripts/frontier_axes.py`
-[^299]: `research/scripts/pilot_design.py`
+[^275]: `research/results/h2-perf-budget.json`
+[^276]: `research/results/MANIFEST.md`
+[^277]: `research/results/h1-redteam.json`
+[^278]: `research/results/h2-longmemeval-ttl.json`
+[^279]: `research/results/h3-fault-injection.json`
+[^280]: `research/results/h3-fault-set.json`
+[^281]: `research/results/h2-longmemeval-cost.json`
+[^282]: `research/results/h2-label-audit-longmemeval.json`
+[^283]: `research/results/h2-frontier-axes.json`
+[^284]: `research/results/h1-pilot-design.json`
+[^285]: `research/configs/redteam.json`
+[^286]: `research/configs/h2-longmemeval-ttl.json`
+[^287]: `research/configs/h3-fault-injection.json`
+[^288]: `research/configs/h3-fault-set.json`
+[^289]: `research/configs/h2-longmemeval-cost.json`
+[^290]: `research/configs/label-audit-longmemeval.json`
+[^291]: `research/configs/frontier-axes.json`
+[^292]: `research/configs/pilot-design.json`
+[^293]: `research/scripts/redteam.py`
+[^294]: `research/scripts/h2_longmemeval_ttl.py`
+[^295]: `research/scripts/h3_fault_injection.py`
+[^296]: `research/scripts/h3_fault_set.py`
+[^297]: `research/scripts/h2_longmemeval_cost.py`
+[^298]: `research/scripts/label_audit_draw.py`
+[^299]: `research/scripts/frontier_axes.py`
+[^300]: `research/scripts/pilot_design.py`

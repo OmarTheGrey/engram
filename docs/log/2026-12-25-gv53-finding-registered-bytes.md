@@ -18,6 +18,6 @@ supersedes: none
 
 **Why.** The plan's rule 7: the read path's build now merges its scopes' columns in pairs (same rows, same order), and the oracle reach and the snapshot's size count are test-only or cut-time paths.
 
-**Result.** No registered result moved; GUARD_PATH unchanged.
+**Result.** No registered result moved; GUARD_PATH unchanged. The rows were first rerun before the last edits to core, so all eleven were rerun on the final code.
 
 **Consequence.** No measurement entry beyond the data-gated rows' reproduction.
