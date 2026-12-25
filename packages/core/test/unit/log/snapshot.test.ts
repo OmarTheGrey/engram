@@ -326,11 +326,15 @@ forEachBackend((backend) => {
         db.prepare("DELETE FROM item_text WHERE rowid = ?").run(n);
         db.prepare("INSERT INTO item_text (rowid, terms) VALUES (?, ?)").run(n, old);
       }
-      expect(fetchIndexed(db, ["role:lead"], wordTerms("οδος"), 10, { at: AT, validAt: AT })).toEqual([]);
+      expect(
+        fetchIndexed(db, ["role:lead"], wordTerms("οδος"), 10, { at: AT, validAt: AT }),
+      ).toEqual([]);
       expect(migrate(db)).toEqual([20]);
-      expect(fetchIndexed(db, ["role:lead"], wordTerms("οδος"), 10, { at: AT, validAt: AT }).map((f) => f.id)).toEqual([
-        item(40).id,
-      ]);
+      expect(
+        fetchIndexed(db, ["role:lead"], wordTerms("οδος"), 10, { at: AT, validAt: AT }).map(
+          (f) => f.id,
+        ),
+      ).toEqual([item(40).id]);
       expect(count(db, "SELECT count(*) AS n FROM projection_snapshots")).toBe(0);
       db.close();
     });

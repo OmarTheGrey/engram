@@ -227,13 +227,20 @@ function fakeTimer(jump: number, step: number): () => number {
  * at the last seq: each statement over `max(seq)`), as writes landing between
  * the looks would, and counts each outermost transaction's wait bound.
  * `refuseNext` throws DbLockWaitError from the next outermost transaction,
- * as a lock not taken in time does.
+ * as a lock not taken in time does. With `snapshot`, the backend's read
+ * snapshot is forwarded and each use counted (`snapshots`); without it the
+ * wrapper has none, as a backend without one (card GV51's consistently then
+ * falls back to the lock).
  */
-function churning(inner: Db): {
+function churning(
+  inner: Db,
+  snapshot = true,
+): {
   db: Db;
   churn: boolean;
   refuseNext: boolean;
   outermost: (number | undefined)[];
+  snapshots: number;
 } {
   let depth = 0;
   let bump = 0;
@@ -241,8 +248,19 @@ function churning(inner: Db): {
     churn: false,
     refuseNext: false,
     outermost: [] as (number | undefined)[],
+    snapshots: 0,
     db: undefined as unknown as Db,
   };
+  const forwarded = forwardSnapshot(inner);
+  const counted: Pick<Db, "snapshot"> =
+    snapshot && forwarded.snapshot !== undefined
+      ? {
+          snapshot: <T>(fn: () => T): T => {
+            state.snapshots++;
+            return (forwarded.snapshot as <U>(g: () => U) => U)(fn);
+          },
+        }
+      : {};
   const moved = (sql: string, row: Row | undefined): Row | undefined => {
     if (!state.churn || depth > 0 || row === undefined || !sql.includes("max(seq)")) return row;
     bump++;
@@ -276,7 +294,7 @@ function churning(inner: Db): {
         depth--;
       }
     },
-    ...forwardSnapshot(inner),
+    ...counted,
     close: () => inner.close(),
   };
   return state;
@@ -438,18 +456,31 @@ describe("the thirteenth invariant: admission does not depend on the deadline (c
 
     // The review's second finding: under write churn the head moves between
     // the looks at reach taken before the lock, and the reach is then read
-    // under the log's lock (principal.ts resolvePrincipal, items.ts
-    // IndexedReach). That fallback is an outermost transaction before the
-    // read's own, and a guard's deadline bounds its wait too: counted, every
+    // again at one state of the log (principal.ts resolvePrincipal, items.ts
+    // IndexedReach, both through items.ts consistently). Since card GV51 that
+    // read is on the handle's read snapshot, which waits for no writer; on a
+    // backend without one it is an outermost transaction before the read's
+    // own, and a guard's deadline bounds its wait too: counted, every
     // outermost transaction of a deadline guard carries a bound, and one not
     // taken in it is the lock's cut, nothing recorded.
-    for (const snapshots of [true, false]) {
-      const label = snapshots ? "a principal snapshot" : "card GV3's reach";
-      test(`under churn the reach read under the lock is bounded by the deadline (${label})`, async () => {
+    for (const [snapshots, readSnapshot] of [
+      [true, false],
+      [false, false],
+      [true, true],
+      [false, true],
+    ] as const) {
+      const label = `${snapshots ? "a principal snapshot" : "card GV3's reach"}, ${
+        readSnapshot ? "on the read snapshot" : "under the lock"
+      }`;
+      test(`under churn the reach read again is bounded by the deadline (${label})`, async () => {
         const inner = backend.open();
+        if (readSnapshot && inner.snapshot === undefined) {
+          inner.close();
+          return;
+        }
         try {
           migrate(inner);
-          const w = churning(inner);
+          const w = churning(inner, readSnapshot);
           if (!snapshots) setPrincipalSnapshots(w.db, false);
           let n = 0;
           const base = {
@@ -474,8 +505,14 @@ describe("the thirteenth invariant: admission does not depend on the deadline (c
           w.churn = false;
           expect(r.complete).toBe(true);
           expect(r.items.length).toBe(3);
-          // The fallback ran (not vacuous), and every outermost wait was bounded.
-          expect(w.outermost.length, JSON.stringify(w.outermost)).toBeGreaterThanOrEqual(2);
+          // The fallback ran (not vacuous): under the lock, an outermost
+          // transaction before the read's own; on the read snapshot, a use of
+          // it, and the read's own transaction the only one. Every outermost
+          // wait was bounded.
+          if (readSnapshot) {
+            expect(w.snapshots).toBeGreaterThanOrEqual(1);
+            expect(w.outermost.length, JSON.stringify(w.outermost)).toBeGreaterThanOrEqual(1);
+          } else expect(w.outermost.length, JSON.stringify(w.outermost)).toBeGreaterThanOrEqual(2);
           for (const ms of w.outermost) expect(ms, JSON.stringify(w.outermost)).toBeDefined();
           for (const ms of w.outermost) expect(ms).toBeLessThanOrEqual(20);
 
