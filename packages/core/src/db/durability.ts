@@ -31,8 +31,8 @@
 // SQLite connection's synchronous is its own setting: doctor cannot read the
 // mode of another running process (engram serve), only state what that mode
 // gives; engram_doctor passes its session's own. A served workspace reads its
-// own connection back when it opens the log and states the mode on GET
-// /viewer (card GV53), which engram_doctor over --server reads.
+// own connection back when it opens the log, and again once that connection was
+// made again (card GV58), and states the mode on GET /viewer (card GV53), which engram_doctor over --server reads.
 import type { Db, Dialect } from "./db.ts";
 
 /** The two modes (`--durability full|normal`). */
