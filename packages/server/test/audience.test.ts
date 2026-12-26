@@ -8,8 +8,9 @@
 // own id changes nothing. With no credentials (in process, the waiver) the
 // workspace's --audience-keys file is the directory, and without one every
 // audience is refused. The app is called in process (app.fetch).
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { MemoryItem } from "@engram/core";
+import { GUARD_AUDIENCE_MAX, type MemoryItem } from "@engram/core";
 import { describe, expect, it } from "vitest";
 import { type AppAuth, createApp } from "../src/app.ts";
 import { audienceDirectory, resolveAudience, UNRESOLVED_AUDIENCE } from "../src/auth.ts";
@@ -140,6 +141,41 @@ describe("POST /guard with an audience (card GV34)", () => {
     expect(itemIds((await s.guard([AGENT.id])).body)).toEqual([]);
   });
 
+  it("answers an audience of 1,000 ids, half of them held twice, and never says how many credentials it holds", async () => {
+    const s = await served();
+    // One key's record, copied for each person: scrypt runs once, not 1,500 times.
+    const file = JSON.parse(readFileSync(s.keys.path, "utf8")) as {
+      keys: { id: string; actor: HeldActor }[];
+    };
+    const model = file.keys[0] as (typeof file.keys)[number];
+    let n = 0;
+    const hold = (id: string, memberships: string[]) =>
+      file.keys.push({
+        ...model,
+        id: (0xa00000000000 + n++).toString(16),
+        actor: { id, level: "team", memberships, source: "user" } as HeldActor,
+      });
+    const people = Array.from({ length: GUARD_AUDIENCE_MAX }, (_, i) => `person:c${i}`);
+    for (const [i, id] of people.entries()) {
+      hold(id, ["team:platform", "team:payments"]);
+      if (i % 2 === 1) hold(id, ["team:platform"]);
+    }
+    writeFileSync(s.keys.path, JSON.stringify(file));
+    const g = await s.guard(people);
+    expect(g.status, g.text).toBe(200);
+    expect(itemIds(g.body)).toEqual([NOTES[0]?.id]);
+    // One of the thousand is held a third time, reading nothing: it narrows.
+    hold(people[1] as string, []);
+    writeFileSync(s.keys.path, JSON.stringify(file));
+    const narrowed = await s.guard(people);
+    expect(narrowed.status, narrowed.text).toBe(200);
+    expect(itemIds(narrowed.body)).toEqual([]);
+    // One id more than the limit is refused by the request's own shape, no credential counted.
+    const over = await s.guard([...people, AGENT.id]);
+    expect(over.status).toBe(400);
+    expect(over.text).not.toMatch(/150[0-9]/);
+  });
+
   it("with no credentials, resolves from the workspace's --audience-keys, and refuses every audience without one", async () => {
     const bare = await served("waiver");
     expect((await bare.guard()).status).toBe(200);
@@ -154,6 +190,33 @@ describe("POST /guard with an audience (card GV34)", () => {
 });
 
 describe("resolveAudience (card GV34), pure over a directory", () => {
+  it("asks for every id at once, so one version of the key file answers for them all", async () => {
+    const dir = await tempDir();
+    const path = join(dir, "keys.json");
+    createKey(path, { actor: AGENT, expires: EXPIRES, now: NOW });
+    createKey(path, { actor: DANA, expires: EXPIRES, now: NOW });
+    const keys = openKeyStore(path);
+    let asked = 0;
+    const counted = {
+      ...keys,
+      actors: (...a: Parameters<typeof keys.actors>) => {
+        asked++;
+        return keys.actors(...a);
+      },
+    };
+    const ids = [AGENT.id, DANA.id, ...Array.from({ length: 50 }, (_, i) => `person:z${i}`)];
+    expect(resolveAudience(audienceDirectory({ keys: counted }), ids, EVE.id, NOW)).toBeUndefined();
+    expect(asked).toBe(1);
+    const held = resolveAudience(
+      audienceDirectory({ keys: counted }),
+      ids.slice(0, 2),
+      EVE.id,
+      NOW,
+    );
+    expect(held?.map((a) => a.id)).toEqual([AGENT.id, DANA.id]);
+    expect(asked).toBe(2);
+  });
+
   it("looks up every id, leaves the asker out, and fails when any id resolves to none", async () => {
     const dir = await tempDir();
     const path = join(dir, "keys.json");

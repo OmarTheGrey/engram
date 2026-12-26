@@ -29,6 +29,7 @@ import {
   TOML_MARKER,
 } from "../src/mcp-install.ts";
 import { OPTIONS } from "../src/registry.ts";
+import { absolutePaths } from "../src/tui/snippets.ts";
 import { cli, REPO, tempDir } from "./helpers.ts";
 
 /** Every file under `dir` with its bytes, by relative path: what a run may change. */
@@ -614,6 +615,39 @@ describe("the identity and the flags", () => {
       "team",
       "--supersede",
     ]);
+  });
+
+  it("writes a relative --audience-keys absolute, in the printed entry and the written one (card GV34)", async () => {
+    const p = await place();
+    const args = ["claude-code", "--no-skill", "--no-rules", "--db", "mem.db"];
+    const keys = ["--audience-keys", join("held", "keys.json")];
+    // A user install, launched from any folder: the review's own command.
+    const printed = await install([...args, ...keys, "--user", "--print"], p);
+    expect(printed.code, printed.err).toBe(0);
+    expect(printed.out).toContain(JSON.stringify(join(p.dir, "held", "keys.json")));
+    const written = await install([...args, ...keys], p);
+    expect(written.code, written.err).toBe(0);
+    const words = wordsOf(entryAt(join(p.dir, ".mcp.json"), ["mcpServers", "engram"]));
+    expect(words[words.indexOf("--audience-keys") + 1]).toBe(join(p.dir, "held", "keys.json"));
+  });
+
+  it("every flag of engram mcp and engram hook that names a file is written absolute", () => {
+    const base = join(REPO, "somewhere");
+    for (const command of ["mcp", "mcp install", "hook", "hook install"] as const)
+      for (const [flag, o] of Object.entries(OPTIONS[command])) {
+        // The installers' own --project is resolved before an entry is made.
+        if ((o as { control?: string }).control !== "file" || flag === "project") continue;
+        expect(absolutePaths([`--${flag}`, "x.json"], base), `${command} --${flag}`).toEqual([
+          `--${flag}`,
+          join(base, "x.json"),
+        ]);
+      }
+    // A URL stays one.
+    for (const flag of ["--db", "--jwks"])
+      expect(absolutePaths([flag, "https://issuer.example/jwks"], base)).toEqual([
+        flag,
+        "https://issuer.example/jwks",
+      ]);
   });
 
   it("parses every flag of engram mcp it carries, and nothing of mcp's it does not", () => {

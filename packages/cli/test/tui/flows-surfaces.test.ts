@@ -450,6 +450,23 @@ describe("text fields and the server's log (9.1, 8.15)", () => {
   }, 30_000);
 });
 
+describe("the MCP server's snippet (8.15)", () => {
+  it("writes a relative audience key file absolute against the project (card GV34)", async () => {
+    const cwd = await tempDir();
+    const h = await usable({ cwd });
+    await h.press("m");
+    const screen = h.app.top() as unknown as { snippetArgs(): string[] };
+    expect(screen.snippetArgs()[0]).toBe("mcp");
+    await h.focusField("fold:more");
+    await h.press(ENTER);
+    await h.focusField("audience-keys");
+    await h.type("keys.json");
+    const args = screen.snippetArgs();
+    expect(args[args.indexOf("--audience-keys") + 1]).toBe(join(cwd, "keys.json"));
+    await h.quit();
+  });
+});
+
 describe("Codex's hook beside Claude Code's (card E8.17)", () => {
   it("the Harness row switches the snippet to .codex/hooks.json, and Install merges it after asking, naming the file", async () => {
     const cwd = await tempDir();

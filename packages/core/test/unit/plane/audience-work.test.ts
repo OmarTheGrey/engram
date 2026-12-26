@@ -3,18 +3,25 @@
 // clock. On SQLite and embedded Postgres:
 //
 // 1. A guard over one candidate id does the same work with an audience
-//    whatever the asker's reach holds: the out-of-reach count comes from the
-//    projection's counts over the scopes every recipient reads and from the
-//    grant index, never from the reach's rows. With no withhold, with one in
-//    force, and under clearance.
+//    however many items the asker reaches that no member is granted: the
+//    out-of-reach count comes from the projection's counts over the scopes
+//    every recipient reads and from the grant index, never from the reach's
+//    rows. With no withhold, with one in force, and under clearance.
 // 2. A guard on the text index does the same work whatever a scope one member
 //    does not read holds: that scope's partitions are never asked, and of its
 //    items only those granted to a member are read.
-// 3. A member is judged once when the audience is resolved, and again only on
-//    an item outside the scopes everyone reads that a grant could admit, not
-//    once per item: an audience of a thousand is judged about a thousand
-//    times, whatever the reach holds.
-// 4. The answer is the predicate's own: over seeded logs, audiences,
+// 3. What does grow the work: the items of the asker's reach, outside the
+//    scopes everyone reads, that a witness of the audience is granted (the
+//    second review's finding; 1 and 2 hold one such item whatever else grows).
+//    Each is one row for each grant of it that names a witness, and nothing
+//    else: no more statements, no more members judged, and over candidates no
+//    body (the count is judged on the projection's columns and grants). On
+//    the text index each is read whole, since it is matched over its content.
+// 4. A member is judged once when the audience is resolved, and at most once
+//    more for each scope it reads that holds such an item, never once per
+//    item: an audience of a thousand is judged about a thousand times,
+//    whatever the reach holds and however its items are shared.
+// 5. The answer is the predicate's own: over seeded logs, audiences,
 //    withholds and policies, on every retrieval path and over a retriever's
 //    candidates, the plane answers, explains and records byte for byte what
 //    it does on card GV3's unindexed reads, where the audience is judged item
@@ -124,6 +131,26 @@ function reachOf(n: number): MemoryItem[] {
       );
     }
   return out;
+}
+
+/**
+ * team:t0 holds four items and team:t1 `n`, every one granted: `how` gives
+ * the grants of team:t1's item `i`.
+ */
+function sharedReach(n: number, how: (i: number) => Grant[]): MemoryItem[] {
+  return [
+    ...Array.from({ length: 4 }, (_, i) =>
+      item(i + 1, { scope: "team:t0", owner: WRITER, content: `release note ${i} of team:t0` }),
+    ),
+    ...Array.from({ length: n }, (_, i) =>
+      item(100 + i, {
+        scope: "team:t1",
+        owner: WRITER,
+        content: `release note ${i} of team:t1`,
+        grants: how(i),
+      }),
+    ),
+  ];
 }
 
 interface Log {
@@ -274,6 +301,61 @@ forEachBackend((backend: Backend) => {
     });
   });
 
+  describe("an audience's work grows with the items shared with it, a row each, and with nothing else (card GV34)", () => {
+    const thousand = Array.from({ length: 1000 }, (_, i) => person(`m${i}`, ["team:t0"]));
+    const shares: readonly [string, readonly Actor[], (i: number) => Grant[], rows?: number][] = [
+      ["one member, by its id", [ONE], () => [read(ONE.id)]],
+      ["one member, by a pattern", [person("m0", ["team:t0"])], () => [read("person:m*")]],
+      ["a thousand members, by a pattern", thousand, () => [read("person:m*")]],
+      // No two items share one set of grants, so a verdict kept per set would
+      // still judge every member for every item.
+      [
+        "a thousand members, by a pattern and one id that differs",
+        thousand,
+        (i) => [read("person:m*"), read(`person:m${i + 1}`)],
+      ],
+      // Shared with some of them: found, judged, and out of reach. Two members
+      // witness the thousand (each has a scope of its own), and each grant names one.
+      [
+        "a thousand members, some of them granted",
+        thousand,
+        () => [read("person:m0"), read("person:m1*")],
+        2,
+      ],
+    ];
+    for (const [name, audience, how, rows = 1] of shares)
+      test(name, async () => {
+        const costs: { candidate: Work; index: Work }[] = [];
+        const [few, many] = [5, 60];
+        for (const n of [few, many]) {
+          const log = openLog(backend, sharedReach(n, how));
+          const candidate = await costOf(log, () =>
+            log.plane.guard(ASKER, {
+              question: "release",
+              candidates: [id(1)],
+              at: AT,
+              audience,
+            }),
+          );
+          const index = await costOf(log, () =>
+            log.indexed.guard(ASKER, { question: "release", k: 5, at: AT, audience }),
+          );
+          costs.push({ candidate, index });
+        }
+        const [a, b] = costs as [(typeof costs)[number], (typeof costs)[number]];
+        for (const path of ["candidate", "index"] as const) {
+          expect(b[path].judged, `${path}: members judged`).toBe(a[path].judged);
+          expect(b[path].judged, `${path}: members judged`).toBeLessThanOrEqual(
+            audience.length + 100,
+          );
+          expect(b[path].counts.statements, `${path}: statements`).toBe(a[path].counts.statements);
+        }
+        // Over one candidate: a row for each grant naming a witness, and no body.
+        expect(b.candidate.counts.rows).toBe(a.candidate.counts.rows + rows * (many - few));
+        expect(b.candidate.parsed).toBe(a.candidate.parsed);
+      });
+  });
+
   describe("an audience resolved once answers as one judged item by item (card GV34)", () => {
     test("on every retrieval path and over candidates, over seeded logs, audiences and withholds", async () => {
       let excluded = 0;
@@ -329,6 +411,46 @@ forEachBackend((backend: Backend) => {
       expect(byGrant, "items a member reads by a grant alone").toBeGreaterThan(seeds / 4);
       expect(kept, "items a withhold kept from a member").toBeGreaterThan(0);
     }, 600_000);
+
+    test("a facet withheld from a member is out of a guard over candidates and of its count, judged on the item's content", async () => {
+      // The asker's own two facts, each granted to ONE; the facet of the first withheld.
+      const fact = (n: number, facet: string, value: string) =>
+        item(n, {
+          scope: ASKER.id,
+          owner: ASKER.id,
+          content: { facet, key: "note", value },
+          grants: [read(ONE.id)],
+        } as Partial<MemoryItem>);
+      const facts = [
+        fact(701, "projects", "release atlas"),
+        fact(702, "expertise", "release tests"),
+      ];
+      const answers = [];
+      for (const oracle of [false, true]) {
+        const log = openLog(backend, [...reachOf(5), ...facts]);
+        const ask = () =>
+          log.plane.guard(ASKER, {
+            question: "release",
+            candidates: [id(701), id(702), id(1)],
+            at: AT,
+            audience: [ONE],
+          });
+        const before = await ask();
+        expect(before.items.map((i) => i.id)).toEqual([id(701), id(702), id(1)]);
+        const set = await log.plane.withhold(ASKER, { facet: "projects" }, AT);
+        expect(set.decision, set.event.reason).toBe("allow");
+        if (oracle) useProjectionReads(log.counter.db, UNINDEXED);
+        const after = await ask();
+        expect(after.items.map((i) => i.id)).toEqual([id(702), id(1)]);
+        // The logged reason counts what is out of reach (the one answered does not): one more
+        // than before.
+        const logged = (g: typeof before) =>
+          log.plane.events().find((e) => e.id === g.event?.id)?.reason;
+        answers.push([logged(before), logged(after)]);
+      }
+      expect(answers[0]).toEqual(answers[1]);
+      expect(answers[0]?.[1]).not.toBe(answers[0]?.[0]);
+    });
   });
 });
 

@@ -585,12 +585,12 @@ describe("engram guard --audience (card GV34)", () => {
     const heard = await d.guard("--audience", "person:ana,person:li", "--json");
     expect(heard.code, heard.err).toBe(0);
     expect(ids(heard.out)).toEqual([d.team.id]);
-    // Repeated flags and blanks are the same audience.
+    // Repeated flags, and blanks around an id, are the same audience.
     const repeated = await d.guard(
       "--audience",
       "person:ana",
       "--audience",
-      " person:li,",
+      " person:li ",
       "--json",
     );
     expect(ids(repeated.out)).toEqual([d.team.id]);
@@ -602,6 +602,31 @@ describe("engram guard --audience (card GV34)", () => {
     const last = logEvents(d.db).at(-1) as { reason: string };
     expect(last.reason).toMatch(/; audience 2 (sha256|hmac-sha256):\S+$/);
     expect(last.reason).not.toContain("person:li");
+  });
+
+  it("refuses an --audience that leaves a name empty, exit 2, recording nothing: it never answers as if none were named", async () => {
+    const d = await demo();
+    const before = logEvents(d.db).length;
+    // An unset shell variable alone, only commas, and one beside a name.
+    for (const given of [
+      [""],
+      [" "],
+      [","],
+      ["person:ana,"],
+      ["person:ana,,person:li"],
+      ["person:ana", ""],
+    ]) {
+      const r = await d.guard(...given.flatMap((v) => ["--audience", v]));
+      expect(r.code, JSON.stringify(given)).toBe(2);
+      expect(r.err).toContain("--audience");
+      expect(r.err).toContain("empty");
+      expect(r.out).toBe("");
+    }
+    expect(logEvents(d.db).length).toBe(before);
+    // The limit is on distinct ids: a thousand and one mentions of one person are one.
+    const same = await d.guard("--audience", Array(1001).fill("person:ana").join(","), "--json");
+    expect(same.code, same.err).toBe(0);
+    expect(ids(same.out)).toEqual([d.team.id]);
   });
 
   it("refuses an id the key file does not hold, exit 1, alike whichever, and --audience-keys over --server, exit 2", async () => {

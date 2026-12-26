@@ -364,6 +364,32 @@ describe("the audience narrows a guard to what every recipient may read (card GV
       ).rejects.toThrow(InvalidCallError);
     expect(env.plane.events().length).toBe(before);
   });
+
+  test("the limit is on distinct ids: actors sharing an id are one, and 1,001 ids are refused", async () => {
+    const env = await planted(seedItems());
+    const people = (n: number): Actor[] =>
+      Array.from({ length: n }, (_, i) => ({
+        id: `person:p${i}`,
+        level: "team",
+        memberships: ["team:platform", "team:payments"],
+      }));
+    // A second actor for each id, its key naming one team, and a repeat of the first.
+    const second = (a: Actor): Actor => ({ ...a, memberships: ["team:platform"] });
+    const named = people(GUARD_AUDIENCE_MAX);
+    const ask = { question: "release freeze", at: AT };
+    const g = await env.plane.guard(omar, {
+      ...ask,
+      audience: [...named, ...named.map(second), ...named],
+    });
+    // Every actor of an id counts: the one naming one team keeps item 2 out.
+    expect(ids(g)).toEqual([id(1)]);
+    expect(readGuard(g.event as NonNullable<GuardResult["event"]>)?.audience?.size).toBe(
+      GUARD_AUDIENCE_MAX,
+    );
+    await expect(
+      env.plane.guard(omar, { ...ask, audience: people(GUARD_AUDIENCE_MAX + 1) }),
+    ).rejects.toThrow(`${GUARD_AUDIENCE_MAX + 1} distinct actor ids`);
+  });
 });
 
 describe("clearance at the lowest among the recipients (card GV34, ADR 0073 decision 30)", () => {
