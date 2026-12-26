@@ -86,7 +86,7 @@
 import type { Actor } from "./actor.ts";
 import { erases } from "./events.ts";
 import { ADOPT_NARROWED_ID } from "./plane/commit.ts";
-import { MEMBERSHIP_CHANGE_ID, parseGovernanceRecord } from "./plane/governance.ts";
+import { membershipSubject } from "./plane/governance.ts";
 import { readAskedOf, shownReadReason } from "./plane/read-reason.ts";
 import {
   evaluateRead,
@@ -473,10 +473,8 @@ export function eventVisibleTo(
   // A membership change is its subject's, never the recorder's (card GV32b's
   // review): a server started --as someone records everyone's under that id.
   // One whose record does not read back names no subject, so it is no one's.
-  if (event.op === "gate" && event.policy_id === MEMBERSHIP_CHANGE_ID) {
-    const record = parseGovernanceRecord(event.reason);
-    return record?.kind === "membership" && record.subject === viewer.id;
-  }
+  const changed = membershipSubject(event);
+  if (changed !== undefined) return changed === viewer.id;
   // The maker sees its own event only when the event names no scope (a read,
   // a bypass, a schema deny): a role context under the person's own id is the
   // same maker, and must not see the person scope's events (review finding

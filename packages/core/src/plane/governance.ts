@@ -44,7 +44,8 @@
 // is shown by the timeline to the actor whose memberships changed and never
 // to its recorder as such, who only started the process (visible.ts
 // eventVisibleTo, which the scope diff and a viewer's audit statement count
-// by too); a policy change to its recorder, whose act it was. policyHistory
+// by too, and which a subject access report's count follows: portable.ts);
+// a policy change to its recorder, whose act it was. policyHistory
 // shows an auditor (a member of the audit scope the opener names) every
 // policy and membership change, and anyone else its own membership changes.
 //
@@ -176,6 +177,21 @@ export function parseGovernanceRecord(reason: string): GovernanceRecord | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Whose a recorded membership change is: the actor whose memberships changed,
+ * or null when its record does not read back; undefined for any other event.
+ * Every rule that shows or counts an actor its own events asks this first,
+ * since the event's `actor` is only whoever started the process that found
+ * the change (visible.ts eventVisibleTo, portable.ts subjectAccessReport).
+ */
+export function membershipSubject(
+  event: Pick<MemoryEvent, "op" | "policy_id" | "reason">,
+): string | null | undefined {
+  if (event.op !== "gate" || event.policy_id !== MEMBERSHIP_CHANGE_ID) return undefined;
+  const record = parseGovernanceRecord(event.reason);
+  return record?.kind === "membership" ? record.subject : null;
 }
 
 /** The head of `kind` and `subject`: one seek on governance_heads' primary key. */
