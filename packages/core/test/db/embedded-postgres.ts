@@ -16,7 +16,8 @@ import { join } from "node:path";
 // Our setup stops the server itself in its teardown, so those listeners are
 // removed. The signal listeners (SIGINT, SIGTERM, SIGHUP, SIGBREAK) stay: they
 // stop the server when a run is interrupted and exit 128 plus the signal,
-// never 0.
+// never 0. The server's folder stays then (card GV57, by reading the library):
+// with `persistent: true` its own stop() deletes nothing, and ours is not run.
 const NEVER_EXIT_ZERO = ["beforeExit", "exit", "message"] as const;
 
 type EmbeddedPostgresClass = typeof import("embedded-postgres").default;
