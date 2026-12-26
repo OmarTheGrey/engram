@@ -1,0 +1,24 @@
+{
+  "name": "@engram/gateway",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "An OpenAI-shaped chat-completions endpoint of its own that guards each question as its caller, tags the released context, forwards to an upstream and streams the reply back, in annotate or strict mode; no pi in its dependency closure.",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@engram/core": "workspace:*",
+    "@engram/server": "workspace:*",
+    "@engram/tag": "workspace:*",
+    "@hono/node-server": "2.1.5",
+    "hono": "4.13.13"
+  },
+  "devDependencies": {
+    "@engram/adapters": "workspace:*"
+  }
+}
