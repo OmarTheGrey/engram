@@ -16,7 +16,7 @@ import {
   runDeadlineBench,
 } from "../../bench/guard.ts";
 import { guardWorkloadOf } from "../../bench/workload.ts";
-import { postgresUrl } from "../db/backends.ts";
+import { useServerOfItsOwn } from "../db/own-server.ts";
 import { quickGuardConfig } from "./quick-config.ts";
 
 const REPO = join(import.meta.dirname, "../../../..");
@@ -126,14 +126,16 @@ describe("the deadline cells, run tiny", () => {
   const dir = mkdtempSync(join(tmpdir(), "engram-gv53-test-"));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
   const { quick } = quickGuardConfig(dir, workload);
+  // Card GV57: on a server of its own, as guard-harness.test.ts.
+  const server = useServerOfItsOwn();
 
   // Card GV53, for card GV7: the deadline cells its card asks card GV2's
   // harness for (recall against the no-deadline answer, and the miss rate).
   for (const backend of ["sqlite", "postgres"] as const) {
-    test.skipIf(backend === "postgres" && postgresUrl() === undefined)(
+    test.skipIf(backend === "postgres" && server.skip)(
       `on ${backend}: the deadline cells pair each guard with the same call without a deadline`,
       async () => {
-        const pg = postgresUrl();
+        const pg = server.url();
         const out: GuardRecord[] = [];
         for await (const r of runDeadlineBench({
           configPath: quick,

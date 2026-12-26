@@ -802,9 +802,10 @@ Amended on 2026-12-13: GV1, GV2, GV5 to GV8, GV10 to GV14, GV16 to GV19, GV21 to
 | GV51 | The indexed guard's work grows with what changed | merged into post-dogfood as #368 (2026-12-25) | GV50, GV6 |
 | GV52 | Round 4 follow-ups: the open review points of round 4, triaged | merged into post-dogfood as #358 (2026-12-24) | GV4, GV5, GV9, GV18, GV40, GV47, GV49, PC14, PC15 |
 | GV53 | Round 5 follow-ups: timing parity in the invariants, the review points left, the data-gated rows rerun, the status lines | done, merges into post-dogfood in this PR (2026-12-26) | GV6, GV7, GV8, GV10, GV19, GV29, GV32, GV51, GV52, PC20 |
-| GV54 | Round 5's remaining points: the cut under Postgres's idle limit, and thirteen smaller ones | not started (a stub written 2026-12-25) | GV53 |
+| GV54 | Round 5's remaining points: the cut under Postgres's idle limit, and fourteen smaller ones | not started (a stub written 2026-12-25) | GV53 |
 | GV55 | The Postgres worker's answers cannot shift by one: a late wake slept through, each answer numbered, a slip closes the handle; merges ahead of GV21 | done, merges into post-dogfood in this PR (2026-12-26) | none |
 | GV59 | Everything Engram does, measured and made as fast as it can be, under half a second wherever that is possible: every command, route, tool, page and background task on one list with a budget; six parts, GV59a to GV59f | not started; the first card of the round after round 6 (the lead, 2026-12-26) | every card of round 6 |
+| GV57 | The harness tests stop waiting on the shared test server's checkpoints: a server of their own | done, merges into post-dogfood in this PR (2026-12-26) | GV55, GV53 |
 | PC12 | The gates re-arranged (C on 3 January, D on 24 January, E on 14 February 2027), the paid runs last, and interim results on free endpoints registered before them | merged into post-dogfood as #322 (2026-12-13) | PC11 |
 | PC13 | The experiments registered: the evaluation plan's arms, the statistics changes and the audit, in the pre-registration | merged into post-dogfood as #330 (2026-12-14) | PC11, PC12 |
 | PC14 | The instruction arm on every H4 model: C4 on the first 300 of H4's draw, paired with enforcement, and figure F2 | merged into post-dogfood as #346 (2026-12-23) | PC13, PC6, PC18 |
