@@ -5,7 +5,7 @@
 // it will not take is usage before anything is opened. Then doctor's check of
 // the upstream, and the MCP tool that asks one question through a running
 // gateway as the session's actor and never says what the model did.
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createKey } from "@engram/server";
 import { afterEach, describe, expect, it } from "vitest";
@@ -140,6 +140,54 @@ describe("engram gateway", () => {
         .filter((e) => e.op === "read")
         .map((e) => e.actor),
     ).toEqual([DANA.id, EVE.id]);
+  });
+
+  it("paces each asker, says what it refused, and records the policy and the memberships it ran under (cards GV22 and GV32b)", async () => {
+    const ws = await workspace();
+    const up = await fakeUpstream({ say: ["Hi."] });
+    const g = await start([
+      ...["--upstream", up.url, "--keys", ws.keys, "--db", ws.db, "--policy", "strict"],
+      ...["--guard-admission", "4/2,0.001/1,60000"],
+    ]);
+    expect((await ask(g.url, ws.dana)).status).toBe(200);
+    const refused = await ask(g.url, ws.dana);
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("retry-after")).toMatch(/^[1-9]\d*$/);
+    expect((await ask(g.url, ws.eve)).status).toBe(200);
+    expect(up.seen).toHaveLength(2);
+    expect(await g.stop()).toBe(0);
+    const said = g.said();
+    expect(said).toContain("guard admission 4 held (2 an actor)");
+    expect(said).toContain("engram gateway: refused since it started: 0 guards as an overload, 1");
+    expect(said).toMatch(/recorded a policy change at seq \d+/);
+    // The first read of the key file is what later ones are compared with.
+    expect(said).not.toContain("membership change");
+    const events = logEvents(ws.db) as (ReturnType<typeof logEvents>[number] & {
+      policy_sha256?: string | null;
+    })[];
+    const guards = events.filter((e) => e.op === "read");
+    expect(guards).toHaveLength(2);
+    for (const e of guards) expect(e.policy_sha256).toMatch(/^(sha256:)?[0-9a-f]{64}$/);
+    // Memberships changed while the gateway is down are recorded when it starts again.
+    const file = JSON.parse(readFileSync(ws.keys, "utf8"));
+    for (const k of file.keys) if (k.actor.id === EVE.id) k.actor.memberships.push("team:platform");
+    writeFileSync(ws.keys, JSON.stringify(file));
+    const again = await start([
+      ...["--upstream", up.url, "--keys", ws.keys, "--db", ws.db, "--policy", "strict"],
+    ]);
+    expect(await again.stop()).toBe(0);
+    expect(again.said()).toContain("recorded 1 membership change (");
+    expect(again.said()).not.toContain("recorded a policy change");
+  });
+
+  it("refuses admission limits it cannot read, and a proxy with no keys to count", async () => {
+    const base = ["gateway", "--upstream", "http://127.0.0.1:9", "--insecure-loopback"];
+    const limits = await cli([...base, "--owner", "dana", "--guard-admission", "lots"]);
+    expect(limits.code).toBe(2);
+    expect(limits.err).toContain("--guard-admission lots");
+    const proxy = await cli([...base, "--owner", "dana", "--trusted-proxy", "127.0.0.1"]);
+    expect(proxy.code).toBe(2);
+    expect(proxy.err).toContain("--trusted-proxy");
   });
 
   it("ends the upstream's call when the client hangs up", async () => {

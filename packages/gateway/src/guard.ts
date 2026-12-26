@@ -5,7 +5,7 @@
 // admission control (card GV22), so the gateway repeats none of it and calls
 // nothing else of the plane. This module only reads the answer, and fails
 // closed: an answer that is not a guard's releases nothing.
-import { type Actor, GUARD_OVERLOADED_ID, GUARD_RATE_ID } from "@engram/core";
+import { type Actor, GUARD_DEADLINE_ID, GUARD_OVERLOADED_ID, GUARD_RATE_ID } from "@engram/core";
 import type { contract } from "@engram/server";
 import { recallDetails, tagRecall } from "@engram/tag";
 import { GatewayError } from "./errors.ts";
@@ -130,8 +130,11 @@ export async function askGuard(
     );
   const cut = g.cut === null ? null : { rule: g.cut.rule as string, stage: g.cut.stage as string };
   if (g.decision_id === null) {
-    // No event, so nothing may be released (plan rule 5), whatever the answer holds.
+    // No event, so nothing may be released (plan rule 5), whatever the answer
+    // holds; and only a missed deadline is a reason to go on without memory. A
+    // reason this gateway does not know stops the request, never told as one.
     if (g.items.length > 0) throw unavailable("answered without its record");
+    if (rule !== GUARD_DEADLINE_ID) throw unavailable(`decided nothing (${rule})`);
     return { ...NOTHING, state: "undecided", cut };
   }
   const details = recallDetails(g.decision_id, g.policy_id, g.filtered, g.items, g.explanations);

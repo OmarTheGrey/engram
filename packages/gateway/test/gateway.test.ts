@@ -4,6 +4,7 @@
 // back through annotate or strict, and every failure releases nothing it
 // should not and says what happened.
 import type { ServerResponse } from "node:http";
+import { Admission } from "@engram/server";
 import { neutraliseEntities } from "@engram/tag";
 import { describe, expect, it } from "vitest";
 import { STRICT_CONTRACT } from "../src/app.ts";
@@ -363,6 +364,12 @@ describe("a guard that gives no answer", () => {
     await expect(
       asked({ ...refusal("engram/guard/deadline"), items: [{ id: TEAM_ID }] }),
     ).rejects.toMatchObject({ status: 503, code: "guard_unavailable" });
+    // A reason for deciding nothing that is no deadline is never told as one.
+    await expect(asked(refusal("engram/guard/new-reason"))).rejects.toMatchObject({
+      status: 503,
+      code: "guard_unavailable",
+    });
+    expect((await asked(refusal("engram/guard/deadline"))).state).toBe("undecided");
     await expect(asked({ hello: 1 })).rejects.toMatchObject({ status: 503 });
     await expect(asked({ error: { message: "boom" } }, 500)).rejects.toMatchObject({ status: 503 });
   });
@@ -377,6 +384,44 @@ describe("a guard that gives no answer", () => {
       expect(g.up.seen).toEqual([]);
     }
   });
+});
+
+describe("admission control over the gateway's guards (card GV22)", () => {
+  it.each(["annotate", "strict"] as const)(
+    "%s: a full queue is 503 and an asker past its rate 429, with nothing released, recorded or sent on",
+    async (mode) => {
+      const admission = new Admission(
+        { queue: 2, share: 2, rate: { per_second: 0.1, burst: 2 }, wait_ms: null },
+        () => 0,
+      );
+      const g = await testGateway({ admission, mode });
+      const refused = async (r: Response, status: number, code: string) => {
+        expect(r.status).toBe(status);
+        expect(r.headers.get("retry-after")).toMatch(/^[1-9]\d*$/);
+        const text = await r.text();
+        expect(text).toContain(code);
+        nothingOf(`${text}${JSON.stringify([...r.headers])}`);
+      };
+      // Someone else's two guards hold every place.
+      const held = [admission.enter("person:x"), admission.enter("person:x")];
+      const before = g.events();
+      await refused(await g.ask(), 503, "guard_overloaded");
+      expect(g.up.seen).toEqual([]);
+      expect(g.events()).toBe(before);
+      for (const h of held) if (h.ok) h.release();
+      // The places are free: dana has two guards on a clock that stands still, then none.
+      expect((await g.ask()).status).toBe(200);
+      expect((await g.ask()).status).toBe(200);
+      await refused(await g.ask(), 429, "guard_rate_limited");
+      expect(g.up.seen).toHaveLength(2);
+      expect(g.events()).toBe(before + 2);
+      // The agent's rate is its own, and a request that asks nothing runs no guard to refuse.
+      expect((await g.ask({}, { token: g.keys.agent })).status).toBe(200);
+      const silent = await g.ask({ messages: [{ role: "assistant", content: "hi" }] });
+      expect(silent.status).toBe(200);
+      expect(admission.counts()).toMatchObject({ overloaded: 1, rate: 1, in_flight: 0 });
+    },
+  );
 });
 
 describe("annotate", () => {
