@@ -46,7 +46,7 @@ import {
 import { generator, OpenLoopClient } from "../../core/bench/open-loop.ts";
 import { createKey } from "../../server/src/keys.ts";
 import { MODES, type Mode } from "../src/route.ts";
-import { sseEvents } from "../src/stream.ts";
+import { sseEvents } from "../src/sse.ts";
 import { isLoopbackUrl, upstreamUrl } from "../src/upstream.ts";
 
 const CLI = join(REPO, "packages/cli/src/main.ts");

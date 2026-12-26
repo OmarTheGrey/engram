@@ -5,8 +5,9 @@
 // it guarded as, and a probe that expected someone else answers nothing but
 // that, so no one's released ids reach another actor through it.
 import { GUARD_HEADERS, headerText, META_FORMAT, type Meta } from "./meta.ts";
+import { redactorOf } from "./redact.ts";
 import { HEADERS, type Mode } from "./route.ts";
-import { sseEvents } from "./stream.ts";
+import { sseEvents } from "./sse.ts";
 
 export interface ProbeOptions {
   /** The gateway's URL, with or without `/v1`. */
@@ -81,10 +82,11 @@ export async function probeGateway(options: ProbeOptions): Promise<ProbeResult> 
     } | null;
     const said = body?.error?.message;
     throw new ProbeFailed(
-      `the gateway answered ${response.status}${typeof said === "string" ? `: ${said}` : ""}`,
+      `the gateway answered ${response.status}${typeof said === "string" ? `: ${redactorOf(options.token).text(said)}` : ""}`,
     );
   }
   const asker = response.headers.get(GUARD_HEADERS.asker);
+  // Whatever answers may say back what it was sent, so nothing of it is shown with the credential in it.
   if (asker !== headerText(options.expect)) {
     await response.body?.cancel();
     throw new ProbeFailed(
@@ -93,6 +95,7 @@ export async function probeGateway(options: ProbeOptions): Promise<ProbeResult> 
         : `the gateway guarded this request as someone other than ${options.expect}, so nothing it released is shown; give the gateway ${options.expect}'s own credential`,
     );
   }
+  const { value } = redactorOf(options.token);
   let first: number | null = null;
   let meta: Meta | undefined;
   try {
@@ -111,7 +114,7 @@ export async function probeGateway(options: ProbeOptions): Promise<ProbeResult> 
     // A stream cut or malformed after its headers: judged by whether its metadata came.
   }
   if (meta === undefined) throw new ProbeFailed("the gateway's reply ended before its metadata");
-  return {
+  return value({
     mode: meta.mode,
     asker: options.expect,
     guard: meta.guard,
@@ -123,5 +126,5 @@ export async function probeGateway(options: ProbeOptions): Promise<ProbeResult> 
     complete: meta.complete,
     label: meta.label,
     timings: { headers_ms, first_token_ms: first, total_ms: since() },
-  };
+  });
 }

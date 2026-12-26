@@ -3,11 +3,13 @@
 // its own over the server's opener and app; packages/server neither imports
 // nor mounts it, and no pi package is in its dependency closure.
 export * from "./app.ts";
+export { defuse, type Steps } from "./defuse.ts";
 export * from "./errors.ts";
 export * from "./guard.ts";
 export * from "./main.ts";
 export * from "./meta.ts";
 export * from "./probe.ts";
+export * from "./redact.ts";
 export {
   audienceOf,
   type ChatRequest,
@@ -18,12 +20,15 @@ export {
   type Mode,
   readRequest,
 } from "./route.ts";
+export * from "./sse.ts";
 export * from "./stream.ts";
 export {
   evidenceOf,
   type FilterReport,
+  type FilterSteps,
   MAX_SENTENCE,
   type ReplyFilter,
+  type SentenceScan,
   sentenceEnd,
   strictFilter,
 } from "./strict.ts";

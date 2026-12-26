@@ -7,6 +7,7 @@
 // error text is passed on only with the key taken out of it, and not at all
 // when the upstream refused the key itself, since a provider quotes part of it.
 import { GatewayError } from "./errors.ts";
+import { type Redactor, redactorOf } from "./redact.ts";
 
 /** The variable holding the upstream's key; an environment variable, so no process list shows it. */
 export const UPSTREAM_KEY_ENV = "ENGRAM_GATEWAY_UPSTREAM_KEY";
@@ -14,8 +15,12 @@ export const UPSTREAM_KEY_ENV = "ENGRAM_GATEWAY_UPSTREAM_KEY";
 export const UPSTREAM_ENV = "ENGRAM_GATEWAY_UPSTREAM";
 /** The longest an upstream may stay silent, in ms: before its headers and between two pieces of a reply. */
 export const UPSTREAM_TIMEOUT_MS = 300_000;
+/** The longest a whole reply may take, in ms, however steadily it comes: half an hour. */
+export const REPLY_LIMIT_MS = 30 * 60_000;
 /** The largest reply read whole, and the largest single streamed event, in characters. */
 export const MAX_REPLY_CHARS = 16 * 1024 * 1024;
+/** The most characters one streamed reply may have, its events' own included. */
+export const MAX_STREAM_CHARS = 8 * MAX_REPLY_CHARS;
 
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
@@ -62,12 +67,14 @@ export interface UpstreamOptions {
   /** Sent as the bearer credential; absent, none is sent. */
   key?: string | undefined;
   timeout_ms?: number;
+  /** The longest a whole reply may take; REPLY_LIMIT_MS when absent. */
+  reply_limit_ms?: number;
   fetch?: typeof fetch;
 }
 
 /** The upstream stopped before its reply ended; `code` says how. */
 export class UpstreamCut extends Error {
-  readonly code: "upstream_cut" | "upstream_timeout" | "upstream_too_large";
+  readonly code: "upstream_cut" | "upstream_timeout" | "upstream_too_large" | "upstream_malformed";
   constructor(code: UpstreamCut["code"], message: string) {
     super(message);
     this.code = code;
@@ -92,8 +99,26 @@ export interface Upstream {
     body: string,
     options: { stream: boolean; quote: boolean; signal: AbortSignal },
   ): Promise<UpstreamReply>;
-  /** `text` with the key taken out. */
-  redact(text: string): string;
+  /** Takes the key out of what the upstream says. */
+  redactor: Redactor;
+}
+
+const MONTHS = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec";
+const HTTP_DATE = new RegExp(
+  `^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \\d{2} (?:${MONTHS}) \\d{4} \\d{2}:\\d{2}:\\d{2} GMT$`,
+);
+/**
+ * An upstream's Retry-After as the caller is told it (RFC 9110, section
+ * 10.2.3): whole seconds, at most a day, or a date written again from its
+ * value; anything else is no Retry-After, whatever it says, and is not
+ * passed on.
+ */
+export function retryAfter(value: string | null): string | undefined {
+  if (value === null) return undefined;
+  if (/^\d{1,5}$/.test(value)) return Number(value) <= 86_400 ? String(Number(value)) : undefined;
+  if (!HTTP_DATE.test(value)) return undefined;
+  const at = Date.parse(value);
+  return Number.isNaN(at) ? undefined : new Date(at).toUTCString();
 }
 
 export function createUpstream(options: UpstreamOptions): Upstream {
@@ -103,7 +128,8 @@ export function createUpstream(options: UpstreamOptions): Upstream {
   const timeout = options.timeout_ms ?? UPSTREAM_TIMEOUT_MS;
   const call = options.fetch ?? globalThis.fetch;
   const key = options.key === "" ? undefined : options.key;
-  const redact = (text: string) => (key === undefined ? text : text.split(key).join("***"));
+  const redactor = redactorOf(key);
+  const limit = options.reply_limit_ms ?? REPLY_LIMIT_MS;
 
   /** Runs `step`, aborting the call when it takes longer than the timeout. */
   async function timed<T>(step: Promise<T>, abort: AbortController): Promise<T> {
@@ -123,6 +149,14 @@ export function createUpstream(options: UpstreamOptions): Upstream {
     const gone = () => abort.abort(signal.reason);
     if (signal.aborted) gone();
     signal.addEventListener("abort", gone, { once: true });
+    // The whole reply's time, which a steady trickle of comments does not renew.
+    const over = setTimeout(() => abort.abort(OVER), limit);
+    over.unref?.();
+    /** The call is done with, however it ended. */
+    const done = () => {
+      clearTimeout(over);
+      signal.removeEventListener("abort", gone);
+    };
     let response: Response;
     try {
       response = await timed(
@@ -141,12 +175,12 @@ export function createUpstream(options: UpstreamOptions): Upstream {
         abort,
       );
     } catch {
-      signal.removeEventListener("abort", gone);
-      if (abort.signal.reason === SILENT)
+      done();
+      if (abort.signal.reason === SILENT || abort.signal.reason === OVER)
         throw new GatewayError(
           504,
           "upstream_timeout",
-          `the upstream did not answer in ${timeout} ms`,
+          `the upstream did not answer in ${Math.min(timeout, limit)} ms`,
         );
       throw new GatewayError(502, "upstream_unreachable", "the upstream could not be reached");
     }
@@ -155,6 +189,7 @@ export function createUpstream(options: UpstreamOptions): Upstream {
       const reader = response.body?.getReader();
       const decoder = new TextDecoder();
       let ended = false;
+      let length = 0;
       try {
         while (reader !== undefined) {
           let piece: Awaited<ReturnType<typeof reader.read>>;
@@ -162,19 +197,27 @@ export function createUpstream(options: UpstreamOptions): Upstream {
             piece = await timed(reader.read(), abort);
           } catch {
             ended = true;
-            throw abort.signal.reason === SILENT
-              ? new UpstreamCut("upstream_timeout", `the upstream was silent for ${timeout} ms`)
-              : new UpstreamCut("upstream_cut", "the upstream's reply was cut off");
+            if (abort.signal.reason === SILENT)
+              throw new UpstreamCut(
+                "upstream_timeout",
+                `the upstream was silent for ${timeout} ms`,
+              );
+            if (abort.signal.reason === OVER)
+              throw new UpstreamCut("upstream_timeout", `the reply took longer than ${limit} ms`);
+            throw new UpstreamCut("upstream_cut", "the upstream's reply was cut off");
           }
           if (piece.done) break;
           const s = decoder.decode(piece.value, { stream: true });
+          length += s.length;
+          if (length > MAX_STREAM_CHARS)
+            throw new UpstreamCut("upstream_too_large", "the upstream's reply is too large");
           if (s !== "") yield s;
         }
         ended = true;
         const rest = decoder.decode();
         if (rest !== "") yield rest;
       } finally {
-        signal.removeEventListener("abort", gone);
+        done();
         // Left early (the reader has what it needs, or the caller is gone): the call is ended.
         if (!ended) abort.abort();
       }
@@ -186,7 +229,7 @@ export function createUpstream(options: UpstreamOptions): Upstream {
       contentType: response.headers.get("content-type") ?? "",
       text,
       cancel: () => {
-        signal.removeEventListener("abort", gone);
+        done();
         abort.abort();
       },
     };
@@ -220,17 +263,18 @@ export function createUpstream(options: UpstreamOptions): Upstream {
     try {
       const e = (JSON.parse(said) as { error?: { message?: unknown } | string }).error;
       const m = typeof e === "string" ? e : e?.message;
-      if (quote && typeof m === "string") message = `: ${redact(m).slice(0, 2000)}`;
+      if (quote && typeof m === "string") message = `: ${redactor.text(m).slice(0, 2000)}`;
     } catch {
       // Not JSON: the status alone is passed on.
     }
-    const retry = headers.get("retry-after");
+    const retry = retryAfter(headers.get("retry-after"));
     return new GatewayError(status, "upstream_error", `the upstream answered ${status}${message}`, {
-      headers: retry === null ? {} : { "retry-after": retry },
+      headers: retry === undefined ? {} : { "retry-after": retry },
     });
   }
 
-  return { url, send, redact };
+  return { url, send, redactor };
 }
 
 const SILENT = Symbol("the upstream was silent past the timeout");
+const OVER = Symbol("the whole reply took longer than its limit");

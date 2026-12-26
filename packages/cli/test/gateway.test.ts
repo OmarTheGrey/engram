@@ -280,18 +280,15 @@ describe("engram_gateway_probe", () => {
 
   it("answers nothing of a question the gateway guarded as someone else", async () => {
     const { g, dana } = await gateway({ say: ["Hello."] });
-    const r = await runTool(
-      GATEWAY_PROBE,
-      { ...args, url: `${g.url}/v1` },
-      context(EVE, { ENGRAM_TOKEN: dana }),
-    );
+    const env = { ENGRAM_TOKEN: dana, ENGRAM_GATEWAY_URL: `${g.url}/v1` };
+    const r = await runTool(GATEWAY_PROBE, args, context(EVE, env));
     expect(r.ok).toBe(false);
     expect(r.text).toContain("someone other than person:eve");
     expect(r.structured).not.toHaveProperty("released");
     expect(JSON.stringify(r)).not.toContain("person:dana");
   });
 
-  it("sends the session's credential nowhere but loopback and the gateway the operator named", async () => {
+  it("sends the session's credential only to the gateway the operator named, or its own port here, and takes no URL from an agent", async () => {
     const sent: string[] = [];
     const env = { ENGRAM_TOKEN: "engram_secret", ENGRAM_GATEWAY_URL: "https://gateway.example/v1" };
     const ctx = context(DANA, env);
@@ -299,23 +296,64 @@ describe("engram_gateway_probe", () => {
       sent.push(request.url);
       return new Response(null, { status: 503 });
     };
-    for (const url of ["https://evil.example", "http://127.0.0.1.evil.example", "file:///x"]) {
+    for (const url of ["https://evil.example", "http://127.0.0.1:9999"]) {
       const r = await runTool(GATEWAY_PROBE, { ...args, url }, ctx);
       expect(r.ok, url).toBe(false);
-      expect(r.text, url).toContain("neither on loopback nor the gateway");
+      expect(r.text, url).toContain("unknown argument url");
     }
     expect(sent).toEqual([]);
-    const named = await runTool(GATEWAY_PROBE, args, ctx);
-    expect(named.ok).toBe(false);
-    expect(sent).toEqual(["https://gateway.example/v1/chat/completions"]);
+    expect((await runTool(GATEWAY_PROBE, args, ctx)).ok).toBe(false);
+    ctx.io.env = { ENGRAM_TOKEN: "engram_secret" };
+    expect((await runTool(GATEWAY_PROBE, args, ctx)).ok).toBe(false);
+    expect(sent).toEqual([
+      "https://gateway.example/v1/chat/completions",
+      "http://127.0.0.1:7315/v1/chat/completions",
+    ]);
+    ctx.io.env = { ENGRAM_TOKEN: "engram_secret", ENGRAM_GATEWAY_URL: "file:///x" };
+    expect((await runTool(GATEWAY_PROBE, args, ctx)).text).toContain("ENGRAM_GATEWAY_URL");
+    expect(sent).toHaveLength(2);
+  });
+
+  it("shows the credential nowhere, whatever answers says it back in", async () => {
+    const token = "engram_0123456789ab_c2VjcmV0";
+    const ctx = context(DANA, { ENGRAM_TOKEN: token });
+    const meta = {
+      format: "engram.gateway/1",
+      mode: `strict ${token}`,
+      label: `for ${token}`,
+      guard: { state: token, read_id: token, cut: { rule: token, stage: "x" } },
+      released: [{ item_id: `a${token}` }],
+      citations: [{ item_id: token, verified: true }],
+      complete: true,
+    };
+    const answers = [
+      () => Response.json({ error: { message: `you sent Bearer ${token}` } }, { status: 401 }),
+      () =>
+        new Response(`data: ${JSON.stringify({ engram: meta })}\n\n`, {
+          headers: { "x-engram-asker": DANA.id },
+        }),
+      () => new Response("x", { headers: { "x-engram-asker": token } }),
+      () => {
+        throw new Error(`connect failed for ${token}`);
+      },
+    ];
+    for (const answer of answers) {
+      ctx.io.fetch = async (request) => {
+        expect(request.headers.get("authorization")).toBe(`Bearer ${token}`);
+        return answer();
+      };
+      const r = await runTool(GATEWAY_PROBE, args, ctx);
+      expect(JSON.stringify(r)).not.toContain(token);
+    }
   });
 
   it("says so when nothing answers, or what answers is no gateway", async () => {
     const up = await fakeUpstream({ say: ["hi"] });
-    const plain = await runTool(GATEWAY_PROBE, { ...args, url: up.url }, context(DANA, {}));
+    const env = { ENGRAM_GATEWAY_URL: up.url };
+    const plain = await runTool(GATEWAY_PROBE, args, context(DANA, env));
     expect(plain.text).toContain("is not an Engram gateway");
     await up.close();
-    const gone = await runTool(GATEWAY_PROBE, { ...args, url: up.url }, context(DANA, {}));
+    const gone = await runTool(GATEWAY_PROBE, args, context(DANA, env));
     expect(gone.text).toContain("no gateway answered");
     expect(gone.next).toContain("check that engram gateway runs");
   });

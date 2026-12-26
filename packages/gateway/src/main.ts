@@ -132,7 +132,9 @@ export function listenGateway(
             ? {}
             : {
                 onError: (e: unknown) =>
-                  onError(new Error(upstream.redact(e instanceof Error ? e.message : String(e)))),
+                  onError(
+                    new Error(upstream.redactor.text(e instanceof Error ? e.message : String(e))),
+                  ),
               }),
         });
         done({

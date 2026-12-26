@@ -3,11 +3,12 @@
 // base URL and every question it asks a model is guarded first, as whoever
 // asks it. In order, each step refusing before the next runs:
 //
-//   1. the server's loopback rules and body limit, then its credential check
-//      (ADR 0042): the bearer credential is the asker, and nothing in the
-//      request can name another;
-//   2. the request is read (route.ts), and in strict mode refused when it
-//      asks for a reply that is not prose;
+//   1. the server's loopback rules, then its credential check (ADR 0042), at
+//      every request and as the credential's file stands then: the bearer
+//      credential is the asker, and nothing in the request, nor an earlier
+//      one on the same connection, can name another;
+//   2. the body is read, only now, and the request in it (route.ts), refused
+//      in strict mode when it asks for a reply that is not prose;
 //   3. the guard runs on the last user message (guard.ts), with a deadline
 //      and, when the caller names one, an audience;
 //   4. what it released goes to the model in the memory tag, as one system
@@ -22,8 +23,9 @@
 //
 // The guarantee is about what the guard released to the model, not about the
 // reply: a reply can still carry what the caller's own messages held or what
-// the model's weights hold, and in strict mode a sentence that cites a
-// released item without saying what the item says.
+// the model's weights hold, and in strict mode whatever stands in one
+// sentence with a citation of a released item, which nothing checks against
+// what the item says.
 import type { Actor } from "@engram/core";
 import {
   type AppAuth,
@@ -37,7 +39,7 @@ import {
   type Workspace,
 } from "@engram/server";
 import { Hono } from "hono";
-import { bodyLimit } from "hono/body-limit";
+
 import { errorBody, errorResponse, GatewayError } from "./errors.ts";
 import { askGuard, NOTHING } from "./guard.ts";
 import { guardHeaders, labelOf, META_FORMAT } from "./meta.ts";
@@ -92,6 +94,36 @@ export interface GatewayOptions {
 /** A fetch function: the request, and what the Node listener passes beside it (the socket). */
 export interface Gateway {
   fetch(request: Request, env?: unknown): Promise<Response>;
+}
+
+const tooLarge = () =>
+  new GatewayError(
+    413,
+    "request_too_large",
+    `request bodies are limited to ${MAX_REQUEST_BYTES} bytes`,
+  );
+
+/**
+ * A request's body, read only once its credential has held: refused by its
+ * stated length before any of it is read, and by what has come when it states
+ * none, so a caller without a credential makes the gateway hold nothing.
+ */
+async function readBody(request: Request): Promise<Uint8Array> {
+  if (Number(request.headers.get("content-length") ?? 0) > MAX_REQUEST_BYTES) throw tooLarge();
+  const pieces: Uint8Array[] = [];
+  let length = 0;
+  const reader = request.body?.getReader();
+  while (reader !== undefined) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    length += value.length;
+    if (length > MAX_REQUEST_BYTES) {
+      await reader.cancel();
+      throw tooLarge();
+    }
+    pieces.push(value);
+  }
+  return Buffer.concat(pieces);
 }
 
 /** The status of a reply the upstream cut, when it can still be said as one. */
@@ -156,19 +188,6 @@ export function createGateway(workspace: Workspace, options: GatewayOptions): Ga
 
   const app = new Hono();
   app.use("*", loopbackGuard(options.port, publicOriginOf(auth)));
-  app.use(
-    "*",
-    bodyLimit({
-      maxSize: MAX_REQUEST_BYTES,
-      onError: () => {
-        throw new GatewayError(
-          413,
-          "request_too_large",
-          `request bodies are limited to ${MAX_REQUEST_BYTES} bytes`,
-        );
-      },
-    }),
-  );
   app.get(HEALTH_PATH, () =>
     Response.json({ status: "ok", service: "engram-gateway", mode: options.mode }),
   );
@@ -189,7 +208,7 @@ export function createGateway(workspace: Workspace, options: GatewayOptions): Ga
     const mode = modeOf(raw.headers.get(HEADERS.mode), options.mode);
     const audience = audienceOf(raw.headers.get(HEADERS.audience));
     const purpose = raw.headers.get(HEADERS.purpose) ?? undefined;
-    const request = readRequest(new Uint8Array(await c.req.arrayBuffer()));
+    const request = readRequest(await readBody(raw));
     if (mode === "strict") checkStrict(request);
 
     const release =
@@ -220,11 +239,12 @@ export function createGateway(workspace: Workspace, options: GatewayOptions): Ga
     const ctx: ReplyContext = {
       meta: metaOf,
       envelope: {
-        id: `chatcmpl-${release.read_id ?? "engram"}`,
+        id: `chatcmpl-engram-${release.read_id ?? "none"}`,
         created: Math.floor(Date.parse(options.now()) / 1000),
         model: request.model,
       },
-      redact: upstream.redact,
+      n: request.n,
+      redactor: upstream.redactor,
     };
     const filterOf = () => strictFilter(evidence);
     const gone = new AbortController();
@@ -258,7 +278,7 @@ export function createGateway(workspace: Workspace, options: GatewayOptions): Ga
         const read = await readReply(reply.text());
         return whole(
           mode === "annotate"
-            ? annotateReply(read, evidence, ctx.meta)
+            ? annotateReply(read, evidence, ctx)
             : strictReply(read, filterOf, ctx),
         );
       }

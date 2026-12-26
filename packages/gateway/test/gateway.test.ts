@@ -421,7 +421,11 @@ describe("annotate", () => {
     expect(s.content).toBe(SAY);
     for (const content of say) expect(text).toContain(event(chunkOf({ content })));
     expect(s.done).toBe(true);
-    expect(s.chunks.at(-1)).toMatchObject({ choices: [], id: "chatcmpl-up1", model: "scripted-1" });
+    expect(s.chunks.at(-1)).toMatchObject({
+      choices: [{ index: 0, delta: {}, finish_reason: null }],
+      id: "chatcmpl-up1",
+      model: "scripted-1",
+    });
     expect(s.meta?.citations).toEqual(CHECKED);
     expect(s.meta?.complete).toBe(true);
   });
@@ -443,7 +447,7 @@ describe("annotate", () => {
       },
     });
     const text = await (await g.ask({ stream: true, tools: [] })).text();
-    expect(text).toContain(": keep-alive\r\n\r\n");
+    expect(text).toContain(": keep-alive\n\n");
     expect(text).toContain(event(call));
     expect(text).not.toContain("forged");
     // No [DONE] came, but every choice finished: the reply is whole.

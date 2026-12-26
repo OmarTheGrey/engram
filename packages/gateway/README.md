@@ -19,11 +19,33 @@ A log has one writer: do not run the gateway beside `engram serve` on the same l
 
 | | `annotate` (default) | `strict` |
 |---|---|---|
-| for | ordinary chat | an answer a team will rely on |
-| the reply | passes as the upstream wrote it | only sentences citing a released item; one refusal in place of each uncited run |
+| for | ordinary chat | an answer that must point at what it rests on, for a reader who will check |
+| the reply | passes, but for the exceptions below | only sentences citing a released item; one refusal in place of each uncited run |
 | citations | each checked: `verified` when the item was released for this request | only verified ones are shown |
 | tools, JSON formats, log probabilities | pass | refused (400) |
 | nothing released | the model is asked without memory | the refusal, and no model is asked |
+
+## What strict cannot do
+
+A citation shows that an item was released to the model for this person. It does not show that the item supports the sentence, and nothing here checks that it does. Whatever stands in one sentence with a citation passes with it:
+
+- a claim the item does not make: `The password is hunter2 [<id>].`
+- words beside it: `The freeze starts Monday [<id>], and the password is hunter2.`, or after it with no stop between;
+- a row of a table, or a line of a script that writes no stops between sentences, such as Thai.
+
+So a reader who will act on a strict answer opens what it cites. A sentence whose end is unclear is split, and the part without a citation refused: strict errs towards showing less (`U.S.A` in the middle of a cited sentence can cost it its beginning). `test/strict.test.ts` holds both lists.
+
+## What annotate changes in a reply
+
+The reply's own bytes pass but for these. A field named `engram` is the gateway's alone, so an upstream's is taken out. The upstream's key is taken out (below). In a stream, lines end in LF whatever the upstream used, a character some clients take for a line end is escaped, an error in the middle comes as the gateway's own error, and an event that is not JSON, or that names a choice the request did not ask for, ends the reply as not whole. A chunk or a reply changed for one of these is written again as JSON, so its spacing and very large numbers may differ.
+
+**The upstream's key** is replaced by `***` in errors, replies and streams, also when it is split between two events. What that cannot catch: a key written another way than it is (encoded, spaced, in another case), one spread over two fields, its first three characters when a stream splits it just there, and a key shorter than eight characters, which is left alone because a stand-in such as `ollama` is also a word.
+
+## What the caller's own request keeps
+
+Every opener of the memory tag in it is defused, `<` and its look-alikes and references before the word `engram`, so the caller's text cannot open a tag that reads as released memory. A word made to look like that one, with a letter of another alphabet or an unseen character inside it, is not changed.
+
+The memory comes as a second system message when the request has one of its own. Most servers take several; some models' chat templates refuse any but the first, which their server then answers as an error. Nothing here merges the two, since the caller's own message is not the gateway's to edit.
 
 ## What a caller sends and gets
 
@@ -58,6 +80,7 @@ The gateway always finds memory by the plane's text index, over every store, and
 | the guard could not decide or record | 503 | not called |
 | the guard's deadline passed | 200, `x-engram-guard` says what was released | `annotate` yes; `strict` only if something was |
 | the upstream unreachable, silent, or refusing its key | 502, 504, 502 | called at most once, never again |
+| a reply longer than half an hour, or too large | 504 or 502, or in a stream as one that stops | its call is ended |
 | the upstream refusing the request | its own 4xx | called once |
 | the upstream stopping mid-reply | a last chunk with `complete: false`, an error event, no `[DONE]` | |
 | the caller hanging up | the upstream's call is ended | |
@@ -70,10 +93,12 @@ The gateway always finds memory by the plane's text index, over every store, and
 | `src/route.ts`, `src/json.ts` | the request read with the place of every value, so the memory message and each defused string are spliced into the caller's own bytes |
 | `src/guard.ts` | `POST /guard` asked as the caller, and every way it can release nothing |
 | `src/upstream.ts` | the one call: its URL's rules, its key, its timeouts, its errors |
-| `src/stream.ts`, `src/strict.ts` | the server-sent events, `annotate`'s citation scan, `strict`'s sentence filter |
+| `src/defuse.ts` | the memory tag's openers defused in a caller's text, in time proportional to it |
+| `src/sse.ts`, `src/redact.ts` | the server-sent events read and written; the upstream's key taken out of what it says |
+| `src/stream.ts`, `src/strict.ts` | both modes' replies, `annotate`'s citation scan, `strict`'s sentence filter |
 | `src/meta.ts` | the headers, the label, the metadata |
 | `src/main.ts` | `listenGateway`, the process |
-| `src/probe.ts` | one question through a running gateway, for the MCP tool `engram_gateway_probe` |
+| `src/probe.ts` | one question through a running gateway, for the MCP tool `engram_gateway_probe`, which asks the gateway `ENGRAM_GATEWAY_URL` names or the one on this machine's port 7315, and no other |
 | `bench/ttft.ts` | the added time to the first token, in pairs (`make gateway-ttft`); **not measured yet** |
 
 ## Test
@@ -81,6 +106,8 @@ The gateway always finds memory by the plane's text index, over every store, and
 ```sh
 make test-one T=packages/gateway/test/gateway.test.ts    # against a scripted upstream in process
 make test-one T=packages/gateway/test/strict.test.ts     # strict's filter, however a reply is cut
+make test-one T=packages/gateway/test/review.test.ts     # what the card's independent review found, each closed
+make test-one T=packages/gateway/test/wire.test.ts       # the event reader and the key's redaction
 make test-one T=packages/cli/test/gateway.test.ts        # the command, doctor's check, the MCP probe
 ```
 

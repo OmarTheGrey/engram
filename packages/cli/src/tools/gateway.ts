@@ -5,28 +5,25 @@
 // gateway guarded the question as someone else.
 //
 // Where it may send. The call carries the session's credential
-// (ENGRAM_TOKEN), and the URL may come from the agent, so it goes only to
-// loopback, or to the one gateway the operator named in ENGRAM_GATEWAY_URL.
-import { GATEWAY_PORT, isLoopbackUrl, MODES, type Mode, probeGateway } from "@engram/gateway";
+// (ENGRAM_TOKEN), so the agent never says where it goes: only to the gateway
+// the operator named in ENGRAM_GATEWAY_URL, or with none named to the
+// gateway's own port on this machine. An agent that could name any loopback
+// port could listen on one and read the credential there. Whatever answers
+// may repeat it, so it is taken out of all the tool says.
+import { GATEWAY_PORT, MODES, type Mode, probeGateway, redactorOf } from "@engram/gateway";
 import { TOKEN_ENV } from "../connect.ts";
 import { type CliTool, ToolRefusal } from "./context.ts";
 
 /** The variable naming the running gateway the probe asks when no URL is given. */
 export const GATEWAY_URL_ENV = "ENGRAM_GATEWAY_URL";
 
-function gatewayUrl(given: string | undefined, named: string | undefined): string {
-  const spec = given ?? named ?? `http://127.0.0.1:${GATEWAY_PORT}`;
-  let url: URL;
-  try {
-    url = new URL(spec);
-  } catch {
-    throw new ToolRefusal(`url ${spec} is not a URL such as http://127.0.0.1:${GATEWAY_PORT}`);
-  }
-  const operators = named !== undefined && URL.canParse(named) ? new URL(named) : undefined;
-  if (!isLoopbackUrl(url) && url.origin !== operators?.origin)
+function gatewayUrl(named: string | undefined): string {
+  const spec = named || `http://127.0.0.1:${GATEWAY_PORT}`;
+  const url = URL.canParse(spec) ? new URL(spec) : undefined;
+  if (url === undefined || !/^https?:$/.test(url.protocol))
     throw new ToolRefusal(
-      `url ${url.origin} is neither on loopback nor the gateway ${GATEWAY_URL_ENV} names: this session's credential is sent only to those`,
-      "deny",
+      `${GATEWAY_URL_ENV} is not a URL such as http://127.0.0.1:${GATEWAY_PORT}; the operator sets it for this server`,
+      "failure",
     );
   return url.href;
 }
@@ -44,10 +41,7 @@ export const GATEWAY_PROBE: CliTool = {
     properties: {
       question: { type: "string", description: "the question, guarded as your own" },
       model: { type: "string", description: "the model the gateway's upstream is asked for" },
-      url: {
-        type: "string",
-        description: `the gateway's URL, on loopback (default ${GATEWAY_URL_ENV}, else http://127.0.0.1:${GATEWAY_PORT})`,
-      },
+
       audience: {
         type: "array",
         description: "who else will see the answer, by actor id: only what all may read",
@@ -76,8 +70,9 @@ export const GATEWAY_PROBE: CliTool = {
       "it answers what POST /guard released to this session's own actor through the gateway, by id, and the times this client saw; no count of what was filtered or withheld",
   },
   async run(args, ctx) {
-    const url = gatewayUrl(args.url as string | undefined, ctx.io.env[GATEWAY_URL_ENV]);
+    const url = gatewayUrl(ctx.io.env[GATEWAY_URL_ENV]);
     const token = ctx.io.env[TOKEN_ENV]?.trim() || undefined;
+    const secret = redactorOf(token);
     const send = ctx.io.fetch;
     let result: Awaited<ReturnType<typeof probeGateway>>;
     try {
@@ -95,7 +90,7 @@ export const GATEWAY_PROBE: CliTool = {
       });
     } catch (e) {
       throw new ToolRefusal(
-        `${this.name}: ${(e as Error).message}`,
+        `${this.name}: ${secret.text((e as Error).message)}`,
         "failure",
         `check that engram gateway runs at ${url} and, unless it runs under --insecure-loopback, that ${TOKEN_ENV} holds ${ctx.content.id}'s credential`,
       );
@@ -103,8 +98,10 @@ export const GATEWAY_PROBE: CliTool = {
     const n = result.released.length;
     return {
       ok: true,
-      text: `${this.name}: ${result.mode}, guard ${result.guard.state}, ${n} ${n === 1 ? "item" : "items"} released to the model, ${result.complete ? "a whole reply" : "a reply cut short"} in ${Math.round(result.timings.total_ms)} ms`,
-      structured: { verdict: "guarded", ...result },
+      text: secret.text(
+        `${this.name}: ${result.mode}, guard ${result.guard.state}, ${n} ${n === 1 ? "item" : "items"} released to the model, ${result.complete ? "a whole reply" : "a reply cut short"} in ${Math.round(result.timings.total_ms)} ms`,
+      ),
+      structured: secret.value({ verdict: "guarded", ...result }),
     };
   },
 };

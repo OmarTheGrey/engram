@@ -5,9 +5,10 @@
 // know it forwards as it came: the forwarded body is the caller's own bytes
 // but for two kinds of splice (json.ts): the memory message, put after the
 // leading system messages, and each string holding a memory tag opener, which
-// is defused as @engram/ai-sdk's middleware defuses one, so nothing the
-// caller's messages, tools or schemas say can pass as released memory.
-import { neutraliseAcross, neutraliseEntities } from "@engram/tag";
+// is defused as @engram/ai-sdk's middleware defuses one, so no opener that
+// packages/tag knows, wherever in the request it is, can pass as the
+// released memory's.
+import { defuse } from "./defuse.ts";
 import { GatewayError } from "./errors.ts";
 import {
   type ArrayNode,
@@ -47,6 +48,8 @@ export interface ChatRequest {
   messages: ArrayNode;
   model: string;
   stream: boolean;
+  /** How many replies it asks for; no upstream may send another. */
+  n: number;
   /** The last user message's text; undefined when it has none, and then there is nothing to guard. */
   question: string | undefined;
 }
@@ -115,12 +118,17 @@ export function readRequest(bytes: Uint8Array): ChatRequest {
   const stream = member(root, "stream");
   if (stream !== undefined && (stream.kind !== "scalar" || typeof stream.value === "number"))
     throw bad("stream must be true or false", "stream");
+  const n = member(root, "n");
+  const replies = n?.kind === "scalar" ? (n.value ?? 1) : n === undefined ? 1 : undefined;
+  if (!Number.isInteger(replies) || Number(replies) < 1 || Number(replies) > MAX_N)
+    throw bad(`n must be a whole number from 1 to ${MAX_N}`, "n");
   return {
     text,
     root,
     messages,
     model: model.value,
     stream: stream?.value === true,
+    n: replies as number,
     question: questionOf(messages),
   };
 }
@@ -160,6 +168,9 @@ export function checkStrict(request: ChatRequest): void {
     refuse("response_format");
 }
 
+/** The most replies one request may ask for: OpenAI's own bound. */
+const MAX_N = 128;
+
 /** Every string of `node`, names included. */
 function* strings(node: JsonNode): Generator<StringNode> {
   if (node.kind === "string") yield node;
@@ -173,16 +184,19 @@ function* strings(node: JsonNode): Generator<StringNode> {
 
 /**
  * The splices that defuse every memory tag opener in the request: each string
- * on its own (neutraliseEntities), and each run of a message's consecutive
- * text parts as the one text a model reads it as (neutraliseAcross), so an
- * opener split between two parts is defused too. A signed reasoning block is
- * no exception: one holding an opener is changed, and its provider may refuse it.
+ * on its own, and each run of a message's consecutive text parts as the one
+ * text a model reads it as (defuse.ts), so an opener split between two parts
+ * is defused too. A signed reasoning block is no exception: one holding an
+ * opener is changed, and its provider may refuse it. An opener is what
+ * packages/tag says one is, `<`, its look-alikes and its character
+ * references before the word `engram`; a word written to look like that one
+ * (a Cyrillic letter in it) is left as it is.
  */
 function defusing(request: ChatRequest): Splice[] {
   const changed = new Map<StringNode, string>();
   for (const s of strings(request.root)) {
-    const safe = neutraliseEntities(s.value);
-    if (safe !== s.value) changed.set(s, safe);
+    const [safe] = defuse([s.value]);
+    if (safe !== undefined && safe !== s.value) changed.set(s, safe);
   }
   for (const m of request.messages.items) {
     const content = member(m, "content");
@@ -190,7 +204,7 @@ function defusing(request: ChatRequest): Splice[] {
     let run: StringNode[] = [];
     const close = () => {
       if (run.length > 1)
-        for (const [i, safe] of neutraliseAcross(run.map((n) => n.value)).entries()) {
+        for (const [i, safe] of defuse(run.map((n) => n.value)).entries()) {
           const node = run[i] as StringNode;
           if (safe !== node.value) changed.set(node, safe);
         }
