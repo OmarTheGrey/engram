@@ -749,7 +749,7 @@ The phases, in order (the plan's section 12): 0, baseline (GV1, GV2); 1, fast (G
 | GV8 | Timing parity: the guard's work does not depend on hidden items | merged into post-dogfood as #364 (2026-12-24) | GV1, GV3, GV4, GV5 |
 | GV9 | Sensitivity on items: the schema change, alone | merged into post-dogfood as #352 (2026-12-23) | GV3 |
 | GV10 | Clearance in policy: defaults, clearance per reader and purpose; the twelfth invariant | merged into post-dogfood as #370 (2026-12-25) | GV9, GV1, GV3, GV5, GV8 |
-| GV11 | Deterministic labellers and the monotone rule: any source raises, only the owner or a reviewer lowers | not started | GV9, GV10 |
+| GV11 | Deterministic labellers and the monotone rule: any source raises, only the owner or a reviewer lowers | not started | GV9, GV10, GV61, GV62, GV64 |
 | GV12 | The local model labeller: proposed raises off the guard path, measured on the team-memory benchmark | not started | GV11, GV13, GV45 |
 | GV13 | The label review queue: disputed and proposed labels before a reviewer | not started | GV11 |
 | GV14 | The three-way demonstration: no instruction, an instruction and the guard on a local model | not started | GV7, GV8, GV10, GV11, GV45 |
@@ -808,7 +808,10 @@ Amended on 2026-12-13: GV1, GV2, GV5 to GV8, GV10 to GV14, GV16 to GV19, GV21 to
 | GV56 | A guarded prompt's costs outside its deadline: a long prompt's seeks, the sweeps before it, and four smaller points | not started (a stub written 2026-12-26) | GV35 |
 | GV59 | Everything Engram does, measured and made as fast as it can be, under half a second wherever that is possible: every command, route, tool, page and background task on one list with a budget; six parts, GV59a to GV59f | not started; the first card of the round after round 6 (the lead, 2026-12-26) | every card of round 6 |
 | GV57 | The harness tests stop waiting on the shared test server's checkpoints: a server of their own | done, merges into post-dogfood in this PR (2026-12-26) | GV55, GV53 |
+| GV61 | An item records every label demand its words must satisfy: the schema half, its reading, and the index | not started (written 2026-12-26; its guard-path proof done) | GV10, GV59, GV62 |
+| GV62 | A version keeps the label it does not state, and a close never changes whose words they are | merged into post-dogfood as #391 (2026-12-26) | GV9, GV10 |
 | GV63 | The memory tag's defusing in time that grows with the text: one scan for the pi path, the AI SDK and the gateway, its output unchanged; and a survey of every pattern's growth | done, merges into post-dogfood in this PR (2026-12-26) | none |
+| GV64 | The owner's rule for labels: who may change one, and what an item in another's place takes | built on branch gv64-round6, reviewed, not merged (2026-12-26); card GV11 takes it | GV62 |
 | GV65 | A padded command cannot outlast the hook: one budget of counted work for the whole check, a block with its reason past it, no other host asked, the hook answering before the log, and a second process that refuses when the check is held up | done, merges into post-dogfood in this PR (2026-12-26) | none |
 | GV66 | Patterns whose work grows faster than the text a caller or a model writes: a request that could hold the server for minutes, and the rest of card GV63's survey | not started (written 2026-12-26); after round 6 | GV63, GV65 |
 | PC12 | The gates re-arranged (C on 3 January, D on 24 January, E on 14 February 2027), the paid runs last, and interim results on free endpoints registered before them | merged into post-dogfood as #322 (2026-12-13) | PC11 |
