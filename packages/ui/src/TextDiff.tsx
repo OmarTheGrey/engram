@@ -50,6 +50,12 @@ export function TextDiff({
           : `Lines removed or changed: ${diff.removed}. Lines added or changed: ${diff.added}.`}
       </p>
       <table>
+        <colgroup>
+          <col className="line-no" />
+          <col />
+          <col className="line-no" />
+          <col />
+        </colgroup>
         <thead>
           <tr>
             <th colSpan={2}>{beforeLabel}</th>

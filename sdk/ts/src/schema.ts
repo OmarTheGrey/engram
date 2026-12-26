@@ -102,6 +102,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/guard/view-as": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** View as (card GV24): for a named actor and purpose, which of the items the viewer may read that actor's guard would be given: the viewer's own read of the question (one read event, its reason ending `; viewing as <actor> (level <level>, member of <scopes>)`, the actor as the viewer described it, which the server does not check), then the named actor's guard over the viewer's returned ids, decided and recorded nowhere. Nothing about an item the viewer may not read, and no count; an item they reach only through a grant is shown to its owner alone. Runs no sweep and no adoption, as the guard runs none. Refused with 403 unverified_actor under --insecure-loopback, where the viewer is self-asserted. */
+        post: operations["guardViewAs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/guard/withheld": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The withheld-recall counts (card GV24): per purpose, the guards made and those that returned nothing, from the guards' read events; per purpose and category, the active items no clearance for that purpose reaches. Counts only, never an item, actor or scope, in steps of five, a count from 1 to the minimum (at least 5) less one answered null, and so is one whose rest of a known total would be from 1 to 4. One act can still move a count across a step. It counts every asker's guards, so it is the operator's, answered as POST /guard/stats is: in process, under the waiver, and on a server with credentials only to the actors --stats-reader names; anyone else gets one 403 whatever the log holds; refused (400) under responses.noninterference. */
+        post: operations["guardWithheld"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/scopes": {
         parameters: {
             query?: never;
@@ -2070,8 +2104,93 @@ export interface components {
                 last_error: string | null;
                 stopped_hung: boolean;
             } | null;
+            /** @description The principal snapshot's counts on this server's log handle since it opened (card GV4; card GV52's row 10, the console's latency panel): every reader's reads and guards together, never per actor, scope or item; null when the server keeps no handle counts. Like the rest of the statistics, the operator's, and refused under responses.noninterference. */
+            snapshot: {
+                /** @description Reads and guards whose reach was served from a principal snapshot (card GV4). */
+                hits: number;
+                /** @description Snapshots built from the projection. */
+                builds: number;
+                /** @description Snapshots brought forward from a shell by its events (card GV51), in place of a build. */
+                carried: number;
+                /** @description Snapshots refused under the log's lock (an event that can change reach appended between the look and the lock), so the read ran again whole. */
+                refused: number;
+                /** @description hits divided by hits, builds and carried; null before any read resolved. */
+                hit_rate: number | null;
+            } | null;
             notes: string[];
             slo?: components["schemas"]["SloReport"];
+        };
+        ViewAsRequest: {
+            actor: components["schemas"]["Actor"];
+            as: components["schemas"]["Actor"];
+            /** @description The question that actor's assistant would be asked; refused (400) without a word in it. */
+            question: string;
+            /** @description The viewed guard's purpose (card GV10): one of the policy's purposes.list (refused, 400, otherwise). The viewer's own read declares none. */
+            purpose?: string;
+            /** @description The viewed guard's cap: 1 to 100, default 10. */
+            k?: number;
+        };
+        ViewAsRow: {
+            item: components["schemas"]["MemoryItem"];
+            /** @description Its rank in the viewer's read. */
+            rank: number;
+            explanation: components["schemas"]["Explanation"] | null;
+            /** @description The read rule that admitted it to the actor viewed (a scope's row, or a grant's). */
+            admitted_by: string;
+            /**
+             * @description Its effective sensitivity level under the policy (card GV10).
+             * @enum {string}
+             */
+            level: "public" | "normal" | "private" | "sensitive";
+            /** @description Its effective category under the policy (card GV10). */
+            category: string;
+        };
+        ViewAsResponse: {
+            /** @description The actor viewed as the viewer described it, its scopes distinct and sorted. The server did not check the description, so the answer is about an actor with this level and these scopes, not about the person the id names. */
+            viewed: {
+                id: string;
+                /** @enum {string} */
+                level: "person" | "role" | "team" | "org";
+                memberships: string[];
+            };
+            purpose: string | null;
+            /** @description The items the viewed actor's guard would be given among the viewer's own read of the question (its first 200 by rank), in the viewer's rank order, capped at k. Nothing about an item the viewer may not read, and no count: an item the viewed actor reaches beyond the viewer is not named, counted or hinted at. An item they reach only through a grant is shown to the item's owner alone, since who an item is granted to is its owner's to know (ADR 0047); it takes no place under the cap. The viewed actor's own guard ranks everything it reaches, so it may rank these items below its cap. */
+            rows: components["schemas"]["ViewAsRow"][];
+            /** @description The id of the viewer's read event, whose reason ends `; viewing as <actor> (level <level>, member of <scopes>)` (and ` for purpose <p>`), the actor as the viewer described it; nothing is recorded in the viewed actor's name. */
+            decision_id: string;
+            /** @description The read rule the viewer's read was decided under. */
+            policy_id: string;
+            /** @description The policy: <id> v<version>. */
+            policy: string;
+        };
+        WithheldRequest: {
+            /** @description The smallest count answered: a count from 1 to minimum - 1 is answered null. At least 5 (the default) and a multiple of 5, the step counts are told in; more hides more. */
+            minimum?: number;
+        };
+        WithheldRow: {
+            /** @description The purpose, or null for guards declaring none. */
+            purpose: string | null;
+            /** @description Whether the purpose's guards are shown. */
+            shown: boolean;
+            /** @description Guards declaring it, from the log's own record, as the step it lies in, rounded down (n means n to n + step - 1); null, not shown, from 1 to minimum - 1, or when the rest of every guard in the log, or of POST /guard/stats' guards, would be from 1 to 4. */
+            guards: number | null;
+            /** @description Of those, the guards that returned no item, as its step; null when it is from 1 to minimum - 1, the rest of the purpose's guards from 1 to 4, or the purpose not shown. */
+            released_nothing: number | null;
+            /** @description Per declared category (then undeclared, when any item is in a category the policy no longer declares): the active items no clearance for this purpose reaches, so no reader but their owner is given them under it, as its step; null from 1 to minimum - 1; empty when the policy turns clearance off. */
+            cut_by_clearance: {
+                category: string;
+                items: number | null;
+            }[];
+        };
+        WithheldResponse: {
+            minimum: number;
+            /** @description The step counts are told in: a count n means n to n + step - 1, and 0 means none. */
+            step: number;
+            /** @description Whether the policy turns the clearance filter on. */
+            clearance: boolean;
+            purposes: components["schemas"]["WithheldRow"][];
+            notes: string[];
+            policy: string;
         };
         ScopesRequest: {
             actor: components["schemas"]["Actor"];
@@ -5608,7 +5727,7 @@ export interface components {
         ErrorResponse: {
             error: {
                 /** @enum {string} */
-                code: "bad_request" | "invalid_call" | "not_found" | "unsupported_media_type" | "payload_too_large" | "forbidden_host" | "forbidden_origin" | "unauthorized" | "forbidden_actor" | "unverified_actor" | "not_implemented" | "no_store" | "internal" | "too_many_requests";
+                code: "bad_request" | "invalid_call" | "broken_chain" | "not_found" | "unsupported_media_type" | "payload_too_large" | "forbidden_host" | "forbidden_origin" | "unauthorized" | "forbidden_actor" | "unverified_actor" | "not_implemented" | "no_store" | "internal" | "too_many_requests";
                 message: string;
                 card?: string;
             };
@@ -7661,6 +7780,202 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GuardStatsResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    guardViewAs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ViewAsRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ViewAsResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor); or, on this route, a view as by a self-asserted viewer under --insecure-loopback (unverified_actor, card GV24) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    guardWithheld: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithheldRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WithheldResponse"];
                 };
             };
             /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */

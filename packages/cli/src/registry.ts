@@ -295,7 +295,7 @@ const STATS_READER = flag({
   type: "string",
   multiple: true,
   label: "Guard statistics reader",
-  help: "with credentials: an actor shown the guard statistics (engram guard stats, memory_guard_stats), all askers' guard counts and stage buckets, so trusted as a reader of the decision export; repeatable; none by default",
+  help: "with credentials: an actor shown the guard statistics (engram guard stats, memory_guard_stats) and the withheld-recall counts (memory_withheld_counts), all askers' guard counts, stage buckets and purposes, so trusted as a reader of the decision export; repeatable; none by default",
   control: "list",
   advanced: true,
   card: "GV23",

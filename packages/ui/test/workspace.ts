@@ -26,7 +26,7 @@ import {
   strictContentHash,
   visibleEvents,
 } from "@engram/core";
-import { createApp, workspaceOf } from "@engram/server";
+import { createApp, keepLogChain, workspaceOf } from "@engram/server";
 import { type Actor, createEngramClient, type ReadResponse } from "../src/api/index.ts";
 
 // What the layer 6 test needs from core and the server, which the repository
@@ -70,6 +70,10 @@ export const PROCEDURES_REVIEW_DIR = fileURLToPath(
 export const FINDINGS_DIR = fileURLToPath(
   new URL("../../../fixtures/workspaces/findings/", import.meta.url),
 );
+/** Card GV24: the Govern console's fixture workspace. */
+export const GOVERN_DIR = fileURLToPath(
+  new URL("../../../fixtures/workspaces/govern/", import.meta.url),
+);
 export const KNOWLEDGE_DIR = fileURLToPath(
   new URL("../../../fixtures/workspaces/knowledge/", import.meta.url),
 );
@@ -82,7 +86,7 @@ export const TWIN_PROFILE = fileURLToPath(
 export const PORT = 7313;
 export const BASE = `http://127.0.0.1:${PORT}`;
 
-type Step =
+export type Step =
   | { op: "write"; as: string; at: string; item: Record<string, unknown> }
   | { op: "read"; as: string; at: string; text?: string }
   // Card E8.8: an approval attempted through POST /approvals/approve.
@@ -91,7 +95,9 @@ type Step =
   | { op: "lint"; as: string; at: string; scope: string }
   | { op: "policy"; as: string; at: string }
   // Card E9.6: a replay file presented through POST /procedures/admit, by the item's owner into its scope.
-  | { op: "present"; as: string; at: string; item_id: string; replay: string };
+  | { op: "present"; as: string; at: string; item_id: string; replay: string }
+  // Card GV24: a guard through POST /guard, with its purpose when it declares one.
+  | { op: "guard"; as: string; at: string; question: string; purpose?: string };
 
 export interface Workload {
   now: string;
@@ -229,6 +235,43 @@ export const replayFile = (path: string) => `${PROCEDURES_DIR}${path}`;
 /** The findings view's fixture workspace (card E8.7): seeded under seed-policy.yaml, linted under policy.yaml. */
 export const findingsWorkspace = () => fixtureWorkspace(FINDINGS_DIR, `${FINDINGS_DIR}policy.yaml`);
 
+/**
+ * The Govern console's fixture workspace (card GV24): a clearance policy, a
+ * pay team the viewer is not in, a denied and a held write, and guards by
+ * purpose (fixtures/workspaces/govern/). Its log keeps the hash chain, as
+ * every opened workspace's does, so the chain page has a head; its guards are
+ * timed by a scripted timer (guardTimer), so the latency page's figures are
+ * the fixture's, the same on every run, and no measurement.
+ */
+export const governWorkspace = (extra: { before?: readonly Step[] } = {}) =>
+  fixtureWorkspace(GOVERN_DIR, `${GOVERN_DIR}policy.yaml`, "workload.json", {
+    chain: true,
+    timer: guardTimer(),
+    ...extra,
+  });
+
+/**
+ * A scripted timer (card GV24): each call moves it by the next of a fixed
+ * list of milliseconds, so every stage of every guard takes a stated time.
+ * The list's length shares no factor with the calls a guard makes, so stages
+ * vary from guard to guard; one entry is long, so a histogram has a tail.
+ */
+export function guardTimer(): () => number {
+  const steps = [0.3, 1.2, 0.4, 2.6, 0.7, 1.9, 0.2, 3.4, 0.6, 0.9, 1.4, 0.3, 5.5, 0.8, 1.1, 2.1];
+  const long = [22, 38, 64];
+  let t = 0;
+  let n = 0;
+  return () => {
+    const step =
+      n % 197 === 196
+        ? (long[Math.floor(n / 197) % long.length] as number)
+        : (steps[(n * 7) % 16] as number);
+    n++;
+    t += step;
+    return t;
+  };
+}
+
 /** The Knowledge screens' fixture workspace (card E9.3), under the Knowledge profile. */
 export const knowledgeWorkspace = () => fixtureWorkspace(KNOWLEDGE_DIR, KNOWLEDGE_PROFILE);
 
@@ -270,6 +313,12 @@ export async function fixtureWorkspace(
     distillTasks?: ReadonlyMap<string, string>;
     /** The policy as the workspace decides with it, from the file's (card TW43's approval route). */
     policy?: (p: Policy) => Policy;
+    /** Card GV24: keep the log's hash chain from its first event, as an opened workspace does. */
+    chain?: boolean;
+    /** Card GV24: the plane's and the app's timer; without one no guard is timed. */
+    timer?: () => number;
+    /** Card GV24: steps run before the workload's own. */
+    before?: readonly Step[];
   } = {},
 ) {
   const w = workload(dir, file);
@@ -280,6 +329,7 @@ export async function fixtureWorkspace(
   const policy = load(policyFile);
   const db = openSqlite(":memory:");
   migrate(db);
+  if (extra.chain === true) keepLogChain(db);
   const adapter = createFakeAdapter();
   let n = 0;
   const newId = () => `01940000-0000-7000-8000-1${String(++n).padStart(11, "0")}`;
@@ -296,6 +346,7 @@ export async function fixtureWorkspace(
         adapter,
         policy: p,
         newId,
+        ...(extra.timer === undefined ? {} : { timer: extra.timer }),
         ...(lintModel === undefined ? {} : { lintModel }),
         ...(extra.distillTasks === undefined ? {} : { distillTasks: extra.distillTasks }),
       },
@@ -307,7 +358,7 @@ export async function fixtureWorkspace(
   let served = serve(w.seed_policy === undefined ? policy : load(`${dir}${w.seed_policy}`));
   const reads = new Map<string, ReadResponse>();
   const decisions: string[] = [];
-  for (const step of w.steps) {
+  for (const step of [...(extra.before ?? []), ...w.steps]) {
     const actor = w.actors[step.as] as Actor;
     const { client } = served;
     clock = step.at;
@@ -340,6 +391,16 @@ export async function fixtureWorkspace(
       for (const f of data.findings) decisions.push(`${f.item_id} lint ${f.lint_id}`);
     } else if (step.op === "policy") {
       served = serve(policy);
+    } else if (step.op === "guard") {
+      const { data, error } = await client.POST("/api/v1/guard", {
+        body: {
+          actor,
+          question: step.question,
+          ...(step.purpose === undefined ? {} : { purpose: step.purpose }),
+        },
+      });
+      if (data === undefined) throw new Error(`fixture guard failed: ${JSON.stringify(error)}`);
+      decisions.push(`guard ${step.purpose ?? "-"} ${data.items.length}`);
     } else {
       const { data, error } = await client.POST("/api/v1/read", {
         body: { actor, ...(step.text ? { text: step.text } : {}) },

@@ -21,17 +21,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { builtUi, listen, UI_DIST } from "../../packages/ui/test/frozen.ts";
 import {
-  builtUi,
   createKey,
   type Listening,
-  listen,
   openCredentials,
   passingReplay,
   proceduresReviewWorkspace,
   proceduresWorkspace,
   replayFile,
-  UI_DIST,
 } from "../../packages/ui/test/workspace.ts";
 
 const PASSING = "edit-a-file-and-check-the-edit";
@@ -90,7 +88,9 @@ describe.skipIf(skip !== undefined)("the inspector's Procedures screens", () => 
 
   beforeAll(async () => {
     if (builtUi() === null)
-      throw new Error(`the inspector is not built in ${UI_DIST}; run make ui (make test-e2e does)`);
+      throw new Error(
+        `the inspector is not built in ${UI_DIST}; run make ui-frozen (make test-e2e does)`,
+      );
     fixture = await proceduresWorkspace();
     dir = mkdtempSync(join(tmpdir(), "engram-e2e-procedures-"));
     const keys = join(dir, "keys.json");
@@ -230,7 +230,10 @@ describe.skipIf(skip !== undefined)("the inspector's Procedures screens", () => 
       await loadReplay(other, PASSING_ID, PASSING);
       await other.getByTestId("procedure-admit").click();
       await other.getByTestId("procedures-problem").waitFor();
-      expect(await other.getByTestId("procedures-problem").textContent()).toContain("ADR 0046");
+      // The refusal in plain words: a page names no card or decision record (card GV24's review).
+      const refusal = await other.getByTestId("procedures-problem").textContent();
+      expect(refusal).toContain("admits only from a verified user-sourced actor: this server");
+      expect(refusal).not.toMatch(/ADR \d|card [A-Z]/);
       expect(loopback.workspace.plane.events()).toHaveLength(logged);
       // An outsider: nothing of anyone's procedures.
       await other.getByTestId("viewer-id").fill("person:eve");

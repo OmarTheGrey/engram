@@ -327,10 +327,12 @@ describe("twinScreen", () => {
     ]);
     const v = twinScreen(answer(), { readers });
     const line = (id: string) => twinLines(v).find((l) => l.itemId === id);
-    expect(line("f-1")?.readers?.summary).toBe("you, person:sam (grant until 2026-12-31)");
+    expect(line("f-1")?.readers?.summary).toBe(
+      "you, person:sam (grant until 2026-12-31T00:00:00.000Z)",
+    );
     expect(line("f-1")?.readers?.readers.map((r) => [r.who, r.how])).toEqual([
       ["you", "owner"],
-      ["person:sam", "grant until 2026-12-31"],
+      ["person:sam", "grant until 2026-12-31T00:00:00.000Z"],
     ]);
     expect(line("g-1")?.readers?.summary).toBe("only you: held back");
     expect(line("g-1")?.readers?.closed?.policyId).toBe("engram/withhold/set");

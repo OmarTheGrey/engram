@@ -274,6 +274,26 @@ args: {"slo": true}
 expect: ok
 ```
 
+## See what a colleague's assistant would be told
+
+memory_view_as (the govern toolset) answers, for another actor and a question, which of the items you may read yourself their guard would be given, each with its sensitivity level and category and the rule that admits it to them. It is bounded by your own read: an item they reach that you may not read is never named, counted or hinted at, so an empty answer says nothing about what they hold beyond you. An item they reach only through a grant is shown to you only when you own it, since who an item is granted to is its owner's to know. Your read is recorded with a reason naming them as you described them; nothing is recorded in their name. With `purpose`, their guard declares it, and their clearance for it applies. Describe them as you know them (id, level, memberships). The server does not check the description, so never pass the answer on as a fact about that person: say it is what an actor with that level and those scopes would be given. Their own guard ranks everything they reach, so it may rank these items below its cap.
+
+```engram-call
+tool: memory_view_as
+args: {"whose": {"id": "person:sam", "level": "person", "memberships": ["person:sam", "team:core"]}, "question": "pull requests"}
+expect: ok
+```
+
+## See what clearance costs recall
+
+memory_withheld_counts (the govern toolset) is the operator's view, per purpose, of the guards made and those that found nothing, and per category the active items no clearance for that purpose reaches, so no reader but their owner is given them under it. Counts only, never an item, an actor or a scope, told in steps of five ("10 to 14"), zero as zero; a count from 1 to the minimum less one is not shown, nor one whose rest of a known total would be a few. One act can still move a count across a step, so whoever reads these counts before and after may learn of it, and a reader can arrange the crossing with guards of its own, which tells the exact count and shows the next act: do not say they tell nothing of one person. Like the statistics it is refused to an actor the operator did not name; carry on without it and tell the user the operator can read it.
+
+```engram-call
+tool: memory_withheld_counts
+args: {}
+expect: ok
+```
+
 ## Correct a fact
 
 Find the stored fact, write its new version with `supersedes`, then accept the close of the old one: two calls, the plan and then its token. (`memory_supersede` with the new id alone shows the plan without acting.)

@@ -23,6 +23,8 @@ import {
 } from "@engram/view";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import type { Actor, AskPersonResponse, AskStatus, EngramClient } from "./api/index.ts";
+import { useLatest, useRefresh } from "./console/live.ts";
+import { Time, Timed } from "./console/Time.tsx";
 import { ApiError, askPerson, fetchAsks, fetchTwinAsk } from "./data.ts";
 import { twinLabelling } from "./twin-label.ts";
 
@@ -30,7 +32,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** What the page says when the server refuses an ask from a self-asserted viewer. */
 export const UNVERIFIED_ASK =
-  "This inspector is served under --insecure-loopback, where the viewer is self-asserted, so the server refuses to ask a twin: a twin is read only as a verified asker (ADR 0063, decision 6). Serve the workspace with credentials (engram serve --keys or --issuer) and open the page with your own key.";
+  "This inspector is served under --insecure-loopback, where the viewer is self-asserted, so the server refuses to ask a twin: a twin is read only as a verified asker. Serve the workspace with credentials (engram serve --keys or --issuer) and open the page with your own key.";
 
 /** The element id of an evidence row, which a citation in prose links to (card TW43's fix pass, 6). */
 const rowAnchor = (itemId: string) => `twin-ask-row-${itemId}`;
@@ -92,9 +94,11 @@ function EvidenceRow({ row }: { row: TwinAskView["rows"][number] }) {
           {row.trust}, {row.trustWords}
         </span>
         {" · "}
-        {row.kind}, {row.class}, in {row.scope}, v{row.version} · {row.validity} ·{" "}
-        <span data-testid="twin-ask-item-admitted">{row.admitted}</span> · rule{" "}
-        <code data-testid="twin-ask-item-rule">{row.policy_id}</code>
+        {row.kind}, {row.class}, in {row.scope}, v{row.version} · <Timed text={row.validity} /> ·{" "}
+        <span data-testid="twin-ask-item-admitted">
+          <Timed text={row.admitted} />
+        </span>{" "}
+        · rule <code data-testid="twin-ask-item-rule">{row.policy_id}</code>
       </div>
     </li>
   );
@@ -140,9 +144,14 @@ function AskPersonForm({
       </button>
       {sent !== null && (
         <p data-testid="twin-ask-person-result" data-decision={sent.decision}>
-          {sent.decision === "allow"
-            ? `Sent as question ${sent.ask_id ?? ""}: ${sent.message}`
-            : `Not sent: ${sent.event.reason} (${sent.event.policy_id})`}
+          {sent.decision === "allow" ? (
+            <>
+              Sent as question {sent.ask_id ?? ""}:{" "}
+              <Timed text={sent.message} recorded={sent.event.reason} />
+            </>
+          ) : (
+            `Not sent: ${sent.event.reason} (${sent.event.policy_id})`
+          )}
         </p>
       )}
       {error !== null && (
@@ -226,7 +235,7 @@ function YourQuestions({ asks }: { asks: readonly AskStatus[] }) {
         <ul>
           {asks.map((a) => (
             <li key={a.ask_id} data-testid="twin-asks-row" data-state={a.state}>
-              {a.state}: to {a.person}, {a.opened_at}
+              {a.state}: to {a.person}, <Time iso={a.opened_at} />
               {a.question !== null && <> · “{a.question}”</>}
               {a.answer !== null && (
                 <>
@@ -235,7 +244,11 @@ function YourQuestions({ asks }: { asks: readonly AskStatus[] }) {
                   <a href={itemHref(a.answer.item_id)}>
                     <code>{a.answer.item_id.slice(-12)}</code>
                   </a>
-                  {a.answer.expires === null ? "" : `, shared until ${a.answer.expires}`}
+                  {a.answer.expires !== null && (
+                    <>
+                      , shared until <Time iso={a.answer.expires} />
+                    </>
+                  )}
                 </>
               )}
               {a.reply !== null && <> · their reply: “{a.reply}”</>}
@@ -267,11 +280,15 @@ export function TwinAsk({
   const [busy, setBusy] = useState(false);
   const [asks, setAsks] = useState<AskStatus[] | null>(null);
 
+  const refresh = useRefresh();
+  const latest = useLatest();
   const listAsks = useCallback(() => {
+    // Refresh lists the viewer's own questions again; it never asks a twin again, which is an ask of its own.
+    void refresh;
     fetchAsks(client, viewer)
       .then((r) => setAsks(r.asks))
       .catch(() => setAsks(null));
-  }, [client, viewer]);
+  }, [client, viewer, refresh]);
   useEffect(listAsks, [listAsks]);
 
   const ask = (e: FormEvent) => {
@@ -279,15 +296,18 @@ export function TwinAsk({
     const who = person.trim();
     const words = question.trim();
     if (who === "" || words === "") return;
+    const newest = latest();
     setBusy(true);
     setError(null);
     fetchTwinAsk(client, viewer, who, words, at.trim())
       .then((answer) => {
+        if (!newest()) return;
         setUnverified(false);
         setView(twinAskView(answer, twinLabelling, words));
         setAsked((n) => n + 1);
       })
       .catch((x) => {
+        if (!newest()) return;
         setView(null);
         if (x instanceof ApiError && x.status === 403) setUnverified(true);
         else setError(message(x));
@@ -303,7 +323,7 @@ export function TwinAsk({
 
   return (
     <section className="told twin-ask" data-testid="twin-ask">
-      <h2>Ask a twin</h2>
+      <h1>Ask a twin</h1>
       <p className="muted">{TWIN_ASK_NOTE}</p>
       <form className="twin-ask-form" data-testid="twin-ask-form" onSubmit={ask}>
         <label>

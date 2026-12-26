@@ -23,6 +23,10 @@ export const AGENT_PROFILE_TOOLS = [
   "memory_guard",
   // Card GV23: POST /guard/stats, which the option refuses (400) to every caller.
   "memory_guard_stats",
+  // Card GV24: view as answers inside the viewer's own read; the withheld-recall
+  // counts are POST /guard/withheld, which the option refuses (400) to every caller.
+  "memory_view_as",
+  "memory_withheld_counts",
   "memory_supersede",
   "memory_simulate",
   "memory_events",

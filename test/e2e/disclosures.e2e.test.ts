@@ -19,20 +19,18 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { builtUi, listen, UI_DIST } from "../../packages/ui/test/frozen.ts";
 import {
   attestingDb,
-  builtUi,
   createApp,
   createFakeAdapter,
   createKey,
   type Listening,
-  listen,
   migrate,
   openCredentials,
   openSqlite,
   parsePolicy,
   TWIN_PROFILE,
-  UI_DIST,
   workspaceOf,
 } from "../../packages/ui/test/workspace.ts";
 
@@ -111,7 +109,9 @@ describe.skipIf(skip !== undefined)("the inspector shows the owner who was told 
 
   beforeAll(async () => {
     if (builtUi() === null)
-      throw new Error(`the inspector is not built in ${UI_DIST}; run make ui (make test-e2e does)`);
+      throw new Error(
+        `the inspector is not built in ${UI_DIST}; run make ui-frozen (make test-e2e does)`,
+      );
     const policy = parsePolicy(readFileSync(TWIN_PROFILE, "utf8"), TWIN_PROFILE);
     const raw = openSqlite(":memory:");
     migrate(raw);
@@ -216,7 +216,7 @@ describe.skipIf(skip !== undefined)("the inspector shows the owner who was told 
     expect(await items.count()).toBe(2);
     const text = await samLane.textContent();
     expect(text).toContain("The release train leaves at 15:00 UTC on Thursdays.");
-    expect(text).toContain("by your grant to person:sam until 2027-03-01T00:00:00.000Z");
+    expect(text).toContain("by your grant to person:sam until 1 Mar 2027, 00:00 UTC");
     const now = await samLane
       .getByTestId("told-grant-now")
       .evaluateAll((els) => els.map((e) => e.getAttribute("data-now")).sort());

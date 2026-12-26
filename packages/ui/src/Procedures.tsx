@@ -44,6 +44,9 @@ import type {
   ProceduresResponse,
   Replay,
 } from "./api/index.ts";
+import { useClearOnRefresh, useLatest, useRefresh } from "./console/live.ts";
+import { Waiting } from "./console/parts.tsx";
+import { Time, Timed } from "./console/Time.tsx";
 import { admitProcedure, checkReplay, fetchProcedures, refuseRequest } from "./data.ts";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -63,10 +66,13 @@ export function Procedures({
   const [problem, setProblem] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [reload, setReload] = useState(0);
+  const refresh = useRefresh();
+  useClearOnRefresh(setProblem);
 
   useEffect(() => {
     let live = true;
     void reload;
+    void refresh;
     fetchProcedures(client, viewer)
       .then((q) => {
         if (!live) return;
@@ -77,7 +83,7 @@ export function Procedures({
     return () => {
       live = false;
     };
-  }, [client, viewer, reload]);
+  }, [client, viewer, reload, refresh]);
 
   const decided = (itemId: string, call: Promise<GateResponse>) =>
     call
@@ -88,8 +94,12 @@ export function Procedures({
       })
       .catch((e) => setProblem(message(e)));
 
+  const chosen =
+    route.page === "queue" ? undefined : queue?.procedures.find((e) => e.item.id === route.itemId);
   return (
-    <main className="procedures" data-testid="procedures">
+    <div className="procedures" data-testid="procedures">
+      {/* One heading over every state, so the focus a menu gave it stays when the answer comes. */}
+      <h1>{chosen === undefined ? "Procedures" : procedureLabel(chosen)}</h1>
       {problem !== null && (
         <p className="error" role="alert" data-testid="procedures-problem">
           {problem}
@@ -97,7 +107,7 @@ export function Procedures({
       )}
       {outcome !== null && <OutcomeLine outcome={outcome} />}
       {queue === null ? (
-        <p className="empty">Reading the procedures.</p>
+        <Waiting what="the procedures" failed={problem !== null} />
       ) : route.page === "queue" ? (
         <Queue queue={queue} />
       ) : (
@@ -116,7 +126,7 @@ export function Procedures({
           }
         />
       )}
-    </main>
+    </div>
   );
 }
 
@@ -135,7 +145,10 @@ function OutcomeLine({ outcome: { itemId, answer } }: { outcome: Outcome }) {
     >
       <span className={`decision ${answer.decision}`}>{answer.decision}</span>{" "}
       {`${e.op} on ${itemId}: `}
-      <span data-testid="procedure-outcome-reason">{e.reason}</span> <code>{e.policy_id}</code>
+      <span data-testid="procedure-outcome-reason" data-recorded="">
+        {e.reason}
+      </span>{" "}
+      <code>{e.policy_id}</code>
     </p>
   );
 }
@@ -144,13 +157,12 @@ function Queue({ queue }: { queue: ProceduresResponse }) {
   const { candidates, others } = procedureGroups(queue.procedures);
   return (
     <section>
-      <h2>Procedures</h2>
       <p className="muted">
         Procedural memories (Distill) in the scopes you may read as a member, judged under policy{" "}
         <code data-testid="procedures-policy">{queue.policy}</code>. A candidate is admitted only
         when a replay on tasks it was not induced from passes {queue.rule.replay_k} of{" "}
-        {queue.rule.replay_n} (ADR 0011, ADR 0046). The validation record shown is what the log
-        records of its last presentation.
+        {queue.rule.replay_n}. The validation record shown is what the log records of its last
+        presentation.
       </p>
       <h3>Candidates</h3>
       {candidates.length === 0 ? (
@@ -273,7 +285,6 @@ function ProcedurePage({
           Back to the procedures
         </a>
       </p>
-      <h2>{procedureLabel(entry)}</h2>
       {entry.description !== null && <p>{entry.description}</p>}
       <dl>
         <dt>item</dt>
@@ -296,7 +307,9 @@ function ProcedurePage({
         <dt>safety scan</dt>
         <dd data-testid="procedure-scan">{scanText(entry.scan)}</dd>
         <dt>drift</dt>
-        <dd data-testid="procedure-drift">{driftText(entry)}</dd>
+        <dd data-testid="procedure-drift">
+          <Timed text={driftText(entry)} />
+        </dd>
       </dl>
       {entry.scan.findings !== null && entry.scan.findings.length > 0 && (
         <ul>
@@ -347,7 +360,7 @@ function ProcedurePage({
           </caption>
           <thead>
             <tr>
-              <th>When</th>
+              <th>When (UTC)</th>
               <th>Who</th>
               <th>Decision</th>
               <th>Record</th>
@@ -363,7 +376,9 @@ function ProcedurePage({
                 data-decision={p.decision}
                 data-policy={p.policy_id}
               >
-                <td>{p.ts}</td>
+                <td>
+                  <Time iso={p.ts} zoned />
+                </td>
                 <td>{p.actor}</td>
                 <td>
                   {p.op} <span className={`decision ${p.decision}`}>{p.decision}</span>
@@ -376,7 +391,9 @@ function ProcedurePage({
                     ? "-"
                     : `${p.record.k} of ${p.record.n}`}
                 </td>
-                <td className="reason">{p.reason}</td>
+                <td className="reason" data-recorded="">
+                  {p.reason}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -388,7 +405,12 @@ function ProcedurePage({
           {entry.request.route === null
             ? ", for any reviewer the policy admits"
             : `, routed to ${entry.request.approvers.join(", ")}`}
-          {entry.request.expires_at === null ? "" : `, expiring ${entry.request.expires_at}`}.
+          {entry.request.expires_at !== null && (
+            <>
+              , expiring <Time iso={entry.request.expires_at} />
+            </>
+          )}
+          .
         </p>
       )}
       {item.status === "candidate" && (
@@ -425,17 +447,21 @@ function Admission({
   const request = entry.request;
   const mayReject = request !== null && request.state === "pending" && request.may_decide;
 
+  const latest = useLatest();
   const load = async (file: File | undefined) => {
+    // The check of a file chosen before never lands under the one chosen since.
+    const newest = latest();
     setCheck(null);
     setReplay(null);
     if (file === undefined) return;
     const parsed = parseReplay(await file.text());
+    if (!newest()) return;
     if (typeof parsed === "string") return setProblem(parsed);
     setProblem(null);
     setReplay(parsed);
     checkReplay(client, viewer, entry, parsed)
-      .then(setCheck)
-      .catch((e) => setProblem(message(e)));
+      .then((c) => newest() && setCheck(c))
+      .catch((e) => newest() && setProblem(message(e)));
   };
 
   return (
@@ -443,8 +469,8 @@ function Admission({
       <h3>Admit, reject, or leave it a candidate</h3>
       <p className="muted">
         {entry.review
-          ? `You do not own it: you present its replay as a reviewer (ADR 0026), and the approval route for ${entry.item.scope} decides whether you may (ADR 0053).`
-          : "You own it: you present its replay as the person who ran it (ADR 0046)."}{" "}
+          ? `You do not own it: you present its replay as a reviewer, and the approval route for ${entry.item.scope} decides whether you may.`
+          : "You own it: you present its replay as the person who ran it."}{" "}
         Load the replay file the runner recorded for it. Leaving it a candidate writes nothing.
       </p>
       <label>
@@ -523,7 +549,7 @@ function Admission({
           >
             The promotion gate would now:{" "}
             <span className={`decision ${check.decision.decision}`}>{check.decision.decision}</span>{" "}
-            <code>{check.decision.policy_id}</code>: {check.decision.reason}
+            <code>{check.decision.policy_id}</code>: <Timed text={check.decision.reason} />
           </p>
           <p
             data-testid="replay-admission"
@@ -577,7 +603,7 @@ function Admission({
         </form>
       ) : (
         <p className="muted" data-testid="procedure-no-reject">
-          Rejecting is an approver's refusal of its request (ADR 0053), which you may not give here:
+          Rejecting is an approver's refusal of its request, which you may not give here:
           {request === null
             ? " it has no request."
             : " its request is closed, or the policy does not let you decide it."}

@@ -48,12 +48,19 @@
 // GV34) ends its reason, after any purpose clause, with `; audience <n>
 // <digest>`: the distinct ids it named and a digest of them, never an id,
 // shown to the asker as written; its counts never count an item a member
-// of the audience may not read, which is out of the guard's reach. A plain read's
+// of the audience may not read, which is out of the guard's reach. A viewer's
+// read for view as (card GV24, plane/view-as.ts) ends its reason with
+// `; viewing as <actor> (level <level>, member of <scopes>)`, and ` for
+// purpose <p>` when the named actor's guard declared one: the viewer's own
+// input, shown to it too, naming the actor whose guard was decided over the
+// viewer's returned items and recorded nowhere, as the viewer described it,
+// since nothing checks the description and the answer depends on it. No read
+// has both, since view as names no audience. A plain read's
 // reason has none of these clauses, byte for byte as before the cards.
 import { z } from "zod";
 import { shownStubReason } from "../log/chain.ts";
 import { clauseIn, withoutClause } from "../policy/person-acts.ts";
-import type { MemoryEvent } from "../schema.ts";
+import type { MemoryEvent, ScopeLevel } from "../schema.ts";
 
 const count = z.int().nonnegative();
 
@@ -105,6 +112,7 @@ export function formatReadReason(
   askedOf?: string,
   guard?: GuardMark,
   purpose?: string,
+  viewing?: Viewing,
 ): string {
   const c = counts;
   return (
@@ -135,8 +143,48 @@ export function formatReadReason(
     (purpose === undefined ? "" : `${PURPOSE_CLAUSE}${purpose}`) +
     (guard?.audience === undefined
       ? ""
-      : `${AUDIENCE_CLAUSE}${guard.audience.size} ${guard.audience.digest}`)
+      : `${AUDIENCE_CLAUSE}${guard.audience.size} ${guard.audience.digest}`) +
+    (viewing === undefined
+      ? ""
+      : `${VIEWING_CLAUSE}${viewing.actor} (level ${viewing.level}, member of ${viewing.memberships.length === 0 ? NO_SCOPE : viewing.memberships.join(", ")})${viewing.purpose === undefined ? "" : `${VIEWING_PURPOSE}${viewing.purpose}`}`)
   );
+}
+
+/**
+ * What a viewer's read for view as records of the view (card GV24): the actor
+ * whose guard was decided over the viewer's returned items, its level and
+ * scopes as the viewer described them, and that guard's purpose when it
+ * declared one.
+ */
+export interface Viewing {
+  actor: string;
+  level: ScopeLevel;
+  /** Scopes (schema.ts Scope), distinct. */
+  memberships: readonly string[];
+  purpose?: string;
+}
+
+/**
+ * The actor a viewer's read viewed as, its level and scopes as the viewer
+ * described them, and that guard's purpose (null when it declared none), from
+ * the read event's reason (card GV24); null for any other read, any other
+ * event, and a reason the plane did not write.
+ */
+export function readViewedAs(event: Pick<MemoryEvent, "op" | "reason">): {
+  actor: string;
+  level: ScopeLevel;
+  memberships: string[];
+  purpose: string | null;
+} | null {
+  if (event.op !== "read" || parseReadReason(event.reason) === null) return null;
+  const m = REASON.exec(withoutClause(event.reason));
+  if (m?.[27] === undefined) return null;
+  return {
+    actor: m[27],
+    level: m[28] as ScopeLevel,
+    memberships: m[29] === NO_SCOPE ? [] : String(m[29]).split(", "),
+    purpose: m[30] ?? null,
+  };
 }
 
 /**
@@ -218,6 +266,9 @@ const FETCH_CLAUSE = "; fetch cut at ";
 const DEADLINE_CLAUSE = "; cut at deadline after ";
 const PURPOSE_CLAUSE = "; purpose ";
 const AUDIENCE_CLAUSE = "; audience ";
+const VIEWING_CLAUSE = "; viewing as ";
+const VIEWING_PURPOSE = " for purpose ";
+const NO_SCOPE = "no scope";
 /** The asked-of clause at a reason's end, as formatReadReason writes it. */
 const ASKED_AT_END =
   /; asked of \S+?(?=; guard|; purpose [a-z][a-z0-9-]*(?:; audience [1-9]\d* \S+)?$|; audience [1-9]\d* \S+$|$)/;
@@ -230,7 +281,7 @@ const OUT_OF_REACH_COUNT =
   /\d+ projected (?:item|items) outside the reader's reach were not candidates/;
 
 const REASON =
-  /^returned (\d+) of (\d+) candidates; (\d+) filtered \((\d+) outside the validity window, (\d+) not active, (\d+) past their ttl, (\d+) by a grant's class or expiry\); (?:(\d+) cut by the read limit; )?(?:(\d+) projected (item|items) outside the reader's reach were not candidates|items outside the reader's reach are not counted for the reader)(?:; validity windows judged at (\S+))?(?:; narrowed by ((?:scope|owner|class)(?:(?:, | and )(?:owner|class|admitted))*))?(?:; read by id (\S+))?(?:; asked of (\S+))?(; guard(?:; (\d+) (id|ids) proposed, (\d+) admitted)?(?:; fetch cut at ([1-9]\d*))?(?:; cut at deadline after (\d+) of (\d+) fetched)?(?:; cut to (\d+) of (\d+))?)?(?:; purpose ([a-z][a-z0-9]*(?:-[a-z0-9]+)*))?(?:; audience ([1-9]\d*) (sha256:[0-9a-f]{64}|hmac-sha256:[0-9a-f]{8}:[0-9a-f]{64}))?$/;
+  /^returned (\d+) of (\d+) candidates; (\d+) filtered \((\d+) outside the validity window, (\d+) not active, (\d+) past their ttl, (\d+) by a grant's class or expiry\); (?:(\d+) cut by the read limit; )?(?:(\d+) projected (item|items) outside the reader's reach were not candidates|items outside the reader's reach are not counted for the reader)(?:; validity windows judged at (\S+))?(?:; narrowed by ((?:scope|owner|class)(?:(?:, | and )(?:owner|class|admitted))*))?(?:; read by id (\S+))?(?:; asked of (\S+))?(; guard(?:; (\d+) (id|ids) proposed, (\d+) admitted)?(?:; fetch cut at ([1-9]\d*))?(?:; cut at deadline after (\d+) of (\d+) fetched)?(?:; cut to (\d+) of (\d+))?)?(?:; purpose ([a-z][a-z0-9]*(?:-[a-z0-9]+)*))?(?:; audience ([1-9]\d*) (sha256:[0-9a-f]{64}|hmac-sha256:[0-9a-f]{8}:[0-9a-f]{64}))?(?:; viewing as (\S+?) \(level (person|role|team|org), member of (no scope|[A-Za-z0-9._\-/:]+(?:, [A-Za-z0-9._\-/:]+)*)\)(?: for purpose ([a-z][a-z0-9]*(?:-[a-z0-9]+)*))?)?$/;
 
 /**
  * A read event's reason as its reader is shown it (card RD2): formatReadReason's

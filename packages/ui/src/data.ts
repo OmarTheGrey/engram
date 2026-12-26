@@ -28,6 +28,7 @@ import {
   explainTarget,
   explainView,
   type Lane,
+  plainText,
 } from "@engram/view";
 import type {
   Actor,
@@ -82,22 +83,29 @@ import type {
   WriteResponse,
 } from "./api/index.ts";
 
-/** A call the server answered with an error, carrying its status and message. */
+/** A call the server answered with an error, carrying its status, its code and its message in plain words. */
 export class ApiError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
-    super(message);
+  /** The contract's error code, or undefined for an answer that is not the contract's. */
+  readonly code: string | undefined;
+  constructor(status: number, message: string, code?: string) {
+    super(plainText(message));
     this.name = "ApiError";
     this.status = status;
+    this.code = code;
   }
 }
 
 export function fail(response: Response, error: unknown): never {
-  const message =
+  const said =
     typeof error === "object" && error !== null && "error" in error
-      ? String((error as { error: { message?: unknown } }).error.message)
-      : `HTTP ${response.status}`;
-  throw new ApiError(response.status, message);
+      ? (error as { error: { message?: unknown; code?: unknown } }).error
+      : undefined;
+  throw new ApiError(
+    response.status,
+    said === undefined ? `HTTP ${response.status}` : String(said.message),
+    typeof said?.code === "string" ? said.code : undefined,
+  );
 }
 
 /** The viewer `engram serve --as` named, or null. */
@@ -105,6 +113,19 @@ export async function fetchViewer(client: EngramClient): Promise<Actor | null> {
   const { data, error, response } = await client.GET("/api/v1/viewer");
   if (data === undefined) fail(response, error);
   return data.viewer;
+}
+
+/** Who the page acts as and how the server answers it, in one GET /viewer (card GV24's header). */
+export async function fetchSession(
+  client: EngramClient,
+): Promise<{ viewer: Actor | null; credential: boolean; noninterference: boolean }> {
+  const { data, error, response } = await client.GET("/api/v1/viewer");
+  if (data === undefined) fail(response, error);
+  return {
+    viewer: data.viewer,
+    credential: data.credential,
+    noninterference: data.noninterference === true,
+  };
 }
 
 /**

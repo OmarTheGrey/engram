@@ -1,0 +1,507 @@
+/* The frozen products' own styles, in the build their tests run on alone
+   (types.ts): over style.css's tokens, after its rules. */
+
+/* Held answers (card TW18): the text as it waits, its lines kept, and its citations. */
+.held-text {
+  white-space: pre-wrap;
+  margin: 0 0 0.35rem;
+  padding-left: 0.6rem;
+  border-left: 3px solid var(--line);
+}
+
+.held-citations {
+  margin: 0.25rem 0;
+  padding-left: 1.2rem;
+}
+
+.held-marks {
+  margin-top: 0.75rem;
+}
+
+/* What is not recorded (card TW40): the queue's table and form, for opt-outs. */
+.consent {
+  display: block;
+}
+
+.consent-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.consent-table > * > tr > * {
+  border-bottom: 1px solid var(--line);
+  padding: 0.35rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.consent-declare {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+}
+
+/* Card TW17: what a twin's answer said, plain text, its label first. */
+.told-said {
+  margin: 6px 0 0;
+}
+
+.told-said .told-inference {
+  background: var(--warn-bg, rgba(255, 196, 0, 0.25));
+  color: inherit;
+}
+
+.told-said pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 2px 0 0;
+  font: inherit;
+}
+
+/* The Procedures screens (card E9.6). */
+.procedures {
+  display: block;
+}
+
+.procedures-table,
+.presentations,
+.replay-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.procedures-table > * > tr > *,
+.presentations > * > tr > *,
+.replay-table > * > tr > * {
+  border-bottom: 1px solid var(--line);
+  padding: 0.35rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.skill {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  padding: 0.5rem 1rem;
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
+
+.admission {
+  border-top: 1px solid var(--line);
+  margin-top: 1rem;
+}
+
+/* The twin profile panel on a person scope's lane (card TW6). */
+.profile {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  padding: 0.5rem;
+  margin: 0.5rem 0;
+}
+
+.profile ul {
+  list-style: none;
+  padding-left: 0;
+  margin: 0.25rem 0;
+}
+
+.profile li {
+  margin: 0.25rem 0;
+}
+
+.profile h5 {
+  margin: 0.5rem 0 0.25rem;
+}
+
+.standing {
+  font-size: 0.85em;
+  font-weight: 600;
+}
+
+.standing.confirmed {
+  color: var(--allow);
+}
+
+.standing.guessed {
+  color: var(--ask);
+}
+
+.standing.external {
+  color: var(--deny);
+}
+
+.profile .standings {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.standing.adopted {
+  color: var(--accent);
+}
+
+/* The twin interview panel on the viewer's own person lane (card TW9). */
+.interview {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  padding: 0.5rem;
+  margin: 0.5rem 0;
+}
+
+.interview h5 {
+  margin: 0.5rem 0 0.25rem;
+}
+
+.interview input,
+.interview textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+}
+
+.interview-buttons {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.interview ul {
+  list-style: none;
+  padding-left: 0;
+  margin: 0.25rem 0;
+}
+
+/* The twin profile screen (card TW10): the twin by facet, each line with its
+   source and readers, and the person's acts on it. */
+.twin {
+  margin-top: 16px;
+}
+
+.twin-hero {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.twin-hero h2 {
+  margin: 0 0 4px;
+}
+
+.twin-hero p {
+  margin: 4px 0;
+  max-width: 72ch;
+}
+
+.twin-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+
+.twin-controls label {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.twin-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 0;
+}
+
+.twin-standings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.twin-standings .muted {
+  font-size: 12px;
+}
+
+.twin-audience {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.chip {
+  font-size: 12px;
+}
+
+.chip.reader.grant {
+  font-weight: 600;
+  color: var(--verified);
+}
+
+.chip.held {
+  font-weight: 600;
+  color: var(--ask);
+  margin-left: 6px;
+}
+
+.twin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+  gap: 24px;
+}
+
+.twin-facet {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+
+.twin-facet-title {
+  font-size: var(--fs-md);
+  margin: 0 0 6px;
+}
+
+.twin-facet-title::first-letter {
+  text-transform: uppercase;
+}
+
+.twin-notes,
+.twin-waiting {
+  margin-top: 12px;
+}
+
+.twin-line {
+  border-left: 3px solid var(--line);
+  padding: 6px 0 6px 10px;
+  margin: 6px 0;
+}
+
+.twin-line.confirmed {
+  border-left-color: var(--allow);
+}
+
+.twin-line.guessed {
+  border-left-color: var(--ask);
+  border-left-style: dotted;
+}
+
+.twin-line.external {
+  border-left-color: var(--deny);
+}
+
+.twin-line.adopted {
+  border-left-color: var(--accent);
+}
+
+.twin-line.withheld {
+  opacity: 0.85;
+  border-left-style: dashed;
+}
+
+.twin-line-head {
+  font-size: 14px;
+}
+
+.twin-value {
+  margin-left: 2px;
+}
+
+.twin-line-meta,
+.twin-readers {
+  font-size: 12px;
+  margin-top: 3px;
+}
+
+.reach {
+  font-weight: 600;
+}
+
+.reach.private {
+  color: var(--muted);
+}
+
+.reach.shared {
+  color: var(--verified);
+}
+
+.reach.held {
+  color: var(--ask);
+}
+
+.twin-why {
+  display: inline-block;
+  margin-left: 6px;
+}
+
+.twin-why summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+
+.twin-why ul {
+  margin: 4px 0;
+  padding-left: 16px;
+}
+
+.standing.note,
+.standing.waiting {
+  color: var(--muted);
+}
+
+.twin-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.twin-act {
+  font: inherit;
+  font-size: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--fg);
+  padding: 2px 8px;
+  cursor: pointer;
+}
+
+.twin-act:hover,
+.twin-act:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.twin-act.confirm {
+  border-color: var(--allow);
+  color: var(--allow);
+}
+
+.twin-act.retire {
+  color: var(--deny);
+}
+
+.twin-dialog {
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--panel);
+  padding: 12px 16px;
+  margin: 12px 0;
+}
+
+.twin-correct {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.twin-correct textarea {
+  font: inherit;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.twin-outcome {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin: 12px 0;
+}
+
+.twin-outcome.allow {
+  border-color: var(--allow);
+}
+
+.twin-outcome.deny {
+  border-color: var(--deny);
+}
+
+/* Ask a twin (card TW43): the label first and plain, then the evidence or the one refusal. */
+.twin-ask-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+  margin: 8px 0 12px;
+}
+
+.twin-ask-form label:has(textarea) {
+  flex: 1 1 320px;
+  max-width: 520px;
+}
+
+.twin-ask-answer {
+  margin: 12px 0;
+}
+
+.twin-ask-label {
+  border-left: 4px solid var(--accent);
+  padding: 4px 8px;
+  font-weight: 600;
+}
+
+.twin-ask-prose {
+  margin: 8px 0;
+}
+
+.twin-ask-person {
+  margin: 8px 0;
+}
+
+.twin-asks ul {
+  padding-left: 18px;
+}
+
+/* The twin's tools, gathered in one line; one that is opened takes the width. */
+.lane-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+  margin-bottom: var(--sp-3);
+}
+
+.lane-tools > .profile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.lane-tools > .profile > label {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.lane-tools [data-testid="profile-at"] {
+  width: 300px;
+}
+
+.lane-tools > :is(.profile, .interview, .voice) {
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+.lane-tools > .profile > :not(button, a, label) {
+  flex-basis: 100%;
+}
+
+.lane-tools > section:has(> :not(button, a, label)) {
+  flex-basis: 100%;
+}
+
+@media (max-width: 900px) {
+  .console-content :is(.consent, .procedures) section {
+    overflow-x: auto;
+  }
+}

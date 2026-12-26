@@ -17,6 +17,7 @@ import type {
   TwinVoiceLabelResponse,
   TwinVoiceResponse,
 } from "./api/index.ts";
+import { Time, Timed } from "./console/Time.tsx";
 import { fetchVoice, labelVoiceDraft, lockVoice, seeVoice } from "./data.ts";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -91,10 +92,21 @@ export function VoicePanel({ client, viewer }: { client: EngramClient; viewer: A
       )}
       {voice !== null && (
         <>
-          <p data-testid="voice-summary">{voiceSummary(voice)}</p>
+          <p data-testid="voice-summary">
+            <Timed text={voiceSummary(voice)} />
+          </p>
           {voice.lock.lock_notice && (
             <p className="notice" data-testid="voice-notice">
-              Your agent changed the lock at {voice.lock.at}, under your authority.
+              Your agent changed the lock
+              {voice.lock.at === null ? (
+                ""
+              ) : (
+                <>
+                  {" "}
+                  at <Time iso={voice.lock.at} />
+                </>
+              )}
+              , under your authority.
             </p>
           )}
           {voice.lock.label_hidden_by_agent && (
@@ -137,7 +149,7 @@ export function VoicePanel({ client, viewer }: { client: EngramClient; viewer: A
             )}
           </p>
           {said !== null && (
-            <p className="muted" data-testid="voice-said">
+            <p className="muted" data-testid="voice-said" data-recorded="">
               {said}
             </p>
           )}

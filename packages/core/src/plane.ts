@@ -87,6 +87,7 @@ export { accessTime } from "./plane/read.ts";
 
 import { type CommitBatch, checkBatch } from "./plane/batch.ts";
 import { type DecidedGuard, type GuardQuery, type GuardResult, guard } from "./plane/guard.ts";
+import { type ViewAsQuery, type ViewAsResult, viewAs } from "./plane/view-as.ts";
 
 export {
   BATCH_SIZE_DEFAULT,
@@ -98,7 +99,6 @@ export {
   type CommitBatch,
   checkBatch,
 } from "./plane/batch.ts";
-
 export {
   audienceDigest,
   type DecidedGuard,
@@ -121,6 +121,22 @@ export {
   type GuardTimings,
   refusedGuard,
 } from "./plane/guard.ts";
+export { type PrincipalStats, principalStats } from "./plane/principal.ts";
+export {
+  type NamedDecision,
+  type ViewAsQuery,
+  type ViewAsResult,
+  type ViewAsRow,
+  viewAsRows,
+} from "./plane/view-as.ts";
+export {
+  WITHHELD_MINIMUM,
+  WITHHELD_STEP,
+  type WithheldCounts,
+  type WithheldInput,
+  type WithheldRow,
+  withheldCounts,
+} from "./plane/withheld-counts.ts";
 
 import { listNotices, type NoticeList, type NoticeSeen, seeNotice } from "./plane/notices.ts";
 import {
@@ -324,8 +340,11 @@ export {
   readerCounts,
   readGuard,
   readNarrowedBy,
+  readPurpose,
   readValidAt,
+  readViewedAs,
   shownReadReason,
+  type Viewing,
 } from "./plane/read-reason.ts";
 export { enforceBudget, retentionUsage } from "./plane/retention.ts";
 export {
@@ -703,6 +722,15 @@ export interface Plane {
    */
   guard(actor: Actor, query: GuardQuery & { deadline_ms?: undefined }): Promise<DecidedGuard>;
   guard(actor: Actor, query: GuardQuery): Promise<GuardResult>;
+  /**
+   * View as (card GV24, plane/view-as.ts): for a named actor and purpose,
+   * which of the items the viewer may read that actor's guard would be
+   * given: the viewer's own read of the question, recorded with a reason
+   * naming the actor viewed, then the named actor's guard over the viewer's
+   * returned ids, recorded nowhere. Nothing about an item the viewer may not
+   * read, and no count.
+   */
+  viewAs(viewer: Actor, query: ViewAsQuery): Promise<ViewAsResult>;
   /**
    * The scopes the actor can see at `at` (card E8.14): its member scopes the
    * read matrix lets its level read, and the scope of every item a read now
@@ -1321,6 +1349,7 @@ export function createPlane(deps: PlaneDeps): Plane {
     readById: (actor, itemId, query) => readOne(deps, actor, itemId, query),
     // A guard with no deadline always decides (Plane.guard's first signature).
     guard: ((actor: Actor, query: GuardQuery) => guard(deps, actor, query)) as Plane["guard"],
+    viewAs: (viewer, query) => viewAs(deps, viewer, query),
     listScopes: (actor, at) => listScopes(deps, actor, at),
     explain: async (actor, readId) => storedExplanations(deps, actor, readId),
     explainAbsent: (actor, itemId, query, options) =>

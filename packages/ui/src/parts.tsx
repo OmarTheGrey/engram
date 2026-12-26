@@ -5,6 +5,9 @@
 import { actLegend, attestationBadge, attestationFields, itemHref } from "@engram/view";
 import type { ReactNode } from "react";
 import type { EventAttestation, MemoryEvent } from "./api/index.ts";
+import { Id } from "./console/Id.tsx";
+import { State, toneOf } from "./console/parts.tsx";
+import { Time } from "./console/Time.tsx";
 import { eventDetail } from "./detail.ts";
 
 export function Pair({ term, children }: { term: string; children: ReactNode }) {
@@ -35,23 +38,37 @@ export function EventDetail({
   viewer?: string;
 }) {
   return (
-    <section data-testid="event-detail">
-      <h2>Event</h2>
-      <dl>
-        {eventDetail(event).map(([term, value]) => (
-          <Pair key={term} term={term}>
-            {value}
-          </Pair>
-        ))}
-      </dl>
+    <section className="chosen" data-testid="event-detail">
+      <div>
+        <h3>Event</h3>
+        <dl>
+          {eventDetail(event).map(([term, value]) => (
+            <Pair key={term} term={term}>
+              {term === "time" ? (
+                <Time iso={value} stop />
+              ) : term === "decision" ? (
+                <State tone={toneOf(value)}>{value}</State>
+              ) : term === "id" || (term === "item" && event.item_id !== null) ? (
+                <Id id={value} />
+              ) : term === "policy id" ? (
+                <code>{value}</code>
+              ) : term === "reason" ? (
+                <span data-recorded="">{value}</span>
+              ) : (
+                value
+              )}
+            </Pair>
+          ))}
+        </dl>
+        {event.item_id !== null && (
+          <p>
+            <a href={itemHref(event.item_id)} data-testid="event-item-open">
+              The item's page
+            </a>
+          </p>
+        )}
+      </div>
       {attested && <WhoseAct attestation={attestation} mine={event.actor === viewer} />}
-      {event.item_id !== null && (
-        <p>
-          <a href={itemHref(event.item_id)} data-testid="event-item-open">
-            The item's page
-          </a>
-        </p>
-      )}
     </section>
   );
 }

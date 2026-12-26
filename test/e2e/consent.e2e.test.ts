@@ -17,18 +17,16 @@ import { fileURLToPath } from "node:url";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { agentClient } from "../../packages/mcp/test/agent-helpers.ts";
+import { builtUi, listen, UI_DIST } from "../../packages/ui/test/frozen.ts";
 import {
   attestingDb,
-  builtUi,
   clientOf,
   createApp,
   createFakeAdapter,
   type Listening,
-  listen,
   loadPreset,
   migrate,
   openSqlite,
-  UI_DIST,
   workspaceOf,
 } from "../../packages/ui/test/workspace.ts";
 
@@ -59,7 +57,9 @@ describe.skipIf(skip !== undefined)("the inspector shows and changes what is not
 
   beforeAll(async () => {
     if (builtUi() === null)
-      throw new Error(`the inspector is not built in ${UI_DIST}; run make ui (make test-e2e does)`);
+      throw new Error(
+        `the inspector is not built in ${UI_DIST}; run make ui-frozen (make test-e2e does)`,
+      );
     const raw = openSqlite(":memory:");
     migrate(raw);
     let n = 0;

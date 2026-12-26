@@ -113,8 +113,15 @@ describe.skipIf(skip !== undefined)("the inspector's findings view", () => {
       expect(await card(page, item).locator('input[type="radio"]:checked').count()).toBe(0);
       expect(await card(page, item).getByTestId("resolve-submit").isDisabled()).toBe(true);
     }
-    expect(await card(page, EPISODE).getByTestId("resolve-note").textContent()).toContain(
-      "move to scope usually answers this lint",
+    expect(
+      await card(page, EPISODE)
+        .getByTestId("resolve-recommended")
+        .locator("xpath=..")
+        .textContent(),
+    ).toContain("Move to scope");
+    // Said once: the line under the choice does not repeat it.
+    expect(await card(page, EPISODE).getByTestId("resolve-note").textContent()).toBe(
+      "Choose an action.",
     );
   });
 

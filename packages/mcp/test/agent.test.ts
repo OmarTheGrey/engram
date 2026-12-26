@@ -53,6 +53,8 @@ const AGENT = [
   "memory_guard",
   // Card GV23, beside it.
   "memory_guard_stats",
+  "memory_view_as",
+  "memory_withheld_counts",
   "memory_supersede",
   "memory_simulate",
   "memory_events",
@@ -300,6 +302,8 @@ describe("the agent profile's listing", () => {
       ...core,
       "memory_guard",
       "memory_guard_stats",
+      "memory_view_as",
+      "memory_withheld_counts",
     ]);
     expect(agentTools().map((t) => t.name)).toContain("memory_guard");
     expect(new Set(agentTools().map((t) => t.toolset))).toEqual(new Set(TOOLSETS));
@@ -565,6 +569,8 @@ describe("the agent profile's tools, each through an MCP client", () => {
     expect(r.text).toMatch(/released nothing: unavailable 0; deadline 0; overload 0; rate 0/);
     // Card GV7: the deadline-miss rate, none timed yet.
     expect(r.text).toMatch(/deadlines: 0 guards with one, 0 cut short, 0 of 0 timed/);
+    // Card GV24 (card GV52's row 10): the principal snapshot's hit rate.
+    expect(r.text).toMatch(/^principal snapshot: hit rate \d\.\d{3} \(\d+ served from one, /m);
     expect(r.structured).toMatchObject({
       released_nothing: { deadline: 0, overload: 0, rate: 0, unavailable: 0 },
     });
@@ -582,6 +588,75 @@ describe("the agent profile's tools, each through an MCP client", () => {
       ...ws.workspace.plane.events().map((e) => e.id),
     ])
       expect(`${slo.text}${JSON.stringify(slo.structured)}`, needle).not.toContain(needle);
+  });
+
+  it("memory_view_as (card GV24) answers what another's guard would be given of this session's own read, by id, and records it in this session's name alone", async () => {
+    const ws = await agentWorkspace();
+    const { call } = await agentClient(ws);
+    const before = ws.workspace.plane.events().length;
+    const r = await call("memory_view_as", {
+      whose: { id: SAM.id, level: SAM.level, memberships: SAM.memberships },
+      question: "the",
+    });
+    expect(r.isError, r.text).toBe(false);
+    // dana reads her person scope and team:x; of that, sam reads team:x alone.
+    const rows = r.structured.rows as { item_id: string; scope: string; level: string }[];
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((x) => x.scope === "team:x" && x.level === "normal")).toBe(true);
+    // Ids and labels only: an item's words come inside the memory tag, by memory_get.
+    for (const f of FIXTURE) expect(`${r.text}${JSON.stringify(r.structured)}`).not.toContain(f);
+    expect(r.text).toMatch(/shown to its owner alone/);
+    const added = ws.workspace.plane.events().slice(before);
+    expect(added.map((e) => [e.op, e.actor, e.id])).toEqual([
+      ["read", "person:dana", r.structured.decision_id],
+    ]);
+    expect(added[0]?.reason).toMatch(
+      /; viewing as person:sam \(level person, member of .*team:x.*\)$/,
+    );
+    // The description may be false, so nothing is said of person:sam as a fact.
+    expect(r.text).toMatch(
+      /^engram: view as an actor described as person:sam, level person, member of /,
+    );
+    expect(r.text).toMatch(/did not check this description/);
+    expect(r.text).toMatch(/may rank these items below its cap/);
+    expect(r.structured.viewed).toMatchObject({ id: "person:sam", level: "person" });
+    const bad = await call("memory_view_as", {
+      whose: { id: SAM.id, level: SAM.level, memberships: SAM.memberships },
+      question: "the",
+      purpose: "payroll",
+    });
+    expect(bad.isError).toBe(true);
+    expect(bad.text).toContain("next:");
+  });
+
+  it("memory_withheld_counts (card GV24) answers counts per purpose, in steps of five, a small one not shown, no id, actor or scope", async () => {
+    const ws = await agentWorkspace();
+    const { call } = await agentClient(ws);
+    await call("memory_guard", { question: "release freeze" });
+    const few = await call("memory_withheld_counts", {});
+    expect(few.isError, few.text).toBe(false);
+    expect(few.text).toMatch(/^no purpose: guards not shown$/m);
+    for (let i = 0; i < 4; i++) await call("memory_guard", { question: "release freeze" });
+    const r = await call("memory_withheld_counts", {});
+    expect(r.text).toMatch(/^no purpose: 5 to 9 guards, 0 found nothing/m);
+    expect(r.structured).toMatchObject({
+      minimum: 5,
+      step: 5,
+      purposes: [{ purpose: null, guards: 5 }],
+    });
+    // One more guard is the same answer, and nothing claims a count says nothing of one person.
+    await call("memory_guard", { question: "release freeze" });
+    const again = await call("memory_withheld_counts", {});
+    expect(again.text).toBe(r.text);
+    expect(again.text).not.toMatch(/tells nobody|nothing about one person|fewer than/);
+    const all = `${r.text}${JSON.stringify(r.structured)}`;
+    for (const needle of [
+      "person:",
+      "team:",
+      "freeze",
+      ...ws.workspace.plane.events().map((e) => e.id),
+    ])
+      expect(all, needle).not.toContain(needle);
   });
 
   it("follow-up, items 1 and 2: memory_guard words the store by case, no store, no pass yet, a pass of a stated age in whole seconds rounded down", async () => {

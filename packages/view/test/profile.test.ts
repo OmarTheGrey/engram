@@ -159,7 +159,9 @@ describe("profileView", () => {
       label: "semantic",
       standing: null,
       value: "Dana keeps a blue mug.",
-      validity: "2026-11-03 to 2026-12-31",
+      validity: "2026-11-03 to 2026-12-31T00:00:00Z",
+      valid_from: "2026-11-03T00:00:00Z",
+      valid_to: "2026-12-31T00:00:00Z",
       problem: "its content is text, not a record {facet, key, value}",
     });
   });
@@ -207,7 +209,7 @@ describe("profileLines", () => {
     );
     expect(lines).toContain("notes, no facet");
     expect(lines).toContain(
-      `  semantic: Dana keeps a blue mug.  (user, 2026-11-03 to 2026-12-31, ${RULE}, id-3)`,
+      `  semantic: Dana keeps a blue mug.  (user, 2026-11-03 to 2026-12-31T00:00:00Z, ${RULE}, id-3)`,
     );
     expect(lines).toContain("waiting for you: your own candidates, not yet accepted");
     expect(lines).toContain("left out by the budget (shown to you only)");

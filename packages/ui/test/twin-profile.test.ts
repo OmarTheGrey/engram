@@ -57,7 +57,9 @@ describe("the twin profile screen's calls (card TW10)", () => {
     expect(v.counts).toBe("8 lines: 5 confirmed, 2 guessed, 1 note; 0 waiting for you");
     expect(v.audience).toEqual([{ who: "person:sam", lines: 2 }]);
     const domains = twinLines(v).find((l) => l.itemId === DOMAINS);
-    expect(domains?.readers?.summary).toBe("you, person:sam (grant until 2026-12-31)");
+    expect(domains?.readers?.summary).toBe(
+      "you, person:sam (grant until 2026-12-31T00:00:00.000Z)",
+    );
     expect(domains?.source).toBe("your own words");
   });
 

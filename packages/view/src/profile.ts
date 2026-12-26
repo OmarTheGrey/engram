@@ -50,8 +50,11 @@ export interface ProfileRow {
   kind: Entry["kind"];
   /** The item's scope, named when it is not the person's own scope. */
   scope: string | null;
-  /** valid_from to valid_to, by date: "since 2026-11-01" or "2026-11-01 to 2026-12-01". */
+  /** Its start by its day, its end in full: "since 2026-11-01", "2026-11-01 to 2026-12-01T00:00:00.000Z". */
   validity: string;
+  /** The window itself, so a page can keep its exact times. */
+  valid_from: string;
+  valid_to: string | null;
   /** The rule that admitted it to the viewer; null for a candidate, which no read admitted. */
   policy_id: string | null;
   /** Why it is no fact; absent for a fact. */
@@ -111,7 +114,7 @@ export interface ProfileView {
 
 const day = (ts: string) => ts.slice(0, 10);
 const validity = (from: string, to: string | null) =>
-  to === null ? `since ${day(from)}` : `${day(from)} to ${day(to)}`;
+  to === null ? `since ${day(from)}` : `${day(from)} to ${to}`;
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 const text = (c: string | Record<string, unknown>) =>
   oneLine(typeof c === "string" ? c : JSON.stringify(c));
@@ -123,6 +126,8 @@ function rowOf(p: TwinProfile, e: Entry | Other): ProfileRow {
     kind: e.kind,
     scope: e.scope === p.person ? null : e.scope,
     validity: validity(e.valid_from, e.valid_to),
+    valid_from: e.valid_from,
+    valid_to: e.valid_to,
     policy_id: e.policy_id,
   };
   return "key" in e
@@ -171,6 +176,8 @@ function waitingRow(p: TwinProfile, e: Waiting): ProfileRow {
     kind: e.kind,
     scope: e.scope === p.person ? null : e.scope,
     validity: validity(e.valid_from, e.valid_to),
+    valid_from: e.valid_from,
+    valid_to: e.valid_to,
     policy_id: null,
   };
 }

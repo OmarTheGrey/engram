@@ -10,15 +10,13 @@
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { importedWrite, ingestRef } from "../../packages/core/src/index.ts";
+import { builtUi, listen, UI_DIST } from "../../packages/ui/test/frozen.ts";
 import {
-  builtUi,
   createFakeAdapter,
   type Listening,
-  listen,
   loadPreset,
   migrate,
   openSqlite,
-  UI_DIST,
   workspaceOf,
 } from "../../packages/ui/test/workspace.ts";
 
@@ -88,7 +86,9 @@ describe.skipIf(skip !== undefined)("the inspector's batch review", () => {
 
   beforeAll(async () => {
     if (builtUi() === null)
-      throw new Error(`the inspector is not built in ${UI_DIST}; run make ui (make test-e2e does)`);
+      throw new Error(
+        `the inspector is not built in ${UI_DIST}; run make ui-frozen (make test-e2e does)`,
+      );
     workspace = await staged();
     server = await listen(workspace, { port: 0, now: () => NOW, auth: { insecureLoopback: true } });
     page = await browser.newPage();

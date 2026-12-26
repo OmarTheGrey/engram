@@ -1,0 +1,384 @@
+/* The pages over one memory (the Workspace, an item, Knowledge, Scope diff, the
+   queue, Findings, Who was told), on the console's frame, tables and controls
+   (console.css), which this file follows. */
+
+/* A disclosure: what the page does not have to say first. */
+summary {
+  width: fit-content;
+  color: var(--c-accent);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.about {
+  margin-top: var(--sp-3);
+}
+
+.key {
+  display: grid;
+  gap: var(--sp-3);
+  max-width: 60ch;
+  padding: var(--sp-4);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius);
+}
+
+.key p {
+  margin: 0;
+}
+
+.key button {
+  justify-self: start;
+}
+
+/* A scope's items: its name over its table. */
+.lane + .lane {
+  margin-top: var(--sp-4);
+}
+
+.lane > h3 {
+  margin-bottom: var(--sp-2);
+}
+
+/* A row's own facts, then a second line that belongs to it. */
+.lane-table tbody tr:first-child > td {
+  padding-bottom: 2px;
+  border-bottom: none;
+}
+
+.lane-table tbody tr:last-child > td {
+  padding-top: 0;
+}
+
+/* The item page: its words, its facts in one line, then its sections. */
+.item-words {
+  max-width: 90ch;
+  margin: 0;
+  font-size: var(--fs-lg);
+}
+
+.fact-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-5);
+  margin-top: var(--sp-3);
+}
+
+.fact-row > div {
+  display: flex;
+  gap: 6px;
+}
+
+.graph {
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius);
+  background: var(--c-surface);
+}
+
+.graph-list {
+  margin-top: var(--sp-3);
+}
+
+.graph-list ul {
+  margin: var(--sp-2) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.graph-list li {
+  padding: var(--sp-1) 0;
+}
+
+.graph-list button {
+  min-height: 0;
+  padding: 0;
+  border: none;
+  color: var(--c-accent);
+  font-size: var(--fs-sm);
+  text-align: left;
+}
+
+/* What was chosen in a graph or a table, under it. */
+.chosen {
+  display: grid;
+  gap: var(--sp-3) var(--sp-5);
+  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+  margin-top: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm);
+  background: var(--c-surface);
+}
+
+.chosen h3 {
+  margin-bottom: var(--sp-2);
+}
+
+.chosen p {
+  margin: var(--sp-2) 0 0;
+}
+
+.chosen > .wide {
+  grid-column: 1 / -1;
+}
+
+.answer {
+  margin-top: var(--sp-3);
+  font-size: var(--fs-sm);
+}
+
+.answer p {
+  margin: 0 0 var(--sp-1);
+}
+
+.answer ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.answer li {
+  padding: var(--sp-1) 0;
+}
+
+/* The queue: a request with room for its decision. */
+.queue-table th:first-child {
+  width: 60px;
+}
+
+.queue-table .decide {
+  width: 34%;
+}
+
+.queue-decide {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.queue-decide input {
+  width: 100%;
+}
+
+.queue-decide p {
+  margin: 0;
+}
+
+.under {
+  display: block;
+  color: var(--c-text-muted);
+}
+
+.left-soon {
+  color: var(--c-warn);
+}
+
+/* What a call did: the decision, then the plane's own words. */
+.outcome {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm);
+  overflow-wrap: anywhere;
+}
+
+/* A list of things to deal with, one under another by a rule. */
+.entries {
+  display: grid;
+  margin: 0;
+  list-style: none;
+}
+
+:is(ul, ol).entries {
+  padding: 0;
+}
+
+.entry {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-4) 0;
+  border-top: 1px solid var(--c-border);
+}
+
+.entry:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+.entry p {
+  margin: 0;
+}
+
+.entry-title {
+  color: var(--c-text);
+  font-size: var(--fs-md);
+}
+
+.resolve {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+}
+
+.resolve fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  padding: 0;
+  border: none;
+}
+
+.hint {
+  color: var(--c-text-muted);
+  font-weight: 400;
+}
+
+.source-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.source-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--sp-3);
+  padding: var(--sp-1) 0;
+  border-bottom: 1px solid var(--c-border);
+}
+
+.source-list li:last-child {
+  border-bottom: none;
+}
+
+.source-list button {
+  margin-left: -7px;
+  padding: 0 6px;
+}
+
+.source-list button[aria-pressed="true"] code {
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.sides {
+  display: grid;
+  gap: var(--sp-3) var(--sp-5);
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+}
+
+.sides h4 {
+  margin-bottom: var(--sp-1);
+}
+
+.told-lane h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  overflow-wrap: anywhere;
+}
+
+.told-lane p {
+  margin: var(--sp-1) 0;
+}
+
+.told-item {
+  padding: 6px 0;
+  border-top: 1px solid var(--c-border);
+  overflow-wrap: anywhere;
+}
+
+.scope-diff-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--sp-3) var(--sp-4);
+}
+
+.scope-diff-point {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--sp-2);
+  padding: 0;
+  border: none;
+}
+
+.whose-act h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.notice {
+  margin: 0;
+}
+
+/* A scope's items on the console's table: the facts of each, then its grants. The
+   columns stand alike from one scope's table to the next. */
+.lane .lane-table th:first-child {
+  width: 48%;
+}
+
+.lane .lane-table th:nth-child(4) {
+  width: 14%;
+}
+
+.lane .lane-table th:nth-child(6) {
+  width: 18%;
+}
+
+.lane .datatable-scroll {
+  max-height: none;
+}
+
+/* In a frame too narrow for its columns a row becomes a few lines: each value
+   says what it is, and the decision is within reach. */
+@container (max-width: 880px) {
+  .queue-table,
+  .queue-table :is(tbody, tr) {
+    display: block;
+  }
+
+  .queue-table thead {
+    display: none;
+  }
+
+  .queue-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px var(--sp-3);
+    padding: var(--sp-2) var(--sp-3);
+    border-bottom: 1px solid var(--c-border);
+  }
+
+  .queue-table > * > tr > * {
+    padding: 0;
+    border: none;
+    overflow-wrap: anywhere;
+  }
+
+  .queue-table [data-label]::before,
+  .lane .lane-table [data-label]::before {
+    content: attr(data-label) " ";
+    color: var(--c-text-muted);
+  }
+
+  .queue-table tr > :last-child {
+    flex-basis: 100%;
+  }
+
+  .lane .lane-table:has(td.prose) > thead {
+    display: none;
+  }
+
+  .lane .lane-table:has(td.prose) > tbody > tr:first-child {
+    padding-bottom: 0;
+    border-bottom: none;
+  }
+}

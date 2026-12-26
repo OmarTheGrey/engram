@@ -15,6 +15,7 @@
 // answers; it and this page hold no rule. Each act asks first, in words, and
 // shows the plane's decision with its rule, reason and event, a refusal as
 // it came; the profile is then read again, so the page shows the new state.
+
 import {
   actQuestion,
   askedLines,
@@ -41,6 +42,9 @@ import type {
   WhoCanReadAnswer,
   WithholdListResponse,
 } from "./api/index.ts";
+import { useLatest, useRefresh } from "./console/live.ts";
+import { Waiting } from "./console/parts.tsx";
+import { Time, Timed, Window } from "./console/Time.tsx";
 import {
   confirmGuess,
   correctFact,
@@ -139,21 +143,32 @@ export function TwinProfile({
   const [problem, setProblem] = useState<string | null>(null);
   const [other, setOther] = useState(person);
 
+  const refresh = useRefresh();
+  const latest = useLatest();
   const read = useCallback(
     (when: string) => {
+      const newest = latest();
       setBusy(true);
       setError(null);
       return load(client, viewer, person, when.trim())
-        .then(setLoaded)
-        .catch((e) => setError(message(e)))
-        .finally(() => setBusy(false));
+        .then((l) => {
+          if (newest()) setLoaded(l);
+        })
+        .catch((e) => {
+          if (newest()) setError(message(e));
+        })
+        .finally(() => {
+          if (newest()) setBusy(false);
+        });
     },
-    [client, viewer, person],
+    [client, viewer, person, latest],
   );
 
+  // On arrival and on Refresh, at the time typed when there is one.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a time half typed asks nothing
   useEffect(() => {
-    void read("");
-  }, [read]);
+    void read(at);
+  }, [read, refresh]);
 
   const view: TwinScreenView | null = useMemo(
     () =>
@@ -193,6 +208,7 @@ export function TwinProfile({
 
   return (
     <section className="twin" data-testid="twin-page" data-person={person}>
+      <h1>Twin profile</h1>
       <div className="twin-hero">
         <div>
           <h2 data-testid="twin-heading">
@@ -216,7 +232,12 @@ export function TwinProfile({
               <strong data-testid="twin-counts">{view.counts}</strong>{" "}
               <span className="muted">
                 from one read through the plane (read <code>{view.readId}</code>
-                {view.asOf === null ? "" : `, as of ${view.asOf}`}); {view.budget}.
+                {view.asOf !== null && (
+                  <>
+                    , as of <Time iso={view.asOf} />
+                  </>
+                )}
+                ); {view.budget}.
               </span>
             </p>
           )}
@@ -305,7 +326,7 @@ export function TwinProfile({
       )}
       <div className="twin-lines" data-testid="twin-lines" data-busy={busy ? "true" : "false"}>
         {view === null ? (
-          <p className="empty">{busy ? "Reading the twin." : "Nothing read yet."}</p>
+          <Waiting what="the twin" failed={!busy} />
         ) : (
           <Body view={view} onAct={busy || view.asOf !== null ? undefined : ask} />
         )}
@@ -375,7 +396,8 @@ function Outcome({ outcome }: { outcome: TwinOutcome }) {
     >
       <span className={`decision ${outcome.decision}`}>{outcome.decision}</span>{" "}
       <strong>{TWIN_ACT_WORDS[outcome.act].label}</strong> <code>{outcome.itemId}</code>{" "}
-      <code data-testid="twin-outcome-policy">{outcome.policyId}</code>: {reason}
+      <code data-testid="twin-outcome-policy">{outcome.policyId}</code>:{" "}
+      <span data-recorded="">{reason}</span>
       {next !== null && (
         <>
           <br />
@@ -467,9 +489,11 @@ function Line({
         {held && (
           <span className="chip held" data-testid="twin-withheld">
             withheld
-            {line.withheld[0] === undefined
-              ? ""
-              : ` (${line.withheld[0].what}, ${line.withheld[0].until === null ? "until released" : `until ${line.withheld[0].until}`})`}
+            {line.withheld[0] !== undefined && (
+              <Timed
+                text={` (${line.withheld[0].what}, until ${line.withheld[0].until ?? "released"})`}
+              />
+            )}
           </span>
         )}
       </div>
@@ -477,7 +501,8 @@ function Line({
         <span data-testid="twin-source">{line.source}</span>
         {" · "}
         {line.kind}
-        {line.scope === null ? "" : `, in ${line.scope}`}, {line.validity}
+        {line.scope === null ? "" : `, in ${line.scope}`},{" "}
+        <Window from={line.valid_from} to={line.valid_to} />
         {line.policyId === null ? (
           ""
         ) : (
@@ -523,7 +548,7 @@ function Readers({ line }: { line: TwinLine }) {
     <div className="twin-readers">
       <span className="muted">Who can read it:</span>{" "}
       <span className={`reach ${reach}`} data-testid="twin-readers" data-reach={reach}>
-        {r.summary}
+        <Timed text={r.summary} />
       </span>
       <details className="twin-why">
         <summary>why</summary>
@@ -535,17 +560,18 @@ function Readers({ line }: { line: TwinLine }) {
               data-testid="twin-reader"
               data-who={x.who}
             >
-              <strong>{x.who}</strong> {x.how}, <code>{x.policyId}</code>: {x.reason}
+              <strong>{x.who}</strong> <Timed text={x.how} />, <code>{x.policyId}</code>:{" "}
+              <Timed text={x.reason} />
             </li>
           ))}
           {r.closed !== null && (
             <li data-testid="twin-readers-closed">
-              <code>{r.closed.policyId}</code>: {r.closed.reason}
+              <code>{r.closed.policyId}</code>: <Timed text={r.closed.reason} />
             </li>
           )}
           {r.dormant.map((d) => (
             <li key={d.grant} data-testid="twin-readers-dormant">
-              {d.reason}
+              <Timed text={d.reason} />
             </li>
           ))}
         </ul>

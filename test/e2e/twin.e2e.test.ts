@@ -33,18 +33,16 @@ import {
   writeFact,
 } from "../../packages/core/src/index.ts";
 import { renderTwinAnswer } from "../../packages/server/src/routes.ts";
+import { builtUi, listen, UI_DIST } from "../../packages/ui/test/frozen.ts";
 import {
-  builtUi,
   createFakeAdapter,
   type Listening,
-  listen,
   migrate,
   openSqlite,
   parsePolicy,
   TWIN_PROFILE,
   twinProfileWorkspace,
   twinWorkspace,
-  UI_DIST,
   workspaceOf,
 } from "../../packages/ui/test/workspace.ts";
 
@@ -121,7 +119,9 @@ describe.skipIf(skip !== undefined)("the twin screens on the twin fixture worksp
 
   beforeAll(async () => {
     if (builtUi() === null)
-      throw new Error(`the inspector is not built in ${UI_DIST}; run make ui (make test-e2e does)`);
+      throw new Error(
+        `the inspector is not built in ${UI_DIST}; run make ui-frozen (make test-e2e does)`,
+      );
     fixture = await twinWorkspace();
     server = await listen(fixture.workspace, {
       port: 0,
@@ -599,7 +599,7 @@ describe.skipIf(skip !== undefined)(
     beforeAll(async () => {
       if (builtUi() === null)
         throw new Error(
-          `the inspector is not built in ${UI_DIST}; run make ui (make test-e2e does)`,
+          `the inspector is not built in ${UI_DIST}; run make ui-frozen (make test-e2e does)`,
         );
       browser = await chromium.launch();
       fixture = await twinProfileWorkspace();
@@ -661,7 +661,7 @@ describe.skipIf(skip !== undefined)(
       );
       await expect
         .poll(() => line(DOMAINS).getByTestId("twin-readers").textContent())
-        .toContain("person:sam (grant until 2026-12-31)");
+        .toContain("person:sam (grant until 31 Dec 2026, 00:00 UTC)");
       expect(
         await line(DOMAINS)
           .getByTestId("twin-reader")
@@ -1011,7 +1011,7 @@ describe.skipIf(skip !== undefined)(
     beforeAll(async () => {
       if (builtUi() === null)
         throw new Error(
-          `the inspector is not built in ${UI_DIST}; run make ui (make test-e2e does)`,
+          `the inspector is not built in ${UI_DIST}; run make ui-frozen (make test-e2e does)`,
         );
       browser = await chromium.launch();
       held = await heldWorkspace();

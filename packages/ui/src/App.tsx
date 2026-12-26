@@ -8,7 +8,7 @@
 // only its reader may explain it. Every call goes through the generated
 // client (data.ts); the logic of each view is in @engram/view.
 //
-// The twin screens (card E9.4): the lanes are grouped into the viewer's
+// The lanes (card E9.4) are grouped into the viewer's
 // person scope, its role scopes, the team and org scopes it is a member of,
 // and what it reached through a grant; each item lists its grants, and in a
 // scope the viewer is a member of, the grants editor adds or removes one
@@ -32,9 +32,6 @@
 // memory only, and the viewer is the key's actor (GET /viewer); a call
 // answered 401 shows the key field.
 //
-// The Procedures screens (card E9.6): at `#/procedures` and
-// `#/procedures/<id>` (Procedures.tsx), the procedural candidates the viewer
-// may see with their validation records, and their admission through the plane.
 // The findings view (card E8.7): at `#/findings` (Findings.tsx), the open lint
 // findings the viewer may see, grouped by lint and scope, each resolved
 // through the plane by retiring, moving or adding provenance to its item.
@@ -51,29 +48,27 @@
 // sources the viewer's items cite, a source's lineage to the items and the
 // viewer's reads of them, and the open conflicts, each settled through the plane.
 //
-// What is not recorded (card TW40): at `#/consent` (Consent.tsx), the opt-outs
-// of the viewer's own person scope, declared or the policy's, each declared one
-// withdrawn and a new one declared through the plane.
+// Who was told what (card TW14): at `#/told` (Told.tsx), the viewer's own
+// record of each read others made of its items through its grants, one lane
+// per reader; an item's page asks who was told that item.
 //
-// The twin profile screen (card TW10): at `#/twin` the viewer's own twin and
-// at `#/twin/<person>` a person's (TwinProfile.tsx), by facet, confirmed apart
-// from guessed, each line with its source and who can read it; the person
-// corrects, retires, confirms and withholds from it, each act one route call
-// the plane decides. It reads no lanes: arriving there records no lanes' read.
+// The Govern console (card GV24, docs/design/govern-console.md): every page,
+// these earlier ones among them, inside one shell (console/Shell.tsx): a
+// sidebar of sections, a header with the workspace, the policy and the viewer,
+// breadcrumbs and a command palette (Ctrl+K). Its own pages live under
+// `#/govern`: the overview, guard latency, decisions, view as, withheld
+// recall, and the event log and chain. They read no lanes, so arriving at one
+// records no read; view as records the viewer's read it makes. No page mounts
+// before the session is known, so none keeps a 401 from before its key; the
+// pages are keyed by the whole viewer, so no figure of one stands under
+// another; an address no page takes shows no page and reads nothing; and only
+// the workspace and an item's page read the lanes (card GV24's review).
 //
-// Who was told what (card TW14): at `#/told` (Disclosures.tsx), the viewer's
-// own record of each read through its grants and each ask of its twin, one
-// lane per reader; an item's page asks who was told that item.
-//
-// Ask a twin (card TW43): at `#/ask` and `#/ask/<person>` (TwinAsk.tsx), the
-// colleague's side: a question to a named person's twin, read as the viewer,
-// its answer under card TW15's label with each cited item and the rule that
-// admitted it, or the one refusal with Ask the person (card TW16). It reads
-// no lanes: arriving there records no read; only asking does.
+// The console is Engram Govern (the lead's words of 2026-12-26). The frozen
+// products' pages and parts come only through `#frozen` (frozen/types.ts),
+// which is null in the console that ships.
 
 import {
-  ASK_HASH,
-  askHref,
   DIFF_HASH,
   DISCLOSURES_HASH,
   EMPTY_DRAFT,
@@ -81,7 +76,6 @@ import {
   FINDINGS_HASH,
   formatMemberships,
   GRANT_CLASSES,
-  GRANT_EXPIRY_NOTE,
   GRANT_MODES,
   type GrantDraft,
   type GrantOutcome,
@@ -96,45 +90,51 @@ import {
   LEVELS,
   laneGroups,
   NO_FILTER,
-  PROCEDURES_HASH,
-  parseAskRoute,
-  parseProceduresRoute,
-  parseRoute,
-  type Route,
+  parseItemRoute,
   reachText,
   score,
   type TimelineFilter,
-  TWIN_HASH,
   viewerFrom,
 } from "@engram/view";
-import { lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { FROZEN } from "#frozen";
 import type { Actor, EngramClient, Grant, MemoryEvent } from "./api/index.ts";
-import { Consent } from "./Consent.tsx";
+import { Boundary } from "./console/Boundary.tsx";
+import { Id } from "./console/Id.tsx";
+import { type Answered, createAnswered, RefreshContext, useAnswered } from "./console/live.ts";
+import { pageOfHash } from "./console/pages.ts";
+import { Load, type Missing, Panel, State, toneOf, Waiting } from "./console/parts.tsx";
+import { Shell } from "./console/Shell.tsx";
+import { Timed } from "./console/Time.tsx";
 import { type KeyHolder, takeKey } from "./credential.ts";
-import { Disclosures } from "./Disclosures.tsx";
+import { Decisions } from "./Decisions.tsx";
 import {
   ApiError,
   changeGrants,
   fetchDisclosures,
   fetchExplain,
-  fetchViewer,
+  fetchSession,
   fetchWhoCanRead,
   type Inspection,
   inspect,
 } from "./data.ts";
 import { EventTable } from "./EventTable.tsx";
 import { Findings } from "./Findings.tsx";
-import { InterviewPanel } from "./Interview.tsx";
+import { failureOf, fetchPolicy } from "./govern-data.ts";
 import { Knowledge } from "./Knowledge.tsx";
+import { Latency } from "./Latency.tsx";
+import { Log } from "./Log.tsx";
 import { reasonAndNext } from "./next-step.ts";
-import { Procedures } from "./Procedures.tsx";
-import { ProfilePanel } from "./Profile.tsx";
-import { EventDetail, Pair } from "./parts.tsx";
+import { Overview } from "./Overview.tsx";
+import { EventDetail } from "./parts.tsx";
 import { Queue } from "./Queue.tsx";
 import { ScopeDiffScreen } from "./ScopeDiff.tsx";
-import { TwinAsk } from "./TwinAsk.tsx";
-import { TwinProfile } from "./TwinProfile.tsx";
-import { VoicePanel } from "./Voice.tsx";
+import { Told } from "./Told.tsx";
+import { ViewAs } from "./ViewAs.tsx";
+import { Withheld } from "./Withheld.tsx";
+
+/** Who was told: this build's page. */
+const ToldPage = FROZEN?.Told ?? Told;
 
 const ItemPage = lazy(() => import("./ItemPage.tsx"));
 
@@ -144,18 +144,40 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** The queue's page, which @engram/view's routes do not name. */
 const QUEUE_HASH = "#/queue";
-/** Card TW40: what is not recorded in the viewer's own person scope. */
-const CONSENT_HASH = "#/consent";
+/** What the grants editor says of an expiry; the plane decides, and a refusal is shown as it answers. */
+const EXPIRY_NOTE =
+  "A policy may cap an expiry at 365 days after the change; a later one is refused, never shortened.";
 
-export function App({ client, credential }: { client: EngramClient; credential?: KeyHolder }) {
+/** Why a call of the app's own gave nothing. */
+type Failure = { state: Missing; message: string };
+
+export function App({
+  client,
+  credential,
+  answered: given,
+}: {
+  client: EngramClient;
+  credential?: KeyHolder;
+  /** When the server last answered, which the page's fetch marks (main.tsx). */
+  answered?: Answered;
+}) {
+  const [answered] = useState(() => given ?? createAnswered());
+  const asOf = useAnswered(answered);
   const [viewer, setViewer] = useState<Actor | null>(null);
   // A 401 from the server: it needs the key the page was not given (card E8.8).
   const [needsKey, setNeedsKey] = useState(false);
   const [keyTry, setKeyTry] = useState(0);
   const [hash, setHash] = useState(() => window.location.hash);
+  const shown = useRef(hash);
   const [ready, setReady] = useState(false);
   const [inspection, setInspection] = useState<Inspection | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Why the session is not known; and why the Workspace's read gave nothing,
+  // which is said on the Workspace alone (card GV24's recheck).
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [unread, setUnread] = useState<Failure | null>(null);
+  // The shell's Refresh: every page's loads depend on it.
+  const [refresh, setRefresh] = useState(0);
   const [filter, setFilter] = useState<TimelineFilter>(NO_FILTER);
   // On a change of viewer the selection stays only if it is a read (another
   // actor's read then shows its event and who may explain it, decision 5) or
@@ -166,80 +188,115 @@ export function App({ client, credential }: { client: EngramClient; credential?:
   // decision stays on screen until the viewer changes.
   const [reload, setReload] = useState(0);
   const [outcome, setOutcome] = useState<GrantOutcome | null>(null);
-  const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash));
-  const procedures = parseProceduresRoute(hash);
-  // Card TW43: Ask a twin, for the person its address names.
-  const asking = parseAskRoute(hash);
+  // Card GV24: the shell's header shows the policy and whether the server answers under the option.
+  const [policyLabel, setPolicyLabel] = useState<string | null>(null);
+  const [noninterference, setNoninterference] = useState(false);
+  // Whether the viewer is the key's actor, whom the page cannot change.
+  const [byKey, setByKey] = useState(false);
+  const page = pageOfHash(hash);
+  // An item's page, by the id its address names.
+  const itemId = parseItemRoute(hash);
+  // The whole viewer: the same id with other scopes is another viewer.
+  const viewerKey = JSON.stringify(viewer);
 
   useEffect(() => {
     const follow = () => {
       // A key pasted into the address of the open page (review finding E8.8-5): taken, and gone from it.
       if (credential !== undefined && takeKey(credential, window)) setKeyTry((n) => n + 1);
-      setRoute(parseRoute(window.location.hash));
-      setHash(window.location.hash);
+      const next = window.location.hash;
+      // Another page's figures are of another time. An item's page is the
+      // workspace's own, drawn from the same read, so its time stands.
+      if (pageOfHash(next)?.id !== pageOfHash(shown.current)?.id) answered.clear();
+      shown.current = next;
+      setHash(next);
     };
     window.addEventListener("hashchange", follow);
     return () => window.removeEventListener("hashchange", follow);
-  }, [credential]);
+  }, [credential, answered]);
 
+  // The session is asked again with each key, and on Refresh only while it is
+  // not known: a server that was down may be up.
+  const known = useRef<number | null>(null);
   useEffect(() => {
+    void refresh;
+    if (known.current === keyTry) return;
     let live = true;
-    void keyTry;
-    fetchViewer(client)
-      .then((v) => {
+    setReady(false);
+    fetchSession(client)
+      .then((s) => {
         if (!live) return;
+        known.current = keyTry;
         setNeedsKey(false);
-        setError(null);
-        setViewer(v);
+        setFailure(null);
+        setViewer(s.viewer);
+        setByKey(s.credential);
+        setNoninterference(s.noninterference);
+        setReady(true);
       })
       .catch((e) => {
         if (!live) return;
         if (e instanceof ApiError && e.status === 401 && credential !== undefined)
           setNeedsKey(true);
-        else setError(message(e));
-      })
-      .finally(() => {
-        if (live) setReady(true);
+        else setFailure(failureOf(e));
       });
     return () => {
       live = false;
     };
-  }, [client, credential, keyTry]);
+  }, [client, credential, keyTry, refresh]);
+
+  useEffect(() => {
+    if (!ready) return;
+    let live = true;
+    void refresh;
+    fetchPolicy(client)
+      .then((p) => live && setPolicyLabel(p.label))
+      .catch(() => live && setPolicyLabel("not shown"));
+    return () => {
+      live = false;
+    };
+  }, [client, ready, refresh]);
 
   // A new viewer resets the timeline's filters and clears a grant decision.
   const chooseViewer = (next: Actor) => {
     setOutcome(null);
     setFilter(NO_FILTER);
+    // Nothing of the last viewer's stands while the next one's is read.
+    setInspection(null);
+    setExplain(null);
+    setUnread(null);
+    setError(null);
+    answered.clear();
     setViewer(next);
   };
 
-  // The diff screen shows no lanes, so arriving there reads none and records
-  // no read (card E8.10, review finding E8.10-6); leaving it reads them again.
-  // Card TW10: the twin profile screen reads the profile, not the lanes.
-  // Card TW14: the record of who was told what reads only the record, so
-  // viewing it appends nothing.
-  // Card TW43: Ask a twin reads only when the viewer asks.
-  const onDiff =
-    hash === DIFF_HASH || route.page === "twin" || hash === DISCLOSURES_HASH || asking !== null;
+  // Only the workspace and an item's page show the lanes; no other page reads
+  // them, so arriving at one, or at an address no page takes, records no read
+  // (cards E8.10, TW10, TW14, TW43 and GV24).
+  const lanes = page?.id === "workspace";
 
   useEffect(() => {
-    if (viewer === null || onDiff) return;
-    let live = true;
-    // The read is again on every change of viewer and after every grant change.
-    void reload;
-    setInspection(null);
+    setUnread(null);
     setError(null);
+    if (viewer === null || !lanes) return setInspection(null);
+    let live = true;
+    // The read is again on every change of viewer, after every grant change and on Refresh.
+    void reload;
+    void refresh;
     inspect(client, viewer)
       .then((i) => {
         if (!live) return;
         setSelected((s) => keepSelection(s, i.events));
         setInspection(i);
       })
-      .catch((e) => live && setError(message(e)));
+      .catch((e) => {
+        if (!live) return;
+        setInspection(null);
+        setUnread(failureOf(e));
+      });
     return () => {
       live = false;
     };
-  }, [client, viewer, reload, onDiff]);
+  }, [client, viewer, reload, refresh, lanes]);
 
   useEffect(() => {
     setExplain(null);
@@ -253,96 +310,125 @@ export function App({ client, credential }: { client: EngramClient; credential?:
     };
   }, [client, viewer, selected, inspection]);
 
-  return (
-    <div className="app">
-      <header>
-        <h1>Engram inspector</h1>
-        <nav>
-          <a href="#/" data-testid="nav-workspace">
-            Workspace
-          </a>{" "}
-          <a href={QUEUE_HASH} data-testid="nav-queue">
-            Approval queue
-          </a>{" "}
-          <a href={PROCEDURES_HASH} data-testid="nav-procedures">
-            Procedures
-          </a>{" "}
-          <a href={FINDINGS_HASH} data-testid="nav-findings">
-            Findings
-          </a>{" "}
-          <a href={DIFF_HASH} data-testid="nav-diff">
-            Scope diff
-          </a>{" "}
-          <a href={KNOWLEDGE_HASH} data-testid="nav-knowledge">
-            Knowledge
-          </a>{" "}
-          <a href={CONSENT_HASH} data-testid="nav-consent">
-            Not recorded
-          </a>{" "}
-          <a href={TWIN_HASH} data-testid="nav-twin">
-            Twin profile
-          </a>{" "}
-          <a href={DISCLOSURES_HASH} data-testid="nav-told">
-            Who was told
-          </a>{" "}
-          <a href={ASK_HASH} data-testid="nav-ask">
-            Ask a twin
-          </a>
-        </nav>
-        {ready && <ViewerPicker viewer={viewer} onChange={chooseViewer} />}
-      </header>
-      {needsKey && credential !== undefined && (
-        <KeyForm
-          onKey={(key) => {
-            credential.key = key;
-            setKeyTry((n) => n + 1);
-          }}
-        />
+  const pageOf = () => (
+    <>
+      {lanes && (
+        <div className="page">
+          {itemId !== null ? (
+            <div className="page-head">
+              <h1>
+                Item <code>{itemId}</code>
+              </h1>
+              <a href="#/" data-testid="item-back">
+                Back to the workspace
+              </a>
+            </div>
+          ) : (
+            <div>
+              <h1>Workspace</h1>
+              <p className="page-summary">
+                What you may read now, scope by scope, who else each item is shared with, and what
+                happened to it.
+              </p>
+            </div>
+          )}
+          {error !== null && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          {unread !== null && <Load value={unread} what="what you may read" ready={() => null} />}
+          {viewer !== null && inspection === null && (
+            <Waiting what="what you may read" failed={unread !== null} />
+          )}
+          {inspection !== null && itemId === null && (
+            <>
+              <Lanes
+                client={client}
+                viewer={inspection.viewer}
+                lanes={inspection.lanes}
+                outcome={outcome}
+                onGrant={(itemId, change) => {
+                  if (viewer === null) return;
+                  changeGrants(client, viewer, itemId, change)
+                    .then((r) => {
+                      setOutcome(grantOutcome(itemId, r));
+                      // The lanes are drawn afresh after a grant change, their forms closed.
+                      setInspection(null);
+                      setReload((n) => n + 1);
+                    })
+                    .catch((e) => setError(message(e)));
+                }}
+              />
+              <Panel
+                title="Timeline"
+                note="The events you may see. Choose one to read it whole; a read of yours is explained."
+                wide
+              >
+                <div className="timeline">
+                  <EventTable
+                    events={inspection.events}
+                    attestations={inspection.attestations}
+                    viewer={inspection.viewer.id}
+                    filter={filter}
+                    onFilter={setFilter}
+                    selected={selected}
+                    onSelect={setSelected}
+                  />
+                </div>
+                {selected !== null && (
+                  <>
+                    <EventDetail
+                      event={selected}
+                      attestation={inspection.attestations.get(selected.id)}
+                      attested
+                      viewer={inspection.viewer.id}
+                    />
+                    {explain !== null && <Explain view={explain} />}
+                  </>
+                )}
+              </Panel>
+              <details className="page-about">
+                <summary>Where these figures come from</summary>
+                <p>
+                  What you may read now, scope by scope, from one read through the plane (read{" "}
+                  <span data-testid="lanes-read">
+                    <Id id={inspection.read.event.id} />
+                  </span>
+                  ) under policy <code data-testid="lanes-policy">{inspection.read.policy}</code>. A
+                  read is recorded as yours each time this page loads.
+                </p>
+              </details>
+            </>
+          )}
+          {inspection !== null && itemId !== null && (
+            <Suspense fallback={<p className="empty">Loading the item's page.</p>}>
+              <ItemPage
+                key={`${inspection.viewer.id} ${itemId}`}
+                itemId={itemId}
+                inspection={inspection}
+                onAsk={(id) => fetchWhoCanRead(client, inspection.viewer, id)}
+                onTold={(id) => fetchDisclosures(client, inspection.viewer, id)}
+              />
+            </Suspense>
+          )}
+        </div>
       )}
-      {error !== null && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-      {ready && viewer === null && (
-        <p className="empty">Name a viewer to see what it may read and the events it may see.</p>
-      )}
-      {inspection !== null && route.page === "item" && (
-        <Suspense fallback={<p className="empty">Loading the item's page.</p>}>
-          <ItemPage
-            key={`${inspection.viewer.id} ${route.itemId}`}
-            itemId={route.itemId}
-            inspection={inspection}
-            onAsk={(itemId) => fetchWhoCanRead(client, inspection.viewer, itemId)}
-            onTold={(itemId) => fetchDisclosures(client, inspection.viewer, itemId)}
-          />
-        </Suspense>
-      )}
-      {viewer !== null && route.page === "twin" && (
-        <TwinProfile
-          key={`${viewer.id} ${route.person ?? viewer.id}`}
-          client={client}
-          viewer={viewer}
-          person={route.person ?? viewer.id}
-        />
-      )}
-      {viewer !== null && asking !== null && (
-        <TwinAsk
-          key={`${viewer.id} ${asking.person ?? ""}`}
-          client={client}
-          viewer={viewer}
-          person={asking.person}
-        />
+      {/* Card GV24: the Govern console's own pages. */}
+      {viewer !== null && page?.id === "overview" && <Overview client={client} viewer={viewer} />}
+      {page?.id === "latency" && <Latency client={client} />}
+      {viewer !== null && page?.id === "decisions" && <Decisions client={client} viewer={viewer} />}
+      {viewer !== null && page?.id === "view-as" && <ViewAs client={client} viewer={viewer} />}
+      {page?.id === "withheld" && <Withheld client={client} />}
+      {viewer !== null && page?.id === "log" && (
+        <Log client={client} viewer={viewer} now={() => new Date().toISOString()} />
       )}
       {viewer !== null && hash === QUEUE_HASH && <Queue client={client} viewer={viewer} />}
-      {viewer !== null && hash === CONSENT_HASH && (
-        <Consent key={viewer.id} client={client} viewer={viewer} />
-      )}
       {viewer !== null && hash === DISCLOSURES_HASH && (
-        <Disclosures key={viewer.id} client={client} viewer={viewer} />
+        <ToldPage key={viewer.id} client={client} viewer={viewer} />
       )}
-      {viewer !== null && procedures !== null && (
-        <Procedures client={client} viewer={viewer} route={procedures} />
+      {viewer !== null && FROZEN !== null && (
+        <FROZEN.Page client={client} viewer={viewer} hash={hash} />
       )}
       {viewer !== null && hash === FINDINGS_HASH && (
         <Findings key={viewer.id} client={client} viewer={viewer} />
@@ -353,64 +439,71 @@ export function App({ client, credential }: { client: EngramClient; credential?:
       {viewer !== null && hash === KNOWLEDGE_HASH && (
         <Knowledge key={viewer.id} client={client} viewer={viewer} />
       )}
-      {inspection !== null &&
-        route.page === "workspace" &&
-        hash !== QUEUE_HASH &&
-        hash !== CONSENT_HASH &&
-        hash !== DISCLOSURES_HASH &&
-        hash !== DIFF_HASH &&
-        hash !== FINDINGS_HASH &&
-        hash !== KNOWLEDGE_HASH &&
-        asking === null &&
-        procedures === null && (
-          <main>
-            <Lanes
-              client={client}
-              viewer={inspection.viewer}
-              lanes={inspection.lanes}
-              readId={inspection.read.event.id}
-              policy={inspection.read.policy}
-              outcome={outcome}
-              onGrant={(itemId, change) => {
-                if (viewer === null) return;
-                changeGrants(client, viewer, itemId, change)
-                  .then((r) => {
-                    setOutcome(grantOutcome(itemId, r));
-                    setReload((n) => n + 1);
-                  })
-                  .catch((e) => setError(message(e)));
-              }}
+    </>
+  );
+
+  return (
+    <RefreshContext.Provider value={refresh}>
+      <Shell
+        hash={hash}
+        workspace={window.location.host}
+        policy={policyLabel}
+        noninterference={noninterference}
+        asOf={asOf}
+        onRefresh={
+          needsKey || page === null
+            ? undefined
+            : () => {
+                answered.clear();
+                setRefresh((n) => n + 1);
+              }
+        }
+        viewerSlot={
+          ready && (
+            <ViewerPicker
+              key={viewer?.id ?? ""}
+              viewer={viewer}
+              byKey={byKey}
+              onChange={chooseViewer}
             />
-            <section className="timeline">
-              <h2>Timeline</h2>
-              <EventTable
-                events={inspection.events}
-                attestations={inspection.attestations}
-                viewer={inspection.viewer.id}
-                filter={filter}
-                onFilter={setFilter}
-                selected={selected}
-                onSelect={setSelected}
-              />
-            </section>
-            <aside>
-              {selected === null ? (
-                <p className="empty">Select an event to see its detail.</p>
-              ) : (
-                <>
-                  <EventDetail
-                    event={selected}
-                    attestation={inspection.attestations.get(selected.id)}
-                    attested
-                    viewer={inspection.viewer.id}
-                  />
-                  {explain !== null && <Explain view={explain} />}
-                </>
-              )}
-            </aside>
-          </main>
+          )
+        }
+      >
+        {needsKey && credential !== undefined && (
+          <KeyForm
+            onKey={(key) => {
+              credential.key = key;
+              setKeyTry((n) => n + 1);
+            }}
+          />
         )}
-    </div>
+        {failure !== null && !needsKey && (
+          <Load value={failure} what="the session" ready={() => null} />
+        )}
+        {ready && page === null && (
+          <div className="page" data-testid="no-page">
+            <h1>No page here</h1>
+            <p>
+              No page lives at this address, and nothing was read for it. Go to the{" "}
+              <a href="#/govern" data-testid="no-page-overview">
+                Overview
+              </a>
+              , pick a page, or open the palette (Ctrl+K).
+            </p>
+          </div>
+        )}
+        {ready && page !== null && viewer === null && (
+          <p className="panel-state" data-testid="no-viewer">
+            Name a viewer in the header to see what it may read and the events it may see.
+          </p>
+        )}
+        {ready && page !== null && (
+          <Boundary key={`${page.id} ${viewerKey}`} reset={refresh}>
+            {pageOf()}
+          </Boundary>
+        )}
+      </Shell>
+    </RefreshContext.Provider>
   );
 }
 
@@ -430,9 +523,9 @@ function KeyForm({ onKey }: { onKey: (key: string) => void }) {
       }}
     >
       <p>
-        This server needs a credential (ADR 0042): an API key or a token for the actor you view as.
-        The page keeps it in memory only, until it is closed or reloaded. Type it here rather than
-        in the address: a browser keeps every address it opened in its history.
+        This server needs a credential: an API key or a token for the actor you view as. The page
+        keeps it in memory only, until it is closed or reloaded. Type it here rather than in the
+        address: a browser keeps every address it opened in its history.
       </p>
       <label>
         Key
@@ -444,7 +537,7 @@ function KeyForm({ onKey }: { onKey: (key: string) => void }) {
           onChange={(e) => setKey(e.target.value)}
         />
       </label>
-      <button type="submit" data-testid="key-apply">
+      <button type="submit" className="primary" data-testid="key-apply">
         Use this key
       </button>
     </form>
@@ -453,15 +546,28 @@ function KeyForm({ onKey }: { onKey: (key: string) => void }) {
 
 function ViewerPicker({
   viewer,
+  byKey,
   onChange,
 }: {
   viewer: Actor | null;
+  byKey: boolean;
   onChange: (viewer: Actor) => void;
 }) {
   const [id, setId] = useState(viewer?.id ?? "");
   const [level, setLevel] = useState<string>(viewer?.level ?? "person");
   const [memberships, setMemberships] = useState(formatMemberships(viewer?.memberships ?? []));
   const [problem, setProblem] = useState<string | null>(null);
+  // The server stamps every call with the key's actor, so there is no one else to view as.
+  if (byKey && viewer !== null)
+    return (
+      <span
+        className="fact"
+        title={`Level ${viewer.level}; member of ${formatMemberships(viewer.memberships)}. The viewer is your key's actor.`}
+      >
+        <span className="fact-key">viewer</span>{" "}
+        <span data-testid="viewer-current">{viewer.id}</span>
+      </span>
+    );
   return (
     <form
       className="viewer"
@@ -494,10 +600,10 @@ function ViewerPicker({
         />
       </label>
       <button type="submit" data-testid="viewer-apply">
-        View as
+        Switch
       </button>
       {viewer !== null && (
-        <span className="muted" data-testid="viewer-current">
+        <span className="sr-only" role="status" data-testid="viewer-current">
           viewing as {viewer.id}
         </span>
       )}
@@ -510,76 +616,56 @@ function Lanes({
   client,
   viewer,
   lanes,
-  readId,
-  policy,
   outcome,
   onGrant,
 }: {
   client: EngramClient;
   viewer: Actor;
   lanes: Lane[];
-  readId: string;
-  policy: string;
   outcome: GrantOutcome | null;
   onGrant: (itemId: string, change: GrantChangeRequest) => void;
 }) {
   const groups = useMemo(() => laneGroups(lanes), [lanes]);
   return (
-    <section className="lanes">
-      <h2>Scope lanes</h2>
-      <p className="muted">
-        What the viewer may read now, from one read through the plane (read{" "}
-        <code data-testid="lanes-read">{readId}</code>) under policy{" "}
-        <code data-testid="lanes-policy">{policy}</code>.
-      </p>
+    <>
       {groups.map((group) => (
-        <div className="lane-group" key={group.key} data-testid="lane-group" data-group={group.key}>
-          <h3>{group.title}</h3>
-          <p className="muted lane-group-note">{group.note}</p>
-          {group.lanes.length === 0 ? (
-            <p className="muted" data-testid="lane-group-empty">
-              The viewer is a member of no {group.key === "role" ? "role" : "person"} scope.
-            </p>
-          ) : (
-            <div className="lane-row">
-              {group.lanes.map((lane) => (
-                <LaneView
-                  key={lane.scope}
-                  lane={lane}
-                  outcome={outcome}
-                  onGrant={onGrant}
-                  profile={
-                    // Card TW6: a person scope's lane offers that person's twin profile, read as the viewer.
-                    lane.kind === "person" ? (
-                      <>
-                        <ProfilePanel
-                          key={`${viewer.id} ${lane.scope}`}
-                          client={client}
-                          viewer={viewer}
-                          person={lane.scope}
-                        />
-                        {/* Card TW9: the viewer's own lane offers the interview that builds the profile. */}
-                        {lane.scope === viewer.id && (
-                          <InterviewPanel
-                            key={`interview ${viewer.id}`}
-                            client={client}
-                            viewer={viewer}
-                          />
-                        )}
-                        {/* Card TW19: the viewer's own lane offers their voice profile. */}
-                        {lane.scope === viewer.id && (
-                          <VoicePanel key={`voice ${viewer.id}`} client={client} viewer={viewer} />
-                        )}
-                      </>
-                    ) : null
-                  }
-                />
-              ))}
-            </div>
-          )}
-        </div>
+        <section
+          className="panel"
+          key={group.key}
+          data-testid="lane-group"
+          data-group={group.key}
+          aria-label={group.title}
+        >
+          <header className="panel-head">
+            <h2>{group.title}</h2>
+            <p className="panel-note">{group.note}</p>
+          </header>
+          <div className="panel-body">
+            {group.lanes.length === 0 ? (
+              <p className="empty" data-testid="lane-group-empty">
+                The viewer is a member of no {group.key === "role" ? "role" : "person"} scope.
+              </p>
+            ) : (
+              <div>
+                {group.lanes.map((lane) => (
+                  <LaneView
+                    key={lane.scope}
+                    lane={lane}
+                    outcome={outcome}
+                    onGrant={onGrant}
+                    tools={
+                      lane.kind === "person" && FROZEN !== null ? (
+                        <FROZEN.LaneTools client={client} viewer={viewer} person={lane.scope} />
+                      ) : null
+                    }
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
       ))}
-    </section>
+    </>
   );
 }
 
@@ -587,53 +673,83 @@ function LaneView({
   lane,
   outcome,
   onGrant,
-  profile,
+  tools,
 }: {
   lane: Lane;
   outcome: GrantOutcome | null;
   onGrant: (itemId: string, change: GrantChangeRequest) => void;
-  profile: ReactNode;
+  tools: ReactNode;
 }) {
   return (
     <div className="lane" data-testid="lane" data-scope={lane.scope} data-kind={lane.kind}>
-      <h4>
+      <h3>
         {lane.scope} <span className="muted">{lane.member ? "member" : "through a grant"}</span>
-        {/* Card TW43: a colleague's person lane links to Ask a twin for that person. */}
-        {lane.kind === "person" && !lane.member && (
+        {lane.kind === "person" && !lane.member && FROZEN !== null && (
           <>
             {" "}
-            <a href={askHref(lane.scope)} data-testid="lane-ask" className="muted">
-              Ask this twin
-            </a>
+            <FROZEN.LaneLink person={lane.scope} />
           </>
         )}
-      </h4>
-      {profile}
-      {lane.items.length === 0 && <p className="muted">nothing to read</p>}
-      {lane.items.map((item) => (
-        <article key={item.id} className="card" data-testid="lane-item" data-id={item.id}>
-          <p>{item.content}</p>
-          <p>
-            <a href={itemHref(item.id)} data-testid="lane-item-open">
-              The item's page
-            </a>
-          </p>
-          <dl>
-            <Pair term="class">{item.class}</Pair>
-            <Pair term="status">{item.status}</Pair>
-            <Pair term="owner">{item.owner}</Pair>
-            <Pair term="provenance">{item.provenance}</Pair>
-            <Pair term="validity">{item.validity}</Pair>
-            <Pair term="rank">{item.rank ?? "-"}</Pair>
-          </dl>
-          <Grants
-            item={item}
-            editable={lane.member}
-            outcome={outcome?.itemId === item.id ? outcome : null}
-            onGrant={onGrant}
-          />
-        </article>
-      ))}
+      </h3>
+      {tools}
+      {lane.items.length === 0 ? (
+        <p className="empty">Nothing to read in this scope.</p>
+      ) : (
+        <div className="datatable">
+          <div className="datatable-scroll">
+            <table className="lane-table" aria-label={`Items in ${lane.scope}`}>
+              <thead>
+                <tr>
+                  <th scope="col">Item</th>
+                  <th scope="col">Class</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Owner</th>
+                  <th scope="col">Source</th>
+                  <th scope="col">Valid</th>
+                  <th scope="col" className="right">
+                    Rank
+                  </th>
+                </tr>
+              </thead>
+              {/* Each item is two rows of one body: its facts, then who else may read it. */}
+              {lane.items.map((item) => (
+                <tbody key={item.id} data-testid="lane-item" data-id={item.id}>
+                  <tr>
+                    <td className="prose">
+                      {item.content}{" "}
+                      <a href={itemHref(item.id)} data-testid="lane-item-open">
+                        Open
+                      </a>
+                    </td>
+                    <td>{item.class}</td>
+                    <td>
+                      <State tone={toneOf(item.status)}>{item.status}</State>
+                    </td>
+                    <td>{item.owner}</td>
+                    <td data-label="source">{item.provenance}</td>
+                    <td>
+                      <Timed text={item.validity} />
+                    </td>
+                    <td className="right num" data-label="rank">
+                      {item.rank ?? "-"}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td colSpan={7}>
+                      <Grants
+                        item={item}
+                        editable={lane.member}
+                        outcome={outcome?.itemId === item.id ? outcome : null}
+                        onGrant={onGrant}
+                      />
+                    </td>
+                  </tr>
+                </tbody>
+              ))}
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -672,10 +788,11 @@ function Grants({
         <ul>
           {item.grants.map((g) => (
             <li key={grantLabel(g)} data-testid="grant" data-to={g.to}>
-              {grantLabel(g)}{" "}
+              <Timed text={grantLabel(g)} />{" "}
               {editable && (
                 <button
                   type="button"
+                  className="quiet small"
                   data-testid="grant-remove"
                   onClick={() => onGrant(item.id, { remove: [g] })}
                 >
@@ -693,9 +810,9 @@ function Grants({
           data-decision={outcome.decision}
           data-event={outcome.eventId}
         >
-          <span className={`decision ${outcome.decision}`}>{outcome.decision}</span>{" "}
+          <State tone={toneOf(outcome.decision)}>{outcome.decision}</State>{" "}
           <code data-testid="grant-outcome-policy">{outcome.policyId}</code>:{" "}
-          {reasonAndNext(outcome.reason).reason}
+          <span data-recorded="">{reasonAndNext(outcome.reason).reason}</span>
           {reasonAndNext(outcome.reason).next !== null && (
             <>
               <br />
@@ -771,9 +888,9 @@ function GrantForm({ onAdd }: { onAdd: (grant: Grant) => void }) {
           />
         </label>
         <span className="muted" data-testid="grant-cap-note">
-          {GRANT_EXPIRY_NOTE}
+          {EXPIRY_NOTE}
         </span>
-        <button type="submit" data-testid="grant-submit">
+        <button type="submit" className="primary" data-testid="grant-submit">
           Grant
         </button>
         {problem !== null && (
@@ -790,15 +907,15 @@ function Explain({ view }: { view: ExplainView }) {
   if (view.kind === "not-read") return null;
   if (view.kind === "other")
     return (
-      <section className="explain" data-testid="explain">
-        <h2>Explain</h2>
+      <section className="answer" data-testid="explain">
+        <h3>This read, explained</h3>
         <p data-testid="explain-other">{view.line}</p>
       </section>
     );
   const { counts } = view;
   return (
-    <section className="explain" data-testid="explain">
-      <h2>Explain</h2>
+    <section className="answer" data-testid="explain">
+      <h3>This read, explained</h3>
       {counts === null ? (
         <p className="muted" data-testid="explain-counts-note">
           {view.countsNote}
@@ -828,23 +945,23 @@ function Explain({ view }: { view: ExplainView }) {
       <table>
         <thead>
           <tr>
-            <th>rank</th>
-            <th>item (content now)</th>
-            <th>score</th>
-            <th>admitted by</th>
-            <th>grants used</th>
-            <th>validity</th>
+            <th className="right">Rank</th>
+            <th>Item (content now)</th>
+            <th>Score</th>
+            <th>Admitted by</th>
+            <th>Grants used</th>
+            <th>Validity (UTC)</th>
           </tr>
         </thead>
         <tbody>
           {view.rows.map((r) => (
             <tr key={r.itemId} data-testid="explain-row" data-id={r.itemId}>
-              <td>{r.rank}</td>
+              <td className="right num">{r.rank}</td>
               <td>
-                {r.content ?? <code>{r.itemId}</code>}
+                {r.content ?? <Id id={r.itemId} />}
                 {r.content !== null && (
                   <div className="muted">
-                    <code>{r.itemId}</code>
+                    <Id id={r.itemId} />
                   </div>
                 )}
               </td>
@@ -858,7 +975,9 @@ function Explain({ view }: { view: ExplainView }) {
                 <code>{r.admittedBy}</code>
               </td>
               <td>{r.grantsUsed.length === 0 ? "-" : r.grantsUsed.join(", ")}</td>
-              <td>{r.validity}</td>
+              <td>
+                <Timed text={r.validity} zoned />
+              </td>
             </tr>
           ))}
         </tbody>

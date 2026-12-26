@@ -1,4 +1,6 @@
-// Who was told what (card TW14; ADR 0063, decision 10): at `#/told`, the
+// Who was told what (card TW14; ADR 0063, decision 10), with the asks and the
+// answers, in the build the frozen products' tests run on; the console's own
+// page is Told.tsx, which shows the reads. At `#/told`, the
 // viewer's own record of what was told to whom, as core gives it (POST
 // /twin/disclosures, data.ts): one lane per reader, the most recent first,
 // each holding every item of the viewer's that reader was given, when, under
@@ -16,72 +18,22 @@ import {
   DISCLOSURE_EMPTY,
   DISCLOSURE_NOTE,
   type DisclosureLane,
-  disclosureBadge,
   disclosureLanes,
   entryHeadline,
-  grantNowText,
   inferenceParts,
-  itemHref,
-  toldText,
 } from "@engram/view";
 import { useEffect, useMemo, useState } from "react";
 import type { Actor, DisclosureRecord, EngramClient } from "./api/index.ts";
+import { useClearOnRefresh, useRefresh } from "./console/live.ts";
+import { Waiting } from "./console/parts.tsx";
+import { Time, Timed } from "./console/Time.tsx";
 import { fetchDisclosures } from "./data.ts";
+import { GrantNow, ToldItem, Verified } from "./Told.tsx";
 
 type Entry = DisclosureRecord["entries"][number];
-type Told = Entry["items"][number];
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-/** A time in the viewer's words: the date and the minute, UTC. */
-const when = (at: string) => at.replace("T", " ").replace(/:\d\d(\.\d+)?Z$/, " UTC");
-
-/** How a reader was verified, as card TW4's badge shows it on the timeline. */
-function Verified({ entry }: { entry: Entry }) {
-  const badge = disclosureBadge(entry);
-  return (
-    <span
-      className={`whose whose-${badge.kind}`}
-      title={badge.title}
-      data-testid="told-verified"
-      data-kind={badge.kind}
-    >
-      {badge.label}
-    </span>
-  );
-}
-
-/** Whether the grant that admitted an item holds now: a chip in its own colour. */
-function GrantNow({ item }: { item: Told }) {
-  if (item.grant_now === null) return null;
-  return (
-    <span
-      className={`told-now told-now-${item.grant_now}`}
-      data-testid="told-grant-now"
-      data-now={item.grant_now}
-    >
-      {grantNowText(item)}
-    </span>
-  );
-}
-
-/** One item a reader was told: a link to its page, what it said, and how it reached the reader. */
-function ToldItem({ item, at, times }: { item: Told; at?: string; times?: number }) {
-  return (
-    <li className="told-item" data-testid="told-item" data-id={item.item_id}>
-      <a href={itemHref(item.item_id)} data-testid="told-item-open">
-        <code>{item.item_id.slice(-12)}</code>
-      </a>{" "}
-      <span className="told-content">{toldText(item.content)}</span>
-      <div className="muted told-how">
-        v{item.version}, {admittedText(item)} <GrantNow item={item} />
-        {times !== undefined && at !== undefined && (
-          <> · {times === 1 ? `told ${when(at)}` : `told ${times} times, last ${when(at)}`}</>
-        )}
-      </div>
-    </li>
-  );
-}
 
 /** One reader's lane: who, how verified, how often, and every item of yours they were told. */
 function ReaderLane({ lane }: { lane: DisclosureLane }) {
@@ -106,9 +58,13 @@ function ReaderLane({ lane }: { lane: DisclosureLane }) {
         ]
           .filter((x) => x !== null)
           .join(" · ")}
-        {lane.first === lane.last
-          ? ` · ${when(lane.last)}`
-          : ` · ${when(lane.first)} to ${when(lane.last)}`}
+        {" · "}
+        {lane.first !== lane.last && (
+          <>
+            <Time iso={lane.first} /> to{" "}
+          </>
+        )}
+        <Time iso={lane.last} />
       </p>
       {lane.told.length === 0 ? (
         <p className="muted" data-testid="told-lane-nothing">
@@ -183,7 +139,9 @@ export function ToldTimeline({ entries }: { entries: readonly Entry[] }) {
             data-kind={e.kind}
             data-outcome={e.outcome}
           >
-            <td>{when(e.at)}</td>
+            <td>
+              <Time iso={e.at} />
+            </td>
             <td>{e.reader}</td>
             <td>
               <Verified entry={e} />
@@ -214,30 +172,34 @@ export function ToldTimeline({ entries }: { entries: readonly Entry[] }) {
 export function Disclosures({ client, viewer }: { client: EngramClient; viewer: Actor }) {
   const [record, setRecord] = useState<DisclosureRecord | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const refresh = useRefresh();
+  useClearOnRefresh(setProblem);
   useEffect(() => {
     let live = true;
+    void refresh;
     fetchDisclosures(client, viewer)
       .then((r) => live && setRecord(r))
       .catch((e) => live && setProblem(message(e)));
     return () => {
       live = false;
     };
-  }, [client, viewer]);
+  }, [client, viewer, refresh]);
   const lanes = useMemo(() => (record === null ? [] : disclosureLanes(record)), [record]);
   const told = useMemo(
     () => new Set(record?.entries.flatMap((e) => e.items.map((i) => i.item_id)) ?? []).size,
     [record],
   );
   return (
-    <main className="told" data-testid="told">
+    <div className="told" data-testid="told">
       <section>
-        <h2>Who was told what</h2>
+        <h1>Who was told</h1>
         <p className="muted">{DISCLOSURE_NOTE}</p>
         {problem !== null && (
           <p className="error" role="alert">
             {problem}
           </p>
         )}
+        {record === null && <Waiting what="the record" failed={problem !== null} />}
         {record !== null && (
           <p data-testid="told-reason" data-answered={String(record.answered)}>
             {record.reason}
@@ -272,7 +234,7 @@ export function Disclosures({ client, viewer }: { client: EngramClient; viewer: 
           <ToldTimeline entries={record.entries} />
         </section>
       )}
-    </main>
+    </div>
   );
 }
 
@@ -320,10 +282,11 @@ export function ToldPanel({
                   data-testid="told-panel-row"
                   data-reader={e.reader}
                 >
-                  {when(e.at)}: {entryHeadline(e)} <Verified entry={e} />
+                  <Time iso={e.at} />: {entryHeadline(e)} <Verified entry={e} />
                   {e.items.map((i) => (
                     <div key={i.item_id} className="muted">
-                      {admittedText(i)} <GrantNow item={i} />
+                      <Timed text={admittedText(i)} />{" "}
+                      {i.grant_now !== null && <GrantNow item={i} />}
                     </div>
                   ))}
                 </li>

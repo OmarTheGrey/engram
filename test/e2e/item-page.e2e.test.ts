@@ -281,7 +281,9 @@ describe.skipIf(skip !== undefined)("an item's page on the provenance fixture", 
     await page.keyboard.press(" ");
     await expect.poll(() => page.getByTestId("event-detail").textContent()).toContain(write.id);
     expect(await page.getByTestId("graph-active").count()).toBe(0);
-    // The list's link to the ancestor, from the keyboard.
+    // The list, closed until it is asked for, opened and followed to the ancestor from the keyboard.
+    await page.getByTestId("graph-list-open").focus();
+    await page.keyboard.press("Enter");
     await page.locator(`[data-testid="graph-list-item"][data-id="${TEAM}"] a`).focus();
     await page.keyboard.press("Enter");
     await page.locator(`[data-testid="item-page"][data-id="${TEAM}"]`).waitFor();

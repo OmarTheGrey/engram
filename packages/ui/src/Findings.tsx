@@ -27,6 +27,10 @@ import {
 } from "@engram/view";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { Actor, EngramClient, FindingAction, OpenFinding } from "./api/index.ts";
+import { Id } from "./console/Id.tsx";
+import { useClearOnRefresh, useRefresh } from "./console/live.ts";
+import { Page, State, toneOf, Waiting } from "./console/parts.tsx";
+import { Time, Timed } from "./console/Time.tsx";
 import { fetchFindings, resolveFinding } from "./data.ts";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -37,11 +41,14 @@ export function Findings({ client, viewer }: { client: EngramClient; viewer: Act
   const [problem, setProblem] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<ResolveOutcome | null>(null);
   const [reload, setReload] = useState(0);
+  const refresh = useRefresh();
+  useClearOnRefresh(setProblem);
   const outcomeRef = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
     let live = true;
     void reload;
+    void refresh;
     fetchFindings(client, viewer)
       .then((answer) => {
         if (!live) return;
@@ -52,7 +59,7 @@ export function Findings({ client, viewer }: { client: EngramClient; viewer: Act
     return () => {
       live = false;
     };
-  }, [client, viewer, reload]);
+  }, [client, viewer, reload, refresh]);
 
   // The plane's decision takes the focus, so a keyboard or screen reader user hears it.
   useEffect(() => {
@@ -71,32 +78,35 @@ export function Findings({ client, viewer }: { client: EngramClient; viewer: Act
       .catch((e) => setProblem(message(e)));
 
   return (
-    <main className="findings" data-testid="findings">
-      <section aria-labelledby="findings-title">
-        <h2 id="findings-title">Lint findings</h2>
-        <p className="muted">
-          The open findings of the lints you may see, under policy{" "}
-          <code data-testid="findings-policy">{policy}</code>. A finding stays open until a later
-          change to its item answers it. Each action writes the item's next version through the
-          plane, which decides it and records it as an event.
+    <Page
+      title="Findings"
+      summary="What a lint found in memories you may see. Each stays open until a change to its item answers it."
+      about={
+        <>
+          The open findings of the lints, those you may see, under policy{" "}
+          <code data-testid="findings-policy">{policy}</code>. Each action writes the item's next
+          version through the plane, which decides it and records it as an event.
+        </>
+      }
+      aboutTitle="How a finding is resolved"
+      testid="findings"
+    >
+      {problem !== null && (
+        <p className="error" role="alert" data-testid="findings-problem">
+          {problem}
         </p>
-        {problem !== null && (
-          <p className="error" role="alert" data-testid="findings-problem">
-            {problem}
-          </p>
-        )}
-        {outcome !== null && <Outcome outcome={outcome} focusRef={outcomeRef} />}
-        {findings === null ? (
-          <p className="empty">Reading the findings.</p>
-        ) : groups.length === 0 ? (
-          <p className="empty" data-testid="findings-empty">
-            No open findings you may see. Lint a scope you are a member of to look for some.
-          </p>
-        ) : (
-          groups.map((g) => <Group key={g.key} group={g} viewer={viewer} onResolve={resolve} />)
-        )}
-      </section>
-    </main>
+      )}
+      {outcome !== null && <Outcome outcome={outcome} focusRef={outcomeRef} />}
+      {findings === null ? (
+        <Waiting what="the findings" failed={problem !== null} />
+      ) : groups.length === 0 ? (
+        <p className="empty" data-testid="findings-empty">
+          No open findings you may see. Lint a scope you are a member of to look for some.
+        </p>
+      ) : (
+        groups.map((g) => <Group key={g.key} group={g} viewer={viewer} onResolve={resolve} />)
+      )}
+    </Page>
   );
 }
 
@@ -112,24 +122,25 @@ function Group({
   const titleId = `group-${group.key.replace(/[^A-Za-z0-9_-]/g, "-")}`;
   return (
     <section
-      className="finding-group"
+      className="panel"
       data-testid="finding-group"
       data-lint={group.lintId}
       data-scope={group.scope}
       aria-labelledby={titleId}
     >
-      <h3 id={titleId}>
-        {group.lintId} <span className="muted">in</span> {group.scope}{" "}
-        <span className={`severity severity-${group.severity ?? "none"}`}>
-          {group.severity ?? "no severity"}
-        </span>{" "}
-        <span className="muted">
-          {group.findings.length} {group.findings.length === 1 ? "finding" : "findings"}
-        </span>
-      </h3>
-      {group.findings.map((f) => (
-        <Finding key={f.id} finding={f} viewer={viewer} onResolve={onResolve} />
-      ))}
+      <header className="panel-head">
+        <h2 id={titleId}>{group.lintId}</h2>
+        <State tone={toneOf(group.severity ?? "none")}>{group.severity ?? "no severity"}</State>
+        <p className="panel-note">
+          {group.findings.length} {group.findings.length === 1 ? "finding" : "findings"} in{" "}
+          {group.scope}
+        </p>
+      </header>
+      <div className="panel-body entries">
+        {group.findings.map((f) => (
+          <Finding key={f.id} finding={f} viewer={viewer} onResolve={onResolve} />
+        ))}
+      </div>
     </section>
   );
 }
@@ -161,27 +172,30 @@ function Finding({
   const field = (name: string) => `finding-${f.id}-${name}`;
   return (
     <article
-      className="finding"
+      className="entry"
       data-testid="finding"
       data-id={f.id}
       data-item={f.item_id}
       data-lint={f.lint_id}
       aria-labelledby={field("subject")}
     >
-      <h4
+      <h3
+        className="entry-title"
         id={field("subject")}
         data-testid="finding-subject"
         data-readable={String(subject.readable)}
       >
-        {subject.readable ? subject.text : <code>{subject.text}</code>}
-      </h4>
+        {subject.readable ? subject.text : <Id id={subject.text} />}
+      </h3>
       {!subject.readable && (
         <p className="muted">You may not read this item now; it is named by its id alone.</p>
       )}
-      <p data-testid="finding-message">{f.message}</p>
-      {f.evidence !== "" && <p className="muted">evidence: {f.evidence}</p>}
+      <p data-testid="finding-message" data-recorded="">
+        {f.message}
+      </p>
+      {f.evidence !== "" && <p className="muted">Evidence: {f.evidence}</p>}
       <p className="muted">
-        found by {f.linter} at {f.ts} <code>{f.policy_id}</code>{" "}
+        Found by {f.linter} at <Time iso={f.ts} /> under <code>{f.policy_id}</code>.{" "}
         <a href={itemHref(f.item_id)}>The item's page</a>
       </p>
       <form
@@ -197,99 +211,113 @@ function Finding({
         }}
       >
         <fieldset>
-          <legend>Resolve</legend>
-          <div className="resolve-kinds">
-            {RESOLVE_ACTIONS.map((a) => (
-              <label key={a.kind}>
-                <input
-                  type="radio"
-                  name={field("kind")}
-                  value={a.kind}
-                  data-testid={`resolve-kind-${a.kind}`}
-                  checked={draft.kind === a.kind}
-                  onChange={() => {
-                    setConfirming(false);
-                    setDraft({ ...draft, kind: a.kind as ActionKind });
-                  }}
-                />
-                {a.label}
-              </label>
-            ))}
-          </div>
-          {draft.kind === "edit-scope" && (
-            <label>
-              Scope
-              <select
-                data-testid="resolve-scope"
-                value={draft.scope}
-                onChange={(e) => set("scope")(e.target.value)}
-              >
-                <option value="">choose a scope</option>
-                {choices.map((s) => (
-                  <option key={s}>{s}</option>
-                ))}
-              </select>
+          <legend className="sr-only">Resolve it by</legend>
+          {RESOLVE_ACTIONS.map((a) => (
+            <label key={a.kind}>
+              <input
+                type="radio"
+                name={field("kind")}
+                value={a.kind}
+                data-testid={`resolve-kind-${a.kind}`}
+                checked={draft.kind === a.kind}
+                onChange={() => {
+                  setConfirming(false);
+                  setDraft({ ...draft, kind: a.kind as ActionKind });
+                }}
+              />
+              {a.label}
+              {a.kind === usually?.kind && (
+                <span className="hint" data-testid="resolve-recommended">
+                  recommended
+                </span>
+              )}
             </label>
-          )}
-          {draft.kind === "add-provenance" && (
-            <>
-              <label>
-                Provenance ref
-                <input
-                  data-testid="resolve-ref"
-                  placeholder="doc/handbook#freeze or an item id"
-                  value={draft.ref}
-                  onChange={(e) => set("ref")(e.target.value)}
-                />
-              </label>
-              <label>
-                Model (optional)
-                <input
-                  data-testid="resolve-model"
-                  placeholder="provider/model-id"
-                  value={draft.model}
-                  onChange={(e) => set("model")(e.target.value)}
-                />
-              </label>
-              <label>
-                Session entry (optional)
-                <input
-                  data-testid="resolve-session"
-                  value={draft.sessionEntryId}
-                  onChange={(e) => set("sessionEntryId")(e.target.value)}
-                />
-              </label>
-            </>
-          )}
-          <p className="muted" data-testid="resolve-note">
-            {chosen?.note ??
-              `Choose an action; ${usually?.label.toLowerCase()} usually answers this lint.`}
-          </p>
-          {confirming ? (
-            <span role="alertdialog" aria-label="Confirm the retire" data-testid="resolve-confirm">
-              <span data-testid="resolve-question">{retireQuestion(f)}</span>{" "}
-              <button type="submit" data-testid="resolve-confirm-yes" ref={confirmRef}>
-                Retire it
-              </button>{" "}
-              <button
-                type="button"
-                data-testid="resolve-confirm-no"
-                onClick={() => setConfirming(false)}
-              >
-                Keep it
-              </button>
-            </span>
-          ) : (
-            <button type="submit" data-testid="resolve-submit" disabled={draft.kind === null}>
-              {chosen?.label ?? "Resolve"}
-            </button>
-          )}
-          {problem !== null && (
-            <span className="error" role="alert" data-testid="resolve-problem">
-              {problem}
-            </span>
-          )}
+          ))}
         </fieldset>
+        {draft.kind === "edit-scope" && (
+          <label>
+            Scope
+            <select
+              data-testid="resolve-scope"
+              value={draft.scope}
+              onChange={(e) => set("scope")(e.target.value)}
+            >
+              <option value="">choose a scope</option>
+              {choices.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        {draft.kind === "add-provenance" && (
+          <>
+            <label>
+              Provenance ref
+              <input
+                data-testid="resolve-ref"
+                placeholder="doc/handbook#freeze or an item id"
+                value={draft.ref}
+                onChange={(e) => set("ref")(e.target.value)}
+              />
+            </label>
+            <label>
+              Model (optional)
+              <input
+                data-testid="resolve-model"
+                placeholder="provider/model-id"
+                value={draft.model}
+                onChange={(e) => set("model")(e.target.value)}
+              />
+            </label>
+            <label>
+              Session entry (optional)
+              <input
+                data-testid="resolve-session"
+                value={draft.sessionEntryId}
+                onChange={(e) => set("sessionEntryId")(e.target.value)}
+              />
+            </label>
+          </>
+        )}
+        <p className="muted wide" data-testid="resolve-note">
+          {chosen?.note ?? "Choose an action."}
+        </p>
+        {confirming ? (
+          <span role="alertdialog" aria-label="Confirm the retire" data-testid="resolve-confirm">
+            <span data-testid="resolve-question">
+              <Timed text={retireQuestion(f)} />
+            </span>{" "}
+            <button
+              type="submit"
+              className="danger"
+              data-testid="resolve-confirm-yes"
+              ref={confirmRef}
+            >
+              Retire it
+            </button>{" "}
+            <button
+              type="button"
+              data-testid="resolve-confirm-no"
+              onClick={() => setConfirming(false)}
+            >
+              Keep it
+            </button>
+          </span>
+        ) : (
+          <button
+            type="submit"
+            className={draft.kind === "retire" ? "danger" : "primary"}
+            data-testid="resolve-submit"
+            disabled={draft.kind === null}
+          >
+            {chosen?.label ?? "Resolve"}
+          </button>
+        )}
+        {problem !== null && (
+          <span className="error" role="alert" data-testid="resolve-problem">
+            {problem}
+          </span>
+        )}
       </form>
     </article>
   );
@@ -307,7 +335,7 @@ function Outcome({
       ref={focusRef}
       tabIndex={-1}
       role="status"
-      className={`outcome decision-${o.decision}`}
+      className="outcome"
       data-testid="findings-outcome"
       data-finding={o.findingId}
       data-action={o.action}
@@ -315,8 +343,11 @@ function Outcome({
       data-op={o.op}
       data-event={o.eventId}
     >
-      <span className={`decision ${o.decision}`}>{o.decision}</span>
-      {` ${o.action} of ${o.itemId ?? "the item"}: ${o.op} event, ${o.reason}`}{" "}
+      <State tone={toneOf(o.decision)}>{o.decision}</State>
+      {` ${o.action} of `}
+      {o.itemId === null ? "the item" : <Id id={o.itemId} copy={false} />}
+      {`: ${o.op} event, `}
+      <span data-recorded="">{o.reason}</span>{" "}
       <code data-testid="findings-outcome-policy">{o.policyId}</code>
     </p>
   );

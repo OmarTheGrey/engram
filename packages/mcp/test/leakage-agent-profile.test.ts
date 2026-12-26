@@ -212,6 +212,17 @@ const PROBES: Record<string, (ctx: { actor: Actor; danaReadId: string; own: Own 
   ],
   // Card GV23: the guard statistics, times and counts only, with and without the level.
   memory_guard_stats: () => [{ args: {} }, { args: { slo: true } }],
+  // Card GV24: view as dana, who reaches every canary, and as sam, by the
+  // canaries' words; and the withheld-recall counts, at the floor and above.
+  memory_view_as: () =>
+    [
+      { id: "person:dana", level: "person", memberships: ["person:dana", "team:x"] },
+      { id: "person:sam", level: "person", memberships: ["person:sam", "team:x"] },
+    ].flatMap((whose) => [
+      { args: { whose, question: "canary" } },
+      { args: { whose, question: "canary", k: 1 } },
+    ]),
+  memory_withheld_counts: () => [{ args: {} }, { args: { minimum: 7 } }],
   memory_check: ({ actor }) =>
     [...SCOPES, actor.memberships[0] as string].map((scope) => ({
       args: { scope, content: `a probe's check in ${scope}` },

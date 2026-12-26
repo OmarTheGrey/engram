@@ -21,14 +21,12 @@ import { fileURLToPath } from "node:url";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { twinLabel } from "../../packages/tag/src/index.ts";
+import { builtUi, listen, UI_DIST } from "../../packages/ui/test/frozen.ts";
 import {
-  builtUi,
   createKey,
   type Listening,
-  listen,
   openCredentials,
   twinAskWorkspace,
-  UI_DIST,
 } from "../../packages/ui/test/workspace.ts";
 
 const REPO = resolve(fileURLToPath(import.meta.url), "../../..");
@@ -99,7 +97,9 @@ describe.skipIf(skip !== undefined)("a colleague asks a twin from the inspector"
 
   beforeAll(async () => {
     if (builtUi() === null)
-      throw new Error(`the inspector is not built in ${UI_DIST}; run make ui (make test-e2e does)`);
+      throw new Error(
+        `the inspector is not built in ${UI_DIST}; run make ui-frozen (make test-e2e does)`,
+      );
     fixture = await twinAskWorkspace();
     dir = mkdtempSync(join(tmpdir(), "engram-tw43-e2e-"));
     const file = join(dir, "keys.json");
@@ -152,7 +152,7 @@ describe.skipIf(skip !== undefined)("a colleague asks a twin from the inspector"
     const standups = page.locator(`[data-testid="twin-ask-item"][data-id="${STANDUPS}"]`);
     expect(await standups.textContent()).toContain("Dana prefers written standups.");
     expect(await standups.getByTestId("twin-ask-item-admitted").textContent()).toBe(
-      "by person:dana's grant to person:sam until 2026-12-31T00:00:00.000Z",
+      "by person:dana's grant to person:sam until 31 Dec 2026, 00:00 UTC",
     );
     expect(await standups.getAttribute("data-rule")).not.toBe("");
     expect(await standups.getByTestId("twin-ask-item-rule").textContent()).toBe(

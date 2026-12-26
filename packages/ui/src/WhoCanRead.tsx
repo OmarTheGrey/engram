@@ -9,6 +9,8 @@
 import { type ReaderView, readerView } from "@engram/view";
 import { useState } from "react";
 import type { WhoCanReadAnswer } from "./api/index.ts";
+import { Panel } from "./console/parts.tsx";
+import { Timed } from "./console/Time.tsx";
 
 export type Ask = (itemId: string) => Promise<WhoCanReadAnswer>;
 
@@ -19,8 +21,7 @@ export function WhoCanRead({ itemId, onAsk }: { itemId: string; onAsk: Ask }) {
   const [view, setView] = useState<ReaderView | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   return (
-    <section className="who-can-read" data-testid="who-can-read">
-      <h3>Who can read this</h3>
+    <Panel title="Who can read this" note="As the plane decides it now." testid="who-can-read">
       <button
         type="button"
         data-testid="who-can-read-ask"
@@ -33,17 +34,25 @@ export function WhoCanRead({ itemId, onAsk }: { itemId: string; onAsk: Ask }) {
             .catch((e) => setProblem(message(e)))
         }
       >
-        Ask the plane
+        Show who can read it
       </button>
-      {problem !== null && <span className="error">{problem}</span>}
+      {problem !== null && (
+        <p className="error" role="alert">
+          {problem}
+        </p>
+      )}
       {view !== null && (
-        <div data-testid="who-can-read-answer" data-answered={String(view.answered)}>
+        <div
+          className="answer"
+          data-testid="who-can-read-answer"
+          data-answered={String(view.answered)}
+        >
           <p className="muted" data-testid="who-can-read-reason">
-            {view.reason}
+            <Timed text={view.reason} />
           </p>
           {view.closed !== null && (
             <p data-testid="who-can-read-closed">
-              Nobody now: {`${view.closed.reason} (${view.closed.policy_id})`}
+              Nobody now: <Timed text={`${view.closed.reason} (${view.closed.policy_id})`} />
             </p>
           )}
           {view.answered && view.closed === null && view.rows.length === 0 && (
@@ -52,13 +61,13 @@ export function WhoCanRead({ itemId, onAsk }: { itemId: string; onAsk: Ask }) {
           <ul>
             {view.rows.map((r) => (
               <li key={r.key} data-testid="who-can-read-reader" data-kind={r.kind} data-who={r.who}>
-                {r.text} <code>{r.policyId}</code>
+                <Timed text={r.text} /> <code>{r.policyId}</code>
               </li>
             ))}
           </ul>
           {view.dormant.map((d) => (
             <p key={d.grant} className="muted" data-testid="who-can-read-dormant">
-              dormant {`${d.grant}: ${d.reason}`}
+              dormant <Timed text={`${d.grant}: ${d.reason}`} />
             </p>
           ))}
           {view.withheld && (
@@ -68,6 +77,6 @@ export function WhoCanRead({ itemId, onAsk }: { itemId: string; onAsk: Ask }) {
           )}
         </div>
       )}
-    </section>
+    </Panel>
   );
 }

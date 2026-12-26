@@ -2,7 +2,7 @@
 // each version below the versions its lineage names, no two boxes overlap,
 // and the same graph is laid out the same way every time.
 import { describe, expect, it } from "vitest";
-import { layoutGraph, NODE_SIZE } from "../src/layout.ts";
+import { graphFrame, layoutGraph, NODE_SIZE } from "../src/layout.ts";
 import type { GraphEdge, GraphNode, ProvenanceGraph } from "../src/provenance.ts";
 
 const item = (id: string): GraphNode => ({ kind: "item", id, focus: id === "c", state: null });
@@ -67,5 +67,34 @@ describe("the provenance graph's layout", () => {
 
   it("lays out the same graph the same way every time", () => {
     expect([...layoutGraph(graph)]).toEqual([...at]);
+  });
+});
+
+describe("the graph's frame (card GV24's polish)", () => {
+  const item = (id: string, focus = false) => ({ id, kind: "item", focus, state: null }) as never;
+  const event = (id: string) => ({ id, kind: "event", event: { id } }) as never;
+  const graph = {
+    items: 1,
+    decisions: 3,
+    nodes: [item("a", true), event("e1"), event("e2"), event("e3")],
+    edges: [],
+  } as unknown as ProvenanceGraph;
+  const at = new Map([
+    ["a", { x: 240, y: 0 }],
+    ["e1", { x: 0, y: 150 }],
+    ["e2", { x: 260, y: 150 }],
+    ["e3", { x: 520, y: 150 }],
+  ]);
+
+  it("is as tall as its nodes where they are drawn at their own size", () => {
+    expect(graphFrame(graph, at, 1080)).toMatchObject({ height: 150 + 76 + 32, whole: true });
+  });
+
+  it("is drawn whole while its words can be read, and no smaller", () => {
+    expect(graphFrame(graph, at, 660).whole).toBe(true);
+    const phone = graphFrame(graph, at, 336);
+    expect(phone.whole).toBe(false);
+    // It opens with the item it is about at the top, left of the buttons.
+    expect(phone.viewport).toEqual({ x: 336 - 52 - (240 + 260), y: 16, zoom: 1 });
   });
 });
