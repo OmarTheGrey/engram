@@ -20,6 +20,6 @@ supersedes: none
 
 **Why.** The review of 2026-12-25.
 
-**Result.** Pilot-run code edited: `packages/core/src/items.ts`, `plane/read.ts`, `policy/clearance.ts`, `policy/evaluate.ts` (the grant's liveness test named, its rule unchanged). Registered bytes: gv34-finding-registered-bytes-again.
+**Result.** Pilot-run code edited: `packages/core/src/items.ts`, `plane/read.ts`, `policy/clearance.ts`. Registered bytes: gv34-finding-registered-bytes-again.
 
 **Consequence.** The two limits the review accepted stay stated, not closed.

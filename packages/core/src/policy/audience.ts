@@ -36,7 +36,7 @@ import {
   type Labelled,
   lowestClearance,
 } from "./clearance.ts";
-import { grantLive, grantMatches, readableScope } from "./evaluate.ts";
+import { grantMatches, liveGrants, readableScope } from "./evaluate.ts";
 import type { Withheld } from "./withhold.ts";
 
 /** A reader who owns nothing here: clearance judged as another's reader. */
@@ -179,8 +179,20 @@ export function audienceReach(
     [...(groups[0]?.scopes ?? [])].filter((s) => groups.every((g) => g.scopes.has(s))),
   );
   const granted = (item: MemoryItem, at: string): boolean => {
-    if (!policy.read.honour_grants) return false;
-    const to = item.grants.filter((g) => grantLive(g, item, at)).map((g) => g.to);
+    // The read filter's own rule (evaluate.ts liveGrants), asked once per
+    // grant for a holder it names, so its class and expiry are judged there
+    // and each member is then only looked up.
+    const to = item.grants
+      .filter(
+        (g) =>
+          liveGrants(
+            policy,
+            { ...asker, id: g.to.endsWith("*") ? g.to.slice(0, -1) : g.to },
+            { ...item, grants: [g] },
+            at,
+          ).length > 0,
+      )
+      .map((g) => g.to);
     if (to.length === 0) return false;
     const exact = new Set(to);
     const prefixes = to.filter((t) => t.endsWith("*"));
