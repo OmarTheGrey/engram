@@ -20,4 +20,4 @@ supersedes: none
 
 **Result.** An audience resolves inside a guard's own turn, so an asker past its rate learns nothing of any id.
 
-**Consequence.** Three rows move with it. gv-ablations was rerun by its script on this code; gv-rls-baseline was rerun on card GV21's tree above it, with the same bytes; h1-leakage is told in gv34-measurement-leakage-stacked.
+**Consequence.** Three rows move, each with its own entry: gv-ablations, gv-rls-baseline and h1-leakage.
