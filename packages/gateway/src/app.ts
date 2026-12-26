@@ -33,6 +33,7 @@ import {
   createApp,
   credentialGuard,
   type DecisionExport,
+  LogEndedError,
   loopbackGuard,
   type Principals,
   publicOriginOf,
@@ -169,9 +170,13 @@ export function createGateway(workspace: Workspace, options: GatewayOptions): Ga
 
   const app = new Hono();
   app.use("*", loopbackGuard(options.port, publicOriginOf(auth)));
-  app.get(HEALTH_PATH, () =>
-    out.json({ status: "ok", service: "engram-gateway", mode: options.mode }),
-  );
+  app.get(HEALTH_PATH, () => {
+    // Card GV21: never ok of a log this process will not serve again. The log is asked nothing.
+    const ended = workspace.ended?.();
+    if (ended !== undefined)
+      return refused(new GatewayError(503, ended, new LogEndedError(ended).message));
+    return out.json({ status: "ok", service: "engram-gateway", mode: options.mode });
+  });
   if (auth.mode === "credentials") {
     serveMetadata(app, auth.credentials, auth.resource);
     app.use(

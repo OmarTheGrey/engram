@@ -13,7 +13,7 @@ ENGRAM_GATEWAY_UPSTREAM_KEY=... engram gateway --upstream https://models.example
 
 Point any OpenAI client at `http://127.0.0.1:7315/v1` with the Engram key as its API key. A local model server is an upstream too: `--upstream http://127.0.0.1:8080/v1`, with no key. To try it with no keys, `--insecure-loopback --as person:dana` guards every request as dana.
 
-A log has one writer: do not run the gateway beside `engram serve` on the same log.
+A log has one writer. The gateway takes the log's writer lease when it opens it, as `engram serve` does, so on a log the other already serves it is refused, naming the holder. Local commands beside it take no lease.
 
 ## Modes
 
@@ -104,7 +104,9 @@ The gateway always finds memory by the plane's text index, over every store, and
 | too many wrong keys, for the key's id or from the client | 429, with Retry-After | not called |
 | an audience id nothing is held for | 400, the same words whichever id | not called |
 | the guard refused by admission control | 503 (the queue, the wait) or 429 (the asker's rate or share), with Retry-After | not called |
-| the guard could not decide or record | 503 | not called |
+| the log's lease was taken by another server | 503 `lease_lost`, at `GET /health` too: stop this gateway | not called |
+| the connection to the log's database was lost | 503 `log_unavailable`: ask again; at `GET /health` only once it is closed for good | not called |
+| the guard could not decide or record for another reason | 503 `guard_unavailable` | not called |
 | the guard's deadline passed | 200, `x-engram-guard` says what was released | `annotate` yes; `strict` only if something was |
 | the upstream unreachable, silent, or refusing its key | 502, 504, 502 | called at most once, never again |
 | a reply longer than half an hour, or too large | 504 or 502, or in a stream as one that stops | its call is ended |
@@ -138,6 +140,7 @@ make test-one T=packages/gateway/test/review.test.ts     # what the card's indep
 make test-one T=packages/gateway/test/wire.test.ts       # the event reader and the key's redaction
 make test-one T=packages/gateway/test/out.test.ts        # everything leaves by one place, redacted, on lines of its own
 make test-one T=packages/gateway/test/limits.test.ts     # a caller who leaves the queue; what a wrong key costs
+make test-one T=packages/gateway/test/log-lost.test.ts   # a log another server took, or whose connection was lost
 make test-one T=packages/gateway/test/credentials-live.test.ts  # a credential narrowed between two requests
 make test-one T=packages/cli/test/gateway.test.ts        # the command, doctor's check, the MCP probe
 ```

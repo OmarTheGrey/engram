@@ -130,6 +130,12 @@ export async function gatewayCommand(args: string[], io: Io): Promise<number> {
     ...(values.noninterference === true ? { responses: { noninterference: true } } : {}),
     ...(durability === undefined ? {} : { durability }),
     ...(audienceKeys === undefined ? {} : { audienceKeys }),
+    // Card GV21: one writer per served log, its lease taken at open below, as engram serve takes it.
+    lease: {
+      holder: `engram gateway pid ${process.pid}`,
+      at: io.now,
+      onLost: (words) => io.err(`engram gateway: ${words}\n`),
+    },
   });
   // Card GV32b: the memberships the credential files configure, recorded, as engram serve records them.
   const watch =
@@ -189,6 +195,11 @@ export async function gatewayCommand(args: string[], io: Io): Promise<number> {
     io.out(
       `engram gateway: listening on ${gateway.url} in ${mode} mode; an OpenAI client's base URL is ${gateway.url}/v1 (upstream ${gateway.upstream}, ${key === undefined ? "no key" : `its key from ${UPSTREAM_KEY_ENV}`}; log ${workspace.target.label}, ${workspace.policyLabel}, ${store}; guards within ${deadline_ms} ms${admissionWords(admission)}; ${asker === undefined ? `authenticated, resource ${gateway.resource}` : `insecure loopback: every request asks as ${asker.id}`})\n`,
     );
+    const lease = workspace.writerLease();
+    if (lease !== undefined)
+      io.out(
+        `engram gateway: holds the log's writer lease, epoch ${lease.epoch}; a second server on this log is refused until this one stops\n`,
+      );
     if (decisions)
       io.out(
         `engram gateway: exporting decisions to ${decisions.sinks.map((s) => s.label).join(", ")}\n`,

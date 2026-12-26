@@ -707,8 +707,9 @@ gateway options (card GV36): POST /v1/chat/completions, so a team changes one ba
   x-engram-purpose, or ask for strict, x-engram-mode: strict
   the guard finds memory by the text index alone, by whole words, over what the log holds: a
   store's own search is not used, and a record another tool wrote is found once adopted (a pass
-  at start, then one a minute); a log has one writer, so not beside engram serve on the same
-  log; what is promised is what the guard released to the model, not the reply
+  at start, then one a minute); it takes the log's writer lease, as serve does, so of the two
+  on one log the second is refused; what is promised is what the guard released to the model,
+  not the reply
 
 mcp options:
   --as <principal>            the one actor every tool call is made as, with source model

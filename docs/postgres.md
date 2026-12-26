@@ -8,7 +8,7 @@ SQLite per user stays the default of every surface. A log is put on Postgres wit
 
 ## One writer per served log: the lease
 
-A served log (`engram serve`, `engram mcp --http`) has one writer, the server that holds its writer lease (`packages/core/src/db/lease.ts`). The server takes it when it opens the log and says so on start:
+A served log (`engram serve`, `engram mcp --http`, `engram gateway`) has one writer, the server that holds its writer lease (`packages/core/src/db/lease.ts`). The server takes it when it opens the log and says so on start:
 
 ```
 engram serve: holds the log's writer lease, epoch 3; a second server on this log is refused until this one stops

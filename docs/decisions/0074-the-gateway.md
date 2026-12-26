@@ -31,7 +31,7 @@ A team that already calls a model does so through an OpenAI-compatible client. T
 
 ## Consequences
 
-- A gateway and a server on one log are two handles of it. Card GV21's writer lease makes the second refuse to start; the gateway takes the lease when that card is under it.
+- A gateway and a server on one log are two handles of it. The gateway takes card GV21's writer lease when it opens the log, so whichever starts second is refused with the holder's name. A question asked after the lease or the connection is lost is 503 with the server's own code (`lease_lost`, `log_unavailable`), the upstream not called, and `GET /health` answers the same once the process will not serve the log again.
 - The memory is a second system message beside the caller's own, which some models' chat templates refuse; not tested on any, and said in the README.
 - `annotate` passes a Markdown picture, whose address can carry released text to another site when a client draws it; its README says so, and card GV17's gate is to look for it.
 - A caller's own messages are not governed: memory a client pasted into its request reaches the model whatever the guard says. The card, the README and the command's help say so.

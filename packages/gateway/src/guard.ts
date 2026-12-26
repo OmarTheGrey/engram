@@ -5,7 +5,13 @@
 // admission control (card GV22), so the gateway repeats none of it and calls
 // nothing else of the plane. This module only reads the answer, and fails
 // closed: an answer that is not a guard's releases nothing.
-import { type Actor, GUARD_DEADLINE_ID, GUARD_OVERLOADED_ID, GUARD_RATE_ID } from "@engram/core";
+import {
+  type Actor,
+  GUARD_CONNECTION_LOST_ID,
+  GUARD_DEADLINE_ID,
+  GUARD_OVERLOADED_ID,
+  GUARD_RATE_ID,
+} from "@engram/core";
 import type { contract } from "@engram/server";
 import { recallDetails, tagRecall } from "@engram/tag";
 import { GatewayError } from "./errors.ts";
@@ -73,6 +79,16 @@ const unavailable = (why: string) =>
   );
 
 /**
+ * Card GV21: the server's codes for a log that cannot answer, kept as they
+ * are: a lost lease is this process's until it is started again elsewhere,
+ * where a lost connection is made again by the next question.
+ */
+const LOG_CODES: readonly unknown[] = ["lease_lost", "log_unavailable"];
+
+const logCannotAnswer = (code: string, why: string) =>
+  new GatewayError(503, code, `${why}; no memory was released and the model was not called`);
+
+/**
  * Asks the guard as `actor`, with `authorization` as the caller sent it, and
  * reads what it released. Throws a GatewayError, nothing released, when the
  * guard refused the request, was refused by admission control or failed.
@@ -102,7 +118,8 @@ export async function askGuard(
     throw unavailable("could not be asked");
   }
   if (response.status !== 200) {
-    const said = (body as { error?: { message?: unknown } } | null)?.error?.message;
+    const error = (body as { error?: { code?: unknown; message?: unknown } } | null)?.error;
+    const said = error?.message;
     const message = typeof said === "string" ? said : `the guard answered ${response.status}`;
     if (response.status === 413)
       throw new GatewayError(
@@ -110,6 +127,8 @@ export async function askGuard(
         "question_too_large",
         "the last user message is too long for the guard to match; nothing was released and the model was not called",
       );
+    if (response.status === 503 && LOG_CODES.includes(error?.code))
+      throw logCannotAnswer(error?.code as string, message);
     if (response.status >= 500) throw unavailable(`failed (${response.status})`);
     const retry = response.headers.get("retry-after");
     throw new GatewayError(response.status, "guard_refused", message, {
@@ -134,6 +153,11 @@ export async function askGuard(
     // holds; and only a missed deadline is a reason to go on without memory. A
     // reason this gateway does not know stops the request, never told as one.
     if (g.items.length > 0) throw unavailable("answered without its record");
+    if (rule === GUARD_CONNECTION_LOST_ID)
+      throw logCannotAnswer(
+        "log_unavailable",
+        "the connection to the log's database was lost before the guard decided: ask again",
+      );
     if (rule !== GUARD_DEADLINE_ID) throw unavailable(`decided nothing (${rule})`);
     return { ...NOTHING, state: "undecided", cut };
   }

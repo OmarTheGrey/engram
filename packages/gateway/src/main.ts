@@ -2,8 +2,9 @@
 // workspace through the server's opener, with the flags `engram serve` takes,
 // checks its credentials with the server's code, and listens, on loopback
 // unless a TLS proxy stands in front (ADR 0042 decision 7), until it is
-// stopped. It is a process of its own beside `engram serve`, and a log has
-// one writer: run it over the log no server is writing.
+// stopped. It is a process of its own, and a log has one writer: it takes the
+// log's writer lease when it opens the log (card GV21), so it is refused on a
+// log `engram serve` serves, and a server on its own is refused.
 import type { AddressInfo } from "node:net";
 import type { Actor } from "@engram/core";
 import {

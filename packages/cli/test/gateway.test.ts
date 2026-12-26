@@ -190,6 +190,27 @@ describe("engram gateway", () => {
     expect(proxy.err).toContain("--trusted-proxy");
   });
 
+  it("holds the log's writer lease: a second gateway and an engram serve on the log are refused with its name, and one opens after it stops (card GV21)", async () => {
+    const ws = await workspace();
+    const up = await fakeUpstream({ say: ["Hi."] });
+    const args = ["--upstream", up.url, "--keys", ws.keys, "--db", ws.db];
+    const g = await start(args);
+    expect(g.said()).toContain("engram gateway: holds the log's writer lease, epoch 1");
+    const holder = new RegExp(
+      `another server holds this log's writer lease: engram gateway pid ${process.pid}, epoch 1`,
+    );
+    await expect(start(args)).rejects.toThrow(holder);
+    const serve = await cli(["serve", "--insecure-loopback", "--port", "0", "--db", ws.db]);
+    expect(serve.code).not.toBe(0);
+    expect(serve.err).toMatch(holder);
+    // It answers all the while, and lets the lease go when it stops.
+    expect((await ask(g.url, ws.dana)).status).toBe(200);
+    expect(await g.stop()).toBe(0);
+    const next = await start(args);
+    expect(next.said()).toContain("engram gateway: holds the log's writer lease, epoch 2");
+    expect(await next.stop()).toBe(0);
+  });
+
   it("ends the upstream's call when the client hangs up", async () => {
     const ws = await workspace();
     const up = await fakeUpstream({
