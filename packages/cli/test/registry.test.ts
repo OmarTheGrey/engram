@@ -92,6 +92,8 @@ const ADDED = [
   // Card E2.20.
   "policy test",
   "policy diff",
+  // Card GV32b.
+  "policy history",
   // Card E9.14.
   "erase",
   "verify-receipt",
@@ -336,7 +338,9 @@ describe("the registry's entries", () => {
       ["policy", {}, SERVER, "none"],
       ["policy test", ROOT, SERVER, "none"],
       ["policy diff", ROOT, SERVER, "none"],
-      ["export", {}, {}, "none"],
+      ["policy history", ROOT, SERVER, "none"],
+      // One read event of the actor's (docs/bundle.md); "none" until card GV32b's review.
+      ["export", {}, {}, "audit"],
       ["export", { out: "bundle.jsonl" }, {}, "file"],
       ["import", {}, {}, "state"],
       // Card TW21.

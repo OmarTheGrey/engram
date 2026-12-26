@@ -25,6 +25,8 @@ import {
   NOTICE_UNKNOWN_ID,
   plans,
   readCounts,
+  recordMembershipsNow,
+  recordPolicyNow,
 } from "@engram/core";
 import { describe, expect, it } from "vitest";
 import { DELEGATION_HEADER } from "../src/attest.ts";
@@ -1671,6 +1673,60 @@ describe("the routes, through the generated client, on the fake store", () => {
       },
     });
     expect(C.PolicyDiff.parse(same.data)).toMatchObject({ within: true, widenings: [] });
+  });
+
+  it("policyHistory (card GV32b): every change to an auditor, its own membership changes to anyone else, nothing appended", async () => {
+    const { client, db } = testWorkspace();
+    let n = 0;
+    const newId = () => id(9_000 + ++n);
+    const medium = loadPreset("medium");
+    recordPolicyNow(db, {
+      policy: loadPreset("strict"),
+      recorder: "process:engram",
+      at: NOW,
+      newId,
+    });
+    recordPolicyNow(db, { policy: medium, recorder: "process:engram", at: NOW, newId });
+    const grants = (memberships: string[]) => [
+      { level: "person" as const, memberships, source: "user" as const },
+    ];
+    const reread = (dana_: string[]) =>
+      recordMembershipsNow(db, {
+        configured: new Map([
+          ["person:dana", grants(dana_)],
+          ["person:eve", grants(["person:eve"])],
+        ]),
+        recorder: "process:engram",
+        policy: medium,
+        files: ["key file"],
+        at: NOW,
+        newId,
+      });
+    reread(["person:dana"]);
+    reread(["person:dana", "team:core"]);
+    const before = db.prepare("SELECT COUNT(*) AS n FROM events").get()?.n;
+    const auditor = { ...eve, memberships: [...eve.memberships, "role:audit"] };
+    const shown = await client.POST("/api/v1/policy/history", { body: { actor: auditor } });
+    hit.add("policyHistory");
+    expect(shown.response.status).toBe(200);
+    const all = C.PolicyHistoryResponse.parse(shown.data);
+    expect(all.auditor).toBe(true);
+    expect(all.audit_scope).toBe("role:audit");
+    expect(all.changes.map((c) => c.change.kind)).toEqual(["policy", "membership"]);
+    expect(all.policy?.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(all.notes.join(" ")).toContain("60 seconds");
+    const own = C.PolicyHistoryResponse.parse(
+      (await client.POST("/api/v1/policy/history", { body: { actor: dana } })).data,
+    );
+    expect(own).toMatchObject({ auditor: false, policy: null });
+    expect(own.changes.map((c) => c.change)).toEqual([
+      expect.objectContaining({ kind: "membership", subject: "person:dana", added: ["team:core"] }),
+    ]);
+    const none = C.PolicyHistoryResponse.parse(
+      (await client.POST("/api/v1/policy/history", { body: { actor: eve } })).data,
+    );
+    expect(none.changes).toEqual([]);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM events").get()?.n, "appends nothing").toBe(before);
   });
 
   it("simulate: a step naming no actor of the workload is 400", async () => {

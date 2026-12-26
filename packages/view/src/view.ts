@@ -382,7 +382,26 @@ export function eventFields(e: MemoryEvent): [string, string][] {
     ["item", e.item_id ?? "-"],
     ["from scope", e.scope_from ?? "-"],
     ["to scope", e.scope_to ?? "-"],
+    // Card GV32b: the sha256 of the policy that decided it, in full, only on
+    // an event that names one, so every earlier event's detail is as before.
+    ...(typeof e.policy_sha256 === "string"
+      ? [["policy sha256", e.policy_sha256] as [string, string]]
+      : []),
   ];
+}
+
+// The governors governed (card GV32b, ADR 0073 decision 17): under the plane
+// option every event names the sha256 of the policy that decided it. The
+// timeline shows it shortened beside the policy id. Which events are policy
+// or membership changes is the inspector's to mark
+// (packages/ui/src/governance-mark.ts): this package names no rule.
+
+/** How many hex characters of a policy's sha256 the timeline shows. */
+export const POLICY_SHA_SHOWN = 12;
+
+/** An event's policy sha256 shortened for the timeline, or null when it names none. */
+export function policyShaText(e: Pick<MemoryEvent, "policy_sha256">): string | null {
+  return typeof e.policy_sha256 === "string" ? e.policy_sha256.slice(0, POLICY_SHA_SHOWN) : null;
 }
 
 // Whose act it was (card TW4, ADR 0066): the attestation core's

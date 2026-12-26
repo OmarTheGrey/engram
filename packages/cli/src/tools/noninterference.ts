@@ -28,6 +28,8 @@ export const AGENT_PROFILE_TOOLS = [
   "memory_events",
   "memory_who_can_read",
   "memory_diff",
+  // Card GV32b: POST /policy/history, whose seqs the option removes.
+  "memory_policy_history",
   "memory_export",
   "memory_approvals",
   "memory_approve",

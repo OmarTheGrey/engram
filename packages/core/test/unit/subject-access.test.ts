@@ -4,6 +4,7 @@
 // events and items the real Plane wrote.
 import { describe, expect, it } from "vitest";
 import { currentItems } from "../../src/events.ts";
+import { recordMembershipsNow } from "../../src/plane/governance.ts";
 import {
   bundleRows,
   SUBJECT_ACCESS_FORMAT,
@@ -187,6 +188,38 @@ describe("subjectAccessReport", () => {
     // An export the subject made before is not one of its own events here.
     await w.plane.export(omar, AT);
     expect(subjectAccessOf(w.db, w.policy, omar, rows, AT).own_events_elsewhere.total).toBe(2);
+  });
+
+  // The noninterference property found it once its asker was the recorder
+  // (card GV32b's fix pass): a process omar started records everyone's changes.
+  it("counts a recorded membership change for the actor it changed, never for its recorder (card GV32b)", async () => {
+    const w = await workload();
+    let n = 7_000;
+    const reread = (sara_: string[]) =>
+      recordMembershipsNow(w.db, {
+        configured: new Map([
+          ["person:sara", [{ level: "person", memberships: sara_, source: "user" }]],
+        ]),
+        recorder: omar.id,
+        policy: w.policy,
+        files: ["key file"],
+        at: AT,
+        newId: () => id(++n),
+      });
+    const own = (who: typeof omar) =>
+      subjectAccessOf(
+        w.db,
+        w.policy,
+        who,
+        bundleRows(w.policy, who, currentItems(w.db), w.plane.events()),
+        AT,
+      ).own_events_elsewhere;
+    const before = { omar: own(omar), sara: own(sara) };
+    reread(["person:sara"]);
+    expect(reread(["person:sara", "role:payroll"]).events).toHaveLength(1);
+    expect(own(omar)).toEqual(before.omar);
+    expect(own(sara).total).toBe(before.sara.total + 1);
+    expect(own(sara).by_op.gate).toEqual({ allow: 1 });
   });
 
   it("counts the memberships named at a level the matrix does not let the subject read", async () => {

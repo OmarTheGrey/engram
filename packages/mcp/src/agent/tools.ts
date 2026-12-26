@@ -454,7 +454,12 @@ const countWords = (n: number | null, card: string) =>
 
 /** memory_guard_stats's text (card GV23): one line a stage, the cold paths, the released-nothing counts, the --slo rows. */
 function guardStatsText(s: GuardStatsAnswer): string {
-  const first = s.cold.first_after_start;
+  const cold = (path: string) => {
+    const c = s.cold[path];
+    return c === null || c === undefined
+      ? null
+      : `${c.guards}, served ${boundWords(c.stages.served?.p50_ms ?? null)}`;
+  };
   const lines = [
     `engram: guard statistics since ${s.since}, the operator's (times and counts, never per actor, scope or item): ${s.guards} guards (${
       Object.entries(s.surfaces)
@@ -470,11 +475,10 @@ function guardStatsText(s: GuardStatsAnswer): string {
           `untimed: ${s.warm.guards - (s.warm.stages.guard?.count ?? 0)} warm guards ran on a plane with no timer, so they are counted without times`,
         ]
       : []),
-    `cold, kept apart: first after start ${
-      first === null || first === undefined
-        ? 0
-        : `${first.guards}, served ${boundWords(first.stages.served?.p50_ms ?? null)}`
-    }; after a policy reload none (read once, at start); after the reach epoch moves none (card GV4)`,
+    // Card GV32b: a start whose open recorded a policy change keeps its first guard here.
+    `cold, kept apart: first after start ${cold("first_after_start") ?? 0}; first after a start under a changed policy ${
+      cold("after_policy_reload") ?? 0
+    }; after the reach epoch moves not told apart (counted as warm)`,
     `released nothing: unavailable ${s.released_nothing.unavailable}; deadline ${countWords(s.released_nothing.deadline, "GV7")}; overload ${countWords(s.released_nothing.overload, "GV22")}; rate ${countWords(s.released_nothing.rate ?? null, "GV22")}`,
     ...(s.deadlines === undefined
       ? []
@@ -1589,6 +1593,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
             ]),
           ),
           first_after_start: s.cold.first_after_start?.guards ?? 0,
+          after_policy_reload: s.cold.after_policy_reload?.guards ?? 0,
           released_nothing: s.released_nothing,
           // Card GV7: the deadline-miss rate.
           ...(s.deadlines === undefined ? {} : { deadlines: s.deadlines }),
@@ -1804,6 +1809,55 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       const d = answer.data as { answered: boolean; reason: string };
       if (!d.answered) return errorResult("deny", `memory_diff: ${d.reason}`);
       return answered(withheld(d) as Record<string, unknown>);
+    },
+  }),
+  tool({
+    name: "memory_policy_history",
+    title: "Memory policy history",
+    description:
+      "Recorded policy and membership changes: old and new policy sha256, or scopes added and removed, and who started the recording process. An audit-scope member sees all, others their own. sha256: look one up.",
+    parameters: Type.Object({
+      sha256: Type.Optional(
+        Type.String({
+          pattern: "^[0-9a-f]{64}$",
+          description:
+            "a policy sha256 to look for, such as an erasure receipt's or an audit report's policy_sha256",
+        }),
+      ),
+    }),
+    annotations: RO,
+    toolset: "audit",
+    acts: actsOf("policyHistory"),
+    example: {},
+    async run(args, ctx) {
+      const answer = await post(ctx.client)("/api/v1/policy/history", {
+        body: { actor: ctx.content },
+      });
+      if (answer.data === undefined) return failed(this as AgentTool, answer);
+      const h = answer.data as {
+        policy: { sha256: string } | null;
+        changes: {
+          // A server under --noninterference answers no seq (card GV31): the change is named by its id.
+          seq?: number;
+          id: string;
+          policy_sha256: string | null;
+          change: { kind: string; from?: string; to?: string };
+        }[];
+      } & Record<string, unknown>;
+      if (args.sha256 === undefined) return answered(h);
+      // Compared as plain strings: the log, receipts and reports write one form.
+      const sha = String(args.sha256);
+      return answered({
+        ...h,
+        sha256_check: {
+          sha256: sha,
+          // Whether it is the policy the log last recorded, not what a process running now decides under.
+          last_recorded: h.policy === null ? null : h.policy.sha256 === sha,
+          named_by: h.changes
+            .filter((c) => c.policy_sha256 === sha || c.change.from === sha || c.change.to === sha)
+            .map((c) => c.seq ?? c.id),
+        },
+      });
     },
   }),
   tool({
@@ -5383,6 +5437,7 @@ export const ROUTE_TOOLS: Readonly<Record<string, string>> = {
   policy: "memory_policy",
   policyTest: "memory_policy_test",
   policyDiff: "memory_policy_diff",
+  policyHistory: "memory_policy_history",
   lint: "memory_lint",
   findings: "memory_findings",
   resolveFinding: "memory_resolve_finding",

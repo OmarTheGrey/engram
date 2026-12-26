@@ -206,6 +206,8 @@ describe("the frame's keys", () => {
         "review reject",
         "policy test",
         "policy diff",
+        // The recorded policy and membership changes: the policy screen (card GV32b).
+        "policy history",
         "erase",
         "verify-receipt",
         "key create",
@@ -278,6 +280,8 @@ describe("the frame's keys", () => {
       // Card E2.20.
       ["policy test", "Test a policy"],
       ["policy diff", "Diff a policy against a ceiling"],
+      // Card GV32b.
+      ["policy history", "Policy and membership changes"],
       // Card E9.14.
       ["erase", "Erase a person"],
       ["verify-receipt", "Verify an erasure receipt"],

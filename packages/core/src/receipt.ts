@@ -322,7 +322,13 @@ const PREFIXES: readonly [StoreOutcome, string][] = [
 function outcomeOf(event: MemoryEvent): StoreOutcome {
   const marker = " at offboarding: ";
   const at = event.reason.indexOf(marker);
-  const rest = at < 0 ? "" : event.reason.slice(at + marker.length);
+  // A question the person asked another (card TW16) says so before its outcome.
+  const rest =
+    at < 0
+      ? ""
+      : event.reason
+          .slice(at + marker.length)
+          .replace(/^a question \S+ asked \S+ \(card TW16\); /, "");
   const found = PREFIXES.find(([, p]) => rest.startsWith(p));
   if (!found) throw new Error(`erase event ${event.id} names no store outcome this plane writes`);
   return found[0];
@@ -335,11 +341,17 @@ interface Erased {
   refs: StoreRef[];
 }
 
+/**
+ * An erase event of `person`'s offboarding: of an item of the person scope,
+ * or of a question the person asked another person (card TW16), which goes
+ * with its asker from the asked person's scope, so its event names that scope
+ * and says whose offboarding erased it (plane/offboard.ts).
+ */
 const isErase = (e: MemoryEvent, person: string) =>
   e.policy_id === ERASURE_ID &&
   e.decision === "allow" &&
   e.op === "retire" &&
-  e.scope_from === person;
+  (e.scope_from === person || e.reason.startsWith(`erased with ${person} at offboarding: `));
 
 function erasedOf(db: Db, ob: Offboarding): Erased[] {
   return ob.events

@@ -150,6 +150,10 @@ serve options:
                               credentials and an https --resource (a TLS proxy in front)
   --port <n>                  the port (default 7313)
   --as <principal>  --member <scope>  the viewer the inspector shows (default none)
+  --audit-scope <scope>       who is shown every policy and membership change (default role:audit)
+  the open records a policy change against the log's head; the key and subjects files are
+  reread at each request presenting a credential and every 60 seconds, and each actor whose
+  memberships, level or source changed is recorded (engram policy history, card GV32b)
   the workspace flags above; runs until stopped
 
 mcp options:
@@ -173,6 +177,9 @@ mcp options:
   --allow-path <folder>       agent profile: a folder the CLI tools (import, erase, keys, log and
                               audit checks, doctor, installs) may also use, beside the project, the
                               workspace's .engram folder and ~/.engram-keys; repeatable
+  --audit-scope <scope>       who memory_policy_history shows every policy and membership change
+                              (default role:audit); over --http with credentials the key and
+                              subjects files are reread and recorded as engram serve does
   --server <url> or the workspace flags above, as for the other commands
 
 hook claude-code options:

@@ -24,8 +24,10 @@ import {
   type ServeAuth,
   startExport,
   unnamedProxyNotice,
+  watchMemberships,
 } from "@engram/server";
 import {
+  auditScopeOf,
   durabilityFlagOf,
   guardAdmissionOf,
   guardBatchOf,
@@ -155,6 +157,8 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
     values.as === undefined && values.member === undefined
       ? null
       : buildActor({ as: values.as, level: values.level, member: values.member }, values.owner);
+  // Card GV32b: who is shown every recorded policy and membership change.
+  const auditScope = auditScopeOf(values["audit-scope"], undefined);
   const exporting = exportConfig(values, io.env, io.cwd);
   // Card GV5: every guard on the plane's text index, when asked.
   const retrieval = retrievalOf(values.retrieval, undefined);
@@ -193,7 +197,25 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
     ...(retrieval === undefined ? {} : { retrieval }),
     ...(durability === undefined ? {} : { durability }),
     ...(guardBatch === undefined ? {} : { guardBatch }),
+    // Card GV32b: the open records a policy change, named for --as (else the
+    // process principal); every event names the policy's sha256.
+    governance: {
+      actor: () => viewer?.id,
+      now: () => io.now(),
+      ...(auditScope === undefined ? {} : { auditScope }),
+    },
   });
+  // Card GV32b: the memberships the credential files configure, recorded.
+  const watch =
+    auth.insecureLoopback === true
+      ? undefined
+      : watchMemberships(workspace, auth.credentials, {
+          now: () => io.now(),
+          onError: (e) =>
+            io.err(
+              `engram serve: a membership reread failed: ${e instanceof Error ? e.message : String(e)}\n`,
+            ),
+        });
   let decisions: DecisionExport | undefined;
   const failed = (e: unknown) =>
     io.err(`engram serve: decision export failed: ${e instanceof Error ? e.message : String(e)}\n`);
@@ -218,6 +240,17 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
   };
   try {
     workspace.open();
+    // Card GV32b: what the open recorded of the policy, and the first reread.
+    const changed = workspace.governance?.policy()?.event;
+    if (changed !== null && changed !== undefined)
+      io.out(
+        `engram serve: recorded a policy change at seq ${changed.seq} (engram policy history)\n`,
+      );
+    const first = await watch?.start();
+    if (first !== undefined && first !== null && first.events.length > 0)
+      io.out(
+        `engram serve: recorded ${first.events.length} membership change${first.events.length === 1 ? "" : "s"} (engram policy history)\n`,
+      );
     // The decision export (card E8.13, ADR 0043): off unless --otlp or --export-jsonl names a sink.
     decisions = exportsAnything(exporting)
       ? startExport(workspace.deps.db, openSinks(exporting, failed), failed)
@@ -264,12 +297,14 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
     });
     await server.close();
     stopReport();
+    await watch?.stop();
     // A background adoption pass still running ends before the log closes.
     await workspace.adoption?.stop();
     await endExport();
     io.out("engram serve: stopped\n");
     return 0;
   } finally {
+    await watch?.stop();
     try {
       await endExport();
     } finally {

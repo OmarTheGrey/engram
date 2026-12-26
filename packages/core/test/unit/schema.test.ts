@@ -180,6 +180,54 @@ describe("the policy's sha256 on an event (card GV32)", () => {
     );
     expect(JSON.stringify(MemoryEvent.parse(JSON.parse(named)))).toBe(named);
   });
+
+  // Card GV32b (card GV32's final review): zod and the generated JSON Schema
+  // agree over the whole version matrix: event versions 0 to 4, an item at
+  // versions 1 to 3 or none, with and without the policy's sha256, and the
+  // item labelled by neither, a level, a category or both (160 cases).
+  const validate = ajv.getSchema("MemoryEvent.json");
+  const labels: Record<string, Record<string, string>> = {
+    unlabelled: {},
+    level: { sensitivity: "private" },
+    category: { category: "pay" },
+    both: { sensitivity: "normal", category: "pay" },
+  };
+  const cases = [0, 1, 2, 3, 4].flatMap((ev) =>
+    ([null, 1, 2, 3] as const).flatMap((iv) =>
+      [false, true].flatMap((named) =>
+        Object.keys(labels).map((label) => ({ ev, iv, named, label })),
+      ),
+    ),
+  );
+  test("the matrix holds 160 cases", () => expect(cases).toHaveLength(160));
+  test.each(cases)(
+    "zod and JSON Schema agree: event $ev, item $iv, sha256 $named, $label",
+    ({ ev, iv, named, label }) => {
+      const value = {
+        ...labelled,
+        item:
+          iv === null
+            ? null
+            : {
+                ...labelled.item,
+                sensitivity: undefined,
+                category: undefined,
+                ...labels[label],
+                schema_version: iv,
+              },
+        ...(named ? { policy_sha256: sha } : {}),
+        schema_version: ev,
+      };
+      const json = JSON.parse(JSON.stringify(value));
+      const z = MemoryEvent.safeParse(json).success;
+      expect(validate?.(json), JSON.stringify(validate?.errors)).toBe(z);
+      // What the rule says, so the agreement is not two wrong answers.
+      const itemOk = iv === null || iv >= (label === "unlabelled" ? 1 : 2);
+      const expected =
+        ev >= 1 && ev <= 3 && itemOk && (iv === null || ev >= iv) && (!named || ev === 3);
+      expect(z).toBe(expected);
+    },
+  );
 });
 
 // Card E2.8: the option names and values of ADRs 0039 and 0040 and card E2.8,

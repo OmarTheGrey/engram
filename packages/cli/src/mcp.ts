@@ -31,8 +31,15 @@
 import type { Actor } from "@engram/core";
 import { type Authority, createMcpServer, serveHttp, serveStdio, toolsetsOf } from "@engram/mcp";
 import { createEngramClient, type EngramClient } from "@engram/sdk";
-import { adoptionFailureReporter, type LocalWorkspace, unnamedProxyNotice } from "@engram/server";
 import {
+  adoptionFailureReporter,
+  type LocalWorkspace,
+  type MembershipWatch,
+  unnamedProxyNotice,
+  watchMemberships,
+} from "@engram/server";
+import {
+  auditScopeOf,
   durabilityFlagOf,
   guardAdmissionOf,
   guardBatchOf,
@@ -164,6 +171,8 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
   // Card GV6: the log's durability mode and memory_guard's batch; over --server the server's own.
   const durability = durabilityFlagOf(values.durability, serverOf(io, values));
   const guardBatch = guardBatchOf(values["guard-batch"], serverOf(io, values));
+  // Card GV32b: who memory_policy_history shows every change; over --server the server's own.
+  const auditScope = auditScopeOf(values["audit-scope"], serverOf(io, values));
   if (guardBatch !== undefined && values.tools === "c7")
     throw new UsageError(
       "--guard-batch builds the agent profile's guard; condition C7's tools (--tools c7) are a registered condition and read as they always have",
@@ -326,6 +335,13 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
       // Card GV6: the durability mode and memory_guard's batch, when asked.
       ...(durability === undefined ? {} : { durability }),
       ...(guardBatch === undefined ? {} : { guardBatch }),
+      // Card GV32b: the open records a policy change, named for --as (else
+      // the process principal); every event names the policy's sha256.
+      governance: {
+        actor: () => values.as,
+        now: () => io.now(),
+        ...(auditScope === undefined ? {} : { auditScope }),
+      },
     }),
     (ws) => {
       opened = ws;
@@ -340,6 +356,9 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
       ...(admission === undefined ? {} : { admission }),
     },
   );
+  // Card GV32b: over --http with credentials, the memberships they configure
+  // are watched and recorded as engram serve records them.
+  let watch: MembershipWatch | undefined;
   try {
     const named = serverOf(io, values);
     let authorityClient: EngramClient | undefined;
@@ -394,9 +413,21 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
       );
       return 0;
     }
+    if (opened !== undefined && auth.insecureLoopback !== true) {
+      watch = watchMemberships(opened, auth.credentials, {
+        now: () => io.now(),
+        onError: (e) =>
+          io.err(
+            `engram mcp: a membership reread failed: ${e instanceof Error ? e.message : String(e)}\n`,
+          ),
+      });
+      await watch?.start();
+    }
     const server = await serveHttp(makeServer, {
       port,
       auth,
+      // The clock engram serve judges its credentials at, not a second one.
+      clock: io.now,
       ...(actor === undefined ? {} : { asserted: actor.id }),
     });
     io.err(
@@ -422,6 +453,7 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
     stopReport();
     return 0;
   } finally {
+    await watch?.stop();
     conn.close();
   }
 }

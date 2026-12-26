@@ -483,6 +483,8 @@ const POLICY_ACTIONS = [
   ["button:consent", "consent list", "What is not recorded"],
   // Card TW11: what the person holds back from every reader but themself.
   ["button:withholds", "withhold list", "Held back"],
+  // Card GV32b: the policy and membership changes the log recorded.
+  ["button:policy-history", "policy history", "Changes recorded"],
 ] as const;
 
 export class PolicyScreen extends RichScreen {
@@ -632,7 +634,7 @@ export class PolicyScreen extends RichScreen {
     out.push(
       cut(` ${on === "find" ? ">" : " "}Find [ ${find.render(24, on === "find")} ]`, width),
       cut(
-        ` ${POLICY_ACTIONS.map(([id, , label]) => this.button(ctx, id, label)).join("  ")}   cases, a candidate, the opt-outs`,
+        ` ${POLICY_ACTIONS.map(([id, , label]) => this.button(ctx, id, label)).join("  ")}`,
         width,
       ),
       "",

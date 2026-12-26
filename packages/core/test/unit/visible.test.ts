@@ -5,8 +5,16 @@
 // test/property/visible-events.test.ts.
 import { describe, expect, it } from "vitest";
 import { UnknownReadError } from "../../src/actor.ts";
+import { auditPredicate } from "../../src/audit/report.ts";
+import { scopeDiff } from "../../src/diff.ts";
 import { itemById } from "../../src/items.ts";
-import type { MemoryItem } from "../../src/schema.ts";
+import {
+  MEMBERSHIP_CHANGE_ID,
+  POLICY_CHANGE_ID,
+  recordMembershipsNow,
+  recordPolicyNow,
+} from "../../src/plane/governance.ts";
+import type { MemoryEvent, MemoryItem } from "../../src/schema.ts";
 import { eventVisibleTo, visibleEvents } from "../../src/visible.ts";
 import { AT, fresh, id, item, testPolicy } from "./plane/helpers.ts";
 
@@ -143,5 +151,79 @@ describe("explain on an id that names no read", () => {
     const write = plane.events()[0];
     await expect(plane.explain(omar, write?.id ?? "")).rejects.toBeInstanceOf(UnknownReadError);
     await expect(plane.explain(omar, "nope")).rejects.toThrow("nope names no read event");
+  });
+});
+
+// The review of card GV32b: a governance event names no scope and its actor is
+// whoever started the process, so the maker's exemption showed that id every
+// other actor's membership changes. A membership change is its subject's.
+describe("a recorded membership change (card GV32b)", () => {
+  const LATER = "2026-11-02T12:00:00Z";
+  const user = (id_: string, memberships: string[]) =>
+    [id_, [{ level: "person" as const, memberships, source: "user" as const }]] as const;
+
+  /** A log whose process omar started: a policy change, then sara given role:payroll. */
+  async function governed() {
+    const w = await workload();
+    let n = 9_000;
+    const newId = () => id(++n);
+    const base = { recorder: omar.id, at: LATER, newId };
+    recordPolicyNow(w.db, { ...base, policy: testPolicy({ id: "other" }) });
+    recordPolicyNow(w.db, { ...base, policy: w.policy });
+    const reread = (memberships: string[]) =>
+      recordMembershipsNow(w.db, {
+        ...base,
+        configured: new Map([user(omar.id, omar.memberships), user(sara.id, memberships)]),
+        policy: w.policy,
+        files: ["key file"],
+      });
+    reread(["person:sara"]);
+    const [change] = reread(["person:sara", "role:payroll"]).events;
+    return { ...w, change: change as MemoryEvent };
+  }
+  const rules = (events: readonly MemoryEvent[]) =>
+    events.filter((e) => e.op === "gate").map((e) => e.policy_id);
+
+  it("is shown to the actor it changed, not to the one whose process recorded it; a policy change to its maker", async () => {
+    const w = await governed();
+    const all = w.plane.events();
+    expect(w.change).toMatchObject({ actor: omar.id, policy_id: MEMBERSHIP_CHANGE_ID });
+    expect(rules(visibleEvents(omar, all, view(w)))).toEqual([POLICY_CHANGE_ID]);
+    expect(rules(visibleEvents(sara, all, view(w)))).toEqual([MEMBERSHIP_CHANGE_ID]);
+    expect(rules(visibleEvents(ali, all, view(w)))).toEqual([]);
+    expect(eventVisibleTo(omar, w.change, w.policy)).toBe(false);
+    // One whose record does not read back is shown to no one.
+    const unread = { ...w.change, reason: "edited" };
+    expect(eventVisibleTo(omar, unread, w.policy)).toBe(false);
+    expect(eventVisibleTo(sara, unread, w.policy)).toBe(false);
+  });
+
+  it("moves no side of the maker's scope diff and is in no count of the maker's audit statement", async () => {
+    const w = await governed();
+    const diff = scopeDiff(
+      w.db,
+      w.policy,
+      omar,
+      { scope: "team:platform", to: { at: LATER } },
+      LATER,
+    );
+    // The policy change is the last event omar may see; the membership change after it is not.
+    expect(diff.to?.seq).toBe(w.change.seq - 1);
+    const statement = (viewer: typeof omar) =>
+      auditPredicate({
+        events: w.plane.events(),
+        start: 0,
+        log: "log",
+        head: { size: w.change.seq + 1, hash: "0".repeat(64), seq: w.change.seq },
+        checkpoint: null,
+        policy: w.policy,
+        from: "2026-01-01T00:00:00Z",
+        to: "2027-01-01T00:00:00Z",
+        at: LATER,
+        viewer,
+      }).by_rule;
+    expect(statement(omar)[MEMBERSHIP_CHANGE_ID]).toBeUndefined();
+    expect(statement(omar)[POLICY_CHANGE_ID]).toEqual({ allow: 1 });
+    expect(statement(sara)[MEMBERSHIP_CHANGE_ID]).toEqual({ allow: 1 });
   });
 });

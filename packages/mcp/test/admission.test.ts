@@ -112,3 +112,43 @@ describe("memory_guard under the server's admission control (card GV22)", () => 
     expect(refused.text).toMatch(/the server is at capacity/);
   });
 });
+
+describe("memory_guard_stats after a start under a changed policy (card GV32b)", () => {
+  it("says the first guard was served under it, in words and in the structured content", async () => {
+    const ws = await agentWorkspace();
+    // What openWorkspace answers once after an open that recorded a policy change.
+    let changed = true;
+    Object.assign(ws.workspace, {
+      governance: {
+        auditScope: "role:audit",
+        recorder: "process:engram",
+        records: true,
+        policy: () => undefined,
+        takePolicyChange: () => {
+          const was = changed;
+          changed = false;
+          return was;
+        },
+      },
+    });
+    const listening = await listen(ws.workspace, {
+      host: "127.0.0.1",
+      port: 0,
+      auth: { insecureLoopback: true },
+      now: () => NOW,
+      ui: null,
+    });
+    closing.push(() => listening.close());
+    const client = createEngramClient({
+      baseUrl: listening.url,
+      fetch: (request) => globalThis.fetch(request),
+    });
+    const mcp = await agentClient(ws, DANA_X, { client });
+    for (let i = 0; i < 2; i++) await mcp.call("memory_guard", { question: "release freeze" });
+    const stats = await mcp.call("memory_guard_stats", {});
+    expect(stats.structured).toMatchObject({ first_after_start: 0, after_policy_reload: 1 });
+    expect(stats.text).toMatch(
+      /first after start 0; first after a start under a changed policy 1, served/,
+    );
+  });
+});

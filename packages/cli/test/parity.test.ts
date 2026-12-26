@@ -196,6 +196,8 @@ function workspaceAt(dir: string, ids: { n: number }) {
     home: HOME,
     env: {},
     newId: () => runId(++ids.n),
+    // Card GV32b: engram serve's workspace is governed, as every plane command's is.
+    governance: { now: () => NOW },
   });
   ws.open();
   return ws;
@@ -729,6 +731,8 @@ const PROBES: Record<string, (a: Actor) => string[][]> = {
   // Card E2.20: neither opens the log or the store; a starter suite, and a diff that widens.
   "policy test": () => [["policy", "test", join(REPO, "packages/core/policies/tests/medium.yaml")]],
   "policy diff": () => [["policy", "diff", "--candidate", "permissive"]],
+  // Card GV32b: the recorded policy and membership changes, as the actor sees them.
+  "policy history": () => [["policy", "history"]],
   export: () => [["export"]],
   import: () => [["import", "--claude", "claude.txt"]],
   // Card TW21.

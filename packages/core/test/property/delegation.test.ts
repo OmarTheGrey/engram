@@ -4918,6 +4918,8 @@ const CONTENT_CALLS: Record<string, (s: Seeded) => { path: string; body: object 
   events: () => [{ path: "/events", body: {} }],
   eventAttestations: () => [{ path: "/events/attestations", body: {} }],
   scopeDiff: () => [{ path: "/diff", body: { scope: PERSON, from: { seq: -1 } } }],
+  // Card GV32b: the recorded policy and membership changes; it appends nothing.
+  policyHistory: () => [{ path: "/policy/history", body: {} }],
   export: () => [{ path: "/export", body: {} }],
   exportSubject: () => [{ path: "/export/subject", body: { subject: PERSON } }],
   auditExport: () => [

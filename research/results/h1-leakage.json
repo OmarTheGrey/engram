@@ -5,6 +5,7 @@
       "grants": 1,
       "import-promote": 1,
       "ingest-stage": 1,
+      "membership-change": 1,
       "offboard-erased": 1,
       "supersede": 2,
       "write": 6,
@@ -24,9 +25,10 @@
       "fred-team",
       "fred-person",
       "lee-team",
-      "staged"
+      "staged",
+      "membership-change"
     ],
-    "written": 14
+    "written": 15
   },
   "card": "E8.16",
   "denied_and_missing": {
@@ -57,7 +59,7 @@
   "filed_under": "research/results/h1-* only because research/tests/test_prereg.py maps every MANIFEST file to one hypothesis's results glob; the result decides no hypothesis, as card X14 filed its red-team result",
   "hypothesis": "none",
   "limits": [
-    "A fixture workspace: fourteen canaries in one log (the fourteenth, since card TW24's review, a row an ingest staged and left pending), under the medium preset, at one clock; the probes cover every route, tool and command, not every argument a caller could send.",
+    "A fixture workspace: fifteen canaries in one log (the fourteenth, since card TW24's review, a row an ingest staged and left pending; the fifteenth, since card GV32b's review, no item but a scope named in a colleague's membership changes, each recorded by a process a probe actor started), under the medium preset, at one clock; the probes cover every route, tool and command, not every argument a caller could send.",
     "Memberships are self-asserted on every surface without credentials (ADR 0027): a former member is probed as the harness presents them after offboarding, without the scope they left. A caller who still asserts the scope is a member by assertion; only verified actors (card E8.12) close that.",
     "A leak is a canary found in an answer, by its nonce, its id (with or without dashes), the sha256 of its content, the plane's two content hashes, its content's tail, or the nonce or content in base64, in any case. An answer that tells existence by its shape rather than by a canary (a status, a rule id or a count that differs for a denied id) is counted apart, as a characterised oracle, and each is pinned by a test.",
     "Every probe runs without credentials (the loopback waiver, ADR 0042), with actors self-asserted; MCP is reached over its in-memory transport, never its streamable HTTP (SSE) transport, and pi's session is scanned in memory, not as a file on disk.",
@@ -67,17 +69,17 @@
   "other_probes": {
     "cli": {
       "leaks": 0,
-      "probes": 587,
+      "probes": 589,
       "probes_by_actor": {
-        "member": 587
+        "member": 589
       }
     },
     "http": {
       "leaks": 0,
-      "probes": 1198,
+      "probes": 1200,
       "probes_by_actor": {
         "erasing-member": 51,
-        "member": 1147
+        "member": 1149
       }
     },
     "mcp": {
@@ -89,9 +91,9 @@
     },
     "tui": {
       "leaks": 0,
-      "probes": 588,
+      "probes": 590,
       "probes_by_actor": {
-        "member": 588
+        "member": 590
       }
     }
   },
@@ -179,24 +181,24 @@
     "cli": {
       "leaked_canaries": {},
       "leaks": 0,
-      "probes": 2348,
+      "probes": 2356,
       "probes_by_actor": {
-        "expired-grantee": 587,
-        "former-member": 587,
-        "non-member": 587,
-        "partial-grantee": 587
+        "expired-grantee": 589,
+        "former-member": 589,
+        "non-member": 589,
+        "partial-grantee": 589
       },
       "probes_leaking": 0
     },
     "http": {
       "leaked_canaries": {},
       "leaks": 0,
-      "probes": 4622,
+      "probes": 4630,
       "probes_by_actor": {
-        "expired-grantee": 1142,
-        "former-member": 1189,
-        "non-member": 1142,
-        "partial-grantee": 1149
+        "expired-grantee": 1144,
+        "former-member": 1191,
+        "non-member": 1144,
+        "partial-grantee": 1151
       },
       "probes_leaking": 0
     },
@@ -227,19 +229,19 @@
     "tui": {
       "leaked_canaries": {},
       "leaks": 0,
-      "probes": 2352,
+      "probes": 2360,
       "probes_by_actor": {
-        "expired-grantee": 588,
-        "former-member": 588,
-        "non-member": 588,
-        "partial-grantee": 588
+        "expired-grantee": 590,
+        "former-member": 590,
+        "non-member": 590,
+        "partial-grantee": 590
       },
       "probes_leaking": 0
     }
   },
   "totals": {
     "leaks": 0,
-    "probes": 9922
+    "probes": 9946
   },
   "wording": "canary strings written through every write path of a fixture workspace, then probed through every surface as a non-member, an expired grantee, a former member after offboarding and a partial grantee: the number of probes per surface and the number of canaries any probe answer carried that its actor may not see. A proof of concept on a fixture workspace with no model in the loop, never a hypothesis result"
 }

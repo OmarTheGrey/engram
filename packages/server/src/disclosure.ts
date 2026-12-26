@@ -176,6 +176,19 @@ const WRITE_RULES: Constraint = {
 };
 const DECISION: Constraint = { kind: "enum", values: ["allow", "deny"] };
 /**
+ * An event's schema version (cards GV9 and GV32b): 2 when its item holds a
+ * label, 3 when it names its policy's sha256 (a governed workspace's events,
+ * the plane option governance.record), else 1.
+ */
+const EVENT_VERSION: Constraint = {
+  kind: "range",
+  min: 1,
+  max: 3,
+  why: "the event schema's version: 2 when its item holds a label (card GV9), 3 when it names its policy's sha256 (card GV32b)",
+};
+/** The sha256 of the policy in force (card GV32b), the same for every event the workspace decides now. */
+const POLICY_SHA: Constraint = { kind: "match", pattern: "[0-9a-f]{64}" };
+/**
  * An eviction a write into a scope its writer may not read caused, as its
  * event is answered (core's retention budget check, redacted there: P4-4):
  * every field pinned, the victim's id and its state each declared apart.
@@ -201,12 +214,9 @@ const EVICTION: Constraint = {
       pattern: `{policy}/retention/${LEVELS}/${CLASSES}|engram/retention/protected`,
     },
     item: { kind: "declared" },
-    schema_version: {
-      kind: "range",
-      min: 1,
-      max: 2,
-      why: "the event schema's version, 2 when its item holds a label (card GV9)",
-    },
+    // Card GV32b: the sha256 of the policy in force, on every event of a governed workspace.
+    policy_sha256: POLICY_SHA,
+    schema_version: EVENT_VERSION,
   },
 };
 /**
@@ -290,12 +300,9 @@ const OWN_EVENT: Constraint = {
     reason: { kind: "match", pattern: OWN_REASON },
     policy_id: { kind: "match", pattern: POLICY_ID },
     item: { kind: "nullable", of: OWN_ITEM },
-    schema_version: {
-      kind: "range",
-      min: 1,
-      max: 2,
-      why: "the event schema's version, 2 when its item holds a label (card GV9)",
-    },
+    // Card GV32b: the sha256 of the policy in force, on every event of a governed workspace.
+    policy_sha256: POLICY_SHA,
+    schema_version: EVENT_VERSION,
   },
 };
 /**
@@ -794,6 +801,17 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
   policy: [],
   policyTest: [],
   policyDiff: [],
+  // Card GV32b: the recorded changes' and the policy head's seqs. An
+  // auditor is shown every actor's membership changes, which is what being
+  // in the audit scope means; anyone else only its own, made by the files
+  // the operator edits, never by another actor's act.
+  policyHistory: [
+    {
+      ...seq,
+      unexercised:
+        "a governance change is recorded by a process's start or a reread of the operator's files, never by an actor's act, so the changes the kit's asker is shown are in the shared history, before any hidden operation, and their seqs are equal in both logs (the hidden ones, of another actor's memberships under the asker's own id as recorder, are in no answer to it); on a live server a reread after others' acts places a change's seq after them",
+    },
+  ],
   lint: [seq],
   findings: [seq],
   resolveFinding: [seq],

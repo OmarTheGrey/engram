@@ -18,13 +18,16 @@ import {
 import { clearTextIndex, indexVersion, unindex } from "./plane/text-index.ts";
 import { clauseIn } from "./policy/person-acts.ts";
 import { WITHHOLD_PAUSE_ID, WITHHOLD_SET_ID } from "./policy/withhold.ts";
+import { stampedPolicy } from "./policy-stamp.ts";
 import { reasonContext, withTail } from "./reason-context.ts";
 import {
   eventVersion,
   itemVersion,
+  LABELLED_VERSION,
   type MemoryEvent,
   MemoryEvent as MemoryEventSchema,
   type MemoryItem,
+  POLICY_HASH_VERSION,
   type SchemaVersion,
   UNLABELLED_VERSION,
 } from "./schema.ts";
@@ -690,12 +693,22 @@ function tailed(input: EventInput): EventInput {
  */
 function versioned(input: EventInput): EventInput {
   const item = input.item;
-  const itemAt = item ? (Math.max(item.schema_version, itemVersion(item)) as SchemaVersion) : null;
-  const at = Math.max(
-    input.schema_version,
-    itemAt ?? UNLABELLED_VERSION,
-    eventVersion(input),
-  ) as SchemaVersion;
+  // Card GV32b (card GV32's final review): no item field is of version 3, so
+  // an item given above version 2 is stored at the lowest version that holds
+  // it; at 1 or 2 a caller's version is kept (card GV9), so no stored byte of
+  // a registered run moves.
+  const itemAt = item
+    ? ((item.schema_version > LABELLED_VERSION
+        ? itemVersion(item)
+        : Math.max(item.schema_version, itemVersion(item))) as SchemaVersion)
+    : null;
+  // An event given at version 3 that names no policy's sha256 holds nothing
+  // of version 3 either: it is stored at the version its contents need.
+  const given =
+    input.schema_version === POLICY_HASH_VERSION && input.policy_sha256 === undefined
+      ? UNLABELLED_VERSION
+      : input.schema_version;
+  const at = Math.max(given, itemAt ?? UNLABELLED_VERSION, eventVersion(input)) as SchemaVersion;
   if ((item ? itemAt === item.schema_version : true) && at === input.schema_version) return input;
   return {
     ...input,
@@ -704,8 +717,20 @@ function versioned(input: EventInput): EventInput {
   };
 }
 
+/**
+ * The input with the policy stamp in force for `db` (card GV32b,
+ * policy-stamp.ts: the running plane call's, or a governed handle's own),
+ * when there is one and the input names no policy's sha256 of its own;
+ * otherwise the input as given.
+ */
+function stamped(db: Db, input: EventInput): EventInput {
+  if (input.policy_sha256 !== undefined) return input;
+  const sha = stampedPolicy(db);
+  return sha === undefined ? input : { ...input, policy_sha256: sha };
+}
+
 export function appendEvent(db: Db, given: EventInput): MemoryEvent {
-  const input = versioned(tailed(given));
+  const input = versioned(stamped(db, tailed(given)));
   checkConsistency(input);
   return db.transaction(() => {
     const next = db.prepare("SELECT coalesce(max(seq) + 1, 0) AS seq FROM events").get();

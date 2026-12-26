@@ -331,6 +331,13 @@ export interface KeyStore {
   active(now: string): number;
   /** The record of the active key `id` at `now`, or undefined (card TW62: a key's record names an existing key). */
   record(id: string, now: string): KeyRecord | undefined;
+  /**
+   * Every record of the file as it stands, reread first when its size or
+   * modification time changed (card GV32b: the memberships it configures).
+   */
+  records?(): readonly KeyRecord[];
+  /** Registers what runs after a reread found the file changed (card GV32b); a listener's throw is its own. */
+  onReload?(fn: () => void): void;
 }
 
 /** The record of the active key `id` in the key file at `path`, or undefined; a missing file holds none. */
@@ -378,8 +385,9 @@ export function openKeyStore(
     verifyHash?: (plain: string, stored: string) => Promise<boolean>;
   } = {},
 ): KeyStore {
-  let file = readKeyFile(path);
-  let seen = stamp(path);
+  const loaded = loadStamped(path, readKeyFile);
+  let file = loaded.value;
+  let seen = loaded.stamp;
   /** The stored hash each verified key matched, by the key's digest. */
   const verified = new Map<string, string>();
   /** The hash checks now running or waiting, by the key's digest and the client. */
@@ -387,12 +395,21 @@ export function openKeyStore(
   /** The digests of the keys that failed since the key file last changed, oldest first. */
   const failed = new Set<string>();
   const check = options.verifyHash ?? verifyKeyHash;
+  // Card GV32b: what runs after a reread found the file changed.
+  const listeners: (() => void)[] = [];
   const current = () => {
-    const now = stamp(path);
+    const now = fileStamp(path);
     if (now !== seen) {
       file = readKeyFile(path);
       seen = now;
       failed.clear();
+      for (const fn of listeners) {
+        try {
+          fn();
+        } catch {
+          // a listener's failure is its own; the request goes on
+        }
+      }
     }
     return file;
   };
@@ -463,14 +480,36 @@ export function openKeyStore(
       const k = current().keys.find((r) => r.id === id);
       return k !== undefined && keyStatus(k, now) === "active" ? k : undefined;
     },
+    records: () => current().keys,
+    onReload(fn) {
+      listeners.push(fn);
+    },
   };
 }
 
-function stamp(path: string): string {
+/**
+ * A credential file's size and modification time, or `missing`: what a served
+ * surface compares to know the file changed (the key file, and since card
+ * GV32b the subjects file).
+ */
+export function fileStamp(path: string): string {
   try {
     const s = statSync(path);
     return `${s.size}:${s.mtimeMs}`;
   } catch {
     return "missing";
   }
+}
+
+/**
+ * The file at `path` as `load` reads it, with the stamp taken before the load
+ * (the review of card GV32b): an edit made while it loads leaves a later stamp
+ * on the file, so the next check rereads it instead of never seeing it.
+ */
+export function loadStamped<T>(
+  path: string,
+  load: (path: string) => T,
+): { value: T; stamp: string } {
+  const stamp = fileStamp(path);
+  return { value: load(path), stamp };
 }

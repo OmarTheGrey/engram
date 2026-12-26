@@ -366,6 +366,8 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/log/rollup/range",
   "engram/log/seal/redaction",
   "engram/log/seal/unsealed",
+  // Card GV32b: a configured membership changed (plane/governance.ts).
+  "engram/membership/change",
   // Card TW62: a notice of an agent's act marked seen, or refused.
   // Card TW62's review: a key's own notice marked seen with that key.
   "engram/notice/own-key",
@@ -380,6 +382,8 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/offboard/not-handed-over",
   "engram/offboard/report",
   "engram/offboard/swept",
+  // Card GV32b: the log opened under another policy (plane/governance.ts).
+  "engram/policy/change",
   "engram/promote/conflict",
   "engram/promote/duplicate",
   "engram/promote/expired",

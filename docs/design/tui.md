@@ -345,7 +345,8 @@ Home ─┬─ 1 Memory ── [r] Read and explain ── Explain ── Item p
       │              [n] Who can read
       │              [u] Scopes you can see
       ├─ 2 Policy ── [t] Retention sweep   [l] Lint a scope   [s] Simulate a policy
-      │              [y] Policy in force: Test cases (policy test), Diff against a ceiling (policy diff)
+      │              [y] Policy in force: Test cases (policy test), Diff against a ceiling (policy diff),
+      │                  Changes recorded (policy history, card GV32b)
       ├─ 3 Audit ─── [e] Events
       │              [f] Verify the log: Checkpoint the log, Export an audit report, Verify an audit report,
       │                  Record of processing (audit ropa), Verify an erasure receipt
@@ -463,7 +464,7 @@ Procedures (Distill) has no entry: its route answers 501 naming the backlog, and
 | review approve, review reject | the palette (forms); the queue (a, Reject) | unchanged; their confirmation in their own words, never the retention sweep's |
 | explain --absent | the palette; the item page and the read screen (n) | unchanged |
 | retain, lint, simulate, policy | Home (t l s y) | unchanged |
-| policy test, policy diff | the palette; the policy screen's buttons | unchanged |
+| policy test, policy diff, policy history | the palette; the policy screen's buttons | unchanged |
 | events, log verify | Home (e f) | unchanged |
 | log checkpoint | Home (F) | the log verify screen (Checkpoint the log); the palette |
 | audit export, audit verify, audit ropa, verify-receipt | the palette; the log verify screen's buttons | unchanged; audit export's file confirmation names the report, from --out by name |

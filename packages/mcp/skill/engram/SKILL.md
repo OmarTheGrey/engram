@@ -100,7 +100,7 @@ To answer "why", "who" or "what happened", use the tool, never your own reconstr
 - Your memory as a bundle, content withheld: `memory_export`. Each row carries its portability class (`provided`, `observed`, `inferred`, `external`, `adopted`); `portable: true` keeps the provided and observed rows only, which is what the person may take elsewhere; with `explain: true` too, `left_out` lists each row left out with its class, its reason and, for an adopted memory, the step that makes it the person's.
 - Conflicting facts: `memory_conflicts`.
 - How two scopes or times differ: `memory_diff`.
-- The policy itself: `memory_policy`; a candidate policy against recorded calls: `memory_simulate`; `memory_policy_test` and `memory_policy_diff` for its tests and its distance from a ceiling.
+- The policy itself: `memory_policy`; who changed it, or a membership: `memory_policy_history`; a candidate policy against recorded calls: `memory_simulate`; `memory_policy_test` and `memory_policy_diff` for its tests and its distance from a ceiling.
 
 ## 7. Govern on the user's behalf
 

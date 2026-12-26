@@ -470,6 +470,8 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
     },
   ],
   policyDiff: () => [{ body: { candidate: loadPreset("permissive") } }],
+  // Card GV32b: the recorded policy and membership changes, as the actor sees them.
+  policyHistory: ({ actor }) => [{ body: { actor } }],
   supersede: ({ actor }) =>
     byId((id) => ({ body: { actor, item_id: id, accept: [] }, asks: [id] })),
   // Card TW7: a keyed write into every scope under a fresh id, and one

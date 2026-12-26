@@ -333,6 +333,8 @@ const PROBES: Record<string, (ctx: { actor: Actor; danaReadId: string; own: Own 
   memory_policy: () => [{ args: {} }],
   memory_policy_test: () => [{ args: { suite: { suite: "probe", cases: [] } } }],
   memory_policy_diff: () => [{ args: { candidate: "strict" } }],
+  // Card GV32b: the recorded policy and membership changes, and a sha256 looked up in them.
+  memory_policy_history: () => [{ args: {} }, { args: { sha256: "0".repeat(64) } }],
   // Card TW6: the actor's own profile, dana's, fred's, and one of a person no one holds.
   twin_profile: () => [
     { args: {} },

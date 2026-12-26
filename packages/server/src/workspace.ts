@@ -38,6 +38,7 @@ import {
   checkLiveOperatorKey,
   createPlane,
   type Db,
+  DEFAULT_AUDIT_SCOPE,
   type DigestKeyReport,
   type DigestKeyring,
   type Durability,
@@ -64,11 +65,16 @@ import {
   type Plane,
   type PlaneDeps,
   type Policy,
+  type PolicyRecorded,
   PRESETS,
+  PROCESS_PRINCIPAL,
   type PresetName,
   parsePolicy,
+  policySha256,
   type Row,
+  recordPolicyNow,
   shredding,
+  stampHandle,
   syncBeforeRead,
   type TextIndexState,
   textIndexState,
@@ -794,6 +800,47 @@ export interface Workspace {
    * caller's.
    */
   durability?: DurabilityReported | undefined;
+  /**
+   * Card GV32b: present when the opener records governance (served and CLI
+   * workspaces): the audit scope policyHistory shows every change to, the
+   * actor its records name, and the policy change the open recorded.
+   */
+  governance?: WorkspaceGovernance;
+}
+
+/** What a governed workspace knows of its governance (card GV32b). */
+export interface WorkspaceGovernance {
+  /** The scope whose members are shown every policy and membership change. */
+  auditScope: string;
+  /** The actor who started the process (--as), else PROCESS_PRINCIPAL: who every record names. */
+  recorder: string;
+  /** Whether the open records the policy; false for a workspace that must write nothing (GovernanceOptions.record). */
+  records: boolean;
+  /** What the open recorded of the policy; undefined until the log is opened, and when `records` is false. */
+  policy(): PolicyRecorded | undefined;
+  /**
+   * True once after the open recorded a policy change, then false: the guard
+   * statistics take it to class the next guard (card GV23, coldNext).
+   */
+  takePolicyChange(): boolean;
+}
+
+/** What the opener is told to record governance with (card GV32b). */
+export interface GovernanceOptions {
+  /** The actor who started the process (--as), read when the log opens; absent or undefined, PROCESS_PRINCIPAL. */
+  actor?: () => string | undefined;
+  /** --audit-scope; default DEFAULT_AUDIT_SCOPE. */
+  auditScope?: string;
+  /** The time a recorded change is stamped with; default the real clock. */
+  now?: () => string;
+  /**
+   * False for a workspace opened to list and append nothing (the CLI's
+   * commands whose registry entry writes nothing): the open neither records a
+   * policy change nor moves the policy head, so an audit read never changes
+   * the evidence it reads. An event it appended all the same would still name
+   * the policy's sha256; the next governed open that records does so then.
+   */
+  record?: false;
 }
 
 /**
@@ -1001,6 +1048,8 @@ export function workspaceOf(
     adoption?: AdoptionOptions;
     /** How the served answers are shaped (card GV31). */
     responses?: ResponseOptions;
+    /** Card GV32b: the governance a caller's governed deps record (deps.governance). */
+    governance?: WorkspaceGovernance;
   } = {},
 ): Workspace {
   // The log handle is used as given: a caller that serves this workspace and
@@ -1012,6 +1061,9 @@ export function workspaceOf(
   // row by id alone (PlaneDeps.planSeqs); the deps are copied with their
   // getters, so nothing is opened here.
   const shaped = extra.responses?.noninterference === true ? planningWithoutSeqs(deps) : deps;
+  // Card GV32b: governed deps' handle is stamped as openWorkspace stamps its own.
+  if (extra.governance !== undefined && deps.governance?.record === true)
+    stampHandle(deps.db, policySha256(deps.policy));
   const workspace: Workspace = {
     deps: shaped,
     plane: createPlane(shaped),
@@ -1020,6 +1072,7 @@ export function workspaceOf(
     viewer: extra.viewer ?? null,
     ...(extra.ingestRoot === undefined ? {} : { ingestRoot: extra.ingestRoot }),
     ...(extra.responses === undefined ? {} : { responses: extra.responses }),
+    ...(extra.governance === undefined ? {} : { governance: extra.governance }),
   };
   const adoption =
     extra.adoption === undefined ? undefined : backgroundAdoption(workspace, extra.adoption);
@@ -1082,6 +1135,17 @@ export interface WorkspaceOptions extends StoreFlags {
    * rebuild, with the chain walked whole, is the only one it makes.
    */
   projectionAtOpen?: false;
+  /**
+   * Card GV32b: record governance. The plane is built with `governance: {
+   * record: true }`, so every event names the policy's sha256, and the open
+   * records the policy (core's recordPolicyNow: one engram/policy/change
+   * event when it differs from the log's policy head), unless its `record` is
+   * false, for a command that writes nothing. Given by the CLI's
+   * plane commands, engram serve and engram mcp; never by a research handle,
+   * the log commands that must change no byte, or a library caller that does
+   * not ask.
+   */
+  governance?: GovernanceOptions;
 }
 
 /** A workspace on this machine: its log is opened on first use, or by `open`. */
@@ -1191,6 +1255,19 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
   let durability: DurabilityReported | undefined;
   // Card GV1: the store's background adoption, built below once the plane is.
   let adoption: BackgroundAdoption | undefined;
+  // Card GV32b: governance, when the caller asks for it.
+  const given = options.governance;
+  const governance =
+    given === undefined
+      ? undefined
+      : {
+          recorder: () => given.actor?.() ?? PROCESS_PRINCIPAL,
+          now: given.now ?? (() => new Date().toISOString()),
+          auditScope: given.auditScope ?? DEFAULT_AUDIT_SCOPE,
+          records: given.record !== false,
+        };
+  let recordedPolicy: PolicyRecorded | undefined;
+  let pendingChange = false;
   // Every user of the workspace gets the one attesting handle (attest.ts,
   // card E8.12), so the write queue, keyed by handle, stays one queue.
   const open = (mustExist = false) => {
@@ -1236,6 +1313,24 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
         // the events after it, with this handle's keys attached; any other log
         // is left as it was (one read of the snapshot table).
         if (options.projectionAtOpen !== false) openProjection(db);
+        // Card GV32b: the policy the log is opened under, recorded against its
+        // head, outside any request's context (the process's own record).
+        if (governance !== undefined) {
+          const g = governance;
+          if (g.records) {
+            recordedPolicy = outsideRequest(() =>
+              recordPolicyNow(db, {
+                policy,
+                recorder: g.recorder(),
+                at: g.now(),
+                newId: options.newId,
+              }),
+            );
+            pendingChange = recordedPolicy.event !== null;
+          }
+          // Core's acts called with these deps, not through the plane, name it too.
+          stampHandle(db, policySha256(policy));
+        }
       } catch (e) {
         raw.db.close();
         throw e;
@@ -1283,6 +1378,8 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
     ...(options.retrieval === "index" ? { retrieval: { pipeline: "index" as const } } : {}),
     // Card GV6: guards batched on a read snapshot, when asked.
     ...(options.guardBatch === undefined ? {} : { commit: { batch: options.guardBatch } }),
+    // Card GV32b: every event names the policy's sha256, when governance is recorded.
+    ...(governance === undefined ? {} : { governance: { record: true as const } }),
   };
   const plane = createPlane(deps);
   adoption =
@@ -1304,6 +1401,23 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
     get durability() {
       return durability;
     },
+    ...(governance === undefined
+      ? {}
+      : {
+          governance: {
+            auditScope: governance.auditScope,
+            records: governance.records,
+            get recorder() {
+              return governance.recorder();
+            },
+            policy: () => recordedPolicy,
+            takePolicyChange: () => {
+              const was = pendingChange;
+              pendingChange = false;
+              return was;
+            },
+          },
+        }),
     // Card TW21: the source cache sits in the log's .engram folder (or the
     // home's), so the offboarding that erases the log's person erases it too.
     ingestRoot: ingestRoot(

@@ -218,8 +218,8 @@ export const STATS_NOTES = [
   "No exact time is kept or answered: counts per bucket only, so a reader learns each guard's stage times to its bucket, never to the microsecond.",
   "What a reader can still infer, so trust a stats reader as you would a reader of the export: by polling between guards, each guard's bucket per stage and roughly when it ran; how many guards every asker made and through which surface; and, since fetch and filter grow with how many of the asker's reachable items matched, how much an asker's question matched. Never an actor, a scope, an item or a word.",
   "The first guard after start is kept apart (cold.first_after_start), bucketed like the rest: it pays what the process does once.",
-  "after_policy_reload stays null: the server reads its policy once, at start, and never reloads it.",
-  "after_reach_epoch stays null: there is no reach epoch until card GV4.",
+  "after_policy_reload holds the first guard after a start whose open recorded a policy change (engram/policy/change, card GV32b), kept there in place of first_after_start; the server reads its policy once, at start, so it is null unless the start changed the policy.",
+  "after_reach_epoch stays null: the plane checks the reach epoch (card GV4) inside its principal cache, and nothing yet tells this collector when it moved, so a guard that rebuilt its reach is counted as warm.",
   "released_nothing.overload counts guards admission control refused as an overload, a full queue or a wait past its bound, and released_nothing.rate those refused for their actor's rate or its share of the queue (card GV22; zero on a server built without admission control, the in-process app); released_nothing.deadline counts guards whose deadline left nothing (card GV7); unavailable counts guards the log could not answer. A refused guard is in no histogram.",
   "deadlines counts the guards with a deadline, the ones cut, and the ones answered later than their deadline plus tolerance_ms on the server's timer: the deadline-miss rate (card GV7).",
 ] as const;
@@ -286,9 +286,15 @@ export class GuardStats {
   /**
    * Marks the next guard as a cold path's: a later card calls this when its
    * server reloads its policy or the reach epoch moves (cards GV4 and GV32).
+   * Card GV32b: the server reads its policy only at start, so a recorded
+   * policy change comes with a start; its first guard is the first under the
+   * new policy and is kept under after_policy_reload in place of
+   * first_after_start, so an operator sees what the first guard after a
+   * policy change cost.
    */
   coldNext(path: Exclude<ColdPath, "first_after_start">): void {
     if (this.next === null) this.next = path;
+    else if (path === "after_policy_reload" && this.next === "first_after_start") this.next = path;
   }
 
   /** One guard answered. Each stage's bucket is found once; a time that is no finite number is left out. */

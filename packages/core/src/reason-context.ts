@@ -39,6 +39,15 @@ export function inReasonContext<T>(fn: () => T): T {
   return context.getStore() === undefined ? context.run({ own: new Set() }, fn) : fn();
 }
 
+/**
+ * Runs `fn` outside any call's context (card GV32b): what it appends is the
+ * process's own record (a governance change), never a request's act, so no
+ * key's clause ends it and its words are appended as written.
+ */
+export function outsideReasonContext<T>(fn: () => T): T {
+  return context.exit(fn);
+}
+
 /** Runs `fn` in a context whose allowed events end with `tail` (see events.ts withReasonTail). */
 export function withTail<T>(tail: string, fn: () => T): T {
   const outer = context.getStore();

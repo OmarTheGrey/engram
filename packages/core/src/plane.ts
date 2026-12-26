@@ -19,6 +19,7 @@
 
 import type { Actor } from "./actor.ts";
 import type { Adapter } from "./adapter.ts";
+import { policySha256 } from "./audit/ropa.ts";
 import type { DigestKeyring } from "./crypto/digest-key.ts";
 import type { KeyProvider } from "./crypto/keys.ts";
 import { prepareSealing } from "./crypto/sealed.ts";
@@ -28,6 +29,7 @@ import type { DistillMethod, Session } from "./distill.ts";
 import { allEvents } from "./events.ts";
 import type { ModelLintSetup } from "./lint/model.ts";
 import type { NliLintSetup } from "./lint/nli.ts";
+import { withPolicyStamp } from "./policy-stamp.ts";
 import { inReasonContext } from "./reason-context.ts";
 
 export {
@@ -1287,6 +1289,16 @@ export interface PlaneDeps {
    * malformed one.
    */
   commit?: { batch?: CommitBatch };
+  /**
+   * Card GV32b (ADR 0073, decision 17): `{ record: true }` stamps every event
+   * a call of this plane appends with the sha256 of `policy`
+   * (MemoryEvent.policy_sha256, so the event is version 3), and is the option
+   * under which the opener records policy and membership changes
+   * (plane/governance.ts). Set by the server's opener for served and CLI
+   * workspaces; never by a research handle, so every registered run's events
+   * are byte for byte as before.
+   */
+  governance?: { record: true };
 }
 
 export function createPlane(deps: PlaneDeps): Plane {
@@ -1295,7 +1307,10 @@ export function createPlane(deps: PlaneDeps): Plane {
   // Card E9.13: under erasure.mode shred the handle seals a person scope's
   // content on write (crypto/sealed.ts); without a provider, shred refuses.
   prepareSealing(deps);
-  return inContexts({
+  // Card GV32b: the policy's sha256 every event of a governed plane names,
+  // computed once (the policy is fixed for the plane's life).
+  const stamp = deps.governance?.record === true ? policySha256(deps.policy) : undefined;
+  return inContexts(stamp, {
     write: (actor, item, at) => gatedWrite(deps, actor, item, at),
     checkWrite: async (actor, item, at) => checkWrite(deps, actor, item, at),
     read: (actor, query) => filteredRead(deps, actor, query),
@@ -1370,13 +1385,17 @@ export function createPlane(deps: PlaneDeps): Plane {
  * second review, finding B; reason-context.ts), or in the caller's when it
  * runs in one, so the clauses a call words are known as core's.
  */
-function inContexts(plane: Plane): Plane {
+function inContexts(stamp: string | undefined, plane: Plane): Plane {
   const out: Record<string, unknown> = {};
+  // Card GV32b: each call also under the plane's policy stamp (policy-stamp.ts),
+  // or under none, so a call never borrows another plane's.
   for (const [name, value] of Object.entries(plane))
     out[name] =
       typeof value === "function"
         ? (...args: unknown[]) =>
-            inReasonContext(() => (value as (...a: unknown[]) => unknown)(...args))
+            withPolicyStamp(stamp, () =>
+              inReasonContext(() => (value as (...a: unknown[]) => unknown)(...args)),
+            )
         : value;
   return out as unknown as Plane;
 }

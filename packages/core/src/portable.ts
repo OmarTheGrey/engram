@@ -52,6 +52,7 @@ import type { Db } from "./db/db.ts";
 import { allEvents, currentItems } from "./events.ts";
 import { confirmedClause } from "./plane/confirm-link.ts";
 import { declaredRows } from "./plane/consent.ts";
+import { membershipSubject } from "./plane/governance.ts";
 import {
   classOf,
   classReason,
@@ -649,7 +650,11 @@ export interface SubjectAccessReport {
   owned_elsewhere: Accounted;
   /** Items outside the bundle with a grant naming the subject. */
   granted: Accounted;
-  /** Events the subject made that the bundle does not carry, counted by operation and decision. */
+  /**
+   * Events the subject made that the bundle does not carry, counted by
+   * operation and decision; a recorded membership change (card GV32b) counts
+   * for the actor it changed, never for the one whose process recorded it.
+   */
   own_events_elsewhere: { total: number; by_op: Record<string, Record<string, number>> };
   /**
    * The consent opt-outs the subject declared for their own scope, which the
@@ -683,6 +688,12 @@ const byOpOf = (events: readonly Pick<MemoryEvent, "op" | "decision">[]) => {
     );
   }
   return { total: events.length, by_op: sorted };
+};
+
+/** Whose event `e` is for the report: its actor's, or a recorded membership change's subject's (null, no one's). */
+const eventOf = (e: MemoryEvent): string | null => {
+  const changed = membershipSubject(e);
+  return changed === undefined ? e.actor : changed;
 };
 
 /** The notes every subject access report carries. */
@@ -771,7 +782,7 @@ export function subjectAccessReport(
       // the report is the same for the same log whatever exports came before.
       events.filter(
         (e) =>
-          e.actor === subject.id &&
+          eventOf(e) === subject.id &&
           !carried.has(e.id) &&
           !(e.op === "read" && e.item_id === null && e.reason.startsWith("exported ")),
       ),
