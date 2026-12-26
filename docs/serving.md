@@ -20,7 +20,7 @@ Engram then reads the client's address from `X-Forwarded-For`, only on requests 
 With no proxy named, no client is told apart. `engram serve` says so at start when its `--resource` is https, and `engram doctor`, given the same flags, warns. Two things then remain possible for anyone who can reach the server:
 
 - **Wrong keys for a known key id make its holder wait**, until this process has verified that key once. A restart forgets which keys it has verified.
-- **A flood of any wrong keys makes every first use of a key wait.** At most two keys are hashed at once and 256 wait. Past that a new key, right or wrong, is answered 429 with the line's length in `Retry-After`, about 8 seconds when full at 60 ms a hash.
+- **A flood of any wrong keys makes every first use of a key wait.** At most two keys are hashed at once and 256 wait. Past that a new key, right or wrong, is answered 429 with the line's wait in `Retry-After`, about 8 seconds when full at 60 ms a hash. That is one wait, not the whole of it: while wrong keys keep arriving faster than two hashes at a time, the line is often full again when the holder comes back, and a first use can take a minute or more. Simulated, with every holder waiting as `Retry-After` says: at 60 wrong keys a second a median of 15.7 seconds and 48 at worst; at 150 a second, 55.8 and 79.9.
 
 A key already verified is never held up. Naming the proxy closes the first for everyone but the client that sends the wrong keys, and limits each client to 30 wrong keys a minute. A flood from many addresses can still fill the line: rate limit new connections at the proxy.
 
